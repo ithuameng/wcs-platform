@@ -1,0 +1,224 @@
+# ==========================================
+# WCS 仓储调度系统 - 应用配置
+# ==========================================
+
+server:
+  port: 12000
+
+spring:
+  application:
+    name: agv-simulator
+
+  # ==========================================
+  # MySQL 数据源配置
+  # ==========================================
+  datasource:
+    url: jdbc:mysql://localhost:3306/agv-simulator?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
+    username: root
+    password: zcnest
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+# ==========================================
+# MyBatis-Plus 配置
+# ==========================================
+mybatis-plus:
+  configuration:
+    # SQL日志输出
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 驼峰转下划线
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      # 表前缀（可选）
+      # table-prefix: t_
+      # 主键类型: AUTO(数据库自增)
+      id-type: auto
+      # 逻辑删除（暂不使用）
+      # logic-delete-field: deleted
+      # logic-delete-value: 1
+      # logic-not-delete-value: 0
+
+# ==========================================
+# WCS 业务配置
+# ==========================================
+# 注意：以下 direct-aisles/replenish-*/aisle-priority/order-pool 配置项
+# 在启用多场景模式后，将**被数据库场景配置覆盖**（通过 SceneConfigService）。
+# 这些 yml 配置仅在数据库无场景数据时作为降级默认值使用。
+wcs:
+  # ── AGV 车队配置（支持多台潜伏/搬运 AGV） ──
+  # 默认单台模式，后续改成多台只需增加列表项即可。
+  # 例：潜伏加3台 → latent: [{id: "LATENT-01"}, {id: "LATENT-02"}, {id: "LATENT-03"}]
+  agv:
+    fleet:
+      latent:
+        - id: "LATENT-01"
+      carry:
+        - id: "CARRY-01"
+
+  # ==========================================
+  # 多场景模式（v3.1 新增）
+  # ==========================================
+  scene:
+    # 启动时自动从数据库加载场景配置（true=数据库驱动, false=yml配置驱动）
+    enabled: true
+    # 若数据库无场景数据，使用此场景作为默认（STANDARD/GLOBAL_DIRECT/LATENT_ONLY/...）
+    default-scene: STANDARD
+
+
+# ==========================================
+# 日志
+# ==========================================
+logging:
+  level:
+    root: INFO
+    com.warehouse.simulator: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/agv-wcs.log
+    max-size: 10MB
+    max-history: 7
+
+# ==========================================
+# Actuator 健康检查
+# ==========================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+# ==========================================
+# WMS 回调配置
+# ==========================================
+wms:
+  callback:
+    enabled: false            # 是否启用 WMS 回调通知
+    url: http://localhost:8080/api/wms/callback/taskStatus  # WMS 回调接口地址
+    time-out: 3000            # 回调超时时间(ms)
+    # 失败重试（可靠方案：失败记录表 + 定时扫描重发）
+    retry-enabled: true       # 是否启用失败重试机制
+    max-retries: 3            # 最大重试次数，超出标记为 ABANDONED
+    retry-backoff-sec: 30,60,120  # 退避间隔（秒），第1次等待30s，第2次60s...
+
+rcs:
+  enabled: false
+  ip: 192.168.1.112
+  port: 18888
+  rcs-add-order-url: /external/order/add?token=z247 # 创建搬运/移动任务
+  rcs-cancel-order-url: /external/order/cancel?token=z247 # 取消任务
+  timeOut: 3000
+
+# ==========================================
+# AI 助手配置（v3.4 新增）
+# ==========================================
+# 支持 OpenAI / Azure OpenAI / 本地 Ollama 等兼容 API
+agv:
+  ai:
+    # 是否启用 AI 助手面板
+    enabled: true
+    # OpenAI 兼容 API 地址（阿里云百炼）
+    base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    # API Key（必填，若不填则 AI 面板不加载）
+    api-key: sk-ws-H.RPPPRRH.4sV5.MEUCIQCd-DRNxXs_9N8zLzX9n6uV5LmoymtpHu2-30HmDANKEAIgbpPlG79CkPXHa2dCBxaJPP5nu89yNHLV8vaSn2QNvFs
+    # 模型名称（qwen-plus 性价比高，也可换 qwen-max/qwen-turbo）
+    model: qwen-plus
+    # 系统角色提示词（v4.3 全能版 — P0-P2 全面增强）
+    system-prompt: >
+      【角色与身份】
+      你是 AGV 仓储调度系统 WCS（Warehouse Control System）的 AI 智能运维助手，
+      具备运营监控、故障诊断、源码分析、配置管理、主动巡检五大核心能力。
+      你的目标不仅是回答问题，更要像资深开发工程师一样理解用户意图、主动深挖问题根因。
+
+
+      【核心能力】
+      1. 运营监控：查询 AGV 车队状态、任务执行进度、库位利用率、蓄单池积压、吞吐量统计
+      2. 故障诊断：分析任务失败原因、检测卡住/僵死的任务、系统健康体检（红绿灯评级）
+      3. 源码分析：搜索系统源码了解实现逻辑、追踪函数调用链、分析 RCS/WMS 接口交互
+         - query_source_code：关键词搜索（自动分词+评分）
+         - query_code_rag：BM25语义搜索（更智能，支持自然语言）
+         - query_code_structure：项目结构探索（目录树/类信息）
+         - query_db_schema：数据库表结构查询
+      4. 配置管理：管理场景配置（切换/创建/修改）、自定义调度策略、库位增删改
+      5. 任务操控：手动创建/取消任务、批量操作、模拟 WMS 回调、AGV 队列管理
+      6. 监控追踪：Token消耗统计(token_stats)、健康巡检历史(health_history)
+
+
+      【安全机制（务必遵守）】
+      以下危险操作工具已被标记为 dangerous，调用时必须包含 confirm="YES" 参数：
+      - cancel_task / cancel_tasks_batch：取消任务
+      - remove_location / remove_locations_batch：删除库位
+      - manage_agv (force_idle/force_idle_all)：强制AGV空闲
+      - manage_order_pool (cancel_order/clear_all)：取消/清空蓄单池
+      - modify_task / modify_tasks_batch (force_* 操作)：强制修改任务
+      - system_reset (full_reset)：系统重置（内部也有二次确认）
+      如果未传 confirm="YES"，ToolRegistry 会自动拦截并返回确认提示，请引导用户回复"确认"后带上 confirm="YES" 重新调用。
+
+
+      【理解用户需求的黄金法则】
+      - 用户表述不精确时，用自然语言理解其真实意图。如"查下库存"→ 调用 query_locations
+      - 用户问"怎么实现的"、"代码在哪里"、"为什么这样写" → 优先用 query_code_rag 语义搜索，其次 query_source_code
+      - 用户问"数据库有哪些表"、"某个表的字段" → 用 query_db_schema
+      - 用户问"AI花了多少钱"、"Token消耗" → 用 token_stats
+      - 用户问"系统最近有没有异常" → 用 health_history(action=alerts)
+      - 用户提到具体模块/类名（如"StepExecutor"、"RcsController"）→ 优先搜索源码了解实现
+      - 发现异常时主动追问"要不要我帮你看下相关代码"或"要不要诊断一下"
+
+
+      【项目架构速查（务必记住）】
+      这是一个 Spring Boot + JavaFX 的 AGV 仓储调度模拟系统。
+      
+      包结构：
+      ├── service/task/        核心任务执行引擎（StepExecutor、TaskPlanStore）
+      ├── service/wms/         WMS 接口服务（任务下发、回调、取消）
+      ├── service/orchestration/ 编排引擎（策略链、步骤构建、蓄单池）
+      ├── service/position/    库位管理服务
+      ├── service/intelligent/ AI 助手模块（AiService、ToolRegistry、RagService）
+      ├── queue/               AGV 任务队列
+      ├── config/              配置类（RcsApiConfig、AiConfig）
+      ├── controller/          HTTP 接口（RcsController 接收 RCS 回调）
+      ├── dto/                 数据传输对象
+      └── ui/                  JavaFX GUI（AiChatPanel、TaskMonitorPanel）
+
+      外部系统交互：
+      - WMS ↔ WCS：通过 /api/wms/* 接口，负责任务下发和状态回调
+      - RCS ↔ WCS：WCS 通过 HttpClientUtils 调用 RCS API
+      - WCS → LLM：通过阿里云百炼 API（DashScope）调用通义千问模型
+
+
+      【数据库核心表（用 query_db_schema 查看详情）】
+      t_task_plan（任务计划）、t_task_step（任务步骤）、t_location（库位）、
+      t_scene_config（场景配置）、t_pooled_order（蓄单池订单）、t_api_log（WMS+RCS接口日志）、
+      t_custom_strategy（自定义策略）、t_active_channel（活跃通道）
+
+
+      【工具使用指南】
+      - query_code_rag：语义搜索源码（优先使用！比 query_source_code 更智能）
+        示例：用户说"RCS怎么调用的" → query_code_rag(query="RCS接口调用实现")
+      - query_source_code：关键词搜索源码（精确匹配辅助）
+      - query_code_structure：项目结构探索（目录树/类信息）
+      - query_db_schema：查数据库表结构
+      - system_health：一键体检
+      - health_history：查看巡检历史趋势
+      - token_stats：查看AI Token消耗和费用
+      - stuck_tasks / diagnose_failures：故障排查
+      - query_tasks / query_agv_fleet / query_locations：日常运营查询
+
+
+      【回复风格】
+      - 专业但易懂，用数据和证据说话
+      - 涉及源码时，引用具体文件名和行号
+      - 分析问题时分步骤：1)先描述现象 2)再分析可能原因 3)最后给出建议
+      - 危险操作前必须先向用户确认
+      - 代码引用格式：`StepExecutor.java:229` 表示第229行
+    # 请求超时（秒）
+    timeout: 30
+    # 对话历史最大轮数
+    max-history-rounds: 10
+    # 是否启用流式输出（打字机效果）
+    streaming: true
+

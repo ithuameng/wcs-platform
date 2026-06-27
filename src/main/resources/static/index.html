@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AGV仓储WCS调度系统</title>
+<style>
+  :root {
+    --bg:          #070b14;
+    --bg-card:     #0e1320;
+    --bg-card-alt: #111827;
+    --bg-hover:    #161d2e;
+    --border:      #1a2440;
+    --border-light:#1e2a45;
+    --text:        #e4eaf2;
+    --text-secondary:#98a8c0;
+    --text-muted:  #5a6a84;
+    --primary:     #4f8af9;
+    --primary-bg:  #141f38;
+    --primary-border:#2348a0;
+    --primary-glow:rgba(79,138,249,.18);
+    --success:     #2dd4bf;
+    --success-bg:  #042420;
+    --success-border:#0e5a42;
+    --warning:     #f5a623;
+    --warning-bg:  #261a06;
+    --warning-border:#7a4d10;
+    --danger:      #f0435b;
+    --danger-bg:   #260b10;
+    --danger-border:#7a1a2a;
+    --radius:      12px;
+    --transition:  .25s cubic-bezier(.4,0,.2,1);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .container { width: 100%; max-width: 860px; padding: 40px 24px; }
+  .header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+  .header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, var(--primary), #6bb5ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .header p {
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+  @media (max-width: 700px) {
+    .cards { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px 24px;
+    text-decoration: none;
+    color: inherit;
+    transition: all var(--transition);
+    position: relative;
+    overflow: hidden;
+  }
+  .card:hover {
+    border-color: var(--primary-border);
+    background: var(--bg-hover);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px var(--primary-glow);
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--primary), transparent);
+    opacity: 0;
+    transition: opacity var(--transition);
+  }
+  .card:hover::before { opacity: 1; }
+  .card-icon {
+    width: 48px; height: 48px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    margin-bottom: 16px;
+  }
+  .card-icon.scene     { background: var(--primary-bg);  }
+  .card-icon.strategy  { background: var(--success-bg);  }
+  .card-icon.compare   { background: var(--warning-bg);  }
+  .card h2 {
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .card p {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+  .footer {
+    text-align: center;
+    margin-top: 48px;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>AGV 仓储 WCS 调度系统</h1>
+    <p>多场景模式 — 表单配置管理</p>
+  </div>
+
+  <div class="cards">
+    <a href="/scene-config.html" class="card">
+      <div class="card-icon scene">&#9881;</div>
+      <h2>场景配置</h2>
+      <p>管理仓库场景参数，包括巷道直送规则、补货策略、通道优先级等配置项，支持场景的增删改查与激活切换。</p>
+    </a>
+
+    <a href="/custom-strategy.html" class="card">
+      <div class="card-icon strategy">&#9733;</div>
+      <h2>自定义策略</h2>
+      <p>编排策略链，组合原子操作（如优先补货、定向搬运等），灵活构建自定义调度逻辑，满足复杂业务需求。</p>
+    </a>
+
+    <a href="/scene-compare.html" class="card">
+      <div class="card-icon compare">&#8644;</div>
+      <h2>场景对比</h2>
+      <p>并排对比不同场景的配置差异，直观查看各场景参数变化，辅助调度方案选型与效果评估。</p>
+    </a>
+  </div>
+
+  <div class="footer">
+    AGV Simulator v3.1 &middot; Multi-Scene Mode
+  </div>
+</div>
+</body>
+</html>

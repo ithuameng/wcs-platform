@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="generator" content="AGV 仓储调度系统">
+<title>AGV 仓储调度系统 — RCS 对接接口文档</title>
+<style>
+  @page {
+    size: A4;
+    margin: 2cm 2.5cm;
+  }
+  body {
+    font-family: "微软雅黑","SimSun",serif;
+    font-size: 14px;
+    color: #222;
+    line-height: 1.8;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 30px 40px;
+  }
+  h1 { font-size: 24px; text-align: center; margin-bottom: 5px; color: #1a1a1a; }
+  h2 { font-size: 18px; margin-top: 36px; padding-bottom: 6px; border-bottom: 2px solid #e65100; color: #e65100; }
+  h3 { font-size: 15px; margin-top: 24px; color: #333; }
+  .meta { text-align: center; color: #666; font-size: 13px; margin-bottom: 30px; }
+  p  { margin: 8px 0; }
+  ul, ol { margin: 6px 0 6px 20px; padding: 0; }
+  li { margin: 3px 0; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0 18px 0;
+    font-size: 13px;
+  }
+  th, td {
+    border: 1px solid #c0c0c0;
+    padding: 7px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #e65100;
+    color: #fff;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  tr:nth-child(even) td { background: #fff8f0; }
+
+  .api-block {
+    margin: 20px 0 30px 0;
+    padding: 16px 20px;
+    border-left: 4px solid #e65100;
+    background: #fef9f4;
+    border-radius: 4px;
+  }
+  .api-block h3 { margin-top: 0; }
+
+  .method-post {
+    display: inline-block;
+    background: #e65100;
+    color: #fff;
+    font-weight: bold;
+    padding: 2px 10px;
+    border-radius: 3px;
+    font-size: 12px;
+    margin-right: 8px;
+  }
+  .path {
+    font-family: Consolas, monospace;
+    font-size: 14px;
+    font-weight: bold;
+    color: #bf360c;
+  }
+
+  .code-block {
+    background: #2d2d2d;
+    color: #d4d4d4;
+    padding: 12px 16px;
+    border-radius: 5px;
+    font-family: Consolas,"Courier New",monospace;
+    font-size: 13px;
+    overflow-x: auto;
+    white-space: pre;
+    margin: 8px 0 12px 0;
+    line-height: 1.6;
+  }
+
+  .note {
+    background: #fff3e0;
+    border-left: 4px solid #ff9800;
+    padding: 10px 14px;
+    margin: 14px 0;
+    font-size: 13px;
+    border-radius: 3px;
+  }
+  .warn {
+    background: #ffebee;
+    border-left: 4px solid #f44336;
+    padding: 10px 14px;
+    margin: 14px 0;
+    font-size: 13px;
+    border-radius: 3px;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: bold;
+    margin: 0 4px;
+  }
+  .badge-orange { background: #e65100; color: #fff; }
+  .badge-green  { background: #4caf50; color: #fff; }
+  .badge-red    { background: #f44336; color: #fff; }
+  .badge-blue   { background: #1565c0; color: #fff; }
+  .toc { margin: 20px 0 10px 0; }
+  .toc li { margin: 5px 0; }
+  .seq-box {
+    background: #fafafa;
+    border: 1px solid #e0e0e0;
+    border-radius: 5px;
+    padding: 16px 20px;
+    margin: 14px 0;
+    font-family: Consolas,monospace;
+    font-size: 13px;
+    line-height: 2;
+  }
+</style>
+</head>
+<body>
+
+<h1>AGV 仓储调度系统</h1>
+<h1 style="font-size:20px;">RCS 对接接口文档 v1.0</h1>
+
+<div class="meta">
+  文档版本：1.0 &nbsp;|&nbsp; 日期：2026-06-26 &nbsp;|&nbsp; 基础路径：http://{host}:12000
+</div>
+
+<!-- ================ 目录 ================ -->
+<h2>目 录</h2>
+<ol class="toc">
+  <li><a href="#s1">概述</a></li>
+  <li><a href="#s2">系统交互架构</a></li>
+  <li><a href="#s3">通用说明</a></li>
+  <li><a href="#s4">接口详情</a>
+    <ol>
+      <li><a href="#s4-1">RCS 指令任务回传</a></li>
+      <li><a href="#s4-2">取卸货权限申请</a></li>
+    </ol>
+  </li>
+  <li><a href="#s5">状态码与枚举附录</a></li>
+  <li><a href="#s6">典型交互流程</a></li>
+</ol>
+
+<!-- ================ 概述 ================ -->
+<h2 id="s1">1. 概述</h2>
+
+<p>本文档定义 <strong>RCS（Robot Control System，机器人控制系统）</strong> 与 <strong>WCS（Warehouse Control System，仓储控制系统，即本系统）</strong> 之间的回调接口。</p>
+
+<p>交互方向：</p>
+<ul>
+  <li><strong>WCS → RCS</strong>（下发指令）：WCS 通过 HTTP 调用 RCS 的 <code>/external/order/add</code> 接口，将 AGV 任务步骤下发至 RCS 执行。<strong>此部分由本系统主动调用 RCS，接口由 RCS 提供，不在本文档范围内。</strong></li>
+  <li><strong>RCS → WCS</strong>（回调通知）：RCS 在执行过程中通过 <strong>本文档定义的两个回调接口</strong> 向 WCS 反馈任务状态和申请操作权限。<strong>此部分由 RCS 主动调用 WCS。</strong></li>
+</ul>
+
+<div class="note">
+  <strong>文档用途：</strong>本文档供 <strong>RCS 系统开发方</strong> 参考，实现对接 WCS 所需的两个回调接口调用。WMS 对接方请参阅《WMS 对接接口文档》。
+</div>
+
+<!-- ================ 系统交互架构 ================ -->
+<h2 id="s2">2. 系统交互架构</h2>
+
+<div class="seq-box">
+<strong>完整任务执行流程示意：</strong><br>
+<br>
+WMS ──下发任务──▶ WCS<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── 编排 AGV 步骤（Latent → Carry → ...）<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└── HTTP POST /external/order/add ──▶ RCS<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── AGV 执行任务<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+RCS ──① POST /rcsTaskResultBack ──────▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(状态回传)<br>
+RCS ──② POST /rcsPickPlacePermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(取卸货权限)<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;WCS ──回调──▶ WMS &nbsp;&nbsp;&nbsp;&nbsp;(任务状态通知)
+</div>
+
+<p><strong>关键概念：</strong></p>
+<ul>
+  <li><strong>batchNumber（批次号）</strong>：WCS 下发给 RCS 的任务批次号，等于步骤的唯一 ID（<code>stepId</code>，格式 <code>STEP_xxxxxxxxxxxxxxxx</code>）。RCS 在所有回调中必须携带此值，WCS 据此匹配对应的任务步骤。</li>
+  <li><strong>步骤（TaskStep）</strong>：一个 WMS 入库/出库任务被编排为多个串行步骤（Latent 潜伏 + Carry 搬运），每个步骤独立下发到 RCS。</li>
+  <li><strong>取卸货权限</strong>：AGV 到达取货/卸货点附近后，RCS 需向 WCS 申请权限，WCS 校验仓位当前状态是否满足步骤的期望状态。</li>
+</ul>
+
+<!-- ================ 通用说明 ================ -->
+<h2 id="s3">3. 通用说明</h2>
+
+<h3>3.1 请求格式</h3>
+<ul>
+  <li><strong>所有接口均为 POST 请求</strong></li>
+  <li><strong>Content-Type：</strong><code>application/json</code></li>
+  <li><strong>字符编码：</strong>UTF-8</li>
+  <li><strong>基础路径：</strong><code>http://{wcs-host}:12000</code></li>
+</ul>
+
+<h3>3.2 响应格式</h3>
+<p>WCS 返回统一 JSON 结构：</p>
+<div class="code-block">{
+  "code": 0,      // 0=处理成功，非0=系统异常
+  "msg": "success",
+  // ... 各接口特有字段
+}</div>
+
+<h3>3.3 错误响应</h3>
+<table>
+  <tr><th>场景</th><th>code</th><th>msg</th></tr>
+  <tr><td>成功</td><td>0</td><td>success</td></tr>
+  <tr><td>batchNumber 对应的步骤不存在</td><td>1</td><td>未找到对应步骤: xxx</td></tr>
+  <tr><td>仓位编码为空</td><td>2</td><td>PICK/PLACE 仓位为空</td></tr>
+  <tr><td>仓位不存在</td><td>3</td><td>仓位不存在: xxx</td></tr>
+</table>
+
+<!-- ================ 接口详情 ================ -->
+<h2 id="s4">4. 接口详情</h2>
+
+<!-- ---- 4.1 ---- -->
+<h3 id="s4-1">4.1 RCS 指令任务回传</h3>
+
+<div class="api-block">
+<h3><span class="method-post">POST</span><span class="path">/rcsTaskResultBack</span></h3>
+<p>AGV 任务状态发生变更时，RCS 调用此接口向 WCS 回传最新状态。</p>
+
+<h4>请求参数</h4>
+<table>
+  <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
+  <tr><td>batchNumber</td><td>String</td><td>是</td><td>批次号，对应当前步骤的 <code>stepId</code>（WCS 下发时传入），不可为空</td></tr>
+  <tr><td>status</td><td>Integer</td><td>是</td><td>AGV 任务状态，枚举值见下表</td></tr>
+  <tr><td>pickupCompleted</td><td>Boolean</td><td>否</td><td>是否已完成取货。仅在 <code>status=3</code>（任务中）时有效。为 <code>true</code> 时 WCS 会提前释放源仓位锁并推进状态</td></tr>
+</table>
+
+<h4>status 枚举值</h4>
+<table>
+  <tr><th>值</th><th>含义</th><th>RCS 调用时机</th><th>WCS 处理逻辑</th></tr>
+  <tr><td>0</td><td>init <span class="badge badge-green">初始</span></td><td>RCS 接收到任务后首次回传</td><td>仅记录状态，继续等待</td></tr>
+  <tr><td>1</td><td>已分解 <span class="badge badge-blue">分解中</span></td><td>任务已被分解为底层指令</td><td>仅记录状态，继续等待</td></tr>
+  <tr><td>2</td><td>已派发 <span class="badge badge-blue">派发中</span></td><td>指令已派发至 AGV</td><td>仅记录状态，继续等待</td></tr>
+  <tr><td>3</td><td>任务中 <span class="badge badge-orange">执行中</span></td><td>AGV 正在执行移动/取货/卸货</td><td>若有 <code>pickupCompleted=true</code> 则提前释放源位；否则仅记录，继续等待</td></tr>
+  <tr><td>4</td><td>已完成 <span class="badge badge-green">完成</span></td><td>AGV 完成指定任务（到达目标位）</td><td>更新仓位状态，推进下一步骤</td></tr>
+  <tr><td>5</td><td>已取消 <span class="badge badge-red">取消</span></td><td>任务被取消</td><td>步骤标记为 FAILED</td></tr>
+  <tr><td>6</td><td>异常 <span class="badge badge-red">异常</span></td><td>执行过程中发生异常</td><td>步骤标记为 FAILED，需人工排查</td></tr>
+</table>
+
+<h4>请求示例</h4>
+<p><strong>场景 A — 任务完成后回传：</strong></p>
+<div class="code-block">{
+  "batchNumber": "STEP_a1b2c3d4e5f67890",
+  "status": 4
+}</div>
+
+<p><strong>场景 B — 执行中，取货完成（提前释放源位）：</strong></p>
+<div class="code-block">{
+  "batchNumber": "STEP_a1b2c3d4e5f67890",
+  "status": 3,
+  "pickupCompleted": true
+}</div>
+
+<p><strong>场景 C — 异常回传：</strong></p>
+<div class="code-block">{
+  "batchNumber": "STEP_a1b2c3d4e5f67890",
+  "status": 6
+}</div>
+
+<h4>成功响应</h4>
+<table>
+  <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+  <tr><td>code</td><td>Integer</td><td>始终为 0（接收成功）</td></tr>
+  <tr><td>msg</td><td>String</td><td>固定为 "success"</td></tr>
+  <tr><td>data</td><td>Object</td><td>保留扩展字段，通常为 null</td></tr>
+</table>
+
+<div class="code-block">{
+  "code": 0,
+  "msg": "success",
+  "data": null
+}</div>
+
+<div class="note">
+  <strong>RCS 轮询建议：</strong>
+  <ul>
+    <li>接收 WCS 下发的任务后，立即回传 <code>status=0</code>；</li>
+    <li>分解后回传 <code>status=1</code>；</li>
+    <li>派发后回传 <code>status=2</code>，然后进入等待取卸货权限阶段；</li>
+    <li>AGV 开始执行后回传 <code>status=3</code>，取货完成时一并携带 <code>pickupCompleted=true</code>；</li>
+    <li>任务完全完成后回传 <code>status=4</code>。</li>
+  </ul>
+</div>
+
+<div class="warn">
+  <strong>重要：</strong>WCS 不会等待所有中间状态（0~3），只关心最终的 4/5/6。但是：<br>
+  ① 中间状态（0~3）会持久化到数据库，建议 RCS 在状态变化时及时回传，保证数据一致性；<br>
+  ② 若回传 <code>pickupCompleted=true</code>（取货完成），WCS 会提前释放源仓位，让后续步骤可以尽早开始，提升整体吞吐；<br>
+  ③ 若 <code>status=4</code> 时未传 <code>pickupCompleted</code>，WCS 会自动补做取货完成逻辑，保证步骤完整性。
+</div>
+</div>
+
+<!-- ---- 4.2 ---- -->
+<h3 id="s4-2">4.2 取卸货权限申请</h3>
+
+<div class="api-block">
+<h3><span class="method-post">POST</span><span class="path">/rcsPickPlacePermission</span></h3>
+<p>AGV 行驶至距取货点/卸货点一定距离后，RCS 调用此接口向 WCS 申请是否允许执行取货（PICK）或卸货（PLACE）动作。</p>
+
+<p>WCS 根据步骤定义的<strong>期望仓位状态</strong>与<strong>实际仓位状态</strong>进行比对：</p>
+<ul>
+  <li><strong>PICK（取货）</strong>：比对源仓位（fromPosition）实际状态 == 步骤的 expectFromState</li>
+  <li><strong>PLACE（卸货）</strong>：比对目标仓位（toPosition）实际状态 == 步骤的 expectToState</li>
+</ul>
+<p>一致则允许，不一致则拒绝。RCS 被拒绝后应<strong>持续轮询</strong>直至允许。</p>
+
+<h4>请求参数</h4>
+<table>
+  <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
+  <tr><td>batchNumber</td><td>String</td><td>是</td><td>批次号，对应当前步骤的 <code>stepId</code></td></tr>
+  <tr><td>taskType</td><td>String</td><td>是</td><td>操作类型，仅允许 <code>PICK</code>（取货）或 <code>PLACE</code>（卸货）</td></tr>
+</table>
+
+<h4>请求示例</h4>
+<p><strong>取货权限申请：</strong></p>
+<div class="code-block">{
+  "batchNumber": "STEP_a1b2c3d4e5f67890",
+  "taskType": "PICK"
+}</div>
+
+<p><strong>卸货权限申请：</strong></p>
+<div class="code-block">{
+  "batchNumber": "STEP_a1b2c3d4e5f67890",
+  "taskType": "PLACE"
+}</div>
+
+<h4>响应参数</h4>
+<table>
+  <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+  <tr><td>code</td><td>Integer</td><td>0=处理成功，非0=系统异常（步骤不存在、仓位不存在等）</td></tr>
+  <tr><td>msg</td><td>String</td><td>响应消息</td></tr>
+  <tr><td>allowed</td><td>Boolean</td><td>是否允许执行。仅 code=0 时有意义</td></tr>
+  <tr><td>positionCode</td><td>String</td><td>校验的目标仓位编码（取货时为源位，卸货时为目标位）</td></tr>
+  <tr><td>reason</td><td>String</td><td>拒绝原因（仅 <code>allowed=false</code> 时返回）</td></tr>
+</table>
+
+<h4>成功响应 — 允许</h4>
+<div class="code-block">{
+  "code": 0,
+  "msg": "success",
+  "allowed": true,
+  "positionCode": "BUFFER_03"
+}</div>
+
+<h4>成功响应 — 拒绝（状态不匹配，需等待）</h4>
+<div class="code-block">{
+  "code": 0,
+  "msg": "success",
+  "allowed": false,
+  "positionCode": "BUFFER_03",
+  "reason": "仓位 BUFFER_03 期望状态=HAS_RACK_GOODS，实际状态=LOCKED"
+}</div>
+
+<h4>系统异常响应 — 步骤不存在</h4>
+<div class="code-block">{
+  "code": 1,
+  "msg": "未找到对应步骤: STEP_xxxxxxxxxxxxxxxx"
+}</div>
+
+<div class="note">
+  <strong>特殊规则：无期望状态约束</strong><br>
+  <br>
+  某些场景下步骤的期望状态为 <code>null</code>（例如搬运AGV将货物放置到存储区时，存储区不校验状态），此时 WCS <strong>直接通过</strong>，返回 <code>allowed=true</code>。此设计等价于"无需校验，直接放行"。
+</div>
+
+<div class="warn">
+  <strong>轮询建议：</strong>
+  <ul>
+    <li>RCS 被拒绝（<code>allowed=false</code>）后，应在合理间隔（如 500ms~1s）后重新调用该接口；</li>
+    <li>常见拒绝场景：仓位当前被其他步骤锁定（LOCKED），待上一步骤释放后会自动变为期望状态；</li>
+    <li>不应无限轮询。若持续被拒超过一定时间（建议 30s），应中止并上报异常。</li>
+  </ul>
+</div>
+</div>
+
+<!-- ================ 状态码与枚举附录 ================ -->
+<h2 id="s5">5. 状态码与枚举附录</h2>
+
+<h3>5.1 AGV 任务状态（status）</h3>
+<table>
+  <tr><th>枚举值</th><th>code</th><th>含义</th><th>WCS 行为</th></tr>
+  <tr><td>init</td><td>0</td><td>初始化</td><td>记录，继续等待</td></tr>
+  <tr><td>已分解</td><td>1</td><td>任务已分解为底层指令</td><td>记录，继续等待</td></tr>
+  <tr><td>已派发</td><td>2</td><td>指令已派发至 AGV</td><td>记录，继续等待</td></tr>
+  <tr><td>任务中</td><td>3</td><td>AGV 正在执行</td><td>若有 pickupCompleted 则释放源位；否则记录并等待</td></tr>
+  <tr><td>已完成</td><td>4</td><td>AGV 执行完成</td><td>更新仓位、推进下一步骤、回调 WMS</td></tr>
+  <tr><td>已取消</td><td>5</td><td>任务被取消</td><td>步骤标记 FAILED</td></tr>
+  <tr><td>异常</td><td>6</td><td>执行异常</td><td>步骤标记 FAILED</td></tr>
+</table>
+
+<h3>5.2 仓位状态枚举（PositionState）</h3>
+<table>
+  <tr><th>枚举值</th><th>code</th><th>中文描述</th></tr>
+  <tr><td>FREE</td><td>0</td><td>空闲无空架</td></tr>
+  <tr><td>HAS_RACK</td><td>1</td><td>有空架无货</td></tr>
+  <tr><td>HAS_RACK_GOODS</td><td>2</td><td>空架有货</td></tr>
+  <tr><td>LOCKED</td><td>3</td><td>任务锁定中（不可操作）</td></tr>
+</table>
+
+<h3>5.3 步骤类型（StepType）</h3>
+<table>
+  <tr><th>枚举值</th><th>AGV</th><th>说明</th></tr>
+  <tr><td>LATENT</td><td>潜伏 AGV</td><td>顶升式，在缓存区 ↔ 接驳位之间移动空架/货物</td></tr>
+  <tr><td>CARRY</td><td>搬运 AGV</td><td>叉取式，在接驳位 ↔ 存储区之间移动货物</td></tr>
+</table>
+
+<h3>5.4 取卸货权限校验逻辑</h3>
+<table>
+  <tr><th>步骤类型</th><th>taskType</th><th>校验仓位</th><th>校验值</th><th>典型期望</th></tr>
+  <tr><td>LATENT</td><td>PICK</td><td>fromPosition（源位）</td><td>expectFromState</td><td>HAS_RACK_GOODS 或 HAS_RACK</td></tr>
+  <tr><td>LATENT</td><td>PLACE</td><td>toPosition（目标位）</td><td>expectToState</td><td>FREE 或 HAS_RACK</td></tr>
+  <tr><td>CARRY</td><td>PICK</td><td>fromPosition（源位）</td><td>expectFromState</td><td>HAS_RACK_GOODS</td></tr>
+  <tr><td>CARRY</td><td>PLACE</td><td>toPosition（目标位）</td><td>expectToState</td><td>null（存储区不校验）或 HAS_RACK</td></tr>
+</table>
+
+<!-- ================ 典型交互流程 ================ -->
+<h2 id="s6">6. 典型交互流程</h2>
+
+<h3 id="s6-1">6.1 入库步骤完整交互（潜伏 AGV + 搬运 AGV）</h3>
+
+<div class="seq-box">
+<strong>Step 1: 潜伏 AGV 搬运货物到接驳位</strong><br>
+<br>
+WCS ──POST /external/order/add──▶ RCS &nbsp;&nbsp;&nbsp;&nbsp;{batchNumber=STEP_xxx, from=BUFFER_03, to=DOCK_01}<br>
+RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=0}<br>
+RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=1}<br>
+RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=2}<br>
+RCS ──POST /rcsPickPlacePermission─▶ WCS {batchNumber=STEP_xxx, taskType=PICK}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 BUFFER_03 状态 == HAS_RACK_GOODS → 允许<br>
+RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=3, pickupCompleted=true}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 提前释放 BUFFER_03 状态 HAS_RACK_GOODS→FREE<br>
+RCS ──POST /rcsPickPlacePermission─▶ WCS {batchNumber=STEP_xxx, taskType=PLACE}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 DOCK_01 状态 == FREE → 允许<br>
+RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=4}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 更新 DOCK_01→HAS_RACK_GOODS，步骤完成，推进 Step 2<br>
+<br>
+<strong>Step 2: 搬运 AGV 搬运货物到存储区</strong><br>
+<br>
+WCS ──POST /external/order/add──▶ RCS<br>
+&nbsp;&nbsp;&nbsp;&nbsp;(RCS 同理执行取货/卸货权限申请 + 状态回传)<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 最终：DOCK_01→HAS_RACK, STORE_03→HAS_RACK_GOODS<br>
+<br>
+──▶ WMS 回调：taskStatus(DONE)
+</div>
+
+<h3 id="s6-2">6.2 权限被拒时 RCS 轮询</h3>
+
+<div class="seq-box">
+<strong>场景：目标仓位被锁定</strong><br>
+<br>
+RCS ──POST /rcsPickPlacePermission─▶ WCS &nbsp;&nbsp;{taskType=PLACE}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── {"allowed":false,"reason":"仓位 DOCK_01 期望状态=FREE，实际状态=LOCKED"}<br>
+<br>
+（等待 1s，仓位锁由上一个步骤完成后释放）<br>
+<br>
+RCS ──POST /rcsPickPlacePermission─▶ WCS &nbsp;&nbsp;{taskType=PLACE}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── {"allowed":true,"positionCode":"DOCK_01"}<br>
+<br>
+RCS ──▶ AGV 执行卸货操作
+</div>
+
+<hr style="margin-top:40px;">
+<p style="text-align:center; color:#999; font-size:12px;">— 文档结束 —</p>
+
+</body>
+</html>

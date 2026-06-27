@@ -1,0 +1,212 @@
+package com.warehouse.simulator.service.orchestration;
+
+import com.warehouse.simulator.model.SceneConfig;
+import com.warehouse.simulator.model.Position;
+import com.warehouse.simulator.model.ZoneType;
+import com.warehouse.simulator.service.position.PositionService;
+import com.warehouse.simulator.service.config.SceneConfigService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.*;
+
+/**
+ * 场景路由器
+ *
+ * 根据当前激活的场景配置，决定：
+ *   1. 是否允许某类任务（入库/出库/移库）
+ *   2. 是否启用直运模式
+ *   3. 使用哪种 AGV 类型
+ *   4. 接驳位策略（NORMAL/SKIP/NO_DOCK）
+ */
+@Component
+public class SceneRouter {
+
+    private static final Logger log = LoggerFactory.getLogger(SceneRouter.class);
+
+    private final SceneConfigService sceneConfigService;
+    private final PositionService positionService;
+
+    /** 直运配置的正则 */
+    private static final Pattern DIRECT_AISLE_PATTERN = Pattern.compile("\\(([^)]+)\\)");
+
+    public SceneRouter(SceneConfigService sceneConfigService, PositionService positionService) {
+        this.sceneConfigService = sceneConfigService;
+        this.positionService = positionService;
+    }
+
+    /**
+     * 获取当前激活的场景配置
+     */
+    public SceneConfig getActiveScene() {
+        return sceneConfigService.getActiveScene();
+    }
+
+    // ==================== 任务类型校验 ====================
+
+    /**
+     * 校验入库任务是否允许
+     * @throws IllegalStateException 如果不允许
+     */
+    public void checkInboundAllowed() {
+        SceneConfig scene = getActiveScene();
+        if (!scene.isInboundEnabled()) {
+            throw new IllegalStateException("当前场景 '" + scene.getSceneName() + "' 不允许入库操作");
+        }
+    }
+
+    /**
+     * 校验出库任务是否允许
+     */
+    public void checkOutboundAllowed() {
+        SceneConfig scene = getActiveScene();
+        if (!scene.isOutboundEnabled()) {
+            throw new IllegalStateException("当前场景 '" + scene.getSceneName() + "' 不允许出库操作");
+        }
+    }
+
+    /**
+     * 校验移库任务是否允许
+     */
+    public void checkMoveAllowed() {
+        SceneConfig scene = getActiveScene();
+        if (!scene.isMoveEnabled()) {
+            throw new IllegalStateException("当前场景 '" + scene.getSceneName() + "' 不允许移库操作");
+        }
+    }
+
+    /**
+     * 校验补空架任务是否允许
+     */
+    public void checkReplenishAllowed() {
+        SceneConfig scene = getActiveScene();
+        if (!scene.isReplenishEnabled()) {
+            throw new IllegalStateException("当前场景 '" + scene.getSceneName() + "' 不允许补空架操作");
+        }
+    }
+
+    // ==================== 直运判断 ====================
+
+    /**
+     * 判断指定巷道+排号是否为直运模式
+     */
+    public boolean isDirectAisle(String aisleCode, Integer rowNo) {
+        SceneConfig scene = getActiveScene();
+
+        // 全域直运
+        if (scene.isGlobalDirect()) {
+            return true;
+        }
+
+        // 无直运配置
+        if (scene.getDirectAisles() == null || scene.getDirectAisles().isEmpty()) {
+            return false;
+        }
+
+        if (aisleCode == null) return false;
+
+        Map<String, Set<Integer>> config = parseDirectAisleConfig(scene.getDirectAisles());
+        Set<Integer> rows = config.get(aisleCode);
+        if (rows == null) return false;
+        // 空集合 = 全巷道直运
+        if (rows.isEmpty()) return true;
+        // 非空集合 = 仅匹配指定排号
+        return rowNo != null && rows.contains(rowNo);
+    }
+
+    // ==================== AGV 类型判断 ====================
+
+    /**
+     * 是否启用潜伏AGV
+     */
+    public boolean isLatentEnabled() {
+        return getActiveScene().isLatentEnabled();
+    }
+
+    /**
+     * 是否启用搬运AGV
+     */
+    public boolean isCarryEnabled() {
+        return getActiveScene().isCarryEnabled();
+    }
+
+    // ==================== 接驳位策略 ====================
+
+    /**
+     * 是否跳过接驳位（纯搬运直达或全域直运）
+     */
+    public boolean isSkipDock() {
+        return getActiveScene().isSkipDock();
+    }
+
+    /**
+     * 是否无接驳位
+     */
+    public boolean isNoDock() {
+        return getActiveScene().isNoDock();
+    }
+
+    // ==================== 热力巷道 ====================
+
+    /**
+     * 判断指定巷道是否为热力巷道（高优先级调度）
+     * <p>
+     * 热力巷道由场景配置中的 highPriorityAisles 白名单决定。
+     * 仅当 hotAisleEnabled=true 时才生效。
+     */
+    public boolean isHotAisle(String aisleCode) {
+        SceneConfig scene = getActiveScene();
+        if (!scene.isHotAisleEnabled()) {
+            return false;
+        }
+        String aisles = scene.getHighPriorityAisles();
+        if (aisles == null || aisles.isEmpty()) {
+            return false;
+        }
+        if (aisleCode == null) return false;
+        return Arrays.asList(aisles.split(",")).stream()
+                .anyMatch(a -> a.trim().equalsIgnoreCase(aisleCode));
+    }
+
+    /**
+     * 获取热力巷道排单优先级倍率
+     */
+    public int getHotAisleBoostFactor() {
+        return getActiveScene().getHotAisleBoostFactor();
+    }
+
+    /**
+     * 热力巷道功能是否启用
+     */
+    public boolean isHotAisleEnabled() {
+        return getActiveScene().isHotAisleEnabled();
+    }
+
+    // ==================== 解析直运配置 ====================
+
+    private static Map<String, Set<Integer>> parseDirectAisleConfig(String config) {
+        if (config == null || config.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<String, Set<Integer>> result = new LinkedHashMap<>();
+        Matcher matcher = DIRECT_AISLE_PATTERN.matcher(config);
+        while (matcher.find()) {
+            String group = matcher.group(1).trim();
+            int commaIdx = group.indexOf(',');
+            if (commaIdx > 0) {
+                String aisle = group.substring(0, commaIdx).trim();
+                String rowStr = group.substring(commaIdx + 1).trim();
+                try {
+                    int row = Integer.parseInt(rowStr);
+                    result.computeIfAbsent(aisle, k -> new LinkedHashSet<>()).add(row);
+                } catch (NumberFormatException ignored) {}
+            } else {
+                result.putIfAbsent(group, Collections.emptySet());
+            }
+        }
+        return result;
+    }
+}
