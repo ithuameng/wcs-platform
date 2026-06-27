@@ -63,11 +63,11 @@
 
 ![JavaFX 面板](img/javafx.png)
 
-![AI 面板](img/ai.png)
-
 - **Web 管理页面** — 场景配置、策略编排、场景对比、链路追踪
 
 ![场景配置](img/scene-config.png)
+
+![场景策略链配置](img/scene-strategy-config.png)
 
 ![策略配置](img/custom-strategy.png)
 
