@@ -41,6 +41,7 @@ import javafx.scene.shape.Arc;
 import javafx.scene.shape.ArcType;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Ellipse;
+import javafx.scene.input.MouseButton;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.text.Font;
@@ -111,6 +112,7 @@ public class GuiMain extends Application {
     private Stage primaryStage;
     private SplitPane mainSplitPane;
     private static final double DEFAULT_DIVIDER_POSITION = 0.4;
+    private static final double MAX_DIVIDER_POSITION = 0.85;
     private TrayIcon trayIcon;
 
     // 线程
@@ -605,14 +607,20 @@ public class GuiMain extends Application {
         root.setDividerPosition(0, DEFAULT_DIVIDER_POSITION);
         root.setStyle("-fx-background-color: #0b0e17; -fx-box-border: transparent;");
 
-        // 双击分割线还原默认比例
+        // 双击分割线：左键还原默认比例，右键最大化库位网络
         root.skinProperty().addListener((obs, oldSkin, newSkin) -> {
             if (newSkin != null) {
                 javafx.application.Platform.runLater(() -> {
                     for (javafx.scene.Node divider : root.lookupAll(".split-pane-divider")) {
                         divider.setOnMouseClicked(e -> {
                             if (e.getClickCount() == 2) {
-                                root.setDividerPosition(0, DEFAULT_DIVIDER_POSITION);
+                                if (e.getButton() == MouseButton.SECONDARY) {
+                                    // 右键双击 → 最大化库位网络（左侧面板）
+                                    root.setDividerPosition(0, MAX_DIVIDER_POSITION);
+                                } else if (e.getButton() == MouseButton.PRIMARY) {
+                                    // 左键双击 → 还原默认比例
+                                    root.setDividerPosition(0, DEFAULT_DIVIDER_POSITION);
+                                }
                             }
                         });
                     }
