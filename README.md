@@ -133,7 +133,7 @@
 
 ```bash
 # 1. 克隆项目
-git clone https://gitee.com/yourname/agv-simulator.git
+git clone https://gitee.com/ithuameng/agv-simulator.git
 cd agv-simulator
 
 # 2. 导入数据库
