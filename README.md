@@ -61,15 +61,15 @@
 ### 🖥️ 双模 UI
 - **JavaFX 桌面客户端** — 11 个功能面板，深色主题，实时监控
 
-![JavaFX 面板](img/javafx.png.png)
+![JavaFX 面板](img/javafx.png)
 
-![AI 面板](ai.png.png)
+![AI 面板](img/ai.png)
 
 - **Web 管理页面** — 场景配置、策略编排、场景对比、链路追踪
 
-![场景配置](img/scene-config.png.png)
+![场景配置](img/scene-config.png)
 
-![策略配置](img/custom-strategy.png.png)
+![策略配置](img/custom-strategy.png)
 
 ---
 
