@@ -111,13 +111,14 @@ public class TaskOrchestrator {
                     Arrays.asList("NormalInboundStrategy", "InboundWithClearStrategy"));
         }
 
-        // dockStrategy 介入：SKIP/NO_DOCK 场景下自动注入直运策略
-        //   SKIP: 有接驳位但跳过 → 注入 DirectCarryStrategy（搬运AGV直达）
-        //   NO_DOCK: 无接驳位仓库 → 注入 DirectCarryNoRackStrategy（搬运AGV直达，不留空架）
-        if (sceneRouter != null && (sceneRouter.isSkipDock() || sceneRouter.isNoDock())
+        // dockStrategy 介入：SKIP/NO_DOCK/直运巷道 自动注入直运策略
+        //   SKIP:     有接驳位但跳过 → 注入 DirectCarryStrategy（搬运AGV直达）
+        //   NO_DOCK:  无接驳位仓库   → 注入 DirectCarryNoRackStrategy（搬运AGV直达，不留空架）
+        //   直运巷道: 指定巷道跳过接驳位 → 注入 DirectCarryStrategy
+        if (sceneRouter != null && (sceneRouter.isSkipDock() || sceneRouter.isNoDock() || isDirect)
                 && (chain.isEmpty() || chain.stream().noneMatch(s -> s instanceof DirectCarryStrategy || s instanceof DirectCarryNoRackStrategy))) {
-            String mode = sceneRouter.isNoDock() ? "NO_DOCK" : "SKIP";
-            log.info("[{}] dockStrategy={}，自动使用直运策略", taskLabel, mode);
+            String mode = sceneRouter.isNoDock() ? "NO_DOCK" : (sceneRouter.isSkipDock() ? "SKIP" : "直运巷道(" + storageAisle + ")");
+            log.info("[{}] {}，自动使用直运策略", taskLabel, mode);
             chain = new ArrayList<>(chain);
             OrchestrationStrategy ds = resolveStrategyByName(
                     sceneRouter.isNoDock() ? "DirectCarryNoRackStrategy" : "DirectCarryStrategy");
@@ -145,7 +146,7 @@ public class TaskOrchestrator {
         PositionState targetExpect = parseState(rule != null ? rule.getTargetExpect() : null, PositionState.FREE);
         ZoneType targetZone = getZoneType(rule != null ? rule.getTargetZone() : null, ZoneType.STORAGE);
 
-        String label = isDirect ? taskLabel + "(直运)" : taskLabel;
+        String label = taskLabel;
         OrchestrationResult result = buildWithStrategies(taskNo,
                 bufferCode, sourceExpect, sourceZone,
                 storageCode, targetExpect, targetZone,
@@ -193,13 +194,14 @@ public class TaskOrchestrator {
                     Arrays.asList("NormalOutboundStrategy", "OutboundWithReplenishStrategy"));
         }
 
-        // dockStrategy 介入：SKIP/NO_DOCK 场景下自动注入直运策略
-        //   SKIP: 有接驳位但跳过 → 注入 DirectCarryStrategy（搬运AGV直达）
-        //   NO_DOCK: 无接驳位仓库 → 注入 DirectCarryNoRackStrategy（搬运AGV直达，不留空架）
-        if (sceneRouter != null && (sceneRouter.isSkipDock() || sceneRouter.isNoDock())
+        // dockStrategy 介入：SKIP/NO_DOCK/直运巷道 自动注入直运策略
+        //   SKIP:     有接驳位但跳过 → 注入 DirectCarryStrategy（搬运AGV直达）
+        //   NO_DOCK:  无接驳位仓库   → 注入 DirectCarryNoRackStrategy（搬运AGV直达，不留空架）
+        //   直运巷道: 指定巷道跳过接驳位 → 注入 DirectCarryStrategy
+        if (sceneRouter != null && (sceneRouter.isSkipDock() || sceneRouter.isNoDock() || isDirect)
                 && (chain.isEmpty() || chain.stream().noneMatch(s -> s instanceof DirectCarryStrategy || s instanceof DirectCarryNoRackStrategy))) {
-            String mode = sceneRouter.isNoDock() ? "NO_DOCK" : "SKIP";
-            log.info("[出库] dockStrategy={}，自动使用直运策略", mode);
+            String mode = sceneRouter.isNoDock() ? "NO_DOCK" : (sceneRouter.isSkipDock() ? "SKIP" : "直运巷道(" + storageAisle + ")");
+            log.info("[出库] {}，自动使用直运策略", mode);
             chain = new ArrayList<>(chain);
             OrchestrationStrategy ds = resolveStrategyByName(
                     sceneRouter.isNoDock() ? "DirectCarryNoRackStrategy" : "DirectCarryStrategy");
