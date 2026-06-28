@@ -124,7 +124,7 @@ agv:
     # OpenAI 兼容 API 地址（阿里云百炼）
     base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
     # API Key（必填，若不填则 AI 面板不加载）
-    api-key: sk-ws-H.RPPPRRH.4sV5.MEUCIQCd-DRNxXs_9N8zLzX9n6uV5LmoymtpHu2-30HmDANKEAIgbpPlG79CkPXHa2dCBxaJPP5nu89yNHLV8vaSn2QNvFs
+    api-key:
     # 模型名称（qwen-plus 性价比高，也可换 qwen-max/qwen-turbo）
     model: qwen-plus
     # 系统角色提示词（v4.3 全能版 — P0-P2 全面增强）
