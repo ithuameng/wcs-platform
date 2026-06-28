@@ -47,6 +47,7 @@ public class OrderPoolOrchestrator {
     private final TaskPlanStore taskPlanStore;
     private final AgvTaskQueue agvTaskQueue;
     private final PositionService positionService;
+    private final SceneRouter sceneRouter;
 
     /** 蓄单池功能开关 */
     private final AtomicBoolean enabled;
@@ -68,6 +69,7 @@ public class OrderPoolOrchestrator {
             TaskPlanStore taskPlanStore,
             AgvTaskQueue agvTaskQueue,
             PositionService positionService,
+            SceneRouter sceneRouter,
             @Value("${wcs.order-pool.enabled:false}") boolean enabled) {
         this.orderPoolService = orderPoolService;
         this.accumulationTimer = accumulationTimer;
@@ -76,6 +78,7 @@ public class OrderPoolOrchestrator {
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.positionService = positionService;
+        this.sceneRouter = sceneRouter;
         this.enabled = new AtomicBoolean(enabled);
 
         this.orchestrateExecutor = Executors.newSingleThreadExecutor(r -> {
@@ -150,7 +153,22 @@ public class OrderPoolOrchestrator {
 
         log.info("[蓄单编排器] 当前活跃通道（锁定）: {}", activeAisles);
 
-        // 2. 按通道顺序取单并编排
+        // 2. 热力巷道优先：确保热力巷道排在活跃通道队列最前面（二次保障）
+        //    即使 activeChannelManager 缓存了旧顺序，编排时仍强制热力巷道优先取单
+        if (sceneRouter != null && sceneRouter.isHotAisleEnabled()) {
+            List<String> sorted = new ArrayList<>(activeAisles);
+            sorted.sort((a, b) -> {
+                boolean aHot = sceneRouter.isHotAisle(a);
+                boolean bHot = sceneRouter.isHotAisle(b);
+                if (aHot && !bHot) return -1;
+                if (!aHot && bHot) return 1;
+                return 0; // 同为热力或同为非热力，保持原顺序
+            });
+            activeAisles = sorted;
+            log.debug("[蓄单编排器] 热力巷道优先排序后: {}", activeAisles);
+        }
+
+        // 3. 按通道顺序取单并编排
         // 策略：先按活跃通道顺序，每个通道内按优先级+入池时间排序取单
         // 注意：先把该通道所有订单一次性移入暂存区，再逐个编排。
         // 这样编排失败回滚后，不会在同一轮中再次取到该订单（避免死循环）。

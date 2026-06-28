@@ -3,9 +3,11 @@ package com.warehouse.simulator.service.pool;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.warehouse.simulator.entity.ActiveChannelEntity;
 import com.warehouse.simulator.mapper.ActiveChannelMapper;
+import com.warehouse.simulator.service.orchestration.SceneRouter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
@@ -44,11 +46,16 @@ public class ActiveChannelManager {
     /** 数据库持久化 Mapper（可选注入） */
     private final ActiveChannelMapper activeChannelMapper;
 
+    /** 场景路由器（用于热力巷道判断） */
+    private final SceneRouter sceneRouter;
+
     public ActiveChannelManager(
             @Value("${wcs.order-pool.max-active-channels:3}") int maxActiveChannels,
-            ActiveChannelMapper activeChannelMapper) {
+            ActiveChannelMapper activeChannelMapper,
+            @Lazy SceneRouter sceneRouter) {
         this.maxActiveChannels = maxActiveChannels;
         this.activeChannelMapper = activeChannelMapper;
+        this.sceneRouter = sceneRouter;
         log.info("[通道管理] 初始化完成，最大活跃通道数={}", maxActiveChannels);
     }
 
@@ -106,6 +113,18 @@ public class ActiveChannelManager {
         if (counts.isEmpty()) {
             clearActiveState();
             return activeChannels;
+        }
+
+        // 热力巷道加权排序：对白名单中的巷道订单数乘以倍率，使其更容易进入活跃通道前列
+        if (sceneRouter != null && sceneRouter.isHotAisleEnabled()) {
+            int boostFactor = sceneRouter.getHotAisleBoostFactor();
+            counts = new ArrayList<>(counts); // 防御性拷贝，避免修改调用方列表
+            counts.sort((a, b) -> {
+                int weightA = a.getValue() * (sceneRouter.isHotAisle(a.getKey()) ? boostFactor : 1);
+                int weightB = b.getValue() * (sceneRouter.isHotAisle(b.getKey()) ? boostFactor : 1);
+                return Integer.compare(weightB, weightA); // 降序
+            });
+            log.debug("[通道管理] 热力巷道已启用，加权排序: boostFactor={}", boostFactor);
         }
 
         // 脏检查：如果通道分布没变，避免重复计算

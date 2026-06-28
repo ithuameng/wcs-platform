@@ -50,7 +50,7 @@ public class AgvTaskQueue {
     private volatile long maxWaitMs;
 
     public AgvTaskQueue(AgvFleetConfig fleetConfig,
-                        @Value("${wcs.aisle-priority.enabled:true}") boolean aislePriorityEnabled,
+                        @Value("${wcs.aisle-priority.enabled:false}") boolean aislePriorityEnabled,
                         @Value("${wcs.aisle-priority.max-wait-ms:30000}") long maxWaitMs) {
         this.aislePriorityEnabled = aislePriorityEnabled;
         this.maxWaitMs = maxWaitMs;
