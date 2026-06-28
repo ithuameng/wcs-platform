@@ -181,13 +181,28 @@ public class WmsTaskPanel {
         addBtn = new Button("➕ 添加到队列");
         addBtn.getStyleClass().add("btn-success");
         addBtn.setStyle("-fx-font-size: 11px;");
-        addBtn.setTooltip(new Tooltip("将当前表单内容添加到待下发队列（Enter 快捷键）"));
+        addBtn.setTooltip(new Tooltip("将当前表单内容添加到待下发队列\n[Enter] 添加 | [Ctrl+Enter] 下发全部 | [Esc] 清空表单 | [Ctrl+D] 清空队列"));
         addBtn.setOnAction(e -> addToPending());
 
         // Enter 键快捷添加：在任意表单字段按 Enter → 添加到队列
         javafx.event.EventHandler<javafx.scene.input.KeyEvent> enterHandler = event -> {
             if (event.getCode() == javafx.scene.input.KeyCode.ENTER) {
-                addToPending();
+                if (event.isControlDown()) {
+                    // Ctrl+Enter: 一键下发全部
+                    dispatchAll();
+                } else {
+                    addToPending();
+                }
+                event.consume();
+            } else if (event.getCode() == javafx.scene.input.KeyCode.ESCAPE) {
+                // Escape: 清空表单
+                clearForm();
+                event.consume();
+            } else if (event.isControlDown() && event.getCode() == javafx.scene.input.KeyCode.D) {
+                // Ctrl+D: 清空队列
+                pendingItems.clear();
+                pendingTasks.clear();
+                updatePendingCount();
                 event.consume();
             }
         };
@@ -195,6 +210,9 @@ public class WmsTaskPanel {
         taskNoField.setOnKeyPressed(enterHandler);
         fromField.setOnKeyPressed(enterHandler);
         toField.setOnKeyPressed(enterHandler);
+
+        // 整个面板也监听快捷键
+        box.setOnKeyPressed(enterHandler);
 
         // 快捷场景（紧凑型，带业务语义）
         Label quickLabel = new Label("快捷场景");
@@ -254,7 +272,7 @@ public class WmsTaskPanel {
         pendingList.setPrefHeight(100);
         pendingList.getStyleClass().add("pending-list");
 
-        // Delete 键移除选中项
+        // Delete 键移除选中项 + Ctrl+D 清空队列
         pendingList.setOnKeyPressed(event -> {
             if (event.getCode() == javafx.scene.input.KeyCode.DELETE) {
                 int idx = pendingList.getSelectionModel().getSelectedIndex();
@@ -269,8 +287,14 @@ public class WmsTaskPanel {
                     }
                 }
                 event.consume();
+            } else if (event.isControlDown() && event.getCode() == javafx.scene.input.KeyCode.D) {
+                pendingItems.clear();
+                pendingTasks.clear();
+                updatePendingCount();
+                event.consume();
             }
         });
+
         pendingList.setCellFactory(lv -> new ListCell<String>() {
             @Override
             protected void updateItem(String item, boolean empty) {
@@ -336,6 +360,14 @@ public class WmsTaskPanel {
         box.getChildren().add(feedbackLabel);
 
         return box;
+    }
+
+    /** 清空表单输入 */
+    private void clearForm() {
+        fromField.clear();
+        toField.clear();
+        taskNoField.setText("Z" + System.currentTimeMillis());
+        taskTypeCombo.setValue("入库");
     }
 
     /** 添加任务到待下发列表 */
