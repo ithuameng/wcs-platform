@@ -242,8 +242,6 @@ public class WmsTaskService {
         if (!orderPoolService.addOrder(order))
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
 
-        if (accumulationTimer != null) accumulationTimer.reset();
-
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
         result.put("message", "入库订单已入蓄单池: " + taskNo);
@@ -282,8 +280,6 @@ public class WmsTaskService {
             positionService.rollbackPositionsByTaskNo(taskNo);
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
         }
-
-        if (accumulationTimer != null) accumulationTimer.reset();
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
@@ -386,14 +382,8 @@ public class WmsTaskService {
     // ── 蓄单池取消 ──
 
     private Map<String, Object> cancelPooledOrder(String taskNo) {
-        PooledOrder pooledOrder = orderPoolService != null ? orderPoolService.getOrder(taskNo) : null;
-        boolean isPooledOutbound = pooledOrder != null && pooledOrder.isOutbound()
-                && pooledOrder.getToCode() != null;
+        // OrderPoolService.cancelOrder 内部已处理出库订单的预占位置回滚，无需重复调用
         if (orderPoolService != null && orderPoolService.cancelOrder(taskNo)) {
-            if (isPooledOutbound) {
-                int rolled = positionService.rollbackPositionsByTaskNo(taskNo);
-                log.info("[WMS-取消] 回滚蓄单池出库订单预分配的 {} 个仓位: taskNo={}", rolled, taskNo);
-            }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("success", true);
             result.put("message", "蓄单池订单已取消: " + taskNo);

@@ -6,6 +6,7 @@ import com.warehouse.simulator.mapper.LocationMapper;
 import com.warehouse.simulator.mapper.PooledOrderMapper;
 import com.warehouse.simulator.model.PooledOrder;
 import com.warehouse.simulator.model.PooledOrder.OrderStatus;
+import com.warehouse.simulator.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,7 @@ public class OrderPoolService {
     private LocationMapper locationMapper;
     private AccumulationTimer accumulationTimer;
     private ActiveChannelManager activeChannelManager;
+    private PositionService positionService;
 
     /** 蓄单池：key=taskNo, value=PooledOrder */
     private final Map<String, PooledOrder> orderMap = new ConcurrentHashMap<>();
@@ -78,6 +80,11 @@ public class OrderPoolService {
     @Autowired(required = false)
     public void setActiveChannelManager(ActiveChannelManager activeChannelManager) {
         this.activeChannelManager = activeChannelManager;
+    }
+
+    @Autowired(required = false)
+    public void setPositionService(PositionService positionService) {
+        this.positionService = positionService;
     }
 
     // ==================== 启动恢复 ====================
@@ -191,6 +198,9 @@ public class OrderPoolService {
      * @return true=入池成功, false=任务号已存在（重复）
      */
     public boolean addOrder(PooledOrder order) {
+        // 记录入池前池是否为空（必须在 put 之前判断，用于控制倒计时启动）
+        boolean wasEmpty = orderMap.isEmpty();
+
         if (orderMap.putIfAbsent(order.getTaskNo(), order) != null) {
             log.warn("[蓄单池] 任务号重复，拒绝入池: {}", order.getTaskNo());
             return false;
@@ -207,32 +217,15 @@ public class OrderPoolService {
         // 持久化到数据库（异步容错：失败不影响内存状态）
         saveToDb(order);
 
-        // ── 活跃通道管理与倒计时控制 ──
+        // ── 倒计时控制 ──
         // 原则：
-        // 1. 首次入池（无活跃通道）→ 仅启动倒计时，不立即计算活跃通道
-        //    （等倒计时结束后由编排器根据累积情况统一计算，避免只有1单就锁定）
-        // 2. 活跃通道加单 → 重置倒计时（给活跃通道更多积累时间）
-        // 3. 静默通道加单 → 不重置倒计时（不影响当前轮次）
-        if (activeChannelManager != null) {
-            if (activeChannelManager.getActiveCount() == 0) {
-                // 无活跃通道时：仅当倒计时尚未启动时才启动，后续订单不重置
-                // 让倒计时自然到期，编排器统一根据累积订单计算活跃通道
-                if (accumulationTimer != null && !accumulationTimer.isCounting()) {
-                    accumulationTimer.reset();
-                    log.info("[蓄单池] 首次入池（暂无活跃通道），启动倒计时，等待累积后统一计算");
-                }
-            } else if (activeChannelManager.isActive(order.getStorageAisleCode())) {
-                // 活跃通道有新订单，重置倒计时
-                if (accumulationTimer != null) {
-                    accumulationTimer.reset();
-                    log.debug("[蓄单池] 活跃通道 {} 有新订单，重置倒计时",
-                            order.getStorageAisleCode());
-                }
-            } else {
-                // 静默通道加单，不重置倒计时
-                log.debug("[蓄单池] 静默通道 {} 加单，不倒计时重置",
-                        order.getStorageAisleCode());
-            }
+        // 1. 池原本为空时，第一个订单入池启动倒计时
+        // 2. 倒计时期间新订单入池不重置
+        // 3. 倒计时结束后开始处理，直到所有巷道订单处理完毕
+        if (accumulationTimer != null && wasEmpty && !accumulationTimer.isCounting()) {
+            accumulationTimer.reset();
+            log.info("[蓄单池] 首个订单入池，启动倒计时，{}秒后开始处理",
+                    accumulationTimer.getAccumulationSeconds());
         }
 
         totalPooledCount++;
@@ -478,7 +471,11 @@ public class OrderPoolService {
             }
             order.setStatus(OrderStatus.CANCELLED);
             deleteFromDb(taskNo);
-            log.info("[蓄单池] 订单已取消 taskNo={}, 池内剩余={}", taskNo, orderMap.size());
+            // 仅出库任务需要释放预占的接驳位，入库任务在编排前无资源占用
+            if (order.isOutbound()) {
+                rollbackPositionsForCancel(taskNo, order);
+            }
+            log.info("[蓄单池] 订单已取消 taskNo={}, type={}, 池内剩余={}", taskNo, order.getTaskType(), orderMap.size());
             return true;
         }
 
@@ -487,11 +484,26 @@ public class OrderPoolService {
         if (orchestratingOrder != null) {
             orchestratingOrder.setStatus(OrderStatus.CANCELLED);
             deleteFromDb(taskNo);
-            log.info("[蓄单池] 编排中订单已取消 taskNo={}", taskNo);
+            // 仅出库任务需释放预占位
+            if (orchestratingOrder.isOutbound()) {
+                rollbackPositionsForCancel(taskNo, orchestratingOrder);
+            }
+            log.info("[蓄单池] 编排中订单已取消 taskNo={}, type={}", taskNo, orchestratingOrder.getTaskType());
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * 取消订单时释放预占的位置（接驳位、缓存区等）
+     */
+    private void rollbackPositionsForCancel(String taskNo, PooledOrder order) {
+        if (positionService == null) return;
+        int count = positionService.rollbackPositionsByTaskNo(taskNo);
+        if (count > 0) {
+            log.info("[蓄单池] 取消订单 {} (type={}) 已释放 {} 个预占位置", taskNo, order.getTaskType(), count);
+        }
     }
 
     /**
@@ -500,6 +512,20 @@ public class OrderPoolService {
     public int clearAll() {
         int poolCount = orderMap.size();
         int stagingCount = orchestratingMap.size();
+
+        // 收集所有出库订单的 taskNo（仅出库任务预占了接驳位，需释放）
+        Set<String> outboundTaskNos = new java.util.LinkedHashSet<>();
+        for (PooledOrder order : orderMap.values()) {
+            if (order.isOutbound()) {
+                outboundTaskNos.add(order.getTaskNo());
+            }
+        }
+        for (PooledOrder order : orchestratingMap.values()) {
+            if (order.isOutbound()) {
+                outboundTaskNos.add(order.getTaskNo());
+            }
+        }
+
         orderMap.clear();
         orchestratingMap.clear();
         indexLock.writeLock().lock();
@@ -510,7 +536,18 @@ public class OrderPoolService {
         }
         // 清空数据库
         clearDb();
-        log.info("[蓄单池] 已清空全部 {} 个订单（主池{} + 暂存区{}）", poolCount + stagingCount, poolCount, stagingCount);
+
+        // 释放出库订单预占的接驳位
+        if (positionService != null && !outboundTaskNos.isEmpty()) {
+            int released = 0;
+            for (String taskNo : outboundTaskNos) {
+                released += positionService.rollbackPositionsByTaskNo(taskNo);
+            }
+            log.info("[蓄单池] 已清空全部 {} 个订单（主池{} + 暂存区{}），释放 {} 个出库预占位置",
+                    poolCount + stagingCount, poolCount, stagingCount, released);
+        } else {
+            log.info("[蓄单池] 已清空全部 {} 个订单（主池{} + 暂存区{}）", poolCount + stagingCount, poolCount, stagingCount);
+        }
         return poolCount + stagingCount;
     }
 

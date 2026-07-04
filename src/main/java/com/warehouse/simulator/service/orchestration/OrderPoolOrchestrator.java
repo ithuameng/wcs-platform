@@ -58,6 +58,9 @@ public class OrderPoolOrchestrator {
     /** 是否正在编排中（防止并发触发） */
     private final AtomicBoolean orchestrating = new AtomicBoolean(false);
 
+    /** 是否正在连续处理中 */
+    private final AtomicBoolean continuousProcessing = new AtomicBoolean(false);
+
     /** 本轮编排统计 */
     private volatile OrchestrateStats lastStats = new OrchestrateStats();
 
@@ -199,8 +202,9 @@ public class OrderPoolOrchestrator {
         log.info("[蓄单编排器] ========== 编排轮次完成，成功={}，失败={}，剩余={}，耗时={}ms ==========",
                 successCount, failCount, lastStats.remainingCount, duration);
 
-        // 3. 编排完成后处理
-        // 原则：活跃通道在蓄单周期内应保持固定，编排失败回滚的订单不应触发通道重新洗牌
+        // 3. 编排完成后处理 - 根据新需求修改
+        // 新需求：处理完一个巷道后立即切换到下一个订单最多的巷道，直到所有巷道都处理完毕
+        // 失败订单立即重试，无需等待倒计时
         int remaining = orderPoolService.getCurrentSize();
         if (remaining == 0) {
             // 池已空，清空活跃通道状态 + 还原计时器为就绪状态，等待下次入池重新触发
@@ -209,23 +213,9 @@ public class OrderPoolOrchestrator {
                 accumulationTimer.clear();
             }
             log.info("[蓄单编排器] 蓄单池已清空，活跃通道已重置，计时器已还原，等待新订单触发");
-        } else if (failCount > 0) {
-            // 有失败回滚订单 → 保持当前活跃通道不变，仅重启倒计时重试
-            if (accumulationTimer != null) {
-                accumulationTimer.reset();
-            }
-            log.info("[蓄单编排器] 本轮有 {} 个失败订单已回滚，保持活跃通道={} 不变，重启倒计时重试",
-                    failCount, activeAisles);
         } else {
-            // 全部成功且池中还有剩余 → 静默通道可能有新订单，可以重新计算
-            List<Map.Entry<String, Integer>> newCounts = orderPoolService.getAisleOrderCounts();
-            List<String> newActive = activeChannelManager.recalculate(newCounts);
-            if (!newActive.isEmpty() && accumulationTimer != null) {
-                accumulationTimer.reset();
-                log.info("[蓄单编排器] 全部编排成功，已启动新一轮蓄单倒计时，活跃通道={}", newActive);
-            } else {
-                log.info("[蓄单编排器] 蓄单池已空或暂无活跃通道，不启动倒计时");
-            }
+            // 池中还有订单，开始连续处理循环
+            startContinuousProcessing();
         }
     }
 
@@ -325,6 +315,10 @@ public class OrderPoolOrchestrator {
      */
     public void forceOrchestrate() {
         log.info("[蓄单编排器] 收到手动触发编排请求");
+        // 手动触发时清空倒计时，让 GUI 立即显示"就绪"状态
+        if (accumulationTimer != null) {
+            accumulationTimer.clear();
+        }
         if (!orchestrating.compareAndSet(false, true)) {
             log.warn("[蓄单编排器] 上一轮编排尚未完成，手动触发被忽略");
             return;
@@ -391,6 +385,257 @@ public class OrderPoolOrchestrator {
             this.remainingCount = remaining;
             this.durationMs = durationMs;
             this.failDetails = failDetails != null ? failDetails : Collections.emptyList();
+        }
+    }
+
+    // ==================== 连续处理循环（新需求） ====================
+
+    /**
+     * 启动连续处理循环
+     * 倒计时结束后调用，持续处理直到所有巷道订单处理完毕
+     */
+    private void startContinuousProcessing() {
+        if (!continuousProcessing.compareAndSet(false, true)) {
+            log.info("[蓄单编排器] 连续处理已在运行中，跳过重复启动");
+            return;
+        }
+
+        orchestrateExecutor.submit(() -> {
+            try {
+                log.info("[蓄单编排器] ========== 开始连续处理循环 ==========");
+                mainProcessingLoop();
+            } catch (Exception e) {
+                log.error("[蓄单编排器] 连续处理循环异常", e);
+            } finally {
+                continuousProcessing.set(false);
+                log.info("[蓄单编排器] ========== 连续处理循环结束 ==========");
+            }
+        });
+    }
+
+    /**
+     * 主处理循环
+     */
+    private void mainProcessingLoop() {
+        int loopCount = 0;
+        long loopStartTime = System.currentTimeMillis();
+
+        while (true) {
+            loopCount++;
+            
+            // 1. 检查蓄单池是否为空
+            if (orderPoolService.getCurrentSize() == 0) {
+                log.info("[蓄单编排器] 蓄单池已空，结束连续处理循环");
+                activeChannelManager.reset();
+                if (accumulationTimer != null) {
+                    accumulationTimer.clear();
+                }
+                break;
+            }
+
+            // 2. 找到订单数最多的巷道，考虑热力巷道优先
+            List<Map.Entry<String, Integer>> aisleCounts = orderPoolService.getAisleOrderCounts();
+            if (aisleCounts.isEmpty()) {
+                log.warn("[蓄单编排器] 获取巷道订单数失败，等待后重试");
+                sleep(3000);
+                continue;
+            }
+
+            // 应用热力巷道优先逻辑
+            String targetAisle = selectTargetAisleWithHotPriority(aisleCounts);
+            int orderCount = 0;
+            for (Map.Entry<String, Integer> entry : aisleCounts) {
+                if (entry.getKey().equals(targetAisle)) {
+                    orderCount = entry.getValue();
+                    break;
+                }
+            }
+            
+            log.info("[蓄单编排器] 第{}轮处理，选择巷道 {}（订单数={}）", 
+                    loopCount, targetAisle, orderCount);
+
+            // 3. 将当前处理巷道设置为活跃巷道，以便GUI显示
+            setCurrentAisleAsActive(targetAisle);
+
+            // 4. 处理该巷道内所有订单
+            processSingleAisleCompletely(targetAisle);
+
+            // 5. 巷道处理完成后短暂延迟，然后继续循环
+            log.info("[蓄单编排器] 巷道 {} 处理完成，等待3秒后检查下一个巷道", targetAisle);
+            sleep(3000);
+        }
+
+        long totalDuration = System.currentTimeMillis() - loopStartTime;
+        log.info("[蓄单编排器] 连续处理循环结束，共处理 {} 轮，总耗时 {}ms", loopCount, totalDuration);
+    }
+
+    /**
+     * 将当前处理的巷道设置为活跃巷道，以便在GUI上显示
+     * 使用完整的巷道订单统计，让ActiveChannelManager处理热力巷道逻辑
+     */
+    private void setCurrentAisleAsActive(String aisle) {
+        try {
+            // 获取完整的巷道订单统计
+            List<Map.Entry<String, Integer>> aisleCounts = orderPoolService.getAisleOrderCounts();
+            
+            if (aisleCounts.isEmpty()) {
+                // 如果没有统计数据，创建一个只包含当前巷道的列表
+                List<Map.Entry<String, Integer>> singleAisleCount = new ArrayList<>();
+                singleAisleCount.add(new AbstractMap.SimpleEntry<>(aisle, 1));
+                aisleCounts = singleAisleCount;
+            }
+            
+            // 调用recalculate设置活跃巷道，ActiveChannelManager会自动处理热力巷道逻辑
+            List<String> activeAisles = activeChannelManager.recalculate(aisleCounts);
+            log.info("[蓄单编排器] 设置巷道 {} 为活跃巷道，GUI将显示为高亮，活跃巷道列表: {}", 
+                    aisle, activeAisles);
+            
+        } catch (Exception e) {
+            log.warn("[蓄单编排器] 设置活跃巷道失败: {}", aisle, e);
+        }
+    }
+
+    /**
+     * 处理单个巷道内的所有订单
+     * 解决订单处理顺序问题：使用更简单直接的循环处理方式
+     */
+    private void processSingleAisleCompletely(String aisle) {
+        log.info("[蓄单编排器] 开始处理巷道 {} 的所有订单", aisle);
+        
+        int processedCount = 0;
+        int successCount = 0;
+        int failCount = 0;
+        int consecutiveEmptyCount = 0;
+        final int MAX_CONSECUTIVE_EMPTY = 5;
+        
+        while (true) {
+            // 1. 从巷道取出一个订单
+            PooledOrder order = orderPoolService.pollByAisle(aisle);
+            
+            if (order == null) {
+                // 巷道可能为空，检查是否真的没有订单了
+                consecutiveEmptyCount++;
+                if (consecutiveEmptyCount >= MAX_CONSECUTIVE_EMPTY) {
+                    // 连续多次尝试都为空，认为巷道已处理完成
+                    log.info("[蓄单编排器] 巷道 {} 订单处理完成，成功: {}，失败: {}", 
+                            aisle, successCount, failCount);
+                    
+                    // 巷道处理完成后，检查该巷道是否还有订单
+                    // 如果没有订单了，就重置活跃巷道状态
+                    checkAndClearActiveAisle(aisle);
+                    return;
+                }
+                
+                // 短暂等待后重试
+                sleep(1000);
+                continue;
+            }
+            
+            // 重置连续为空计数
+            consecutiveEmptyCount = 0;
+            processedCount++;
+            String taskNo = order.getTaskNo();
+            
+            // 2. 尝试编排订单
+            OrchestrateResult result = orchestrateSingle(order);
+            
+            if (result.success) {
+                // 编排成功
+                orderPoolService.confirmOrchestration(taskNo);
+                successCount++;
+                log.info("[蓄单编排器] 巷道 {} 订单 {} 编排成功 (第 {} 个成功订单)", 
+                        aisle, taskNo, successCount);
+                
+                // 成功后可立即处理下一个订单，不需要延迟
+            } else {
+                // 编排失败
+                failCount++;
+                log.warn("[蓄单编排器] 巷道 {} 订单 {} 编排失败，原因: {}", 
+                        aisle, taskNo, result.failReason);
+                
+                // 失败订单放回蓄单池重试
+                orderPoolService.rollbackOrchestration(taskNo);
+                
+                // 失败后短暂延迟（避免立即重试可能还是失败）
+                sleep(1000);
+            }
+            
+            // 3. 安全阀：防止无限循环
+            if (processedCount > 1000) {
+                log.warn("[蓄单编排器] 巷道 {} 已处理 {} 个订单，强制结束巷道处理", 
+                        aisle, processedCount);
+                break;
+            }
+            
+            // 4. 处理完一个订单后短暂延迟，避免CPU忙等待
+            sleep(500);
+        }
+    }
+
+    /**
+     * 检查并清除已处理完成的巷道活跃状态
+     */
+    private void checkAndClearActiveAisle(String aisle) {
+        try {
+            // 检查该巷道是否还有订单
+            List<Map.Entry<String, Integer>> aisleCounts = orderPoolService.getAisleOrderCounts();
+            boolean hasOrdersInAisle = aisleCounts.stream()
+                    .anyMatch(e -> e.getKey().equals(aisle) && e.getValue() > 0);
+            
+            if (!hasOrdersInAisle) {
+                // 如果巷道已无订单，重置活跃巷道状态
+                activeChannelManager.reset();
+                log.info("[蓄单编排器] 巷道 {} 已无订单，重置活跃巷道状态", aisle);
+            }
+        } catch (Exception e) {
+            log.warn("[蓄单编排器] 检查巷道状态失败: {}", aisle, e);
+        }
+    }
+
+    /**
+     * 选择目标巷道，考虑热力巷道优先
+     * 如果热力巷道功能启用，则优先选择热力巷道中订单数最多的
+     * 否则选择所有巷道中订单数最多的
+     */
+    private String selectTargetAisleWithHotPriority(List<Map.Entry<String, Integer>> aisleCounts) {
+        if (sceneRouter == null || !sceneRouter.isHotAisleEnabled()) {
+            // 热力巷道功能未启用，直接返回订单数最多的巷道
+            return aisleCounts.get(0).getKey();
+        }
+
+        // 找出所有热力巷道
+        List<Map.Entry<String, Integer>> hotAisles = new ArrayList<>();
+        List<Map.Entry<String, Integer>> normalAisles = new ArrayList<>();
+        
+        for (Map.Entry<String, Integer> entry : aisleCounts) {
+            if (sceneRouter.isHotAisle(entry.getKey())) {
+                hotAisles.add(entry);
+            } else {
+                normalAisles.add(entry);
+            }
+        }
+        
+        if (!hotAisles.isEmpty()) {
+            // 有热力巷道，选择热力巷道中订单数最多的
+            log.debug("[蓄单编排器] 热力巷道优先，候选热力巷道: {}", 
+                    hotAisles.stream().map(e -> e.getKey() + "(" + e.getValue() + ")").collect(java.util.stream.Collectors.joining(", ")));
+            return hotAisles.get(0).getKey();
+        } else {
+            // 没有热力巷道，选择所有巷道中订单数最多的
+            log.debug("[蓄单编排器] 无热力巷道，选择订单数最多的巷道");
+            return aisleCounts.get(0).getKey();
+        }
+    }
+
+    /**
+     * 安全睡眠方法
+     */
+    private void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("[蓄单编排器] 睡眠被中断");
         }
     }
 }
