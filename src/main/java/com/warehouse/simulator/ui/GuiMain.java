@@ -715,7 +715,7 @@ public class GuiMain extends Application {
             orderPoolPopup = new Stage();
             orderPoolPopup.setTitle("蓄单池监控");
             orderPoolPopup.getIcons().add(createAppIcon());
-            Scene scene = new Scene(orderPoolPanel.getPane(), 1110, 740);
+            Scene scene = new Scene(orderPoolPanel.getPane(), 1110, 780);
             scene.getStylesheets().add(getClass().getResource("style.css").toExternalForm());
             orderPoolPopup.setScene(scene);
             orderPoolPopup.setOnCloseRequest(e -> { /* just hide, don't dispose */ });

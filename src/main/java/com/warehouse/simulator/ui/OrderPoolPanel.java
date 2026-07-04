@@ -80,11 +80,13 @@ public class OrderPoolPanel {
     private StackPane countdownRingPane;
 
     // 通道卡片容器
-    private HBox aisleContainer;
+    private FlowPane aisleContainer;
 
     // 订单表格
     private TableView<PooledOrder> orderTable;
     private Label orderCountBadge;
+    private HBox tableTitleRow;       // 表格标题行（用于插入筛选 chip）
+    private Label filterChip;         // 筛选指示 chip
 
     // 编排统计
     private Label statsLabel;
@@ -99,6 +101,9 @@ public class OrderPoolPanel {
     // 动画
     private Timeline headerGlowAnim;
     private Timeline borderPulseAnim;
+
+    // 筛选状态
+    private String currentFilterAisle = null;
 
     // 配色常量
     private static final Color BG_DEEP     = Color.web("#060b14");
@@ -139,9 +144,9 @@ public class OrderPoolPanel {
 
     private Pane buildUI() {
         // 底层 Canvas 科技网格背景
-        javafx.scene.canvas.Canvas gridCanvas = new javafx.scene.canvas.Canvas(1100, 740);
+        javafx.scene.canvas.Canvas gridCanvas = new javafx.scene.canvas.Canvas(1110, 740);
         javafx.scene.canvas.GraphicsContext gc = gridCanvas.getGraphicsContext2D();
-        drawTechGrid(gc, 1100, 740);
+        drawTechGrid(gc, 1110, 740);
         // 网格缓慢漂移动画
         Timeline gridAnim = new Timeline(new KeyFrame(Duration.millis(80), e -> {
             drawTechGrid(gc, gridCanvas.getWidth(), gridCanvas.getHeight());
@@ -166,6 +171,9 @@ public class OrderPoolPanel {
         StackPane layeredPane = new StackPane();
         layeredPane.getChildren().addAll(gridCanvas, root);
         StackPane.setAlignment(gridCanvas, Pos.TOP_LEFT);
+        // Canvas 自适应容器大小
+        gridCanvas.widthProperty().bind(layeredPane.widthProperty());
+        gridCanvas.heightProperty().bind(layeredPane.heightProperty());
 
         // ── 1. 标题栏 ──
         root.getChildren().add(buildHeader());
@@ -306,11 +314,11 @@ public class OrderPoolPanel {
         VBox wrapper = new VBox(0);
         wrapper.getChildren().add(headerBox);
 
-        // 标题栏呼吸边框动画
+        // 标题栏呼吸边框动画（更柔和）
         borderPulseAnim = new Timeline(
             new KeyFrame(Duration.ZERO, new KeyValue(headerBox.opacityProperty(), 1.0)),
-            new KeyFrame(Duration.seconds(3), new KeyValue(headerBox.opacityProperty(), 0.65)),
-            new KeyFrame(Duration.seconds(6), new KeyValue(headerBox.opacityProperty(), 1.0))
+            new KeyFrame(Duration.seconds(4), new KeyValue(headerBox.opacityProperty(), 0.75)),
+            new KeyFrame(Duration.seconds(8), new KeyValue(headerBox.opacityProperty(), 1.0))
         );
         borderPulseAnim.setCycleCount(Timeline.INDEFINITE);
         borderPulseAnim.play();
@@ -324,9 +332,9 @@ public class OrderPoolPanel {
         div.setPrefHeight(1);
         Stop[] dStops = {
             new Stop(0, Color.TRANSPARENT),
-            new Stop(0.2, Color.web("#1a2a4060")),
-            new Stop(0.5, Color.web("#38bdf830")),
-            new Stop(0.8, Color.web("#1a2a4060")),
+            new Stop(0.15, Color.web("#1e305020")),
+            new Stop(0.5, Color.web("#38bdf820")),
+            new Stop(0.85, Color.web("#1e305020")),
             new Stop(1, Color.TRANSPARENT)
         };
         div.setBackground(new Background(new BackgroundFill(
@@ -382,24 +390,20 @@ public class OrderPoolPanel {
         card.setAlignment(Pos.TOP_LEFT);
 
         String c1 = gradientColors[0];
-        String c2 = gradientColors[1];
 
-        // 复杂背景：顶部渐变条 + 卡片底色 + 微弱内阴影
+        // 简洁背景：单层深色底 + 顶部微光色条 + 左侧彩色竖线
         card.setStyle(
-            "-fx-background-color: " +
-            "  linear-gradient(from 0% 0% to 100% 0%, " + c1 + "30, " + c2 + "15), " +
-            "  linear-gradient(from 0% 0% to 0% 100%, #0c1524, #080e1a); " +
-            "-fx-background-radius: 12; " +
-            "-fx-background-insets: 0 0 -3 0, 3 0 0 0; " +
+            "-fx-background-color: linear-gradient(from 0% 0% to 0% 100%, #0f1828, #090e1a); " +
+            "-fx-background-radius: 10; " +
             "-fx-border-color: " + c1 + "50, #1a2d45; " +
-            "-fx-border-width: 0 0 0 3, 1; " +
-            "-fx-border-radius: 12;"
+            "-fx-border-width: 1 0 0 0, 0 0 0 3; " +
+            "-fx-border-radius: 10; " +
+            "-fx-background-insets: 0, 0;"
         );
 
-        // 微光阴影
+        // 柔和外发光
         DropShadow cardGlow = new DropShadow();
-        cardGlow.setColor(Color.web(c1 + "20")); cardGlow.setRadius(16);
-        cardGlow.setSpread(0.1);
+        cardGlow.setColor(Color.web(c1 + "18")); cardGlow.setRadius(18); cardGlow.setSpread(0.05);
         card.setEffect(cardGlow);
 
         // 标题行
@@ -421,12 +425,12 @@ public class OrderPoolPanel {
         valueLbl.setFont(Font.font("Consolas", FontWeight.BOLD, 30));
         valueLbl.setTextFill(Color.web(c1));
         DropShadow numGlow = new DropShadow();
-        numGlow.setColor(Color.web(c1 + "40")); numGlow.setRadius(8);
+        numGlow.setColor(Color.web(c1 + "30")); numGlow.setRadius(10);
         valueLbl.setEffect(numGlow);
 
         Label subLbl = new Label(subtitle);
         subLbl.setFont(Font.font("Microsoft YaHei", FontWeight.NORMAL, 9));
-        subLbl.setTextFill(Color.web("#334155"));
+        subLbl.setTextFill(Color.web("#4d5a6e"));
 
         valueBox.getChildren().addAll(valueLbl, subLbl);
         card.getChildren().addAll(titleRow, valueBox);
@@ -450,18 +454,16 @@ public class OrderPoolPanel {
         card.setAlignment(Pos.TOP_CENTER);
 
         card.setStyle(
-            "-fx-background-color: " +
-            "  linear-gradient(from 0% 0% to 100% 0%, #f59e0b30, #ef444415), " +
-            "  linear-gradient(from 0% 0% to 0% 100%, #0c1524, #080e1a); " +
-            "-fx-background-radius: 12; " +
-            "-fx-background-insets: 0 0 -3 0, 3 0 0 0; " +
+            "-fx-background-color: linear-gradient(from 0% 0% to 0% 100%, #0f1828, #090e1a); " +
+            "-fx-background-radius: 10; " +
             "-fx-border-color: #f59e0b50, #1a2d45; " +
-            "-fx-border-width: 0 0 0 3, 1; " +
-            "-fx-border-radius: 12;"
+            "-fx-border-width: 1 0 0 0, 0 0 0 3; " +
+            "-fx-border-radius: 10; " +
+            "-fx-background-insets: 0, 0;"
         );
 
         DropShadow cardGlow = new DropShadow();
-        cardGlow.setColor(Color.web("#f59e0b15")); cardGlow.setRadius(14);
+        cardGlow.setColor(Color.web("#f59e0b12")); cardGlow.setRadius(18); cardGlow.setSpread(0.05);
         card.setEffect(cardGlow);
 
         Label titleLbl = new Label("⏱ 蓄单倒计时");
@@ -529,7 +531,7 @@ public class OrderPoolPanel {
 
         countdownHint = new Label("等待中");
         countdownHint.setFont(Font.font("Microsoft YaHei", FontWeight.NORMAL, 9));
-        countdownHint.setTextFill(Color.web("#334155"));
+        countdownHint.setTextFill(Color.web("#4d5a6e"));
 
         card.getChildren().addAll(titleLbl, countdownRingPane, countdownHint);
         return card;
@@ -554,17 +556,19 @@ public class OrderPoolPanel {
         titleLbl.setTextFill(TEXT_SECONDARY);
         titleRow.getChildren().addAll(accentBar, titleLbl);
 
-        aisleContainer = new HBox(10);
+        aisleContainer = new FlowPane(10, 10);
         aisleContainer.setAlignment(Pos.TOP_LEFT);
         aisleContainer.setPadding(new Insets(6, 0, 6, 0));
 
         ScrollPane scroll = new ScrollPane(aisleContainer);
-        scroll.setFitToHeight(true);
         scroll.setPrefViewportHeight(175);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setMinViewportHeight(120);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scroll.getStyleClass().add("monitor-scroll");
-        scroll.setStyle("-fx-background: transparent;");
+        scroll.setStyle("-fx-background: transparent; -fx-padding: 0;");
+        // 绑定换行宽度：卡片超出 viewport 宽度时自动换行
+        aisleContainer.prefWrapLengthProperty().bind(scroll.widthProperty().subtract(4));
 
         section.getChildren().addAll(titleRow, divider(), scroll);
         VBox.setVgrow(scroll, Priority.NEVER);
@@ -577,8 +581,8 @@ public class OrderPoolPanel {
         section.setPadding(new Insets(4, 0, 4, 0));
 
         // 标题行
-        HBox titleRow = new HBox(8);
-        titleRow.setAlignment(Pos.CENTER_LEFT);
+        tableTitleRow = new HBox(8);
+        tableTitleRow.setAlignment(Pos.CENTER_LEFT);
         Region accentBar = new Region();
         accentBar.setPrefWidth(3); accentBar.setPrefHeight(14);
         accentBar.setBackground(new Background(new BackgroundFill(
@@ -592,6 +596,26 @@ public class OrderPoolPanel {
         Region titleSpacer = new Region();
         HBox.setHgrow(titleSpacer, Priority.ALWAYS);
 
+        // 筛选 chip（点击清除筛选）
+        filterChip = new Label();
+        filterChip.setFont(Font.font("Microsoft YaHei", FontWeight.BOLD, 10));
+        filterChip.setTextFill(Color.web("#4ade80"));
+        filterChip.setPadding(new Insets(3, 10, 3, 10));
+        filterChip.setStyle(
+            "-fx-background-color: #052e16; " +
+            "-fx-background-radius: 12; " +
+            "-fx-border-color: #22c55e40; " +
+            "-fx-border-radius: 12; " +
+            "-fx-border-width: 1; " +
+            "-fx-cursor: hand;"
+        );
+        filterChip.setOnMouseClicked(e -> {
+            currentFilterAisle = null;
+            refresh();
+        });
+        filterChip.setVisible(false);
+        filterChip.setManaged(false);
+
         orderCountBadge = new Label("0 条");
         orderCountBadge.setFont(Font.font("Microsoft YaHei", FontWeight.BOLD, 10));
         orderCountBadge.setTextFill(Color.web("#38bdf8"));
@@ -602,7 +626,7 @@ public class OrderPoolPanel {
             "-fx-border-color: #38bdf830; " +
             "-fx-border-radius: 10; -fx-border-width: 1;");
 
-        titleRow.getChildren().addAll(accentBar, titleLbl, titleSpacer, orderCountBadge);
+        tableTitleRow.getChildren().addAll(accentBar, titleLbl, titleSpacer, filterChip, orderCountBadge);
 
         orderTable = new TableView<>();
         orderTable.getStyleClass().add("order-pool-table");
@@ -614,7 +638,9 @@ public class OrderPoolPanel {
             "-fx-border-width: 1; " +
             "-fx-border-radius: 8; " +
             "-fx-background-radius: 8; " +
-            "-fx-table-cell-border-color: transparent;"
+            "-fx-table-cell-border-color: transparent; " +
+            "-fx-selection-bar: #1a3050; " +
+            "-fx-selection-bar-non-focused: #142238;"
         );
 
         // -------- 列定义 --------
@@ -629,6 +655,14 @@ public class OrderPoolPanel {
             StackPane rowPane = new StackPane();
             rowPane.getChildren().add(leftBar);
             StackPane.setAlignment(leftBar, Pos.CENTER_LEFT);
+
+            // 隔行底色
+            row.indexProperty().addListener((obs, oldIdx, newIdx) -> {
+                if (newIdx != null && newIdx.intValue() >= 0) {
+                    boolean even = newIdx.intValue() % 2 == 0;
+                    row.setStyle("-fx-background-color: " + (even ? "#080e18" : "#0c1424") + ";");
+                }
+            });
 
             row.itemProperty().addListener((obs, old, item) -> {
                 if (item == null) {
@@ -666,7 +700,9 @@ public class OrderPoolPanel {
                 leftBar.setWidth(5);
             });
             row.setOnMouseExited(e -> {
-                row.setStyle("");
+                Integer idx = row.getIndex();
+                boolean even = idx >= 0 && idx % 2 == 0;
+                row.setStyle("-fx-background-color: " + (even ? "#080e18" : "#0c1424") + ";");
                 leftBar.setWidth(3);
             });
             ContextMenu menu = new ContextMenu();
@@ -690,7 +726,7 @@ public class OrderPoolPanel {
             return row;
         });
 
-        section.getChildren().addAll(titleRow, divider(), orderTable);
+        section.getChildren().addAll(tableTitleRow, divider(), orderTable);
         VBox.setVgrow(orderTable, Priority.ALWAYS);
         return section;
     }
@@ -800,7 +836,7 @@ public class OrderPoolPanel {
             return javafx.beans.binding.Bindings.createStringBinding(() -> o.getFromCode() + " → " + o.getToCode());
         });
         pathCol.setCellFactory(col -> makeStyledCell((item, empty) ->
-            "-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-family: 'Consolas', monospace;"));
+            "-fx-text-fill: #7c8ba0; -fx-font-size: 10px; -fx-font-family: 'Consolas', monospace;"));
 
         // 优先级列
         TableColumn<PooledOrder, Number> priCol = new TableColumn<>("优先级");
@@ -829,7 +865,7 @@ public class OrderPoolPanel {
                     () -> o.getCreateTime() != null ? o.getCreateTime().format(fmt) : "--");
         });
         timeCol.setCellFactory(col -> makeStyledCell((item, empty) ->
-            "-fx-text-fill: #475569; -fx-font-size: 10px; -fx-font-family: 'Consolas', monospace;"));
+            "-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-family: 'Consolas', monospace;"));
 
         orderTable.getColumns().addAll(statusCol, taskCol, typeCol, aisleCol, pathCol, priCol, timeCol);
     }
@@ -866,11 +902,48 @@ public class OrderPoolPanel {
 
         // 立即编排按钮 — 紫粉渐变 + 脉冲光效
         forceBtn = new Button("⚡ 立即编排");
-        forceBtn.getStyleClass().add("btn-emphasis");
         forceBtn.setFont(Font.font("Microsoft YaHei", FontWeight.BOLD, 11));
         forceBtn.setPadding(new Insets(7, 18, 7, 18));
         forceBtn.setDisable(true);
         forceBtn.setTooltip(new Tooltip("忽略倒计时，立即编排蓄单池中所有订单"));
+        forceBtn.setStyle(
+            "-fx-background-color: linear-gradient(to right, #6d28d9, #7c3aed); " +
+            "-fx-text-fill: #e0e7ff; " +
+            "-fx-background-radius: 8; " +
+            "-fx-cursor: hand;"
+        );
+        forceBtn.disableProperty().addListener((obs, was, isDisabled) -> {
+            if (isDisabled) {
+                forceBtn.setStyle(
+                    "-fx-background-color: #1a2030; " +
+                    "-fx-text-fill: #4b5563; " +
+                    "-fx-background-radius: 8; " +
+                    "-fx-border-color: #1e3050; " +
+                    "-fx-border-radius: 8;"
+                );
+                forceBtn.setOnMouseEntered(null);
+                forceBtn.setOnMouseExited(null);
+            } else {
+                forceBtn.setStyle(
+                    "-fx-background-color: linear-gradient(to right, #6d28d9, #7c3aed); " +
+                    "-fx-text-fill: #e0e7ff; " +
+                    "-fx-background-radius: 8; " +
+                    "-fx-cursor: hand;"
+                );
+                forceBtn.setOnMouseEntered(e -> forceBtn.setStyle(
+                    "-fx-background-color: linear-gradient(to right, #7c3aed, #8b5cf6); " +
+                    "-fx-text-fill: #fff; " +
+                    "-fx-background-radius: 8; " +
+                    "-fx-cursor: hand;"
+                ));
+                forceBtn.setOnMouseExited(e -> forceBtn.setStyle(
+                    "-fx-background-color: linear-gradient(to right, #6d28d9, #7c3aed); " +
+                    "-fx-text-fill: #e0e7ff; " +
+                    "-fx-background-radius: 8; " +
+                    "-fx-cursor: hand;"
+                ));
+            }
+        });
 
         DropShadow forceGlow = new DropShadow();
         forceGlow.setColor(Color.web("#8b5cf660")); forceGlow.setRadius(8);
@@ -890,12 +963,36 @@ public class OrderPoolPanel {
             }
         });
 
-        // 清空按钮
+        // 清空按钮 — 悬停变红
         clearBtn = new Button("🗑 清空");
         clearBtn.getStyleClass().add("btn-secondary");
         clearBtn.setFont(Font.font("Microsoft YaHei", FontWeight.BOLD, 11));
         clearBtn.setPadding(new Insets(7, 16, 7, 16));
         clearBtn.setTooltip(new Tooltip("清空蓄单池中所有订单"));
+        clearBtn.setStyle(
+            "-fx-background-color: #1a2030; " +
+            "-fx-text-fill: #94a3b8; " +
+            "-fx-background-radius: 8; " +
+            "-fx-border-color: #1e3050; " +
+            "-fx-border-radius: 8; " +
+            "-fx-cursor: hand;"
+        );
+        clearBtn.setOnMouseEntered(e -> clearBtn.setStyle(
+            "-fx-background-color: #2d1515; " +
+            "-fx-text-fill: #fca5a5; " +
+            "-fx-background-radius: 8; " +
+            "-fx-border-color: #ef444460; " +
+            "-fx-border-radius: 8; " +
+            "-fx-cursor: hand;"
+        ));
+        clearBtn.setOnMouseExited(e -> clearBtn.setStyle(
+            "-fx-background-color: #1a2030; " +
+            "-fx-text-fill: #94a3b8; " +
+            "-fx-background-radius: 8; " +
+            "-fx-border-color: #1e3050; " +
+            "-fx-border-radius: 8; " +
+            "-fx-cursor: hand;"
+        ));
         clearBtn.setOnAction(e -> {
             boolean ok = DialogUtil.confirm(
                     pane.getScene() != null ? pane.getScene().getWindow() : null,
@@ -904,6 +1001,7 @@ public class OrderPoolPanel {
                 orderPoolService.clearAll();
                 if (accumulationTimer != null) accumulationTimer.clear();
                 activeChannelManager.reset();
+                currentFilterAisle = null; // 清空时重置筛选
                 refresh();
                 System.out.println("[GUI] 清空蓄单池（含活跃通道）");
             }
@@ -937,12 +1035,13 @@ public class OrderPoolPanel {
             int maxCount = counts.stream().mapToInt(Map.Entry::getValue).max().orElse(1);
             for (Map.Entry<String, Integer> e : counts) {
                 aisleContainer.getChildren().add(
-                        buildAisleCard(e.getKey(), e.getValue(), activeSet.contains(e.getKey()), maxCount));
+                        buildAisleCard(e.getKey(), e.getValue(), activeSet.contains(e.getKey()), maxCount,
+                                e.getKey().equals(currentFilterAisle)));
             }
             if (counts.isEmpty()) {
                 Label emptyLbl = new Label("蓄单池为空，暂无通道数据");
                 emptyLbl.setFont(Font.font("Microsoft YaHei", FontWeight.NORMAL, 11));
-                emptyLbl.setTextFill(Color.web("#475569"));
+                emptyLbl.setTextFill(TEXT_MUTED);
                 emptyLbl.setPadding(new Insets(20));
                 aisleContainer.getChildren().add(emptyLbl);
             }
@@ -954,49 +1053,80 @@ public class OrderPoolPanel {
         for (String aisle : allAisles) {
             int count = countMap.getOrDefault(aisle, 0);
             boolean isActive = activeSet.contains(aisle);
-            VBox card = buildAisleCard(aisle, count, isActive, maxCount);
+            boolean isSelected = aisle.equals(currentFilterAisle);
+            VBox card = buildAisleCard(aisle, count, isActive, maxCount, isSelected);
             aisleContainer.getChildren().add(card);
         }
     }
 
-    private VBox buildAisleCard(String aisle, int count, boolean isActive, int maxCount) {
+    private VBox buildAisleCard(String aisle, int count, boolean isActive, int maxCount, boolean isSelected) {
         VBox card = new VBox(8);
         card.setPrefWidth(170);
         card.setMaxWidth(170);
         card.setPadding(new Insets(12, 14, 12, 14));
 
-        // 霓虹边框：活跃绿色，静默灰色
+        // 霓虹边框：活跃绿色，静默灰色；选中时边框加粗加亮
         String neonColor = isActive ? "#22c55e" : "#334155";
-        String bgGradTop = isActive ? "#0a1f14" : "#0a0e16";
-        String bgGradBot = isActive ? "#06120a" : "#080b12";
+        String bgGradTop, bgGradBot;
+        String borderColor, borderWidth;
+        if (isSelected) {
+            borderColor = isActive ? "#4ade80" : "#64748b";
+            borderWidth = "2";
+            bgGradTop = isActive ? "#0d2a1a" : "#0d1220";
+            bgGradBot = isActive ? "#081a0e" : "#090d18";
+        } else {
+            borderColor = neonColor + "60";
+            borderWidth = "1";
+            bgGradTop = isActive ? "#0a1f14" : "#0a0e16";
+            bgGradBot = isActive ? "#06120a" : "#080b12";
+        }
 
         card.setStyle(
             "-fx-background-color: linear-gradient(to bottom, " + bgGradTop + ", " + bgGradBot + "); " +
             "-fx-background-radius: 10; " +
-            "-fx-border-color: " + neonColor + "60; " +
-            "-fx-border-width: 1; " +
-            "-fx-border-radius: 10;"
+            "-fx-border-color: " + borderColor + "; " +
+            "-fx-border-width: " + borderWidth + "; " +
+            "-fx-border-radius: 10; " +
+            "-fx-cursor: hand;"
         );
 
-        // 悬停效果
+        // 悬停发光 — 用 DropShadow 而非替换整个样式
+        DropShadow hoverGlow = new DropShadow();
+        hoverGlow.setColor(Color.web(neonColor + "40")); hoverGlow.setRadius(14); hoverGlow.setSpread(0.2);
         card.setOnMouseEntered(e -> {
+            card.setEffect(hoverGlow);
             card.setStyle(
                 "-fx-background-color: linear-gradient(to bottom, " + bgGradTop + ", " + bgGradBot + "); " +
                 "-fx-background-radius: 10; " +
                 "-fx-border-color: " + neonColor + "; " +
-                "-fx-border-width: 1.5; " +
+                "-fx-border-width: " + borderWidth + "; " +
                 "-fx-border-radius: 10; " +
-                "-fx-effect: dropshadow(gaussian, " + neonColor + "40, 10, 0, 0, 2);"
+                "-fx-cursor: hand;"
             );
         });
         card.setOnMouseExited(e -> {
+            // 恢复默认或选中样式
+            DropShadow defaultShadow = new DropShadow();
+            defaultShadow.setColor(Color.web("#00000020")); defaultShadow.setRadius(6); defaultShadow.setSpread(0.05);
+            card.setEffect(defaultShadow);
             card.setStyle(
                 "-fx-background-color: linear-gradient(to bottom, " + bgGradTop + ", " + bgGradBot + "); " +
                 "-fx-background-radius: 10; " +
-                "-fx-border-color: " + neonColor + "60; " +
-                "-fx-border-width: 1; " +
-                "-fx-border-radius: 10;"
+                "-fx-border-color: " + borderColor + "; " +
+                "-fx-border-width: " + borderWidth + "; " +
+                "-fx-border-radius: 10; " +
+                "-fx-cursor: hand;"
             );
+        });
+
+        // 点击筛选：再次点击取消筛选
+        card.setOnMouseClicked(e -> {
+            if (currentFilterAisle != null && currentFilterAisle.equals(aisle)) {
+                currentFilterAisle = null; // 取消筛选
+            } else {
+                currentFilterAisle = aisle; // 筛选该通道
+            }
+            refresh();
         });
 
         // 头部：状态点 + 巷道名 + 订单数
@@ -1070,35 +1200,41 @@ public class OrderPoolPanel {
         StackPane.setAlignment(shine, Pos.CENTER_LEFT);
         progressTrack.getChildren().addAll(bar, shine);
 
-        // 订单预览（最多3条）
+        // 订单预览（固定3行高度，无任务时显示占位行，保证所有卡片大小一致）
         VBox orderPreview = new VBox(3);
+        orderPreview.setPadding(new Insets(4, 0, 0, 0));
+        orderPreview.setMinHeight(54);
+        orderPreview.setPrefHeight(54);
+
         List<PooledOrder> orders = orderPoolService.getOrdersByAisle(aisle);
-        int showN = Math.min(orders.size(), 3);
-        for (int i = 0; i < showN; i++) {
-            PooledOrder o = orders.get(i);
-            String typeStr = o.isInbound() ? "入库" : "出库";
-            String typeColor = o.isInbound() ? "#4ade80" : "#fbbf24";
+        int total = orders.size();
+        for (int i = 0; i < 3; i++) {
             HBox line = new HBox(6);
             line.setAlignment(Pos.CENTER_LEFT);
-            Circle bullet = new Circle(2);
-            bullet.setFill(Color.web(typeColor));
-            Label lineLbl = new Label(typeStr + " " + o.getTaskNo());
-            lineLbl.setFont(Font.font("Consolas", FontWeight.NORMAL, 9));
-            lineLbl.setTextFill(Color.web(typeColor));
-            line.getChildren().addAll(bullet, lineLbl);
+            if (i < total) {
+                PooledOrder o = orders.get(i);
+                String typeStr = o.isInbound() ? "入库" : "出库";
+                String typeColor = o.isInbound() ? "#4ade80" : "#fbbf24";
+                Circle bullet = new Circle(2, Color.web(typeColor));
+                Label lineLbl = new Label(typeStr + " " + o.getTaskNo());
+                lineLbl.setFont(Font.font("Consolas", FontWeight.NORMAL, 9));
+                lineLbl.setTextFill(Color.web(typeColor));
+                line.getChildren().addAll(bullet, lineLbl);
+            } else {
+                // 占位行，保持高度一致
+                Circle bullet = new Circle(2, Color.web("#1e293b"));
+                Label placeholder = new Label("—");
+                placeholder.setFont(Font.font("Consolas", FontWeight.NORMAL, 9));
+                placeholder.setTextFill(Color.web("#1e293b"));
+                line.getChildren().addAll(bullet, placeholder);
+            }
             orderPreview.getChildren().add(line);
         }
-        if (orders.size() > 3) {
-            Label moreLbl = new Label("   ...共 " + orders.size() + " 单");
+        if (total > 3) {
+            Label moreLbl = new Label("   ...共 " + total + " 单");
             moreLbl.setFont(Font.font("Microsoft YaHei", FontWeight.NORMAL, 9));
-            moreLbl.setTextFill(Color.web("#475569"));
+            moreLbl.setTextFill(Color.web("#556270"));
             orderPreview.getChildren().add(moreLbl);
-        }
-        if (orders.isEmpty()) {
-            Label emptyLbl = new Label("   — 无订单 —");
-            emptyLbl.setFont(Font.font("Microsoft YaHei", FontWeight.NORMAL, 9));
-            emptyLbl.setTextFill(Color.web("#1f2937"));
-            orderPreview.getChildren().add(emptyLbl);
         }
 
         card.getChildren().addAll(header, statusBadge, progressTrack, orderPreview);
@@ -1148,12 +1284,18 @@ public class OrderPoolPanel {
 
             // 颜色渐变
             if (remaining <= 0) {
-                countdownArc.setStroke(Color.web("#4ade80"));
+                // 就绪态：保留极淡的完整环，不空掉
+                countdownArc.setLength(-360);
+                countdownArc.setStroke(Color.web("#4ade8030"));
+                countdownArc.setStrokeWidth(3);
                 countdownLabel.setText("就绪");
                 countdownLabel.setFont(Font.font("Consolas", FontWeight.EXTRA_BOLD, 14));
                 countdownLabel.setTextFill(Color.web("#4ade80"));
                 countdownHint.setText("等待触发");
                 countdownHint.setTextFill(Color.web("#4ade80"));
+                DropShadow arcGlow = new DropShadow();
+                arcGlow.setColor(Color.web("#4ade8020")); arcGlow.setRadius(6);
+                countdownArc.setEffect(arcGlow);
             } else {
                 countdownLabel.setText(remaining + "s");
                 countdownLabel.setFont(Font.font("Consolas", FontWeight.EXTRA_BOLD, 18));
@@ -1161,6 +1303,7 @@ public class OrderPoolPanel {
                 if (remaining <= 10) {
                     // 危急：红色呼吸
                     countdownArc.setStroke(Color.web("#ef4444"));
+                    countdownArc.setStrokeWidth(5);
                     countdownLabel.setTextFill(Color.web("#f87171"));
                     countdownHint.setText("⚡ 即将触发！");
                     countdownHint.setTextFill(Color.web("#f87171"));
@@ -1171,6 +1314,7 @@ public class OrderPoolPanel {
                 } else if (remaining <= 30) {
                     // 警告：琥珀色
                     countdownArc.setStroke(Color.web("#f59e0b"));
+                    countdownArc.setStrokeWidth(5);
                     countdownLabel.setTextFill(Color.web("#fbbf24"));
                     countdownHint.setText("蓄单中…");
                     countdownHint.setTextFill(Color.web("#fbbf24"));
@@ -1181,6 +1325,7 @@ public class OrderPoolPanel {
                 } else {
                     // 正常：蓝紫渐变
                     countdownArc.setStroke(Color.web("#38bdf8"));
+                    countdownArc.setStrokeWidth(5);
                     countdownLabel.setTextFill(Color.web("#e0e7ff"));
                     countdownHint.setText("蓄单中");
                     countdownHint.setTextFill(Color.web("#64748b"));
@@ -1224,6 +1369,9 @@ public class OrderPoolPanel {
             // 编排统计
             updateOrchestrationStats();
 
+            // 筛选 chip
+            updateFilterChip();
+
             // 按钮
             if (forceBtn != null) forceBtn.setDisable(size == 0);
         });
@@ -1265,10 +1413,30 @@ public class OrderPoolPanel {
     private void refreshOrderTable() {
         if (orderTable == null) return;
         List<PooledOrder> orders = orderPoolService.getAllOrders();
+
+        // 如果有通道筛选，仅显示该通道订单
+        if (currentFilterAisle != null) {
+            orders = orders.stream()
+                    .filter(o -> currentFilterAisle.equals(o.getStorageAisleCode()))
+                    .collect(java.util.stream.Collectors.toList());
+        }
+
         orders.sort(Comparator.comparing(PooledOrder::getCreateTime).reversed());
         orderTable.getItems().setAll(orders);
         if (orderCountBadge != null) {
             orderCountBadge.setText(orders.size() + " 条");
+        }
+    }
+
+    private void updateFilterChip() {
+        if (filterChip == null) return;
+        if (currentFilterAisle != null) {
+            filterChip.setText("🔍 通道 " + currentFilterAisle + "  ✕ 清除");
+            filterChip.setVisible(true);
+            filterChip.setManaged(true);
+        } else {
+            filterChip.setVisible(false);
+            filterChip.setManaged(false);
         }
     }
 
@@ -1279,7 +1447,7 @@ public class OrderPoolPanel {
         }
         if (lastOrchStats == null || lastOrchStats.totalCount == 0) {
             statsLabel.setText("📈 暂无编排记录");
-            statsLabel.setTextFill(Color.web("#475569"));
+            statsLabel.setTextFill(Color.web("#64748b"));
             statsLabel.setTooltip(null);
         } else {
             String text = String.format("📈 最近编排: 总数%d 成功%d 失败%d 剩余%d  耗时%dms",
