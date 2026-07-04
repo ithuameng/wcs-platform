@@ -575,8 +575,7 @@ public class GuiMain extends Application {
                 makeQueryLink("任务历史", this::showTaskHistoryPopup),
                 makeQueryLink("接口日志", this::showApiLogPopup),
                 makeQueryLink("WMS反馈", this::showWmsCallbackPopup),
-                makeQueryLink("蓄单池", this::showOrderPoolPopup),
-                makeAiLink()
+                makeQueryLink("蓄单池", this::showOrderPoolPopup)
         );
         taskMonitorPanel = new TaskMonitorPanel(taskPlanStore, stepExecutor,
                 positionService, agvTaskQueue, wmsTaskService);
