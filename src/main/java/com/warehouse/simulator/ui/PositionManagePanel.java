@@ -4,6 +4,7 @@ import com.warehouse.simulator.model.Position;
 import com.warehouse.simulator.model.PositionState;
 import com.warehouse.simulator.model.ZoneType;
 import com.warehouse.simulator.model.ZoneTypeConfig;
+import com.warehouse.simulator.service.config.AisleDockConfigService;
 import com.warehouse.simulator.service.position.PositionService;
 import com.warehouse.simulator.service.config.ZoneTypeConfigService;
 import javafx.animation.FadeTransition;
@@ -35,6 +36,7 @@ public class PositionManagePanel {
 
     private final PositionService positionService;
     private final ZoneTypeConfigService zoneTypeConfigService;
+    private final AisleDockConfigService aisleDockConfigService;
     private final Pane pane;
     private final Runnable onRefresh;
 
@@ -86,9 +88,11 @@ public class PositionManagePanel {
 
     public PositionManagePanel(PositionService positionService,
                                ZoneTypeConfigService zoneTypeConfigService,
+                               AisleDockConfigService aisleDockConfigService,
                                Runnable onRefresh) {
         this.positionService = positionService;
         this.zoneTypeConfigService = zoneTypeConfigService;
+        this.aisleDockConfigService = aisleDockConfigService;
         this.onRefresh = onRefresh;
         this.filteredItems = new FilteredList<>(sourceItems, p -> true);
         this.sortedItems = new SortedList<>(filteredItems);
@@ -170,7 +174,8 @@ public class PositionManagePanel {
                 this::onGridCellSelected,
                 this::buildRowContextMenu,
                 this::onCopy,
-                layer -> gridPanel.render(sourceItems));
+                layer -> gridPanel.render(sourceItems),
+                aisleDockConfigService);
 
         tableArea = tablePanel.getNode();
         gridArea = gridPanel.getNode();

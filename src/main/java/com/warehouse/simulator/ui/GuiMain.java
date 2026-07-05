@@ -11,6 +11,7 @@ import com.warehouse.simulator.service.position.PositionService;
 import com.warehouse.simulator.service.replenish.AutoReplenishScheduler;
 import com.warehouse.simulator.service.config.SceneConfigService;
 import com.warehouse.simulator.service.config.ZoneTypeConfigService;
+import com.warehouse.simulator.service.config.AisleDockConfigService;
 import com.warehouse.simulator.service.task.StepExecutor;
 import com.warehouse.simulator.service.task.TaskPlanStore;
 import com.warehouse.simulator.service.wms.WmsTaskService;
@@ -557,7 +558,9 @@ public class GuiMain extends Application {
         // === 左侧：库位管理 ===
         ZoneTypeConfigService zoneTypeConfigService = null;
         try { zoneTypeConfigService = SpringContextHolder.getBean(ZoneTypeConfigService.class); } catch (Exception ignored) {}
-        positionManagePanel = new PositionManagePanel(positionService, zoneTypeConfigService, () -> {});
+        AisleDockConfigService aisleDockConfigService = null;
+        try { aisleDockConfigService = SpringContextHolder.getBean(AisleDockConfigService.class); } catch (Exception ignored) {}
+        positionManagePanel = new PositionManagePanel(positionService, zoneTypeConfigService, aisleDockConfigService, () -> {});
         VBox leftPanel = new VBox(3);
         leftPanel.setStyle("-fx-background-color: #0b0e17;");
         leftPanel.getChildren().add(positionManagePanel.getPane());

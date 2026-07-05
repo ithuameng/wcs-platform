@@ -1,8 +1,10 @@
 package com.warehouse.simulator.ui;
 
+import com.warehouse.simulator.model.AisleDockConfig;
 import com.warehouse.simulator.model.Position;
 import com.warehouse.simulator.model.PositionState;
 import com.warehouse.simulator.model.ZoneType;
+import com.warehouse.simulator.service.config.AisleDockConfigService;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
@@ -49,6 +51,9 @@ public class PositionGridPanel {
     private final Function<Position, ContextMenu> contextMenuFactory;
     private final Consumer<String> onCopy;
     private final Consumer<Integer> onLayerChanged;
+
+    // ── 接驳位配置服务（可为null，独立测试模式下不可用） ──
+    private final AisleDockConfigService aisleDockConfigService;
 
     // ── 搜索高亮 ──
     private String searchKeyword = "";
@@ -143,16 +148,31 @@ public class PositionGridPanel {
     private static final String LOCK_ICON_STYLE = "-fx-font-size: 9px; -fx-text-fill: #78350f;";
     private static final String DOT_STYLE = "-fx-font-size: 7px; -fx-text-fill: #34d399;";
 
+    // ── DOCK 接驳位方向角标（居中大字，清晰可见）──
+    private static final String DOCK_IN_STYLE = "-fx-font-size: 12px; -fx-text-fill: #34d399; -fx-font-weight: bold; "
+            + "-fx-effect: dropshadow(gaussian, rgba(16,185,129,0.85), 5, 0.65, 0, 0);";
+    private static final String DOCK_OUT_STYLE = "-fx-font-size: 12px; -fx-text-fill: #60a5fa; -fx-font-weight: bold; "
+            + "-fx-effect: dropshadow(gaussian, rgba(56,189,248,0.85), 5, 0.65, 0, 0);";
+    private static final String DOCK_BOTH_STYLE = "-fx-font-size: 12px; -fx-text-fill: #c084fc; -fx-font-weight: bold; "
+            + "-fx-effect: dropshadow(gaussian, rgba(192,132,252,0.85), 5, 0.65, 0, 0);";
+
+
+
+
+
+
     // ==================== 构造函数 ====================
 
     public PositionGridPanel(Consumer<Position> onCellSelected,
                              Function<Position, ContextMenu> contextMenuFactory,
                              Consumer<String> onCopy,
-                             Consumer<Integer> onLayerChanged) {
+                             Consumer<Integer> onLayerChanged,
+                             AisleDockConfigService aisleDockConfigService) {
         this.onCellSelected = onCellSelected;
         this.contextMenuFactory = contextMenuFactory;
         this.onCopy = onCopy;
         this.onLayerChanged = onLayerChanged;
+        this.aisleDockConfigService = aisleDockConfigService;
         this.gridArea = buildGridArea();
     }
 
@@ -522,6 +542,32 @@ public class PositionGridPanel {
             }
         }
 
+        // DOCK 接驳位方向角标
+        if (p.getZoneType() == ZoneType.DOCK && aisleDockConfigService != null) {
+            AisleDockConfig dockCfg = aisleDockConfigService.getByAisle(p.getAisleCode());
+            boolean isIn = dockCfg.isInboundActive() && dockCfg.getInboundDockCodes().contains(p.getPositionCode());
+            boolean isOut = dockCfg.isOutboundActive() && dockCfg.getOutboundDockCodes().contains(p.getPositionCode());
+
+            if (isIn && isOut) {
+                Label badge = new Label("\u2195");
+                badge.setStyle(DOCK_BOTH_STYLE);
+                StackPane.setAlignment(badge, Pos.CENTER);
+                cell.getChildren().add(badge);
+            } else if (isIn) {
+                Label badge = new Label("\u25B2");
+                badge.setStyle(DOCK_IN_STYLE);
+                StackPane.setAlignment(badge, Pos.CENTER);
+                cell.getChildren().add(badge);
+            } else if (isOut) {
+                Label badge = new Label("\u25BC");
+                badge.setStyle(DOCK_OUT_STYLE);
+                StackPane.setAlignment(badge, Pos.CENTER);
+                cell.getChildren().add(badge);
+            }
+
+
+        }
+
         // 悬停高亮
         cell.setUserData(p);
         cell.setOnMouseEntered(e -> {
@@ -571,7 +617,14 @@ public class PositionGridPanel {
     // ==================== 增量渲染 ====================
 
     private int hashPosition(Position p) {
-        return java.util.Objects.hash(p.getState(), p.getPalletCode(), p.getZoneType());
+        int hash = java.util.Objects.hash(p.getState(), p.getPalletCode(), p.getZoneType());
+        if (p.getZoneType() == ZoneType.DOCK && aisleDockConfigService != null) {
+            AisleDockConfig dockCfg = aisleDockConfigService.getByAisle(p.getAisleCode());
+            boolean isIn = dockCfg.isInboundActive() && dockCfg.getInboundDockCodes().contains(p.getPositionCode());
+            boolean isOut = dockCfg.isOutboundActive() && dockCfg.getOutboundDockCodes().contains(p.getPositionCode());
+            hash = java.util.Objects.hash(hash, isIn, isOut);
+        }
+        return hash;
     }
 
     private void doIncrementalUpdate(Collection<Position> allPositions) {
@@ -641,6 +694,11 @@ public class PositionGridPanel {
             this.searchKeyword = newKw;
             this.lastRenderedLayer = -1; // 强制全量重建
         }
+    }
+
+    /** 强制下次 render() 全量重建（如接驳位配置变更后调用） */
+    public void forceReload() {
+        this.lastRenderedLayer = -1;
     }
 
     // ==================== 锁定闪烁动画 ====================
