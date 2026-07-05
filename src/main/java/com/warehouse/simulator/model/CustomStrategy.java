@@ -34,7 +34,7 @@ public class CustomStrategy {
         String stepType;
 
         // ---- 源位 ----
-        /** 源位区域类型：INBOUND_BUFFER / OUTBOUND_BUFFER / OUTBOUND_BUFFER_RESERVED / DOCK / STORAGE */
+        /** 源位区域类型：INBOUND_BUFFER / OUTBOUND_BUFFER / OUTBOUND_RACK_BUFFER / DOCK / STORAGE */
         String fromZone;
 
         /** 源位期望状态 */
@@ -44,7 +44,7 @@ public class CustomStrategy {
         String fromAfter;
 
         // ---- 目标位 ----
-        /** 目标位区域类型：INBOUND_BUFFER / OUTBOUND_BUFFER / OUTBOUND_BUFFER_RESERVED / DOCK / STORAGE */
+        /** 目标位区域类型：INBOUND_BUFFER / OUTBOUND_BUFFER / OUTBOUND_RACK_BUFFER / DOCK / STORAGE */
         String toZone;
 
         /** 目标位期望状态 */
@@ -116,7 +116,7 @@ public class CustomStrategy {
     @Value
     @Builder(toBuilder = true)
     public static class FallbackSource {
-        /** 查找区域：INBOUND_BUFFER / OUTBOUND_BUFFER / OUTBOUND_BUFFER_RESERVED / DOCK / STORAGE */
+        /** 查找区域：INBOUND_BUFFER / OUTBOUND_BUFFER / OUTBOUND_RACK_BUFFER / DOCK / STORAGE */
         String zone;
 
         /** 期望状态：FREE / HAS_RACK / HAS_RACK_GOODS */

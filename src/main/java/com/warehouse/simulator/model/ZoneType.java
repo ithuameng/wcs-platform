@@ -10,17 +10,17 @@ import java.util.Set;
  * 替代原先散落在各处的硬编码 String（"BUFFER"/"DOCK"/"STORAGE"），
  * 并将"该区域允许哪些位置状态"作为枚举属性内聚，实现 zone-aware 校验。
  *
- * 四区域语义差异：
- * ┌────────────────┬───────────────────────────────────────────┐
- * │ 区域            │ 允许状态                                   │
- * ├────────────────┼───────────────────────────────────────────┤
- * │ INBOUND_BUFFER │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
+ * 五区域语义差异：
+ * ┌───────────────────────┬───────────────────────────────────────────┐
+ * │ 区域                   │ 允许状态                                   │
+ * ├───────────────────────┼───────────────────────────────────────────┤
+ * │ INBOUND_BUFFER         │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ OUTBOUND_BUFFER        │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
- * │ OUTBOUND_BUFFER_RESERVED│ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
+ * │ OUTBOUND_RACK_BUFFER   │ HAS_RACK / HAS_RACK_GOODS / LOCKED          │
  * │ DOCK                   │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ STORAGE                │ FREE / HAS_RACK_GOODS / LOCKED            │
  * │                        │ （HAS_RACK 永久禁止 — 存储区无纯空架概念）   │
- * └────────────────┴───────────────────────────────────────────┘
+ * └───────────────────────┴───────────────────────────────────────────┘
  */
 public enum ZoneType {
 
@@ -34,9 +34,9 @@ public enum ZoneType {
             EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
                        PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
 
-    /** 出库缓存预留区 — 固定空架专供直运出库，补空架任务不可触碰 */
-    OUTBOUND_BUFFER_RESERVED("OUTBOUND_BUFFER_RESERVED", "出库缓存预留区",
-            EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
+    /** 出库空架缓存区 — 固定空架专供直运出库，补空架任务不可触碰 */
+    OUTBOUND_RACK_BUFFER("OUTBOUND_RACK_BUFFER", "出库空架缓存区",
+            EnumSet.of(PositionState.HAS_RACK,
                        PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
 
     DOCK("DOCK", "接驳位",

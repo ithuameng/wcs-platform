@@ -245,9 +245,9 @@ public class TaskOrchestrator {
                 Position autoBuffer = null;
                 if (!isNoRackDirect) {
                     autoBuffer = positionService.findAndLockByCodeAscending(
-                            ZoneType.OUTBOUND_BUFFER_RESERVED, targetState, taskNo, null);
+                            ZoneType.OUTBOUND_RACK_BUFFER, targetState, taskNo, null);
                     if (autoBuffer != null) {
-                        targetZone = ZoneType.OUTBOUND_BUFFER_RESERVED;
+                        targetZone = ZoneType.OUTBOUND_RACK_BUFFER;
                         log.info("[出库-直运] 优先使用预留区: {}", autoBuffer.getPositionCode());
                     }
                 }
@@ -726,9 +726,9 @@ public class TaskOrchestrator {
         Position pos = null;
         if (isDirect && !isNoRack) {
             pos = positionService.findAndLockByCodeAscending(
-                    ZoneType.OUTBOUND_BUFFER_RESERVED, targetState, taskNo, null);
+                    ZoneType.OUTBOUND_RACK_BUFFER, targetState, taskNo, null);
             if (pos != null) {
-                targetZone = ZoneType.OUTBOUND_BUFFER_RESERVED;
+                targetZone = ZoneType.OUTBOUND_RACK_BUFFER;
                 log.info("[出库预分配] 直运优先使用预留区: {}", pos.getPositionCode());
             }
         }

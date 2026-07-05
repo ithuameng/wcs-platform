@@ -76,7 +76,7 @@ public class AddLocationTool implements AiTool {
                     try {
                         zoneType = ZoneType.fromCode(zoneTypeStr);
                     } catch (IllegalArgumentException e) {
-                        return "{\"error\": \"无效的区域类型: " + zoneTypeStr + "，可选: INBOUND_BUFFER/OUTBOUND_BUFFER/OUTBOUND_BUFFER_RESERVED/DOCK/STORAGE\"}";
+                        return "{\"error\": \"无效的区域类型: " + zoneTypeStr + "，可选: INBOUND_BUFFER/OUTBOUND_BUFFER/OUTBOUND_RACK_BUFFER/DOCK/STORAGE\"}";
                     }
 
                     String aisleCode = args.getStr("aisleCode", "-");

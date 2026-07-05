@@ -1247,7 +1247,7 @@ let filterSearch = '';
 
 const ZONE_LABEL = {
   'INBOUND_BUFFER':'入库缓存区','OUTBOUND_BUFFER':'出库缓存区',
-  'OUTBOUND_BUFFER_RESERVED':'出库缓存预留区',
+  'OUTBOUND_RACK_BUFFER':'出库空架缓存区',
   'DOCK':'接驳位','STORAGE':'存储区'
 };
 const AGV_LABEL = { 'LATENT':'潜伏AGV','CARRY':'搬运AGV' };
@@ -1728,7 +1728,7 @@ function renderSteps() {
               <select onchange="stepDefs[${idx}].fromZone=this.value;renderSteps();renderFlow()" ${fromDisabled}>
                 <option value="INBOUND_BUFFER" ${s.fromZone==='INBOUND_BUFFER'?'selected':''}>📥 入库缓存</option>
                 <option value="OUTBOUND_BUFFER" ${s.fromZone==='OUTBOUND_BUFFER'?'selected':''}>📤 出库缓存</option>
-                <option value="OUTBOUND_BUFFER_RESERVED" ${s.fromZone==='OUTBOUND_BUFFER_RESERVED'?'selected':''}>🔒 出库缓存预留区</option>
+                <option value="OUTBOUND_RACK_BUFFER" ${s.fromZone==='OUTBOUND_RACK_BUFFER'?'selected':''}>📤 出库空架缓存</option>
                 <option value="DOCK" ${s.fromZone==='DOCK'?'selected':''}>🔌 接驳位</option>
                 <option value="STORAGE" ${s.fromZone==='STORAGE'?'selected':''}>🗄️ 存储区</option>
               </select>
@@ -1760,7 +1760,7 @@ function renderSteps() {
               <select onchange="stepDefs[${idx}].toZone=this.value;renderSteps();renderFlow()">
                 <option value="INBOUND_BUFFER" ${s.toZone==='INBOUND_BUFFER'?'selected':''}>📥 入库缓存</option>
                 <option value="OUTBOUND_BUFFER" ${s.toZone==='OUTBOUND_BUFFER'?'selected':''}>📤 出库缓存</option>
-                <option value="OUTBOUND_BUFFER_RESERVED" ${s.toZone==='OUTBOUND_BUFFER_RESERVED'?'selected':''}>🔒 出库缓存预留区</option>
+                <option value="OUTBOUND_RACK_BUFFER" ${s.toZone==='OUTBOUND_RACK_BUFFER'?'selected':''}>📤 出库空架缓存</option>
                 <option value="DOCK" ${s.toZone==='DOCK'?'selected':''}>🔌 接驳位</option>
                 <option value="STORAGE" ${s.toZone==='STORAGE'?'selected':''}>🗄️ 存储区</option>
               </select>
@@ -1872,7 +1872,7 @@ function renderFallbackEditor(stepIdx, fallbackSources, showControls) {
         <option value="">-</option>
         <option value="INBOUND_BUFFER" ${fb.zone==='INBOUND_BUFFER'?'selected':''}>入库缓存区</option>
         <option value="OUTBOUND_BUFFER" ${fb.zone==='OUTBOUND_BUFFER'?'selected':''}>出库缓存区</option>
-        <option value="OUTBOUND_BUFFER_RESERVED" ${fb.zone==='OUTBOUND_BUFFER_RESERVED'?'selected':''}>出库缓存预留区</option>
+        <option value="OUTBOUND_RACK_BUFFER" ${fb.zone==='OUTBOUND_RACK_BUFFER'?'selected':''}>出库空架缓存区</option>
         <option value="DOCK" ${fb.zone==='DOCK'?'selected':''}>接驳位</option>
         <option value="STORAGE" ${fb.zone==='STORAGE'?'selected':''}>存储区</option>
       </select>

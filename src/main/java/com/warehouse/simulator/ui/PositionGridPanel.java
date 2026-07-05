@@ -129,7 +129,7 @@ public class PositionGridPanel {
                 "-fx-border-color: #30363d #30363d #30363d #fb923c; -fx-border-width: 0.5 0.5 0.5 2;");
         ZONE_BORDERS.put(ZoneType.OUTBOUND_BUFFER,
                 "-fx-border-color: #30363d #30363d #30363d #38bdf8; -fx-border-width: 0.5 0.5 0.5 2;");
-        ZONE_BORDERS.put(ZoneType.OUTBOUND_BUFFER_RESERVED,
+        ZONE_BORDERS.put(ZoneType.OUTBOUND_RACK_BUFFER,
                 "-fx-border-color: #30363d #30363d #30363d #e879f9; -fx-border-width: 0.5 0.5 0.5 2;");
         ZONE_BORDERS.put(ZoneType.STORAGE,
                 "-fx-border-color: #30363d #30363d #30363d #4b5563; -fx-border-width: 0.5 0.5 0.5 2;");
