@@ -151,17 +151,8 @@ public class PositionGridPanel {
     private static final String DOT_STYLE = "-fx-font-size: 7px; -fx-text-fill: #34d399;";
 
     // ── DOCK 接驳位方向角标（居中大字，清晰可见）──
-    private static final String DOCK_IN_STYLE = "-fx-font-size: 12px; -fx-text-fill: #34d399; -fx-font-weight: bold; "
-            + "-fx-effect: dropshadow(gaussian, rgba(16,185,129,0.85), 5, 0.65, 0, 0);";
-    private static final String DOCK_OUT_STYLE = "-fx-font-size: 12px; -fx-text-fill: #60a5fa; -fx-font-weight: bold; "
-            + "-fx-effect: dropshadow(gaussian, rgba(56,189,248,0.85), 5, 0.65, 0, 0);";
-    private static final String DOCK_BOTH_STYLE = "-fx-font-size: 12px; -fx-text-fill: #c084fc; -fx-font-weight: bold; "
-            + "-fx-effect: dropshadow(gaussian, rgba(192,132,252,0.85), 5, 0.65, 0, 0);";
-
-
-
-
-
+    private static final String DOCK_IN_STYLE = "-fx-font-size: 10px; -fx-text-fill: #34d399; -fx-font-weight: bold;";
+    private static final String DOCK_OUT_STYLE = "-fx-font-size: 10px; -fx-text-fill: #60a5fa; -fx-font-weight: bold;";
 
     // ==================== 构造函数 ====================
 
@@ -544,17 +535,23 @@ public class PositionGridPanel {
             }
         }
 
-        // DOCK 接驳位方向角标
-        if (p.getZoneType() == ZoneType.DOCK && aisleDockConfigService != null) {
+        // DOCK 接驳位方向角标（仅 FREE 时显示，避免与状态文字重叠）
+        if (p.getZoneType() == ZoneType.DOCK && p.getState() == PositionState.FREE
+                && aisleDockConfigService != null) {
             AisleDockConfig dockCfg = aisleDockConfigService.getByAisle(p.getAisleCode());
             boolean isIn = dockCfg.isInboundActive() && dockCfg.getInboundDockCodes().contains(p.getPositionCode());
             boolean isOut = dockCfg.isOutboundActive() && dockCfg.getOutboundDockCodes().contains(p.getPositionCode());
 
             if (isIn && isOut) {
-                Label badge = new Label("\u2195");
-                badge.setStyle(DOCK_BOTH_STYLE);
-                StackPane.setAlignment(badge, Pos.CENTER);
-                cell.getChildren().add(badge);
+                HBox badgeBox = new HBox(2);
+                badgeBox.setAlignment(Pos.CENTER);
+                Label inBadge = new Label("\u25B2");
+                inBadge.setStyle(DOCK_IN_STYLE);
+                Label outBadge = new Label("\u25BC");
+                outBadge.setStyle(DOCK_OUT_STYLE);
+                badgeBox.getChildren().addAll(inBadge, outBadge);
+                StackPane.setAlignment(badgeBox, Pos.CENTER);
+                cell.getChildren().add(badgeBox);
             } else if (isIn) {
                 Label badge = new Label("\u25B2");
                 badge.setStyle(DOCK_IN_STYLE);
