@@ -975,10 +975,13 @@ public class GuiMain extends Application {
                 if (fromPos == null) {
                     throw new RuntimeException("入库源位置不存在: " + fromCode);
                 }
-                if (fromPos.getZoneType() != ZoneType.INBOUND_BUFFER && fromPos.getZoneType() != ZoneType.OUTBOUND_BUFFER) {
+                if (fromPos.getZoneType() != ZoneType.INBOUND_BUFFER
+                        && fromPos.getZoneType() != ZoneType.OUTBOUND_BUFFER
+                        && fromPos.getZoneType() != ZoneType.OUTBOUND_RACK_BUFFER) {
                     throw new RuntimeException(String.format(
-                            "入库源位置区域错误: %s (所属区域=%s, 期望=%s 或 %s)",
-                            fromCode, fromPos.getZoneType().getCode(), ZoneType.INBOUND_BUFFER.getCode(), ZoneType.OUTBOUND_BUFFER.getCode()));
+                            "入库源位置区域错误: %s (所属区域=%s, 期望=%s / %s / %s)",
+                            fromCode, fromPos.getZoneType().getCode(),
+                            ZoneType.INBOUND_BUFFER.getCode(), ZoneType.OUTBOUND_BUFFER.getCode(), ZoneType.OUTBOUND_RACK_BUFFER.getCode()));
                 }
                 if (fromPos.getState() != PositionState.HAS_RACK_GOODS) {
                     throw new RuntimeException(String.format(

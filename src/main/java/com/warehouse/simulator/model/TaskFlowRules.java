@@ -74,11 +74,15 @@ public class TaskFlowRules {
     public static TaskFlowRules buildDefaults() {
         return TaskFlowRules.builder()
                 .inbound(FlowRule.builder()
-                        .sourceZones(Arrays.asList("INBOUND_BUFFER", "OUTBOUND_BUFFER"))
+                        .sourceZones(Arrays.asList("INBOUND_BUFFER", "OUTBOUND_BUFFER", "OUTBOUND_RACK_BUFFER"))
                         .targetZone("STORAGE")
                         .sourceExpect("HAS_RACK_GOODS")
                         .targetExpect("FREE")
-                        .taskLabels(buildMap("INBOUND_BUFFER", "入库", "OUTBOUND_BUFFER", "余料回库"))
+                        .taskLabels(new LinkedHashMap<String, String>() {{
+                            put("INBOUND_BUFFER", "入库");
+                            put("OUTBOUND_BUFFER", "余料回库");
+                            put("OUTBOUND_RACK_BUFFER", "余料回库");
+                        }})
                         .build())
                 .outbound(FlowRule.builder()
                         .sourceZones(Arrays.asList("STORAGE"))

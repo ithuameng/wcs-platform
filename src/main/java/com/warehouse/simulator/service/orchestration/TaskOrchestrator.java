@@ -106,6 +106,15 @@ public class TaskOrchestrator {
                 ? sceneRouter.isDirectAisle(storageAisle, storageRowNo)
                 : false;
 
+        // 出库空架缓存区的货架只能回库到直运巷道存储位
+        if (sourceZone == ZoneType.OUTBOUND_RACK_BUFFER && !isDirect) {
+            log.error("[{}] 出库空架缓存区只允许回库到直运巷道，目标巷道 {} 非直运巷道，任务被拒绝",
+                    taskLabel, storageAisle);
+            lastFailureReasons = Collections.singletonList(
+                    "出库空架缓存区货架只能回库到直运巷道，目标巷道 " + storageAisle + " 非直运巷道");
+            return null;
+        }
+
         // 获取策略链（场景配置驱动）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
