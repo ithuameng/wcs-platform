@@ -17,8 +17,8 @@ import java.util.Set;
  *
  * 补空架逻辑：
  *   1. 在目标巷道找 FREE 接驳位（补空架目标，巷道必须一致）
- *   2. 从源巷道最近的附近巷道找 DOCK(HAS_RACK) 空架
- *   3. 若附近巷道无空架 → 降级到出库缓存区按编码从小到大找 HAS_RACK
+ *   2. 优先从出库缓存区按编码升序找 HAS_RACK 空架
+ *   3. 若出库缓存区无空架 → 降级到附近巷道找 DOCK(HAS_RACK)
  *
  * Step1(补空架) 潜伏AGV: 空架来源(HAS_RACK) → DOCK(FREE → HAS_RACK)
  * Step2(出库)   搬运AGV: STORE(HAS_RACK_GOODS → FREE) → DOCK(HAS_RACK → HAS_RACK_GOODS)
@@ -67,16 +67,16 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
             return null;
         }
 
-        // 2. 先从源巷道附近的巷道找 DOCK(HAS_RACK) 空架（补空架来源不受指定接驳位约束）
-        Position rackBuffer = ps.findAndLockInNearestAisle(
-                ZoneType.DOCK, PositionState.HAS_RACK, storageAisle, taskNo, null);
+        // 2. 优先从出库缓存区按编码升序找 HAS_RACK 空架
+        Set<String> excludes = Collections.singleton(targetBufferCode);
+        Position rackBuffer = ps.findAndLockByCodeAscending(
+                ZoneType.OUTBOUND_BUFFER, PositionState.HAS_RACK, taskNo, excludes);
 
         if (rackBuffer == null) {
-            // 降级：附近巷道无空架，从出库缓存区按编码升序找 HAS_RACK
-            log.info("附近巷道无 HAS_RACK 空架，降级到出库缓存区查找");
-            Set<String> excludes = Collections.singleton(targetBufferCode);
-            rackBuffer = ps.findAndLockByCodeAscending(
-                    ZoneType.OUTBOUND_BUFFER, PositionState.HAS_RACK, taskNo, excludes);
+            // 降级：出库缓存区无空架，从附近巷道找 DOCK(HAS_RACK)
+            log.info("出库缓存区无 HAS_RACK 空架，降级到附近巷道查找");
+            rackBuffer = ps.findAndLockInNearestAisle(
+                    ZoneType.DOCK, PositionState.HAS_RACK, storageAisle, taskNo, null);
         }
 
         if (rackBuffer == null) {

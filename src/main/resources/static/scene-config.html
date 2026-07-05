@@ -1852,11 +1852,11 @@ const STRATEGY_PSEUDO = {
            <span class="cm">// 在目标巷道找 FREE 接驳位（补空架目标）</span>
   <span class="kw">if</span> (freeDock == <span class="kw">null</span>) <span class="kw">return null</span>
 
-  rackSrc = <span class="fn">findHAS_RACK_InNearestAisle</span>(storageAisle)
-          <span class="cm">// 从附近巷道找 DOCK(HAS_RACK) 空架</span>
+  rackSrc = <span class="fn">findHAS_RACK_InOutboundBuffer</span>(excludes={target})
+          <span class="cm">// 优先从出库缓存区找 HAS_RACK 空架</span>
   <span class="kw">if</span> (rackSrc == <span class="kw">null</span>)
-    rackSrc = <span class="fn">findHAS_RACK_InOutboundBuffer</span>(excludes={target})
-            <span class="cm">// 降级：从出库缓存区找 HAS_RACK 空架</span>
+    rackSrc = <span class="fn">findHAS_RACK_InNearestAisle</span>(storageAisle)
+            <span class="cm">// 降级：从附近巷道找 DOCK(HAS_RACK) 空架</span>
 
   <span class="kw">if</span> (rackSrc == <span class="kw">null</span>) {
     <span class="fn">unlock</span>(freeDock)

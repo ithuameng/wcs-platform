@@ -1284,10 +1284,10 @@ const QUICK_PRESETS = [
     id:'outbound-replenish', title:'补空架出库 (3步)', desc:'源巷道无空架接驳位时先补空架。含降级查找链示例',
     tags:['出库','3步','补空架','串联','降级链'],
     steps:[
-      {stepNo:1,stepType:'LATENT',fromZone:'DOCK',fromExpect:'HAS_RACK',fromAfter:'FREE',toZone:'DOCK',toExpect:'FREE',toAfter:'HAS_RACK',label:'补空架:空架→接驳位',usePrevToAsFrom:false,dynamicSourceAfter:false,excludeCodes:'',primaryScope:'NEAREST_AISLE',
+      {stepNo:1,stepType:'LATENT',fromZone:'OUTBOUND_BUFFER',fromExpect:'HAS_RACK',fromAfter:'FREE',toZone:'DOCK',toExpect:'FREE',toAfter:'HAS_RACK',label:'补空架:空架→接驳位',usePrevToAsFrom:false,dynamicSourceAfter:false,excludeCodes:'',primaryScope:'CODE_ASC',
         fallbackSources:[
-          {zone:'DOCK',expectState:'HAS_RACK',scope:'NEAREST_AISLE',excludeCodes:''},
-          {zone:'OUTBOUND_BUFFER',expectState:'HAS_RACK',scope:'CODE_ASC',excludeCodes:''}
+          {zone:'OUTBOUND_BUFFER',expectState:'HAS_RACK',scope:'CODE_ASC',excludeCodes:''},
+          {zone:'DOCK',expectState:'HAS_RACK',scope:'NEAREST_AISLE',excludeCodes:''}
         ]
       },
       {stepNo:2,stepType:'CARRY',fromZone:'STORAGE',fromExpect:'',fromAfter:'FREE',toZone:'DOCK',toExpect:'HAS_RACK',toAfter:'HAS_RACK_GOODS',label:'出库:货物→接驳位',usePrevToAsFrom:true,dynamicSourceAfter:false,excludeCodes:'',
@@ -1907,7 +1907,7 @@ function renderFallbackEditor(stepIdx, fallbackSources, showControls) {
         <span class="fb-icon">⚠️</span>
         <span>降级查找链（主源位找不到时依次尝试）</span>
       </div>
-      <div class="fallback-hint">例如：补空架出库 → 先查附近巷道接驳位 → 再查出库缓存区</div>
+      <div class="fallback-hint">例如：补空架出库 → 先查出库缓存区 → 再查附近巷道接驳位</div>
       ${items}
       ${addBtn}
       ${fbs.length === 0 && !showControls ? '<div style="font-size:11px;color:var(--text-muted);padding:4px 0">无降级源（串联步骤不适用降级查找）</div>' : ''}
