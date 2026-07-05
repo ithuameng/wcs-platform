@@ -15,10 +15,11 @@ import java.util.Set;
  * │ 区域            │ 允许状态                                   │
  * ├────────────────┼───────────────────────────────────────────┤
  * │ INBOUND_BUFFER │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
- * │ OUTBOUND_BUFFER│ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
- * │ DOCK           │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
- * │ STORAGE        │ FREE / HAS_RACK_GOODS / LOCKED            │
- * │                │ （HAS_RACK 永久禁止 — 存储区无纯空架概念）   │
+ * │ OUTBOUND_BUFFER        │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
+ * │ OUTBOUND_BUFFER_RESERVED│ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
+ * │ DOCK                   │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
+ * │ STORAGE                │ FREE / HAS_RACK_GOODS / LOCKED            │
+ * │                        │ （HAS_RACK 永久禁止 — 存储区无纯空架概念）   │
  * └────────────────┴───────────────────────────────────────────┘
  */
 public enum ZoneType {
@@ -30,6 +31,11 @@ public enum ZoneType {
 
     /** 出库缓存区 — 只参与出库流程（货物落点/空架来源/补空架来源） */
     OUTBOUND_BUFFER("OUTBOUND_BUFFER", "出库缓存区",
+            EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
+                       PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
+
+    /** 出库缓存预留区 — 固定空架专供直运出库，补空架任务不可触碰 */
+    OUTBOUND_BUFFER_RESERVED("OUTBOUND_BUFFER_RESERVED", "出库缓存预留区",
             EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
                        PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
 

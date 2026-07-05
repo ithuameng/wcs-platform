@@ -241,8 +241,20 @@ public class TaskOrchestrator {
             PositionState targetState = isNoRackDirect ? PositionState.FREE : PositionState.HAS_RACK;
             boolean autoAllocated = false;
             if (targetBufferCode == null || targetBufferCode.isEmpty()) {
-                Position autoBuffer = positionService.findAndLockByCodeAscending(
-                        targetZone, targetState, taskNo, null);
+                // 直运出库优先用预留区 HAS_RACK，找不到则兜底普通出库区
+                Position autoBuffer = null;
+                if (!isNoRackDirect) {
+                    autoBuffer = positionService.findAndLockByCodeAscending(
+                            ZoneType.OUTBOUND_BUFFER_RESERVED, targetState, taskNo, null);
+                    if (autoBuffer != null) {
+                        targetZone = ZoneType.OUTBOUND_BUFFER_RESERVED;
+                        log.info("[出库-直运] 优先使用预留区: {}", autoBuffer.getPositionCode());
+                    }
+                }
+                if (autoBuffer == null) {
+                    autoBuffer = positionService.findAndLockByCodeAscending(
+                            targetZone, targetState, taskNo, null);
+                }
                 if (autoBuffer == null) {
                     log.error("[出库-直运] 自动分配{}失败：无 {} 位置可用", targetZoneCode, targetState.name());
                     lastFailureReasons = Collections.singletonList("自动分配目标缓存区失败：无 " + targetState.name() + " 位置可用");
@@ -250,7 +262,7 @@ public class TaskOrchestrator {
                 }
                 targetBufferCode = autoBuffer.getPositionCode();
                 autoAllocated = true;
-                log.info("[出库-直运] 自动分配缓存位: {} (状态={})", targetBufferCode, targetState.name());
+                log.info("[出库-直运] 自动分配缓存位: {} (区域={}, 状态={})", targetBufferCode, targetZone.getDesc(), targetState.name());
             }
             String label = isNoRackDirect ? "出库(直接搬运)" : "出库(直运)";
             log.info("[出库] {}巷道 {}，跳过接驳位，搬运AGV直达", isNoRackDirect ? "无空架" : "直运", storageAisle);
@@ -710,8 +722,20 @@ public class TaskOrchestrator {
                 : isDirect ? PositionState.HAS_RACK
                 : PositionState.FREE;
 
-        Position pos = positionService.findAndLockByCodeAscending(
-                targetZone, targetState, taskNo, null);
+        // 直运出库优先用预留区 HAS_RACK，找不到则兜底普通出库区
+        Position pos = null;
+        if (isDirect && !isNoRack) {
+            pos = positionService.findAndLockByCodeAscending(
+                    ZoneType.OUTBOUND_BUFFER_RESERVED, targetState, taskNo, null);
+            if (pos != null) {
+                targetZone = ZoneType.OUTBOUND_BUFFER_RESERVED;
+                log.info("[出库预分配] 直运优先使用预留区: {}", pos.getPositionCode());
+            }
+        }
+        if (pos == null) {
+            pos = positionService.findAndLockByCodeAscending(
+                    targetZone, targetState, taskNo, null);
+        }
         if (pos == null) {
             log.warn("[出库预分配] {} 无可用位置: zone={}, state={}, taskNo={}",
                     isDirect ? "直运" : "普通", targetZoneCode, targetState.name(), taskNo);
