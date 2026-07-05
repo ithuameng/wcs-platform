@@ -264,6 +264,13 @@ public class TaskOrchestrator {
                 autoAllocated = true;
                 log.info("[出库-直运] 自动分配缓存位: {} (区域={}, 状态={})", targetBufferCode, targetZone.getDesc(), targetState.name());
             }
+            // 预分配场景：目标位区域可能为 OUTBOUND_RACK_BUFFER，需按实际区域校验
+            if (!autoAllocated && targetBufferCode != null) {
+                Position actualTarget = positionService.getPosition(targetBufferCode);
+                if (actualTarget != null) {
+                    targetZone = actualTarget.getZoneType();
+                }
+            }
             String label = isNoRackDirect ? "出库(直接搬运)" : "出库(直运)";
             log.info("[出库] {}巷道 {}，跳过接驳位，搬运AGV直达", isNoRackDirect ? "无空架" : "直运", storageAisle);
             OrchestrationResult result = buildWithStrategies(taskNo,
