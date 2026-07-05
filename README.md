@@ -2,7 +2,7 @@
 
 > 面向智能仓储的 WCS（Warehouse Control System）调度平台
 
-![Version](https://img.shields.io/badge/version-v3.4-blue)
+![Version](https://img.shields.io/badge/version-v3.5-blue)
 ![Java](https://img.shields.io/badge/Java-8+-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-2.7-green)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0-lightgrey)
@@ -300,7 +300,8 @@ Phase 5  回调处理 → 更新库位状态，自动提交下一步或标记完
 
 | 表名 | 用途 |
 |------|------|
-| `t_location` | 库位表（状态机：FREE→HAS_RACK→HAS_RACK_GOODS） |
+| `t_location` | 库位表（支持 5 种区域类型，状态机：FREE→HAS_RACK→HAS_RACK_GOODS） |
+| `t_zone_type` | 区域类型配置表（数据库驱动，新增区域无需改代码） |
 | `t_task_plan` | 任务计划表 |
 | `t_task_step` | 任务步骤表 |
 | `t_pooled_order` | 蓄单池订单表 |
