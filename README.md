@@ -82,7 +82,7 @@ WMS（仓库管理）── REST ──▶  AGV WCS  ── HTTP ──▶  RCS�
 
 ### 🖥️ 双模操作
 - **JavaFX 桌面客户端** — 11 个功能面板，深色主题，实时监控
-- **Web 管理后台** — 场景配置、策略编排、场景对比
+- **Web 管理后台** — 场景配置、策略编排、场景对比、接驳位配置
 
 ---
 
@@ -91,7 +91,7 @@ WMS（仓库管理）── REST ──▶  AGV WCS  ── HTTP ──▶  RCS�
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                      🖥️ 表现层                                    │
-│  JavaFX GUI (11 个面板)  │  Web 管理后台 (4 个页面)                │
+│  JavaFX GUI (11 个面板)  │  Web 管理后台 (5 个页面)                │
 ├─────────────────────────────────────────────────────────────────┤
 │                      🌐 Web 层 (Spring MVC)                      │
 │  WmsController  │  RcsController  │  SceneConfigController      │
@@ -115,9 +115,15 @@ WMS（仓库管理）── REST ──▶  AGV WCS  ── HTTP ──▶  RCS�
 │  ├──────────────┼───────────────────┼──────────────────────────┤│
 │  │ AiService     │ CustomStrategySvc│ ApiLogService            ││
 │  │ AI 运维助手    │ 自定义策略管理    │ 接口日志查询              ││
+│  ├──────────────┼───────────────────┼──────────────────────────┤│
+│  │ AisleDockConfigSvc│               │                          ││
+│  │ 巷道指定接驳位   │                   │                          ││
 │  └──────────────┴───────────────────┴──────────────────────────┘│
 ├─────────────────────────────────────────────────────────────────┤
 │                   🧩 编排层（策略模式）                            │
+│  TaskOrchestrator + StrategyChainFactory + 10种内置策略           │
+│  + DynamicCustomStrategy（低代码自定义）                          │
+│  入库/出库策略已集成 AisleDockConfig 巷道接驳位查询               │
 │  TaskOrchestrator + StrategyChainFactory + 10种内置策略           │
 │  + DynamicCustomStrategy（低代码自定义）                          │
 │  SceneRouter → 场景感知路由  │  OrderPoolOrchestrator → 蓄单编排  │
@@ -170,6 +176,7 @@ java -jar target/agv-simulator.jar --nogui
 | `http://localhost:12000/scene-config.html` | 场景配置管理 |
 | `http://localhost:12000/custom-strategy.html` | 自定义策略编排 |
 | `http://localhost:12000/scene-compare.html` | 场景差异对比 |
+| `http://localhost:12000/aisle-dock-config.html` | 巷道接驳位配置 |
 | `http://localhost:12000/actuator/health` | 健康检查 |
 
 ---
@@ -220,6 +227,18 @@ WMS 持续下发 ──▶ 蓄单池 ──⏱️ 倒计时 ──▶ 批量编�
 - 单条失败不影响同通道其他订单
 
 ![蓄单池调度](docs/images/order-pool.png)
+
+### 🎯 巷道指定接驳位配置
+
+入库/出库时可按巷道精确指定优先接驳位，一页配置，全局生效：
+
+- **按巷道独立配置**：每个巷道可独立指定入库/出库接驳位列表
+- **开关即生效**：启用/关闭无需重启，策略执行时实时读取
+- **动态接驳位备选**：从该巷道现有 DOCK 库位中选取，支持多选
+- **未配置巷道降级**：沿用原有默认策略（巷道 + 排优先级查找）
+- **Web 可视化**：卡片式巷道列表 + 抽屉编辑面板，`Ctrl+S` 快速保存
+
+> 入库策略（NormalInbound、InboundWithClear）和出库策略（NormalOutbound、OutboundWithReplenish）均已集成该配置。
 
 ### ⚡ 五阶段步骤执行器
 
@@ -273,6 +292,7 @@ Phase 5  回调处理 → 更新库位状态，自动提交下一步或标记完
 | 场景配置 | `/scene-config.html` | 6 种内置场景卡片式展示、CRUD、激活 |
 | 自定义策略 | `/custom-strategy.html` | 低代码策略编排、8 个预设模板 |
 | 场景对比 | `/scene-compare.html` | 任意两场景 23 维度并排对比，差异高亮 |
+| 接驳位配置 | `/aisle-dock-config.html` | 按巷道配置入库/出库指定接驳位，支持即配即用 |
 
 ---
 
@@ -290,6 +310,7 @@ Phase 5  回调处理 → 更新库位状态，自动提交下一步或标记完
 | `t_scene_config` | 场景配置表 |
 | `t_custom_strategy` | 自定义策略表 |
 | `t_task_trace` | 任务全链路追踪表 |
+| `t_aisle_dock_config` | 巷道指定接驳位配置表 |
 | `sequence` | 序列号生成表 |
 
 ---
@@ -370,6 +391,7 @@ agv-simulator/
 │   │   ├── orchestration/            # 编排引擎（10种内置策略+自定义策略）
 │   │   ├── pool/                     # 蓄单池管理
 │   │   ├── position/                 # 库位管理
+│   │   ├── config/                   # 配置管理（场景/策略/接驳位）
 │   │   ├── task/                     # 任务执行引擎
 │   │   └── wms/                      # WMS 对接服务
 │   ├── ui/                           # JavaFX GUI（14个面板+CSS）
@@ -380,7 +402,8 @@ agv-simulator/
         ├── index.html
         ├── scene-config.html
         ├── custom-strategy.html
-        └── scene-compare.html
+        ├── scene-compare.html
+        └── aisle-dock-config.html
 ```
 
 ---
