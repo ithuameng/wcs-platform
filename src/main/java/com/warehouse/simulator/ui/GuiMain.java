@@ -63,6 +63,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * JavaFX GUI 主入口（集成 Spring Boot）
@@ -88,6 +89,9 @@ public class GuiMain extends Application {
     private OrderPoolOrchestrator orderPoolOrchestrator;
     private WmsTaskService wmsTaskService;
     private SceneConfigService sceneConfigService;
+
+    /** 腾位任务号自增计数器（UI 路径专用） */
+    private static final AtomicLong VACATE_SEQ = new AtomicLong(System.currentTimeMillis());
 
     // ==================== UI 组件 ====================
     private PositionManagePanel positionManagePanel;
@@ -823,6 +827,10 @@ public class GuiMain extends Application {
                             // ★ 预分配出库缓存区目标位置（与 WMS 接口保持一致）
                             effectiveToCode = taskOrchestrator.preAllocateOutboundBuffer(fromCode, taskNo);
                             if (effectiveToCode == null) {
+                                // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
+                                if (tryVacateFromUI(taskNo)) {
+                                    return;
+                                }
                                 System.err.println("[GUI] 出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
                                 Platform.runLater(() -> wmsTaskPanel.showError("任务 [" + taskNo + "] 预分配失败: 无可用出库缓存区位置"));
                                 return;
@@ -861,6 +869,12 @@ public class GuiMain extends Application {
                             break;
                         case "出库":
                             plan = taskOrchestrator.buildOutboundPlan(taskNo, fromCode, null);
+                            if (plan == null) {
+                                // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
+                                if (tryVacateFromUI(taskNo)) {
+                                    return;
+                                }
+                            }
                             break;
                         case "移库":
                             plan = taskOrchestrator.buildMovePlan(taskNo, fromCode, effectiveToCode);
@@ -902,6 +916,47 @@ public class GuiMain extends Application {
                 }
             });
         }
+    }
+
+    /**
+     * 出库缓存区无 FREE 时的腾位兜底（UI 路径），与 WmsTaskService 保持一致：
+     * 生成独立的 MOVE 腾位任务，将 OUTBOUND_BUFFER 的 HAS_RACK 搬去 DOCK FREE。
+     *
+     * @param originalTaskNo 原出库任务号
+     * @return true 表示腾位已下发（本次出库跳过），false 表示走原有错误路径
+     */
+    private boolean tryVacateFromUI(String originalTaskNo) {
+        String vacateTaskNo = "VAC-UI-" + VACATE_SEQ.incrementAndGet();
+
+        if (taskPlanStore.exists(vacateTaskNo)) {
+            System.err.println("[GUI][腾位] 任务号冲突，跳过: " + vacateTaskNo);
+            return false;
+        }
+
+        TaskPlan plan = taskOrchestrator.tryVacateOutboundBuffer(vacateTaskNo);
+        if (plan == null) {
+            System.err.println("[GUI][腾位] 腾位任务生成失败，原出库任务=" + originalTaskNo);
+            return false;
+        }
+
+        if (!taskPlanStore.savePlan(plan)) {
+            System.err.println("[GUI][腾位] 腾位任务持久化失败: " + vacateTaskNo);
+            return false;
+        }
+
+        try {
+            TaskStep firstStep = plan.getAllSteps().get(0);
+            agvTaskQueue.submit(firstStep.getStepType(), firstStep);
+        } catch (Exception e) {
+            System.err.println("[GUI][腾位] 提交AGV队列失败，回滚: " + vacateTaskNo);
+            taskPlanStore.cancelPlan(vacateTaskNo);
+            positionService.rollbackPositionsByTaskNo(vacateTaskNo);
+            return false;
+        }
+
+        System.out.println("[GUI][腾位] 出库缓存区已满，已下发腾位任务: " + vacateTaskNo
+                + "，原出库任务=" + originalTaskNo);
+        return true;
     }
 
     /**

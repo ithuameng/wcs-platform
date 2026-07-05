@@ -749,6 +749,104 @@ public class TaskOrchestrator {
         return pos.getPositionCode();
     }
 
+    // ==================== 出库缓存区腾位 ====================
+
+    /**
+     * 当出库缓存区无 FREE 时，生成腾位任务：
+     * 选 OUTBOUND_BUFFER 的 HAS_RACK，搬去 DOCK FREE（优先已有空架最少的巷道）。
+     * <p>
+     * 此方法不直接编排出库任务，而是生成一个独立的 MOVE 腾位任务；
+     * WMS 下次重试出库时，OUTBOUND_BUFFER 已有 FREE 可使用。
+     *
+     * @param taskNo 腾位任务号（调用方生成，如 VACATE-yyMMdd-xxxxxx）
+     * @return MOVE 类型的 TaskPlan，失败返回 null
+     */
+    public TaskPlan tryVacateOutboundBuffer(String taskNo) {
+        // 1. 找出库缓存区的 HAS_RACK（任意一个，编码升序）
+        Position source = positionService.findAndLockByCodeAscending(
+                ZoneType.OUTBOUND_BUFFER, PositionState.HAS_RACK, taskNo, null);
+        if (source == null) {
+            log.warn("[腾位] 出库缓存区无 HAS_RACK 空架可搬，腾位失败");
+            return null;
+        }
+
+        // 2. 找 DOCK FREE：优先已有空架（HAS_RACK）最少的巷道
+        Position target = findDockFreeForVacate(taskNo);
+        if (target == null) {
+            positionService.unlockPosition(source.getPositionCode(), PositionState.HAS_RACK, taskNo);
+            log.warn("[腾位] 所有接驳位均无 FREE，腾位失败；已回滚源位锁: {}",
+                    source.getPositionCode());
+            return null;
+        }
+
+        String sourceCode = source.getPositionCode();
+        String targetCode = target.getPositionCode();
+
+        log.info("[腾位] 来源={}(OUTBOUND_BUFFER HAS_RACK), 目标={}(DOCK FREE), taskNo={}",
+                sourceCode, targetCode, taskNo);
+
+        // 3. 解锁（步骤执行时由 StepExecutor 重新 CAS 锁定，与 AutoReplenishScheduler 模式一致）
+        positionService.unlockPosition(sourceCode, PositionState.HAS_RACK, taskNo);
+        positionService.unlockPosition(targetCode, PositionState.FREE, taskNo);
+
+        // 4. 直接构造单步 LATENT 任务（不受 buildMovePlan/buildReplenishPlan 的区域限制）
+        TaskPlan plan = new TaskPlan(taskNo);
+        plan.setTaskType("出库缓存区腾位");
+        plan.setFromCode(sourceCode);
+        plan.setToCode(targetCode);
+
+        String stepId = StepBuilder.generateStepId();
+        plan.addStep(StepBuilder.buildStep(positionService, stepId, taskNo, 1, StepType.LATENT,
+                sourceCode, targetCode,
+                PositionState.HAS_RACK, PositionState.FREE,   // expect
+                PositionState.FREE, PositionState.HAS_RACK,    // after
+                StepBuilder.buildRequestData(stepId, StepType.LATENT, sourceCode, targetCode),
+                null));
+
+        return plan;
+    }
+
+    /**
+     * 寻找腾位任务的目标 DOCK FREE 位。
+     * 策略：统计每个巷道的 DOCK HAS_RACK 数量，选已有空架最少巷道的 DOCK FREE。
+     */
+    private Position findDockFreeForVacate(String taskNo) {
+        // 统计每个巷道的 DOCK HAS_RACK 数量（仅未锁定的）
+        List<Position> dockHasRack = positionService.findAllByZoneAndState(
+                ZoneType.DOCK, PositionState.HAS_RACK);
+        Map<String, Long> aisleHasRackCount = new HashMap<>();
+        for (Position pos : dockHasRack) {
+            String aisle = pos.getAisleCode();
+            if (aisle != null) {
+                aisleHasRackCount.merge(aisle, 1L, Long::sum);
+            }
+        }
+
+        // 按 HAS_RACK 数量升序排序所有巷道（HAS_RACK=0 的排在前面）
+        List<String> allAisles = positionService.getAllAisleCodes();
+        List<String> sortedAisles = new ArrayList<>(allAisles);
+        sortedAisles.sort((a, b) -> {
+            long ca = aisleHasRackCount.getOrDefault(a, 0L);
+            long cb = aisleHasRackCount.getOrDefault(b, 0L);
+            int cmp = Long.compare(ca, cb);
+            if (cmp != 0) return cmp;
+            return a.compareTo(b); // 相同数量时按编码升序
+        });
+
+        // 按优先级依次尝试每个巷道，找 DOCK FREE
+        for (String aisle : sortedAisles) {
+            Position target = positionService.findAndLockExcluding(
+                    ZoneType.DOCK, PositionState.FREE, taskNo, null, aisle);
+            if (target != null) {
+                log.info("[腾位] 选中巷道={}, 该巷道已有DOCK HAS_RACK={}",
+                        aisle, aisleHasRackCount.getOrDefault(aisle, 0L));
+                return target;
+            }
+        }
+
+        return null;
+    }
+
     // ==================== 配置读取工具方法 ====================
 
     /** 从场景配置获取入库流向规则 */

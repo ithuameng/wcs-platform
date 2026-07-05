@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * WMS 任务编排与取消的公共服务 —— 将 Controller/GUI 共享的业务逻辑集中在此。
@@ -29,6 +30,9 @@ import java.util.*;
 public class WmsTaskService {
 
     private static final Logger log = LoggerFactory.getLogger(WmsTaskService.class);
+
+    /** 腾位任务号自增计数器 */
+    private static final AtomicLong VACATE_SEQ = new AtomicLong(System.currentTimeMillis());
 
     private final PositionService positionService;
     private final TaskOrchestrator taskOrchestrator;
@@ -272,8 +276,14 @@ public class WmsTaskService {
         }
 
         String targetCode = taskOrchestrator.preAllocateOutboundBuffer(fromCode, taskNo);
-        if (targetCode == null)
+        if (targetCode == null) {
+            // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
+            Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
+            if (vacateResult != null) {
+                return vacateResult;
+            }
             throw new RuntimeException("出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
+        }
 
         PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, targetCode, aisleCode, 99);
         if (!orderPoolService.addOrder(order)) {
@@ -323,6 +333,11 @@ public class WmsTaskService {
 
         TaskPlan plan = taskOrchestrator.buildOutboundPlan(taskNo, fromCode, null);
         if (plan == null) {
+            // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
+            Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
+            if (vacateResult != null) {
+                return vacateResult;
+            }
             String detail = taskOrchestrator.getLastFailureSummary();
             throw new RuntimeException("出库任务编排失败: " + detail);
         }
@@ -377,6 +392,50 @@ public class WmsTaskService {
             positionService.rollbackPositionsByTaskNo(taskNo);
             throw new RuntimeException(taskType + "任务提交AGV队列失败: " + taskNo, e);
         }
+    }
+
+    // ── 腾位兜底 ──
+
+    /**
+     * 出库缓存区无 FREE 时的腾位兜底：
+     * 生成独立的 MOVE 腾位任务，将 OUTBOUND_BUFFER 的 HAS_RACK 搬去 DOCK FREE。
+     * WMS 下次重试出库时 OUTBOUND_BUFFER 已有 FREE 位置。
+     *
+     * @param originalTaskNo 原出库任务号
+     * @return 成功返回结果 map；失败返回 null（让调用方走原有错误路径）
+     */
+    private Map<String, Object> tryVacateAndSubmit(String originalTaskNo) {
+        String vacateTaskNo = "VACATE-" + VACATE_SEQ.incrementAndGet();
+
+        if (taskPlanStore.exists(vacateTaskNo)) {
+            log.warn("[腾位] 任务号冲突，跳过: {}", vacateTaskNo);
+            return null;
+        }
+
+        TaskPlan plan = taskOrchestrator.tryVacateOutboundBuffer(vacateTaskNo);
+        if (plan == null) {
+            log.warn("[腾位] 腾位任务生成失败，原出库任务={}", originalTaskNo);
+            return null;
+        }
+
+        if (!taskPlanStore.savePlan(plan)) {
+            log.warn("[腾位] 腾位任务持久化失败: {}", vacateTaskNo);
+            return null;
+        }
+
+        submitFirstStep(plan, "腾位", vacateTaskNo);
+
+        log.info("[腾位] 已下发腾位任务: {}, 原出库任务={}", vacateTaskNo, originalTaskNo);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("message", "出库缓存区已满，已生成腾位任务(" + vacateTaskNo
+                + ")，WMS 可稍后重试出库任务(" + originalTaskNo + ")");
+        result.put("taskNo", vacateTaskNo);
+        result.put("originalTaskNo", originalTaskNo);
+        result.put("taskType", "MOVE");
+        result.put("reason", "OUTBOUND_BUFFER_FULL");
+        return result;
     }
 
     // ── 蓄单池取消 ──
