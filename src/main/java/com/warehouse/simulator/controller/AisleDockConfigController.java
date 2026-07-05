@@ -69,8 +69,15 @@ public class AisleDockConfigController {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("code", pos.getPositionCode());
             item.put("state", pos.getState().name());
+            item.put("rowNo", pos.getRowNo());
+            item.put("columnNo", pos.getColumnNo());
+            item.put("layerNo", pos.getLayerNo());
             grouped.computeIfAbsent(aisle, k -> new ArrayList<>()).add(item);
         }
+        // 同巷道的接驳位按排、列自然排序
+        grouped.forEach((aisle, list) -> list.sort(Comparator.comparing((Map<String, Object> m) -> (Integer) m.get("rowNo"), Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing((Map<String, Object> m) -> (Integer) m.get("columnNo"), Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing((Map<String, Object> m) -> (Integer) m.get("layerNo"), Comparator.nullsLast(Comparator.naturalOrder()))));
         // 按巷道编码排序
         TreeMap<String, List<Map<String, Object>>> sorted = new TreeMap<>(grouped);
 

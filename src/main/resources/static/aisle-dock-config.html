@@ -364,11 +364,47 @@
     background: #fff;
   }
 
-  /* Dock Chips */
-  .dock-chips {
-    display: flex; flex-wrap: wrap; gap: 8px;
-    margin-top: 12px;
+  /* Dock Grid (2D layout matching warehouse grid) */
+  .dock-grid { margin-top: 12px; }
+  .dock-grid-col-headers,
+  .dock-grid-row {
+    display: grid;
+    gap: 8px;
+    align-items: center;
   }
+  .dock-grid-col-header {
+    font-size: 11px; color: var(--text-muted); text-align: center;
+  }
+  .dock-grid-row-label {
+    font-size: 11px; color: var(--text-muted); text-align: right; padding-right: 4px;
+  }
+  .dock-grid-cell {
+    padding: 6px 14px; border-radius: 8px; font-size: 12px;
+    border: 1px solid var(--border);
+    background: transparent; color: var(--text-secondary);
+    cursor: pointer; transition: all var(--transition);
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-weight: 500; user-select: none; text-align: center;
+  }
+  .dock-grid-cell:hover {
+    border-color: var(--primary-border); color: var(--primary);
+  }
+  .dock-grid-cell.selected-inbound {
+    background: var(--success-bg); color: var(--success);
+    border-color: var(--success-border);
+    box-shadow: 0 0 8px rgba(45,212,191,.15);
+  }
+  .dock-grid-cell.selected-outbound {
+    background: var(--purple-bg); color: var(--purple);
+    border-color: var(--purple-border);
+    box-shadow: 0 0 8px rgba(155,124,252,.15);
+  }
+  .dock-grid-cell.empty {
+    background: transparent; border: 1px dashed var(--border);
+    color: transparent; cursor: default; pointer-events: none;
+  }
+
+  .dock-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .dock-chip {
     padding: 6px 14px; border-radius: 8px; font-size: 12px;
     border: 1px solid var(--border);
@@ -390,6 +426,7 @@
     border-color: var(--purple-border);
     box-shadow: 0 0 8px rgba(155,124,252,.15);
   }
+
 
   .no-docks-hint {
     font-size:12px; color:var(--text-muted);
@@ -549,7 +586,7 @@
         </label>
       </div>
       <div id="inboundDockArea">
-        <div class="dock-chips" id="inboundDockChips"></div>
+      <div id="inboundDockChips" class="dock-grid"></div>
         <div class="helper-text">
           点击接驳位标签选择入库专用接驳位。启用后将严格从选定接驳位中查找 FREE 状态，不启用则按巷道+排优先级匹配。
         </div>
@@ -568,7 +605,7 @@
         </label>
       </div>
       <div id="outboundDockArea">
-        <div class="dock-chips" id="outboundDockChips"></div>
+      <div id="outboundDockChips" class="dock-grid"></div>
         <div class="helper-text">
           点击接驳位标签选择出库专用空架位。启用后将严格从选定接驳位中查找 HAS_RACK 状态，不启用则按巷道+排优先级匹配。
         </div>
@@ -793,18 +830,78 @@ function closeDrawer() {
   editingAisle = null;
 }
 
-function renderDockChips(containerId, docks, selectedSet, type) {
+function renderDockGrid(containerId, docks, selectedSet, type) {
   const container = document.getElementById(containerId);
   if (!docks || docks.length === 0) {
     container.innerHTML = '<div class="no-docks-hint">该巷道暂无接驳位</div>';
     return;
   }
+  // 按坐标排序，并以 (rowNo,columnNo) 建立索引
+  const sorted = [...docks].sort((a, b) => {
+    const ar = a.rowNo ?? 0, br = b.rowNo ?? 0;
+    if (ar !== br) return ar - br;
+    const ac = a.columnNo ?? 0, bc = b.columnNo ?? 0;
+    return ac - bc;
+  });
+  const hasCoords = sorted.some(d => d.rowNo != null && d.columnNo != null);
+
+  // 无坐标时降级为旧版列表
+  if (!hasCoords) {
+    renderDockList(container, sorted, selectedSet, type);
+    return;
+  }
+
+  const rows = [...new Set(sorted.map(d => d.rowNo).filter(v => v != null))].sort((x, y) => x - y);
+  const cols = [...new Set(sorted.map(d => d.columnNo).filter(v => v != null))].sort((x, y) => x - y);
+  const colCount = cols.length;
+  const gridTemplate = `28px repeat(${colCount}, 1fr)`;
+  const cls = type === 'inbound' ? 'selected-inbound' : 'selected-outbound';
+
+  const byKey = new Map();
+  sorted.forEach(d => {
+    if (d.rowNo != null && d.columnNo != null) {
+      byKey.set(`${d.rowNo},${d.columnNo}`, d);
+    }
+  });
+
+  let html = '';
+  // 列头
+  html += `<div class="dock-grid-col-headers" style="grid-template-columns: ${gridTemplate};">`;
+  html += `<span></span>`; // 左上角空白
+  cols.forEach(c => { html += `<span class="dock-grid-col-header">${c}</span>`; });
+  html += `</div>`;
+
+  // 每一行
+  rows.forEach(r => {
+    html += `<div class="dock-grid-row" style="grid-template-columns: ${gridTemplate};">`;
+    html += `<span class="dock-grid-row-label">排${r}</span>`;
+    cols.forEach(c => {
+      const d = byKey.get(`${r},${c}`);
+      if (d) {
+        const sel = selectedSet.has(d.code) ? ` ${cls}` : '';
+        html += `<span class="dock-grid-cell${sel}" data-code="${d.code}" data-type="${type}" onclick="toggleDockChip(this, '${type}')">${d.code}</span>`;
+      } else {
+        html += `<span class="dock-grid-cell empty">—</span>`;
+      }
+    });
+    html += `</div>`;
+  });
+
+  container.innerHTML = html;
+}
+
+function renderDockList(container, docks, selectedSet, type) {
   const cls = type === 'inbound' ? 'selected-inbound' : 'selected-outbound';
   container.innerHTML = docks.map(d => {
     const sel = selectedSet.has(d.code) ? ` ${cls}` : '';
     return `<span class="dock-chip${sel}" data-code="${d.code}" data-type="${type}" onclick="toggleDockChip(this, '${type}')">${d.code}</span>`;
   }).join('');
 }
+
+function renderDockChips(containerId, docks, selectedSet, type) {
+  renderDockGrid(containerId, docks, selectedSet, type);
+}
+
 
 function toggleDockChip(el, type) {
   const code = el.dataset.code;
@@ -826,8 +923,8 @@ function toggleDockSection(type) {
 function toggleDockSectionVisual(type) {
   const toggle = document.getElementById(type + 'Toggle');
   const area = document.getElementById(type + 'DockArea');
-  // Still show dock chips when disabled, but make them muted
-  const chips = area.querySelectorAll('.dock-chip');
+  // Still show dock grid when disabled, but make them muted
+  const chips = area.querySelectorAll('.dock-grid-cell, .dock-chip');
   chips.forEach(c => {
     if (!toggle.checked) {
       c.style.opacity = '0.4';
