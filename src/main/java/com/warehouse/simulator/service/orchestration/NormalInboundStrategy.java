@@ -1,6 +1,7 @@
 package com.warehouse.simulator.service.orchestration;
 
 import com.warehouse.simulator.model.*;
+import com.warehouse.simulator.service.config.AisleDockConfigService;
 import com.warehouse.simulator.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,12 @@ public class NormalInboundStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(NormalInboundStrategy.class);
 
+    private final AisleDockConfigService aisleDockConfigService;
+
+    public NormalInboundStrategy(AisleDockConfigService aisleDockConfigService) {
+        this.aisleDockConfigService = aisleDockConfigService;
+    }
+
     @Override
     public StrategyChainFactory.StrategyCapability getCapability() {
         return new StrategyChainFactory.StrategyCapability("NormalInboundStrategy", true, true, true, 2, "INBOUND");
@@ -32,11 +39,25 @@ public class NormalInboundStrategy implements OrchestrationStrategy {
         String storageCode = ctx.getTargetCode();
         String storageAisle = ctx.getStorageAisleCode();
 
-        // 按排优先级查找锁定目标巷道内的 FREE 接驳位：优先同排，再找其他排
-        Position dock = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.FREE, taskNo, storageAisle, ctx.getStorageRowNo());
-        if (dock == null) {
-            ctx.addFailureReason("NormalInboundStrategy", "目标巷道 " + storageAisle + " 无 FREE 接驳位可用");
-            return null;
+        // 检查是否配置了入库指定接驳位
+        AisleDockConfig aisleConfig = aisleDockConfigService.getByAisle(storageAisle);
+        Position dock;
+        if (aisleConfig.isInboundActive()) {
+            // 只从指定接驳位中查找 FREE 状态
+            dock = ps.findAndLockInDesignatedCodes(ZoneType.DOCK, PositionState.FREE,
+                    taskNo, aisleConfig.getInboundDockCodes());
+            if (dock == null) {
+                ctx.addFailureReason("NormalInboundStrategy",
+                        "巷道 " + storageAisle + " 指定入库接驳位 " + aisleConfig.getInboundDockCodes() + " 无 FREE 接驳位可用");
+                return null;
+            }
+        } else {
+            // 未配置指定接驳位：按排优先级查找锁定目标巷道内的 FREE 接驳位：优先同排，再找其他排
+            dock = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.FREE, taskNo, storageAisle, ctx.getStorageRowNo());
+            if (dock == null) {
+                ctx.addFailureReason("NormalInboundStrategy", "目标巷道 " + storageAisle + " 无 FREE 接驳位可用");
+                return null;
+            }
         }
 
         log.info("锁定FREE接驳位 {} (巷道={}), 目标存储位 {} (巷道={})",

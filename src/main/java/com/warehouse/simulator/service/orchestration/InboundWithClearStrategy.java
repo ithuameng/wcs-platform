@@ -1,6 +1,7 @@
 package com.warehouse.simulator.service.orchestration;
 
 import com.warehouse.simulator.model.*;
+import com.warehouse.simulator.service.config.AisleDockConfigService;
 import com.warehouse.simulator.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +29,12 @@ public class InboundWithClearStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(InboundWithClearStrategy.class);
 
+    private final AisleDockConfigService aisleDockConfigService;
+
+    public InboundWithClearStrategy(AisleDockConfigService aisleDockConfigService) {
+        this.aisleDockConfigService = aisleDockConfigService;
+    }
+
     @Override
     public StrategyChainFactory.StrategyCapability getCapability() {
         return new StrategyChainFactory.StrategyCapability("InboundWithClearStrategy", true, true, true, 3, "INBOUND");
@@ -41,10 +48,21 @@ public class InboundWithClearStrategy implements OrchestrationStrategy {
         String storageCode = ctx.getTargetCode();
         String storageAisle = ctx.getStorageAisleCode();
 
-        // 1. 按排优先级查找目标巷道内待腾位的 HAS_RACK 接驳位：优先同排，再找其他排
-        Position dockWithRack = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.HAS_RACK, taskNo, storageAisle, ctx.getStorageRowNo());
+        // 1. 查找目标巷道内待腾位的 HAS_RACK 接驳位
+        //    若配置了入库指定接驳位，则只在指定列表中查找 HAS_RACK 来接腾位
+        AisleDockConfig aisleConfig = aisleDockConfigService.getByAisle(storageAisle);
+        Position dockWithRack;
+        if (aisleConfig.isInboundActive()) {
+            dockWithRack = ps.findAndLockInDesignatedCodes(ZoneType.DOCK, PositionState.HAS_RACK,
+                    taskNo, aisleConfig.getInboundDockCodes());
+        } else {
+            dockWithRack = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.HAS_RACK, taskNo, storageAisle, ctx.getStorageRowNo());
+        }
         if (dockWithRack == null) {
-            log.error("异常：巷道{}的接驳位无 HAS_RACK 空架可腾位", storageAisle);
+            String reason = aisleConfig.isInboundActive()
+                    ? "巷道 " + storageAisle + " 指定入库接驳位 " + aisleConfig.getInboundDockCodes() + " 无 HAS_RACK 空架可腾位"
+                    : "巷道 " + storageAisle + " 的接驳位无 HAS_RACK 空架可腾位";
+            log.error("异常：{}", reason);
             return null;
         }
         PositionState dockOriginalState = PositionState.HAS_RACK;

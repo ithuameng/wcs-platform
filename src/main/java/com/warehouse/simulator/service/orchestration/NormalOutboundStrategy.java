@@ -1,6 +1,7 @@
 package com.warehouse.simulator.service.orchestration;
 
 import com.warehouse.simulator.model.*;
+import com.warehouse.simulator.service.config.AisleDockConfigService;
 import com.warehouse.simulator.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,12 @@ public class NormalOutboundStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(NormalOutboundStrategy.class);
 
+    private final AisleDockConfigService aisleDockConfigService;
+
+    public NormalOutboundStrategy(AisleDockConfigService aisleDockConfigService) {
+        this.aisleDockConfigService = aisleDockConfigService;
+    }
+
     @Override
     public StrategyChainFactory.StrategyCapability getCapability() {
         return new StrategyChainFactory.StrategyCapability("NormalOutboundStrategy", true, true, true, 2, "OUTBOUND");
@@ -32,11 +39,25 @@ public class NormalOutboundStrategy implements OrchestrationStrategy {
         String targetBufferCode = ctx.getTargetCode();
         String storageAisle = ctx.getStorageAisleCode();
 
-        // 按排优先级查找锁定目标巷道内的 HAS_RACK 接驳位（空架）：优先同排，再找其他排
-        Position dock = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.HAS_RACK, taskNo, storageAisle, ctx.getStorageRowNo());
-        if (dock == null) {
-            ctx.addFailureReason("NormalOutboundStrategy", "目标巷道 " + storageAisle + " 无 HAS_RACK 空架接驳位可用");
-            return null;
+        // 检查是否配置了出库指定接驳位
+        AisleDockConfig aisleConfig = aisleDockConfigService.getByAisle(storageAisle);
+        Position dock;
+        if (aisleConfig.isOutboundActive()) {
+            // 只从指定接驳位中查找 HAS_RACK 状态（空架）
+            dock = ps.findAndLockInDesignatedCodes(ZoneType.DOCK, PositionState.HAS_RACK,
+                    taskNo, aisleConfig.getOutboundDockCodes());
+            if (dock == null) {
+                ctx.addFailureReason("NormalOutboundStrategy",
+                        "巷道 " + storageAisle + " 指定出库接驳位 " + aisleConfig.getOutboundDockCodes() + " 无 HAS_RACK 空架接驳位可用");
+                return null;
+            }
+        } else {
+            // 未配置指定接驳位：按排优先级查找锁定目标巷道内的 HAS_RACK 接驳位（空架）：优先同排，再找其他排
+            dock = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.HAS_RACK, taskNo, storageAisle, ctx.getStorageRowNo());
+            if (dock == null) {
+                ctx.addFailureReason("NormalOutboundStrategy", "目标巷道 " + storageAisle + " 无 HAS_RACK 空架接驳位可用");
+                return null;
+            }
         }
 
         log.info("锁定HAS_RACK接驳位 {} (巷道={}), 源存储位 {} (巷道={})",

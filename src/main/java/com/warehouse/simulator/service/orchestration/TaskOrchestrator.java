@@ -1,6 +1,7 @@
 package com.warehouse.simulator.service.orchestration;
 
 import com.warehouse.simulator.model.*;
+import com.warehouse.simulator.service.config.AisleDockConfigService;
 import com.warehouse.simulator.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,7 @@ public class TaskOrchestrator {
     private final PositionService positionService;
     private final SceneRouter sceneRouter;
     private final StrategyChainFactory strategyChainFactory;
+    private final AisleDockConfigService aisleDockConfigService;
 
     /** 最近一次编排的失败原因（供外部查询，如 JavaFX GUI） */
     private volatile List<String> lastFailureReasons = Collections.emptyList();
@@ -40,10 +42,12 @@ public class TaskOrchestrator {
     @org.springframework.beans.factory.annotation.Autowired
     public TaskOrchestrator(PositionService positionService,
                             SceneRouter sceneRouter,
-                            StrategyChainFactory strategyChainFactory) {
+                            StrategyChainFactory strategyChainFactory,
+                            AisleDockConfigService aisleDockConfigService) {
         this.positionService = positionService;
         this.sceneRouter = sceneRouter;
         this.strategyChainFactory = strategyChainFactory;
+        this.aisleDockConfigService = aisleDockConfigService;
         log.info("TaskOrchestrator 初始化完成 (多场景配置化模式)");
     }
 
@@ -55,6 +59,7 @@ public class TaskOrchestrator {
         this.positionService = positionService;
         this.sceneRouter = null; // 独立测试模式下 sceneRouter 不可用
         this.strategyChainFactory = null;
+        this.aisleDockConfigService = null; // 独立测试模式下不可用
     }
 
     // ==================== 入库编排 ====================
@@ -811,10 +816,10 @@ public class TaskOrchestrator {
      */
     private OrchestrationStrategy createStrategyByName(String name) {
         switch (name) {
-            case "NormalInboundStrategy": return new NormalInboundStrategy();
-            case "InboundWithClearStrategy": return new InboundWithClearStrategy();
-            case "NormalOutboundStrategy": return new NormalOutboundStrategy();
-            case "OutboundWithReplenishStrategy": return new OutboundWithReplenishStrategy();
+            case "NormalInboundStrategy": return new NormalInboundStrategy(aisleDockConfigService);
+            case "InboundWithClearStrategy": return new InboundWithClearStrategy(aisleDockConfigService);
+            case "NormalOutboundStrategy": return new NormalOutboundStrategy(aisleDockConfigService);
+            case "OutboundWithReplenishStrategy": return new OutboundWithReplenishStrategy(aisleDockConfigService);
             case "CrossAreaReplenishStrategy": return new CrossAreaReplenishStrategy();
             case "NormalMoveStrategy": return new NormalMoveStrategy();
             case "DirectCarryStrategy": return new DirectCarryStrategy();

@@ -1977,6 +1977,25 @@ INSERT INTO `t_zone_type` VALUES (3, 'DOCK', '接驳位', 'DOCK', 'FREE,HAS_RACK
 INSERT INTO `t_zone_type` VALUES (4, 'STORAGE', '存储区', 'STORAGE', 'FREE,HAS_RACK_GOODS,LOCKED', 4, 1, '2026-06-21 13:23:49', '2026-06-21 13:23:49');
 
 -- ----------------------------
+-- Table structure for t_aisle_dock_config
+-- 巷道指定接驳位配置：每个巷道可配置入库/出库专用接驳位列表
+-- 若未开启配置则沿用现有的按巷道+排优先级查找逻辑
+-- ----------------------------
+DROP TABLE IF EXISTS `t_aisle_dock_config`;
+CREATE TABLE `t_aisle_dock_config`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `aisle_code` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '巷道编码，如 A01',
+  `inbound_enabled` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否启用入库指定接驳位',
+  `inbound_dock_codes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '入库指定接驳位编码列表，逗号分隔，如 DOCK_A01_01,DOCK_A01_02',
+  `outbound_enabled` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否启用出库指定接驳位',
+  `outbound_dock_codes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '出库指定接驳位编码列表，逗号分隔',
+  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0),
+  `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0),
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_aisle`(`aisle_code`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '巷道指定接驳位配置表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
 -- Function structure for currval
 -- ----------------------------
 DROP FUNCTION IF EXISTS `currval`;

@@ -312,6 +312,56 @@ public class PositionService {
     }
 
     /**
+     * 在指定的接驳位编码列表中查找满足条件的库位并锁定。
+     *
+     * 与 {@link #findAndLockByAisleAndRow} 不同，此方法不做巷道/排的扩散搜索，
+     * 只在给定的编码列表中按顺序查找第一个满足条件的库位。
+     *
+     * @param zone            目标区域
+     * @param state           期望状态
+     * @param taskId          锁定者 token
+     * @param designatedCodes 指定接驳位编码集合（不可为空）
+     * @return 找到并锁定的库位，或 null
+     */
+    public Position findAndLockInDesignatedCodes(ZoneType zone, PositionState state,
+                                                  String taskId, Set<String> designatedCodes) {
+        if (zone == null || state == null || designatedCodes == null || designatedCodes.isEmpty()) {
+            return null;
+        }
+
+        for (String code : designatedCodes) {
+            Position pos = positionMap.get(code);
+            if (pos == null) {
+                log.warn("指定接驳位编码 {} 在库位表中不存在，跳过", code);
+                continue;
+            }
+            if (pos.getZoneType() != zone) {
+                log.warn("指定接驳位 {} 的区域类型为 {}，期望 {}，跳过", code, pos.getZoneType(), zone);
+                continue;
+            }
+            if (pos.getState() != state) {
+                // 不是期望状态，检查是否已被自己锁定（重入保护）
+                if (pos.getLockedByTask() != null && pos.getLockedByTask().equals(taskId)
+                        && pos.getState() == PositionState.LOCKED) {
+                    continue;
+                }
+                continue;
+            }
+            if (pos.getLockedByTask() != null && pos.getLockedByTask().equals(taskId)
+                    && pos.getState() == PositionState.LOCKED) {
+                continue;
+            }
+            if (pos.casLock(state, taskId)) {
+                syncStateToDb(pos);
+                log.info("指定接驳位命中: {} (区域={}, 状态={})", code, zone.getDesc(), state.name());
+                return pos;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * 在最近巷道中查找满足条件的库位并锁定（双向扩散搜索）。
      *
      * 从 targetAisle 向外双向搜索：先左后右交替，距离相同优先左侧。

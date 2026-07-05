@@ -1,6 +1,7 @@
 package com.warehouse.simulator.service.orchestration;
 
 import com.warehouse.simulator.model.*;
+import com.warehouse.simulator.service.config.AisleDockConfigService;
 import com.warehouse.simulator.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +29,12 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(OutboundWithReplenishStrategy.class);
 
+    private final AisleDockConfigService aisleDockConfigService;
+
+    public OutboundWithReplenishStrategy(AisleDockConfigService aisleDockConfigService) {
+        this.aisleDockConfigService = aisleDockConfigService;
+    }
+
     @Override
     public StrategyChainFactory.StrategyCapability getCapability() {
         return new StrategyChainFactory.StrategyCapability("OutboundWithReplenishStrategy", true, true, true, 3, "OUTBOUND");
@@ -41,15 +48,26 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
         String targetBufferCode = ctx.getTargetCode();
         String storageAisle = ctx.getStorageAisleCode();
 
-        // 1. 按排优先级查找目标巷道内的 FREE 接驳位（补空架目标）：优先同排，再找其他排
-        Position freeDock = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.FREE, taskNo, storageAisle, ctx.getStorageRowNo());
+        // 1. 查找 FREE 接驳位（补空架目标）
+        //    若配置了出库指定接驳位，则只在指定列表中查找；否则按排优先级查找
+        AisleDockConfig aisleConfig = aisleDockConfigService.getByAisle(storageAisle);
+        Position freeDock;
+        if (aisleConfig.isOutboundActive()) {
+            freeDock = ps.findAndLockInDesignatedCodes(ZoneType.DOCK, PositionState.FREE,
+                    taskNo, aisleConfig.getOutboundDockCodes());
+        } else {
+            freeDock = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.FREE, taskNo, storageAisle, ctx.getStorageRowNo());
+        }
         if (freeDock == null) {
-            log.error("异常：巷道{}接驳位无 FREE 位可做补空架目标", storageAisle);
-            ctx.addFailureReason("OutboundWithReplenishStrategy", "巷道 " + storageAisle + " 接驳位无 FREE 位可做补空架目标");
+            String reason = aisleConfig.isOutboundActive()
+                    ? "巷道 " + storageAisle + " 指定出库接驳位 " + aisleConfig.getOutboundDockCodes() + " 无 FREE 位可做补空架目标"
+                    : "巷道 " + storageAisle + " 接驳位无 FREE 位可做补空架目标";
+            log.error("异常：{}", reason);
+            ctx.addFailureReason("OutboundWithReplenishStrategy", reason);
             return null;
         }
 
-        // 2. 先从源巷道附近的巷道找 DOCK(HAS_RACK) 空架
+        // 2. 先从源巷道附近的巷道找 DOCK(HAS_RACK) 空架（补空架来源不受指定接驳位约束）
         Position rackBuffer = ps.findAndLockInNearestAisle(
                 ZoneType.DOCK, PositionState.HAS_RACK, storageAisle, taskNo, null);
 
