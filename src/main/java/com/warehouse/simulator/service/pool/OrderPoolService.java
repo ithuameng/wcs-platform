@@ -10,7 +10,6 @@ import com.warehouse.simulator.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
@@ -33,7 +32,6 @@ import java.util.stream.Collectors;
  * 通道定义：storageAisleCode（仓储位所在巷道）
  */
 @Component
-@DependsOn("activeChannelManager")
 public class OrderPoolService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderPoolService.class);
@@ -41,7 +39,6 @@ public class OrderPoolService {
     private PooledOrderMapper pooledOrderMapper;
     private LocationMapper locationMapper;
     private AccumulationTimer accumulationTimer;
-    private ActiveChannelManager activeChannelManager;
     private PositionService positionService;
 
     /** 蓄单池：key=taskNo, value=PooledOrder */
@@ -75,11 +72,6 @@ public class OrderPoolService {
     @Autowired(required = false)
     public void setAccumulationTimer(AccumulationTimer accumulationTimer) {
         this.accumulationTimer = accumulationTimer;
-    }
-
-    @Autowired(required = false)
-    public void setActiveChannelManager(ActiveChannelManager activeChannelManager) {
-        this.activeChannelManager = activeChannelManager;
     }
 
     @Autowired(required = false)
@@ -157,21 +149,6 @@ public class OrderPoolService {
             if (restored > 0 && accumulationTimer != null) {
                 accumulationTimer.reset();
                 log.info("[蓄单池] 已启动蓄单倒计时");
-            }
-
-            // 恢复后重算活跃通道（若已从 DB 恢复则跳过）
-            if (restored > 0 && activeChannelManager != null) {
-                if (activeChannelManager.getActiveCount() > 0) {
-                    // ActiveChannelManager 已从 DB 恢复了活跃通道，沿用
-                    log.info("[蓄单池] 沿用数据库恢复的活跃通道: activeCount={}",
-                            activeChannelManager.getActiveCount());
-                } else {
-                    // 无持久化记录，按订单数重新计算
-                    List<Map.Entry<String, Integer>> counts = getAisleOrderCounts();
-                    activeChannelManager.recalculate(counts);
-                    log.info("[蓄单池] 恢复后已重算活跃通道: activeCount={}",
-                            activeChannelManager.getActiveCount());
-                }
             }
         } catch (Exception ex) {
             log.error("[蓄单池] 数据库恢复失败，将以空池启动", ex);
@@ -474,6 +451,10 @@ public class OrderPoolService {
             // 仅出库任务需要释放预占的接驳位，入库任务在编排前无资源占用
             if (order.isOutbound()) {
                 rollbackPositionsForCancel(taskNo, order);
+            }
+            // 如果取消后池子为空，停止倒计时
+            if (orderMap.isEmpty() && accumulationTimer != null) {
+                accumulationTimer.clear();
             }
             log.info("[蓄单池] 订单已取消 taskNo={}, type={}, 池内剩余={}", taskNo, order.getTaskType(), orderMap.size());
             return true;

@@ -36,8 +36,8 @@ public class WmsTaskPanel {
     private Button dispatchAllBtn;
     private Button clearBtn;
     private Label pendingCountLabel;
-    private Label feedbackLabel;        // 操作反馈标签（成功/失败提示）
-    private Timeline feedbackFade;      // 反馈消息淡出动画
+    private Label feedbackLabel;        // 悬浮 Toast 标签（不影响布局）
+    private Timeline feedbackFade;      // Toast 淡出 + 滑回动画
     private Timeline dispatchGlow;
 
     /** 标题栏，供外部添加右侧链接 */
@@ -349,14 +349,16 @@ public class WmsTaskPanel {
 
         box.getChildren().add(dispatchAllBtn);
 
-        // ═══ 操作反馈标签（按钮下方） ═══
+        // ═══ 浮层 Toast（unmanaged，手动定位，不影响内层 VBox 布局） ═══
         feedbackLabel = new Label();
-        feedbackLabel.setMaxWidth(Double.MAX_VALUE);
+        feedbackLabel.setWrapText(true);
         feedbackLabel.setAlignment(Pos.CENTER);
-        feedbackLabel.setPadding(new Insets(2, 6, 2, 6));
-        feedbackLabel.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-background-radius: 3;");
+        feedbackLabel.setPadding(new Insets(6, 14, 6, 14));
+        feedbackLabel.setStyle(
+                "-fx-font-size: 11px; -fx-font-weight: bold; -fx-background-radius: 6;"
+                + "-fx-border-radius: 6; -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.4), 8, 0.2, 0, 2);");
         feedbackLabel.setVisible(false);
-        feedbackLabel.setManaged(false);
+        feedbackLabel.setManaged(false); // 永远不参与布局计算
         box.getChildren().add(feedbackLabel);
 
         return box;
@@ -415,7 +417,7 @@ public class WmsTaskPanel {
     private void dispatchAll() {
         if (pendingTasks.isEmpty()) {
             System.err.println("[GUI] 待下发列表为空");
-            showFeedback("⚠ 待下发列表为空，请先添加任务", "#f59e0b", "#422006");
+            showFeedback("⚠ 待下发列表为空，请先添加任务", "#f59e0b", "#422006", false);
             return;
         }
 
@@ -455,9 +457,9 @@ public class WmsTaskPanel {
             if (outCount > 0) detail.append(outCount).append("出 ");
             if (moveCount > 0) detail.append(moveCount).append("移");
             showFeedback("✓ 已成功下发 " + count + " 个任务（" + detail.toString().trim() + "）",
-                    "#4ade80", "#14532d");
+                    "#4ade80", "#14532d", false);
         } else {
-            showFeedback("已取消下发", "#94a3b8", "#1e293b");
+            showFeedback("已取消下发", "#94a3b8", "#1e293b", false);
         }
     }
 
@@ -466,32 +468,61 @@ public class WmsTaskPanel {
      * 必须在 JavaFX 线程中调用。
      */
     public void showError(String msg) {
-        showFeedback(msg, "#fca5a5", "#450a0a");
+        showFeedback(msg, "#fca5a5", "#450a0a", true);
     }
 
-    /** 显示操作反馈消息，3 秒后自动淡出 */
-    private void showFeedback(String msg, String textColor, String bgColor) {
+    /** 显示操作反馈 Toast：从面板底部弹出，不影响面板布局。
+     * @param longDuration  true 时（错误消息）停留 5 秒，否则 3 秒 */
+    private void showFeedback(String msg, String textColor, String bgColor, boolean longDuration) {
         if (feedbackFade != null) {
             feedbackFade.stop();
         }
         feedbackLabel.setText(msg);
         feedbackLabel.setStyle("-fx-text-fill: " + textColor + "; -fx-background-color: " + bgColor + ";"
-                + "-fx-font-size: 11px; -fx-font-weight: bold; -fx-background-radius: 3;"
-                + "-fx-padding: 4 10;");
-        feedbackLabel.setOpacity(1.0);
-        feedbackLabel.setVisible(true);
-        feedbackLabel.setManaged(true);
+                + "-fx-font-size: 11px; -fx-font-weight: bold; -fx-background-radius: 6; -fx-border-radius: 6;"
+                + "-fx-padding: 6 14;"
+                + "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.4), 8, 0.2, 0, 2);");
 
-        // 3 秒后开始淡出，再 0.6 秒完全隐藏
+        // 手动定位：面板底部居中，不依赖 StackPane 对齐；宽度/高度随消息内容自适应
+        double pw = pane.getWidth();
+        double ph = pane.getHeight();
+        if (pw > 10 && ph > 10) {
+            double toastW = Math.min(pw - 24, 420);
+            double toastH = Math.max(36, feedbackLabel.prefHeight(toastW) + 12);
+            feedbackLabel.setMaxWidth(toastW);
+            feedbackLabel.resizeRelocate(
+                    (pw - toastW) / 2,
+                    ph - toastH - 16,  // 距底部 16px（按钮上方）
+                    toastW,
+                    toastH);
+        } else {
+            feedbackLabel.setPrefWidth(280);
+        }
+
+        feedbackLabel.setVisible(true);
+
+        // 动画：0~0.2s 滑入（translateY 从 -20 到 0）→ 停留 → 0.4s 滑出 + 淡出
+        feedbackLabel.setOpacity(0.0);
+        feedbackLabel.setTranslateY(-20);
+
+        double holdSeconds = longDuration ? 5.0 : 3.0;
         feedbackFade = new Timeline(
-                new KeyFrame(Duration.seconds(3.0),
-                        new javafx.animation.KeyValue(feedbackLabel.opacityProperty(), 1.0)),
-                new KeyFrame(Duration.seconds(3.6),
-                        new javafx.animation.KeyValue(feedbackLabel.opacityProperty(), 0.0))
+                new KeyFrame(Duration.ZERO,
+                        new javafx.animation.KeyValue(feedbackLabel.opacityProperty(), 0.0),
+                        new javafx.animation.KeyValue(feedbackLabel.translateYProperty(), -20)),
+                new KeyFrame(Duration.millis(200),
+                        new javafx.animation.KeyValue(feedbackLabel.opacityProperty(), 1.0),
+                        new javafx.animation.KeyValue(feedbackLabel.translateYProperty(), 0)),
+                new KeyFrame(Duration.seconds(holdSeconds),
+                        new javafx.animation.KeyValue(feedbackLabel.opacityProperty(), 1.0),
+                        new javafx.animation.KeyValue(feedbackLabel.translateYProperty(), 0)),
+                new KeyFrame(Duration.seconds(holdSeconds + 0.4),
+                        new javafx.animation.KeyValue(feedbackLabel.opacityProperty(), 0.0),
+                        new javafx.animation.KeyValue(feedbackLabel.translateYProperty(), -20))
         );
         feedbackFade.setOnFinished(e -> {
             feedbackLabel.setVisible(false);
-            feedbackLabel.setManaged(false);
+            feedbackLabel.setTranslateY(0); // 复位
         });
         feedbackFade.play();
     }

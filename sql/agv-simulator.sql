@@ -33,22 +33,6 @@ CREATE TABLE `sequence`  (
 -- ----------------------------
 INSERT INTO `sequence` VALUES ('seq_auto_num', 6, 1);
 
--- ----------------------------
--- Table structure for t_active_channel
--- ----------------------------
-DROP TABLE IF EXISTS `t_active_channel`;
-CREATE TABLE `t_active_channel`  (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `aisle_code` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '通道编码，如 A01',
-  `sort_order` int(11) NOT NULL DEFAULT 0 COMMENT '排序号',
-  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
-  PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `uk_aisle`(`aisle_code`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '活跃通道记录表' ROW_FORMAT = Dynamic;
-
--- ----------------------------
--- Records of t_active_channel
--- ----------------------------
 
 -- ----------------------------
 -- Table structure for t_aisle_dock_config

@@ -1,8 +1,5 @@
 package com.warehouse.simulator.service.pool;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.warehouse.simulator.entity.ActiveChannelEntity;
-import com.warehouse.simulator.mapper.ActiveChannelMapper;
 import com.warehouse.simulator.service.orchestration.SceneRouter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,7 +7,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
-import javax.annotation.PostConstruct;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -21,8 +17,7 @@ import java.util.stream.Collectors;
  *   1. 根据各通道订单数，选取前 N 个通道作为活跃通道
  *   2. 其余通道为静默通道，暂不编排
  *   3. 活跃通道在蓄单周期内锁定不变，直到该通道订单全部处理完
- *   4. 活跃通道持久化到数据库，重启后恢复
- *   5. 支持配置最大活跃通道数
+ *   4. 支持配置最大活跃通道数
  *
  * 通道定义：storageAisleCode（巷道编码，如 A01, A02...）
  */
@@ -43,61 +38,21 @@ public class ActiveChannelManager {
     /** 上次计算的通道分布摘要（用于脏检查） */
     private volatile String lastFingerprint = "";
 
-    /** 数据库持久化 Mapper（可选注入） */
-    private final ActiveChannelMapper activeChannelMapper;
-
     /** 场景路由器（用于热力巷道判断） */
     private final SceneRouter sceneRouter;
 
     public ActiveChannelManager(
             @Value("${wcs.order-pool.max-active-channels:3}") int maxActiveChannels,
-            ActiveChannelMapper activeChannelMapper,
             @Lazy SceneRouter sceneRouter) {
         this.maxActiveChannels = maxActiveChannels;
-        this.activeChannelMapper = activeChannelMapper;
         this.sceneRouter = sceneRouter;
         log.info("[通道管理] 初始化完成，最大活跃通道数={}", maxActiveChannels);
-    }
-
-    /**
-     * 启动时从数据库恢复活跃通道
-     * <p>
-     * 如果 DB 中有记录则直接恢复，跳过首次 recalculate 以避免重启后活跃通道变化
-     */
-    @PostConstruct
-    public void restoreFromDb() {
-        if (activeChannelMapper == null) {
-            log.warn("[通道管理] ActiveChannelMapper 未注入，跳过数据库恢复");
-            return;
-        }
-
-        try {
-            List<ActiveChannelEntity> entities = activeChannelMapper.selectList(
-                    new LambdaQueryWrapper<ActiveChannelEntity>()
-                            .orderByAsc(ActiveChannelEntity::getSortOrder));
-
-            if (entities == null || entities.isEmpty()) {
-                log.info("[通道管理] 数据库中无活跃通道记录，等待首次入池触发");
-                return;
-            }
-
-            List<String> restored = entities.stream()
-                    .map(ActiveChannelEntity::getAisleCode)
-                    .collect(Collectors.toList());
-
-            this.activeChannels = Collections.unmodifiableList(restored);
-            this.silentChannels = Collections.emptyList();
-
-            log.info("[通道管理] 从数据库恢复活跃通道: active={}", restored);
-        } catch (Exception e) {
-            log.error("[通道管理] 数据库恢复活跃通道失败，将以空状态启动", e);
-        }
     }
 
     // ==================== 核心 API ====================
 
     /**
-     * 根据各通道订单数重新计算活跃/静默通道，并持久化到数据库
+     * 根据各通道订单数重新计算活跃/静默通道
      *
      * @param aisleOrderCounts 各通道订单数列表（已按订单数降序）
      * @return 活跃通道列表
@@ -149,9 +104,6 @@ public class ActiveChannelManager {
         this.activeChannels = Collections.unmodifiableList(newActive);
         this.silentChannels = Collections.unmodifiableList(newSilent);
         this.lastFingerprint = fingerprint;
-
-        // 持久化到数据库
-        persistActiveChannels(newActive);
 
         log.info("[通道管理] 活跃通道更新: active={}, silent={}",
                 newActive, newSilent);
@@ -213,10 +165,12 @@ public class ActiveChannelManager {
     }
 
     /**
-     * 清空状态（系统重置用），同时清理数据库记录
+     * 清空状态（系统重置用）
      */
     public void reset() {
-        clearActiveState();
+        activeChannels = Collections.emptyList();
+        silentChannels = Collections.emptyList();
+        lastFingerprint = "";
         log.info("[通道管理] 已重置");
     }
 
@@ -226,7 +180,6 @@ public class ActiveChannelManager {
         activeChannels = Collections.emptyList();
         silentChannels = Collections.emptyList();
         lastFingerprint = "";
-        deletePersistedChannels();
     }
 
     private String buildFingerprint(List<Map.Entry<String, Integer>> counts) {
@@ -235,34 +188,5 @@ public class ActiveChannelManager {
             sb.append(e.getKey()).append(':').append(e.getValue()).append(';');
         }
         return sb.toString();
-    }
-
-    // ==================== 持久化 ====================
-
-    private void persistActiveChannels(List<String> aisles) {
-        if (activeChannelMapper == null) return;
-        try {
-            // 先删后插，保证与内存状态一致
-            activeChannelMapper.delete(new LambdaQueryWrapper<>());
-            for (int i = 0; i < aisles.size(); i++) {
-                ActiveChannelEntity entity = new ActiveChannelEntity();
-                entity.setAisleCode(aisles.get(i));
-                entity.setSortOrder(i);
-                activeChannelMapper.insert(entity);
-            }
-            log.debug("[通道管理] 活跃通道已持久化: {}", aisles);
-        } catch (Exception e) {
-            log.error("[通道管理] 持久化活跃通道失败", e);
-        }
-    }
-
-    private void deletePersistedChannels() {
-        if (activeChannelMapper == null) return;
-        try {
-            activeChannelMapper.delete(new LambdaQueryWrapper<>());
-            log.debug("[通道管理] 持久化活跃通道已清空");
-        } catch (Exception e) {
-            log.error("[通道管理] 清空持久化活跃通道失败", e);
-        }
     }
 }

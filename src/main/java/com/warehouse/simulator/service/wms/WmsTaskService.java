@@ -428,7 +428,7 @@ public class WmsTaskService {
         log.info("[腾位] 已下发腾位任务: {}, 原出库任务={}", vacateTaskNo, originalTaskNo);
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
+        result.put("success", false);
         result.put("message", "出库缓存区已满，已生成腾位任务(" + vacateTaskNo
                 + ")，WMS 可稍后重试出库任务(" + originalTaskNo + ")");
         result.put("taskNo", vacateTaskNo);

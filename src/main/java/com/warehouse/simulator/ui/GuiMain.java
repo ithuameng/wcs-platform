@@ -101,7 +101,8 @@ public class GuiMain extends Application {
     private ApiLogPanel apiLogPanel;
 
     private ControlPanel controlPanel;
-    private OrderPoolPanel orderPoolPanel;  // 蓄单池面板（可选）
+    private OrderPoolPanel orderPoolPanel;       // 蓄单池面板（弹窗，可选）
+    private MiniOrderPoolPanel miniOrderPoolPanel; // 蓄单池 Mini 面板（嵌入 WMS 下发区）
 
     // 弹窗
     private Stage taskHistoryPopup;
@@ -601,11 +602,18 @@ public class GuiMain extends Application {
         // 蓄单池面板（作为弹窗使用，不在主界面嵌入）
         // 初始化放在 showOrderPoolPopup() 中懒加载
 
-        // WmsTaskPanel 与 TaskMonitorPanel 左右并排，充分利用水平空间
+        // 蓄单池 Mini 面板（嵌入 WMS 任务下发面板下方，只读展示）
+        miniOrderPoolPanel = new MiniOrderPoolPanel(orderPoolService, accumulationTimer);
+
+        // WmsTaskPanel 与 MiniOrderPoolPanel 上下堆叠，与 TaskMonitorPanel 左右并排
+        VBox wmsColumn = new VBox(3);
+        wmsColumn.setPrefWidth(420);
+        wmsColumn.getChildren().addAll(wmsTaskPanel.getPane(), miniOrderPoolPanel.getPane());
+        VBox.setVgrow(miniOrderPoolPanel.getPane(), Priority.ALWAYS);
+
         HBox topRow = new HBox(5);
-        wmsTaskPanel.getPane().setPrefWidth(420);
         HBox.setHgrow(taskMonitorPanel.getPane(), Priority.ALWAYS);
-        topRow.getChildren().addAll(wmsTaskPanel.getPane(), taskMonitorPanel.getPane());
+        topRow.getChildren().addAll(wmsColumn, taskMonitorPanel.getPane());
 
         rightPanel.getChildren().addAll(topRow, controlPanel.getPane());
         VBox.setVgrow(topRow, Priority.ALWAYS);
@@ -778,6 +786,10 @@ public class GuiMain extends Application {
         if (orderPoolPanel != null && orderPoolPopup != null && orderPoolPopup.isShowing()) {
             orderPoolPanel.refresh();
         }
+        // 蓄单池 Mini 面板始终刷新
+        if (miniOrderPoolPanel != null) {
+            miniOrderPoolPanel.refresh();
+        }
     }
 
     // ==================== 业务操作回调 ====================
@@ -829,6 +841,7 @@ public class GuiMain extends Application {
                             if (effectiveToCode == null) {
                                 // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
                                 if (tryVacateFromUI(taskNo)) {
+                                    Platform.runLater(() -> wmsTaskPanel.showError("任务 [" + taskNo + "] 发起失败: 出库缓存区已满，已下发腾位任务清理缓存位，请稍后重试"));
                                     return;
                                 }
                                 System.err.println("[GUI] 出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
@@ -872,6 +885,7 @@ public class GuiMain extends Application {
                             if (plan == null) {
                                 // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
                                 if (tryVacateFromUI(taskNo)) {
+                                    Platform.runLater(() -> wmsTaskPanel.showError("任务 [" + taskNo + "] 发起失败: 出库缓存区已满，已下发腾位任务清理缓存位，请稍后重试"));
                                     return;
                                 }
                             }
