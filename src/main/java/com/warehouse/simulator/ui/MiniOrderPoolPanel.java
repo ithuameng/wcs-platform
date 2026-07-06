@@ -108,7 +108,7 @@ public class MiniOrderPoolPanel {
                 "-fx-border-color: " + toHex(BORDER_DIM) + ";" +
                 "-fx-border-radius: 8;" +
                 "-fx-border-width: 1;" +
-                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.35), 10, 0, 0, 3);"
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.40), 12, 0, 0, 4);"
         );
 
         // ── 标题行 ──
@@ -137,9 +137,9 @@ public class MiniOrderPoolPanel {
         HBox metricsRow = new HBox(8);
         metricsRow.setAlignment(Pos.CENTER);
 
-        VBox poolCard = buildMetricCard("池内", poolCountValue = new Label("--"), poolCountUnit = new Label("单"));
-        VBox aisleCard = buildMetricCard("巷道", aisleCountValue = new Label("--"), aisleCountUnit = new Label("个"));
-        VBox oldestCard = buildMetricCard("最久等待", oldestWaitValue = new Label("--"), oldestWaitUnit = new Label(""));
+        VBox poolCard = buildMetricCard("池内", poolCountValue = new Label("--"), poolCountUnit = new Label("单"), ACCENT_GREEN);
+        VBox aisleCard = buildMetricCard("巷道", aisleCountValue = new Label("--"), aisleCountUnit = new Label("个"), ACCENT_BLUE);
+        VBox oldestCard = buildMetricCard("最久等待", oldestWaitValue = new Label("--"), oldestWaitUnit = new Label(""), ACCENT_AMBER);
 
         for (VBox card : new VBox[]{poolCard, aisleCard, oldestCard}) {
             HBox.setHgrow(card, Priority.ALWAYS);
@@ -196,21 +196,29 @@ public class MiniOrderPoolPanel {
         return pill;
     }
 
-    private VBox buildMetricCard(String label, Label valueLabel, Label unitLabel) {
-        VBox card = new VBox(2);
+    private VBox buildMetricCard(String label, Label valueLabel, Label unitLabel, Color accentColor) {
+        VBox card = new VBox(4);
         card.setAlignment(Pos.CENTER);
-        card.setPadding(new Insets(10, 0, 10, 0));
+        card.setPadding(new Insets(10, 8, 10, 8));
+        // 左侧 2px 彩色强调条 + 微光底
+        String accentHex = toHex(accentColor);
         card.setStyle(
                 "-fx-background-color: " + toHex(BG_CARD_INNER) + ";" +
                 "-fx-background-radius: 6;" +
-                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.22), 4, 0, 0, 1);"
+                "-fx-border-color: transparent transparent transparent " + accentHex + ";" +
+                "-fx-border-width: 0 0 0 2;" +
+                "-fx-border-radius: 6;" +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.15), 3, 0, 0, 1);"
         );
+        // 彩色微光底纹
+        card.setBackground(new Background(new BackgroundFill(
+                Color.web(accentHex + "0A"), new javafx.scene.layout.CornerRadii(6), Insets.EMPTY)));
 
         HBox valueRow = new HBox(3);
         valueRow.setAlignment(Pos.CENTER);
         valueLabel.setStyle(
-                "-fx-text-fill: " + toHex(ACCENT_BLUE) + ";" +
-                "-fx-font-size: 20px;" +
+                "-fx-text-fill: " + toHex(TEXT_PRIMARY) + ";" +
+                "-fx-font-size: 18px;" +
                 "-fx-font-weight: bold;" +
                 "-fx-font-family: 'Consolas';"
         );
@@ -222,27 +230,24 @@ public class MiniOrderPoolPanel {
         valueRow.getChildren().addAll(valueLabel, unitLabel);
 
         Label titleLabel = new Label(label);
-        titleLabel.setStyle("-fx-text-fill: " + toHex(TEXT_SECONDARY) + "; -fx-font-size: 10px;");
+        titleLabel.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 9px;");
 
         card.getChildren().addAll(valueRow, titleLabel);
         return card;
     }
 
     private VBox buildEmptyState() {
-        VBox box = new VBox(6);
+        VBox box = new VBox(4);
         box.setAlignment(Pos.CENTER);
-        box.setPadding(new Insets(24, 0, 24, 0));
+        box.setPadding(new Insets(20, 0, 20, 0));
 
-        Label icon = new Label("○");
-        icon.setStyle("-fx-text-fill: " + toHex(BG_BAR) + "; -fx-font-size: 28px;");
+        Label icon = new Label("◯");
+        icon.setStyle("-fx-text-fill: " + toHex(BG_BAR) + "; -fx-font-size: 22px;");
 
         Label line1 = new Label("暂无蓄单");
-        line1.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 12px; -fx-font-weight: bold;");
+        line1.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 11px; -fx-font-weight: bold;");
 
-        Label line2 = new Label("任务入池后将在此展示");
-        line2.setStyle("-fx-text-fill: " + toHex(Color.web("#475569")) + "; -fx-font-size: 10px;");
-
-        box.getChildren().addAll(icon, line1, line2);
+        box.getChildren().addAll(icon, line1);
         return box;
     }
 
@@ -359,7 +364,7 @@ public class MiniOrderPoolPanel {
         valueLabel.setText(value);
         valueLabel.setStyle(
                 "-fx-text-fill: " + toHex(valueColor) + ";" +
-                "-fx-font-size: 20px;" +
+                "-fx-font-size: 18px;" +
                 "-fx-font-weight: bold;" +
                 "-fx-font-family: 'Consolas';"
         );
@@ -412,57 +417,87 @@ public class MiniOrderPoolPanel {
     private HBox buildAisleRow(String name, long count, long maxCount, int colorIndex) {
         HBox row = new HBox(8);
         row.setAlignment(Pos.CENTER_LEFT);
-        row.setPadding(new Insets(4, 2, 4, 2));
+        row.setPadding(new Insets(10, 2, 10, 2));
 
         boolean empty = count == 0;
+        boolean isMax = !empty && maxCount > 0 && count >= maxCount;
         String color = empty ? "#475569" : AISLE_COLORS[colorIndex % AISLE_COLORS.length];
 
-        // 左侧小色点
-        Circle dot = new Circle(3);
-        dot.setFill(Color.web(color));
-        dot.setOpacity(empty ? 0.4 : 1.0);
+        // 左侧彩色竖线（替代圆点）
+        Region accentLine = new Region();
+        accentLine.setPrefWidth(3);
+        accentLine.setMinWidth(3);
+        accentLine.setMaxWidth(3);
+        accentLine.setPrefHeight(14);
+        accentLine.setMaxHeight(14);
+        accentLine.setStyle("-fx-background-color: " + color + "; -fx-background-radius: 2;"
+                + (empty ? " -fx-opacity: 0.35;" : ""));
 
         // 巷道名
         Label nameLabel = new Label(name);
-        nameLabel.setPrefWidth(42);
+        nameLabel.setPrefWidth(36);
         nameLabel.setStyle("-fx-text-fill: " + (empty ? toHex(TEXT_MUTED) : toHex(TEXT_PRIMARY))
                 + "; -fx-font-size: 11px; -fx-font-family: 'Consolas';");
 
-        // 进度条背景
+        // 进度条（12px 高）
         StackPane barStack = new StackPane();
         barStack.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(barStack, Priority.ALWAYS);
 
         Region barBg = new Region();
-        barBg.setPrefHeight(8);
-        barBg.setMaxHeight(8);
-        barBg.setStyle("-fx-background-color: " + toHex(BG_BAR) + "; -fx-background-radius: 4;");
+        barBg.setPrefHeight(12);
+        barBg.setMaxHeight(12);
+        barBg.setStyle("-fx-background-color: " + toHex(BG_BAR) + "; -fx-background-radius: 6;");
         barBg.prefWidthProperty().bind(barStack.widthProperty());
 
-        // 进度条前景
-        Region bar = new Region();
-        bar.setPrefHeight(8);
-        bar.setMaxHeight(8);
         double ratio = maxCount > 0 ? (double) count / maxCount : 0;
-        bar.setPrefWidth(Math.max(empty ? 0 : 4, ratio * 120));
+        double barOpacity = isMax ? 1.0 : Math.max(0.30, 0.30 + 0.70 * ratio);
+
+        Region bar = new Region();
+        bar.setPrefHeight(12);
+        bar.setMaxHeight(12);
+        bar.setPrefWidth(Math.max(empty ? 0 : 6, ratio * 140));
+
         String barStyle = empty ?
-                "-fx-background-color: " + color + "; -fx-background-radius: 4; -fx-opacity: 0.0;" :
-                "-fx-background-color: linear-gradient(to right, " + color + ", " + color + "d9); -fx-background-radius: 4;" +
-                        "-fx-effect: dropshadow(gaussian, " + color + "66, 6, 0, 0, 0);";
+                "-fx-background-color: transparent;" :
+                "-fx-background-color: linear-gradient(to right, " + color + ", " + color + "cc); " +
+                "-fx-background-radius: 6; " +
+                (isMax
+                    ? "-fx-effect: dropshadow(gaussian, " + color + "55, 8, 0, 0, 0); "
+                    : "-fx-effect: dropshadow(gaussian, " + color + "18, 4, 0, 0, 0); ") +
+                "-fx-opacity: " + String.format("%.2f", barOpacity) + ";";
         bar.setStyle(barStyle);
 
         barStack.getChildren().addAll(barBg, bar);
 
-        // 数量
-        Label countLabel = new Label(empty ? "0" : String.valueOf(count));
-        countLabel.setPrefWidth(28);
+        // 数量 + 百分比
+        HBox countBox = new HBox(3);
+        countBox.setAlignment(Pos.CENTER_RIGHT);
+        countBox.setMinWidth(50);
+
+        Label countLabel = new Label(empty ? "" : String.valueOf(count));
         countLabel.setAlignment(Pos.CENTER_RIGHT);
-        countLabel.setStyle("-fx-text-fill: " + (empty ? toHex(TEXT_MUTED) : toHex(TEXT_SECONDARY))
-                + "; -fx-font-size: 11px; -fx-font-family: 'Consolas';");
+        countLabel.setStyle("-fx-text-fill: " + (empty ? toHex(TEXT_MUTED) : toHex(TEXT_PRIMARY))
+                + "; -fx-font-size: 11px; -fx-font-weight: bold; -fx-font-family: 'Consolas';");
+        countBox.getChildren().add(countLabel);
 
-        row.getChildren().addAll(dot, nameLabel, barStack, countLabel);
+        if (count > 0 && maxCount > 0) {
+            int pct = (int) Math.round(ratio * 100);
+            Label pctLabel = new Label(pct + "%");
+            pctLabel.setStyle(
+                    "-fx-text-fill: " + toHex(TEXT_MUTED) + ";" +
+                    "-fx-font-size: 9px;" +
+                    "-fx-font-family: 'Consolas';");
+            countBox.getChildren().add(pctLabel);
+        } else if (empty) {
+            Label zeroLabel = new Label("0");
+            zeroLabel.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 11px; -fx-font-family: 'Consolas';");
+            countBox.getChildren().add(zeroLabel);
+        }
 
-        // 悬停时给整行一个柔和背景
+        row.getChildren().addAll(accentLine, nameLabel, barStack, countBox);
+
+        // 悬停
         row.setOnMouseEntered(e -> {
             if (!empty) {
                 row.setStyle("-fx-background-color: " + toHex(Color.web("#1e293b")) + "; -fx-background-radius: 4;");
