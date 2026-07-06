@@ -629,11 +629,11 @@ public class GuiMain extends Application {
                     for (javafx.scene.Node divider : root.lookupAll(".split-pane-divider")) {
                         divider.setOnMouseClicked(e -> {
                             if (e.getClickCount() == 2) {
-                                if (e.getButton() == MouseButton.SECONDARY) {
-                                    // 右键双击 → 最大化库位网络（左侧面板）
+                                if (e.getButton() == MouseButton.PRIMARY) {
+                                    // 左键双击 → 最大化库位网络（左侧面板）
                                     root.setDividerPosition(0, MAX_DIVIDER_POSITION);
-                                } else if (e.getButton() == MouseButton.PRIMARY) {
-                                    // 左键双击 → 还原默认比例
+                                } else if (e.getButton() == MouseButton.SECONDARY) {
+                                    // 右键双击 → 还原默认比例
                                     root.setDividerPosition(0, DEFAULT_DIVIDER_POSITION);
                                 }
                             }
