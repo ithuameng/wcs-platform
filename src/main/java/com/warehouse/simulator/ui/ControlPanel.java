@@ -124,7 +124,7 @@ public class ControlPanel {
         // ── 自动补空架开关区 ──
         VBox replenishBox = new VBox(3);
         replenishBox.setAlignment(Pos.CENTER);
-        replenishBox.setPadding(new Insets(2, 6, 2, 6));
+        replenishBox.setPadding(new Insets(3, 6, 2, 6));
 
         Label replenishHint = new Label("自动补空架");
         replenishHint.setStyle("-fx-text-fill: #64748b; -fx-font-size: 9px;");

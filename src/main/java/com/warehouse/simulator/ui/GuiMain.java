@@ -109,8 +109,6 @@ public class GuiMain extends Application {
     private Stage apiLogPopup;
     private Stage wmsCallbackPopup;  // WMS回调记录弹窗
     private Stage orderPoolPopup;    // 蓄单池弹窗
-    private Stage aiChatPopup;       // AI助手弹窗
-    private AiChatPanel aiChatPanel;
     private WmsCallbackPanel wmsCallbackPanel;
 
 
@@ -580,11 +578,11 @@ public class GuiMain extends Application {
         // 在 WMS 任务下发标题栏右侧插入查询链接
         HBox wmsTitleBar = wmsTaskPanel.getTitleBar();
         wmsTitleBar.getChildren().addAll(
+                makeConfigLink(),
                 makeQueryLink("任务历史", this::showTaskHistoryPopup),
                 makeQueryLink("接口日志", this::showApiLogPopup),
                 makeQueryLink("WMS反馈", this::showWmsCallbackPopup),
-                makeQueryLink("蓄单池", this::showOrderPoolPopup),
-                makeAiLink()
+                makeQueryLink("蓄单池", this::showOrderPoolPopup)
         );
         taskMonitorPanel = new TaskMonitorPanel(taskPlanStore, stepExecutor,
                 positionService, agvTaskQueue, wmsTaskService);
@@ -649,6 +647,44 @@ public class GuiMain extends Application {
 
     // ==================== 查询弹窗 ====================
 
+    /** 配置页面链接 */
+    private Label makeConfigLink() {
+        Label lbl = new Label("系统配置");
+        lbl.setStyle("-fx-text-fill: #475569; -fx-font-size: 11px; -fx-cursor: hand;");
+        lbl.setOnMouseEntered(e -> lbl.setStyle(
+                "-fx-text-fill: #38bdf8; -fx-font-size: 11px; -fx-cursor: hand; -fx-underline: true;"));
+        lbl.setOnMouseExited(e -> lbl.setStyle(
+                "-fx-text-fill: #475569; -fx-font-size: 11px; -fx-cursor: hand;"));
+        lbl.setOnMouseClicked(e -> openConfigPage());
+        return lbl;
+    }
+
+    /** 打开配置页面 http://localhost:12000 */
+    private void openConfigPage() {
+        try {
+            java.awt.Desktop desktop = java.awt.Desktop.getDesktop();
+            if (desktop.isSupported(java.awt.Desktop.Action.BROWSE)) {
+                desktop.browse(new java.net.URI("http://localhost:12000"));
+                return;
+            }
+        } catch (Exception ignored) {
+            // 不支持 Desktop API 时降级到命令行
+        }
+        try {
+            String os = System.getProperty("os.name").toLowerCase();
+            if (os.contains("win")) {
+                Runtime.getRuntime().exec(new String[]{"cmd", "/c", "start", "", "http://localhost:12000"});
+            } else if (os.contains("mac")) {
+                Runtime.getRuntime().exec(new String[]{"open", "http://localhost:12000"});
+            } else {
+                Runtime.getRuntime().exec(new String[]{"xdg-open", "http://localhost:12000"});
+            }
+        } catch (Exception ex) {
+            DialogUtil.warn(null, "打开失败",
+                    "无法打开配置页面，请手动访问 http://localhost:12000\n" + ex.getClass().getName());
+        }
+    }
+
     /** 创建一个暗色小链接 Label */
     private Label makeQueryLink(String text, Runnable onClick) {
         Label lbl = new Label(text);
@@ -658,19 +694,6 @@ public class GuiMain extends Application {
         lbl.setOnMouseExited(e -> lbl.setStyle(
                 "-fx-text-fill: #475569; -fx-font-size: 11px; -fx-cursor: hand;"));
         lbl.setOnMouseClicked(e -> onClick.run());
-        return lbl;
-    }
-
-    /** AI 助手链接（高亮样式） */
-    private Label makeAiLink() {
-        Label lbl = new Label("🤖 AI助手");
-        lbl.setStyle("-fx-text-fill: #3b82f6; -fx-font-size: 11px; -fx-font-weight: bold; -fx-cursor: hand;");
-        lbl.setOnMouseEntered(e -> lbl.setStyle(
-                "-fx-text-fill: #60a5fa; -fx-font-size: 11px; -fx-font-weight: bold; " +
-                        "-fx-cursor: hand; -fx-underline: true;"));
-        lbl.setOnMouseExited(e -> lbl.setStyle(
-                "-fx-text-fill: #3b82f6; -fx-font-size: 11px; -fx-font-weight: bold; -fx-cursor: hand;"));
-        lbl.setOnMouseClicked(e -> showAiChatPopup());
         return lbl;
     }
 
@@ -738,25 +761,6 @@ public class GuiMain extends Application {
         orderPoolPopup.show();
         orderPoolPopup.toFront();
         orderPoolPanel.refresh();  // 打开时立即刷新一次
-    }
-
-    // ==================== AI 助手弹窗 ====================
-
-    private void showAiChatPopup() {
-        if (aiChatPopup == null) {
-            aiChatPanel = new AiChatPanel();
-            aiChatPanel.setPopupMode();
-
-            aiChatPopup = new Stage();
-            aiChatPopup.setTitle("AI 调度助手");
-            aiChatPopup.getIcons().add(createAppIcon());
-            Scene scene = new Scene(aiChatPanel.getPane(), 1110, 740);
-            scene.getStylesheets().add(getClass().getResource("style.css").toExternalForm());
-            aiChatPopup.setScene(scene);
-            aiChatPopup.setOnCloseRequest(e -> { /* just hide, don't dispose */ });
-        }
-        aiChatPopup.show();
-        aiChatPopup.toFront();
     }
 
     // ==================== 定时刷新 ====================
