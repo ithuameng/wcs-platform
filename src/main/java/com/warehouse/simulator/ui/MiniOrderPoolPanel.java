@@ -67,24 +67,19 @@ public class MiniOrderPoolPanel {
     // 动画
     private Timeline pulseTimeline;
 
-    // 配色
-    private static final Color BG_CARD       = Color.web("#0f172a");
-    private static final Color BG_CARD_INNER = Color.web("#1e293b");
-    private static final Color BG_BAR        = Color.web("#334155");
-    private static final Color BORDER_DIM    = Color.web("#1e293b");
-    private static final Color TEXT_PRIMARY  = Color.web("#f1f5f9");
-    private static final Color TEXT_SECONDARY= Color.web("#94a3b8");
-    private static final Color TEXT_MUTED    = Color.web("#64748b");
-    private static final Color ACCENT_BLUE   = Color.web("#38bdf8");
-    private static final Color ACCENT_GREEN  = Color.web("#22c55e");
-    private static final Color ACCENT_AMBER  = Color.web("#f59e0b");
-    private static final Color ACCENT_RED    = Color.web("#ef4444");
-
-    /** 巷道颜色：柔和、低饱和冷色调为主 */
-    private static final String[] AISLE_COLORS = {
-            "#60a5fa", "#2dd4bf", "#818cf8", "#fbbf24",
-            "#f472b6", "#38bdf8", "#a78bfa", "#94a3b8"
-    };
+    // 配色 — 引用统一主题常量（Color 缓存）
+    private static final Color BG_CARD       = ThemeConstants.color(ThemeConstants.BG_CARD);
+    private static final Color BG_CARD_INNER = ThemeConstants.color(ThemeConstants.BG_CARD_INNER);
+    private static final Color BG_BAR        = ThemeConstants.color(ThemeConstants.BG_BAR);
+    private static final Color BORDER_DIM    = ThemeConstants.color(ThemeConstants.BORDER_DIM);
+    private static final Color TEXT_PRIMARY  = ThemeConstants.color(ThemeConstants.TEXT_PRIMARY);
+    private static final Color TEXT_SECONDARY= ThemeConstants.color(ThemeConstants.TEXT_SECONDARY);
+    private static final Color TEXT_MUTED    = ThemeConstants.color(ThemeConstants.TEXT_MUTED);
+    private static final Color ACCENT_BLUE   = ThemeConstants.color(ThemeConstants.ACCENT_BLUE);
+    private static final Color ACCENT_GREEN  = ThemeConstants.color(ThemeConstants.ACCENT_GREEN);
+    private static final Color ACCENT_AMBER  = ThemeConstants.color(ThemeConstants.ACCENT_AMBER);
+    private static final Color ACCENT_RED    = ThemeConstants.color(ThemeConstants.ACCENT_RED);
+    private static final String[] AISLE_COLORS = ThemeConstants.AISLE_COLORS;
 
     public MiniOrderPoolPanel(OrderPoolService orderPoolService, AccumulationTimer accumulationTimer) {
         this.orderPoolService = orderPoolService;
@@ -190,7 +185,7 @@ public class MiniOrderPoolPanel {
         HBox pill = new HBox(4);
         pill.setAlignment(Pos.CENTER);
         pill.setPadding(new Insets(3, 8, 3, 8));
-        pill.setStyle("-fx-background-color: " + toHex(Color.web("#451a03")) + "; -fx-background-radius: 12;");
+        pill.setStyle("-fx-background-color: " + ThemeConstants.PILL_COUNTDOWN_BG + "; -fx-background-radius: 12;");
 
         pill.getChildren().add(textLabel);
         return pill;
@@ -350,7 +345,7 @@ public class MiniOrderPoolPanel {
         if (active) {
             statusTextLabel.setText("蓄单中");
             statusDot.setFill(ACCENT_GREEN);
-            statusPill.setStyle("-fx-background-color: #064e3b; -fx-background-radius: 12; -fx-effect: dropshadow(gaussian, rgba(34,197,94,0.30), 6, 0, 0, 0);");
+            statusPill.setStyle("-fx-background-color: " + ThemeConstants.PILL_ACTIVE_BG + "; -fx-background-radius: 12; -fx-effect: dropshadow(gaussian, rgba(34,197,94,0.30), 6, 0, 0, 0);");
             statusTextLabel.setStyle("-fx-text-fill: " + toHex(ACCENT_GREEN) + "; -fx-font-size: 10px; -fx-font-weight: bold;");
         } else {
             statusTextLabel.setText("空闲");
@@ -380,14 +375,14 @@ public class MiniOrderPoolPanel {
                         "-fx-text-fill: " + toHex(ACCENT_AMBER) + ";" +
                         "-fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';"
                 );
-                countdownPill.setStyle("-fx-background-color: " + toHex(Color.web("#451a03")) + "; -fx-background-radius: 12;");
+                countdownPill.setStyle("-fx-background-color: " + ThemeConstants.PILL_COUNTDOWN_BG + "; -fx-background-radius: 12;");
             } else {
                 countdownLabel.setText("就绪");
                 countdownLabel.setStyle(
                         "-fx-text-fill: " + toHex(ACCENT_GREEN) + ";" +
                         "-fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';"
                 );
-                countdownPill.setStyle("-fx-background-color: " + toHex(Color.web("#064e3b")) + "; -fx-background-radius: 12;");
+                countdownPill.setStyle("-fx-background-color: " + ThemeConstants.PILL_READY_BG + "; -fx-background-radius: 12;");
             }
         } else {
             countdownLabel.setText("");

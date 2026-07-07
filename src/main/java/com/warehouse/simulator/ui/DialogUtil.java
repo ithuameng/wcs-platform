@@ -24,26 +24,27 @@ import java.util.concurrent.CompletableFuture;
  */
 public class DialogUtil {
 
-    private static final String BG = "#141b2b";
-    private static final String BORDER = "#1e2d45";
-    private static final String TITLE_COLOR = "#e2e8f0";
-    private static final String BODY_COLOR = "#94a3b8";
-    private static final String OVERLAY_BG = "rgba(0,0,0,0.55)";
+    // 引用的主题常量（统一入口 ThemeConstants）
+    private static final String BG            = ThemeConstants.DIALOG_BG;
+    private static final String BORDER        = ThemeConstants.DIALOG_BORDER;
+    private static final String TITLE_COLOR   = "#e2e8f0";
+    private static final String BODY_COLOR    = ThemeConstants.TEXT_SECONDARY;
+    private static final String OVERLAY_BG    = ThemeConstants.DIALOG_OVERLAY;
 
     // 按钮色
-    private static final String BTN_PRIMARY_BG = "#1e3a5f";
-    private static final String BTN_PRIMARY_TEXT = "#60a5fa";
-    private static final String BTN_CANCEL_BG = "#1e293b";
-    private static final String BTN_CANCEL_TEXT = "#94a3b8";
-    private static final String BTN_DANGER_BG = "#7c2d12";
-    private static final String BTN_DANGER_TEXT = "#f97316";
-    private static final String BTN_SUCCESS_BG = "#166534";
-    private static final String BTN_SUCCESS_TEXT = "#4ade80";
+    private static final String BTN_PRIMARY_BG = ThemeConstants.BTN_PRIMARY_BG;
+    private static final String BTN_PRIMARY_TEXT = ThemeConstants.BTN_PRIMARY_TEXT;
+    private static final String BTN_CANCEL_BG  = ThemeConstants.BTN_CANCEL_BG;
+    private static final String BTN_CANCEL_TEXT = ThemeConstants.BTN_CANCEL_TEXT;
+    private static final String BTN_DANGER_BG  = ThemeConstants.BTN_DANGER_BG;
+    private static final String BTN_DANGER_TEXT = ThemeConstants.BTN_DANGER_TEXT;
+    private static final String BTN_SUCCESS_BG = ThemeConstants.BTN_SUCCESS_BG;
+    private static final String BTN_SUCCESS_TEXT = ThemeConstants.BTN_SUCCESS_TEXT;
 
     // 图标色
-    private static final String ICON_INFO = "#60a5fa";
-    private static final String ICON_WARN = "#f59e0b";
-    private static final String ICON_ERROR = "#ef4444";
+    private static final String ICON_INFO  = ThemeConstants.BTN_PRIMARY_TEXT;
+    private static final String ICON_WARN  = ThemeConstants.ACCENT_AMBER;
+    private static final String ICON_ERROR = ThemeConstants.ACCENT_RED;
 
     /** 确认弹窗（通用），返回 true=确认 */
     public static boolean confirm(Window owner, String title, String message) {
