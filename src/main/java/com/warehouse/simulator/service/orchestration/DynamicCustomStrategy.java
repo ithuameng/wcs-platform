@@ -321,8 +321,25 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
             return null;
         }
 
-        // 存储区或其他：回退到简单查找
-        return resolvePositionByZone(ps, zone.name(), expectState);
+        // 存储区或其他（如 STORAGE / OUTBOUND_RACK_BUFFER）：回退到带锁查找，
+        // 与缓存区一致（编码升序 + 最近巷道兜底）。
+        // 注意：原实现调用 resolvePositionByZone 仅返回编码而不预锁，并发下会被重复占用，属缺陷。
+        Position pos = ps.findAndLockByCodeAscending(zone, expectState, taskNo, excludes);
+        if (pos != null) {
+            lockedPositions.add(pos);
+            return pos.getPositionCode();
+        }
+        // 降级：同巷道无可用位，向最近巷道扩散兜底
+        if (storageAisle != null) {
+            log.warn("[{}] {}无可用位(期望状态={})，降级到最近巷道查找", strategyName, zone, expectState);
+            pos = ps.findAndLockInNearestAisle(zone, expectState, storageAisle, taskNo, excludes);
+            if (pos != null) {
+                lockedPositions.add(pos);
+                return pos.getPositionCode();
+            }
+        }
+        log.warn("[{}] {}无可用位(期望状态={})", strategyName, zone, expectState);
+        return null;
     }
 
     /**
@@ -448,23 +465,6 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
             log.warn("无法解析状态: {}", stateName);
             return null;
         }
-    }
-
-    private String resolvePositionByZone(PositionService ps, String zoneName, PositionState expectState) {
-        if (zoneName == null) return null;
-        try {
-            ZoneType zone = ZoneType.valueOf(zoneName);
-            // 找第一个符合期望状态的位置
-            for (Position pos : ps.getAllPositions().values()) {
-                if (pos.getZoneType() == zone
-                        && (expectState == null || pos.getState() == expectState)) {
-                    return pos.getPositionCode();
-                }
-            }
-        } catch (IllegalArgumentException e) {
-            log.warn("无法解析区域类型: {}", zoneName);
-        }
-        return null;
     }
 
     private String determineTaskType(OrchestrationContext ctx) {
