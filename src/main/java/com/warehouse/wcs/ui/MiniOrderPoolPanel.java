@@ -51,6 +51,9 @@ public class MiniOrderPoolPanel {
     private Label countdownLabel;
 
     // 指标卡
+    private VBox poolCard;
+    private VBox aisleCard;
+    private VBox oldestCard;
     private Label poolCountValue;
     private Label poolCountUnit;
     private Label aisleCountValue;
@@ -134,8 +137,11 @@ public class MiniOrderPoolPanel {
         metricsRow.setAlignment(Pos.CENTER);
 
         VBox poolCard = buildMetricCard("池内", poolCountValue = new Label("--"), poolCountUnit = new Label("单"), ACCENT_GREEN);
+        this.poolCard = poolCard;
         VBox aisleCard = buildMetricCard("巷道", aisleCountValue = new Label("--"), aisleCountUnit = new Label("个"), ACCENT_BLUE);
+        this.aisleCard = aisleCard;
         VBox oldestCard = buildMetricCard("最久等待", oldestWaitValue = new Label("--"), oldestWaitUnit = new Label(""), ACCENT_AMBER);
+        this.oldestCard = oldestCard;
 
         for (VBox card : new VBox[]{poolCard, aisleCard, oldestCard}) {
             HBox.setHgrow(card, Priority.ALWAYS);
@@ -194,23 +200,30 @@ public class MiniOrderPoolPanel {
         return pill;
     }
 
+    private void updateMetricCardAccent(VBox card, Color accentColor) {
+        String accentHex = toHex(accentColor);
+        boolean muted = accentColor.equals(TEXT_MUTED);
+        card.setStyle(
+                "-fx-background-color: " + toHex(BG_CARD_INNER) + ";" +
+                "-fx-background-radius: 6;" +
+                (muted
+                    ? "-fx-border-color: transparent;" +
+                      "-fx-border-width: 0;"
+                    : "-fx-border-color: transparent transparent transparent " + accentHex + ";" +
+                      "-fx-border-width: 0 0 0 2;") +
+                "-fx-border-radius: 6;" +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.15), 3, 0, 0, 1);"
+        );
+        card.setBackground(new Background(new BackgroundFill(
+                muted ? Color.web(accentHex + "03") : Color.web(accentHex + "06"),
+                new javafx.scene.layout.CornerRadii(6), Insets.EMPTY)));
+    }
+
     private VBox buildMetricCard(String label, Label valueLabel, Label unitLabel, Color accentColor) {
         VBox card = new VBox(4);
         card.setAlignment(Pos.CENTER);
         card.setPadding(new Insets(10, 8, 10, 8));
-        // 左侧 2px 彩色强调条 + 微光底
-        String accentHex = toHex(accentColor);
-        card.setStyle(
-                "-fx-background-color: " + toHex(BG_CARD_INNER) + ";" +
-                "-fx-background-radius: 6;" +
-                "-fx-border-color: transparent transparent transparent " + accentHex + ";" +
-                "-fx-border-width: 0 0 0 2;" +
-                "-fx-border-radius: 6;" +
-                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.15), 3, 0, 0, 1);"
-        );
-        // 彩色微光底纹（极淡）
-        card.setBackground(new Background(new BackgroundFill(
-                Color.web(accentHex + "06"), new javafx.scene.layout.CornerRadii(6), Insets.EMPTY)));
+        updateMetricCardAccent(card, accentColor);
 
         HBox valueRow = new HBox(3);
         valueRow.setAlignment(Pos.CENTER);
@@ -241,7 +254,7 @@ public class MiniOrderPoolPanel {
 
         Label icon = new Label("○");
         icon.setStyle(
-                "-fx-text-fill: " + toHex(BORDER_DIM) + ";" +
+                "-fx-text-fill: " + toHex(TEXT_MUTED) + ";" +
                 "-fx-font-size: 26px;"
         );
 
@@ -290,10 +303,13 @@ public class MiniOrderPoolPanel {
             }
 
             // 指标卡
-            updateMetricValue(poolCountValue, poolCountUnit, String.valueOf(poolSize),
-                    poolSize > 0 ? ACCENT_GREEN : TEXT_MUTED, "单");
-            updateMetricValue(aisleCountValue, aisleCountUnit, String.valueOf(aisleCount),
-                    aisleCount > 0 ? ACCENT_BLUE : TEXT_MUTED, "个");
+            Color poolColor = poolSize > 0 ? ACCENT_GREEN : TEXT_MUTED;
+            updateMetricCardAccent(poolCard, poolColor);
+            updateMetricValue(poolCountValue, poolCountUnit, String.valueOf(poolSize), poolColor, "单");
+
+            Color aisleColor = aisleCount > 0 ? ACCENT_BLUE : TEXT_MUTED;
+            updateMetricCardAccent(aisleCard, aisleColor);
+            updateMetricValue(aisleCountValue, aisleCountUnit, String.valueOf(aisleCount), aisleColor, "个");
 
             // 最久等待
             String oldestStr = "--";
@@ -310,20 +326,29 @@ public class MiniOrderPoolPanel {
                     oldestColor = waitSec > 60 ? ACCENT_AMBER : ACCENT_BLUE;
                 }
             }
+            updateMetricCardAccent(oldestCard, oldestColor);
             updateMetricValue(oldestWaitValue, oldestWaitUnit, oldestStr, oldestColor, oldestUnit);
 
             // 倒计时
             updateCountdown();
 
-            // 巷道列表 - 始终显示全部巷道
-            aisleListBox.setVisible(true);
-            aisleListBox.setManaged(true);
-            emptyStateBox.setVisible(false);
-            emptyStateBox.setManaged(false);
-            if (!contentBox.getChildren().contains(aisleListBox)) {
-                contentBox.getChildren().setAll(listHeader, aisleListBox);
+            // 巷道列表 - 有单时显示分布，零单时显示空状态
+            if (poolSize == 0) {
+                aisleListBox.setVisible(false);
+                aisleListBox.setManaged(false);
+                emptyStateBox.setVisible(true);
+                emptyStateBox.setManaged(true);
+                contentBox.getChildren().setAll(listHeader, emptyStateBox);
+            } else {
+                aisleListBox.setVisible(true);
+                aisleListBox.setManaged(true);
+                emptyStateBox.setVisible(false);
+                emptyStateBox.setManaged(false);
+                if (!contentBox.getChildren().contains(aisleListBox)) {
+                    contentBox.getChildren().setAll(listHeader, aisleListBox);
+                }
+                buildAisleList(allOrders);
             }
-            buildAisleList(allOrders);
 
         } catch (Exception e) {
             // 静默处理，避免刷新异常影响主界面
@@ -334,8 +359,11 @@ public class MiniOrderPoolPanel {
         updateStatusPill(false);
         pulseTimeline.stop();
         statusDot.setOpacity(1.0);
+        updateMetricCardAccent(poolCard, TEXT_MUTED);
         updateMetricValue(poolCountValue, poolCountUnit, "--", TEXT_MUTED, "单");
+        updateMetricCardAccent(aisleCard, TEXT_MUTED);
         updateMetricValue(aisleCountValue, aisleCountUnit, "--", TEXT_MUTED, "个");
+        updateMetricCardAccent(oldestCard, TEXT_MUTED);
         updateMetricValue(oldestWaitValue, oldestWaitUnit, "--", TEXT_MUTED, "");
         countdownLabel.setText("未启用");
         countdownLabel.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';");
@@ -381,23 +409,26 @@ public class MiniOrderPoolPanel {
                         "-fx-text-fill: " + toHex(ACCENT_AMBER) + ";" +
                         "-fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';"
                 );
+                countdownPill.setPadding(new Insets(3, 8, 3, 8));
                 countdownPill.setStyle("-fx-background-color: " + ThemeConstants.PILL_COUNTDOWN_BG + "; -fx-background-radius: 12; -fx-border-color: rgba(245,158,11,0.15); -fx-border-radius: 12; -fx-border-width: 0.5;");
             } else {
                 countdownLabel.setText("就绪");
                 countdownLabel.setStyle(
                         "-fx-text-fill: " + toHex(ACCENT_GREEN) + ";" +
-                        "-fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';"
+                        "-fx-font-size: 9px; -fx-font-weight: bold; -fx-font-family: 'Consolas';"
                 );
+                countdownPill.setPadding(new Insets(1, 6, 1, 6));
                 countdownPill.setStyle(
                         "-fx-background-color: " + ThemeConstants.PILL_READY_BG + ";" +
                         "-fx-background-radius: 12;" +
-                        "-fx-border-color: rgba(74,222,128,0.15);" +
+                        "-fx-border-color: rgba(74,222,128,0.12);" +
                         "-fx-border-radius: 12;" +
                         "-fx-border-width: 0.5;"
                 );
             }
         } else {
             countdownLabel.setText("");
+            countdownPill.setPadding(new Insets(0));
             countdownPill.setStyle("-fx-background-color: transparent;");
         }
     }
