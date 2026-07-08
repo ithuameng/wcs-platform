@@ -105,10 +105,30 @@ public class PositionManagePanel {
 
     public void refreshList() {
         if (positionService == null) return;
-
-        // 每次刷新时重新加载区域配置（保证与数据库同步）
         reloadZoneConfigs();
+        reloadDataAndStats();
+        applyFilters();
+        if (gridMode) {
+            gridPanel.setSearchKeyword(searchField.getText());
+            gridPanel.render(sourceItems);
+        }
+        tablePanel.resetPage();
+    }
 
+    /**
+     * 仅刷新网格视图（自动定时调用）。
+     * 更新库位数据、统计徽章、网格渲染，不触发表格刷新和区域配置重载。
+     */
+    public void refreshGrid() {
+        if (positionService == null) return;
+        if (!gridMode) return;
+        reloadDataAndStats();
+        gridPanel.setSearchKeyword(searchField.getText());
+        gridPanel.render(sourceItems);
+    }
+
+    /** 重新加载库位数据并更新统计徽章（网格和表格共用） */
+    private void reloadDataAndStats() {
         sourceItems.clear();
         sourceItems.addAll(positionService.getAllPositions().values());
 

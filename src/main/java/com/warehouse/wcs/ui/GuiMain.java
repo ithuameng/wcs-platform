@@ -324,7 +324,7 @@ public class GuiMain extends Application {
         refreshThread = new Thread(() -> {
             while (running) {
                 try {
-                    Thread.sleep(2000);
+                    Thread.sleep(500);
                 } catch (InterruptedException e) {
                     break;
                 }
@@ -341,7 +341,7 @@ public class GuiMain extends Application {
         if (!running) return;
         taskMonitorPanel.refresh();
         controlPanel.refresh(agvTaskQueue, running);
-        positionManagePanel.refreshList();
+        positionManagePanel.refreshGrid();
         if (orderPoolPanel != null && orderPoolPopup[0] != null && orderPoolPopup[0].isShowing()) {
             orderPoolPanel.refresh();
         }
