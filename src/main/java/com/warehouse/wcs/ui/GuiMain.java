@@ -324,7 +324,7 @@ public class GuiMain extends Application {
         refreshThread = new Thread(() -> {
             while (running) {
                 try {
-                    Thread.sleep(500);
+                    Thread.sleep(2000);
                 } catch (InterruptedException e) {
                     break;
                 }
