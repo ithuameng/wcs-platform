@@ -482,7 +482,7 @@ public class PositionGridPanel {
         // ── 搜索高亮：匹配关键字时添加黄色发光边框 ──
         boolean matchSearch = !searchKeyword.isEmpty()
                 && (matchesKeyword(p.getPositionCode()) || matchesKeyword(p.getAisleCode())
-                    || matchesKeyword(p.getPalletCode()));
+                    || matchesKeyword(p.getPalletCode()) || matchesKeyword(p.getLockedByTask()));
         String searchGlow = matchSearch
                 ? "-fx-border-color: #fbbf24; -fx-border-width: 2; "
                 + "-fx-effect: dropshadow(gaussian, #f59e0b, 8, 0.55, 0, 0); "

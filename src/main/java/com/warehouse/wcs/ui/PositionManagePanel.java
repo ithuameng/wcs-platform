@@ -233,7 +233,7 @@ public class PositionManagePanel {
         searchRow.setAlignment(Pos.CENTER_LEFT);
 
         searchField = new TextField();
-        searchField.setPromptText("搜索编码/巷道...");
+        searchField.setPromptText("搜索编码/巷道/任务号...");
         searchField.setPrefWidth(180);
         searchField.textProperty().addListener((obs, o, n) -> {
             applyFilters();
@@ -462,7 +462,8 @@ public class PositionManagePanel {
                 String code = pos.getPositionCode().toLowerCase();
                 String aisle = pos.getAisleCode() != null ? pos.getAisleCode().toLowerCase() : "";
                 String pallet = pos.getPalletCode() != null ? pos.getPalletCode().toLowerCase() : "";
-                return code.contains(keyword) || aisle.contains(keyword) || pallet.contains(keyword);
+                String lockTask = pos.getLockedByTask() != null ? pos.getLockedByTask().toLowerCase() : "";
+                return code.contains(keyword) || aisle.contains(keyword) || pallet.contains(keyword) || lockTask.contains(keyword);
             }
             return true;
         });
