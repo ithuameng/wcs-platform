@@ -479,13 +479,13 @@ public class PositionGridPanel {
 
         String border = ZONE_BORDERS.getOrDefault(p.getZoneType(), "");
 
-        // ── 搜索高亮：匹配关键字时添加黄色发光边框 ──
+        // ── 搜索高亮：青色发光边框，避免和锁定（琥珀色）混淆 ──
         boolean matchSearch = !searchKeyword.isEmpty()
                 && (matchesKeyword(p.getPositionCode()) || matchesKeyword(p.getAisleCode())
                     || matchesKeyword(p.getPalletCode()) || matchesKeyword(p.getLockedByTask()));
         String searchGlow = matchSearch
-                ? "-fx-border-color: #fbbf24; -fx-border-width: 2; "
-                + "-fx-effect: dropshadow(gaussian, #f59e0b, 8, 0.55, 0, 0); "
+                ? "-fx-border-color: #22d3ee; -fx-border-width: 2.5; "
+                + "-fx-effect: dropshadow(gaussian, #22d3ee, 12, 0.70, 0, 0); "
                 : "";
 
         String baseStyle = "-fx-background-color: rgba(0,0,0,0.20), " + gradient + "; "
@@ -730,9 +730,9 @@ public class PositionGridPanel {
         Timeline pulse = new Timeline(
                 new KeyFrame(Duration.ZERO,
                         new KeyValue(cell.opacityProperty(), 1.0)),
-                new KeyFrame(Duration.millis(500),
-                        new KeyValue(cell.opacityProperty(), 0.65)),
-                new KeyFrame(Duration.millis(1000),
+                new KeyFrame(Duration.millis(600),
+                        new KeyValue(cell.opacityProperty(), 0.45)),
+                new KeyFrame(Duration.millis(1200),
                         new KeyValue(cell.opacityProperty(), 1.0))
         );
         pulse.setCycleCount(Timeline.INDEFINITE);
