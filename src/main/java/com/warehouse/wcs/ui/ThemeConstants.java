@@ -44,8 +44,8 @@ public final class ThemeConstants {
 
     /** 主蓝色 — 链接、高亮、信息 */
     public static final String ACCENT_BLUE   = "#38bdf8";
-    /** 绿色 — 成功、运行中、可用 */
-    public static final String ACCENT_GREEN  = "#22c55e";
+    /** 绿色 — 成功、运行中、可用（柔化版 mint-green，暗色背景下更舒适） */
+    public static final String ACCENT_GREEN  = "#4ade80";
     /** 琥珀色 — 等待、警告、倒计时 */
     public static final String ACCENT_AMBER  = "#f59e0b";
     /** 红色 — 错误、失败、危险 */
@@ -76,9 +76,10 @@ public final class ThemeConstants {
 
     // ==================== 状态胶囊专用色 ====================
 
-    public static final String PILL_ACTIVE_BG      = "#064e3b";
+    public static final String PILL_ACTIVE_BG      = "#0a3622";
     public static final String PILL_COUNTDOWN_BG   = "#451a03";
-    public static final String PILL_READY_BG       = "#064e3b";
+    /** 就绪态 pill 背景 — 比 active 更透亮，降低突兀感 */
+    public static final String PILL_READY_BG       = "#0a2e1f";
 
     // ==================== 版本标签 ====================
 

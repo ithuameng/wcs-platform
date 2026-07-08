@@ -68,6 +68,7 @@ public class MiniOrderPoolPanel {
     private Timeline pulseTimeline;
 
     // 配色 — 引用统一主题常量（Color 缓存）
+    private static final Color BG_PANEL      = ThemeConstants.color(ThemeConstants.BG_PANEL);
     private static final Color BG_CARD       = ThemeConstants.color(ThemeConstants.BG_CARD);
     private static final Color BG_CARD_INNER = ThemeConstants.color(ThemeConstants.BG_CARD_INNER);
     private static final Color BG_BAR        = ThemeConstants.color(ThemeConstants.BG_BAR);
@@ -98,12 +99,12 @@ public class MiniOrderPoolPanel {
         VBox root = new VBox(10);
         root.setPadding(new Insets(12));
         root.setStyle(
-                "-fx-background-color: " + toHex(BG_CARD) + ";" +
-                "-fx-background-radius: 8;" +
+                "-fx-background-color: linear-gradient(to bottom, " + toHex(BG_CARD) + ", " + toHex(BG_PANEL) + ");" +
+                "-fx-background-radius: 10;" +
                 "-fx-border-color: " + toHex(BORDER_DIM) + ";" +
-                "-fx-border-radius: 8;" +
-                "-fx-border-width: 1;" +
-                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.40), 12, 0, 0, 4);"
+                "-fx-border-radius: 10;" +
+                "-fx-border-width: 0.5;" +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.25), 10, 0, 0, 3);"
         );
 
         // ── 标题行 ──
@@ -144,7 +145,9 @@ public class MiniOrderPoolPanel {
         // ── 分隔线 ──
         Region separator = new Region();
         separator.setPrefHeight(1);
-        separator.setStyle("-fx-background-color: " + toHex(BORDER_DIM) + ";");
+        separator.setMinHeight(1);
+        separator.setMaxHeight(1);
+        separator.setStyle("-fx-background-color: " + toHex(BORDER_DIM) + "; -fx-opacity: 0.6;");
 
         // ── 巷道列表区 ──
         contentBox = new VBox(6);
@@ -205,9 +208,9 @@ public class MiniOrderPoolPanel {
                 "-fx-border-radius: 6;" +
                 "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.15), 3, 0, 0, 1);"
         );
-        // 彩色微光底纹
+        // 彩色微光底纹（极淡）
         card.setBackground(new Background(new BackgroundFill(
-                Color.web(accentHex + "0A"), new javafx.scene.layout.CornerRadii(6), Insets.EMPTY)));
+                Color.web(accentHex + "06"), new javafx.scene.layout.CornerRadii(6), Insets.EMPTY)));
 
         HBox valueRow = new HBox(3);
         valueRow.setAlignment(Pos.CENTER);
@@ -232,15 +235,18 @@ public class MiniOrderPoolPanel {
     }
 
     private VBox buildEmptyState() {
-        VBox box = new VBox(4);
+        VBox box = new VBox(6);
         box.setAlignment(Pos.CENTER);
-        box.setPadding(new Insets(20, 0, 20, 0));
+        box.setPadding(new Insets(24, 0, 20, 0));
 
-        Label icon = new Label("◯");
-        icon.setStyle("-fx-text-fill: " + toHex(BG_BAR) + "; -fx-font-size: 22px;");
+        Label icon = new Label("○");
+        icon.setStyle(
+                "-fx-text-fill: " + toHex(BORDER_DIM) + ";" +
+                "-fx-font-size: 26px;"
+        );
 
         Label line1 = new Label("暂无蓄单");
-        line1.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 11px; -fx-font-weight: bold;");
+        line1.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 11px;");
 
         box.getChildren().addAll(icon, line1);
         return box;
@@ -249,11 +255,11 @@ public class MiniOrderPoolPanel {
     private void setupPulseAnimation() {
         pulseTimeline = new Timeline(
                 new KeyFrame(javafx.util.Duration.ZERO,
-                        new KeyValue(statusDot.opacityProperty(), 0.35)),
-                new KeyFrame(javafx.util.Duration.millis(800),
-                        new KeyValue(statusDot.opacityProperty(), 1.0)),
-                new KeyFrame(javafx.util.Duration.millis(1600),
-                        new KeyValue(statusDot.opacityProperty(), 0.35))
+                        new KeyValue(statusDot.opacityProperty(), 0.50)),
+                new KeyFrame(javafx.util.Duration.millis(1200),
+                        new KeyValue(statusDot.opacityProperty(), 0.90)),
+                new KeyFrame(javafx.util.Duration.millis(2400),
+                        new KeyValue(statusDot.opacityProperty(), 0.50))
         );
         pulseTimeline.setCycleCount(Timeline.INDEFINITE);
     }
@@ -333,7 +339,7 @@ public class MiniOrderPoolPanel {
         updateMetricValue(oldestWaitValue, oldestWaitUnit, "--", TEXT_MUTED, "");
         countdownLabel.setText("未启用");
         countdownLabel.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';");
-        countdownPill.setStyle("-fx-background-color: " + toHex(BG_CARD_INNER) + "; -fx-background-radius: 12;");
+        countdownPill.setStyle("-fx-background-color: " + toHex(BG_CARD_INNER) + "; -fx-background-radius: 12; -fx-border-color: rgba(100,116,139,0.10); -fx-border-radius: 12; -fx-border-width: 0.5;");
         aisleListBox.setVisible(false);
         aisleListBox.setManaged(false);
         emptyStateBox.setVisible(true);
@@ -345,12 +351,12 @@ public class MiniOrderPoolPanel {
         if (active) {
             statusTextLabel.setText("蓄单中");
             statusDot.setFill(ACCENT_GREEN);
-            statusPill.setStyle("-fx-background-color: " + ThemeConstants.PILL_ACTIVE_BG + "; -fx-background-radius: 12; -fx-effect: dropshadow(gaussian, rgba(34,197,94,0.30), 6, 0, 0, 0);");
+            statusPill.setStyle("-fx-background-color: " + ThemeConstants.PILL_ACTIVE_BG + "; -fx-background-radius: 12; -fx-effect: dropshadow(gaussian, rgba(74,222,128,0.08), 4, 0, 0, 0);");
             statusTextLabel.setStyle("-fx-text-fill: " + toHex(ACCENT_GREEN) + "; -fx-font-size: 10px; -fx-font-weight: bold;");
         } else {
             statusTextLabel.setText("空闲");
             statusDot.setFill(TEXT_MUTED);
-            statusPill.setStyle("-fx-background-color: " + toHex(BG_CARD_INNER) + "; -fx-background-radius: 12;");
+            statusPill.setStyle("-fx-background-color: " + toHex(BG_CARD_INNER) + "; -fx-background-radius: 12; -fx-border-color: rgba(100,116,139,0.15); -fx-border-radius: 12; -fx-border-width: 0.5;");
             statusTextLabel.setStyle("-fx-text-fill: " + toHex(TEXT_SECONDARY) + "; -fx-font-size: 10px;");
         }
     }
@@ -375,14 +381,20 @@ public class MiniOrderPoolPanel {
                         "-fx-text-fill: " + toHex(ACCENT_AMBER) + ";" +
                         "-fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';"
                 );
-                countdownPill.setStyle("-fx-background-color: " + ThemeConstants.PILL_COUNTDOWN_BG + "; -fx-background-radius: 12;");
+                countdownPill.setStyle("-fx-background-color: " + ThemeConstants.PILL_COUNTDOWN_BG + "; -fx-background-radius: 12; -fx-border-color: rgba(245,158,11,0.15); -fx-border-radius: 12; -fx-border-width: 0.5;");
             } else {
                 countdownLabel.setText("就绪");
                 countdownLabel.setStyle(
                         "-fx-text-fill: " + toHex(ACCENT_GREEN) + ";" +
                         "-fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';"
                 );
-                countdownPill.setStyle("-fx-background-color: " + ThemeConstants.PILL_READY_BG + "; -fx-background-radius: 12;");
+                countdownPill.setStyle(
+                        "-fx-background-color: " + ThemeConstants.PILL_READY_BG + ";" +
+                        "-fx-background-radius: 12;" +
+                        "-fx-border-color: rgba(74,222,128,0.15);" +
+                        "-fx-border-radius: 12;" +
+                        "-fx-border-width: 0.5;"
+                );
             }
         } else {
             countdownLabel.setText("");
@@ -458,8 +470,8 @@ public class MiniOrderPoolPanel {
                 "-fx-background-color: linear-gradient(to right, " + color + ", " + color + "cc); " +
                 "-fx-background-radius: 6; " +
                 (isMax
-                    ? "-fx-effect: dropshadow(gaussian, " + color + "55, 8, 0, 0, 0); "
-                    : "-fx-effect: dropshadow(gaussian, " + color + "18, 4, 0, 0, 0); ") +
+                    ? "-fx-effect: dropshadow(gaussian, " + color + "25, 6, 0, 0, 0); "
+                    : "-fx-effect: dropshadow(gaussian, " + color + "10, 3, 0, 0, 0); ") +
                 "-fx-opacity: " + String.format("%.2f", barOpacity) + ";";
         bar.setStyle(barStyle);
 
