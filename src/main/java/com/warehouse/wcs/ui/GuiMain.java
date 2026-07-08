@@ -341,6 +341,7 @@ public class GuiMain extends Application {
         if (!running) return;
         taskMonitorPanel.refresh();
         controlPanel.refresh(agvTaskQueue, running);
+        positionManagePanel.refreshList();
         if (orderPoolPanel != null && orderPoolPopup[0] != null && orderPoolPopup[0].isShowing()) {
             orderPoolPanel.refresh();
         }
