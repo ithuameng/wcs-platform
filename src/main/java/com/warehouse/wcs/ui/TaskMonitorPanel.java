@@ -172,7 +172,7 @@ public class TaskMonitorPanel {
             emptyText.setAlignment(Pos.CENTER);
             emptyText.setMaxWidth(Double.MAX_VALUE);
 
-            Label emptyHint = new Label("在 WMS 面板下发任务后此处实时显示");
+            Label emptyHint = new Label("任务编排成功后此处实时显示");
             emptyHint.setStyle("-fx-text-fill: #334155; -fx-font-size: 10px;");
             emptyHint.setAlignment(Pos.CENTER);
             emptyHint.setMaxWidth(Double.MAX_VALUE);

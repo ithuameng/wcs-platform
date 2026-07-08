@@ -252,9 +252,9 @@ public class MiniOrderPoolPanel {
         box.setAlignment(Pos.CENTER);
         box.setPadding(new Insets(24, 0, 20, 0));
 
-        Label icon = new Label("○");
+        Label icon = new Label("📭");
         icon.setStyle(
-                "-fx-text-fill: " + toHex(TEXT_MUTED) + ";" +
+                "-fx-text-fill: " + toHex(BORDER_DIM) + ";" +
                 "-fx-font-size: 26px;"
         );
 
