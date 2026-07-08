@@ -45,6 +45,9 @@ public class TaskMonitorPanel {
     private final ScrollPane scrollPane;
     private String lastFingerprint = ""; // 脏检查：上次渲染的指纹
 
+    // 标题栏动态元素
+    private final Label countBadge;
+
     public TaskMonitorPanel(TaskPlanStore taskPlanStore, StepExecutor stepExecutor,
                             PositionService positionService, AgvTaskQueue agvTaskQueue,
                             WmsTaskService wmsTaskService) {
@@ -66,7 +69,7 @@ public class TaskMonitorPanel {
         pane.setPadding(new Insets(5));
         pane.getStyleClass().add("panel-card");
 
-        // 标题栏：标题
+        // 标题栏：标题 + 活跃任务数
         HBox titleBar = new HBox(10);
         titleBar.setAlignment(Pos.CENTER_LEFT);
 
@@ -76,7 +79,11 @@ public class TaskMonitorPanel {
         Region titleSpacer = new Region();
         HBox.setHgrow(titleSpacer, Priority.ALWAYS);
 
-        titleBar.getChildren().addAll(title, titleSpacer);
+        countBadge = new Label();
+        countBadge.setStyle("-fx-background-color: #1e293b; -fx-text-fill: #94a3b8; "
+                + "-fx-font-size: 10px; -fx-padding: 2 8; -fx-background-radius: 10;");
+
+        titleBar.getChildren().addAll(title, titleSpacer, countBadge);
 
         pane.getChildren().addAll(titleBar, scrollPane);
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
@@ -139,6 +146,7 @@ public class TaskMonitorPanel {
         lastFingerprint = fingerprint;
 
         if (activePlans.isEmpty()) {
+            countBadge.setVisible(false);
             plansContainer.getChildren().clear();
             // 空状态卡片（虚线边框设计，宽度跟随 ScrollPane）
             VBox emptyBox = new VBox(10);
@@ -173,6 +181,8 @@ public class TaskMonitorPanel {
         }
 
         plansContainer.getChildren().clear();
+        countBadge.setVisible(true);
+        countBadge.setText(activePlans.size() + " 个活跃");
 
         for (TaskPlan plan : activePlans) {
             VBox card = buildPlanCard(plan);
@@ -193,24 +203,25 @@ public class TaskMonitorPanel {
 
     private VBox buildPlanCard(TaskPlan plan) {
         VBox card = new VBox(4);
-        card.setPadding(new Insets(6, 8, 6, 8));
+        card.setPadding(new Insets(8, 10, 8, 10));
 
         Color taskColor = getTaskTypeColor(plan.getTaskType());
-        // 左侧彩色强调条：入库=蓝, 出库=橙, 补空架=绿
+        // 左侧彩色强调条
         String accentColor;
         String rawType = plan.getTaskType();
         if (rawType == null) accentColor = "#64748b";
         else if (rawType.contains("入库")) accentColor = "#3b82f6";
         else if (rawType.contains("出库")) accentColor = "#f59e0b";
-        else if (rawType.contains("补空架")) accentColor = "#22c55e";
+        else if (rawType.contains("补空架")) accentColor = "#4ade80";
         else accentColor = "#64748b";
-        card.setStyle("-fx-background-color: #1a2332; -fx-border-color: " + accentColor
-                + " #1e2d45 #1e2d45 #1e2d45; -fx-border-width: 0 1 1 3; "
-                + "-fx-border-radius: 0 5 5 0; -fx-background-radius: 5;");
-
-        // 任务头部
-        HBox header = new HBox(10);
-        header.setAlignment(Pos.CENTER_LEFT);
+        card.setStyle(
+                "-fx-background-color: #0f172a;" +
+                "-fx-border-color: " + accentColor + " #1e293b #1e293b #1e293b;" +
+                "-fx-border-width: 0 1 1 3;" +
+                "-fx-border-radius: 0 6 6 0;" +
+                "-fx-background-radius: 6;" +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.12), 4, 0, 0, 1);"
+        );
 
         // 任务完成状态
         boolean allDone = plan.getAllSteps().stream().allMatch(s -> s.getStatus() == StepStatus.DONE);
@@ -218,22 +229,15 @@ public class TaskMonitorPanel {
         boolean isRunning = plan.getAllSteps().stream()
                 .anyMatch(s -> s.getStatus() == StepStatus.EXECUTING);
 
-        Circle statusDot = new Circle(5);
-        if (hasFailed) {
-            statusDot.setFill(Color.web("#ef4444"));
-        } else if (allDone) {
-            statusDot.setFill(Color.web("#22c55e"));
-        } else if (isRunning) {
-            statusDot.setFill(Color.web("#f59e0b"));
-        } else {
-            statusDot.setFill(Color.web("#64748b"));
-        }
+        // 任务头部
+        HBox header = new HBox(8);
+        header.setAlignment(Pos.CENTER_LEFT);
 
         // 任务类型彩色标签
         Label taskTypeBadge = new Label(plan.getTaskType());
         taskTypeBadge.setStyle(String.format(
-                "-fx-background-color: %s33; -fx-text-fill: %s; -fx-font-size: 10px; "
-                + "-fx-padding: 2 6; -fx-background-radius: 3; -fx-font-weight: bold;",
+                "-fx-background-color: %s22; -fx-text-fill: %s; -fx-font-size: 10px; "
+                + "-fx-padding: 1 5; -fx-background-radius: 3; -fx-font-weight: bold;",
                 toHex(taskColor), toHex(taskColor)));
 
         Label taskNoLabel = new Label(plan.getTaskNo());
@@ -242,65 +246,74 @@ public class TaskMonitorPanel {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Label stepCountLabel = new Label(plan.getCurrentStepIndex() + "/" + plan.getTotalSteps());
-        stepCountLabel.setStyle("-fx-text-fill: #fbbf24; -fx-font-size: 11px; -fx-font-weight: bold;");
+        // 步骤状态 badge
+        String stepStatusText = plan.getCurrentStepIndex() + "/" + plan.getTotalSteps();
+        String stepStatusColor;
+        if (hasFailed) stepStatusColor = "#ef4444";
+        else if (allDone) stepStatusColor = "#22c55e";
+        else if (isRunning) stepStatusColor = "#f59e0b";
+        else stepStatusColor = "#64748b";
+        Label stepBadge = new Label(stepStatusText);
+        stepBadge.setStyle("-fx-text-fill: " + stepStatusColor + "; -fx-font-size: 11px; -fx-font-weight: bold;"
+                + " -fx-font-family: 'Consolas';");
 
-        // 详情按钮（任务级别，查看所有步骤）
+        // 详情按钮（缩小为文字链接风格）
         Button detailBtn = smallButton("详情", "#1e293b", "#94a3b8");
         detailBtn.setOnAction(e -> showTaskDetail(plan));
 
-        // 取消按钮：步骤1已取货且已有步骤下发时，禁用取消
-        Button cancelBtn = smallButton("取消", "#7c2d12", "#f97316");
+        // 取消按钮：放在最右侧，小且淡色
+        Button cancelBtn = smallButton("取消", "#1e293b", "#64748b");
         String cancelRejectReason = wmsTaskService.getCancelRejectReason(plan);
         if (cancelRejectReason != null) {
             cancelBtn.setDisable(true);
-            cancelBtn.setStyle("-fx-background-color: #1e293b; -fx-text-fill: #475569; "
-                    + "-fx-font-size: 10px; -fx-padding: 2 8; -fx-background-radius: 3; "
-                    + "-fx-cursor: not-allowed;");
-            cancelBtn.setTooltip(new javafx.scene.control.Tooltip(cancelRejectReason));
+            cancelBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #475569; "
+                    + "-fx-font-size: 10px; -fx-padding: 1 6; -fx-background-radius: 3;");
         } else if (allDone || hasFailed) {
-            // 已完成或失败的任务无需取消
             cancelBtn.setVisible(false);
         } else {
             cancelBtn.setOnAction(e -> cancelTask(plan.getTaskNo()));
+            cancelBtn.setOnMouseEntered(e -> cancelBtn.setStyle("-fx-background-color: #7c2d12; -fx-text-fill: #f97316; "
+                    + "-fx-font-size: 10px; -fx-padding: 1 6; -fx-background-radius: 3;"));
+            cancelBtn.setOnMouseExited(e -> cancelBtn.setStyle("-fx-background-color: #1e293b; -fx-text-fill: #64748b; "
+                    + "-fx-font-size: 10px; -fx-padding: 1 6; -fx-background-radius: 3;"));
         }
 
-        header.getChildren().addAll(statusDot, taskTypeBadge, taskNoLabel, detailBtn, spacer, stepCountLabel, cancelBtn);
+        header.getChildren().addAll(taskTypeBadge, taskNoLabel, spacer, stepBadge, detailBtn, cancelBtn);
 
-        // 源位置 → 目标位置（WMS下发时记录）
+        // 源位置 → 目标位置
         HBox originRow = null;
         if (plan.getFromCode() != null || plan.getToCode() != null) {
             originRow = new HBox(6);
-            originRow.setPadding(new Insets(0, 2, 2, 20));
+            originRow.setPadding(new Insets(0, 2, 0, 8));
             originRow.setAlignment(Pos.CENTER_LEFT);
-            Label originLabel = new Label("源位置→目标位置:");
-            originLabel.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px;");
             String fromStr = plan.getFromCode() != null ? plan.getFromCode() : "-";
             String toStr = plan.getToCode() != null ? plan.getToCode() : "-";
             Label originValue = new Label(fromStr + "  →  " + toStr);
-            originValue.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 10px; -fx-font-family: 'Consolas', monospace;");
-            originRow.getChildren().addAll(originLabel, originValue);
+            originValue.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+            originRow.getChildren().add(originValue);
         }
 
-        // 步骤可视化进度条
+        // 步骤可视化进度条（圆角条 + 空隙）
         HBox progressBar = new HBox(3);
-        progressBar.setPadding(new Insets(2, 2, 0, 18));
-        for (TaskStep step : plan.getAllSteps()) {
-            Rectangle dot = new Rectangle(16, 4);
-            dot.setArcWidth(2);
-            dot.setArcHeight(2);
+        progressBar.setPadding(new Insets(4, 2, 0, 8));
+        List<TaskStep> allSteps = plan.getAllSteps();
+        for (int i = 0; i < allSteps.size(); i++) {
+            TaskStep step = allSteps.get(i);
+            Rectangle dot = new Rectangle(24, 5);
+            dot.setArcWidth(3);
+            dot.setArcHeight(3);
             switch (step.getStatus()) {
-                case DONE:          dot.setFill(Color.web("#22c55e")); break;
-                case EXECUTING:     dot.setFill(Color.web("#f59e0b")); break;
-                case FAILED:        dot.setFill(Color.web("#ef4444")); break;
-                default:            dot.setFill(Color.web("#334155")); break;
+                case DONE:      dot.setFill(Color.web("#22c55e")); break;
+                case EXECUTING: dot.setFill(Color.web("#f59e0b")); break;
+                case FAILED:    dot.setFill(Color.web("#ef4444")); break;
+                default:        dot.setFill(Color.web("#334155")); break;
             }
             progressBar.getChildren().add(dot);
         }
 
         // 步骤列表
-        VBox stepsBox = new VBox(3);
-        stepsBox.setPadding(new Insets(2, 0, 0, 18));
+        VBox stepsBox = new VBox(4);
+        stepsBox.setPadding(new Insets(2, 0, 0, 8));
 
         for (TaskStep step : plan.getAllSteps()) {
             stepsBox.getChildren().add(buildStepRow(step));
@@ -315,43 +328,40 @@ public class TaskMonitorPanel {
     }
 
     private HBox buildStepRow(TaskStep step) {
-        HBox row = new HBox(8);
+        HBox row = new HBox(6);
         row.setAlignment(Pos.CENTER_LEFT);
+        row.setPadding(new Insets(1, 0, 1, 0));
 
         // 步骤状态图标
         String icon;
-        String styleClass;
+        String iconColor;
         switch (step.getStatus()) {
-            case DONE:
-                icon = "\u2713";
-                styleClass = "step-done";
-                break;
-            case EXECUTING:
-                icon = "\u25B6";
-                styleClass = "step-executing";
-                break;
-            case FAILED:
-                icon = "\u2717";
-                styleClass = "step-failed";
-                break;
-            default:
-                icon = "\u25CB";
-                styleClass = "step-pending";
+            case DONE:      icon = "\u2713"; iconColor = "#22c55e"; break;
+            case EXECUTING: icon = "\u25B6"; iconColor = "#f59e0b"; break;
+            case FAILED:    icon = "\u2717"; iconColor = "#ef4444"; break;
+            default:        icon = "\u25CB"; iconColor = "#475569";
         }
 
         Label iconLabel = new Label(icon);
-        iconLabel.getStyleClass().add(styleClass);
-        iconLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 12px;");
-        iconLabel.setPrefWidth(18);
+        iconLabel.setStyle("-fx-text-fill: " + iconColor + "; -fx-font-weight: bold; -fx-font-size: 10px;");
+        iconLabel.setPrefWidth(14);
+
+        // 步骤类型映射为中文
+        String stepTypeName;
+        switch (step.getStepType()) {
+            case LATENT: stepTypeName = "潜伏"; break;
+            case CARRY:  stepTypeName = "搬运"; break;
+            default:     stepTypeName = step.getStepType().name();
+        }
 
         // 步骤信息
-        String stepText = String.format("#%d %s: %s \u2192 %s",
+        String stepText = String.format("#%d %s  %s \u2192 %s",
                 step.getStepNo(),
-                step.getStepType().name(),
-                step.getFromPosition(),
-                step.getToPosition());
+                stepTypeName,
+                step.getFromPosition() != null ? step.getFromPosition() : "?",
+                step.getToPosition() != null ? step.getToPosition() : "?");
         Label stepLabel = new Label(stepText);
-        stepLabel.setStyle("-fx-text-fill: #cbd5e1; -fx-font-size: 11px;");
+        stepLabel.setStyle("-fx-text-fill: #cbd5e1; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
 
         row.getChildren().addAll(iconLabel, stepLabel);
 
@@ -395,10 +405,6 @@ public class TaskMonitorPanel {
                     stepExecutor.handleRcsCallback(step.getStepId(), 3, true);
                 });
                 row.getChildren().add(pickupBtn);
-
-                Button completeBtn = smallButton("手动完成", "#1e293b", "#475569");
-                completeBtn.setDisable(true);
-                row.getChildren().add(completeBtn);
             } else {
                 Button completeBtn = smallButton("手动完成", "#166534", "#4ade80");
                 completeBtn.setOnAction(e -> {
@@ -495,29 +501,20 @@ public class TaskMonitorPanel {
         progressText.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 11px;");
         progressRow.getChildren().addAll(progressTrack, progressText);
 
-        // 摘要信息行
-        HBox summaryRow = new HBox(20);
-        summaryRow.setPadding(new Insets(4, 0, 0, 0));
-        summaryRow.getChildren().addAll(
-                UiKit.kvLabel("任务类型", typeLabel, "#94a3b8"),
-                UiKit.kvLabel("进度", doneCount + "/" + total, "#94a3b8"),
-                UiKit.kvLabel("状态", planStatus, "#94a3b8")
-        );
-
         // 源位置/目标位置信息行
         HBox originRow = null;
         if (plan.getFromCode() != null || plan.getToCode() != null) {
-            originRow = new HBox(20);
+            originRow = new HBox(8);
             originRow.setPadding(new Insets(4, 0, 0, 0));
+            originRow.setAlignment(Pos.CENTER_LEFT);
             String fromStr = plan.getFromCode() != null ? plan.getFromCode() : "-";
             String toStr = plan.getToCode() != null ? plan.getToCode() : "-";
-            originRow.getChildren().addAll(
-                    UiKit.kvLabel("源位置", fromStr, "#f59e0b"),
-                    UiKit.kvLabel("目标位置", toStr, "#22c55e")
-            );
+            Label originText = new Label(fromStr + "  →  " + toStr);
+            originText.setStyle("-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-family: 'Consolas';");
+            originRow.getChildren().add(originText);
         }
 
-        topBar.getChildren().addAll(titleRow, progressRow, summaryRow);
+        topBar.getChildren().addAll(titleRow, progressRow);
         if (originRow != null) {
             topBar.getChildren().add(originRow);
         }
@@ -628,10 +625,16 @@ public class TaskMonitorPanel {
         timeline.getChildren().addAll(dot, line);
 
         // 右侧步骤卡片
-        VBox card = new VBox(6);
+        VBox card = new VBox(5);
         card.setPadding(new Insets(10, 14, 10, 14));
-        card.setStyle("-fx-background-color: #0f172a; -fx-border-color: #1e293b; "
-                + "-fx-border-width: 1; -fx-border-radius: 8; -fx-background-radius: 8;");
+        card.setStyle(
+                "-fx-background-color: #0f172a; " +
+                "-fx-border-color: #1e293b; " +
+                "-fx-border-width: 1; " +
+                "-fx-border-radius: 8; " +
+                "-fx-background-radius: 8;" +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.10), 3, 0, 0, 1);"
+        );
         HBox.setHgrow(card, Priority.ALWAYS);
         HBox.setMargin(card, new Insets(6, 0, 0, 0));
 
@@ -661,28 +664,41 @@ public class TaskMonitorPanel {
         HBox pathRow = new HBox(6);
         pathRow.setAlignment(Pos.CENTER_LEFT);
         Label fromLbl = new Label(from);
-        fromLbl.setStyle("-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-family: 'Consolas', monospace;");
+        fromLbl.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 11px; -fx-font-family: 'Consolas', monospace;");
         Label arrowLbl = new Label("→");
         arrowLbl.setStyle("-fx-text-fill: #475569; -fx-font-size: 12px;");
         Label toLbl = new Label(to);
-        toLbl.setStyle("-fx-text-fill: #e2e8f0; -fx-font-size: 11px; -fx-font-family: 'Consolas', monospace; -fx-font-weight: bold;");
+        toLbl.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 11px; -fx-font-family: 'Consolas', monospace;");
         pathRow.getChildren().addAll(fromLbl, arrowLbl, toLbl);
 
         card.getChildren().addAll(headerRow, pathRow);
 
-        // 信息属性行
-        HBox infoRow = new HBox(16);
-        infoRow.setPadding(new Insets(2, 0, 0, 0));
+        // 信息属性行（AGV + 指令）
+        VBox infoBox = new VBox(3);
+        infoBox.setPadding(new Insets(2, 0, 0, 0));
+
         String agvStateText = UiKit.agvStatusText(step.getAgvStatus());
         String cmdId = step.getAgvCommandId() != null ? step.getAgvCommandId() : "-";
         String agvId = step.getAssignedAgvId() != null ? step.getAssignedAgvId() : "-";
 
-        infoRow.getChildren().addAll(
-                UiKit.kvLabel("指派AGV", agvId, "#f59e0b"),
-                UiKit.kvLabel("AGV状态", agvStateText, "#475569"),
-                UiKit.kvLabel("指令ID", cmdId, "#475569")
-        );
-        card.getChildren().add(infoRow);
+        HBox agvRow = new HBox(8);
+        agvRow.setAlignment(Pos.CENTER_LEFT);
+        Label agvLabel = new Label("AGV");
+        agvLabel.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px;");
+        Label agvValue = new Label(agvId + " · " + agvStateText);
+        agvValue.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+        agvRow.getChildren().addAll(agvLabel, agvValue);
+
+        HBox cmdRow = new HBox(8);
+        cmdRow.setAlignment(Pos.CENTER_LEFT);
+        Label cmdLabel = new Label("指令");
+        cmdLabel.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px;");
+        Label cmdValue = new Label(cmdId);
+        cmdValue.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+        cmdRow.getChildren().addAll(cmdLabel, cmdValue);
+
+        infoBox.getChildren().addAll(agvRow, cmdRow);
+        card.getChildren().add(infoBox);
 
         // 托盘码
         if (step.getPalletCode() != null && !step.getPalletCode().isEmpty()) {
@@ -692,14 +708,20 @@ public class TaskMonitorPanel {
         }
 
         // 仓位期望状态
-        HBox posRow = new HBox(12);
-        posRow.setPadding(new Insets(0, 0, 0, 0));
-        Label fromState = new Label("FROM " + step.getExpectFromState() + " → " + step.getAfterFromState());
-        fromState.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px;");
-        Label toState = new Label("TO " + step.getExpectToState() + " → " + step.getAfterToState());
-        toState.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px;");
-        posRow.getChildren().addAll(fromState, toState);
-        card.getChildren().add(posRow);
+        VBox posBox = new VBox(1);
+        String expectFrom = step.getExpectFromState() != null ? step.getExpectFromState().name() : "-";
+        String afterFrom = step.getAfterFromState() != null ? step.getAfterFromState().name() : "-";
+        String expectTo = step.getExpectToState() != null ? step.getExpectToState().name() : "-";
+        String afterTo = step.getAfterToState() != null ? step.getAfterToState().name() : "-";
+        if (!"-".equals(expectFrom) || !"-".equals(afterFrom)
+                || !"-".equals(expectTo) || !"-".equals(afterTo)) {
+            Label fromState = new Label("源: " + expectFrom + " → " + afterFrom);
+            fromState.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+            Label toState = new Label("目标: " + expectTo + " → " + afterTo);
+            toState.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+            posBox.getChildren().addAll(fromState, toState);
+            card.getChildren().add(posBox);
+        }
 
         // 失败原因（红色高亮）
         if (step.getFailReason() != null && !step.getFailReason().isEmpty()) {
@@ -732,16 +754,12 @@ public class TaskMonitorPanel {
         boolean[] expanded = { true };
         Button toggleBtn = new Button("▼ 隐藏请求/返回数据");
         toggleBtn.setFocusTraversable(false);
-        toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #93c5fd; "
+        toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #64748b; "
                 + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;");
-        toggleBtn.setOnMouseEntered(e -> {
-            if (!expanded[0]) toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #93c5fd; "
-                    + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;");
-        });
-        toggleBtn.setOnMouseExited(e -> {
-            if (!expanded[0]) toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #64748b; "
-                    + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;");
-        });
+        toggleBtn.setOnMouseEntered(e -> toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #94a3b8; "
+                + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;"));
+        toggleBtn.setOnMouseExited(e -> toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #64748b; "
+                + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;"));
 
         VBox jsonContent = new VBox(4);
         jsonContent.setVisible(true);
@@ -750,7 +768,7 @@ public class TaskMonitorPanel {
 
         if (hasReq) {
             Label reqHeader = new Label("━ 请求 JSON ━");
-            reqHeader.setStyle("-fx-text-fill: #fbbf24; -fx-font-size: 10px; -fx-font-weight: bold;");
+            reqHeader.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
             Label reqBody = new Label(UiKit.formatJson(step.getRequestData()));
             reqBody.setWrapText(true);
             reqBody.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 10px; -fx-font-family: 'Consolas', monospace; "
@@ -760,7 +778,7 @@ public class TaskMonitorPanel {
 
         if (hasResp) {
             Label respHeader = new Label("━ 返回 JSON ━");
-            respHeader.setStyle("-fx-text-fill: #67e8f9; -fx-font-size: 10px; -fx-font-weight: bold;");
+            respHeader.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
             Label respBody = new Label(UiKit.formatJson(step.getResponseData()));
             respBody.setWrapText(true);
             respBody.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 10px; -fx-font-family: 'Consolas', monospace; "
@@ -774,7 +792,7 @@ public class TaskMonitorPanel {
             jsonContent.setManaged(expanded[0]);
             if (expanded[0]) {
                 toggleBtn.setText("▼ 隐藏请求/返回数据");
-                toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #93c5fd; "
+                toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #94a3b8; "
                         + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;");
             } else {
                 toggleBtn.setText("▶ 查看请求/返回数据");

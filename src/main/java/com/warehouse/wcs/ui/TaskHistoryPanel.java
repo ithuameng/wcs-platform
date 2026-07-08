@@ -511,31 +511,21 @@ public class TaskHistoryPanel {
         progressText.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 11px;");
         progressRow.getChildren().addAll(progressTrack, progressText);
 
-        // 摘要信息行
-        HBox summaryRow = new HBox(20);
-        summaryRow.setPadding(new Insets(4, 0, 0, 0));
-        String durText = s.durationSeconds != null ? UiKit.formatDuration(s.durationSeconds) : "-";
-        summaryRow.getChildren().addAll(
-                UiKit.kvLabel("任务类型", typeLabel, "#94a3b8"),
-                UiKit.kvLabel("进度", doneCount + "/" + total, "#94a3b8"),
-                UiKit.kvLabel("状态", planStatus, "#94a3b8"),
-                UiKit.kvLabel("耗时", durText, "#94a3b8")
-        );
-
-        // 源位置/目标位置信息行
+        // 源位置/目标位置信息行 + 耗时
         HBox originRow = null;
         if (s.getFromCode() != null || s.getToCode() != null) {
-            originRow = new HBox(20);
+            originRow = new HBox(8);
             originRow.setPadding(new Insets(4, 0, 0, 0));
+            originRow.setAlignment(Pos.CENTER_LEFT);
             String fromStr = s.getFromCode() != null ? s.getFromCode() : "-";
             String toStr = s.getToCode() != null ? s.getToCode() : "-";
-            originRow.getChildren().addAll(
-                    UiKit.kvLabel("源位置", fromStr, "#f59e0b"),
-                    UiKit.kvLabel("目标位置", toStr, "#22c55e")
-            );
+            String durText = s.durationSeconds != null ? UiKit.formatDuration(s.durationSeconds) : "-";
+            Label originText = new Label(fromStr + "  →  " + toStr + "   耗时: " + durText);
+            originText.setStyle("-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-family: 'Consolas';");
+            originRow.getChildren().add(originText);
         }
 
-        topBar.getChildren().addAll(titleRow, progressRow, summaryRow);
+        topBar.getChildren().addAll(titleRow, progressRow);
         if (originRow != null) {
             topBar.getChildren().add(originRow);
         }
@@ -629,10 +619,16 @@ public class TaskHistoryPanel {
         timeline.getChildren().addAll(dot, line);
 
         // 右侧步骤卡片
-        VBox card = new VBox(6);
+        VBox card = new VBox(5);
         card.setPadding(new Insets(10, 14, 10, 14));
-        card.setStyle("-fx-background-color: #0f172a; -fx-border-color: #1e293b; "
-                + "-fx-border-width: 1; -fx-border-radius: 8; -fx-background-radius: 8;");
+        card.setStyle(
+                "-fx-background-color: #0f172a; " +
+                "-fx-border-color: #1e293b; " +
+                "-fx-border-width: 1; " +
+                "-fx-border-radius: 8; " +
+                "-fx-background-radius: 8;" +
+                "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.10), 3, 0, 0, 1);"
+        );
         HBox.setHgrow(card, Priority.ALWAYS);
         HBox.setMargin(card, new Insets(6, 0, 0, 0));
 
@@ -663,27 +659,41 @@ public class TaskHistoryPanel {
         String from = step.getFromPosition() != null ? step.getFromPosition() : "?";
         String to = step.getToPosition() != null ? step.getToPosition() : "?";
         Label fromLbl = new Label(from);
-        fromLbl.setStyle("-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-family: 'Consolas', monospace;");
+        fromLbl.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 11px; -fx-font-family: 'Consolas', monospace;");
         Label arrowLbl = new Label("→");
         arrowLbl.setStyle("-fx-text-fill: #475569; -fx-font-size: 12px;");
         Label toLbl = new Label(to);
-        toLbl.setStyle("-fx-text-fill: #e2e8f0; -fx-font-size: 11px; -fx-font-family: 'Consolas', monospace; -fx-font-weight: bold;");
+        toLbl.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 11px; -fx-font-family: 'Consolas', monospace;");
         pathRow.getChildren().addAll(fromLbl, arrowLbl, toLbl);
 
         card.getChildren().addAll(headerRow, pathRow);
 
-        // 信息属性行
-        HBox infoRow = new HBox(16);
-        infoRow.setPadding(new Insets(2, 0, 0, 0));
+        // 信息属性行（AGV + 指令）
+        VBox infoBox = new VBox(3);
+        infoBox.setPadding(new Insets(2, 0, 0, 0));
+
         String agvText = UiKit.agvStatusText(step.getAgvStatus());
         String cmdId = step.getAgvCommandId() != null ? step.getAgvCommandId() : "-";
         String agvId = step.getAssignedAgvId() != null ? step.getAssignedAgvId() : "-";
-        infoRow.getChildren().addAll(
-                UiKit.kvLabel("指派AGV", agvId, "#f59e0b"),
-                UiKit.kvLabel("AGV状态", agvText, "#475569"),
-                UiKit.kvLabel("指令ID", cmdId, "#475569")
-        );
-        card.getChildren().add(infoRow);
+
+        HBox agvRow = new HBox(8);
+        agvRow.setAlignment(Pos.CENTER_LEFT);
+        Label agvLabel = new Label("AGV");
+        agvLabel.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px;");
+        Label agvValue = new Label(agvId + " · " + agvText);
+        agvValue.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+        agvRow.getChildren().addAll(agvLabel, agvValue);
+
+        HBox cmdRow = new HBox(8);
+        cmdRow.setAlignment(Pos.CENTER_LEFT);
+        Label cmdLabel = new Label("指令");
+        cmdLabel.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px;");
+        Label cmdValue = new Label(cmdId);
+        cmdValue.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+        cmdRow.getChildren().addAll(cmdLabel, cmdValue);
+
+        infoBox.getChildren().addAll(agvRow, cmdRow);
+        card.getChildren().add(infoBox);
 
         // 托盘码
         if (step.getPalletCode() != null && !step.getPalletCode().isEmpty()) {
@@ -692,13 +702,17 @@ public class TaskHistoryPanel {
         }
 
         // 仓位期望状态
-        HBox posRow = new HBox(12);
-        Label fromState = new Label("FROM " + nvl(step.getExpectFromState()) + " → " + nvl(step.getAfterFromState()));
-        fromState.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px;");
-        Label toState = new Label("TO " + nvl(step.getExpectToState()) + " → " + nvl(step.getAfterToState()));
-        toState.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px;");
-        posRow.getChildren().addAll(fromState, toState);
-        card.getChildren().add(posRow);
+        VBox posBox = new VBox(1);
+        String expFrom = step.getExpectFromState() != null ? step.getExpectFromState() : "-";
+        String aftFrom = step.getAfterFromState() != null ? step.getAfterFromState() : "-";
+        Label fromState = new Label("源: " + expFrom + " → " + aftFrom);
+        fromState.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+        String expTo = step.getExpectToState() != null ? step.getExpectToState() : "-";
+        String aftTo = step.getAfterToState() != null ? step.getAfterToState() : "-";
+        Label toState = new Label("目标: " + expTo + " → " + aftTo);
+        toState.setStyle("-fx-text-fill: #475569; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+        posBox.getChildren().addAll(fromState, toState);
+        card.getChildren().add(posBox);
 
         // 失败原因
         if (step.getFailReason() != null && !step.getFailReason().isEmpty()) {
@@ -730,16 +744,12 @@ public class TaskHistoryPanel {
         boolean[] expanded = { true };
         Button toggleBtn = new Button("▼ 隐藏请求/返回数据");
         toggleBtn.setFocusTraversable(false);
-        toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #93c5fd; "
+        toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #64748b; "
                 + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;");
-        toggleBtn.setOnMouseEntered(e -> {
-            if (!expanded[0]) toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #93c5fd; "
-                    + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;");
-        });
-        toggleBtn.setOnMouseExited(e -> {
-            if (!expanded[0]) toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #64748b; "
-                    + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;");
-        });
+        toggleBtn.setOnMouseEntered(e -> toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #94a3b8; "
+                + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;"));
+        toggleBtn.setOnMouseExited(e -> toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #64748b; "
+                + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;"));
 
         VBox jsonContent = new VBox(4);
         jsonContent.setVisible(true);
@@ -748,7 +758,7 @@ public class TaskHistoryPanel {
 
         if (hasReq) {
             Label reqHeader = new Label("━ 请求 JSON ━");
-            reqHeader.setStyle("-fx-text-fill: #fbbf24; -fx-font-size: 10px; -fx-font-weight: bold;");
+            reqHeader.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
             Label reqBody = new Label(UiKit.formatJson(step.getRequestData()));
             reqBody.setWrapText(true);
             reqBody.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 10px; -fx-font-family: 'Consolas', monospace; "
@@ -758,7 +768,7 @@ public class TaskHistoryPanel {
 
         if (hasResp) {
             Label respHeader = new Label("━ 返回 JSON ━");
-            respHeader.setStyle("-fx-text-fill: #67e8f9; -fx-font-size: 10px; -fx-font-weight: bold;");
+            respHeader.setStyle("-fx-text-fill: #64748b; -fx-font-size: 10px; -fx-font-weight: bold;");
             Label respBody = new Label(UiKit.formatJson(step.getResponseData()));
             respBody.setWrapText(true);
             respBody.setStyle("-fx-text-fill: #94a3b8; -fx-font-size: 10px; -fx-font-family: 'Consolas', monospace; "
@@ -772,7 +782,7 @@ public class TaskHistoryPanel {
             jsonContent.setManaged(expanded[0]);
             if (expanded[0]) {
                 toggleBtn.setText("▼ 隐藏请求/返回数据");
-                toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #93c5fd; "
+                toggleBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #94a3b8; "
                         + "-fx-font-size: 10px; -fx-cursor: hand; -fx-padding: 2 0;");
             } else {
                 toggleBtn.setText("▶ 查看请求/返回数据");
