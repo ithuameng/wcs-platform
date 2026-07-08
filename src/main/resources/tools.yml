@@ -187,7 +187,7 @@ agv:
 
       - name: query_code_structure
         description: "探索项目代码结构：查看目录树（action=tree）、列出某目录所有文件（action=list）、查看类的继承/注解/方法签名等摘要（action=class_info）。用于了解项目架构、包组织、类关系。"
-        parameters: '{"type":"object","required":["action"],"properties":{"action":{"type":"string","description":"操作: tree(查看src下目录树)/list(列出指定目录的文件)/class_info(查看类的摘要:包/继承/注解/方法签名)","enum":["tree","list","class_info"]},"path":{"type":"string","description":"包路径或目录相对路径，如 service/task 或 com.warehouse.simulator.service.task.StepExecutor（action=tree/list时为目录路径，action=class_info时为完整类名）"},"depth":{"type":"integer","description":"目录树深度（仅action=tree有效），默认3，最大5"},"limit":{"type":"integer","description":"返回条数上限，默认30"}}}'
+        parameters: '{"type":"object","required":["action"],"properties":{"action":{"type":"string","description":"操作: tree(查看src下目录树)/list(列出指定目录的文件)/class_info(查看类的摘要:包/继承/注解/方法签名)","enum":["tree","list","class_info"]},"path":{"type":"string","description":"包路径或目录相对路径，如 service/task 或 com.warehouse.wcs.service.task.StepExecutor（action=tree/list时为目录路径，action=class_info时为完整类名）"},"depth":{"type":"integer","description":"目录树深度（仅action=tree有效），默认3，最大5"},"limit":{"type":"integer","description":"返回条数上限，默认30"}}}'
 
       - name: query_db_schema
         description: "查询 MySQL 数据库表结构：列出所有表(action=tables)、查看指定表字段定义(action=columns)、查看索引(action=indexes)、导出完整DDL(action=full)。用于理解数据模型和排查数据问题。"

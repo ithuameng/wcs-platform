@@ -13,12 +13,12 @@
     </parent>
 
     <groupId>com.warehouse</groupId>
-    <artifactId>agv-simulator</artifactId>
+    <artifactId>wcs-orchestrator</artifactId>
     <version>3.0.0-SNAPSHOT</version>
     <packaging>jar</packaging>
 
-    <name>AGV Warehouse WCS System</name>
-    <description>仓储WCS调度系统 - Spring Boot 版本</description>
+    <name>WCS Orchestrator</name>
+    <description>WCS任务编排调度系统 — 连接WMS与AGV的核心编排层</description>
 
     <properties>
         <java.version>1.8</java.version>
@@ -128,7 +128,7 @@
     </repositories>
 
     <build>
-        <finalName>agv-simulator</finalName>
+        <finalName>wcs-orchestrator</finalName>
         <resources>
             <!-- 标准资源目录 -->
             <resource>
@@ -161,7 +161,7 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>com.warehouse.simulator.AgvSimulatorApplication</mainClass>
+                    <mainClass>com.warehouse.wcs.WcsApplication</mainClass>
                 </configuration>
             </plugin>
 
@@ -171,7 +171,7 @@
                 <artifactId>javafx-maven-plugin</artifactId>
                 <version>0.0.8</version>
                 <configuration>
-                    <mainClass>com.warehouse.simulator.AgvSimulatorApplication</mainClass>
+                    <mainClass>com.warehouse.wcs.WcsApplication</mainClass>
                 </configuration>
             </plugin>
         </plugins>

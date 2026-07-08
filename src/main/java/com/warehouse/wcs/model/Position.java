@@ -1,0 +1,202 @@
+package com.warehouse.wcs.model;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 库位模型（内存主副本 + 数据库持久化）
+ *
+ * 核心：CAS 原子锁，保障并发安全（语义等价 UPDATE ... WHERE ...）
+ *
+ * 状态体系（PositionState）：
+ *   FREE (0)          - 空闲无空架
+ *   HAS_RACK (1)      - 有空架无货（潜伏AGV可操作）
+ *   HAS_RACK_GOODS (2)- 空架有货（搬运AGV可操作）
+ *   LOCKED (3)        - 任务锁定中
+ *
+ * 区域类型（ZoneType）：
+ *   INBOUND_BUFFER   - 入库缓存区（入库货物来源/空架落点/腾位目标）
+ *   OUTBOUND_BUFFER  - 出库缓存区（出库货物落点/空架来源/补空架来源）
+ *   DOCK             - 接驳位（潜伏AGV ↔ 接驳位 ↔ 搬运AGV）
+ *   STORAGE          - 存储区（搬运AGV ↔ 存储区），HAS_RACK 永久禁止
+ *
+ * preLockState 记录锁前状态，供人工强制完成/取消任务时回滚到原始状态。
+ */
+public class Position {
+
+    private final String positionCode;   // 位置编码，如 "BUFFER_01", "DOCK_01"
+    private ZoneType zoneType;            // 所属区域：BUFFER / DOCK / STORAGE（允许人工修改）
+    private final String aisleCode;       // 巷道编号，如 "A"~"P"
+    private final Integer rowNo;          // 排号（沿巷道纵深序号，1-based；缓存区等无排概念的为 null）
+    private final Integer columnNo;       // 列号（1=左侧, 2=右侧；缓存区等为 null）
+    private final Integer layerNo;        // 层号（1=底层, 2=高层；缓存区等为 null）
+    private PositionState state;          // 当前状态
+    private String lockedByTask;          // 被哪个 taskNo 锁定（null 表示未锁定）
+    private volatile long lockedAt;       // 锁定时间戳（毫秒），调试/监控用
+
+    /** 记录锁前状态，供人工强制完成/取消时回滚到原始状态。 */
+    private PositionState preLockState;
+
+    /** 托盘编码（HAS_RACK_GOODS 时记录当前承载的托盘条码，其余状态为 null） */
+    private volatile String palletCode;
+
+    /**
+     * 重启恢复：直接设置锁信息（不走 CAS），仅在启动时 PositionService 恢复活锁时调用。
+     * 用于 AGV 仍在执行中时保留锁状态，防止被其他任务抢占。
+     */
+    public synchronized void restoreLock(String taskId, PositionState preLockState, long lockedAt) {
+        this.state = PositionState.LOCKED;
+        this.lockedByTask = taskId;
+        this.lockedAt = lockedAt;
+        this.preLockState = preLockState;
+        logDebug("重启恢复锁: {} → LOCKED, token={}, preLockState={}",
+                this.positionCode, taskId, preLockState != null ? preLockState.getDesc() : "null");
+    }
+
+    public Position(String positionCode, ZoneType zoneType, PositionState state,
+                    String aisleCode, Integer rowNo, Integer columnNo, Integer layerNo) {
+        this.positionCode = positionCode;
+        this.zoneType = zoneType;
+        this.state = state;
+        this.aisleCode = aisleCode;
+        this.rowNo = rowNo;
+        this.columnNo = columnNo;
+        this.layerNo = layerNo;
+        this.lockedByTask = null;
+        this.preLockState = null;
+    }
+
+    // ==================== CAS 原子操作 ====================
+
+    /**
+     * CAS 原子锁定（可重入）
+     * 等效: UPDATE t_position SET state=3, locked_by_task=?
+     *       WHERE position_code=? AND state=? AND locked_by_task IS NULL
+     *
+     * 可重入设计：若已由同一 taskId 锁定（编排阶段预锁），直接返回 true，
+     * 避免编排和执行阶段的 token 不一致导致锁定失败。
+     *
+     * @param expectedState 期望的当前状态
+     * @param taskId        锁定者标识（通常为 taskNo）
+     * @return true=锁定成功或已被本任务锁定, false=状态已变或被其他任务占用
+     */
+    public synchronized boolean casLock(PositionState expectedState, String taskId) {
+        // 可重入：已被同一任务预锁定（编排阶段锁的）
+        if (this.lockedByTask != null && this.lockedByTask.equals(taskId)) {
+            logDebug("CAS可重入: 本任务已预锁, token={}", taskId);
+            return true;
+        }
+        if (this.state == expectedState && this.lockedByTask == null) {
+            // 记录锁前状态，供人工强制完成/取消时回滚使用
+            this.preLockState = this.state;
+            this.state = PositionState.LOCKED;
+            this.lockedByTask = taskId;
+            this.lockedAt = System.currentTimeMillis();
+            logDebug("CAS锁定成功: {} → LOCKED, token={}", preLockState.getDesc(), taskId);
+            return true;
+        }
+        logDebug("CAS锁定失败: 期望={} 实际={} lockedBy={}", expectedState.getDesc(), state.getDesc(), lockedByTask);
+        return false;
+    }
+
+    /**
+     * 释放锁并设置新状态（步骤完成后调用）
+     * 等效: UPDATE t_position SET state=?, locked_by_task=NULL
+     *       WHERE position_code=? AND locked_by_task=?
+     *
+     * 增加 zone-state 合法性校验：防止 STORAGE 区被错误置为 HAS_RACK。
+     *
+     * @param newState       步骤完成后的新状态
+     * @param expectedTaskId 必须匹配 lockedByTask 才释放（防止误释放）
+     * @return true=释放成功, false=token 不匹配或状态非法
+     */
+    public synchronized boolean unlockAndSetState(PositionState newState, String expectedTaskId) {
+        if (newState == null) {
+            logWarn("解锁失败: newState 不能为 null");
+            return false;
+        }
+        if (!zoneType.isValidState(newState)) {
+            logWarn("解锁失败: {} 区域不允许状态 {}", zoneType.getCode(), newState.getDesc());
+            return false;
+        }
+        if (this.lockedByTask != null && this.lockedByTask.equals(expectedTaskId)) {
+            logDebug("解锁并设置状态: {} → {} (token={})", state.getDesc(), newState.getDesc(), lockedByTask);
+            this.lockedByTask = null;
+            this.lockedAt = 0;
+            this.preLockState = null;
+            this.state = newState;
+            return true;
+        }
+        logWarn("解锁失败: lockedBy={} expected={}", lockedByTask, expectedTaskId);
+        return false;
+    }
+
+    /**
+     * 直接更新状态（AGV回调完成时使用，不需要校验lockedBy）
+     *
+     * 增加 zone-state 合法性校验。
+     */
+    public synchronized void updateState(PositionState newState) {
+        if (newState == null) {
+            logWarn("更新状态失败: newState 不能为 null，保持原状态 {}", state.getDesc());
+            return;
+        }
+        if (!zoneType.isValidState(newState)) {
+            logWarn("更新状态失败: {} 区域不允许状态 {}，保持原状态 {}",
+                    zoneType.getCode(), newState.getDesc(), state.getDesc());
+            return;
+        }
+        logDebug("直接更新状态: {} → {}", state.getDesc(), newState.getDesc());
+        this.lockedByTask = null;
+        this.lockedAt = 0;
+        this.preLockState = null;
+        this.state = newState;
+    }
+
+    // ---------- Getter ----------
+
+    public String getPositionCode() { return positionCode; }
+    public ZoneType getZoneType() { return zoneType; }
+    public void setZoneType(ZoneType zoneType) { this.zoneType = zoneType; }
+    public PositionState getState() { return state; }
+    public String getAisleCode() { return aisleCode; }
+    public Integer getRowNo() { return rowNo; }
+    public Integer getColumnNo() { return columnNo; }
+    public Integer getLayerNo() { return layerNo; }
+    public String getLockedByTask() { return lockedByTask; }
+    public long getLockedAt() { return lockedAt; }
+    /** 获取锁前状态（供人工强制完成/取消时回滚使用） */
+    public PositionState getPreLockState() { return preLockState; }
+
+    /** 获取托盘编码（仅 HAS_RACK_GOODS 时有值） */
+    public String getPalletCode() { return palletCode; }
+    /** 设置托盘编码 */
+    public void setPalletCode(String palletCode) { this.palletCode = palletCode; }
+
+    // ==================== SLF4J 日志 ====================
+
+    private static final Logger LOG = LoggerFactory.getLogger(Position.class);
+
+    private void logDebug(String format, Object... args) {
+        if (LOG.isDebugEnabled()) {
+            LOG.debug("[{}] " + format.replace("{}", "{}"), prependCode(args));
+        }
+    }
+
+    private void logWarn(String format, Object... args) {
+        LOG.warn("[{}] " + format.replace("{}", "{}"), prependCode(args));
+    }
+
+    private Object[] prependCode(Object... args) {
+        Object[] result = new Object[args.length + 1];
+        result[0] = positionCode;
+        System.arraycopy(args, 0, result, 1, args.length);
+        return result;
+    }
+
+    @Override
+    public String toString() {
+        return String.format("Position{code=%s, area=%s, aisle=%s, row=%s, state=%s, lockedBy=%s, lockedAt=%d}",
+                positionCode, zoneType.getDesc(), aisleCode, rowNo, state.getDesc(), lockedByTask, lockedAt);
+    }
+}

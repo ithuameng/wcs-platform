@@ -1,0 +1,79 @@
+package com.warehouse.wcs.service.orchestration;
+
+import cn.hutool.json.JSONUtil;
+import com.warehouse.wcs.constant.CommonConst;
+import com.warehouse.wcs.dto.RcsTaskDto;
+import com.warehouse.wcs.model.Position;
+import com.warehouse.wcs.model.PositionState;
+import com.warehouse.wcs.model.StepType;
+import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.position.PositionService;
+
+import java.util.UUID;
+
+/**
+ * 步骤构建工具类
+ * <p>
+ * 提供 buildStep / validateZone 等公共方法，
+ * 供所有编排策略（入库/出库/跨区等）复用。
+ */
+public final class StepBuilder {
+
+    private StepBuilder() {
+        // 工具类，禁止实例化
+    }
+
+    /**
+     * 构建一个任务步骤，包含区域合法性校验。
+     *
+     * @param requestData 请求参数（JSON），AGV 下发时使用。
+     */
+    public static TaskStep buildStep(PositionService ps, String stepId,
+                                     String taskNo, int stepNo, StepType type,
+                                     String from, String to,
+                                     PositionState expectFrom, PositionState expectTo,
+                                     PositionState afterFrom, PositionState afterTo,
+                                     String requestData, String storageAisleCode) {
+        validateZone(ps, from, afterFrom, stepNo, "afterFrom");
+        validateZone(ps, to, afterTo, stepNo, "afterTo");
+
+        return new TaskStep(stepId, taskNo, stepNo, type, from, to,
+                expectFrom, expectTo, afterFrom, afterTo,
+                requestData, null, null, storageAisleCode);
+    }
+
+    /**
+     * 生成步骤唯一 ID，与 {@link TaskStep} 构造器内生成规则一致。
+     */
+    public static String generateStepId() {
+        return "STEP_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+    }
+
+    /**
+     * 构建 AGV 下发请求参数（JSON）。
+     * 根据步骤的基本信息拼装请求体，供下游 RCS 系统使用。
+     */
+    public static String buildRequestData(String stepId, StepType type, String from, String to) {
+        // TODO 根据type下发不同的请求体
+        RcsTaskDto rcsTaskDto = new RcsTaskDto();
+        rcsTaskDto.setBatchNumber(stepId);
+        rcsTaskDto.setType(CommonConst.RCS_TYPE.TRANSPORT);
+        rcsTaskDto.setSourceCode(from);
+        rcsTaskDto.setTargetCode(to);
+        return JSONUtil.toJsonStr(rcsTaskDto);
+    }
+
+    /**
+     * 校验位置的目标状态是否允许在当前位置的区域内
+     */
+    public static void validateZone(PositionService ps, String code, PositionState state,
+                                    int stepNo, String field) {
+        if (state == null) return;
+        Position pos = ps.getPosition(code);
+        if (pos != null && !PositionState.isValidForZone(state, pos.getZoneType())) {
+            throw new IllegalStateException(String.format(
+                    "编排错误: %s(%s) 区域不允许 %s=%s (步骤 #%d)",
+                    code, pos.getZoneType().getCode(), field, state.getDesc(), stepNo));
+        }
+    }
+}
