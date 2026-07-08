@@ -7,7 +7,10 @@ import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import com.warehouse.wcs.service.wms.WmsTaskService;
 import javafx.animation.FadeTransition;
+import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -241,7 +244,8 @@ public class TaskMonitorPanel {
                 toHex(taskColor), toHex(taskColor)));
 
         Label taskNoLabel = new Label(plan.getTaskNo());
-        taskNoLabel.setStyle("-fx-text-fill: #f1f5f9; -fx-font-weight: bold; -fx-font-size: 12px;");
+        taskNoLabel.setStyle("-fx-text-fill: #f1f5f9; -fx-font-weight: bold; -fx-font-size: 12px; -fx-cursor: hand;");
+        installCopyOnClick(taskNoLabel, plan.getTaskNo());
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -916,6 +920,25 @@ public class TaskMonitorPanel {
     }
 
 
+
+    // ==================== 点击复制 ====================
+
+    private void installCopyOnClick(Label label, String text) {
+        label.setOnMouseClicked(e -> copyAndFlash(label, text));
+    }
+
+    private void copyAndFlash(Label label, String text) {
+        ClipboardContent content = new ClipboardContent();
+        content.putString(text);
+        Clipboard.getSystemClipboard().setContent(content);
+        // 短暂闪烁反馈
+        label.setStyle(label.getStyle() + "-fx-text-fill: #34d399;");
+        PauseTransition pt = new PauseTransition(Duration.millis(300));
+        pt.setOnFinished(ev -> label.setStyle(label.getStyle().replace("-fx-text-fill: #34d399;", "")));
+        pt.play();
+    }
+
+    // ==================== 任务取消 ====================
 
     /**
      * 取消任务（从 GUI 手动触发）

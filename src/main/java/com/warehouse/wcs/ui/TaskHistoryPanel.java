@@ -4,10 +4,14 @@ import com.warehouse.wcs.config.SpringContextHolder;
 import com.warehouse.wcs.entity.TaskStepEntity;
 import com.warehouse.wcs.service.task.TaskHistoryService;
 import com.warehouse.wcs.service.task.TaskHistoryService.HistorySummary;
+import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.util.Duration;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
@@ -483,7 +487,8 @@ public class TaskHistoryPanel {
         topBar.setStyle("-fx-background-color: #0f172a; -fx-border-color: #1e293b; -fx-border-width: 0 0 1 0;");
 
         Label taskNoLabel = new Label(s.getTaskNo());
-        taskNoLabel.setStyle("-fx-text-fill: #f1f5f9; -fx-font-size: 16px; -fx-font-weight: bold;");
+        taskNoLabel.setStyle("-fx-text-fill: #f1f5f9; -fx-font-size: 16px; -fx-font-weight: bold; -fx-cursor: hand;");
+        installCopyOnClick(taskNoLabel, s.getTaskNo());
 
         Label typeBadge = UiKit.badge(typeLabel, typeColor, "#0b1120");
         Label statusBadge = UiKit.badge(planStatus, statusColor, "#0b1120");
@@ -522,6 +527,7 @@ public class TaskHistoryPanel {
             String durText = s.durationSeconds != null ? UiKit.formatDuration(s.durationSeconds) : "-";
             Label originText = new Label(fromStr + "  →  " + toStr + "   耗时: " + durText);
             originText.setStyle("-fx-text-fill: #64748b; -fx-font-size: 11px; -fx-font-family: 'Consolas';");
+
             originRow.getChildren().add(originText);
         }
 
@@ -870,6 +876,22 @@ public class TaskHistoryPanel {
         titleBar.setStyle("-fx-cursor: default; -fx-background-color: #0f172a; -fx-background-radius: 4 4 0 0;");
         toggleLabel.setVisible(false);
         expand();
+    }
+
+    // ==================== 点击复制 ====================
+
+    private void installCopyOnClick(Label label, String text) {
+        label.setOnMouseClicked(e -> copyAndFlash(label, text));
+    }
+
+    private void copyAndFlash(Label label, String text) {
+        ClipboardContent content = new ClipboardContent();
+        content.putString(text);
+        Clipboard.getSystemClipboard().setContent(content);
+        label.setStyle(label.getStyle() + "-fx-text-fill: #34d399;");
+        PauseTransition pt = new PauseTransition(Duration.millis(300));
+        pt.setOnFinished(ev -> label.setStyle(label.getStyle().replace("-fx-text-fill: #34d399;", "")));
+        pt.play();
     }
 
     public Pane getPane() {
