@@ -168,7 +168,8 @@ public class MiniOrderPoolPanel {
 
         emptyStateBox = buildEmptyState();
 
-        contentBox.getChildren().addAll(listHeader, emptyStateBox);
+        // 初始为空状态（不含『巷道分布』标题，由 refresh 在有数据时动态添加）
+        contentBox.getChildren().addAll(emptyStateBox);
 
         root.getChildren().addAll(titleRow, metricsRow, separator, contentBox);
         return root;
@@ -248,20 +249,23 @@ public class MiniOrderPoolPanel {
     }
 
     private VBox buildEmptyState() {
-        VBox box = new VBox(6);
+        VBox box = new VBox(8);
         box.setAlignment(Pos.CENTER);
-        box.setPadding(new Insets(24, 0, 20, 0));
+        box.setPadding(new Insets(28, 0, 24, 0));
 
         Label icon = new Label("📭");
         icon.setStyle(
-                "-fx-text-fill: " + toHex(BORDER_DIM) + ";" +
-                "-fx-font-size: 26px;"
+                "-fx-text-fill: " + toHex(TEXT_MUTED) + ";" +
+                "-fx-font-size: 34px;"
         );
 
         Label line1 = new Label("暂无蓄单");
-        line1.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 11px;");
+        line1.setStyle("-fx-text-fill: " + toHex(TEXT_SECONDARY) + "; -fx-font-size: 12px; -fx-font-weight: bold;");
 
-        box.getChildren().addAll(icon, line1);
+        Label line2 = new Label("订单将在此累积，达到阈值后自动下发");
+        line2.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 10px;");
+
+        box.getChildren().addAll(icon, line1, line2);
         return box;
     }
 
@@ -312,7 +316,7 @@ public class MiniOrderPoolPanel {
             updateMetricValue(aisleCountValue, aisleCountUnit, String.valueOf(aisleCount), aisleColor, "个");
 
             // 最久等待
-            String oldestStr = "--";
+            String oldestStr = "0";
             Color oldestColor = TEXT_MUTED;
             String oldestUnit = "";
             if (!allOrders.isEmpty()) {
@@ -338,7 +342,10 @@ public class MiniOrderPoolPanel {
                 aisleListBox.setManaged(false);
                 emptyStateBox.setVisible(true);
                 emptyStateBox.setManaged(true);
-                contentBox.getChildren().setAll(listHeader, emptyStateBox);
+                // 空状态不再显示『巷道分布』标题，整块统一为空提示
+                contentBox.getChildren().setAll(emptyStateBox);
+                // 空状态倒计时改为中性文案，消除与『空闲』矛盾
+                showEmptyCountdown();
             } else {
                 aisleListBox.setVisible(true);
                 aisleListBox.setManaged(true);
@@ -360,11 +367,11 @@ public class MiniOrderPoolPanel {
         pulseTimeline.stop();
         statusDot.setOpacity(1.0);
         updateMetricCardAccent(poolCard, TEXT_MUTED);
-        updateMetricValue(poolCountValue, poolCountUnit, "--", TEXT_MUTED, "单");
+        updateMetricValue(poolCountValue, poolCountUnit, "0", TEXT_MUTED, "单");
         updateMetricCardAccent(aisleCard, TEXT_MUTED);
-        updateMetricValue(aisleCountValue, aisleCountUnit, "--", TEXT_MUTED, "个");
+        updateMetricValue(aisleCountValue, aisleCountUnit, "0", TEXT_MUTED, "个");
         updateMetricCardAccent(oldestCard, TEXT_MUTED);
-        updateMetricValue(oldestWaitValue, oldestWaitUnit, "--", TEXT_MUTED, "");
+        updateMetricValue(oldestWaitValue, oldestWaitUnit, "0", TEXT_MUTED, "");
         countdownLabel.setText("未启用");
         countdownLabel.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';");
         countdownPill.setStyle("-fx-background-color: " + toHex(BG_CARD_INNER) + "; -fx-background-radius: 12; -fx-border-color: rgba(100,116,139,0.10); -fx-border-radius: 12; -fx-border-width: 0.5;");
@@ -372,7 +379,7 @@ public class MiniOrderPoolPanel {
         aisleListBox.setManaged(false);
         emptyStateBox.setVisible(true);
         emptyStateBox.setManaged(true);
-        contentBox.getChildren().setAll(listHeader, emptyStateBox);
+        contentBox.getChildren().setAll(emptyStateBox);
     }
 
     private void updateStatusPill(boolean active) {
@@ -431,6 +438,23 @@ public class MiniOrderPoolPanel {
             countdownPill.setPadding(new Insets(0));
             countdownPill.setStyle("-fx-background-color: transparent;");
         }
+    }
+
+    /** 空状态倒计时：显示中性文案，避免与『空闲』状态矛盾 */
+    private void showEmptyCountdown() {
+        countdownLabel.setText("等待首单");
+        countdownLabel.setStyle(
+                "-fx-text-fill: " + toHex(TEXT_SECONDARY) + ";" +
+                "-fx-font-size: 9px; -fx-font-weight: bold; -fx-font-family: 'Consolas';"
+        );
+        countdownPill.setPadding(new Insets(3, 8, 3, 8));
+        countdownPill.setStyle(
+                "-fx-background-color: " + toHex(BG_CARD_INNER) + ";" +
+                "-fx-background-radius: 12;" +
+                "-fx-border-color: rgba(100,116,139,0.15);" +
+                "-fx-border-radius: 12;" +
+                "-fx-border-width: 0.5;"
+        );
     }
 
     private void buildAisleList(List<PooledOrder> allOrders) {
