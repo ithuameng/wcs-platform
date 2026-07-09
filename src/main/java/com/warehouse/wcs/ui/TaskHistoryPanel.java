@@ -183,7 +183,7 @@ public class TaskHistoryPanel {
         styleDatePicker(endPicker);
 
         Label l2 = filterLabel("类型:");
-        typeCombo = new ComboBox<>(FXCollections.observableArrayList("全部", "入库", "出库", "补空架"));
+        typeCombo = new ComboBox<>(FXCollections.observableArrayList("全部", "入库", "出库", "补空架", "移库"));
         typeCombo.getSelectionModel().selectFirst();
         styleCombo(typeCombo, 80);
 

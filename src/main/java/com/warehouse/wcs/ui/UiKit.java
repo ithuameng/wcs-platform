@@ -68,6 +68,7 @@ public final class UiKit {
         if (type.contains("入库")) return Color.web("#4ade80");
         if (type.contains("出库")) return Color.web("#60a5fa");
         if (type.contains("补空架")) return Color.web("#f472b6");
+        if (type.contains("移库")) return Color.web("#fbbf24");
         return Color.web("#64748b");
     }
 
