@@ -3,16 +3,32 @@ package com.warehouse.wcs.ui;
 import com.warehouse.wcs.model.AisleDockConfig;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
+import com.warehouse.wcs.model.StepStatus;
+import com.warehouse.wcs.model.TaskPlan;
+import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.model.ZoneType;
 import com.warehouse.wcs.service.config.AisleDockConfigService;
+import com.warehouse.wcs.service.task.TaskPlanStore;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
+import javafx.application.Platform;
+import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
+import javafx.scene.effect.DropShadow;
 import javafx.scene.layout.*;
+import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.LinearGradient;
+import javafx.scene.paint.Stop;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.Line;
+import javafx.scene.shape.Polygon;
+import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.text.Font;
+
 import javafx.util.Duration;
 
 import java.util.*;
@@ -69,6 +85,17 @@ public class PositionGridPanel {
 
     // ── 锁定闪烁 ──
     private final Map<StackPane, Timeline> lockPulses = new HashMap<>();
+
+    // ── 任务路径连线（搜索任务号时绘制）──
+    private final TaskPlanStore taskPlanStore;
+    private StackPane gridContainer;          // 叠加容器：网格 + 连线层
+    private Pane lineOverlay;                 // 透明连线覆盖层（不可交互）
+    private String highlightTaskNo = null;    // 当前高亮路径对应的任务号
+    private final List<Timeline> pathAnims = new ArrayList<>();  // 路径动画（流动/脉冲）
+    private Timeline pathRefreshTimer;        // 任务状态轮询定时器
+    private final Map<String, Integer> posLayerMap = new HashMap<>(); // positionCode → layerNo（跨层角标用）
+    private final List<ToggleButton> layerButtons = new ArrayList<>(); // 层选择器按钮引用（联动高亮用）
+
 
     // ==================== 网格样式常量 ====================
 
@@ -160,12 +187,14 @@ public class PositionGridPanel {
                              Function<Position, ContextMenu> contextMenuFactory,
                              Consumer<String> onCopy,
                              Consumer<Integer> onLayerChanged,
-                             AisleDockConfigService aisleDockConfigService) {
+                             AisleDockConfigService aisleDockConfigService,
+                             TaskPlanStore taskPlanStore) {
         this.onCellSelected = onCellSelected;
         this.contextMenuFactory = contextMenuFactory;
         this.onCopy = onCopy;
         this.onLayerChanged = onLayerChanged;
         this.aisleDockConfigService = aisleDockConfigService;
+        this.taskPlanStore = taskPlanStore;
         this.gridArea = buildGridArea();
     }
 
@@ -225,6 +254,7 @@ public class PositionGridPanel {
                 gridLayer = (int) btn.getUserData();
                 if (onLayerChanged != null) onLayerChanged.accept(gridLayer);
             });
+            layerButtons.add(btn);
             layerBtns.getChildren().add(btn);
         }
 
@@ -250,7 +280,22 @@ public class PositionGridPanel {
         gridGrid.setPadding(new Insets(8));
         gridGrid.setStyle("-fx-background-color: #0d1117;");
 
-        gridScrollPane = new ScrollPane(gridGrid);
+        // ── 任务路径连线覆盖层（透明、不拦截鼠标，叠在网格之上）──
+        lineOverlay = new Pane();
+        lineOverlay.setMouseTransparent(true);
+        lineOverlay.setPickOnBounds(false);
+
+        // ScrollPane 内容改为 StackPane：网格 + 连线层 同原点叠放
+        gridContainer = new StackPane(gridGrid, lineOverlay);
+        StackPane.setAlignment(gridGrid, Pos.TOP_LEFT);
+        StackPane.setAlignment(lineOverlay, Pos.TOP_LEFT);
+        // 覆盖层尺寸跟随网格，保证坐标系统一
+        lineOverlay.prefWidthProperty().bind(gridGrid.widthProperty());
+        lineOverlay.prefHeightProperty().bind(gridGrid.heightProperty());
+        lineOverlay.minWidthProperty().bind(gridGrid.widthProperty());
+        lineOverlay.minHeightProperty().bind(gridGrid.heightProperty());
+
+        gridScrollPane = new ScrollPane(gridContainer);
         gridScrollPane.setFitToWidth(false);
         gridScrollPane.setFitToHeight(false);
         gridScrollPane.getStyleClass().add("monitor-scroll");
@@ -334,6 +379,13 @@ public class PositionGridPanel {
      */
     public void render(Collection<Position> allPositions) {
 
+        // ── 构建全量位置→层级映射（供层按钮联动高亮使用）──
+        for (Position p : allPositions) {
+            if (p.getLayerNo() != null && p.getPositionCode() != null) {
+                posLayerMap.put(p.getPositionCode(), p.getLayerNo());
+            }
+        }
+
         // ── 按巷道分组 ──
         Map<String, Map<Integer, Map<Integer, Position>>> aisleData = new LinkedHashMap<>();
         Map<String, Set<Integer>> aisleRows = new LinkedHashMap<>();
@@ -361,6 +413,7 @@ public class PositionGridPanel {
             Label emptyLbl = new Label("该层无库位数据");
             emptyLbl.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 12px; -fx-padding: 20;");
             gridGrid.add(emptyLbl, 0, 0);
+            scheduleDrawPath();
             return;
         }
 
@@ -468,6 +521,7 @@ public class PositionGridPanel {
         }
 
         lastRenderedLayer = gridLayer;
+        scheduleDrawPath();
     }
 
     // ==================== 单元格渲染 ====================
@@ -755,5 +809,228 @@ public class PositionGridPanel {
         for (Timeline t : searchPulses.values()) t.stop();
         lockPulses.clear();
         searchPulses.clear();
+        stopPathAnimations();
+        if (lineOverlay != null) lineOverlay.getChildren().clear();
+    }
+
+    // ==================== 任务路径连线（搜索任务号时绘制）====================
+
+    /**
+     * 设置需要高亮路径的任务号。为 null / 空时清除连线。
+     * 外部（PositionManagePanel 搜索框）在识别到任务号时调用。
+     */
+    public void setTaskPath(String taskNo) {
+        this.highlightTaskNo = (taskNo != null && !taskNo.trim().isEmpty()) ? taskNo.trim() : null;
+        scheduleDrawPath();
+        updatePathRefreshTimer();
+    }
+
+    /** 启动/停止任务状态轮询：高亮任务号存在时每秒刷新一次，任务完成后自动清线 */
+    private void updatePathRefreshTimer() {
+        if (pathRefreshTimer != null) {
+            pathRefreshTimer.stop();
+            pathRefreshTimer = null;
+        }
+        if (highlightTaskNo == null || taskPlanStore == null) return;
+
+        pathRefreshTimer = new Timeline(new KeyFrame(Duration.seconds(1), e -> scheduleDrawPath()));
+        pathRefreshTimer.setCycleCount(Timeline.INDEFINITE);
+        pathRefreshTimer.play();
+    }
+
+    /** 在布局完成后的下一帧绘制。网格布局固定不变，无需强制 layout。 */
+    private void scheduleDrawPath() {
+        Platform.runLater(this::drawTaskPath);
+    }
+
+    /** 绘制当前任务号对应的位置流向（仅绘制与当前层可见的线段） */
+    private void drawTaskPath() {
+        if (lineOverlay == null) return;
+        lineOverlay.getChildren().clear();
+        stopPathAnimations();
+        if (highlightTaskNo == null || taskPlanStore == null) {
+            updateLayerButtonHighlights(Collections.emptySet());
+            return;
+        }
+
+        TaskPlan plan = taskPlanStore.getPlan(highlightTaskNo);
+        if (plan == null || !isPlanActive(plan)) {
+            updateLayerButtonHighlights(Collections.emptySet());
+            return;
+        }
+
+        List<TaskStep> steps = plan.getAllSteps();
+        if (steps.isEmpty()) return;
+
+        // 收集所有涉及点位（用于节点标记）和涉及层级
+        Set<String> involved = new LinkedHashSet<>();
+        Set<Integer> involvedLayers = new TreeSet<>();
+        for (TaskStep step : steps) {
+            if (step.getFromPosition() != null) {
+                involved.add(step.getFromPosition());
+                Integer layer = posLayerMap.get(step.getFromPosition());
+                if (layer != null) involvedLayers.add(layer);
+            }
+            if (step.getToPosition() != null) {
+                involved.add(step.getToPosition());
+                Integer layer = posLayerMap.get(step.getToPosition());
+                if (layer != null) involvedLayers.add(layer);
+            }
+        }
+
+        // 逐段绘制（只画两端都在当前层的线段，跨层的通过层按钮高亮引导）
+        for (TaskStep step : steps) {
+            StackPane fc = (step.getFromPosition() != null) ? gridCellMap.get(step.getFromPosition()) : null;
+            StackPane tc = (step.getToPosition() != null) ? gridCellMap.get(step.getToPosition()) : null;
+            if (fc != null && tc != null) {
+                drawSegment(fc, tc);
+            }
+        }
+
+        // 节点脉冲标记
+        for (String code : involved) {
+            StackPane cell = gridCellMap.get(code);
+            if (cell != null) drawNodeMarker(cell);
+        }
+
+        // 层按钮联动高亮（只高亮非当前层）
+        involvedLayers.remove(gridLayer);
+        updateLayerButtonHighlights(involvedLayers);
+    }
+
+    /** 绘制一段连接线：底层光晕 + 流动虚线 + 方向箭头 */
+    private void drawSegment(StackPane fc, StackPane tc) {
+        Bounds fb = fc.getBoundsInParent();
+        Bounds tb = tc.getBoundsInParent();
+        double x1 = fb.getMinX() + fb.getWidth() / 2;
+        double y1 = fb.getMinY() + fb.getHeight() / 2;
+        double x2 = tb.getMinX() + tb.getWidth() / 2;
+        double y2 = tb.getMinY() + tb.getHeight() / 2;
+
+        double dx = x2 - x1, dy = y2 - y1;
+        double dist = Math.hypot(dx, dy);
+        if (dist < 1) return;
+        double ux = dx / dist, uy = dy / dist;
+        double pad = 13; // 退到单元格边缘，避免被节点标记遮挡
+        double sx = x1 + ux * pad, sy = y1 + uy * pad;
+        double ex = x2 - ux * pad, ey = y2 - uy * pad;
+
+        // 底层光晕（粗、半透明、模糊）
+        Line base = new Line(sx, sy, ex, ey);
+        base.setStroke(Color.web("#06b6d4", 0.16));
+        base.setStrokeWidth(8);
+        base.setStrokeLineCap(StrokeLineCap.ROUND);
+        base.setEffect(new DropShadow(14, 0, 0, Color.web("#0891b2")));
+        lineOverlay.getChildren().add(base);
+
+        // 流动虚线（cyan 渐变 + 流动动画）
+        Line line = new Line(sx, sy, ex, ey);
+        line.setStroke(makeStrokeGradient(sx, sy, ex, ey));
+        line.setStrokeWidth(2.6);
+        line.setStrokeLineCap(StrokeLineCap.ROUND);
+        line.getStrokeDashArray().setAll(10.0, 9.0);
+        line.setEffect(new DropShadow(6, 0, 0, Color.web("#22d3ee")));
+        lineOverlay.getChildren().add(line);
+
+        Timeline flow = new Timeline(
+                new KeyFrame(Duration.ZERO,
+                        new KeyValue(line.strokeDashOffsetProperty(), 0.0)),
+                new KeyFrame(Duration.seconds(0.9),
+                        new KeyValue(line.strokeDashOffsetProperty(), -19.0))
+        );
+        flow.setCycleCount(Timeline.INDEFINITE);
+        flow.play();
+        pathAnims.add(flow);
+
+        // 方向箭头（指向目标位边缘）
+        double ang = Math.atan2(uy, ux);
+        double al = 11;
+        Polygon arrow = new Polygon(
+                ex, ey,
+                ex - al * Math.cos(ang - Math.PI / 7), ey - al * Math.sin(ang - Math.PI / 7),
+                ex - al * Math.cos(ang + Math.PI / 7), ey - al * Math.sin(ang + Math.PI / 7)
+        );
+        arrow.setFill(Color.web("#06b6d4"));
+        arrow.setStroke(Color.web("#cffafe"));
+        arrow.setStrokeWidth(0.6);
+        arrow.setEffect(new DropShadow(6, 0, 0, Color.web("#22d3ee")));
+        lineOverlay.getChildren().add(arrow);
+    }
+
+    /** 点位脉冲标记（发光圆环呼吸） */
+    private void drawNodeMarker(StackPane cell) {
+        Bounds b = cell.getBoundsInParent();
+        double cx = b.getMinX() + b.getWidth() / 2;
+        double cy = b.getMinY() + b.getHeight() / 2;
+
+        Circle ring = new Circle(cx, cy, 4);
+        ring.setFill(Color.web("#06b6d4", 0.0));
+        ring.setStroke(Color.web("#67e8f9"));
+        ring.setStrokeWidth(2);
+        ring.setEffect(new DropShadow(8, 0, 0, Color.web("#22d3ee")));
+        lineOverlay.getChildren().add(ring);
+
+        Timeline pulse = new Timeline(
+                new KeyFrame(Duration.ZERO,
+                        new KeyValue(ring.radiusProperty(), 4.0),
+                        new KeyValue(ring.opacityProperty(), 1.0)),
+                new KeyFrame(Duration.millis(750),
+                        new KeyValue(ring.radiusProperty(), 9.0),
+                        new KeyValue(ring.opacityProperty(), 0.25))
+        );
+        pulse.setCycleCount(Timeline.INDEFINITE);
+        pulse.play();
+        pathAnims.add(pulse);
+    }
+
+    /** 层按钮联动高亮：涉及层按钮加呼吸光晕，无任务时恢复默认 */
+    private void updateLayerButtonHighlights(Set<Integer> involvedLayers) {
+        for (ToggleButton btn : layerButtons) {
+            int layer = (int) btn.getUserData();
+            if (involvedLayers.contains(layer)) {
+                btn.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-padding: 3 12; "
+                        + "-fx-background-radius: 4; -fx-text-fill: #cffafe; "
+                        + "-fx-background-color: #164e63; -fx-border-color: #06b6d4; -fx-border-width: 1.5; "
+                        + "-fx-effect: dropshadow(gaussian, #22d3ee, 8, 0.5, 0, 0); -fx-cursor: hand;");
+            } else if (!btn.isSelected()) {
+                btn.setStyle("-fx-font-size: 10px; -fx-font-weight: bold; -fx-padding: 3 12; "
+                        + "-fx-background-radius: 4; -fx-text-fill: #8899b4; "
+                        + "-fx-background-color: #222839; -fx-border-color: #2a3550; -fx-border-width: 1; -fx-cursor: hand;");
+            }
+        }
+    }
+
+    private static LinearGradient makeStrokeGradient(double x1, double y1, double x2, double y2) {
+        return new LinearGradient(x1, y1, x2, y2, false, CycleMethod.NO_CYCLE,
+                new Stop(0, Color.web("#06b6d4")),
+                new Stop(1, Color.web("#67e8f9")));
+    }
+
+    /** 判断任务计划是否仍活跃（未全部完成、未取消） */
+    private static boolean isPlanActive(TaskPlan plan) {
+        if (plan == null) return false;
+        List<TaskStep> steps = plan.getAllSteps();
+        if (steps.isEmpty()) return false;
+        boolean allDone = true;
+        for (TaskStep step : steps) {
+            StepStatus st = step.getStatus();
+            if (st == StepStatus.CANCELLED) return false;
+            if (st != StepStatus.DONE) allDone = false;
+        }
+        return !allDone;
+    }
+
+    /** 停止流动虚线、节点脉冲等路径动画（但不停止刷新定时器） */
+    private void stopPathAnimations() {
+        for (Timeline t : pathAnims) t.stop();
+        pathAnims.clear();
+    }
+
+    /** 停止任务状态轮询定时器 */
+    private void stopPathRefreshTimer() {
+        if (pathRefreshTimer != null) {
+            pathRefreshTimer.stop();
+            pathRefreshTimer = null;
+        }
     }
 }

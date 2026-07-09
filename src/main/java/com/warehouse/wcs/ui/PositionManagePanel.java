@@ -2,11 +2,13 @@ package com.warehouse.wcs.ui;
 
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
+import com.warehouse.wcs.model.TaskPlan;
 import com.warehouse.wcs.model.ZoneType;
 import com.warehouse.wcs.model.ZoneTypeConfig;
 import com.warehouse.wcs.service.config.AisleDockConfigService;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.config.ZoneTypeConfigService;
+import com.warehouse.wcs.service.task.TaskPlanStore;
 import javafx.animation.FadeTransition;
 import javafx.animation.SequentialTransition;
 import javafx.collections.FXCollections;
@@ -37,6 +39,7 @@ public class PositionManagePanel {
     private final PositionService positionService;
     private final ZoneTypeConfigService zoneTypeConfigService;
     private final AisleDockConfigService aisleDockConfigService;
+    private final TaskPlanStore taskPlanStore;
     private final Pane pane;
     private final Runnable onRefresh;
 
@@ -89,10 +92,12 @@ public class PositionManagePanel {
     public PositionManagePanel(PositionService positionService,
                                ZoneTypeConfigService zoneTypeConfigService,
                                AisleDockConfigService aisleDockConfigService,
+                               TaskPlanStore taskPlanStore,
                                Runnable onRefresh) {
         this.positionService = positionService;
         this.zoneTypeConfigService = zoneTypeConfigService;
         this.aisleDockConfigService = aisleDockConfigService;
+        this.taskPlanStore = taskPlanStore;
         this.onRefresh = onRefresh;
         this.filteredItems = new FilteredList<>(sourceItems, p -> true);
         this.sortedItems = new SortedList<>(filteredItems);
@@ -195,7 +200,8 @@ public class PositionManagePanel {
                 this::buildRowContextMenu,
                 this::onCopy,
                 layer -> gridPanel.render(sourceItems),
-                aisleDockConfigService);
+                aisleDockConfigService,
+                taskPlanStore);
 
         tableArea = tablePanel.getNode();
         gridArea = gridPanel.getNode();
@@ -258,6 +264,7 @@ public class PositionManagePanel {
         searchField.textProperty().addListener((obs, o, n) -> {
             applyFilters();
             tablePanel.resetPage();
+            updateTaskPathHighlight(n);
             if (gridMode) {
                 gridPanel.setSearchKeyword(n);
                 gridPanel.render(sourceItems);
@@ -450,6 +457,7 @@ public class PositionManagePanel {
             tableArea.setManaged(false);
             gridArea.setVisible(true);
             gridArea.setManaged(true);
+            updateTaskPathHighlight(searchField.getText());
             gridPanel.setSearchKeyword(searchField.getText());
             gridPanel.render(sourceItems);
         } else {
@@ -487,6 +495,33 @@ public class PositionManagePanel {
             }
             return true;
         });
+    }
+
+    // ==================== 任务路径高亮 ====================
+
+    /**
+     * 搜索框内容解析为任务号时，通知网格面板绘制该任务的位置流向连线。
+     * 精确匹配 taskNo 优先；否则取 taskNo 包含关键字的第一个计划。
+     */
+    private void updateTaskPathHighlight(String keyword) {
+        if (taskPlanStore == null) {
+            gridPanel.setTaskPath(null);
+            return;
+        }
+        String kw = (keyword != null ? keyword : "").trim();
+        if (kw.isEmpty()) {
+            gridPanel.setTaskPath(null);
+            return;
+        }
+        TaskPlan plan = taskPlanStore.getPlan(kw);
+        if (plan != null) {
+            gridPanel.setTaskPath(kw);
+            return;
+        }
+        TaskPlan matched = taskPlanStore.getAllPlans().stream()
+                .filter(p -> p.getTaskNo().toLowerCase().contains(kw.toLowerCase()))
+                .findFirst().orElse(null);
+        gridPanel.setTaskPath(matched != null ? matched.getTaskNo() : null);
     }
 
     // ==================== 选中回调 ====================

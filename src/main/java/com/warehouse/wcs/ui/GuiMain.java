@@ -168,7 +168,7 @@ public class GuiMain extends Application {
         try { zoneTypeConfigService = SpringContextHolder.getBean(ZoneTypeConfigService.class); } catch (Exception ignored) {}
         AisleDockConfigService aisleDockConfigService = null;
         try { aisleDockConfigService = SpringContextHolder.getBean(AisleDockConfigService.class); } catch (Exception ignored) {}
-        positionManagePanel = new PositionManagePanel(positionService, zoneTypeConfigService, aisleDockConfigService, () -> {});
+        positionManagePanel = new PositionManagePanel(positionService, zoneTypeConfigService, aisleDockConfigService, taskPlanStore, () -> {});
         VBox leftPanel = new VBox(3);
         leftPanel.setStyle("-fx-background-color: " + ThemeConstants.BG_PANEL + ";");
         leftPanel.getChildren().add(positionManagePanel.getPane());
