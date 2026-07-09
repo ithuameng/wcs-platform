@@ -325,16 +325,30 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             }
 
             if (step.getExpectFromState() != null) {
-                String fromToken = step.lockToken(step.getFromPosition());
-                boolean ok = positionService.unlockPosition(
-                        step.getFromPosition(), step.getAfterFromState(), fromToken);
-                if (!ok) {
-                    log.error("取货完成 FROM位解锁失败: {}", step.getFromPosition());
+                if (isPositionNeededByLaterSteps(step, step.getFromPosition())) {
+                    // 后续步骤还要使用 FROM 位，保留锁，仅更新 preLockState
+                    String fromToken = step.lockToken(step.getFromPosition());
+                    boolean ok = positionService.updatePreLockState(
+                            step.getFromPosition(), step.getAfterFromState(), step.getTaskNo());
+                    if (!ok) {
+                        log.error("取货完成 FROM位保留锁失败: {}", step.getFromPosition());
+                    } else {
+                        log.info("取货完成 FROM位 {} 被后续步骤复用，保留任务锁 (preLockState→{})",
+                                step.getFromPosition(), step.getAfterFromState().getDesc());
+                    }
+                } else {
+                    String fromToken = step.lockToken(step.getFromPosition());
+                    boolean ok = positionService.unlockPosition(
+                            step.getFromPosition(), step.getAfterFromState(), fromToken);
+                    if (!ok) {
+                        log.error("取货完成 FROM位解锁失败: {}", step.getFromPosition());
+                    }
+                    log.info("FROM位 {} → {} (取货完成)", step.getFromPosition(), step.getAfterFromState().getDesc());
                 }
             } else {
                 positionService.updateState(step.getFromPosition(), step.getAfterFromState());
+                log.info("FROM位 {} → {} (取货完成)", step.getFromPosition(), step.getAfterFromState().getDesc());
             }
-            log.info("FROM位 {} → {} (取货完成)", step.getFromPosition(), step.getAfterFromState().getDesc());
         }
 
         fromReleasedSteps.put(step.getStepId(), true);
@@ -408,16 +422,30 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         // 1. 释放/更新 FROM 位（若取货完成时已提前释放，跳过）
         if (!fromAlreadyReleased && step.getAfterFromState() != null) {
             if (step.getExpectFromState() != null) {
-                String fromToken = step.lockToken(step.getFromPosition());
-                fromOk = positionService.unlockPosition(
-                    step.getFromPosition(), step.getAfterFromState(), fromToken);
-                if (!fromOk) {
-                    log.error("FROM位解锁失败（可能已被其他任务占用）: {}", step.getFromPosition());
+                if (isPositionNeededByLaterSteps(step, step.getFromPosition())) {
+                    // 后续步骤还要使用 FROM 位，保留锁，仅更新 preLockState
+                    String fromToken = step.lockToken(step.getFromPosition());
+                    fromOk = positionService.updatePreLockState(
+                            step.getFromPosition(), step.getAfterFromState(), step.getTaskNo());
+                    if (!fromOk) {
+                        log.error("FROM位保留锁失败（preLockState更新失败）: {}", step.getFromPosition());
+                    } else {
+                        log.info("FROM位 {} 被后续步骤复用，保留任务锁 (preLockState→{})",
+                                step.getFromPosition(), step.getAfterFromState().getDesc());
+                    }
+                } else {
+                    String fromToken = step.lockToken(step.getFromPosition());
+                    fromOk = positionService.unlockPosition(
+                        step.getFromPosition(), step.getAfterFromState(), fromToken);
+                    if (!fromOk) {
+                        log.error("FROM位解锁失败（可能已被其他任务占用）: {}", step.getFromPosition());
+                    }
+                    log.info("FROM位 {} → {}", step.getFromPosition(), step.getAfterFromState().getDesc());
                 }
             } else {
                 positionService.updateState(step.getFromPosition(), step.getAfterFromState());
+                log.info("FROM位 {} → {}", step.getFromPosition(), step.getAfterFromState().getDesc());
             }
-            log.info("FROM位 {} → {}", step.getFromPosition(), step.getAfterFromState().getDesc());
         } else if (fromAlreadyReleased) {
             log.info("FROM位 {} 已在取货完成时释放，跳过", step.getFromPosition());
         }
