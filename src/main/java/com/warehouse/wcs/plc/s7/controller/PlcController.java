@@ -7,6 +7,7 @@ import com.warehouse.wcs.plc.s7.core.S7ReadWriteService;
 import com.warehouse.wcs.plc.s7.enums.PlcDataType;
 import com.warehouse.wcs.plc.s7.service.PlcDeviceService;
 import com.warehouse.wcs.plc.s7.service.PlcVariableService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -26,6 +27,7 @@ import java.util.*;
  */
 @RestController
 @RequestMapping("/api/plc")
+@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class PlcController {
 
     private final PlcDeviceService deviceService;

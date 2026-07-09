@@ -2,6 +2,7 @@ package com.warehouse.wcs.plc.s7.core;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *      onPlcData（订阅方式二）。
  */
 @Component
+@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class S7DataPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(S7DataPublisher.class);

@@ -5,6 +5,7 @@ import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.mapper.PlcVariableMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.PostConstruct;
@@ -19,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 缓存键：deviceCode#varName。
  */
 @Service
+@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class PlcVariableService {
 
     private static final Logger log = LoggerFactory.getLogger(PlcVariableService.class);

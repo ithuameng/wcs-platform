@@ -6,6 +6,7 @@ import com.warehouse.wcs.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.s7.service.PlcDeviceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -24,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 之前那种"自引用循环依赖"问题；用 @Component 即可。
  */
 @Component
+@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class S7ConnectionManager {
 
     private static final Logger log = LoggerFactory.getLogger(S7ConnectionManager.class);

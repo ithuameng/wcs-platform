@@ -8,6 +8,7 @@ import com.warehouse.wcs.plc.s7.enums.PlcDataType;
 import com.warehouse.wcs.plc.s7.service.PlcVariableService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 这样业务侧只需实现监听器，无需关心何时读、怎么读。
  */
 @Component
+@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class PlcPollEngine {
 
     private static final Logger log = LoggerFactory.getLogger(PlcPollEngine.class);

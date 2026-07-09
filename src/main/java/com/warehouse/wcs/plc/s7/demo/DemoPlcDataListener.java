@@ -2,6 +2,7 @@ package com.warehouse.wcs.plc.s7.demo;
 
 import com.warehouse.wcs.plc.s7.core.PlcDataEvent;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class DemoPlcDataListener {
 
     @EventListener
