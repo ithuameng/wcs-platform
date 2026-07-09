@@ -109,6 +109,7 @@
   .card-icon.strategy  { background: var(--success-bg);  }
   .card-icon.compare   { background: var(--warning-bg);  }
   .card-icon.dock      { background: var(--purple-bg);   }
+  .card-icon.plc       { background: var(--danger-bg);   }
   .card h2 {
     font-size: 17px;
     font-weight: 600;
@@ -157,6 +158,12 @@
       <div class="card-icon dock">&#9971;</div>
       <h2>接驳位配置</h2>
       <p>按巷道配置入库/出库指定接驳位，支持灵活启用与选取，未配置则沿用默认巷道+排优先级查找策略。</p>
+    </a>
+
+    <a href="/plc-config.html" class="card">
+      <div class="card-icon plc">&#9211;</div>
+      <h2>PLC 配置与监控</h2>
+      <p>动态配置 PLC 设备与变量点表，支持手动读写调试与实时轮询监控，对接 S7 系列控制器。</p>
     </a>
   </div>
 
