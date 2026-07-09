@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * AGV 选择策略接口（预留 — 策略模式扩展点）
  *
- * <p>当 {@link AgvTaskQueue#submit(StepType, TaskStep)} 需要从多台空闲 AGV 中
+ * <p>当 {@link com.warehouse.wcs.queue.AgvTaskQueue#submit(StepType, TaskStep)} 需要从多台空闲 AGV 中
  * 选择一台执行任务时，注入此策略实现即可替换默认的"先到先得"逻辑。</p>
  *
  * <h3>设计意图</h3>
