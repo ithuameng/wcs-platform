@@ -534,6 +534,21 @@ public class PositionService {
         return ok;
     }
 
+    /**
+     * 保留锁的同时更新 preLockState（不解锁，不改变 state）。
+     * 用于多步任务跨步骤锁保留场景——前一步完成后，TO 位仍被后续步骤需要时调用。
+     */
+    public boolean updatePreLockState(String code, PositionState newPreLockState, String taskId) {
+        if (code == null) return false;
+        Position pos = positionMap.get(code);
+        if (pos == null) return false;
+        boolean ok = pos.updatePreLockState(newPreLockState, taskId);
+        if (ok) {
+            syncStateToDb(pos);
+        }
+        return ok;
+    }
+
     public void updateState(String code, PositionState newState) {
         if (code == null || newState == null) return;
         Position pos = positionMap.get(code);

@@ -132,6 +132,41 @@ public class Position {
     }
 
     /**
+     * 保留锁的同时更新 preLockState（不解锁，不改变 state）。
+     * 用于多步任务跨步骤锁保留场景：前一步完成后，TO 位仍需被后续步骤使用，
+     * 此时不解锁，而是更新 preLockState 为当前步骤的 afterToState，
+     * 保证后续任务取消/回滚时能恢复到正确的状态。
+     *
+     * @param newPreLockState 新的锁前状态（必须非 null 且对当前区域合法）
+     * @param expectedTaskId  必须匹配 lockedByTask 才允许更新
+     * @return true=更新成功, false=状态非法或 token 不匹配
+     */
+    public synchronized boolean updatePreLockState(PositionState newPreLockState, String expectedTaskId) {
+        if (this.state != PositionState.LOCKED) {
+            logWarn("updatePreLockState失败: 当前状态不是LOCKED (state={})", state.getDesc());
+            return false;
+        }
+        if (this.lockedByTask == null || !this.lockedByTask.equals(expectedTaskId)) {
+            logWarn("updatePreLockState失败: token不匹配 lockedBy={} expected={}", lockedByTask, expectedTaskId);
+            return false;
+        }
+        if (newPreLockState == null) {
+            logWarn("updatePreLockState失败: newPreLockState 不能为 null");
+            return false;
+        }
+        if (!zoneType.isValidState(newPreLockState)) {
+            logWarn("updatePreLockState失败: {} 区域不允许状态 {}",
+                    zoneType.getCode(), newPreLockState.getDesc());
+            return false;
+        }
+        logDebug("更新preLockState: {} → {} (token={})",
+                preLockState != null ? preLockState.getDesc() : "null",
+                newPreLockState.getDesc(), lockedByTask);
+        this.preLockState = newPreLockState;
+        return true;
+    }
+
+    /**
      * 直接更新状态（AGV回调完成时使用，不需要校验lockedBy）
      *
      * 增加 zone-state 合法性校验。

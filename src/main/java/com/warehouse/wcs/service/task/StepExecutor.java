@@ -422,14 +422,27 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             log.info("FROM位 {} 已在取货完成时释放，跳过", step.getFromPosition());
         }
 
-        // 2. 释放/更新 TO 位
+        // 2. 释放/更新 TO 位（若后续步骤仍需本位置，保留锁不释放）
         if (step.getAfterToState() != null) {
             if (step.getExpectToState() != null) {
-                String toToken = step.lockToken(step.getToPosition());
-                toOk = positionService.unlockPosition(
-                    step.getToPosition(), step.getAfterToState(), toToken);
-                if (!toOk) {
-                    log.error("TO位解锁失败（可能已被其他任务占用）: {}", step.getToPosition());
+                if (isPositionNeededByLaterSteps(step, step.getToPosition())) {
+                    // 后续步骤还要使用这个位置，保留锁，仅更新 preLockState
+                    // 状态仍为 LOCKED，后续步骤执行时通过可重入机制放行
+                    toOk = positionService.updatePreLockState(
+                            step.getToPosition(), step.getAfterToState(), step.getTaskNo());
+                    if (!toOk) {
+                        log.error("TO位保留锁失败（preLockState更新失败）: {}", step.getToPosition());
+                    } else {
+                        log.info("TO位 {} 被后续步骤复用，保留任务锁 (preLockState→{})",
+                                step.getToPosition(), step.getAfterToState().getDesc());
+                    }
+                } else {
+                    String toToken = step.lockToken(step.getToPosition());
+                    toOk = positionService.unlockPosition(
+                        step.getToPosition(), step.getAfterToState(), toToken);
+                    if (!toOk) {
+                        log.error("TO位解锁失败（可能已被其他任务占用）: {}", step.getToPosition());
+                    }
                 }
             } else {
                 positionService.updateState(step.getToPosition(), step.getAfterToState());
@@ -469,6 +482,26 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
      * 取消成功视为 DONE，不触发后续步骤执行。
      */
     // ==================== 步骤完成后的调度 ====================
+
+    /**
+     * 判断位置是否被本任务的后续步骤（尚未完成的）所使用。
+     * 检查所有 stepNo 大于当前步骤的非 DONE 步骤中，该位置是否作为 FROM 或 TO 出现。
+     * 只有 expectFrom/expectTo 非 null（即需要锁定）的位置才算"使用"。
+     */
+    private boolean isPositionNeededByLaterSteps(TaskStep currentStep, String positionCode) {
+        if (positionCode == null) return false;
+        TaskPlan plan = taskPlanStore.getPlan(currentStep.getTaskNo());
+        if (plan == null) return false;
+        for (int i = currentStep.getStepNo(); i < plan.getTotalSteps(); i++) {
+            TaskStep later = plan.getAllSteps().get(i);
+            if (later.getStatus() == StepStatus.DONE) continue;
+            boolean fromMatch = positionCode.equals(later.getFromPosition());
+            boolean toMatch = positionCode.equals(later.getToPosition());
+            if (fromMatch && later.getExpectFromState() != null) return true;
+            if (toMatch && later.getExpectToState() != null) return true;
+        }
+        return false;
+    }
 
     /**
      * 步骤完成后，将下一步投递到对应 AGV 的任务队列
