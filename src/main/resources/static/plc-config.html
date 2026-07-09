@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PLC(S7) 配置与监控 — AGV仓储WCS调度系统</title>
+<style>
+  :root {
+    --bg:          #070b14;
+    --bg-card:     #0e1320;
+    --bg-card-alt: #111827;
+    --bg-hover:    #161d2e;
+    --bg-input:    #080d18;
+    --border:      #1a2440;
+    --border-light:#1e2a45;
+    --border-focus:#2d4a8a;
+    --text:        #e4eaf2;
+    --text-secondary:#98a8c0;
+    --text-muted:  #5a6a84;
+    --primary:     #4f8af9;
+    --primary-bg:  #141f38;
+    --primary-border:#2348a0;
+    --primary-glow:rgba(79,138,249,.18);
+    --success:     #2dd4bf;
+    --success-bg:  #042221;
+    --success-border:#0d6b61;
+    --warning:     #f5a623;
+    --warning-bg:  #261a06;
+    --warning-border:#7a4d10;
+    --danger:      #f04e4e;
+    --danger-bg:   #250a0a;
+    --danger-border:#6e1e1e;
+    --purple:      #9b7cfc;
+    --purple-bg:   #171530;
+    --purple-border:#3b2e8a;
+    --orange:      #f59e0b;
+    --shadow-sm:   0 1px 2px rgba(0,0,0,.35);
+    --shadow:      0 2px 8px rgba(0,0,0,.45);
+    --shadow-md:   0 6px 24px rgba(0,0,0,.55);
+    --shadow-lg:   0 12px 48px rgba(0,0,0,.65);
+    --radius-sm:   6px;
+    --radius:      10px;
+    --radius-md:   14px;
+    --radius-lg:   18px;
+    --transition:  .22s cubic-bezier(.4,0,.2,1);
+  }
+
+  *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    background-image:
+      radial-gradient(ellipse 70% 55% at 50% -10%, rgba(79,138,249,.06), transparent 60%),
+      radial-gradient(ellipse 50% 45% at 85% 85%, rgba(45,212,191,.04), transparent 60%);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ===== Header ===== */
+  .header {
+    background: rgba(14,19,32,.85);
+    border-bottom: 1px solid var(--border);
+    padding: 0 28px; height: 56px;
+    display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 100;
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+  }
+  .header-left { display:flex; align-items:center; gap:12px; }
+  .header-left .logo {
+    width:36px; height:36px; border-radius:10px;
+    background: linear-gradient(135deg, #4f8af9 0%, #7c5cfc 100%);
+    display:flex; align-items:center; justify-content:center;
+    color:#fff; font-weight:700; font-size:16px;
+    text-decoration:none; transition: transform var(--transition);
+  }
+  .header-left .logo:hover { transform: scale(1.08); }
+  .header-left h1 { font-size:16px; font-weight:600; color:var(--text); letter-spacing:.3px; }
+  .header-right { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .header-right a {
+    color: var(--text-secondary); text-decoration:none;
+    font-size:13px; transition: color var(--transition);
+  }
+  .header-right a:hover { color: var(--primary); }
+  .header-right a.active { color: var(--primary); position: relative; }
+  .header-right a.active::after {
+    content: ''; position: absolute; bottom: -17px; left: 50%;
+    width: 20px; height: 2px; background: var(--primary);
+    border-radius: 2px; transform: translateX(-50%);
+  }
+
+  /* ===== Container ===== */
+  .container { max-width:1320px; margin:0 auto; padding:28px 28px 56px; }
+
+  /* ===== Stats Banner ===== */
+  .stats-banner {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px;
+  }
+  @media (max-width: 800px) { .stats-banner { grid-template-columns: repeat(2, 1fr); } }
+  .stat-card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px 22px;
+    display: flex; align-items: center; gap: 16px; transition: all var(--transition);
+  }
+  .stat-card:hover { border-color: var(--border-light); box-shadow: var(--shadow); }
+  .stat-icon { width:44px; height:44px; border-radius: var(--radius-sm);
+    display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; }
+  .stat-icon.dev   { background: var(--primary-bg); color: var(--primary); }
+  .stat-icon.conn  { background: var(--success-bg); color: var(--success); }
+  .stat-icon.var   { background: var(--purple-bg);  color: var(--purple); }
+  .stat-icon.poll  { background: var(--warning-bg); color: var(--warning); }
+  .stat-info .stat-label { font-size:12px; color:var(--text-muted); letter-spacing:.3px; }
+  .stat-info .stat-value { font-size:26px; font-weight:700; letter-spacing:-.5px; line-height:1.2; }
+
+  /* ===== Section ===== */
+  .section { background: var(--bg-card); border:1px solid var(--border);
+    border-radius: var(--radius-md); padding: 22px 24px; margin-bottom: 24px; }
+  .section-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; gap:12px; flex-wrap:wrap; }
+  .section-title { font-size:16px; font-weight:700; display:flex; align-items:center; gap:10px; }
+  .section-title .dot { width:9px; height:9px; border-radius:50%; background:var(--primary); box-shadow:0 0 10px var(--primary); }
+  .section-title .dot.purple { background:var(--purple); box-shadow:0 0 10px var(--purple); }
+  .section-title .dot.success { background:var(--success); box-shadow:0 0 10px var(--success); }
+  .section-title .dot.warning { background:var(--warning); box-shadow:0 0 10px var(--warning); }
+
+  /* ===== Toolbar ===== */
+  .toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+  .toolbar-left { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .toolbar-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .search-input {
+    background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    color: var(--text); padding: 8px 14px; font-size:13px; width: 220px; outline:none; transition: border-color var(--transition);
+  }
+  .search-input:focus { border-color: var(--border-focus); }
+  .search-input::placeholder { color: var(--text-muted); }
+  select.search-input { width:auto; min-width:140px; cursor:pointer; }
+  .filter-tag {
+    padding: 5px 12px; border-radius: 20px; font-size:12px; font-weight:500;
+    border: 1px solid var(--border); cursor: pointer; background: transparent; color: var(--text-secondary);
+    transition: all var(--transition); white-space: nowrap;
+  }
+  .filter-tag:hover { border-color: var(--primary-border); color: var(--primary); }
+  .filter-tag.active { background: var(--primary-bg); color: var(--primary); border-color: var(--primary-border); }
+
+  .btn {
+    border: none; border-radius: var(--radius-sm); padding: 9px 18px; font-size:13px; font-weight:600;
+    cursor: pointer; transition: all var(--transition); display: inline-flex; align-items:center; gap:6px;
+    white-space: nowrap; letter-spacing:.2px;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: linear-gradient(135deg, var(--primary), #6c5cfc); color:#fff; box-shadow:0 2px 8px rgba(79,138,249,.3); }
+  .btn-primary:hover { box-shadow:0 4px 16px rgba(79,138,249,.45); transform: translateY(-1px); }
+  .btn-ghost { background: transparent; border:1px solid var(--border); color: var(--text-secondary); }
+  .btn-ghost:hover { border-color: var(--border-light); color: var(--text); background: var(--bg-hover); }
+  .btn-sm { padding: 6px 12px; font-size:12px; }
+  .btn-xs { padding: 4px 10px; font-size:11px; }
+  .btn-danger { background: var(--danger-bg); border:1px solid var(--danger-border); color: var(--danger); }
+  .btn-danger:hover { background: var(--danger); color:#fff; }
+  .btn-success { background: var(--success-bg); border:1px solid var(--success-border); color: var(--success); }
+  .btn-success:hover { background: var(--success); color:#042221; }
+
+  /* ===== Table ===== */
+  .table-wrap { overflow-x:auto; border:1px solid var(--border); border-radius: var(--radius); }
+  table.grid { width:100%; border-collapse: collapse; font-size:13px; }
+  table.grid thead th {
+    background: var(--bg-card-alt); color: var(--text-secondary); font-weight:600;
+    text-align:left; padding: 11px 14px; border-bottom:1px solid var(--border); white-space:nowrap;
+  }
+  table.grid tbody td { padding: 10px 14px; border-bottom:1px solid var(--border); color: var(--text); vertical-align:middle; }
+  table.grid tbody tr:last-child td { border-bottom:none; }
+  table.grid tbody tr:hover { background: var(--bg-hover); }
+  .mono { font-family:'Consolas','Courier New',monospace; font-size:12px; }
+  .nowrap { white-space:nowrap; }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; }
+
+  .badge { padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; letter-spacing:.2px; }
+  .badge-online  { background: var(--success-bg); color: var(--success); border:1px solid var(--success-border); }
+  .badge-offline { background: var(--danger-bg);  color: var(--danger);  border:1px solid var(--danger-border); }
+  .badge-muted   { background: transparent; color: var(--text-muted); border:1px solid var(--border); }
+  .badge-read    { background: var(--primary-bg); color: var(--primary); border:1px solid var(--primary-border); }
+  .badge-write   { background: var(--warning-bg); color: var(--warning); border:1px solid var(--warning-border); }
+  .badge-rw      { background: var(--purple-bg);  color: var(--purple);  border:1px solid var(--purple-border); }
+
+  /* ===== Drawer ===== */
+  .drawer-overlay {
+    position: fixed; inset:0; background: rgba(4,8,18,.7); z-index:200; opacity:0; pointer-events:none;
+    transition: opacity .3s ease; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  }
+  .drawer-overlay.open { opacity:1; pointer-events:auto; }
+  .drawer {
+    position: fixed; top:0; right:0; width:520px; max-width:96vw; height:100vh;
+    background: var(--bg-card); border-left:1px solid var(--border); z-index:201;
+    transform: translateX(100%); transition: transform .35s cubic-bezier(.4,0,.2,1);
+    display:flex; flex-direction:column; box-shadow:-8px 0 40px rgba(0,0,0,.5);
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-header { padding:20px 28px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+  .drawer-header h2 { font-size:18px; font-weight:700;
+    background: linear-gradient(135deg, var(--text), var(--text-secondary));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+  .drawer-close {
+    width:32px; height:32px; border-radius:8px; border:1px solid var(--border); background:transparent;
+    color: var(--text-muted); font-size:18px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition: all var(--transition);
+  }
+  .drawer-close:hover { color: var(--text); border-color: var(--border-light); background: var(--bg-hover); }
+  .drawer-body { flex:1; overflow-y:auto; padding:24px 28px; display:flex; flex-direction:column; gap:18px; }
+  .drawer-body::-webkit-scrollbar { width:4px; }
+  .drawer-body::-webkit-scrollbar-track { background:transparent; }
+  .drawer-body::-webkit-scrollbar-thumb { background: var(--border); border-radius:4px; }
+  .drawer-footer { padding:16px 28px; border-top:1px solid var(--border); display:flex; gap:10px; justify-content:flex-end; }
+
+  /* ===== Form ===== */
+  .form-grid { display:grid; grid-template-columns: 1fr 1fr; gap:14px 16px; }
+  @media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }
+  .form-field { display:flex; flex-direction:column; gap:6px; }
+  .form-field.full { grid-column: 1 / -1; }
+  .form-field label { font-size:12px; color: var(--text-secondary); }
+  .form-field .req { color: var(--danger); }
+  .form-input {
+    background: var(--bg-input); border:1px solid var(--border); border-radius: var(--radius-sm);
+    color: var(--text); padding: 9px 12px; font-size:13px; outline:none; transition: border-color var(--transition); width:100%;
+  }
+  .form-input:focus { border-color: var(--border-focus); }
+  .form-input::placeholder { color: var(--text-muted); }
+  select.form-input { cursor:pointer; }
+  .form-hint { font-size:11px; color: var(--text-muted); line-height:1.5; }
+
+  /* Toggle */
+  .toggle { position:relative; width:46px; height:26px; flex-shrink:0; }
+  .toggle input { opacity:0; width:0; height:0; }
+  .toggle-slider { position:absolute; inset:0; border-radius:26px; background: var(--border); cursor:pointer; transition: all var(--transition); }
+  .toggle-slider::before { content:''; position:absolute; left:3px; top:3px; width:20px; height:20px; border-radius:50%; background: var(--text-muted); transition: all var(--transition); }
+  .toggle input:checked + .toggle-slider { background: var(--success); }
+  .toggle input:checked + .toggle-slider::before { transform: translateX(20px); background:#fff; }
+  .toggle-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; background: var(--bg-card-alt); border:1px solid var(--border); border-radius: var(--radius-sm); }
+  .toggle-row .label { font-size:13px; color: var(--text-secondary); }
+
+  /* ===== Manual / Monitor ===== */
+  .panel-grid { display:grid; grid-template-columns: 360px 1fr; gap:20px; }
+  @media (max-width: 900px) { .panel-grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--bg-card-alt); border:1px solid var(--border); border-radius: var(--radius); padding:18px; }
+  .panel h3 { font-size:14px; font-weight:600; margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+  .mode-tabs { display:flex; gap:8px; margin-bottom:14px; }
+  .mode-tab { flex:1; text-align:center; padding:8px; border-radius: var(--radius-sm); border:1px solid var(--border); cursor:pointer; font-size:13px; color: var(--text-secondary); transition: all var(--transition); }
+  .mode-tab.active { background: var(--primary-bg); border-color: var(--primary-border); color: var(--primary); }
+  .readout { margin-top:14px; padding:14px; border-radius: var(--radius-sm); background: var(--bg-input); border:1px solid var(--border); min-height:54px; }
+  .readout .k { font-size:11px; color: var(--text-muted); }
+  .readout .v { font-size:18px; font-weight:700; font-family:'Consolas','Courier New',monospace; word-break:break-all; }
+  .readout .v.ok { color: var(--success); }
+  .readout .v.err { color: var(--danger); }
+  .result-ok { color: var(--success); font-size:13px; margin-top:10px; }
+  .result-err { color: var(--danger); font-size:13px; margin-top:10px; }
+
+  .monitor-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .monitor-log { background: var(--bg-input); border:1px solid var(--border); border-radius: var(--radius-sm); padding:12px; height:380px; overflow-y:auto; font-family:'Consolas','Courier New',monospace; font-size:12px; line-height:1.7; }
+  .monitor-log .line { white-space:pre-wrap; word-break:break-all; }
+  .monitor-log .t { color: var(--text-muted); }
+  .monitor-log .val { color: var(--success); }
+  .monitor-log .err { color: var(--danger); }
+  .monitor-log::-webkit-scrollbar { width:4px; }
+  .monitor-log::-webkit-scrollbar-thumb { background: var(--border); border-radius:4px; }
+
+  /* ===== Toast ===== */
+  .toast-container { position: fixed; top:72px; right:28px; z-index:999; display:flex; flex-direction:column; gap:10px; }
+  .toast { padding:12px 20px; border-radius: var(--radius-sm); font-size:13px; font-weight:500; min-width:260px;
+    box-shadow: var(--shadow-md); animation: toastIn .3s ease; display:flex; align-items:center; gap:8px; line-height:1.4; }
+  .toast.success { background: var(--success-bg); color: var(--success); border:1px solid var(--success-border); }
+  .toast.error   { background: var(--danger-bg);  color: var(--danger);  border:1px solid var(--danger-border); }
+  .toast.info    { background: var(--primary-bg);  color: var(--primary);  border:1px solid var(--primary-border); }
+  @keyframes toastIn { from { opacity:0; transform: translateX(40px); } to { opacity:1; transform: translateX(0); } }
+  @keyframes toastOut { from { opacity:1; transform: translateX(0); } to { opacity:0; transform: translateX(40px); } }
+
+  /* ===== Empty ===== */
+  .empty-state { text-align:center; padding:40px 24px; color: var(--text-muted); }
+  .empty-state .empty-icon { font-size:40px; margin-bottom:12px; opacity:.5; }
+  .empty-state h3 { font-size:15px; margin-bottom:6px; color: var(--text-secondary); }
+  .empty-state p { font-size:13px; }
+
+  @media (max-width: 768px) {
+    .header { padding:0 16px; } .header-left h1 { font-size:14px; }
+    .container { padding:20px 16px; }
+    .drawer { width:100vw; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== Header ===== -->
+<header class="header">
+  <div class="header-left">
+    <a href="/index.html" class="logo">S</a>
+    <h1>PLC(S7) 配置与监控</h1>
+  </div>
+  <div class="header-right">
+    <a href="/scene-config.html">📋 场景配置</a>
+    <a href="/custom-strategy.html">🧩 自定义策略</a>
+    <a href="/scene-compare.html">🔍 场景对比</a>
+    <a href="/aisle-dock-config.html">🎯 接驳位配置</a>
+    <a href="/plc-config.html" class="active">🔌 PLC配置</a>
+  </div>
+</header>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<div class="container">
+
+  <!-- ===== Stats Banner ===== -->
+  <div class="stats-banner">
+    <div class="stat-card">
+      <div class="stat-icon dev">🔌</div>
+      <div class="stat-info"><div class="stat-label">PLC 设备</div><div class="stat-value" id="statDev">0</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon conn">🟢</div>
+      <div class="stat-info"><div class="stat-label">已连接</div><div class="stat-value" id="statConn">0</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon var">🏷️</div>
+      <div class="stat-info"><div class="stat-label">变量点表</div><div class="stat-value" id="statVar">0</div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon poll">⏱️</div>
+      <div class="stat-info"><div class="stat-label">轮询变量</div><div class="stat-value" id="statPoll">0</div></div>
+    </div>
+  </div>
+
+  <!-- ===== 设备管理 ===== -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title"><span class="dot"></span> PLC 设备管理</div>
+      <div class="toolbar-right">
+        <button class="btn btn-success btn-sm" onclick="connectAll()">⚡ 全部连接</button>
+        <button class="btn btn-ghost btn-sm" onclick="reloadAll()">🔄 刷新</button>
+        <button class="btn btn-primary btn-sm" onclick="openDeviceDrawer()">➕ 新增设备</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>设备编码</th><th>名称</th><th>IP:端口</th><th>型号</th><th>机架/槽</th>
+            <th>状态</th><th>启用</th><th class="nowrap">操作</th>
+          </tr>
+        </thead>
+        <tbody id="deviceBody"></tbody>
+      </table>
+    </div>
+    <div class="empty-state" id="deviceEmpty" style="display:none;">
+      <div class="empty-icon">🔌</div><h3>还没有 PLC 设备</h3><p>点击右上角「新增设备」开始配置</p>
+    </div>
+  </div>
+
+  <!-- ===== 变量点表 ===== -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title"><span class="dot purple"></span> PLC 变量点表</div>
+      <div class="toolbar-right">
+        <select class="search-input" id="varDeviceFilter" onchange="renderVarTable()">
+          <option value="">全部设备</option>
+        </select>
+        <button class="btn btn-ghost btn-sm" onclick="reloadAll()">🔄 刷新</button>
+        <button class="btn btn-primary btn-sm" onclick="openVarDrawer()">➕ 新增变量</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>设备</th><th>变量名</th><th>PLC 地址</th><th>类型</th><th>读写</th>
+            <th>轮询</th><th class="nowrap">操作</th>
+          </tr>
+        </thead>
+        <tbody id="varBody"></tbody>
+      </table>
+    </div>
+    <div class="empty-state" id="varEmpty" style="display:none;">
+      <div class="empty-icon">🏷️</div><h3>还没有变量点表</h3><p>新增变量后，业务侧即可按「变量名」读写，无需关心物理地址</p>
+    </div>
+  </div>
+
+  <!-- ===== 手动读写 / 实时监控 ===== -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title"><span class="dot success"></span> 手动读写调试 / 实时监控</div>
+    </div>
+    <div class="panel-grid">
+      <!-- 手动读写面板 -->
+      <div class="panel">
+        <h3>🔧 单次读写</h3>
+        <div class="form-field full" style="margin-bottom:14px;">
+          <label>设备</label>
+          <select class="form-input" id="rwDevice"></select>
+        </div>
+        <div class="mode-tabs">
+          <div class="mode-tab active" id="tabAddr" onclick="setRwMode('addr')">按地址</div>
+          <div class="mode-tab" id="tabVar" onclick="setRwMode('var')">按变量名</div>
+        </div>
+
+        <!-- 按地址 -->
+        <div id="rwAddrBox">
+          <div class="form-field full" style="margin-bottom:12px;">
+            <label>PLC 地址 <span class="req">*</span></label>
+            <input class="form-input mono" id="rwAddress" placeholder="如 DB1.DBX0.0 / DB1.DBD4 / M0.0 / I0.0 / Q0.0">
+          </div>
+          <div class="form-field full" style="margin-bottom:12px;">
+            <label>数据类型</label>
+            <select class="form-input" id="rwType"></select>
+          </div>
+        </div>
+
+        <!-- 按变量名 -->
+        <div id="rwVarBox" style="display:none;">
+          <div class="form-field full" style="margin-bottom:12px;">
+            <label>变量名 <span class="req">*</span></label>
+            <select class="form-input" id="rwVarName"></select>
+          </div>
+        </div>
+
+        <div class="form-field full" style="margin-bottom:14px;">
+          <label>写入值（仅在「写」时使用）</label>
+          <input class="form-input mono" id="rwValue" placeholder="BOOL: true/false  INT: 123  REAL: 12.5  STRING: abc">
+        </div>
+
+        <div class="actions" style="gap:10px;">
+          <button class="btn btn-ghost" onclick="manualRead()">📥 读取</button>
+          <button class="btn btn-primary" onclick="manualWrite()">📤 写入</button>
+        </div>
+
+        <div class="readout">
+          <div class="k">读取结果</div>
+          <div class="v" id="rwResult">—</div>
+        </div>
+        <div class="result-err" id="rwErr" style="display:none;"></div>
+      </div>
+
+      <!-- 实时监控面板 -->
+      <div class="panel">
+        <h3>📡 实时轮询监控</h3>
+        <div class="monitor-bar">
+          <label class="form-field" style="flex:1; min-width:120px;">
+            <span class="form-hint">间隔(ms)</span>
+            <input class="form-input" id="monInterval" type="number" value="1000" style="width:100%;">
+          </label>
+          <button class="btn btn-success btn-sm" id="monStartBtn" onclick="startMonitor()">▶ 开始监控</button>
+          <button class="btn btn-danger btn-sm" id="monStopBtn" onclick="stopMonitor()" style="display:none;">⏹ 停止</button>
+          <button class="btn btn-ghost btn-sm" onclick="clearMonitor()">🧹 清空</button>
+        </div>
+        <div class="monitor-log" id="monLog">
+          <div class="line"><span class="t">// 点击「开始监控」后，将按上方间隔持续读取当前选中的变量/地址</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ===== 设备抽屉 ===== -->
+<div class="drawer-overlay" id="devOverlay" onclick="closeDeviceDrawer()"></div>
+<div class="drawer" id="devDrawer">
+  <div class="drawer-header">
+    <h2 id="devTitle">新增设备</h2>
+    <button class="drawer-close" onclick="closeDeviceDrawer()">✕</button>
+  </div>
+  <div class="drawer-body">
+    <input type="hidden" id="devId">
+    <div class="form-grid">
+      <div class="form-field">
+        <label>设备编码 <span class="req">*</span></label>
+        <input class="form-input mono" id="devCode" placeholder="如 PLC-1">
+      </div>
+      <div class="form-field">
+        <label>设备名称</label>
+        <input class="form-input" id="devName" placeholder="如 1号立库PLC">
+      </div>
+      <div class="form-field">
+        <label>IP 地址 <span class="req">*</span></label>
+        <input class="form-input mono" id="devIp" placeholder="192.168.0.10">
+      </div>
+      <div class="form-field">
+        <label>端口</label>
+        <input class="form-input mono" id="devPort" type="number" value="102">
+      </div>
+      <div class="form-field">
+        <label>PLC 型号</label>
+        <select class="form-input" id="devType">
+          <option>S7-1200</option><option>S7-1500</option><option>S7-300</option>
+          <option>S7-400</option><option>S7-200</option><option>S7-200_SMART</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>连接超时(ms)</label>
+        <input class="form-input mono" id="devConnTimeout" type="number" value="3000">
+      </div>
+      <div class="form-field">
+        <label>接收超时(ms)</label>
+        <input class="form-input mono" id="devRecvTimeout" type="number" value="3000">
+      </div>
+      <div class="form-field">
+        <label>机架 rack</label>
+        <input class="form-input mono" id="devRack" type="number" value="0">
+      </div>
+      <div class="form-field">
+        <label>槽号 slot</label>
+        <input class="form-input mono" id="devSlot" type="number" value="1">
+      </div>
+      <div class="form-field full">
+        <label>备注</label>
+        <input class="form-input" id="devRemark" placeholder="选填">
+      </div>
+    </div>
+    <div class="toggle-row">
+      <span class="label">启用该设备（参与「全部连接」与轮询）</span>
+      <label class="toggle"><input type="checkbox" id="devEnabled" checked><span class="toggle-slider"></span></label>
+    </div>
+    <div class="form-hint">提示：保存后请点击列表中「连接」按钮建立 S7 连接；只有连接成功，读写/监控才会返回真实数据。</div>
+  </div>
+  <div class="drawer-footer">
+    <button class="btn btn-ghost btn-sm" onclick="closeDeviceDrawer()">取消</button>
+    <button class="btn btn-primary btn-sm" onclick="saveDevice()">💾 保存</button>
+  </div>
+</div>
+
+<!-- ===== 变量抽屉 ===== -->
+<div class="drawer-overlay" id="varOverlay" onclick="closeVarDrawer()"></div>
+<div class="drawer" id="varDrawer">
+  <div class="drawer-header">
+    <h2 id="varTitle">新增变量</h2>
+    <button class="drawer-close" onclick="closeVarDrawer()">✕</button>
+  </div>
+  <div class="drawer-body">
+    <input type="hidden" id="varId">
+    <div class="form-grid">
+      <div class="form-field">
+        <label>所属设备 <span class="req">*</span></label>
+        <select class="form-input" id="varDevice"></select>
+      </div>
+      <div class="form-field">
+        <label>变量名 <span class="req">*</span></label>
+        <input class="form-input mono" id="varName" placeholder="如 agvArrived">
+      </div>
+      <div class="form-field full">
+        <label>PLC 地址 <span class="req">*</span></label>
+        <input class="form-input mono" id="varAddress" placeholder="如 DB1.DBX0.0 / DB1.DBD4 / M0.0 / I0.0 / Q0.0">
+      </div>
+      <div class="form-field">
+        <label>数据类型</label>
+        <select class="form-input" id="varType" onchange="onVarTypeChange()">
+          <option>BOOL</option><option>INT</option><option>UINT</option><option>DINT</option>
+          <option>UDINT</option><option>REAL</option><option>LREAL</option><option>BYTE</option><option>STRING</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>读写方向</label>
+        <select class="form-input" id="varRw">
+          <option value="READ">READ（只读）</option>
+          <option value="WRITE">WRITE（只写）</option>
+          <option value="READ_WRITE">READ_WRITE（读写）</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>轮询间隔(ms)</label>
+        <input class="form-input mono" id="varPollInterval" type="number" value="1000">
+      </div>
+      <div class="form-field" id="varStrLenBox" style="display:none;">
+        <label>STRING 长度</label>
+        <input class="form-input mono" id="varStrLen" type="number" value="0" placeholder="0=自动解析">
+      </div>
+      <div class="form-field full">
+        <label>备注</label>
+        <input class="form-input" id="varRemark" placeholder="选填">
+      </div>
+    </div>
+    <div class="toggle-row">
+      <span class="label">启用轮询（引擎按间隔读取并发布变化事件）</span>
+      <label class="toggle"><input type="checkbox" id="varPollEnable"><span class="toggle-slider"></span></label>
+    </div>
+    <div class="form-hint">变量名是业务侧的唯一引用。配置好后，代码里用 <span class="mono">readVar(deviceCode, varName)</span> / <span class="mono">writeVar(...)</span> 即可读写，无需关心地址。</div>
+  </div>
+  <div class="drawer-footer">
+    <button class="btn btn-ghost btn-sm" onclick="closeVarDrawer()">取消</button>
+    <button class="btn btn-primary btn-sm" onclick="saveVar()">💾 保存</button>
+  </div>
+</div>
+
+<script>
+// ==================== 常量 ====================
+const DTYPES = ['BOOL','INT','UINT','DINT','UDINT','REAL','LREAL','BYTE','STRING'];
+const PLC_TYPES = ['S7-1200','S7-1500','S7-300','S7-400','S7-200','S7-200_SMART'];
+
+// ==================== 状态 ====================
+let devices = [];     // [{...device}]
+let variables = [];    // [{...variable}]
+let rwMode = 'addr';  // addr | var
+let monitorTimer = null;
+
+// ==================== 工具 ====================
+async function api(url, opts) {
+  const res = await fetch(url, opts);
+  return res.json();
+}
+async function apiGet(url) { return api(url); }
+async function apiPost(url, body) {
+  return api(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined });
+}
+function showToast(type, msg) {
+  const c = document.getElementById('toastContainer');
+  const icons = { success:'✅', error:'❌', info:'ℹ️' };
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.innerHTML = `<span>${icons[type]||''}</span> <span>${msg}</span>`;
+  c.appendChild(t);
+  setTimeout(()=>{ t.style.animation='toastOut .3s ease forwards'; setTimeout(()=>t.remove(),300); }, 2600);
+}
+function esc(s){ return (s==null?'':String(s)).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function yn(b){ return b===true||b===1||b==='1'||b==='true'; }
+
+// ==================== 初始化 ====================
+async function init(){
+  await reloadAll();
+  // 默认填充手动读写面板的设备/类型下拉
+  fillRwTypeOptions();
+  syncRwDevice();
+}
+async function reloadAll(){
+  try {
+    const [d, v] = await Promise.all([ apiGet('/api/plc/device/list'), apiGet('/api/plc/variable/list') ]);
+    devices = (d.success ? d.data : []) || [];
+    variables = (v.success ? v.data : []) || [];
+    renderStats(); renderDeviceTable(); renderVarTable();
+    fillVarDeviceFilter(); fillRwDevice(); fillVarDeviceSelect();
+    if (rwMode==='var') fillRwVarName();
+  } catch(e){ showToast('error','加载失败: '+e.message); }
+}
+
+// ==================== 统计 ====================
+function renderStats(){
+  document.getElementById('statDev').textContent = devices.length;
+  document.getElementById('statVar').textContent = variables.length;
+  document.getElementById('statPoll').textContent = variables.filter(x=>yn(x.pollEnable)).length;
+  let conn = 0;
+  devices.forEach(d=>{ if (yn(d.connected)) conn++; });
+  document.getElementById('statConn').textContent = conn;
+}
+
+// ==================== 设备表 ====================
+function renderDeviceTable(){
+  const body = document.getElementById('deviceBody');
+  const empty = document.getElementById('deviceEmpty');
+  if (!devices.length){ body.innerHTML=''; empty.style.display='block'; return; }
+  empty.style.display='none';
+  body.innerHTML = devices.map(d=>{
+    const online = yn(d.connected);
+    const badge = online ? '<span class="badge badge-online">已连接</span>' : '<span class="badge badge-offline">未连接</span>';
+    const en = yn(d.enabled) ? '<span class="badge badge-online">启用</span>' : '<span class="badge badge-muted">停用</span>';
+    const connBtn = online
+      ? `<button class="btn btn-ghost btn-xs" onclick="disconnectDevice('${esc(d.deviceCode)}')">断开</button>
+         <button class="btn btn-ghost btn-xs" onclick="reconnectDevice('${esc(d.deviceCode)}')">重连</button>`
+      : `<button class="btn btn-success btn-xs" onclick="connectDevice('${esc(d.deviceCode)}')">连接</button>`;
+    return `<tr>
+      <td class="mono">${esc(d.deviceCode)}</td>
+      <td>${esc(d.deviceName||'—')}</td>
+      <td class="mono">${esc(d.ip)}:${esc(d.port)}</td>
+      <td>${esc(d.plcType)}</td>
+      <td class="mono">${esc(d.rack)}/${esc(d.slot)}</td>
+      <td>${badge}</td>
+      <td>${en}</td>
+      <td>
+        <div class="actions">
+          ${connBtn}
+          <button class="btn btn-ghost btn-xs" onclick="openDeviceDrawer('${esc(d.deviceCode)}')">编辑</button>
+          <button class="btn btn-danger btn-xs" onclick="deleteDevice('${esc(d.deviceCode)}')">删除</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ==================== 变量表 ====================
+function renderVarTable(){
+  const filter = document.getElementById('varDeviceFilter').value;
+  const body = document.getElementById('varBody');
+  const empty = document.getElementById('varEmpty');
+  let list = variables;
+  if (filter) list = list.filter(x=>x.deviceCode===filter);
+  if (!list.length){ body.innerHTML=''; empty.style.display='block'; return; }
+  empty.style.display='none';
+  body.innerHTML = list.map(v=>{
+    const rwMap = { READ:'badge-read', WRITE:'badge-write', READ_WRITE:'badge-rw' };
+    const rwCls = rwMap[v.readWrite]||'badge-muted';
+    const poll = yn(v.pollEnable) ? `<span class="badge badge-online">${esc(v.pollInterval)}ms</span>` : '<span class="badge badge-muted">否</span>';
+    return `<tr>
+      <td class="mono">${esc(v.deviceCode)}</td>
+      <td class="mono">${esc(v.varName)}</td>
+      <td class="mono">${esc(v.varAddress)}</td>
+      <td>${esc(v.dataType)}</td>
+      <td><span class="badge ${rwCls}">${esc(v.readWrite)}</span></td>
+      <td>${poll}</td>
+      <td>
+        <div class="actions">
+          <button class="btn btn-ghost btn-xs" onclick="openVarDrawer(${esc(v.id)})">编辑</button>
+          <button class="btn btn-danger btn-xs" onclick="deleteVar(${esc(v.id)})">删除</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ==================== 下拉填充 ====================
+function fillVarDeviceFilter(){
+  const sel = document.getElementById('varDeviceFilter');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">全部设备</option>' + devices.map(d=>`<option value="${esc(d.deviceCode)}">${esc(d.deviceCode)}</option>`).join('');
+  sel.value = cur;
+}
+function fillVarDeviceSelect(){
+  const sel = document.getElementById('varDevice');
+  sel.innerHTML = devices.map(d=>`<option value="${esc(d.deviceCode)}">${esc(d.deviceCode)}</option>`).join('');
+}
+function fillRwDevice(){
+  const sel = document.getElementById('rwDevice');
+  const cur = sel.value;
+  sel.innerHTML = devices.map(d=>`<option value="${esc(d.deviceCode)}">${esc(d.deviceCode)} (${esc(d.ip)})</option>`).join('');
+  if (cur) sel.value = cur;
+  if (rwMode==='var') fillRwVarName();
+}
+function fillRwTypeOptions(){
+  document.getElementById('rwType').innerHTML = DTYPES.map(t=>`<option>${t}</option>`).join('');
+}
+function fillRwVarName(){
+  const dev = document.getElementById('rwDevice').value;
+  const sel = document.getElementById('rwVarName');
+  const cur = sel.value;
+  let list = variables;
+  if (dev) list = list.filter(x=>x.deviceCode===dev);
+  sel.innerHTML = list.map(v=>`<option value="${esc(v.varName)}">${esc(v.varName)} (${esc(v.varAddress)}/${esc(v.dataType)})</option>`).join('');
+  if (cur) sel.value = cur;
+}
+
+// ==================== 设备抽屉 ====================
+function openDeviceDrawer(code){
+  const isEdit = !!code;
+  document.getElementById('devTitle').textContent = isEdit ? '编辑设备' : '新增设备';
+  document.getElementById('devId').value = '';
+  if (isEdit){
+    const d = devices.find(x=>x.deviceCode===code);
+    if (!d) return;
+    document.getElementById('devCode').value = d.deviceCode;
+    document.getElementById('devName').value = d.deviceName||'';
+    document.getElementById('devIp').value = d.ip||'';
+    document.getElementById('devPort').value = d.port??102;
+    document.getElementById('devType').value = d.plcType||'S7-1200';
+    document.getElementById('devConnTimeout').value = d.connectTimeout??3000;
+    document.getElementById('devRecvTimeout').value = d.receiveTimeout??3000;
+    document.getElementById('devRack').value = d.rack??0;
+    document.getElementById('devSlot').value = d.slot??1;
+    document.getElementById('devRemark').value = d.remark||'';
+    document.getElementById('devEnabled').checked = yn(d.enabled);
+    document.getElementById('devCode').readOnly = true; // 编码作为唯一键不可改
+  } else {
+    document.getElementById('devCode').value='';
+    document.getElementById('devName').value='';
+    document.getElementById('devIp').value='';
+    document.getElementById('devPort').value=102;
+    document.getElementById('devType').value='S7-1200';
+    document.getElementById('devConnTimeout').value=3000;
+    document.getElementById('devRecvTimeout').value=3000;
+    document.getElementById('devRack').value=0;
+    document.getElementById('devSlot').value=1;
+    document.getElementById('devRemark').value='';
+    document.getElementById('devEnabled').checked=true;
+    document.getElementById('devCode').readOnly=false;
+  }
+  document.getElementById('devDrawer').classList.add('open');
+  document.getElementById('devOverlay').classList.add('open');
+}
+function closeDeviceDrawer(){
+  document.getElementById('devDrawer').classList.remove('open');
+  document.getElementById('devOverlay').classList.remove('open');
+}
+async function saveDevice(){
+  const code = document.getElementById('devCode').value.trim();
+  if (!code){ showToast('error','请填写设备编码'); return; }
+  const ip = document.getElementById('devIp').value.trim();
+  if (!ip){ showToast('error','请填写 IP 地址'); return; }
+  const payload = {
+    deviceCode: code,
+    deviceName: document.getElementById('devName').value.trim(),
+    ip: ip,
+    port: parseInt(document.getElementById('devPort').value||'102',10),
+    plcType: document.getElementById('devType').value,
+    connectTimeout: parseInt(document.getElementById('devConnTimeout').value||'3000',10),
+    receiveTimeout: parseInt(document.getElementById('devRecvTimeout').value||'3000',10),
+    rack: parseInt(document.getElementById('devRack').value||'0',10),
+    slot: parseInt(document.getElementById('devSlot').value||'1',10),
+    enabled: document.getElementById('devEnabled').checked,
+    remark: document.getElementById('devRemark').value.trim()
+  };
+  try {
+    const json = await apiPost('/api/plc/device/save', payload);
+    if (json.success){
+      showToast('success','设备已保存');
+      closeDeviceDrawer();
+      await reloadAll();
+    } else showToast('error', json.message||'保存失败');
+  } catch(e){ showToast('error','保存失败: '+e.message); }
+}
+async function deleteDevice(code){
+  if (!confirm('确定删除设备 '+code+' 吗？相关连接也会断开。')) return;
+  try {
+    const json = await apiPost('/api/plc/device/delete/'+encodeURIComponent(code));
+    if (json.success){ showToast('success','已删除'); await reloadAll(); }
+    else showToast('error', json.message||'删除失败');
+  } catch(e){ showToast('error','删除失败: '+e.message); }
+}
+async function connectDevice(code){
+  try {
+    const json = await apiPost('/api/plc/device/connect/'+encodeURIComponent(code));
+    if (json.success){ showToast('success','已连接 '+code); } else showToast('error', json.message||'连接失败');
+  } catch(e){ showToast('error','连接失败: '+e.message); }
+  finally { await reloadAll(); }
+}
+async function disconnectDevice(code){
+  try {
+    const json = await apiPost('/api/plc/device/disconnect/'+encodeURIComponent(code));
+    if (json.success){ showToast('info','已断开 '+code); } else showToast('error', json.message||'断开失败');
+  } catch(e){ showToast('error','断开失败: '+e.message); }
+  finally { await reloadAll(); }
+}
+async function reconnectDevice(code){
+  try {
+    const json = await apiPost('/api/plc/device/reconnect/'+encodeURIComponent(code));
+    if (json.success){ showToast('success','重连成功 '+code); } else showToast('error', json.message||'重连失败');
+  } catch(e){ showToast('error','重连失败: '+e.message); }
+  finally { await reloadAll(); }
+}
+async function connectAll(){
+  showToast('info','正在连接所有启用设备...');
+  try {
+    const json = await apiPost('/api/plc/device/connect-all');
+    if (json.success){ showToast('success','已全部发起连接'); } else showToast('error', json.message||'连接失败');
+  } catch(e){ showToast('error','连接失败: '+e.message); }
+  finally { await reloadAll(); }
+}
+
+// ==================== 变量抽屉 ====================
+function openVarDrawer(id){
+  const isEdit = (id!==undefined && id!==null);
+  document.getElementById('varTitle').textContent = isEdit ? '编辑变量' : '新增变量';
+  if (isEdit){
+    const v = variables.find(x=>x.id===id);
+    if (!v) return;
+    document.getElementById('varId').value = v.id;
+    document.getElementById('varDevice').value = v.deviceCode;
+    document.getElementById('varName').value = v.varName;
+    document.getElementById('varAddress').value = v.varAddress;
+    document.getElementById('varType').value = v.dataType;
+    document.getElementById('varRw').value = v.readWrite;
+    document.getElementById('varPollInterval').value = v.pollInterval??1000;
+    document.getElementById('varStrLen').value = v.strLength??0;
+    document.getElementById('varRemark').value = v.remark||'';
+    document.getElementById('varPollEnable').checked = yn(v.pollEnable);
+  } else {
+    document.getElementById('varId').value='';
+    document.getElementById('varDevice').selectedIndex=0;
+    document.getElementById('varName').value='';
+    document.getElementById('varAddress').value='';
+    document.getElementById('varType').value='BOOL';
+    document.getElementById('varRw').value='READ';
+    document.getElementById('varPollInterval').value=1000;
+    document.getElementById('varStrLen').value=0;
+    document.getElementById('varRemark').value='';
+    document.getElementById('varPollEnable').checked=false;
+  }
+  onVarTypeChange();
+  document.getElementById('varDrawer').classList.add('open');
+  document.getElementById('varOverlay').classList.add('open');
+}
+function closeVarDrawer(){
+  document.getElementById('varDrawer').classList.remove('open');
+  document.getElementById('varOverlay').classList.remove('open');
+}
+function onVarTypeChange(){
+  const isStr = document.getElementById('varType').value==='STRING';
+  document.getElementById('varStrLenBox').style.display = isStr ? 'block' : 'none';
+}
+async function saveVar(){
+  const deviceCode = document.getElementById('varDevice').value;
+  if (!deviceCode){ showToast('error','请先选择所属设备'); return; }
+  const varName = document.getElementById('varName').value.trim();
+  if (!varName){ showToast('error','请填写变量名'); return; }
+  const varAddress = document.getElementById('varAddress').value.trim();
+  if (!varAddress){ showToast('error','请填写 PLC 地址'); return; }
+  const payload = {
+    id: document.getElementById('varId').value || undefined,
+    deviceCode, varName, varAddress,
+    dataType: document.getElementById('varType').value,
+    readWrite: document.getElementById('varRw').value,
+    pollEnable: document.getElementById('varPollEnable').checked,
+    pollInterval: parseInt(document.getElementById('varPollInterval').value||'1000',10),
+    strLength: parseInt(document.getElementById('varStrLen').value||'0',10),
+    remark: document.getElementById('varRemark').value.trim()
+  };
+  try {
+    const json = await apiPost('/api/plc/variable/save', payload);
+    if (json.success){ showToast('success','变量已保存'); closeVarDrawer(); await reloadAll(); }
+    else showToast('error', json.message||'保存失败');
+  } catch(e){ showToast('error','保存失败: '+e.message); }
+}
+async function deleteVar(id){
+  if (!confirm('确定删除该变量吗？')) return;
+  try {
+    const json = await apiPost('/api/plc/variable/delete/'+id);
+    if (json.success){ showToast('success','已删除'); await reloadAll(); }
+    else showToast('error', json.message||'删除失败');
+  } catch(e){ showToast('error','删除失败: '+e.message); }
+}
+
+// ==================== 手动读写 ====================
+function setRwMode(mode){
+  rwMode = mode;
+  document.getElementById('tabAddr').classList.toggle('active', mode==='addr');
+  document.getElementById('tabVar').classList.toggle('active', mode==='var');
+  document.getElementById('rwAddrBox').style.display = mode==='addr' ? 'block' : 'none';
+  document.getElementById('rwVarBox').style.display = mode==='var' ? 'block' : 'none';
+  if (mode==='var') fillRwVarName();
+}
+async function manualRead(){
+  const deviceCode = document.getElementById('rwDevice').value;
+  if (!deviceCode){ showToast('error','请先选择设备'); return; }
+  const resEl = document.getElementById('rwResult');
+  const errEl = document.getElementById('rwErr');
+  errEl.style.display='none';
+  let url;
+  if (rwMode==='addr'){
+    const address = document.getElementById('rwAddress').value.trim();
+    const type = document.getElementById('rwType').value;
+    if (!address){ showToast('error','请填写地址'); return; }
+    url = `/api/plc/read?deviceCode=${encodeURIComponent(deviceCode)}&address=${encodeURIComponent(address)}&type=${encodeURIComponent(type)}`;
+  } else {
+    const varName = document.getElementById('rwVarName').value;
+    if (!varName){ showToast('error','请选择变量名'); return; }
+    url = `/api/plc/read-var?deviceCode=${encodeURIComponent(deviceCode)}&varName=${encodeURIComponent(varName)}`;
+  }
+  try {
+    const json = await apiGet(url);
+    if (json.success){
+      resEl.textContent = JSON.stringify(json.data);
+      resEl.className = 'v ok';
+    } else {
+      resEl.textContent = '—'; resEl.className='v';
+      errEl.textContent = json.message||'读取失败'; errEl.style.display='block';
+    }
+  } catch(e){ resEl.textContent='—'; resEl.className='v'; errEl.textContent=e.message; errEl.style.display='block'; }
+}
+async function manualWrite(){
+  const deviceCode = document.getElementById('rwDevice').value;
+  if (!deviceCode){ showToast('error','请先选择设备'); return; }
+  const value = document.getElementById('rwValue').value;
+  const resEl = document.getElementById('rwResult');
+  const errEl = document.getElementById('rwErr');
+  errEl.style.display='none';
+  let url, payload;
+  if (rwMode==='addr'){
+    const address = document.getElementById('rwAddress').value.trim();
+    const type = document.getElementById('rwType').value;
+    if (!address){ showToast('error','请填写地址'); return; }
+    url = '/api/plc/write';
+    payload = { deviceCode, address, type, value };
+  } else {
+    const varName = document.getElementById('rwVarName').value;
+    if (!varName){ showToast('error','请选择变量名'); return; }
+    url = '/api/plc/write-var';
+    payload = { deviceCode, varName, value };
+  }
+  try {
+    const json = await apiPost(url, payload);
+    if (json.success){ showToast('success','写入成功'); resEl.textContent='✓ 写入成功'; resEl.className='v ok'; }
+    else { resEl.textContent='—'; resEl.className='v'; errEl.textContent=json.message||'写入失败'; errEl.style.display='block'; }
+  } catch(e){ resEl.textContent='—'; resEl.className='v'; errEl.textContent=e.message; errEl.style.display='block'; }
+}
+
+// ==================== 实时监控 ====================
+function monitorUrl(){
+  const deviceCode = document.getElementById('rwDevice').value;
+  if (!deviceCode) return null;
+  if (rwMode==='addr'){
+    const address = document.getElementById('rwAddress').value.trim();
+    const type = document.getElementById('rwType').value;
+    if (!address) return null;
+    return `/api/plc/read?deviceCode=${encodeURIComponent(deviceCode)}&address=${encodeURIComponent(address)}&type=${encodeURIComponent(type)}`;
+  } else {
+    const varName = document.getElementById('rwVarName').value;
+    if (!varName) return null;
+    return `/api/plc/read-var?deviceCode=${encodeURIComponent(deviceCode)}&varName=${encodeURIComponent(varName)}`;
+  }
+}
+function nowStr(){ const d=new Date(); return d.toLocaleTimeString('zh-CN',{hour12:false})+'.'+String(d.getMilliseconds()).padStart(3,'0'); }
+function logMonitor(text, cls){
+  const log = document.getElementById('monLog');
+  const line = document.createElement('div');
+  line.className='line';
+  line.innerHTML = `<span class="t">[${nowStr()}]</span> <span class="${cls||''}">${esc(text)}</span>`;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+async function monitorTick(){
+  const url = monitorUrl();
+  if (!url){ stopMonitor(); showToast('error','监控目标不完整（请选择设备/地址/变量）'); return; }
+  try {
+    const json = await apiGet(url);
+    if (json.success) logMonitor('值 = '+JSON.stringify(json.data), 'val');
+    else logMonitor('错误: '+(json.message||'读取失败'), 'err');
+  } catch(e){ logMonitor('异常: '+e.message, 'err'); }
+}
+function startMonitor(){
+  const url = monitorUrl();
+  if (!url){ showToast('error','请先选择设备与地址/变量'); return; }
+  if (monitorTimer) return;
+  const interval = Math.max(200, parseInt(document.getElementById('monInterval').value||'1000',10));
+  document.getElementById('monStartBtn').style.display='none';
+  document.getElementById('monStopBtn').style.display='inline-flex';
+  logMonitor('▶ 开始监控，间隔 '+interval+'ms');
+  monitorTick();
+  monitorTimer = setInterval(monitorTick, interval);
+}
+function stopMonitor(){
+  if (monitorTimer){ clearInterval(monitorTimer); monitorTimer=null; }
+  document.getElementById('monStartBtn').style.display='inline-flex';
+  document.getElementById('monStopBtn').style.display='none';
+  logMonitor('⏹ 已停止监控');
+}
+function clearMonitor(){
+  document.getElementById('monLog').innerHTML = '<div class="line"><span class="t">// 监控日志已清空</span></div>';
+}
+
+// ==================== 键盘 ====================
+document.addEventListener('keydown', e=>{
+  if (e.key==='Escape'){ closeDeviceDrawer(); closeVarDrawer(); }
+});
+
+// ==================== 启动 ====================
+init();
+</script>
+</body>
+</html>

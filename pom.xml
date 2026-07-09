@@ -23,6 +23,8 @@
     <properties>
         <java.version>1.8</java.version>
         <javafx.version>17.0.6</javafx.version>
+        <s7.version>2.1</s7.version>
+        <iot.version>1.5.3</iot.version>
     </properties>
 
     <dependencies>
@@ -134,6 +136,17 @@
             <version>4.5.14</version>
         </dependency>
 
+        <!--s7-->
+        <dependency>
+            <groupId>com.github.s7connector</groupId>
+            <artifactId>s7connector</artifactId>
+            <version>${s7.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.xingshuangs</groupId>
+            <artifactId>iot-communication</artifactId>
+            <version>${iot.version}</version>
+        </dependency>
     </dependencies>
 
     <!-- 国内 Maven 镜像加速 -->
