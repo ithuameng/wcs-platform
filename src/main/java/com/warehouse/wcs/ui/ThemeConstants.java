@@ -88,6 +88,26 @@ public final class ThemeConstants {
     public static final String TAG_DEV_BG          = "#052e16";
     public static final String TAG_DEV_TEXT        = "#4ade80";
 
+    // ==================== 任务路径连线 ====================
+
+    /** 路径主色（cyan，高亮流动段） */
+    public static final String PATH_CYAN        = "#06b6d4";
+    /** 路径浅 cyan（渐变终点 / 箭头 / 节点） */
+    public static final String PATH_CYAN_LIGHT  = "#67e8f9";
+    /** 路径深 cyan（光晕 / 底层） */
+    public static final String PATH_CYAN_DARK   = "#0891b2";
+    /** 路径柔 cyan（已完成段 / 待执行段描边） */
+    public static final String PATH_CYAN_SOFT   = "#22d3ee";
+    /** 路径极浅 cyan（箭头描边） */
+    public static final String PATH_CYAN_PALE   = "#cffafe";
+    /** 路径成功 / 终点色（绿） */
+    public static final String PATH_GREEN       = "#4ade80";
+    public static final String PATH_GREEN_LIGHT = "#bbf7d0";
+    /** 路径失败色（红） */
+    public static final String PATH_RED         = "#ef4444";
+    public static final String PATH_RED_LIGHT   = "#fca5a5";
+    public static final String PATH_RED_PALE    = "#fecaca";
+
     // ==================== 转换工具 ====================
 
     /** 将 hex 字符串转为 JavaFX Color（供需要 Color 对象的场景使用） */

@@ -27,7 +27,6 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Polygon;
 import javafx.scene.shape.StrokeLineCap;
-import javafx.scene.text.Font;
 
 import javafx.util.Duration;
 
@@ -878,19 +877,35 @@ public class PositionGridPanel {
             }
         }
 
+        // 起点 / 终点 / 失败点 判定
+        String startCode = steps.isEmpty() ? null : steps.get(0).getFromPosition();
+        String endCode   = steps.isEmpty() ? null : steps.get(steps.size() - 1).getToPosition();
+        Set<String> failedCodes = new HashSet<>();
+        for (TaskStep step : steps) {
+            if (step.getStatus() == StepStatus.FAILED && step.getToPosition() != null) {
+                failedCodes.add(step.getToPosition());
+            }
+        }
+
         // 逐段绘制（只画两端都在当前层的线段，跨层的通过层按钮高亮引导）
         for (TaskStep step : steps) {
             StackPane fc = (step.getFromPosition() != null) ? gridCellMap.get(step.getFromPosition()) : null;
             StackPane tc = (step.getToPosition() != null) ? gridCellMap.get(step.getToPosition()) : null;
             if (fc != null && tc != null) {
-                drawSegment(fc, tc);
+                drawSegment(fc, tc, step.getStatus());
             }
         }
 
-        // 节点脉冲标记
+        // 节点标记（区分 起点 / 终点 / 途经 / 失败）
         for (String code : involved) {
             StackPane cell = gridCellMap.get(code);
-            if (cell != null) drawNodeMarker(cell);
+            if (cell == null) continue;
+            NodeRole role;
+            if (failedCodes.contains(code))        role = NodeRole.FAILED;
+            else if (code.equals(startCode))       role = NodeRole.START;
+            else if (code.equals(endCode))         role = NodeRole.END;
+            else                                    role = NodeRole.VIA;
+            drawNodeMarker(cell, role);
         }
 
         // 层按钮联动高亮（只高亮非当前层）
@@ -898,8 +913,17 @@ public class PositionGridPanel {
         updateLayerButtonHighlights(involvedLayers);
     }
 
-    /** 绘制一段连接线：底层光晕 + 流动虚线 + 方向箭头 */
-    private void drawSegment(StackPane fc, StackPane tc) {
+    /**
+     * 绘制一段连接线，按步骤状态分级：
+     *  DONE      → 淡实线（已走过，弱化）
+     *  EXECUTING → 高亮流动虚线（当前焦点）
+     *  PENDING   → 淡虚线慢流动（待执行）
+     *  FAILED    → 红色虚线（异常）
+     *  CANCELLED → 不绘制
+     */
+    private void drawSegment(StackPane fc, StackPane tc, StepStatus status) {
+        if (status == StepStatus.CANCELLED) return;
+
         Bounds fb = fc.getBoundsInParent();
         Bounds tb = tc.getBoundsInParent();
         double x1 = fb.getMinX() + fb.getWidth() / 2;
@@ -915,32 +939,65 @@ public class PositionGridPanel {
         double sx = x1 + ux * pad, sy = y1 + uy * pad;
         double ex = x2 - ux * pad, ey = y2 - uy * pad;
 
+        // ── 按状态确定线型 / 配色 ──
+        boolean flowing = (status == StepStatus.EXECUTING || status == StepStatus.PENDING);
+        boolean dashed  = (status != StepStatus.DONE);
+        double baseAlpha, lineAlpha, glowAlpha, glowBlur, flowDur;
+        String baseCol, lineCol1, lineCol2, arrowCol, arrowStroke, glowCol;
+        switch (status) {
+            case DONE:
+                baseAlpha = 0.10; lineAlpha = 0.35; glowAlpha = 0; glowBlur = 0; flowDur = 0.9;
+                baseCol = ThemeConstants.PATH_CYAN_DARK; lineCol1 = ThemeConstants.PATH_CYAN_SOFT; lineCol2 = ThemeConstants.PATH_CYAN_SOFT;
+                arrowCol = ThemeConstants.PATH_CYAN_SOFT; arrowStroke = ThemeConstants.PATH_CYAN_PALE; glowCol = ThemeConstants.PATH_CYAN_DARK;
+                break;
+            case PENDING:
+                baseAlpha = 0.08; lineAlpha = 0.45; glowAlpha = 0.4; glowBlur = 6; flowDur = 2.2;
+                baseCol = ThemeConstants.PATH_CYAN_DARK; lineCol1 = ThemeConstants.PATH_CYAN_SOFT; lineCol2 = ThemeConstants.PATH_CYAN_LIGHT;
+                arrowCol = ThemeConstants.PATH_CYAN_LIGHT; arrowStroke = ThemeConstants.PATH_CYAN_PALE; glowCol = ThemeConstants.PATH_CYAN_SOFT;
+                break;
+            case FAILED:
+                baseAlpha = 0.20; lineAlpha = 0.85; glowAlpha = 0.5; glowBlur = 8; flowDur = 0.9;
+                baseCol = ThemeConstants.PATH_RED; lineCol1 = ThemeConstants.PATH_RED; lineCol2 = ThemeConstants.PATH_RED_LIGHT;
+                arrowCol = ThemeConstants.PATH_RED; arrowStroke = ThemeConstants.PATH_RED_PALE; glowCol = ThemeConstants.PATH_RED;
+                break;
+            case EXECUTING:
+            default:
+                baseAlpha = 0.16; lineAlpha = 1.0; glowAlpha = 0.6; glowBlur = 6; flowDur = 0.9;
+                baseCol = ThemeConstants.PATH_CYAN; lineCol1 = ThemeConstants.PATH_CYAN; lineCol2 = ThemeConstants.PATH_CYAN_LIGHT;
+                arrowCol = ThemeConstants.PATH_CYAN; arrowStroke = ThemeConstants.PATH_CYAN_PALE; glowCol = ThemeConstants.PATH_CYAN_SOFT;
+                break;
+        }
+
         // 底层光晕（粗、半透明、模糊）
         Line base = new Line(sx, sy, ex, ey);
-        base.setStroke(Color.web("#06b6d4", 0.16));
+        base.setStroke(Color.web(baseCol, baseAlpha));
         base.setStrokeWidth(8);
         base.setStrokeLineCap(StrokeLineCap.ROUND);
-        base.setEffect(new DropShadow(14, 0, 0, Color.web("#0891b2")));
+        if (glowBlur > 0) base.setEffect(new DropShadow(glowBlur + 8, 0, 0, Color.web(glowCol, glowAlpha)));
         lineOverlay.getChildren().add(base);
 
-        // 流动虚线（cyan 渐变 + 流动动画）
+        // 主线（渐变 + 线型）
         Line line = new Line(sx, sy, ex, ey);
-        line.setStroke(makeStrokeGradient(sx, sy, ex, ey));
+        line.setStroke(new LinearGradient(sx, sy, ex, ey, false, CycleMethod.NO_CYCLE,
+                new Stop(0, Color.web(lineCol1, lineAlpha)),
+                new Stop(1, Color.web(lineCol2, lineAlpha))));
         line.setStrokeWidth(2.6);
         line.setStrokeLineCap(StrokeLineCap.ROUND);
-        line.getStrokeDashArray().setAll(10.0, 9.0);
-        line.setEffect(new DropShadow(6, 0, 0, Color.web("#22d3ee")));
+        if (dashed) line.getStrokeDashArray().setAll(10.0, 9.0);
+        if (glowBlur > 0) line.setEffect(new DropShadow(glowBlur, 0, 0, Color.web(glowCol, glowAlpha)));
         lineOverlay.getChildren().add(line);
 
-        Timeline flow = new Timeline(
-                new KeyFrame(Duration.ZERO,
-                        new KeyValue(line.strokeDashOffsetProperty(), 0.0)),
-                new KeyFrame(Duration.seconds(0.9),
-                        new KeyValue(line.strokeDashOffsetProperty(), -19.0))
-        );
-        flow.setCycleCount(Timeline.INDEFINITE);
-        flow.play();
-        pathAnims.add(flow);
+        if (flowing) {
+            Timeline flow = new Timeline(
+                    new KeyFrame(Duration.ZERO,
+                            new KeyValue(line.strokeDashOffsetProperty(), 0.0)),
+                    new KeyFrame(Duration.seconds(flowDur),
+                            new KeyValue(line.strokeDashOffsetProperty(), -19.0))
+            );
+            flow.setCycleCount(Timeline.INDEFINITE);
+            flow.play();
+            pathAnims.add(flow);
+        }
 
         // 方向箭头（指向目标位边缘）
         double ang = Math.atan2(uy, ux);
@@ -950,37 +1007,92 @@ public class PositionGridPanel {
                 ex - al * Math.cos(ang - Math.PI / 7), ey - al * Math.sin(ang - Math.PI / 7),
                 ex - al * Math.cos(ang + Math.PI / 7), ey - al * Math.sin(ang + Math.PI / 7)
         );
-        arrow.setFill(Color.web("#06b6d4"));
-        arrow.setStroke(Color.web("#cffafe"));
+        arrow.setFill(Color.web(arrowCol, dashed ? 0.85 : 1.0));
+        arrow.setStroke(Color.web(arrowStroke));
         arrow.setStrokeWidth(0.6);
-        arrow.setEffect(new DropShadow(6, 0, 0, Color.web("#22d3ee")));
+        if (glowBlur > 0) arrow.setEffect(new DropShadow(glowBlur, 0, 0, Color.web(glowCol, glowAlpha)));
         lineOverlay.getChildren().add(arrow);
     }
 
-    /** 点位脉冲标记（发光圆环呼吸） */
-    private void drawNodeMarker(StackPane cell) {
+    /** 节点角色：起点 / 终点 / 途经 / 失败 */
+    private enum NodeRole { START, END, VIA, FAILED }
+
+    /** 点位标记：按角色区分样式（起点/终点带文字，途经脉冲环，失败红色叉） */
+    private void drawNodeMarker(StackPane cell, NodeRole role) {
         Bounds b = cell.getBoundsInParent();
         double cx = b.getMinX() + b.getWidth() / 2;
         double cy = b.getMinY() + b.getHeight() / 2;
 
-        Circle ring = new Circle(cx, cy, 4);
-        ring.setFill(Color.web("#06b6d4", 0.0));
-        ring.setStroke(Color.web("#67e8f9"));
-        ring.setStrokeWidth(2);
-        ring.setEffect(new DropShadow(8, 0, 0, Color.web("#22d3ee")));
-        lineOverlay.getChildren().add(ring);
+        switch (role) {
+            case START:
+                drawEndpoint(cx, cy, ThemeConstants.PATH_CYAN_SOFT, ThemeConstants.PATH_CYAN_LIGHT,
+                        ThemeConstants.PATH_CYAN_SOFT, "起");
+                break;
+            case END:
+                drawEndpoint(cx, cy, ThemeConstants.PATH_GREEN, ThemeConstants.PATH_GREEN_LIGHT,
+                        ThemeConstants.PATH_GREEN, "终");
+                break;
+            case FAILED:
+                Circle fr = new Circle(cx, cy, 6);
+                fr.setFill(Color.web(ThemeConstants.PATH_RED, 0.0));
+                fr.setStroke(Color.web(ThemeConstants.PATH_RED));
+                fr.setStrokeWidth(2);
+                fr.setEffect(new DropShadow(8, 0, 0, Color.web(ThemeConstants.PATH_RED, 0.6)));
+                lineOverlay.getChildren().add(fr);
+                Line l1 = new Line(cx - 4, cy - 4, cx + 4, cy + 4);
+                Line l2 = new Line(cx - 4, cy + 4, cx + 4, cy - 4);
+                for (Line l : new Line[]{l1, l2}) {
+                    l.setStroke(Color.web(ThemeConstants.PATH_RED_PALE));
+                    l.setStrokeWidth(1.6);
+                    l.setStrokeLineCap(StrokeLineCap.ROUND);
+                    lineOverlay.getChildren().add(l);
+                }
+                break;
+            case VIA:
+            default:
+                Circle ring = new Circle(cx, cy, 4);
+                ring.setFill(Color.web(ThemeConstants.PATH_CYAN, 0.0));
+                ring.setStroke(Color.web(ThemeConstants.PATH_CYAN_LIGHT));
+                ring.setStrokeWidth(2);
+                ring.setEffect(new DropShadow(8, 0, 0, Color.web(ThemeConstants.PATH_CYAN_SOFT)));
+                lineOverlay.getChildren().add(ring);
 
-        Timeline pulse = new Timeline(
-                new KeyFrame(Duration.ZERO,
-                        new KeyValue(ring.radiusProperty(), 4.0),
-                        new KeyValue(ring.opacityProperty(), 1.0)),
-                new KeyFrame(Duration.millis(750),
-                        new KeyValue(ring.radiusProperty(), 9.0),
-                        new KeyValue(ring.opacityProperty(), 0.25))
-        );
-        pulse.setCycleCount(Timeline.INDEFINITE);
-        pulse.play();
-        pathAnims.add(pulse);
+                Timeline pulse = new Timeline(
+                        new KeyFrame(Duration.ZERO,
+                                new KeyValue(ring.radiusProperty(), 4.0),
+                                new KeyValue(ring.opacityProperty(), 1.0)),
+                        new KeyFrame(Duration.millis(750),
+                                new KeyValue(ring.radiusProperty(), 9.0),
+                                new KeyValue(ring.opacityProperty(), 0.25))
+                );
+                pulse.setCycleCount(Timeline.INDEFINITE);
+                pulse.play();
+                pathAnims.add(pulse);
+                break;
+        }
+    }
+
+    /** 起点/终点：实心发光点 + 外发光环 + 文字标记 */
+    private void drawEndpoint(double cx, double cy, String fill, String stroke, String glow, String text) {
+        double r = 6;
+        Circle c = new Circle(cx, cy, r);
+        c.setFill(Color.web(fill, 0.9));
+        c.setStroke(Color.web(stroke));
+        c.setStrokeWidth(1.5);
+        c.setEffect(new DropShadow(10, 0, 0, Color.web(glow, 0.7)));
+        lineOverlay.getChildren().add(c);
+
+        Circle halo = new Circle(cx, cy, r + 3);
+        halo.setFill(Color.web(fill, 0.0));
+        halo.setStroke(Color.web(glow, 0.5));
+        halo.setStrokeWidth(1);
+        lineOverlay.getChildren().add(halo);
+
+        Label tag = new Label(text);
+        tag.setStyle("-fx-text-fill: #fff; -fx-font-size: 8px; -fx-font-weight: bold;");
+        tag.setLayoutX(cx - 4);
+        tag.setLayoutY(cy - r - 9);
+        lineOverlay.getChildren().add(tag);
     }
 
     /** 层按钮联动高亮：涉及层按钮加呼吸光晕，无任务时恢复默认 */
@@ -998,12 +1110,6 @@ public class PositionGridPanel {
                         + "-fx-background-color: #222839; -fx-border-color: #2a3550; -fx-border-width: 1; -fx-cursor: hand;");
             }
         }
-    }
-
-    private static LinearGradient makeStrokeGradient(double x1, double y1, double x2, double y2) {
-        return new LinearGradient(x1, y1, x2, y2, false, CycleMethod.NO_CYCLE,
-                new Stop(0, Color.web("#06b6d4")),
-                new Stop(1, Color.web("#67e8f9")));
     }
 
     /** 判断任务计划是否仍活跃（未全部完成、未取消） */
