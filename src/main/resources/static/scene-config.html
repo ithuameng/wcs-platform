@@ -2422,7 +2422,7 @@ function currentFormData() {
     sceneCode: g('f_sceneCode')?.value?.trim() || '',
     sceneName: g('f_sceneName')?.value?.trim() || '',
     description: g('f_description')?.value?.trim() || '',
-    latentEnabled: isOn('tg_latent'), carryEnabled: isOn('tg_carry'),
+    latentEnabled: isOn('tg_latentEnabled'), carryEnabled: isOn('tg_carryEnabled'),
     inboundEnabled: isOn('tg_inboundEnabled'), outboundEnabled: isOn('tg_outboundEnabled'),
     moveEnabled: isOn('tg_moveEnabled'), replenishEnabled: isOn('tg_replenishEnabled'),
     inboundStrategyChain: getChainData('inboundStrategyChain'),
