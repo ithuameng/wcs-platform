@@ -438,11 +438,9 @@
       <!-- 实时监控面板 -->
       <div class="panel">
         <h3>📡 实时轮询监控</h3>
+        <div class="form-hint" style="margin-bottom:6px;">间隔(ms)</div>
         <div class="monitor-bar">
-          <label class="form-field" style="flex:1; min-width:120px;">
-            <span class="form-hint">间隔(ms)</span>
-            <input class="form-input" id="monInterval" type="number" value="1000" style="width:100%;">
-          </label>
+          <input class="form-input" id="monInterval" type="number" value="1000" style="flex:1; min-width:120px;">
           <button class="btn btn-success btn-sm" id="monStartBtn" onclick="startMonitor()">▶ 开始监控</button>
           <button class="btn btn-danger btn-sm" id="monStopBtn" onclick="stopMonitor()" style="display:none;">⏹ 停止</button>
           <button class="btn btn-ghost btn-sm" onclick="clearMonitor()">🧹 清空</button>
