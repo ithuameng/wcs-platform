@@ -56,6 +56,9 @@ public class PositionManagePanel {
     private TextField searchField;
     private ComboBox<String> filterZoneCombo;
     private ComboBox<String> filterStateCombo;
+    private Label filterZoneLabel;
+    private Label filterStateLabel;
+    private Label gridHintLabel;
 
     // ── 编辑表单 ──
     private TextField codeField;
@@ -277,8 +280,8 @@ public class PositionManagePanel {
             }
         });
 
-        Label filterLabel = new Label("区域:");
-        filterLabel.getStyleClass().add("form-label");
+        filterZoneLabel = new Label("区域:");
+        filterZoneLabel.getStyleClass().add("form-label");
         filterZoneCombo = new ComboBox<>();
         filterZoneCombo.getItems().add("全部");
         filterZoneCombo.getItems().addAll(zoneLabelMap.keySet());
@@ -286,8 +289,8 @@ public class PositionManagePanel {
         filterZoneCombo.setPrefWidth(180);
         filterZoneCombo.setOnAction(e -> { applyFilters(); tablePanel.resetPage(); });
 
-        Label stateFilterLabel = new Label("状态:");
-        stateFilterLabel.getStyleClass().add("form-label");
+        filterStateLabel = new Label("状态:");
+        filterStateLabel.getStyleClass().add("form-label");
         filterStateCombo = new ComboBox<>();
         filterStateCombo.getItems().add("全部");
         filterStateCombo.getItems().addAll("空闲 (FREE)", "有空架 (HAS_RACK)", "有货品 (HAS_RACK_GOODS)", "锁定 (LOCKED)");
@@ -295,9 +298,16 @@ public class PositionManagePanel {
         filterStateCombo.setPrefWidth(155);
         filterStateCombo.setOnAction(e -> { applyFilters(); tablePanel.resetPage(); });
 
+        // 网络视图说明（默认隐藏，切到网格视图时显示，占据原筛选下拉框位置）
+        gridHintLabel = new Label("网络视图 · 区域/状态筛选不生效 · 可拖动平移");
+        gridHintLabel.getStyleClass().add("form-label");
+        gridHintLabel.setStyle("-fx-text-fill: #8b949e; -fx-font-size: 10px;");
+        gridHintLabel.setVisible(false);
+        gridHintLabel.setManaged(false);
+
         Region searchSpacer = new Region();
         HBox.setHgrow(searchSpacer, Priority.ALWAYS);
-        searchRow.getChildren().addAll(searchField, searchSpacer, filterLabel, filterZoneCombo, stateFilterLabel, filterStateCombo);
+        searchRow.getChildren().addAll(searchField, searchSpacer, filterZoneLabel, filterZoneCombo, filterStateLabel, filterStateCombo, gridHintLabel);
         return searchRow;
     }
 
@@ -457,6 +467,8 @@ public class PositionManagePanel {
             tableArea.setManaged(false);
             gridArea.setVisible(true);
             gridArea.setManaged(true);
+            // 区域/状态筛选仅对表格生效，网络视图下隐藏（搜索框仍保留）
+            setFilterVisible(false);
             updateTaskPathHighlight(searchField.getText());
             gridPanel.setSearchKeyword(searchField.getText());
             gridPanel.render(sourceItems);
@@ -466,6 +478,32 @@ public class PositionManagePanel {
             gridArea.setManaged(false);
             tableArea.setVisible(true);
             tableArea.setManaged(true);
+            setFilterVisible(true);
+        }
+    }
+
+    /** 切换区域/状态筛选下拉框（含标签）的可见性与布局占用 */
+    private void setFilterVisible(boolean visible) {
+        if (filterZoneLabel != null) {
+            filterZoneLabel.setVisible(visible);
+            filterZoneLabel.setManaged(visible);
+        }
+        if (filterZoneCombo != null) {
+            filterZoneCombo.setVisible(visible);
+            filterZoneCombo.setManaged(visible);
+        }
+        if (filterStateLabel != null) {
+            filterStateLabel.setVisible(visible);
+            filterStateLabel.setManaged(visible);
+        }
+        if (filterStateCombo != null) {
+            filterStateCombo.setVisible(visible);
+            filterStateCombo.setManaged(visible);
+        }
+        // 网络视图说明与筛选下拉框互斥：表格显示筛选、隐藏说明；网格反之
+        if (gridHintLabel != null) {
+            gridHintLabel.setVisible(!visible);
+            gridHintLabel.setManaged(!visible);
         }
     }
 
