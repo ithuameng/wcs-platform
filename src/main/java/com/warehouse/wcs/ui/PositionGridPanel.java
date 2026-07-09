@@ -1026,11 +1026,11 @@ public class PositionGridPanel {
         switch (role) {
             case START:
                 drawEndpoint(cx, cy, ThemeConstants.PATH_CYAN_SOFT, ThemeConstants.PATH_CYAN_LIGHT,
-                        ThemeConstants.PATH_CYAN_SOFT, "起");
+                        ThemeConstants.PATH_CYAN_SOFT);
                 break;
             case END:
                 drawEndpoint(cx, cy, ThemeConstants.PATH_GREEN, ThemeConstants.PATH_GREEN_LIGHT,
-                        ThemeConstants.PATH_GREEN, "终");
+                        ThemeConstants.PATH_GREEN);
                 break;
             case FAILED:
                 Circle fr = new Circle(cx, cy, 6);
@@ -1072,8 +1072,8 @@ public class PositionGridPanel {
         }
     }
 
-    /** 起点/终点：实心发光点 + 外发光环 + 文字标记 */
-    private void drawEndpoint(double cx, double cy, String fill, String stroke, String glow, String text) {
+    /** 起点/终点：实心发光点 + 外发光环（仅以颜色区分起终点，无文字标记） */
+    private void drawEndpoint(double cx, double cy, String fill, String stroke, String glow) {
         double r = 6;
         Circle c = new Circle(cx, cy, r);
         c.setFill(Color.web(fill, 0.9));
@@ -1087,12 +1087,6 @@ public class PositionGridPanel {
         halo.setStroke(Color.web(glow, 0.5));
         halo.setStrokeWidth(1);
         lineOverlay.getChildren().add(halo);
-
-        Label tag = new Label(text);
-        tag.setStyle("-fx-text-fill: #fff; -fx-font-size: 8px; -fx-font-weight: bold;");
-        tag.setLayoutX(cx - 4);
-        tag.setLayoutY(cy - r - 9);
-        lineOverlay.getChildren().add(tag);
     }
 
     /** 层按钮联动高亮：涉及层按钮加呼吸光晕，无任务时恢复默认 */
