@@ -17,8 +17,10 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -366,8 +368,15 @@ public class TaskMonitorPanel {
                 step.getToPosition() != null ? step.getToPosition() : "?");
         Label stepLabel = new Label(stepText);
         stepLabel.setStyle("-fx-text-fill: #cbd5e1; -fx-font-size: 10px; -fx-font-family: 'Consolas';");
+        stepLabel.setMinWidth(Region.USE_PREF_SIZE); // 永远显示完整步骤信息
 
-        row.getChildren().addAll(iconLabel, stepLabel);
+        // 左侧固定信息区：图标 + 步骤描述 + 托盘码（不被失败原因挤压）
+        HBox leftInfo = new HBox(6);
+        leftInfo.setAlignment(Pos.CENTER_LEFT);
+        leftInfo.getChildren().addAll(iconLabel, stepLabel);
+        leftInfo.setMinWidth(Region.USE_PREF_SIZE);
+        leftInfo.setMaxWidth(Region.USE_PREF_SIZE);
+        HBox.setHgrow(leftInfo, Priority.NEVER);
 
         // 搬运AGV执行中且有托盘码时展示
         if (step.getStatus() == StepStatus.EXECUTING && step.getPalletCode() != null
@@ -376,19 +385,34 @@ public class TaskMonitorPanel {
             palletBadge.setStyle("-fx-background-color: #1a3a2a; -fx-text-fill: #4ade80; "
                     + "-fx-font-size: 10px; -fx-padding: 1 6; -fx-background-radius: 3; "
                     + "-fx-font-weight: bold;");
-            row.getChildren().add(palletBadge);
+            leftInfo.getChildren().add(palletBadge);
         }
+
+        // 中间 spacer：把失败原因和操作按钮推到右侧
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        // 右侧动态区：失败原因 + 操作按钮
+        HBox rightBox = new HBox(6);
+        rightBox.setAlignment(Pos.CENTER_RIGHT);
 
         // 失败原因
         if (step.getStatus() == StepStatus.FAILED && step.getFailReason() != null) {
             Label failLabel = new Label("(" + step.getFailReason() + ")");
             failLabel.getStyleClass().add("step-failed");
             failLabel.setStyle("-fx-font-size: 10px;");
-            row.getChildren().add(failLabel);
+            failLabel.setMinWidth(0);                  // 空间不足时允许缩小
+            failLabel.setMaxWidth(260);                // 空间充足时也不要占满整行
+            failLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
+            failLabel.setWrapText(false);
+            Tooltip tip = new Tooltip(step.getFailReason());
+            tip.setWrapText(true);
+            tip.setMaxWidth(400);
+            failLabel.setTooltip(tip);
+            rightBox.getChildren().add(failLabel);
         }
 
-        // ====== 操作按钮区 ======
-
+        // 操作按钮区
         if (step.getStatus() == StepStatus.FAILED && stepExecutor != null) {
             // FAILED：重试按钮
             Button retryBtn = smallButton("重试", "#7c2d12", "#f97316");
@@ -396,7 +420,7 @@ public class TaskMonitorPanel {
                 System.out.println("[GUI] 重试步骤: stepId=" + step.getStepId());
                 stepExecutor.retryFailedStep(step);
             });
-            row.getChildren().add(retryBtn);
+            rightBox.getChildren().add(retryBtn);
 
         } else if (step.getStatus() == StepStatus.EXECUTING && stepExecutor != null) {
             // EXECUTING：取货完成后才能手动完成
@@ -408,17 +432,18 @@ public class TaskMonitorPanel {
                     System.out.println("[GUI] 取货完成: stepId=" + step.getStepId() + " (" + stepText + ")");
                     stepExecutor.handleRcsCallback(step.getStepId(), 3, true);
                 });
-                row.getChildren().add(pickupBtn);
+                rightBox.getChildren().add(pickupBtn);
             } else {
                 Button completeBtn = smallButton("手动完成", "#166534", "#4ade80");
                 completeBtn.setOnAction(e -> {
                     System.out.println("[GUI] 手动触发完成: stepId=" + step.getStepId() + " (" + stepText + ")");
                     stepExecutor.handleRcsCallback(step.getStepId(), 4, null);
                 });
-                row.getChildren().add(completeBtn);
+                rightBox.getChildren().add(completeBtn);
             }
         }
 
+        row.getChildren().addAll(leftInfo, spacer, rightBox);
         return row;
     }
 

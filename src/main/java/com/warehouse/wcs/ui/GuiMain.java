@@ -204,6 +204,7 @@ public class GuiMain extends Application {
 
         VBox wmsColumn = new VBox(3);
         wmsColumn.setPrefWidth(420);
+        wmsColumn.setMinWidth(420);   // 防止任务监控面板长错误文本挤压此列
         wmsColumn.getChildren().addAll(wmsTaskPanel.getPane(), miniOrderPoolPanel.getPane());
         VBox.setVgrow(miniOrderPoolPanel.getPane(), Priority.ALWAYS);
 
