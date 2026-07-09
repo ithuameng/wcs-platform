@@ -695,12 +695,14 @@ public class PositionManagePanel {
         boolean ok = DialogUtil.confirmDanger(
                 pane.getScene().getWindow(),
                 "确认初始化",
-                "确定要将所有库位重置为空闲（FREE）状态吗？\n"
-                + "共 " + sourceItems.size() + " 个库位将被重置，\n"
+                "确定要初始化所有库位吗？\n"
+                + "共 " + sourceItems.size() + " 个库位将被重置：\n"
+                + "  · 出库空架缓存区 → HAS_RACK（空架）\n"
+                + "  · 其余区域 → FREE（空闲）\n"
                 + "托盘码和锁定信息将被清除。\n\n此操作不可撤销！");
         if (ok) {
             int count = positionService.initializeAllPositions();
-            System.out.println("[GUI] 库位初始化完成: 共 " + count + " 个库位已重置为 FREE");
+            System.out.println("[GUI] 库位初始化完成: 共 " + count + " 个库位已重置");
             refreshList();
             if (onRefresh != null) onRefresh.run();
         }

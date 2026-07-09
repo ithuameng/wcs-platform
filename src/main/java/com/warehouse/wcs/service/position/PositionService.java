@@ -649,20 +649,31 @@ public class PositionService {
     }
 
     /**
-     * 初始化所有库位：将所有库位状态重置为 FREE，清除锁信息和托盘码。
+     * 初始化所有库位：清除锁信息和托盘码，根据区域类型设置初始状态。
+     * <ul>
+     *   <li>OUTBOUND_RACK_BUFFER → HAS_RACK（出库空架缓存区固定为空架）</li>
+     *   <li>其余区域 → FREE</li>
+     * </ul>
      * 适用于 GUI 手动重置场景，会同步写回数据库。
      *
      * @return 重置的库位数量
      */
     public int initializeAllPositions() {
         int count = 0;
+        int rackBufferCount = 0;
         for (Position pos : positionMap.values()) {
-            pos.updateState(PositionState.FREE);
             pos.setPalletCode(null);
+            if (pos.getZoneType() == ZoneType.OUTBOUND_RACK_BUFFER) {
+                pos.updateState(PositionState.HAS_RACK);
+                rackBufferCount++;
+            } else {
+                pos.updateState(PositionState.FREE);
+            }
             syncStateToDb(pos);
             count++;
         }
-        log.info("库位初始化完成: 共 {} 个库位已重置为 FREE", count);
+        log.info("库位初始化完成: 共 {} 个库位已重置，其中出库空架缓存区 {} 个重置为 HAS_RACK，其余重置为 FREE",
+                count, rackBufferCount);
         return count;
     }
 
