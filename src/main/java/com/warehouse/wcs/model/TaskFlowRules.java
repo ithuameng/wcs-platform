@@ -1,6 +1,7 @@
 package com.warehouse.wcs.model;
 
 import cn.hutool.json.JSONUtil;
+import com.warehouse.wcs.service.config.SceneSeedLoader;
 import lombok.Builder;
 import lombok.Value;
 import org.slf4j.Logger;
@@ -50,11 +51,41 @@ public class TaskFlowRules {
      * 从 JSON 字符串解析任务流向规则
      */
     public static TaskFlowRules parse(String json) {
+        if (json != null && !json.isEmpty() && !"{}".equals(json)) {
+            try {
+                // 解析四个顶级键
+                Map<String, Object> raw = JSONUtil.toBean(json, Map.class);
+                return TaskFlowRules.builder()
+                        .inbound(parseRule(raw.get("INBOUND")))
+                        .outbound(parseRule(raw.get("OUTBOUND")))
+                        .replenish(parseRule(raw.get("REPLENISH")))
+                        .move(parseRule(raw.get("MOVE")))
+                        .build();
+            } catch (Exception e) {
+                log.warn("解析 taskFlowRules 失败，使用默认值: {}", e.getMessage());
+            }
+        }
+        return buildDefaults();
+    }
+
+    /**
+     * 默认规则的唯一真相源：scene-config-seed.json 的 defaultTaskFlowRules。
+     * 不再硬编码（旧版 buildDefaults 的重复副本已移除），避免与 seed 漂移。
+     */
+    public static TaskFlowRules buildDefaults() {
+        return parseNoFallback(SceneSeedLoader.getDefaultTaskFlowRules());
+    }
+
+    /**
+     * 解析 JSON 但不回退到 buildDefaults，仅用于从 seed 取默认规则，
+     * 防止与 parse() 相互递归导致栈溢出。
+     * 仅当 seed 资源缺失/损坏时返回全空的规则对象。
+     */
+    private static TaskFlowRules parseNoFallback(String json) {
         if (json == null || json.isEmpty() || "{}".equals(json)) {
-            return buildDefaults();
+            return TaskFlowRules.builder().build();
         }
         try {
-            // 解析四个顶级键
             Map<String, Object> raw = JSONUtil.toBean(json, Map.class);
             return TaskFlowRules.builder()
                     .inbound(parseRule(raw.get("INBOUND")))
@@ -63,49 +94,9 @@ public class TaskFlowRules {
                     .move(parseRule(raw.get("MOVE")))
                     .build();
         } catch (Exception e) {
-            log.warn("解析 taskFlowRules 失败，使用默认值: {}", e.getMessage());
-            return buildDefaults();
+            log.error("解析默认 taskFlowRules 失败，请检查 scene-config-seed.json: {}", e.getMessage());
+            return TaskFlowRules.builder().build();
         }
-    }
-
-    /**
-     * 构建默认规则（兼容旧版硬编码行为）
-     */
-    public static TaskFlowRules buildDefaults() {
-        return TaskFlowRules.builder()
-                .inbound(FlowRule.builder()
-                        .sourceZones(Arrays.asList("INBOUND_BUFFER", "OUTBOUND_BUFFER", "OUTBOUND_RACK_BUFFER"))
-                        .targetZone("STORAGE")
-                        .sourceExpect("HAS_RACK_GOODS")
-                        .targetExpect("FREE")
-                        .taskLabels(new LinkedHashMap<String, String>() {{
-                            put("INBOUND_BUFFER", "入库");
-                            put("OUTBOUND_BUFFER", "余料回库");
-                            put("OUTBOUND_RACK_BUFFER", "余料回库");
-                        }})
-                        .build())
-                .outbound(FlowRule.builder()
-                        .sourceZones(Arrays.asList("STORAGE"))
-                        .targetZone("OUTBOUND_BUFFER")
-                        .sourceExpect("HAS_RACK_GOODS")
-                        .targetExpect("FREE")
-                        .taskLabels(buildMap("STORAGE", "出库"))
-                        .build())
-                .replenish(FlowRule.builder()
-                        .sourceZones(Arrays.asList("DOCK", "OUTBOUND_BUFFER"))
-                        .targetZone("INBOUND_BUFFER")
-                        .sourceExpect("HAS_RACK")
-                        .targetExpect("FREE")
-                        .taskLabels(buildMap("DOCK", "跨区补空架", "OUTBOUND_BUFFER", "跨区补空架"))
-                        .build())
-                .move(FlowRule.builder()
-                        .sourceZones(Arrays.asList("STORAGE"))
-                        .targetZone("STORAGE")
-                        .sourceExpect("HAS_RACK_GOODS")
-                        .targetExpect("FREE")
-                        .taskLabels(buildMap("STORAGE", "移库"))
-                        .build())
-                .build();
     }
 
     /**
@@ -164,18 +155,5 @@ public class TaskFlowRules {
             log.warn("解析流向规则失败: {}", e.getMessage());
             return null;
         }
-    }
-
-    private static <K, V> Map<K, V> buildMap(K k1, V v1) {
-        Map<K, V> map = new LinkedHashMap<>();
-        map.put(k1, v1);
-        return map;
-    }
-
-    private static <K, V> Map<K, V> buildMap(K k1, V v1, K k2, V v2) {
-        Map<K, V> map = new LinkedHashMap<>();
-        map.put(k1, v1);
-        map.put(k2, v2);
-        return map;
     }
 }
