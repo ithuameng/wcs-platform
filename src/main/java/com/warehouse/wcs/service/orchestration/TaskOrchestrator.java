@@ -1,7 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.model.*;
-import com.warehouse.wcs.service.config.AisleDockConfigService;
 import com.warehouse.wcs.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,7 +30,6 @@ public class TaskOrchestrator {
     private final PositionService positionService;
     private final SceneRouter sceneRouter;
     private final StrategyChainFactory strategyChainFactory;
-    private final AisleDockConfigService aisleDockConfigService;
 
     /** 最近一次编排的失败原因（供外部查询，如 JavaFX GUI） */
     private volatile List<String> lastFailureReasons = Collections.emptyList();
@@ -42,25 +40,14 @@ public class TaskOrchestrator {
     @org.springframework.beans.factory.annotation.Autowired
     public TaskOrchestrator(PositionService positionService,
                             SceneRouter sceneRouter,
-                            StrategyChainFactory strategyChainFactory,
-                            AisleDockConfigService aisleDockConfigService) {
+                            StrategyChainFactory strategyChainFactory) {
         this.positionService = positionService;
         this.sceneRouter = sceneRouter;
         this.strategyChainFactory = strategyChainFactory;
-        this.aisleDockConfigService = aisleDockConfigService;
         log.info("TaskOrchestrator 初始化完成 (多场景配置化模式)");
     }
 
-    /**
-     * 便捷构造器：当不在 Spring 容器中时（如 TestRunner 独立测试），
-     * 内部以 new 方式创建策略实例。
-     */
-    public TaskOrchestrator(PositionService positionService) {
-        this.positionService = positionService;
-        this.sceneRouter = null; // 独立测试模式下 sceneRouter 不可用
-        this.strategyChainFactory = null;
-        this.aisleDockConfigService = null; // 独立测试模式下不可用
-    }
+
 
     // ==================== 入库编排 ====================
 
@@ -924,49 +911,16 @@ public class TaskOrchestrator {
     }
 
     /**
-     * 按名称解析策略实例。优先从 strategyChainFactory 查找，不可用时降级到直接 new。
+     * 按名称解析策略实例。策略由 StrategyChainFactory 从 Spring 容器自动注册，无需手动维护。
      */
     private OrchestrationStrategy resolveStrategyByName(String name) {
-        if (strategyChainFactory != null) {
-            OrchestrationStrategy s = strategyChainFactory.getStrategy(name);
-            if (s != null) return s;
-        }
-        // 独立测试模式降级：直接创建
-        return createStrategyByName(name);
+        return strategyChainFactory != null ? strategyChainFactory.getStrategy(name) : null;
     }
 
     /**
-     * 按名称列表解析策略链。
+     * 按名称列表解析策略链。策略由 StrategyChainFactory 从 Spring 容器自动注册。
      */
     private List<OrchestrationStrategy> resolveStrategiesByNames(List<String> names) {
-        if (strategyChainFactory != null) {
-            return strategyChainFactory.buildChain(names);
-        }
-        // 独立测试模式降级
-        return names.stream()
-                .map(this::createStrategyByName)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * 独立测试模式下的策略创建（仅在 strategyChainFactory 不可用时调用）
-     */
-    private OrchestrationStrategy createStrategyByName(String name) {
-        switch (name) {
-            case "NormalInboundStrategy": return new NormalInboundStrategy(aisleDockConfigService);
-            case "InboundWithClearStrategy": return new InboundWithClearStrategy(aisleDockConfigService);
-            case "NormalOutboundStrategy": return new NormalOutboundStrategy(aisleDockConfigService);
-            case "OutboundWithReplenishStrategy": return new OutboundWithReplenishStrategy(aisleDockConfigService);
-            case "CrossAreaReplenishStrategy": return new CrossAreaReplenishStrategy();
-            case "NormalMoveStrategy": return new NormalMoveStrategy();
-            case "DirectCarryStrategy": return new DirectCarryStrategy();
-            case "DirectCarryNoRackStrategy": return new DirectCarryNoRackStrategy();
-            case "LatentOnlyInboundStrategy": return new LatentOnlyInboundStrategy();
-            case "LatentOnlyOutboundStrategy": return new LatentOnlyOutboundStrategy();
-            default:
-                log.warn("未知策略名: {}，无法创建", name);
-                return null;
-        }
+        return strategyChainFactory != null ? strategyChainFactory.buildChain(names) : Collections.emptyList();
     }
 }
