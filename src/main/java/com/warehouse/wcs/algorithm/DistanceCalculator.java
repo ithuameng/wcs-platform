@@ -15,7 +15,7 @@ import com.warehouse.wcs.model.AgvDetailInfo;
  *   <li><b>基于库位坐标估算</b>：当没有精确的 x/y 坐标时，通过巷道/排/列粗略估算</li>
  * </ul>
  *
- * @author WCS Orchestrator Team
+ * @author Wcs Platform Team
  * @since 2026-06
  */
 public final class DistanceCalculator {

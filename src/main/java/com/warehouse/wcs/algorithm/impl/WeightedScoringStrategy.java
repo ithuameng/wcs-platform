@@ -41,7 +41,7 @@ import java.util.List;
  * <p><b>需要以下数据源:</b> AGV 坐标、电量、负载、任务统计、区域信息、任务起点/巷道</p>
  *
  * @see AgvScoreCalculator
- * @author WCS Orchestrator Team
+ * @author Wcs Platform Team
  * @since 2026-06
  */
 public class WeightedScoringStrategy implements AgvSelectionStrategy {

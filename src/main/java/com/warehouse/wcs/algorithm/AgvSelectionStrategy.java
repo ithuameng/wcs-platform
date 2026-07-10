@@ -49,7 +49,7 @@ import java.util.List;
  *   <li>{@link com.warehouse.wcs.algorithm.impl.ZonePartitionStrategy} — 区域分区优先</li>
  * </ul>
  *
- * @author WCS Orchestrator Team
+ * @author Wcs Platform Team
  * @since 2026-06
  */
 public interface AgvSelectionStrategy {

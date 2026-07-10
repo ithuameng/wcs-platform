@@ -31,7 +31,7 @@ import java.util.List;
  *
  * <p><b>需要以下数据源:</b> AGV 实时坐标（x, y）、任务起点坐标（targetX, targetY）</p>
  *
- * @author WCS Orchestrator Team
+ * @author Wcs Platform Team
  * @since 2026-06
  */
 public class ShortestDistanceStrategy implements AgvSelectionStrategy {

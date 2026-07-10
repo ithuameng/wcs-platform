@@ -5,7 +5,7 @@
  Source Server Type    : MySQL
  Source Server Version : 50744
  Source Host           : localhost:3306
- Source Schema         : wcs-orchestrator
+ Source Schema         : wcs-platform
 
  Target Server Type    : MySQL
  Target Server Version : 50744

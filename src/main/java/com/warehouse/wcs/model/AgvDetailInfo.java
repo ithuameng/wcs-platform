@@ -29,7 +29,7 @@ package com.warehouse.wcs.model;
  *   <tr><td>charging</td><td>boolean</td><td>是否正在充电</td></tr>
  * </table>
  *
- * @author WCS Orchestrator Team
+ * @author Wcs Platform Team
  * @since 2026-06
  */
 public class AgvDetailInfo {

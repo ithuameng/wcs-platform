@@ -118,8 +118,8 @@ wcs:
   <div class="note">只要 <code>enabled=true</code>，Spring 启动后会自动连接所有 <code>enabled=1</code> 的设备，并启动轮询与规则引擎（无需手动触发）。</div>
 
   <h3>3.2 建表</h3>
-  <p>在数据库 <code>wcs-orchestrator</code> 中执行 <code>sql/plc_s7.sql</code>。脚本已自带演示数据（一台 <code>PLC-DEMO</code> + 三个变量 + 几条示例规则）。脚本末尾还包含 <b>幂等升级存储过程</b>，老库可重复执行。</p>
-  <pre><code>mysql -uroot -p wcs-orchestrator &lt; sql/plc_s7.sql</code></pre>
+  <p>在数据库 <code>wcs-platform</code> 中执行 <code>sql/plc_s7.sql</code>。脚本已自带演示数据（一台 <code>PLC-DEMO</code> + 三个变量 + 几条示例规则）。脚本末尾还包含 <b>幂等升级存储过程</b>，老库可重复执行。</p>
+  <pre><code>mysql -uroot -p wcs-platform &lt; sql/plc_s7.sql</code></pre>
 
   <h3>3.3 三步跑通</h3>
   <ol>
@@ -533,7 +533,7 @@ public class RabbitActionExecutor implements PlcRuleActionExecutor {
   </ul>
 </section>
 
-<footer>WCS Orchestrator · PLC 对接模块使用教程 · 基于 src/main/java/com/warehouse/wcs/plc 与 sql/plc_s7.sql 生成</footer>
+<footer>Wcs Platform · PLC 对接模块使用教程 · 基于 src/main/java/com/warehouse/wcs/plc 与 sql/plc_s7.sql 生成</footer>
 </div>
 </body>
 </html>

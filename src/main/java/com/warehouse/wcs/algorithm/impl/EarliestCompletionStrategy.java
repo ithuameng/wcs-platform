@@ -49,7 +49,7 @@ import java.util.List;
  *
  * <p><b>需要以下数据源:</b> AGV 坐标、速度、当前任务剩余时间, 任务起点坐标，装载附加时间</p>
  *
- * @author WCS Orchestrator Team
+ * @author Wcs Platform Team
  * @since 2026-06
  */
 public class EarliestCompletionStrategy implements AgvSelectionStrategy {

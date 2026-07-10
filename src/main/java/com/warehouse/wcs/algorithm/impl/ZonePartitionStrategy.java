@@ -45,7 +45,7 @@ import java.util.*;
  *
  * <p><b>需要以下数据源:</b> AGV 坐标、AGV 当前所在分区，任务目标巷道编码</p>
  *
- * @author WCS Orchestrator Team
+ * @author Wcs Platform Team
  * @since 2026-06
  */
 public class ZonePartitionStrategy implements AgvSelectionStrategy {

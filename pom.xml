@@ -13,11 +13,11 @@
     </parent>
 
     <groupId>com.warehouse</groupId>
-    <artifactId>wcs-orchestrator</artifactId>
+    <artifactId>wcs-platform</artifactId>
     <version>3.0.0-SNAPSHOT</version>
     <packaging>jar</packaging>
 
-    <name>WCS Orchestrator</name>
+    <name>WCS Platform</name>
     <description>WCS任务编排调度系统 — 连接WMS与AGV的核心编排层</description>
 
     <properties>
@@ -160,7 +160,7 @@
     </repositories>
 
     <build>
-        <finalName>wcs-orchestrator</finalName>
+        <finalName>wcs-platform</finalName>
         <resources>
             <!-- 标准资源目录 -->
             <resource>

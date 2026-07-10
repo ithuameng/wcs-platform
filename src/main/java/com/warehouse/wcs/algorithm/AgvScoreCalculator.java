@@ -55,7 +55,7 @@ import org.slf4j.LoggerFactory;
  * }
  * }</pre>
  *
- * @author WCS Orchestrator Team
+ * @author Wcs Platform Team
  * @since 2026-06
  */
 public class AgvScoreCalculator {
