@@ -51,14 +51,7 @@ public class SceneConfigController {
      */
     @GetMapping("/templates")
     public Map<String, Object> listTemplates() {
-        List<SceneConfig> templates = Arrays.asList(
-                SceneConfig.createStandard(),
-                SceneConfig.createLatentOnly(),
-                SceneConfig.createInboundOnly(),
-                SceneConfig.createOutboundOnly(),
-                SceneConfig.createGlobalDirect(),
-                SceneConfig.createDirectCarryNoRack()
-        );
+        List<SceneConfig> templates = sceneConfigService.listBuiltinTemplates();
         List<Map<String, Object>> list = new ArrayList<>();
         for (SceneConfig tpl : templates) {
             Map<String, Object> map = toMap(tpl);

@@ -45,15 +45,12 @@ public class SceneConfigService {
 
     private static final Logger log = LoggerFactory.getLogger(SceneConfigService.class);
 
-    /** 内置场景列表（唯一来源，消除 initBuiltinScenes 和 repairEmptyStrategyChains 中的重复） */
-    private static final List<SceneConfig> BUILTIN_SCENES = Collections.unmodifiableList(Arrays.asList(
-            SceneConfig.createStandard(),
-            SceneConfig.createLatentOnly(),
-            SceneConfig.createInboundOnly(),
-            SceneConfig.createOutboundOnly(),
-            SceneConfig.createGlobalDirect(),
-            SceneConfig.createDirectCarryNoRack()
-    ));
+    /**
+     * 内置场景列表 — 数据源已从 Java 常量改为 classpath 下的 scene-config-seed.json。
+     * 启动时从 seed 加载；若 seed 加载失败则降级为空列表（全新库不会预置场景，
+     * 但已有库不受影响，因为数据库是权威数据源）。
+     */
+    private volatile List<SceneConfig> builtinScenes = Collections.emptyList();
 
     private final SceneConfigMapper sceneConfigMapper;
     private final TaskPlanMapper taskPlanMapper;
@@ -91,6 +88,9 @@ public class SceneConfigService {
 
     @PostConstruct
     public void init() {
+        // 从 seed 资源加载内置场景（初始数据已外置到 scene-config-seed.json）
+        this.builtinScenes = loadBuiltinScenes();
+
         // 检查数据库中是否已有场景配置
         List<SceneConfigEntity> existing = sceneConfigMapper.selectList(null);
         if (existing == null || existing.isEmpty()) {
@@ -139,17 +139,32 @@ public class SceneConfigService {
     }
 
     /**
+     * 从 classpath 的 scene-config-seed.json 加载内置场景定义。
+     * 该文件替代原先写死在 SceneConfig.java 中的 6 个 createXxx() 常量，
+     * 使"初始场景数据"成为可外部编辑的配置而非代码。
+     * 若 seed 加载失败，降级为空列表（全新库不会预置场景，已有库不受影响）。
+     */
+    private List<SceneConfig> loadBuiltinScenes() {
+        try {
+            return SceneSeedLoader.load();
+        } catch (Exception e) {
+            log.error("加载场景 seed 失败，全新库将不会预置内置场景: {}", e.getMessage(), e);
+            return Collections.emptyList();
+        }
+    }
+
+    /**
      * 初始化内置场景到数据库
      */
     private void initBuiltinScenes() {
-        for (SceneConfig scene : BUILTIN_SCENES) {
+        for (SceneConfig scene : builtinScenes) {
             SceneConfigEntity entity = toEntity(scene);
             if (SceneConfig.createStandard().getSceneCode().equals(scene.getSceneCode())) {
                 entity.setActive(true); // 标准仓库默认激活
             }
             sceneConfigMapper.insert(entity);
         }
-        log.info("已初始化 {} 个内置场景", BUILTIN_SCENES.size());
+        log.info("已初始化 {} 个内置场景", builtinScenes.size());
     }
 
     /**
@@ -171,7 +186,7 @@ public class SceneConfigService {
 
             // 查找对应的内置场景
             SceneConfig builtin = null;
-            for (SceneConfig b : BUILTIN_SCENES) {
+            for (SceneConfig b : builtinScenes) {
                 if (b.getSceneCode().equals(entity.getSceneCode())) {
                     builtin = b;
                     break;
@@ -250,6 +265,14 @@ public class SceneConfigService {
     public SceneConfig getByCode(String sceneCode) {
         SceneConfigEntity entity = sceneConfigMapper.selectByCode(sceneCode);
         return entity != null ? toModel(entity) : null;
+    }
+
+    /**
+     * 获取内置场景模板列表（供前端新建场景向导）。
+     * 数据来自 scene-config-seed.json，已外置，无需硬编码。
+     */
+    public List<SceneConfig> listBuiltinTemplates() {
+        return builtinScenes;
     }
 
     /**
