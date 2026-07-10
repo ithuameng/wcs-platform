@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WCS PLC(S7/Modbus) 对接模块 · 使用教程</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#ffffff; --ink:#1e293b; --muted:#64748b;
+    --brand:#2563eb; --brand2:#0ea5e9; --ok:#16a34a; --warn:#d97706; --code:#0b3b66;
+    --line:#e2e8f0; --soft:#f8fafc;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--ink);background:#eef2f7;line-height:1.7;font-size:15px}
+  header{background:linear-gradient(120deg,var(--brand),var(--brand2));color:#fff;padding:38px 32px}
+  header h1{margin:0 0 6px;font-size:26px}
+  header p{margin:0;opacity:.92}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px 20px 80px}
+  nav.toc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:22px 0}
+  nav.toc b{display:block;margin-bottom:8px;color:var(--brand)}
+  nav.toc a{color:var(--ink);text-decoration:none;margin-right:18px;white-space:nowrap}
+  nav.toc a:hover{color:var(--brand)}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 26px;margin:18px 0;
+    box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  h2{margin-top:4px;color:var(--brand);border-bottom:2px solid var(--line);padding-bottom:8px;font-size:20px}
+  h3{color:var(--ink);margin:22px 0 8px;font-size:16px}
+  p{margin:10px 0}
+  code{background:var(--soft);color:var(--code);padding:2px 6px;border-radius:5px;font-family:"JetBrains Mono",Consolas,monospace;font-size:13px}
+  pre{background:#0b1220;color:#e2e8f0;border-radius:10px;padding:16px 18px;overflow:auto;font-size:13px;line-height:1.55}
+  pre code{background:none;color:inherit;padding:0}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:var(--soft);color:var(--muted)}
+  .tag{display:inline-block;background:var(--brand);color:#fff;border-radius:6px;padding:1px 8px;font-size:12px;margin-right:6px}
+  .tag.ok{background:var(--ok)} .tag.warn{background:var(--warn)}
+  .note{border-left:4px solid var(--brand);background:#eff6ff;padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+  .warnbox{border-left:4px solid var(--warn);background:#fffbeb;padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+  .flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin:14px 0}
+  .flow .box{flex:1 1 150px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center;font-size:13px}
+  .flow .arr{display:flex;align-items:center;color:var(--muted);font-size:20px}
+  ul{margin:8px 0 8px 2px;padding-left:20px}
+  li{margin:4px 0}
+  .kv{font-family:"JetBrains Mono",Consolas,monospace;font-size:13px}
+  footer{text-align:center;color:var(--muted);font-size:13px;padding:24px}
+</style>
+</head>
+<body>
+<header>
+  <h1>WCS PLC(S7 / Modbus TCP) 对接模块 · 使用教程</h1>
+  <p>面向开发者的上手指南：读懂代码含义、掌握配置与 API、学会后续扩展</p>
+</header>
+
+<div class="wrap">
+<nav class="toc">
+  <b>目录</b>
+  <a href="#intro">1. 模块简介</a>
+  <a href="#arch">2. 整体架构</a>
+  <a href="#start">3. 快速开始</a>
+  <a href="#model">4. 数据模型与字段</a>
+  <a href="#code">5. 核心代码含义</a>
+  <a href="#api">6. REST API 速查</a>
+  <a href="#demo">7. 实战场景示例</a>
+  <a href="#dev">8. 后续开发指南</a>
+  <a href="#faq">9. 常见问题</a>
+</nav>
+
+<!-- 1 -->
+<section id="intro">
+  <h2>1. 模块简介</h2>
+  <p>本模块解决 <b>WCS（仓储控制系统）与 PLC 对接</b> 的通用问题：读 PLC 状态、按条件触发动作、把信号/指令回报或下发到 PLC / 上游系统（WMS、RCS）。</p>
+  <p>设计目标是 <b>“协议无关 + 配置驱动”</b>：一套业务逻辑同时支持两种协议，点位布局、触发规则全部走数据库配置，<span class="tag">无需改 Java 即可适配多数场景</span>。</p>
+  <table>
+    <tr><th>能力</th><th>说明</th><th>状态</th></tr>
+    <tr><td>协议支持</td><td>S7（西门子全系）、Modbus TCP</td><td><span class="tag ok">已支持</span></td></tr>
+    <tr><td>主动读写</td><td>按地址 / 按变量名读、写 PLC</td><td><span class="tag ok">已支持</span></td></tr>
+    <tr><td>轮询引擎</td><td>定时扫描变量，值变化发事件</td><td><span class="tag ok">已支持</span></td></tr>
+    <tr><td>复合条件规则</td><td>多条件 AND / 逻辑表达式、边沿/电平触发、稳态/冷却</td><td><span class="tag ok">已支持</span></td></tr>
+    <tr><td>动作出口</td><td>WEBHOOK（通知上游）、EVENT（Spring 事件）、WRITE（写回 PLC 闭环）</td><td><span class="tag ok">已支持</span></td></tr>
+    <tr><td>其他协议（OPC-UA / Ethernet/IP / 三菱 / 欧姆龙）</td><td>路由层预留扩展点，按协议实现即可热插拔</td><td><span class="tag warn">待扩展</span></td></tr>
+  </table>
+</section>
+
+<!-- 2 -->
+<section id="arch">
+  <h2>2. 整体架构</h2>
+  <p>核心数据流是一条闭环：<b>连接管理 → 统一 I/O 路由 → 轮询/规则引擎 → 动作执行 / 事件发布</b>。</p>
+  <div class="flow">
+    <div class="box"><b>连接管理</b><br>S7ConnectionManager<br>ModbusConnectionManager</div>
+    <div class="arr">→</div>
+    <div class="box"><b>统一 I/O 路由</b><br>PlcIoRouter<br>(按 protocol 分发)</div>
+    <div class="arr">→</div>
+    <div class="box"><b>引擎层</b><br>PlcPollEngine<br>PlcRuleEngine</div>
+    <div class="arr">→</div>
+    <div class="box"><b>出口</b><br>WRITE / WEBHOOK<br>EVENT + PlcDataEvent</div>
+  </div>
+  <ul>
+    <li><code>PlcIoRouter</code> 是协议无关的门面：业务代码只调 <code>router.read/write</code>，由它按设备 <code>protocol</code> 字段决定走 S7 还是 Modbus。</li>
+    <li>上层两个引擎（轮询、规则）都不感知协议，因此 <b>新增协议 = 写一个新 Service 并在路由里加一个分支</b>，其余代码零改动。</li>
+    <li>所有配置落在 4 张表：<code>t_plc_device</code>、<code>t_plc_variable</code>、<code>t_plc_rule</code> + <code>t_plc_rule_condition</code>、<code>t_plc_rule_write</code>。</li>
+  </ul>
+</section>
+
+<!-- 3 -->
+<section id="start">
+  <h2>3. 快速开始</h2>
+  <h3>3.1 开启模块</h3>
+  <p>在 <code>application.yml</code> 中，模块由 <code>wcs.plc.enabled</code> 总开关控制：</p>
+  <pre><code># application.yml
+server:
+  port: 12000          # 本服务端口
+
+wcs:
+  plc:
+    enabled: true      # true=加载全部 PLC Bean（轮询/连接/监听/API）
+                       # false=完全不加载，PLC 代码零执行（降级用）</code></pre>
+  <div class="note">只要 <code>enabled=true</code>，Spring 启动后会自动连接所有 <code>enabled=1</code> 的设备，并启动轮询与规则引擎（无需手动触发）。</div>
+
+  <h3>3.2 建表</h3>
+  <p>在数据库 <code>wcs-orchestrator</code> 中执行 <code>sql/plc_s7.sql</code>。脚本已自带演示数据（一台 <code>PLC-DEMO</code> + 三个变量 + 几条示例规则）。脚本末尾还包含 <b>幂等升级存储过程</b>，老库可重复执行。</p>
+  <pre><code>mysql -uroot -p wcs-orchestrator &lt; sql/plc_s7.sql</code></pre>
+
+  <h3>3.3 三步跑通</h3>
+  <ol>
+    <li>把 <code>t_plc_device</code> 里的 <code>PLC-DEMO</code> 的 IP 改成真实 PLC 地址。</li>
+    <li>启动应用，访问 <code>GET /api/plc/device/status</code> 确认已连接。</li>
+    <li>变量值变化后，控制台会打印 <code>DemoPlcDataListener</code> 的订阅日志，说明链路已通。</li>
+  </ol>
+</section>
+
+<!-- 4 -->
+<section id="model">
+  <h2>4. 数据模型与字段含义</h2>
+
+  <h3>4.1 设备表 <code>t_plc_device</code></h3>
+  <table>
+    <tr><th>字段</th><th>含义</th><th>要点</th></tr>
+    <tr><td><code>device_code</code></td><td>设备编码（业务侧唯一引用）</td><td>全程用这个，不暴露 IP/机架/槽号</td></tr>
+    <tr><td><code>ip</code> / <code>port</code></td><td>PLC 地址 / 端口</td><td>S7 默认 102</td></tr>
+    <tr><td><code>rack</code> / <code>slot</code></td><td>机架 / 槽号</td><td>S7-1200/1500 通常 0/1</td></tr>
+    <tr><td><code>plc_type</code></td><td>型号</td><td>S7-1200/1500/300/400/200/200_SMART</td></tr>
+    <tr><td><code>protocol</code></td><td>通信协议</td><td><code>S7</code>（默认）或 <code>MODBUS_TCP</code></td></tr>
+    <tr><td><code>modbus_unit_id</code></td><td>Modbus 从站地址</td><td>仅 protocol=MODBUS_TCP 时生效</td></tr>
+    <tr><td><code>connect_timeout</code> / <code>receive_timeout</code></td><td>超时(ms)</td><td>默认 3000</td></tr>
+    <tr><td><code>enabled</code></td><td>是否启用</td><td>1 启用 0 停用</td></tr>
+  </table>
+
+  <h3>4.2 变量点表 <code>t_plc_variable</code></h3>
+  <p>把“业务变量名”与“PLC 物理地址”解耦。业务侧只按 <code>var_name</code> 读写，地址/类型/轮询策略全部配置化。</p>
+  <table>
+    <tr><th>字段</th><th>含义</th></tr>
+    <tr><td><code>device_code</code> + <code>var_name</code></td><td>设备 + 变量名，组成唯一键</td></tr>
+    <tr><td><code>var_address</code></td><td>S7: <code>DB1.DBX0.0</code> / <code>DB1.DBD4</code> / <code>M0.0</code> / <code>I0.0</code> / <code>Q0.0</code><br>Modbus: <code>0x100</code> / <code>4x100</code> 等</td></tr>
+    <tr><td><code>data_type</code></td><td>BOOL / INT / UINT / DINT / UDINT / REAL / LREAL / BYTE / STRING</td></tr>
+    <tr><td><code>rw_direction</code></td><td>READ / WRITE / READ_WRITE</td></tr>
+    <tr><td><code>poll_enable</code> + <code>poll_interval</code></td><td>是否轮询、间隔(ms)。轮询变量值变化会发 <code>PlcDataEvent</code></td></tr>
+    <tr><td><code>str_length</code></td><td>STRING 类型长度，0=按 S7 字符串协议自动解析</td></tr>
+  </table>
+
+  <h3>4.3 规则头 <code>t_plc_rule</code> + 条件行 <code>t_plc_rule_condition</code></h3>
+  <p>规则 = 多个条件（可组合成逻辑表达式）+ 触发方式 + 动作出口。引擎每 500ms 评估一次所有启用规则。</p>
+  <table>
+    <tr><th>字段（规则头）</th><th>含义</th></tr>
+    <tr><td><code>trigger_mode</code></td><td><code>EDGE</code>：不成立→成立跳变时触发一次（去重）；<code>LEVEL</code>：持续满足按 <code>debounce_ms</code> 间隔重发</td></tr>
+    <tr><td><code>logic_expr</code></td><td>引用条件 <code>alias</code> 的逻辑表达式，支持 <code>AND/OR/NOT/()</code>。为空=所有条件 AND</td></tr>
+    <tr><td><code>hold_ms</code></td><td>条件成立后需持续满足该时长才真正触发（抗抖动/稳态确认）</td></tr>
+    <tr><td><code>cooldown_ms</code></td><td>触发后冷却静默时长，避免风暴</td></tr>
+    <tr><td><code>error_policy</code></td><td><code>FAIL</code>：读失败视为不满足；<code>SKIP</code>：本拍跳过、保留上次状态</td></tr>
+    <tr><td><code>action_type</code></td><td><code>WEBHOOK</code> / <code>EVENT</code> / <code>WRITE</code>，可逗号分隔多动作</td></tr>
+    <tr><td><code>action_config</code></td><td>动作配置 JSON，如 <code>{"url":"http://...","method":"POST"}</code></td></tr>
+    <tr><td><code>payload_template</code></td><td>动作载荷模板，用 <code>${别名}</code> 引用捕获到的 PLC 值</td></tr>
+  </table>
+  <table>
+    <tr><th>字段（条件行）</th><th>含义</th></tr>
+    <tr><td><code>var_name</code> / <code>var_address</code></td><td>二选一：填 <code>var_name</code> 从点表取地址+类型；或填裸地址+<code>data_type</code></td></tr>
+    <tr><td><code>operator</code></td><td>EQ / NE / GT / GE / LT / LE / TRUE / FALSE / BETWEEN（区间用 <code>min,max</code>）</td></tr>
+    <tr><td><code>expected_value</code></td><td>期望值；BETWEEN 用 <code>0,100</code> 形式</td></tr>
+    <tr><td><code>alias</code></td><td>该条件值的输出名，供 <code>${别名}</code> 在 payload / 写回值中引用</td></tr>
+    <tr><td><code>bit_index</code></td><td>整型专用：取该 bit 作为 0/1 布尔再比较（常用于单字多状态位）</td></tr>
+  </table>
+
+  <h3>4.4 写回动作表 <code>t_plc_rule_write</code></h3>
+  <p>当规则 <code>action_type</code> 含 <code>WRITE</code> 时生效：规则触发后，逐条（按 <code>seq</code>）把值写入目标 PLC，实现“条件满足→自动下发控制位”的闭环。</p>
+  <ul>
+    <li><code>device_code</code> / <code>var_name</code> / <code>var_address</code>：写回目标（同规则可写回多台设备、多个变量）。</li>
+    <li><code>write_value</code>：写入值模板，支持 <code>${别名}</code> 引用本次捕获值（如 <code>1</code> / <code>${agvId}</code>）。</li>
+  </ul>
+</section>
+
+<!-- 5 -->
+<section id="code">
+  <h2>5. 核心代码含义</h2>
+
+  <h3>5.1 连接与 I/O</h3>
+  <ul>
+    <li><code>S7ConnectionManager</code> / <code>ModbusConnectionManager</code>：维护到各 PLC 的长连接池，提供 connect / disconnect / reconnect / status。设备表变更后调 <code>/device/reload</code> 刷新缓存。</li>
+    <li><code>S7ReadWriteService</code>：S7 协议的读/写实现，按数据类型映射到 <code>readBoolean/readInt16/readFloat32/...</code>。</li>
+    <li><code>ModbusPlcIoService</code>：Modbus TCP 的读/写实现（地址用 <code>0x/1x/3x/4x</code> 前缀）。</li>
+  </ul>
+  <pre><code>// PlcIoRouter：协议无关门面（业务只调它）
+public Object read(String deviceCode, String address, PlcDataType type, Integer strLength) {
+    return isModbus(deviceCode)
+        ? modbus.read(deviceCode, address, type, strLength)
+        : s7.read(deviceCode, address, type, strLength);
+}</code></pre>
+
+  <h3>5.2 轮询引擎 <code>PlcPollEngine</code></h3>
+  <p>由 <code>@Scheduled</code> 每 500ms tick 一次，遍历所有 <code>poll_enable=1</code> 的变量，按各自 <code>poll_interval</code> 读取；读到的值与上一次比较，<b>变化（或首次读到）就发布 <code>PlcDataEvent</code></b>。业务侧只需实现监听器，无需关心何时读、怎么读。</p>
+
+  <h3>5.3 规则引擎 <code>PlcRuleEngine</code></h3>
+  <p>同样 500ms tick 一次。对每条启用规则：读取各条件值 → 求值（支持逻辑表达式 / 位提取 / BETWEEN）→ 判断 <code>hold_ms</code> 稳态 → 按 <code>EDGE/LEVEL</code> 与 <code>cooldown_ms</code> 决定是否触发 → 触发时按 <code>action_type</code> 调用对应执行器。关键设计：</p>
+  <ul>
+    <li><b>同地址合并读</b>：一次 tick 内同一地址只连读一次（<code>tickCache</code>）。</li>
+    <li><b>EDGE 去重</b>：内置 <code>lastSatisfied</code> 状态机，跳变才触发，无需 Redis。</li>
+    <li><b>读失败策略</b>：<code>SKIP</code> 时本拍整体跳过并保留状态，适合通讯抖动场景。</li>
+  </ul>
+
+  <h3>5.4 动作执行器（可插拔）</h3>
+  <p>三种内置执行器都实现 <code>PlcRuleActionExecutor</code> 接口（<code>getActionType()</code> 唯一即可被引擎识别）：</p>
+  <ul>
+    <li><code>EventActionExecutor</code>（<code>EVENT</code>）：发布 <code>PlcRuleFiredEvent</code> Spring 事件，业务用 <code>@EventListener</code> 订阅。</li>
+    <li><code>WebhookActionExecutor</code>（<code>WEBHOOK</code>）：把解析好的 JSON payload 以 POST/GET 发往 <code>action_config.url</code>，最通用的“回报上游”出口。</li>
+    <li><code>WriteActionExecutor</code>（<code>WRITE</code>）：依次执行 <code>t_plc_rule_write</code> 里的写回动作，实现闭环控制。</li>
+  </ul>
+
+  <h3>5.5 事件发布 <code>PlcDataPublisher</code></h3>
+  <p>同时支持两种订阅机制：① Spring <code>@EventListener(PlcDataEvent.class)</code>；② 实现 <code>PlcDataListener</code> 并 <code>publisher.register(...)</code> 精确订阅。详见第 8 节。</p>
+</section>
+
+<!-- 6 -->
+<section id="api">
+  <h2>6. REST API 速查</h2>
+  <p>所有接口前缀 <code>/api/plc</code>，统一返回 <code>{success, data, message}</code>。</p>
+  <table>
+    <tr><th>方法 & 路径</th><th>作用</th></tr>
+    <tr><td class="kv">POST /api/plc/device/save</td><td>新增/更新设备（body = PlcDeviceEntity）</td></tr>
+    <tr><td class="kv">GET  /api/plc/device/list</td><td>设备列表</td></tr>
+    <tr><td class="kv">POST /api/plc/device/delete/{deviceCode}</td><td>删除设备</td></tr>
+    <tr><td class="kv">POST /api/plc/device/connect/{deviceCode}</td><td>连接 / 断开 / 重连</td></tr>
+    <tr><td class="kv">POST /api/plc/device/connect-all</td><td>连接全部启用设备</td></tr>
+    <tr><td class="kv">GET  /api/plc/device/status</td><td>连接状态</td></tr>
+    <tr><td class="kv">POST /api/plc/device/reload</td><td>刷新设备缓存</td></tr>
+    <tr><td class="kv">POST /api/plc/variable/save</td><td>新增/更新变量点表</td></tr>
+    <tr><td class="kv">GET  /api/plc/variable/list?deviceCode=</td><td>变量列表</td></tr>
+    <tr><td class="kv">POST /api/plc/variable/delete/{id}</td><td>删除变量</td></tr>
+    <tr><td class="kv">GET  /api/plc/read?deviceCode=&address=&type=&length=</td><td>按地址读（调试）</td></tr>
+    <tr><td class="kv">POST /api/plc/write</td><td>按地址写（<code>{deviceCode,address,type,value}</code>）</td></tr>
+    <tr><td class="kv">GET  /api/plc/read-var?deviceCode=&varName=</td><td>按变量名读</td></tr>
+    <tr><td class="kv">POST /api/plc/write-var</td><td>按变量名写（<b>任务下发主入口</b>，<code>{deviceCode,varName,value}</code>）</td></tr>
+  </table>
+  <div class="note">规则的增删改由 <code>PlcRuleController</code>（<code>/api/plc/rule/*</code>）提供；日常使用也可以直接写数据库 <code>t_plc_rule*</code> 表，引擎会自动加载。</div>
+</section>
+
+<!-- 7 -->
+<section id="demo">
+  <h2>7. 实战场景示例</h2>
+
+  <h3>示例 A：输送线到位 → 上报 WMS（WEBHOOK）</h3>
+  <p>配置一条规则：<code>arrived=TRUE</code> 时，把到位信号 POST 给 WMS。</p>
+  <pre><code>-- 规则头：EDGE 跳变触发一次，动作 WEBHOOK
+INSERT INTO t_plc_rule (rule_code, rule_name, enabled, trigger_mode, action_type,
+    action_config, payload_template, description)
+VALUES ('CONV_ARRIVED', '输送线到位上报', 1, 'EDGE', 'WEBHOOK',
+    '{"url":"http://wms-host:8080/api/task/arrived","method":"POST"}',
+    '{"device":"${deviceCode}","boxId":"${boxId}"}', '货到位通知WMS');
+
+-- 条件：arrived=TRUE，并把该位别名设为 arrived
+INSERT INTO t_plc_rule_condition (rule_id, device_code, var_name, data_type, operator, alias, seq)
+VALUES ((SELECT id FROM t_plc_rule WHERE rule_code='CONV_ARRIVED'),
+    'PLC-CONV', 'arrived', 'BOOL', 'TRUE', 'arrived', 1);</code></pre>
+
+  <h3>示例 B：条件满足 → 自动写回 PLC（WRITE 闭环）</h3>
+  <p>到位且温度 OK 时，自动把 <code>startCmd</code> 写为 1，启动设备。</p>
+  <pre><code>-- 规则：action_type=WRITE
+INSERT INTO t_plc_rule (rule_code, rule_name, enabled, trigger_mode, action_type, description)
+VALUES ('START_ON_READY', '就绪自动启动', 1, 'EDGE', 'WRITE', '到位且温度OK→写启动');
+
+INSERT INTO t_plc_rule_condition (rule_id, device_code, var_name, data_type, operator, expected_value, alias, seq)
+VALUES ((SELECT id FROM t_plc_rule WHERE rule_code='START_ON_READY'),
+    'PLC-DEMO', 'arrived', 'BOOL', 'TRUE', NULL, 'arrived', 1),
+       ((SELECT id FROM t_plc_rule WHERE rule_code='START_ON_READY'),
+    'PLC-DEMO', 'temp', 'REAL', 'GT', '50', 'temp_ok', 2);
+
+-- 写回动作：把 startCmd 写为 1
+INSERT INTO t_plc_rule_write (rule_id, device_code, var_name, data_type, write_value, seq)
+VALUES ((SELECT id FROM t_plc_rule WHERE rule_code='START_ON_READY'),
+    'PLC-DEMO', 'startCmd', 'BOOL', '1', 1);</code></pre>
+
+  <h3>示例 C：WCS 主动下发任务（write-var API）</h3>
+  <p>WCS 收到 WMS 入库指令后，直接写 PLC 控制位与目标货位（这是“任务下发”主入口）：</p>
+  <pre><code>curl -X POST http://localhost:12000/api/plc/write-var \
+  -H 'Content-Type: application/json' \
+  -d '{"deviceCode":"PLC-DEMO","varName":"targetLoc","value":12}'
+
+curl -X POST http://localhost:12000/api/plc/write-var \
+  -H 'Content-Type: application/json' \
+  -d '{"deviceCode":"PLC-DEMO","varName":"startCmd","value":true}'</code></pre>
+  <p>PLC 执行完把“完成位”置 1 → <code>PlcPollEngine</code> 捕获变化 → 规则（示例 A 思路）用 WEBHOOK 回报 WMS，形成完整闭环。</p>
+
+  <h3>示例 D：高级复合规则（逻辑表达式 + 稳态 + 冷却）</h3>
+  <pre><code>-- arrived AND (temp_ok OR temp_in_range)，且需稳态 2s、冷却 5s
+INSERT INTO t_plc_rule (rule_code, rule_name, enabled, trigger_mode,
+    logic_expr, hold_ms, cooldown_ms, action_type, payload_template)
+VALUES ('ADV', '高级联动', 0, 'EDGE',
+    'arrived AND (temp_ok OR temp_in_range)', 2000, 5000, 'EVENT',
+    '{"arrived":"${arrived}","temp":"${temp}"}');
+-- 条件行：arrived(TRUE) / temp_ok(GT 50) / temp_in_range(BETWEEN 0,100)
+-- 业务侧用 @EventListener(PlcRuleFiredEvent.class) 接收该 EVENT</code></pre>
+</section>
+
+<!-- 8 -->
+<section id="dev">
+  <h2>8. 后续开发指南</h2>
+
+  <h3>8.1 监听 PLC 数据变化（两种订阅方式）</h3>
+  <p><b>方式一：Spring 事件（推荐，零注册）</b></p>
+  <pre><code>@Component
+public class MyPlcListener {
+    @EventListener
+    public void onData(PlcDataEvent e) {
+        // e.getDeviceCode() / getVarName() / getValue() / getPreviousValue()
+        if ("arrived".equals(e.getVarName()) && Boolean.TRUE.equals(e.getValue())) {
+            // 你的业务逻辑
+        }
+    }
+    // 只收特定变量：@EventListener(condition = "#e.varName=='arrived'")
+}</code></pre>
+  <p><b>方式二：实现 PlcDataListener 并精确注册</b></p>
+  <pre><code>@Component
+public class MyListener implements PlcDataListener {
+    public void onPlcData(PlcDataEvent e) { /* ... */ }
+}
+// 注册（可注入 PlcDataPublisher）：
+// publisher.register(listener, "PLC-DEMO", "arrived"); // 只收该设备该变量
+// publisher.register(listener);                        // 收全部</code></pre>
+
+  <h3>8.2 监听规则触发（对接消息队列 / 下游系统）</h3>
+  <p>规则 <code>action_type=EVENT</code> 会发布 <code>PlcRuleFiredEvent</code>，在其内可转发到 RabbitMQ / Kafka / 数据库等。</p>
+  <pre><code>@EventListener
+public void onRuleFired(PlcRuleFiredEvent e) {
+    String payload = e.getPayload();          // 已替换 ${别名} 的 JSON
+    Map&lt;String,Object&gt; captured = e.getCaptured();
+    // rabbitTemplate.convertAndSend("plc.exchange", payload);
+}</code></pre>
+
+  <h3>8.3 新增一种动作出口</h3>
+  <p>实现 <code>PlcRuleActionExecutor</code>，注册为 Spring Bean，<code>getActionType()</code> 保持唯一即可被引擎自动识别（无需改引擎）。</p>
+  <pre><code>@Component
+public class RabbitActionExecutor implements PlcRuleActionExecutor {
+    public String getActionType() { return "RABBIT"; }
+    public void execute(PlcRuleEntity rule, String payload, Map&lt;String,Object&gt; captured) {
+        // 把 payload 发到 MQ
+    }
+}
+// 规则 action_type 写成 "EVENT,RABBIT" 即同时触发多个出口</code></pre>
+
+  <h3>8.4 新增一种通信协议（如 OPC-UA / 三菱 MC）</h3>
+  <ol>
+    <li>新建 <code>XxxPlcIoService</code>，提供 <code>read / write / readVar / writeVar</code>（签名与 <code>S7ReadWriteService</code> 对齐）。</li>
+    <li>在 <code>PlcIoRouter</code> 中按 <code>device.protocol</code> 增加分支（如 <code>isOpcua(...)</code>）。</li>
+    <li>设备表 <code>protocol</code> 字段加上新值（如 <code>OPCUA</code>），并补对应连接参数。</li>
+  </ol>
+  <p>轮询引擎、规则引擎、动作执行器全部无需改动 —— 这就是“协议无关”的好处。</p>
+
+  <h3>8.5 调试建议</h3>
+  <ul>
+    <li>用 <code>GET /api/plc/read</code> 先确认单个地址能读到期望值，再配规则。</li>
+    <li>规则不触发时，检查 <code>enabled</code>、<code>trigger_mode</code>、<code>error_policy</code>，以及条件 <code>alias</code> 与 payload 中的 <code>${别名}</code> 是否一致。</li>
+    <li>通讯抖动场景把 <code>error_policy</code> 设为 <code>SKIP</code>，避免误判。</li>
+    <li>生产环境可删掉 <code>DemoPlcDataListener</code>，换成你自己的业务监听器（避免刷日志）。</li>
+  </ul>
+</section>
+
+<!-- 9 -->
+<section id="faq">
+  <h2>9. 常见问题</h2>
+  <div class="warnbox"><b>Q：Modbus 地址怎么写？</b><br>
+  A：使用 <code>0x/1x/3x/4x</code> + 偏移，如 <code>4x100</code>（保持寄存器）。设备需设 <code>protocol=MODBUS_TCP</code> 并填 <code>modbus_unit_id</code>。目前仅支持 Modbus TCP（不含 RTU 串口）。</div>
+  <div class="warnbox"><b>Q：能同时接 S7 和 Modbus 设备吗？</b><br>
+  A：可以。每台设备在 <code>t_plc_device.protocol</code> 独立配置，路由按设备分发，互不影响。</div>
+  <div class="warnbox"><b>Q：规则多久评估一次？</b><br>
+  A：引擎每 500ms（TICK）评估一次所有启用规则；轮询变量按各自 <code>poll_interval</code> 读取，并非 500ms 全量读。</div>
+  <div class="warnbox"><b>Q：怎么临时关闭整个 PLC 模块？</b><br>
+  A：<code>application.yml</code> 设 <code>wcs.plc.enabled=false</code>，所有 PLC Bean 不加载，零执行。</div>
+  <div class="warnbox"><b>Q：任务下发后如何确认 PLC 执行完成？</b><br>
+  A：把“完成位”配成轮询变量，用一条 WEBHOOK/EVENT 规则监听其跳变，回报 WMS 即可形成闭环（参考示例 A + C）。</div>
+</section>
+
+<footer>WCS Orchestrator · PLC 对接模块使用教程 · 基于 src/main/java/com/warehouse/wcs/plc 与 sql/plc_s7.sql 生成</footer>
+</div>
+</body>
+</html>
