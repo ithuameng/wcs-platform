@@ -306,6 +306,114 @@ VALUES ('ADV', '高级联动', 0, 'EDGE',
     '{"arrived":"${arrived}","temp":"${temp}"}');
 -- 条件行：arrived(TRUE) / temp_ok(GT 50) / temp_in_range(BETWEEN 0,100)
 -- 业务侧用 @EventListener(PlcRuleFiredEvent.class) 接收该 EVENT</code></pre>
+
+  <h3>示例 E：输送线端到端完整流程（从配置到回报）</h3>
+  <p>下面把前面零散的 A~D 串成一个<strong>真实可落地</strong>的闭环：一段辊筒输送线把箱子从上游送到 B 工位（入库缓存位）。
+     完整链路为：<b>到位采集 → 上报 WMS → WCS 下发任务 → PLC 执行 → 完成回报</b>。按 E.1~E.6 顺序照做即可跑通。</p>
+
+  <h4>E.1 第 1 步：建设备记录</h4>
+  <p>一台 S7-1200 控制该段输送线，IP 改为现场实际地址：</p>
+  <pre><code>INSERT INTO t_plc_device (device_code, device_name, ip, port, rack, slot, plc_type, enabled, remark)
+VALUES ('PLC-CONV', 'B工段辊筒线', '192.168.1.20', 102, 0, 1, 'S7-1200', 1, '输送线B工段');
+-- 协议字段默认 S7，无需显式填写；若是 Modbus TCP 设备则填 protocol='MODBUS_TCP' 与 modbus_unit_id</code></pre>
+
+  <h4>E.2 第 2 步：建点表（变量）</h4>
+  <p>点表是「PLC 地址 ↔ 业务语义」的映射。到位 / 箱号 / 完成 / 故障为读取，启动命令 / 目标工位为写入：</p>
+  <pre><code>INSERT INTO t_plc_variable (device_code, var_name, var_address, data_type, rw_direction, poll_enable, poll_interval, str_length, remark)
+VALUES
+  ('PLC-CONV', 'arrived',   'DB1.DBX0.0', 'BOOL',  'READ',      1, 300, 0, '箱子到位(上升沿)'),
+  ('PLC-CONV', 'boxId',     'DB1.DBB10',  'STRING','READ',      1, 300, 16,'扫码箱号'),
+  ('PLC-CONV', 'startCmd',  'DB1.DBX0.1', 'BOOL',  'WRITE',     0, 1000,0, '启动辊筒(下发)'),
+  ('PLC-CONV', 'targetLoc', 'DB1.DBW2',   'INT',   'WRITE',     0, 1000,0, '目标工位号(下发)'),
+  ('PLC-CONV', 'complete',  'DB1.DBX0.2', 'BOOL',  'READ',      1, 300, 0, 'PLC完成信号'),
+  ('PLC-CONV', 'fault',     'DB1.DBX0.3', 'BOOL',  'READ',      1, 300, 0, '设备故障');</code></pre>
+
+  <h4>E.3 第 3 步：建规则（到位上报 / 完成回报 / 故障报警）</h4>
+  <p>三条规则均用 <code>WEBHOOK</code> 把信号推给 WMS。注意 <code>payload_template</code> 里的 <code>${deviceCode}</code> 是内置变量，<code>${别名}</code> 取自条件行 alias。</p>
+  <pre><code>-- R1：箱子到位 → 上报 WMS（带箱号）
+INSERT INTO t_plc_rule (rule_code, rule_name, enabled, trigger_mode, action_type,
+    action_config, payload_template, description)
+VALUES ('CONV_ARRIVED', '输送线到位上报', 1, 'EDGE', 'WEBHOOK',
+    '{"url":"http://wms-host:8080/api/task/arrived","method":"POST"}',
+    '{"device":"${deviceCode}","boxId":"${boxId}","arrived":"${arrived}"}', '货到位通知WMS');
+
+SET @r1 = (SELECT id FROM t_plc_rule WHERE rule_code='CONV_ARRIVED');
+INSERT INTO t_plc_rule_condition (rule_id, device_code, var_name, data_type, operator, expected_value, alias, seq)
+VALUES
+  (@r1, 'PLC-CONV', 'arrived', 'BOOL',  'TRUE', NULL, 'arrived', 1),
+  -- boxId 用 NE '' 表示“非空即满足”，同时把值捕获给 ${boxId}
+  (@r1, 'PLC-CONV', 'boxId',   'STRING','NE',   '',    'boxId',   2);
+
+-- R2：PLC 完成 → 回报 WMS 任务完成
+INSERT INTO t_plc_rule (rule_code, rule_name, enabled, trigger_mode, action_type,
+    action_config, payload_template, description)
+VALUES ('CONV_COMPLETE', '输送线完成回报', 1, 'EDGE', 'WEBHOOK',
+    '{"url":"http://wms-host:8080/api/task/complete","method":"POST"}',
+    '{"device":"${deviceCode}","complete":"${complete}"}', '完成回报WMS');
+
+SET @r2 = (SELECT id FROM t_plc_rule WHERE rule_code='CONV_COMPLETE');
+INSERT INTO t_plc_rule_condition (rule_id, device_code, var_name, data_type, operator, expected_value, alias, seq)
+VALUES (@r2, 'PLC-CONV', 'complete', 'BOOL', 'TRUE', NULL, 'complete', 1);
+
+-- R3：故障 → 报警
+INSERT INTO t_plc_rule (rule_code, rule_name, enabled, trigger_mode, action_type,
+    action_config, payload_template, description)
+VALUES ('CONV_FAULT', '输送线故障报警', 1, 'EDGE', 'WEBHOOK',
+    '{"url":"http://wms-host:8080/api/alarm","method":"POST"}',
+    '{"device":"${deviceCode}","fault":"${fault}"}', '故障上报');
+
+SET @r3 = (SELECT id FROM t_plc_rule WHERE rule_code='CONV_FAULT');
+INSERT INTO t_plc_rule_condition (rule_id, device_code, var_name, data_type, operator, expected_value, alias, seq)
+VALUES (@r3, 'PLC-CONV', 'fault', 'BOOL', 'TRUE', NULL, 'fault', 1);</code></pre>
+
+  <h4>E.4 第 4 步：WCS 主动下发任务（write-var API）</h4>
+  <p>WMS 下“入库到 12 号工位”指令后，WCS 调用本接口先写目标工位、再下发启动命令（这是任务下发主入口）：</p>
+  <pre><code>curl -X POST http://localhost:12000/api/plc/write-var \
+  -H 'Content-Type: application/json' \
+  -d '{"deviceCode":"PLC-CONV","varName":"targetLoc","value":12}'
+
+curl -X POST http://localhost:12000/api/plc/write-var \
+  -H 'Content-Type: application/json' \
+  -d '{"deviceCode":"PLC-CONV","varName":"startCmd","value":true}'</code></pre>
+  <p><b>提示：</b>也可一次性用 <code>/api/plc/write</code> 按地址写；或在前端通过 <code>POST /api/plc/variable/save</code> 维护点表、<code>POST /api/plc/device/save</code> 维护设备。改完点表 / 设备后调 <code>/api/plc/device/reload</code> 与 <code>/api/plc/variable/reload</code> 刷新缓存。</p>
+
+  <h4>E.5 第 5 步：订阅回报做定制（可选 Java 集成）</h4>
+  <p>若 WEBHOOK 不够（如要落库 / 转 RabbitMQ），用 <code>PlcRuleFiredEvent</code> 监听规则触发：</p>
+  <pre><code>@Component
+public class ConvReportListener {
+    @EventListener
+    public void onFired(PlcRuleFiredEvent e) {
+        String ruleCode = e.getRuleCode();   // CONV_ARRIVED / CONV_COMPLETE ...
+        String payload  = e.getPayload();     // 已替换 ${别名} 的 JSON
+        if ("CONV_COMPLETE".equals(ruleCode)) {
+            // wmsClient.reportComplete(payload);
+            // 或 rabbitTemplate.convertAndSend("plc.complete", payload);
+        }
+    }
+}</code></pre>
+
+  <h4>E.6 端到端数据流与预期现象</h4>
+  <div class="flow">
+    <div class="box">PLC 置 arrived=1<br>boxId="BOX123"</div>
+    <div class="arr">→</div>
+    <div class="box">轮询捕获上升沿<br>R1 触发 WEBHOOK</div>
+    <div class="arr">→</div>
+    <div class="box">WMS 收到<br>"BOX123 到位"</div>
+    <div class="arr">→</div>
+    <div class="box">WCS 写 targetLoc+startCmd</div>
+    <div class="arr">→</div>
+    <div class="box">PLC 执行完<br>置 complete=1</div>
+    <div class="arr">→</div>
+    <div class="box">R2 触发<br>回报"任务完成"</div>
+  </div>
+  <table>
+    <tr><th>时序</th><th>PLC 侧</th><th>本模块行为</th><th>对 WMS / WCS 的影响</th></tr>
+    <tr><td>1</td><td>arrived 0→1</td><td>轮询读到位变化，R1(EDGE)触发</td><td>收到到位 WEBHOOK（含 boxId）</td></tr>
+    <tr><td>2</td><td>—</td><td>WCS 调 write-var 写 targetLoc=12、startCmd=1</td><td>辊筒启动，箱子被送往 12 号工位</td></tr>
+    <tr><td>3</td><td>complete 0→1</td><td>轮询捕获，R2(EDGE)触发</td><td>收到完成 WEBHOOK，WMS 更新库存</td></tr>
+    <tr><td>异常</td><td>fault 0→1</td><td>R3(EDGE)触发</td><td>收到报警 WEBHOOK</td></tr>
+  </table>
+  <p><b>提示：</b>至此一个完整的「采集 → 上报 → 下发 → 执行 → 回报」闭环就跑通了。后续要接新设备 / 新信号，只需重复 E.1~E.3 增配点表与规则，<b>无需改 Java</b>。</p>
 </section>
 
 <!-- 8 -->
