@@ -1,6 +1,7 @@
 package com.warehouse.wcs.plc.core;
 
 import com.warehouse.wcs.entity.PlcDeviceEntity;
+import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.modbus.ModbusPlcIoService;
 import com.warehouse.wcs.plc.s7.S7ReadWriteService;
@@ -9,6 +10,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
 
 /**
  * PLC I/O 路由（协议无关的门面）
@@ -64,5 +68,17 @@ public class PlcIoRouter {
         } else {
             s7.writeVar(deviceCode, varName, rawValue);
         }
+    }
+
+    /**
+     * 批量读取同一设备下的多个变量（轮询引擎使用）。
+     * 按设备 protocol 路由到 S7（按类型分组多地址读）或 Modbus（逐点读）。
+     *
+     * @return varName → 读到的原始值
+     */
+    public Map<String, Object> readVarsBatch(String deviceCode, List<PlcVariableEntity> vars) {
+        return isModbus(deviceCode)
+                ? modbus.readVarsBatch(deviceCode, vars)
+                : s7.readVarsBatch(deviceCode, vars);
     }
 }

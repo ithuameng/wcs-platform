@@ -44,6 +44,49 @@ public class ModbusConnectionManager {
         return createAndConnect(dev);
     }
 
+    // ==================== 连接管理（与 S7ConnectionManager 对称） ====================
+
+    public synchronized void connect(String deviceCode) {
+        if (connections.containsKey(deviceCode) && connections.get(deviceCode).checkConnected()) {
+            return;
+        }
+        PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
+        if (dev == null) {
+            throw new IllegalArgumentException("PLC 设备不存在: " + deviceCode);
+        }
+        // 非 MODBUS_TCP 设备不应由本管理器连接，避免误连
+        if (!"MODBUS_TCP".equalsIgnoreCase(dev.getProtocol())) {
+            log.warn("设备 {} 协议为 {}，非 MODBUS_TCP，跳过 Modbus 连接", deviceCode, dev.getProtocol());
+            return;
+        }
+        createAndConnect(dev);
+    }
+
+    public void reconnect(String deviceCode) {
+        disconnect(deviceCode);
+        connect(deviceCode);
+    }
+
+    /** 连接所有 MODBUS_TCP 且 enabled 的设备（启动时或手动调用） */
+    public Map<String, Object> connectAllEnabled() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (PlcDeviceEntity dev : deviceService.listAll()) {
+            if (Boolean.FALSE.equals(dev.getEnabled())) {
+                continue;
+            }
+            if (!"MODBUS_TCP".equalsIgnoreCase(dev.getProtocol())) {
+                continue;
+            }
+            try {
+                createAndConnect(dev);
+                result.put(dev.getDeviceCode(), "connected");
+            } catch (Exception e) {
+                result.put(dev.getDeviceCode(), "failed: " + e.getMessage());
+            }
+        }
+        return result;
+    }
+
     private synchronized ModbusTcp createAndConnect(PlcDeviceEntity dev) {
         int unitId = dev.getModbusUnitId() != null ? dev.getModbusUnitId() : 1;
         int port = dev.getPort() != null ? dev.getPort() : 502;

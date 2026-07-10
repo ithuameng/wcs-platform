@@ -2,8 +2,9 @@ package com.warehouse.wcs.plc.controller;
 
 import com.warehouse.wcs.entity.PlcDeviceEntity;
 import com.warehouse.wcs.entity.PlcVariableEntity;
+import com.warehouse.wcs.plc.core.PlcIoRouter;
+import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
 import com.warehouse.wcs.plc.s7.S7ConnectionManager;
-import com.warehouse.wcs.plc.s7.S7ReadWriteService;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.*;
 
 /**
- * PLC(S7) 演示 / 快速体验 API
+ * PLC(S7 / Modbus) 演示 / 快速体验 API
  *
  * 路径前缀：/api/plc-demo
  *
@@ -33,16 +34,19 @@ public class PlcDemoController {
     private final PlcDeviceService deviceService;
     private final PlcVariableService variableService;
     private final S7ConnectionManager connectionManager;
-    private final S7ReadWriteService readWriteService;
+    private final ModbusConnectionManager modbusConnectionManager;
+    private final PlcIoRouter ioRouter;
 
     public PlcDemoController(PlcDeviceService deviceService,
                              PlcVariableService variableService,
                              S7ConnectionManager connectionManager,
-                             S7ReadWriteService readWriteService) {
+                             ModbusConnectionManager modbusConnectionManager,
+                             PlcIoRouter ioRouter) {
         this.deviceService = deviceService;
         this.variableService = variableService;
         this.connectionManager = connectionManager;
-        this.readWriteService = readWriteService;
+        this.modbusConnectionManager = modbusConnectionManager;
+        this.ioRouter = ioRouter;
     }
 
     /** 配置概览：设备 + 变量 + 连接状态 */
@@ -56,7 +60,9 @@ public class PlcDemoController {
             m.put("ip", d.getIp());
             m.put("plcType", d.getPlcType());
             m.put("enabled", d.getEnabled());
-            m.put("connected", connectionManager.isConnected(d.getDeviceCode()));
+            m.put("connected", isModbus(d.getDeviceCode())
+                    ? modbusConnectionManager.isConnected(d.getDeviceCode())
+                    : connectionManager.isConnected(d.getDeviceCode()));
             devices.add(m);
         }
         List<Map<String, Object>> vars = new ArrayList<>();
@@ -84,7 +90,7 @@ public class PlcDemoController {
                                     @RequestParam String type,
                                     @RequestParam(required = false) Integer length) {
         try {
-            Object value = readWriteService.read(deviceCode, address, PlcDataType.of(type), length);
+            Object value = ioRouter.read(deviceCode, address, PlcDataType.of(type), length);
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("success", true);
             r.put("data", value);
@@ -101,7 +107,7 @@ public class PlcDemoController {
     @GetMapping("/read-var")
     public Map<String, Object> readVar(@RequestParam String deviceCode, @RequestParam String varName) {
         try {
-            Object value = readWriteService.readVar(deviceCode, varName);
+            Object value = ioRouter.readVar(deviceCode, varName);
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("success", true);
             r.put("data", value);
@@ -121,7 +127,7 @@ public class PlcDemoController {
             String deviceCode = (String) body.get("deviceCode");
             String varName = (String) body.get("varName");
             Object value = body.get("value");
-            readWriteService.writeVar(deviceCode, varName, value);
+            ioRouter.writeVar(deviceCode, varName, value);
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("success", true);
             r.put("message", "写入成功");
@@ -132,5 +138,11 @@ public class PlcDemoController {
             r.put("message", e.getMessage());
             return r;
         }
+    }
+
+    /** 按设备 protocol 判断是否为 Modbus 设备（路由连接状态用） */
+    private boolean isModbus(String deviceCode) {
+        PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
+        return dev != null && "MODBUS_TCP".equalsIgnoreCase(dev.getProtocol());
     }
 }

@@ -12,7 +12,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -59,6 +62,9 @@ public class PlcPollEngine {
             return;
         }
         long now = System.currentTimeMillis();
+
+        // 1) 先按各变量 pollInterval 过滤出本次该轮询的变量，并按设备分组
+        Map<String, List<PlcVariableEntity>> byDevice = new LinkedHashMap<>();
         for (PlcVariableEntity v : vars) {
             String key = v.getDeviceCode() + "#" + v.getVarName();
             long interval = v.getPollInterval() != null ? v.getPollInterval() : 1000;
@@ -67,20 +73,31 @@ public class PlcPollEngine {
                 continue;
             }
             lastPollTime.put(key, now);
+            byDevice.computeIfAbsent(v.getDeviceCode(), k -> new ArrayList<>()).add(v);
+        }
 
+        // 2) 每台设备一次批量读，把 N 个变量压缩为少量 PLC 请求
+        for (Map.Entry<String, List<PlcVariableEntity>> e : byDevice.entrySet()) {
+            String deviceCode = e.getKey();
+            List<PlcVariableEntity> devVars = e.getValue();
             try {
-                PlcDataType type = PlcDataType.of(v.getDataType());
-                Integer strLen = "STRING".equalsIgnoreCase(v.getDataType()) ? v.getStrLength() : null;
-                Object value = readWriteService.read(v.getDeviceCode(), v.getVarAddress(), type, strLen);
-                Object previous = lastValue.put(key, value);
-                if (previous == null || !Objects.equals(previous, value)) {
-                    publisher.publish(new PlcDataEvent(
-                            v.getDeviceCode(), v.getVarName(), v.getVarAddress(),
-                            type, value, previous, now));
+                Map<String, Object> values = readWriteService.readVarsBatch(deviceCode, devVars);
+                for (PlcVariableEntity v : devVars) {
+                    Object value = values.get(v.getVarName());
+                    if (value == null) {
+                        continue;
+                    }
+                    String key = deviceCode + "#" + v.getVarName();
+                    Object previous = lastValue.put(key, value);
+                    if (previous == null || !Objects.equals(previous, value)) {
+                        PlcDataType type = PlcDataType.of(v.getDataType());
+                        publisher.publish(new PlcDataEvent(
+                                deviceCode, v.getVarName(), v.getVarAddress(),
+                                type, value, previous, now));
+                    }
                 }
-            } catch (Exception e) {
-                log.warn("PLC 轮询失败 device={} var={} addr={} : {}",
-                        v.getDeviceCode(), v.getVarName(), v.getVarAddress(), e.getMessage());
+            } catch (Exception ex) {
+                log.warn("PLC 批量轮询失败 device={} : {}", deviceCode, ex.getMessage());
             }
         }
     }

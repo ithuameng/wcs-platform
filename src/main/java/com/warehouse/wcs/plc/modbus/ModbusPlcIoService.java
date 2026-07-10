@@ -15,6 +15,14 @@ import java.nio.ByteOrder;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.warehouse.wcs.plc.enums.PlcDataType.STRING;
+
 /**
  * Modbus TCP 读写服务
  *
@@ -186,6 +194,127 @@ public class ModbusPlcIoService {
             throw new IllegalArgumentException("PLC 变量不存在: " + deviceCode + "/" + varName);
         }
         write(deviceCode, v.getVarAddress(), PlcDataType.of(v.getDataType()), rawValue);
+    }
+
+    // ==================== 批量读（与 S7 同签名，供轮询引擎统一调用） ====================
+
+    /**
+     * 批量读取同一设备下的多个变量（连续区合并优化）。
+     *
+     * 策略：按「区域 + unitId」分组，组内按偏移排序后合并成连续区间，
+     * 对每段连续区只发一次多点读取：
+     *   - 线圈 / 离散输入：readCoil / readDiscreteInput(offset, count)
+     *   - 保持 / 输入寄存器：readHoldRegister / readInputRegister(offset, count) 的连续多寄存器读
+     * 随后按各变量偏移从返回的字节块 / 布尔列表中切片，大幅减少请求次数。
+     * STRING 长度不定，仍按点逐个读；非连续区自动拆成多段。
+     *
+     * @return varName → 读到的原始值
+     */
+    public Map<String, Object> readVarsBatch(String deviceCode, List<PlcVariableEntity> vars) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (vars == null || vars.isEmpty()) {
+            return result;
+        }
+        int uid = unitId(deviceCode);
+        ModbusTcp plc = connectionManager.getOrConnect(deviceCode);
+
+        // 按 区域+unitId 分组（STRING 单独逐点读，避免长度破坏连续合并）
+        Map<String, List<BatchItem>> groups = new LinkedHashMap<>();
+        for (PlcVariableEntity v : vars) {
+            PlcDataType type = PlcDataType.of(v.getDataType());
+            if (type == STRING) {
+                Integer len = v.getStrLength();
+                result.put(v.getVarName(), read(deviceCode, v.getVarAddress(), type, len));
+                continue;
+            }
+            Parsed p = parse(v.getVarAddress());
+            String key = p.area + "@" + uid;
+            groups.computeIfAbsent(key, k -> new ArrayList<>())
+                    .add(new BatchItem(v, p, type, registerSpan(type)));
+        }
+
+        for (List<BatchItem> items : groups.values()) {
+            items.sort(Comparator.comparingInt(i -> i.parsed.offset));
+            int i = 0;
+            while (i < items.size()) {
+                BatchItem first = items.get(i);
+                int runStart = first.parsed.offset;
+                int runEnd = first.parsed.offset + first.span; // 半开区间 [runStart, runEnd)
+                int j = i + 1;
+                while (j < items.size() && items.get(j).parsed.offset <= runEnd) {
+                    runEnd = Math.max(runEnd, items.get(j).parsed.offset + items.get(j).span);
+                    j++;
+                }
+                readBlock(plc, uid, first.parsed.area, runStart, runEnd - runStart, items.subList(i, j), result);
+                i = j;
+            }
+        }
+        return result;
+    }
+
+    /** 一段连续区（含线圈/寄存器）的单次多点读取与切片 */
+    private void readBlock(ModbusTcp plc, int uid, int area, int runStart, int count,
+                           List<BatchItem> items, Map<String, Object> result) {
+        if (area == 0) { // 线圈：readCoil(count) 返回 List<Boolean>
+            List<Boolean> vals = plc.readCoil(uid, runStart, count);
+            for (BatchItem it : items) {
+                result.put(it.var.getVarName(), vals.get(it.parsed.offset - runStart));
+            }
+        } else if (area == 1) { // 离散输入：readDiscreteInput(count)
+            List<Boolean> vals = plc.readDiscreteInput(uid, runStart, count);
+            for (BatchItem it : items) {
+                result.put(it.var.getVarName(), vals.get(it.parsed.offset - runStart));
+            }
+        } else { // 3x/4x 寄存器：连续多寄存器读，再按偏移切片
+            byte[] block = (area == 4)
+                    ? plc.readHoldRegister(uid, runStart, count)
+                    : plc.readInputRegister(uid, runStart, count);
+            for (BatchItem it : items) {
+                int byteIdx = (it.parsed.offset - runStart) * 2;
+                result.put(it.var.getVarName(), parseRegValue(block, byteIdx, it.type));
+            }
+        }
+    }
+
+    /** 从连续寄存器字节块中按类型解析单个变量 */
+    private Object parseRegValue(byte[] block, int byteIdx, PlcDataType type) {
+        ByteBuffer bb = ByteBuffer.wrap(block, byteIdx, registerSpan(type) * 2).order(ByteOrder.BIG_ENDIAN);
+        switch (type) {
+            case BOOL:   return (bb.getShort() & 0xFFFF) != 0;
+            case BYTE:   return (byte) (bb.getShort() & 0xFF);
+            case INT:    return bb.getShort();
+            case UINT:   return bb.getShort() & 0xFFFF;
+            case DINT:   return bb.getInt();
+            case UDINT:  return bb.getInt() & 0xFFFFFFFFL;
+            case REAL:   return Float.intBitsToFloat(bb.getInt());
+            case LREAL:  return Double.longBitsToDouble(bb.getLong());
+            default:     throw new IllegalArgumentException("批量读不支持的 Modbus 类型: " + type);
+        }
+    }
+
+    /** 变量占用的寄存器/点位数量（线圈/离散输入按点位计，寄存器按 2 字节/个计） */
+    private int registerSpan(PlcDataType type) {
+        switch (type) {
+            case DINT:
+            case UDINT:
+            case REAL:   return 2;
+            case LREAL:  return 4;
+            default:     return 1; // BOOL/BYTE/INT/UINT 等 1 个寄存器/点位
+        }
+    }
+
+    private static final class BatchItem {
+        final PlcVariableEntity var;
+        final Parsed parsed;
+        final PlcDataType type;
+        final int span;
+
+        BatchItem(PlcVariableEntity var, Parsed parsed, PlcDataType type, int span) {
+            this.var = var;
+            this.parsed = parsed;
+            this.type = type;
+            this.span = span;
+        }
     }
 
     // ==================== 寄存器读取辅助 ====================

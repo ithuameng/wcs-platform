@@ -63,6 +63,7 @@
   <a href="#demo">7. 实战场景示例</a>
   <a href="#dev">8. 后续开发指南</a>
   <a href="#faq">9. 常见问题</a>
+  <a href="#perf">10. 性能与高并发建议</a>
 </nav>
 
 <!-- 1 -->
@@ -124,7 +125,7 @@ wcs:
   <ol>
     <li>把 <code>t_plc_device</code> 里的 <code>PLC-DEMO</code> 的 IP 改成真实 PLC 地址。</li>
     <li>启动应用，访问 <code>GET /api/plc/device/status</code> 确认已连接。</li>
-    <li>变量值变化后，控制台会打印 <code>DemoPlcDataListener</code> 的订阅日志，说明链路已通。</li>
+    <li>变量值变化后，控制台会打印 <code>DemoPlcDataListener</code> 的订阅日志；若规则配置了 <code>action_type=EVENT</code> 且其条件满足，还会打印 <code>DemoRuleEventListener</code> 的日志，说明两条事件链路均已通。</li>
   </ol>
 </section>
 
@@ -443,12 +444,19 @@ public class MyListener implements PlcDataListener {
 // publisher.register(listener);                        // 收全部</code></pre>
 
   <h3>8.2 监听规则触发（对接消息队列 / 下游系统）</h3>
-  <p>规则 <code>action_type=EVENT</code> 会发布 <code>PlcRuleFiredEvent</code>，在其内可转发到 RabbitMQ / Kafka / 数据库等。</p>
-  <pre><code>@EventListener
-public void onRuleFired(PlcRuleFiredEvent e) {
-    String payload = e.getPayload();          // 已替换 ${别名} 的 JSON
-    Map&lt;String,Object&gt; captured = e.getCaptured();
-    // rabbitTemplate.convertAndSend("plc.exchange", payload);
+  <p>规则 <code>action_type=EVENT</code> 会发布 <code>PlcRuleFiredEvent</code>，业务用 <code>@EventListener</code> 订阅即可，无需手动注册。包内 <code>demo/DemoRuleEventListener.java</code> 是现成的可删改范本，与 <code>DemoPlcDataListener</code>（监听 <code>PlcDataEvent</code> 值变化）对称。</p>
+  <pre><code>@Component
+public class MyRuleListener {
+    @EventListener
+    public void onRuleFired(PlcRuleFiredEvent e) {
+        String ruleCode = e.getRule().getRuleCode();  // 触发规则编码
+        String payload  = e.getPayload();            // 已替换 ${别名} 的 JSON
+        Map&lt;String,Object&gt; captured = e.getCaptured();  // alias → 值，便于直接使用
+        if ("CONV_COMPLETE".equals(ruleCode)) {
+            // wmsClient.reportComplete(payload);
+            // rabbitTemplate.convertAndSend("plc.exchange", payload);
+        }
+    }
 }</code></pre>
 
   <h3>8.3 新增一种动作出口</h3>
@@ -475,7 +483,7 @@ public class RabbitActionExecutor implements PlcRuleActionExecutor {
     <li>用 <code>GET /api/plc/read</code> 先确认单个地址能读到期望值，再配规则。</li>
     <li>规则不触发时，检查 <code>enabled</code>、<code>trigger_mode</code>、<code>error_policy</code>，以及条件 <code>alias</code> 与 payload 中的 <code>${别名}</code> 是否一致。</li>
     <li>通讯抖动场景把 <code>error_policy</code> 设为 <code>SKIP</code>，避免误判。</li>
-    <li>生产环境可删掉 <code>DemoPlcDataListener</code>，换成你自己的业务监听器（避免刷日志）。</li>
+    <li>生产环境可删掉 <code>demo/</code> 下的两个示例监听器 <code>DemoPlcDataListener</code>（监听值变化 <code>PlcDataEvent</code>）与 <code>DemoRuleEventListener</code>（监听规则触发 <code>PlcRuleFiredEvent</code>），换成你自己的业务监听器（避免刷日志）。</li>
   </ul>
 </section>
 
@@ -492,6 +500,37 @@ public class RabbitActionExecutor implements PlcRuleActionExecutor {
   A：<code>application.yml</code> 设 <code>wcs.plc.enabled=false</code>，所有 PLC Bean 不加载，零执行。</div>
   <div class="warnbox"><b>Q：任务下发后如何确认 PLC 执行完成？</b><br>
   A：把“完成位”配成轮询变量，用一条 WEBHOOK/EVENT 规则监听其跳变，回报 WMS 即可形成闭环（参考示例 A + C）。</div>
+</section>
+
+<!-- 10 -->
+<section id="perf">
+  <h2>10. 性能与高并发建议</h2>
+  <p>PLC 通信是外部 I/O，瓶颈主要在「请求次数 × 单请求耗时」。本模块已在引擎层做了两处关键优化，正常配置即可支撑中大规模点位。</p>
+
+  <h3>10.1 轮询批量读（S7 多地址合并）</h3>
+  <p><code>PlcPollEngine</code> 每拍先按 <code>deviceCode</code> 把轮询变量分组，对每台设备只调用一次 <code>readVarsBatch</code>；而 <code>S7ReadWriteService.readVarsBatch</code> 再把同设备变量按数据类型分组，用 iot-communication 的多地址重载（如 <code>readBoolean(String...)</code>、<code>readInt16(String...)</code>）一次性读回：</p>
+  <ul>
+    <li>N 个 BOOL 变量 → <b>1 次</b> PLC 往返（而非 N 次）。</li>
+    <li>整体请求数 ≈ 设备数 × 涉及的数据类型数，与变量总数解耦。</li>
+    <li>BYTE / STRING 无多地址重载，退化为逐点读（占比通常很低，影响很小）。</li>
+  </ul>
+  <div class="note">Modbus TCP 同样做了连续区合并：同区域（0x/1x/3x/4x）的变量按偏移排序后合并成连续区间，线圈 / 离散输入用 <code>readCoil(offset,count)</code> / <code>readDiscreteInput(offset,count)</code>，保持 / 输入寄存器用 <code>readHoldRegister(offset,count)</code> / <code>readInputRegister(offset,count)</code> 的<b>单次连续多寄存器读</b>，再按偏移切片。STRING（长度不定）仍逐点读；跨非连续区会自动拆成多段，每段一次请求。</div>
+
+  <h3>10.2 规则引擎同地址合并读</h3>
+  <p><code>PlcRuleEngine</code> 在一次 tick 内对同一地址只连读一次（<code>tickCache</code> 缓存），多个条件引用同一变量不会重复请求 PLC。</p>
+
+  <h3>10.3 轮询节奏配置</h3>
+  <ul>
+    <li>引擎每 500ms（TICK）<b>调度</b>一次，但变量是否真正下发读请求由各自 <code>poll_interval</code> 决定——切勿把所有变量 <code>poll_interval</code> 都设成 500ms 造成全量高频读。</li>
+    <li>状态位（如到位 / 完成）可设较短间隔（200~500ms），模拟量 / 温度等设 1~3s 即可。</li>
+    <li>设备多时按设备分散，批量读已把单设备压力压到最低，重点控制「同设备变量数」×「轮询间隔」。工厂点位上千时，建议把高频状态位与低频模拟量分设备 / 分间隔配置。</li>
+  </ul>
+
+  <h3>10.4 连接与超时</h3>
+  <ul>
+    <li>S7 / Modbus 均开启断线自动重连（<code>setEnableReconnect(true)</code>），连接由连接管理器按 <code>deviceCode</code> 缓存复用，避免每次读写新建连接。</li>
+    <li>现场网络差时适当调大 <code>connect_timeout</code> / <code>receive_timeout</code>，并把规则 <code>error_policy</code> 设为 <code>SKIP</code>，避免抖动误判。</li>
+  </ul>
 </section>
 
 <footer>WCS Orchestrator · PLC 对接模块使用教程 · 基于 src/main/java/com/warehouse/wcs/plc 与 sql/plc_s7.sql 生成</footer>

@@ -9,6 +9,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 /**
  * S7 读写工具类（核心）
  *
@@ -100,6 +105,89 @@ public class S7ReadWriteService {
         }
         PlcDataType type = PlcDataType.of(v.getDataType());
         write(deviceCode, v.getVarAddress(), type, rawValue);
+    }
+
+    // ==================== 批量读（轮询引擎使用，按类型分组一次请求） ====================
+
+    /**
+     * 批量读取同一设备下的多个变量。
+     *
+     * 将变量按数据类型分组，对每种类型调用 iot-communication 的多地址读取重载
+     * （如 readBoolean(String...)），从而把 N 次独立请求压缩为「类型数」次请求，
+     * 大幅降低轮询引擎对 PLC 的访问压力。STRING / BYTE 无多地址重载，退化为逐个读取。
+     *
+     * @return varName → 读到的原始值
+     */
+    public Map<String, Object> readVarsBatch(String deviceCode, List<PlcVariableEntity> vars) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (vars == null || vars.isEmpty()) {
+            return result;
+        }
+        S7PLC plc = connectionManager.getOrConnect(deviceCode);
+
+        Map<PlcDataType, List<PlcVariableEntity>> byType = new LinkedHashMap<>();
+        for (PlcVariableEntity v : vars) {
+            PlcDataType t = PlcDataType.of(v.getDataType());
+            byType.computeIfAbsent(t, k -> new ArrayList<>()).add(v);
+        }
+
+        for (Map.Entry<PlcDataType, List<PlcVariableEntity>> e : byType.entrySet()) {
+            PlcDataType type = e.getKey();
+            List<PlcVariableEntity> group = e.getValue();
+            String[] addrs = group.stream().map(PlcVariableEntity::getVarAddress).toArray(String[]::new);
+            switch (type) {
+                case BOOL: {
+                    List<Boolean> vals = plc.readBoolean(addrs);
+                    for (int i = 0; i < group.size(); i++) result.put(group.get(i).getVarName(), vals.get(i));
+                    break;
+                }
+                case INT: {
+                    List<Short> vals = plc.readInt16(addrs);
+                    for (int i = 0; i < group.size(); i++) result.put(group.get(i).getVarName(), vals.get(i));
+                    break;
+                }
+                case UINT: {
+                    List<Integer> vals = plc.readUInt16(addrs);
+                    for (int i = 0; i < group.size(); i++) result.put(group.get(i).getVarName(), vals.get(i));
+                    break;
+                }
+                case DINT: {
+                    List<Integer> vals = plc.readInt32(addrs);
+                    for (int i = 0; i < group.size(); i++) result.put(group.get(i).getVarName(), vals.get(i));
+                    break;
+                }
+                case UDINT: {
+                    List<Long> vals = plc.readUInt32(addrs);
+                    for (int i = 0; i < group.size(); i++) result.put(group.get(i).getVarName(), vals.get(i));
+                    break;
+                }
+                case REAL: {
+                    List<Float> vals = plc.readFloat32(addrs);
+                    for (int i = 0; i < group.size(); i++) result.put(group.get(i).getVarName(), vals.get(i));
+                    break;
+                }
+                case LREAL: {
+                    List<Double> vals = plc.readFloat64(addrs);
+                    for (int i = 0; i < group.size(); i++) result.put(group.get(i).getVarName(), vals.get(i));
+                    break;
+                }
+                case BYTE:
+                    for (PlcVariableEntity v : group) {
+                        result.put(v.getVarName(), plc.readByte(v.getVarAddress()));
+                    }
+                    break;
+                case STRING:
+                    for (PlcVariableEntity v : group) {
+                        Integer len = v.getStrLength();
+                        result.put(v.getVarName(), (len != null && len > 0)
+                                ? plc.readString(v.getVarAddress(), len) : plc.readString(v.getVarAddress()));
+                    }
+                    break;
+                default:
+                    throw new IllegalArgumentException("不支持的数据类型: " + type);
+            }
+        }
+        return result;
     }
 
     // ==================== 类型转换 ====================

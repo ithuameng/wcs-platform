@@ -96,6 +96,10 @@ public class S7ConnectionManager {
             if (Boolean.FALSE.equals(dev.getEnabled())) {
                 continue;
             }
+            // 本管理器只负责 S7 设备，MODBUS_TCP 交由 ModbusConnectionManager，避免误连
+            if ("MODBUS_TCP".equalsIgnoreCase(dev.getProtocol())) {
+                continue;
+            }
             try {
                 createAndConnect(dev);
                 result.put(dev.getDeviceCode(), "connected");
@@ -115,6 +119,10 @@ public class S7ConnectionManager {
     public Map<String, Object> status() {
         Map<String, Object> result = new LinkedHashMap<>();
         for (PlcDeviceEntity dev : deviceService.listAll()) {
+            // 与 connectAllEnabled 保持一致：状态只展示 S7 设备
+            if ("MODBUS_TCP".equalsIgnoreCase(dev.getProtocol())) {
+                continue;
+            }
             String code = dev.getDeviceCode();
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("deviceCode", code);
