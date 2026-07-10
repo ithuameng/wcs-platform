@@ -283,6 +283,11 @@
     .container { padding:20px 16px; }
     .drawer { width:100vw; }
   }
+  /* ===== 复合规则 ===== */
+  .cond-card { margin-top:16px; border:1px solid var(--border); border-radius:var(--radius); padding:14px 16px; background:var(--bg-card-alt); }
+  .cond-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; font-size:13px; color:var(--text-secondary); font-weight:600; gap:10px; flex-wrap:wrap; }
+  textarea.form-input { resize:vertical; font-family:'Consolas','Courier New',monospace; line-height:1.5; }
+
 </style>
 </head>
 <body>
@@ -452,6 +457,33 @@
     </div>
   </div>
 
+  <!-- ===== 复合条件规则 ===== -->
+  <div class="section">
+    <div class="section-head">
+      <div class="section-title"><span class="dot warning"></span> 复合条件规则（多地址同时满足才触发）</div>
+      <div class="toolbar-right">
+        <button class="btn btn-ghost btn-sm" onclick="loadRules()">🔄 刷新</button>
+        <button class="btn btn-primary btn-sm" onclick="openRuleDrawer()">➕ 新建规则</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="grid">
+        <thead>
+          <tr>
+            <th>规则编码</th><th>名称</th><th>触发方式</th><th>动作</th>
+            <th>条件数</th><th>启用</th><th class="nowrap">操作</th>
+          </tr>
+        </thead>
+        <tbody id="ruleBody"></tbody>
+      </table>
+    </div>
+    <div class="empty-state" id="ruleEmpty" style="display:none;">
+      <div class="empty-icon">🧩</div><h3>还没有复合规则</h3><p>新增规则并配置多个条件；默认全部条件 AND 组合，也可用「逻辑表达式」写 (A AND B) OR C，满足后自动触发动作（Webhook / 事件）</p>
+    </div>
+    <div id="condArea"></div>
+    <div id="writeArea"></div>
+  </div>
+
 </div>
 
 <!-- ===== 设备抽屉 ===== -->
@@ -582,6 +614,225 @@
   </div>
 </div>
 
+<!-- ===== 复合规则抽屉 ===== -->
+<div class="drawer-overlay" id="ruleOverlay" onclick="closeRuleDrawer()"></div>
+<div class="drawer" id="ruleDrawer">
+  <div class="drawer-header">
+    <h2 id="ruleTitle">新建规则</h2>
+    <button class="drawer-close" onclick="closeRuleDrawer()">✕</button>
+  </div>
+  <div class="drawer-body">
+    <input type="hidden" id="ruleId">
+    <div class="form-grid">
+      <div class="form-field">
+        <label>规则编码 <span class="req">*</span></label>
+        <input class="form-input mono" id="ruleCode" placeholder="如 A2_TO_P1">
+      </div>
+      <div class="form-field">
+        <label>规则名称</label>
+        <input class="form-input" id="ruleName" placeholder="如 抛丸区A2卸料→备料区P1">
+      </div>
+      <div class="form-field">
+        <label>触发方式</label>
+        <select class="form-input" id="ruleTrigger">
+          <option value="EDGE">EDGE（跳变触发一次）</option>
+          <option value="LEVEL">LEVEL（持续满足按间隔重发）</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>防抖(ms)</label>
+        <input class="form-input mono" id="ruleDebounce" type="number" value="0">
+      </div>
+      <div class="form-field">
+        <label>读失败策略</label>
+        <select class="form-input" id="ruleErrorPolicy">
+          <option value="FAIL">FAIL（视为不满足）</option>
+          <option value="SKIP">SKIP（本拍跳过，保留状态）</option>
+        </select>
+      </div>
+      <div class="form-field full">
+        <label>逻辑表达式（引用条件 alias，支持 AND/OR/NOT/括号；留空=全部 AND）</label>
+        <input class="form-input mono" id="ruleLogic" placeholder="如 (arrived AND temp_ok) OR busy">
+      </div>
+      <div class="form-field">
+        <label>稳态保持(ms)</label>
+        <input class="form-input mono" id="ruleHold" type="number" value="0" placeholder="0=立即触发">
+      </div>
+      <div class="form-field">
+        <label>触发冷却(ms)</label>
+        <input class="form-input mono" id="ruleCooldown" type="number" value="0" placeholder="0=无">
+      </div>
+      <div class="form-field">
+        <label>动作类型（可多选，如 EVENT,WRITE）</label>
+        <select class="form-input" id="ruleActionType" multiple size="3" onchange="onRuleActionChange()">
+          <option value="EVENT">EVENT（发布Spring事件）</option>
+          <option value="WEBHOOK">WEBHOOK（HTTP回调）</option>
+          <option value="WRITE">WRITE（写回PLC闭环）</option>
+        </select>
+      </div>
+      <div class="form-field full">
+        <label>动作配置(JSON)</label>
+        <input class="form-input mono" id="ruleActionConfig" placeholder='{"url":"http://...","method":"POST"}'>
+      </div>
+      <div class="form-field full">
+        <label>载荷模板(JSON，用 ${别名} 引用捕获值)</label>
+        <textarea class="form-input" id="rulePayload" rows="3" placeholder='{"a":"${a}","b":"${b}"}'></textarea>
+      </div>
+      <div class="form-field full">
+        <label>备注</label>
+        <input class="form-input" id="ruleRemark" placeholder="选填">
+      </div>
+    </div>
+    <div class="toggle-row">
+      <span class="label">启用该规则（参与复合条件评估）</span>
+      <label class="toggle"><input type="checkbox" id="ruleEnabled" checked><span class="toggle-slider"></span></label>
+    </div>
+    <div class="form-hint">条件行在保存规则后，通过表格中的「条件」按钮管理。所有条件以 AND 组合，全部满足才触发动作。</div>
+  </div>
+  <div class="drawer-footer">
+    <button class="btn btn-ghost btn-sm" onclick="closeRuleDrawer()">取消</button>
+    <button class="btn btn-primary btn-sm" onclick="saveRule()">💾 保存</button>
+  </div>
+</div>
+
+<!-- ===== 写回动作抽屉 ===== -->
+<div class="drawer-overlay" id="writeOverlay" onclick="closeWriteDrawer()"></div>
+<div class="drawer" id="writeDrawer">
+  <div class="drawer-header">
+    <h2 id="writeTitle">新增写回动作</h2>
+    <button class="drawer-close" onclick="closeWriteDrawer()">✕</button>
+  </div>
+  <div class="drawer-body">
+    <input type="hidden" id="writeId">
+    <input type="hidden" id="writeRuleId">
+    <div class="form-grid">
+      <div class="form-field">
+        <label>目标设备 <span class="req">*</span></label>
+        <select class="form-input" id="writeDevice" onchange="onWriteDeviceChange()"></select>
+      </div>
+      <div class="form-field">
+        <label>取数方式</label>
+        <select class="form-input" id="writeSrcMode" onchange="onWriteSrcModeChange()">
+          <option value="var">按点表变量名</option>
+          <option value="addr">按地址</option>
+        </select>
+      </div>
+      <div class="form-field full" id="writeVarBox">
+        <label>变量名（写回目标点表变量）</label>
+        <select class="form-input" id="writeVarName"></select>
+      </div>
+      <div class="form-field full" id="writeAddrBox" style="display:none;">
+        <label>PLC 地址（Modbus 用 0x/1x/3x/4x + 偏移，如 4x100）</label>
+        <input class="form-input mono" id="writeAddress" placeholder="如 DB1.DBX0.1 / 4x100">
+      </div>
+      <div class="form-field">
+        <label>数据类型</label>
+        <select class="form-input" id="writeType">
+          <option>BOOL</option><option>INT</option><option>UINT</option><option>DINT</option>
+          <option>UDINT</option><option>REAL</option><option>LREAL</option><option>BYTE</option><option>STRING</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>执行顺序</label>
+        <input class="form-input mono" id="writeSeq" type="number" value="1">
+      </div>
+      <div class="form-field full">
+        <label>写入值（支持 ${别名} 模板，如 1 / ${agvId} / true）</label>
+        <input class="form-input mono" id="writeValue" placeholder="如 1 / ${cmd} / true">
+      </div>
+      <div class="form-field full">
+        <label>备注</label>
+        <input class="form-input" id="writeRemark" placeholder="选填">
+      </div>
+    </div>
+    <div class="form-hint">写回动作在规则满足并触发时按「执行顺序」逐条执行，通过统一 I/O 路由写入 S7 / Modbus 设备。</div>
+  </div>
+  <div class="drawer-footer">
+    <button class="btn btn-ghost btn-sm" onclick="closeWriteDrawer()">取消</button>
+    <button class="btn btn-primary btn-sm" onclick="saveWrite()">💾 保存</button>
+  </div>
+</div>
+
+<!-- ===== 规则条件抽屉 ===== -->
+<div class="drawer-overlay" id="condOverlay" onclick="closeCondDrawer()"></div>
+<div class="drawer" id="condDrawer">
+  <div class="drawer-header">
+    <h2 id="condTitle">新增条件</h2>
+    <button class="drawer-close" onclick="closeCondDrawer()">✕</button>
+  </div>
+  <div class="drawer-body">
+    <input type="hidden" id="condId">
+    <input type="hidden" id="condRuleId">
+    <div class="form-grid">
+      <div class="form-field">
+        <label>设备 <span class="req">*</span></label>
+        <select class="form-input" id="condDevice" onchange="onCondDeviceChange()"></select>
+      </div>
+      <div class="form-field">
+        <label>取数方式</label>
+        <select class="form-input" id="condSrcMode" onchange="onCondSrcModeChange()">
+          <option value="var">按点表变量名</option>
+          <option value="addr">按地址</option>
+        </select>
+      </div>
+      <div class="form-field full" id="condVarBox">
+        <label>变量名 <span class="req">*</span></label>
+        <select class="form-input" id="condVarName"></select>
+      </div>
+      <div class="form-field full" id="condAddrBox" style="display:none;">
+        <label>PLC 地址 <span class="req">*</span></label>
+        <input class="form-input mono" id="condAddress" placeholder="如 DB1.DBX0.0 / DB1.DBD4">
+      </div>
+      <div class="form-field">
+        <label>数据类型</label>
+        <select class="form-input" id="condType">
+          <option>BOOL</option><option>INT</option><option>UINT</option><option>DINT</option>
+          <option>UDINT</option><option>REAL</option><option>LREAL</option><option>BYTE</option><option>STRING</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>运算符</label>
+        <select class="form-input" id="condOp">
+          <option value="EQ">EQ（等于）</option>
+          <option value="NE">NE（不等于）</option>
+          <option value="GT">GT（大于）</option>
+          <option value="GE">GE（大于等于）</option>
+          <option value="LT">LT（小于）</option>
+          <option value="LE">LE（小于等于）</option>
+          <option value="TRUE">TRUE（为真）</option>
+          <option value="FALSE">FALSE（为假）</option>
+          <option value="BETWEEN">BETWEEN（区间 min,max）</option>
+        </select>
+      </div>
+      <div class="form-field">
+        <label>期望值</label>
+        <input class="form-input mono" id="condExpected" placeholder="BOOL:true  INT:50">
+      </div>
+      <div class="form-field">
+        <label>位提取 bit_index</label>
+        <input class="form-input mono" id="condBitIndex" type="number" placeholder="整型有效, 取该bit比较" value="">
+      </div>
+      <div class="form-field">
+        <label>输出别名(alias)</label>
+        <input class="form-input mono" id="condAlias" placeholder="如 a / unloadSignal">
+      </div>
+      <div class="form-field">
+        <label>排序</label>
+        <input class="form-input mono" id="condSeq" type="number" value="0">
+      </div>
+      <div class="form-field full">
+        <label>备注</label>
+        <input class="form-input" id="condRemark" placeholder="选填">
+      </div>
+    </div>
+    <div class="form-hint">alias 用于载荷模板 ${别名} 引用；TRUE/FALSE 运算符无需填期望值。</div>
+  </div>
+  <div class="drawer-footer">
+    <button class="btn btn-ghost btn-sm" onclick="closeCondDrawer()">取消</button>
+    <button class="btn btn-primary btn-sm" onclick="saveCond()">💾 保存</button>
+  </div>
+</div>
+
 <script>
 // ==================== 常量 ====================
 const DTYPES = ['BOOL','INT','UINT','DINT','UDINT','REAL','LREAL','BYTE','STRING'];
@@ -617,6 +868,7 @@ function yn(b){ return b===true||b===1||b==='1'||b==='true'; }
 // ==================== 初始化 ====================
 async function init(){
   await reloadAll();
+  await loadRules();
   // 默认填充手动读写面板的设备/类型下拉
   fillRwTypeOptions();
   syncRwDevice();
@@ -1040,6 +1292,417 @@ document.addEventListener('keydown', e=>{
 
 // ==================== 启动 ====================
 init();
+// ==================== 复合条件规则 ====================
+let rules = [];
+let expandedRuleId = null;
+let expandedWriteRuleId = null;
+
+async function loadRules(){
+  try {
+    const r = await apiGet('/api/plc/rule/list');
+    rules = (r.success ? r.data : []) || [];
+    renderRuleTable();
+  } catch(e){ showToast('error','规则加载失败: '+e.message); }
+}
+
+function renderRuleTable(){
+  const body = document.getElementById('ruleBody');
+  const empty = document.getElementById('ruleEmpty');
+  if (!rules.length){ body.innerHTML=''; empty.style.display='block'; document.getElementById('condArea').innerHTML=''; document.getElementById('writeArea').innerHTML=''; return; }
+  empty.style.display='none';
+  body.innerHTML = rules.map(r=>{
+    const actTxt = (r.actionType||'EVENT').split(',').map(s=>s.trim()).join('/');
+    return `<tr>
+      <td class="mono">${esc(r.ruleCode)}</td>
+      <td>${esc(r.ruleName||'')}</td>
+      <td><span class="badge badge-muted">${esc(r.triggerMode||'EDGE')}</span></td>
+      <td><span class="badge badge-read">${actTxt}</span></td>
+      <td>${r.conditionCount||0}</td>
+      <td>${ yn(r.enabled) ? '<span class="badge badge-online">启用</span>' : '<span class="badge badge-offline">停用</span>' }</td>
+      <td>
+        <div class="actions">
+          <button class="btn btn-ghost btn-xs" onclick="toggleExpandConditions(${r.id})">条件</button>
+          <button class="btn btn-ghost btn-xs" onclick="toggleExpandWrites(${r.id})">写回</button>
+          <button class="btn btn-ghost btn-xs" onclick="openRuleDrawer('${r.ruleCode}')">编辑</button>
+          <button class="btn btn-ghost btn-xs" onclick="evaluateRule('${r.ruleCode}')">评估</button>
+          <button class="btn btn-danger btn-xs" onclick="deleteRule(${r.id})">删除</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  if (expandedRuleId!=null) renderCondArea(expandedRuleId);
+  if (expandedWriteRuleId!=null) renderWriteArea(expandedWriteRuleId);
+}
+
+// 规则抽屉
+function openRuleDrawer(ruleCode){
+  const isEdit = ruleCode!=null;
+  let r = null;
+  if (isEdit){ r = rules.find(x=>x.ruleCode===ruleCode); }
+  document.getElementById('ruleTitle').textContent = isEdit ? '编辑规则' : '新建规则';
+  document.getElementById('ruleId').value = isEdit && r ? r.id : '';
+  document.getElementById('ruleCode').value = isEdit && r ? (r.ruleCode||'') : '';
+  document.getElementById('ruleName').value = isEdit && r ? (r.ruleName||'') : '';
+  document.getElementById('ruleTrigger').value = isEdit && r ? (r.triggerMode||'EDGE') : 'EDGE';
+  document.getElementById('ruleDebounce').value = isEdit && r && r.debounceMs!=null ? r.debounceMs : 0;
+  document.getElementById('ruleErrorPolicy').value = isEdit && r && r.errorPolicy ? r.errorPolicy : 'FAIL';
+  document.getElementById('ruleLogic').value = isEdit && r ? (r.logicExpr||'') : '';
+  document.getElementById('ruleHold').value = isEdit && r && r.holdMs!=null ? r.holdMs : 0;
+  document.getElementById('ruleCooldown').value = isEdit && r && r.cooldownMs!=null ? r.cooldownMs : 0;
+  document.getElementById('ruleActionConfig').value = isEdit && r ? (r.actionConfig||'') : '';
+  const at = isEdit && r && r.actionType ? r.actionType.split(',').map(s=>s.trim().toUpperCase()) : ['EVENT'];
+  const atSel = document.getElementById('ruleActionType');
+  Array.from(atSel.options).forEach(o=>{ o.selected = at.includes(o.value); });
+  document.getElementById('rulePayload').value = isEdit && r ? (r.payloadTemplate||'') : '';
+  document.getElementById('ruleRemark').value = isEdit && r ? (r.description||'') : '';
+  document.getElementById('ruleEnabled').checked = isEdit && r ? yn(r.enabled) : true;
+  document.getElementById('ruleCode').disabled = isEdit;
+  onRuleActionChange();
+  document.getElementById('ruleOverlay').classList.add('open');
+  document.getElementById('ruleDrawer').classList.add('open');
+}
+function closeRuleDrawer(){
+  document.getElementById('ruleOverlay').classList.remove('open');
+  document.getElementById('ruleDrawer').classList.remove('open');
+}
+function getSelectedActionTypes(){
+  const sel = document.getElementById('ruleActionType');
+  return Array.from(sel.selectedOptions).map(o=>o.value);
+}
+function onRuleActionChange(){
+  const types = getSelectedActionTypes();
+  const cfg = document.getElementById('ruleActionConfig');
+  if (types.includes('WEBHOOK') && (!cfg.value || cfg.value.trim()==='')){
+    cfg.value = '{"url":"http://host:port/api/hook","method":"POST"}';
+  }
+}
+async function saveRule(){
+  const id = document.getElementById('ruleId').value;
+  const body = {
+    id: id ? Number(id) : null,
+    ruleCode: document.getElementById('ruleCode').value.trim(),
+    ruleName: document.getElementById('ruleName').value.trim(),
+    triggerMode: document.getElementById('ruleTrigger').value,
+    debounceMs: Number(document.getElementById('ruleDebounce').value||0),
+    logicExpr: document.getElementById('ruleLogic').value.trim() || null,
+    holdMs: Number(document.getElementById('ruleHold').value||0),
+    cooldownMs: Number(document.getElementById('ruleCooldown').value||0),
+    errorPolicy: document.getElementById('ruleErrorPolicy').value,
+    actionType: getSelectedActionTypes().join(','),
+    actionConfig: document.getElementById('ruleActionConfig').value.trim() || null,
+    payloadTemplate: document.getElementById('rulePayload').value.trim() || null,
+    description: document.getElementById('ruleRemark').value.trim() || null,
+    enabled: document.getElementById('ruleEnabled').checked
+  };
+  if (!body.ruleCode){ showToast('error','请填写规则编码'); return; }
+  try {
+    const r = await apiPost('/api/plc/rule/save', body);
+    if (r.success){ showToast('success','规则已保存'); closeRuleDrawer(); await loadRules(); }
+    else showToast('error', r.message||'保存失败');
+  } catch(e){ showToast('error','保存失败: '+e.message); }
+}
+async function deleteRule(id){
+  if (!confirm('确认删除该规则及其所有条件？')) return;
+  try {
+    const r = await apiPost('/api/plc/rule/delete/'+id, {});
+    if (r.success){ showToast('success','已删除'); if(expandedRuleId===id) expandedRuleId=null; if(expandedWriteRuleId===id) expandedWriteRuleId=null; await loadRules(); }
+    else showToast('error', r.message||'删除失败');
+  } catch(e){ showToast('error','删除失败: '+e.message); }
+}
+
+// 条件区展开
+async function toggleExpandConditions(ruleId){
+  if (expandedRuleId===ruleId){ expandedRuleId=null; document.getElementById('condArea').innerHTML=''; return; }
+  expandedRuleId = ruleId;
+  await renderCondArea(ruleId);
+}
+async function renderCondArea(ruleId){
+  const area = document.getElementById('condArea');
+  try {
+    const r = await apiGet('/api/plc/rule/condition/list?ruleId='+ruleId);
+    const conds = (r.success ? r.data : []) || [];
+    const rule = rules.find(x=>x.id===ruleId);
+    const rows = conds.length ? conds.map(c=>{
+      const op = c.operator;
+      const exp = (op==='TRUE'||op==='FALSE') ? '' : (c.expectedValue!=null?(' '+esc(c.expectedValue)):'');
+      return `<tr>
+        <td class="mono">${esc(c.deviceCode)}</td>
+        <td class="mono">${esc(c.varName||'')}</td>
+        <td class="mono">${esc(c.varAddress||'')}</td>
+        <td>${esc(c.dataType||'')}</td>
+        <td><span class="badge badge-read">${esc(op)}${exp}</span></td>
+        <td class="mono">${esc(c.alias||'')}</td>
+        <td class="mono">${c.bitIndex!=null?esc(c.bitIndex):'—'}</td>
+        <td>
+          <div class="actions">
+            <button class="btn btn-ghost btn-xs" onclick="openCondDrawer(${ruleId}, ${c.id})">编辑</button>
+            <button class="btn btn-danger btn-xs" onclick="deleteCond(${c.id}, ${ruleId})">删除</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);">暂无条件，点击下方「新增条件」</td></tr>';
+    area.innerHTML = `<div class="cond-card">
+      <div class="cond-head">
+        <span>📋 条件（AND 组合）· ${esc(rule?rule.ruleCode:'')}</span>
+        <button class="btn btn-primary btn-xs" onclick="openCondDrawer(${ruleId})">➕ 新增条件</button>
+      </div>
+      <div class="table-wrap" style="border:none;">
+        <table class="grid">
+          <thead><tr><th>设备</th><th>变量名</th><th>地址</th><th>类型</th><th>条件</th><th>别名</th><th>位</th><th class="nowrap">操作</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+  } catch(e){ area.innerHTML='<div class="result-err">条件加载失败: '+esc(e.message)+'</div>'; }
+}
+
+// 写回动作区展开
+async function toggleExpandWrites(ruleId){
+  if (expandedWriteRuleId===ruleId){ expandedWriteRuleId=null; document.getElementById('writeArea').innerHTML=''; return; }
+  expandedWriteRuleId = ruleId;
+  await renderWriteArea(ruleId);
+}
+async function renderWriteArea(ruleId){
+  const area = document.getElementById('writeArea');
+  try {
+    const r = await apiGet('/api/plc/rule/write/list?ruleId='+ruleId);
+    const ws = (r.success ? r.data : []) || [];
+    const rule = rules.find(x=>x.id===ruleId);
+    const rows = ws.length ? ws.map(w=>{
+      return `<tr>
+        <td class="mono">${esc(w.deviceCode)}</td>
+        <td class="mono">${esc(w.varName||'')}</td>
+        <td class="mono">${esc(w.varAddress||'')}</td>
+        <td>${esc(w.dataType||'')}</td>
+        <td class="mono">${esc(w.writeValue||'')}</td>
+        <td>${w.seq!=null?esc(w.seq):1}</td>
+        <td>
+          <div class="actions">
+            <button class="btn btn-ghost btn-xs" onclick="openWriteDrawer(${ruleId}, ${w.id})">编辑</button>
+            <button class="btn btn-danger btn-xs" onclick="deleteWrite(${w.id}, ${ruleId})">删除</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">暂无写回动作，点击下方「新增写回动作」</td></tr>';
+    area.innerHTML = `<div class="cond-card">
+      <div class="cond-head">
+        <span>✏️ 写回动作（WRITE）· ${esc(rule?rule.ruleCode:'')}</span>
+        <button class="btn btn-primary btn-xs" onclick="openWriteDrawer(${ruleId})">➕ 新增写回动作</button>
+      </div>
+      <div class="table-wrap" style="border:none;">
+        <table class="grid">
+          <thead><tr><th>设备</th><th>变量名</th><th>地址</th><th>类型</th><th>写入值</th><th>顺序</th><th class="nowrap">操作</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+  } catch(e){ area.innerHTML='<div class="result-err">写回动作加载失败: '+esc(e.message)+'</div>'; }
+}
+
+function fillWriteDeviceSelect(){
+  const sel = document.getElementById('writeDevice');
+  sel.innerHTML = devices.map(d=>`<option value="${esc(d.deviceCode)}">${esc(d.deviceCode)}</option>`).join('');
+}
+function onWriteDeviceChange(){
+  const dev = document.getElementById('writeDevice').value;
+  const sel = document.getElementById('writeVarName');
+  const vs = variables.filter(v=>v.deviceCode===dev);
+  sel.innerHTML = vs.length
+    ? vs.map(v=>`<option value="${esc(v.varName)}">${esc(v.varName)}（${esc(v.varAddress)}/${esc(v.dataType)}）</option>`).join('')
+    : '<option value="">（该设备暂无变量）</option>';
+}
+function onWriteSrcModeChange(){
+  const m = document.getElementById('writeSrcMode').value;
+  document.getElementById('writeVarBox').style.display = m==='var' ? '' : 'none';
+  document.getElementById('writeAddrBox').style.display = m==='addr' ? '' : 'none';
+}
+function openWriteDrawer(ruleId, writeId){
+  const isEdit = writeId!=null;
+  document.getElementById('writeTitle').textContent = isEdit ? '编辑写回动作' : '新增写回动作';
+  document.getElementById('writeId').value = isEdit ? writeId : '';
+  document.getElementById('writeRuleId').value = ruleId;
+  document.getElementById('writeValue').value = '';
+  document.getElementById('writeAddress').value = '';
+  document.getElementById('writeRemark').value = '';
+  document.getElementById('writeSeq').value = 1;
+  document.getElementById('writeSrcMode').value = 'var';
+  document.getElementById('writeVarBox').style.display = '';
+  document.getElementById('writeAddrBox').style.display = 'none';
+  fillWriteDeviceSelect();
+  if (isEdit){
+    apiGet('/api/plc/rule/write/list?ruleId='+ruleId).then(r=>{
+      const w = (r.success ? r.data : []).find(x=>x.id===writeId);
+      if (w){
+        document.getElementById('writeDevice').value = w.deviceCode||'';
+        onWriteDeviceChange();
+        const useVar = !!w.varName;
+        document.getElementById('writeSrcMode').value = useVar ? 'var' : 'addr';
+        onWriteSrcModeChange();
+        if (useVar) document.getElementById('writeVarName').value = w.varName;
+        else document.getElementById('writeAddress').value = w.varAddress||'';
+        document.getElementById('writeType').value = w.dataType||'BOOL';
+        document.getElementById('writeSeq').value = w.seq!=null?w.seq:1;
+        document.getElementById('writeValue').value = w.writeValue||'';
+        document.getElementById('writeRemark').value = w.description||'';
+      }
+    });
+  } else {
+    onWriteDeviceChange();
+  }
+  document.getElementById('writeOverlay').classList.add('open');
+  document.getElementById('writeDrawer').classList.add('open');
+}
+function closeWriteDrawer(){
+  document.getElementById('writeOverlay').classList.remove('open');
+  document.getElementById('writeDrawer').classList.remove('open');
+}
+async function saveWrite(){
+  const ruleId = document.getElementById('writeRuleId').value;
+  const m = document.getElementById('writeSrcMode').value;
+  const body = {
+    id: document.getElementById('writeId').value || null,
+    ruleId: Number(ruleId),
+    deviceCode: document.getElementById('writeDevice').value,
+    varName: m==='var' ? document.getElementById('writeVarName').value : null,
+    varAddress: m==='addr' ? document.getElementById('writeAddress').value.trim() : null,
+    dataType: document.getElementById('writeType').value,
+    writeValue: document.getElementById('writeValue').value.trim() || null,
+    seq: Number(document.getElementById('writeSeq').value||1),
+    description: document.getElementById('writeRemark').value.trim() || null
+  };
+  if (!body.deviceCode){ showToast('error','请选择目标设备'); return; }
+  if (!body.varName && !body.varAddress){ showToast('error','请选择变量名或填写地址'); return; }
+  try {
+    const r = await apiPost('/api/plc/rule/write/save', body);
+    if (r.success){ showToast('success','写回动作已保存'); closeWriteDrawer(); await renderWriteArea(Number(ruleId)); }
+    else showToast('error', r.message||'保存失败');
+  } catch(e){ showToast('error','保存失败: '+e.message); }
+}
+async function deleteWrite(id, ruleId){
+  if (!confirm('确认删除该写回动作？')) return;
+  try {
+    const r = await apiPost('/api/plc/rule/write/delete/'+id, {});
+    if (r.success){ showToast('success','已删除'); await renderWriteArea(ruleId); }
+    else showToast('error', r.message||'删除失败');
+  } catch(e){ showToast('error','删除失败: '+e.message); }
+}
+
+// 条件抽屉
+function openCondDrawer(ruleId, condId){
+  const isEdit = condId!=null;
+  document.getElementById('condTitle').textContent = isEdit ? '编辑条件' : '新增条件';
+  document.getElementById('condId').value = isEdit ? condId : '';
+  document.getElementById('condRuleId').value = ruleId;
+  fillCondDeviceSelect();
+  if (isEdit){
+    apiGet('/api/plc/rule/condition/list?ruleId='+ruleId).then(r=>{
+      const list = (r.success?r.data:[])||[];
+      const c = list.find(x=>x.id===condId);
+      if (c){
+        document.getElementById('condDevice').value = c.deviceCode;
+        onCondDeviceChange();
+        if (c.varName){ document.getElementById('condSrcMode').value='var'; document.getElementById('condVarName').value=c.varName; }
+        else { document.getElementById('condSrcMode').value='addr'; document.getElementById('condAddress').value=c.varAddress||''; }
+        onCondSrcModeChange();
+        document.getElementById('condType').value = c.dataType||'BOOL';
+        document.getElementById('condOp').value = c.operator;
+        document.getElementById('condExpected').value = c.expectedValue!=null?c.expectedValue:'';
+        document.getElementById('condBitIndex').value = c.bitIndex!=null?c.bitIndex:'';
+        document.getElementById('condAlias').value = c.alias||'';
+        document.getElementById('condSeq').value = c.seq!=null?c.seq:0;
+        document.getElementById('condRemark').value = c.description||'';
+      }
+    });
+  } else {
+    document.getElementById('condDevice').selectedIndex = 0;
+    onCondDeviceChange();
+    document.getElementById('condSrcMode').value='var';
+    onCondSrcModeChange();
+    document.getElementById('condType').value='BOOL';
+    document.getElementById('condOp').value='TRUE';
+    document.getElementById('condExpected').value='';
+    document.getElementById('condBitIndex').value='';
+    document.getElementById('condAlias').value='';
+    document.getElementById('condSeq').value='0';
+    document.getElementById('condRemark').value='';
+  }
+  document.getElementById('condOverlay').classList.add('open');
+  document.getElementById('condDrawer').classList.add('open');
+}
+function closeCondDrawer(){
+  document.getElementById('condOverlay').classList.remove('open');
+  document.getElementById('condDrawer').classList.remove('open');
+}
+function fillCondDeviceSelect(){
+  const sel = document.getElementById('condDevice');
+  sel.innerHTML = devices.map(d=>`<option value="${esc(d.deviceCode)}">${esc(d.deviceCode)}</option>`).join('');
+}
+function onCondDeviceChange(){
+  const dev = document.getElementById('condDevice').value;
+  const sel = document.getElementById('condVarName');
+  const vs = variables.filter(v=>v.deviceCode===dev);
+  sel.innerHTML = vs.length
+    ? vs.map(v=>`<option value="${esc(v.varName)}">${esc(v.varName)} (${esc(v.varAddress)})</option>`).join('')
+    : '<option value="">（该设备暂无变量）</option>';
+}
+function onCondSrcModeChange(){
+  const m = document.getElementById('condSrcMode').value;
+  document.getElementById('condVarBox').style.display = m==='var' ? '' : 'none';
+  document.getElementById('condAddrBox').style.display = m==='addr' ? '' : 'none';
+}
+async function saveCond(){
+  const condId = document.getElementById('condId').value;
+  const srcMode = document.getElementById('condSrcMode').value;
+  const deviceCode = document.getElementById('condDevice').value;
+  const varName = srcMode==='var' ? document.getElementById('condVarName').value : null;
+  const address = srcMode==='addr' ? document.getElementById('condAddress').value.trim() : null;
+  const op = document.getElementById('condOp').value;
+  const body = {
+    id: condId ? Number(condId) : null,
+    ruleId: Number(document.getElementById('condRuleId').value),
+    deviceCode: deviceCode,
+    varName: varName || null,
+    varAddress: address || null,
+    dataType: document.getElementById('condType').value,
+    operator: op,
+    expectedValue: (op==='TRUE'||op==='FALSE') ? null : document.getElementById('condExpected').value.trim() || null,
+    bitIndex: document.getElementById('condBitIndex').value.trim()==='' ? null : Number(document.getElementById('condBitIndex').value),
+    alias: document.getElementById('condAlias').value.trim() || null,
+    seq: Number(document.getElementById('condSeq').value||0),
+    description: document.getElementById('condRemark').value.trim() || null
+  };
+  if (!deviceCode){ showToast('error','请选择设备'); return; }
+  if (srcMode==='var' && !varName){ showToast('error','请选择变量名'); return; }
+  if (srcMode==='addr' && !address){ showToast('error','请填写PLC地址'); return; }
+  try {
+    const r = await apiPost('/api/plc/rule/condition/save', body);
+    if (r.success){ showToast('success','条件已保存'); closeCondDrawer(); await renderCondArea(body.ruleId); }
+    else showToast('error', r.message||'保存失败');
+  } catch(e){ showToast('error','保存失败: '+e.message); }
+}
+async function deleteCond(id, ruleId){
+  if (!confirm('确认删除该条件？')) return;
+  try {
+    const r = await apiPost('/api/plc/rule/condition/delete/'+id, {});
+    if (r.success){ showToast('success','已删除'); await renderCondArea(ruleId); }
+    else showToast('error', r.message||'删除失败');
+  } catch(e){ showToast('error','删除失败: '+e.message); }
+}
+
+// 评估（不触发动作）
+async function evaluateRule(ruleCode){
+  try {
+    const r = await apiPost('/api/plc/rule/evaluate/'+ruleCode, {});
+    if (!r.success){ showToast('error', r.message||'评估失败'); return; }
+    const d = r.data;
+    let msg = '规则 '+ruleCode+'：' + (d.satisfied ? '✅ 条件满足' : '❌ 条件未满足');
+    (d.detail||[]).forEach(x=>{
+      msg += '\n  '+x.deviceCode+'/'+(x.varName||x.varAddress)+' '+x.operator+(x.expectedValue!=null?' '+x.expectedValue:'')+(x.bitIndex!=null?' bit'+x.bitIndex:'')+' = '+x.value+' ('+(x.ok?'满足':'不满足')+')';
+    });
+    alert(msg);
+  } catch(e){ showToast('error','评估失败: '+e.message); }
+}
+
 </script>
 </body>
 </html>

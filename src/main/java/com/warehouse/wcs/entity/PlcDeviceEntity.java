@@ -41,6 +41,12 @@ public class PlcDeviceEntity {
     /** PLC 型号：S7-1200 / S7-1500 / S7-300 / S7-400 / S7-200 / S7-200_SMART */
     private String plcType;
 
+    /** 通信协议：S7（默认）/ MODBUS_TCP */
+    private String protocol;
+
+    /** Modbus 从站地址(unitId)，仅 protocol=MODBUS_TCP 时生效 */
+    private Integer modbusUnitId;
+
     /** 连接超时(ms) */
     private Integer connectTimeout;
 

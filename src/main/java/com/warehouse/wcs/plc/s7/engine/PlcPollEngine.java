@@ -3,7 +3,7 @@ package com.warehouse.wcs.plc.s7.engine;
 import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.s7.core.PlcDataEvent;
 import com.warehouse.wcs.plc.s7.core.S7DataPublisher;
-import com.warehouse.wcs.plc.s7.core.S7ReadWriteService;
+import com.warehouse.wcs.plc.s7.core.PlcIoRouter;
 import com.warehouse.wcs.plc.s7.enums.PlcDataType;
 import com.warehouse.wcs.plc.s7.service.PlcVariableService;
 import org.slf4j.Logger;
@@ -36,7 +36,7 @@ public class PlcPollEngine {
     private static final long TICK = 500;
 
     private final PlcVariableService variableService;
-    private final S7ReadWriteService readWriteService;
+    private final PlcIoRouter readWriteService;
     private final S7DataPublisher publisher;
 
     /** deviceCode#varName → 上次轮询时间 */
@@ -45,7 +45,7 @@ public class PlcPollEngine {
     private final ConcurrentHashMap<String, Object> lastValue = new ConcurrentHashMap<>();
 
     public PlcPollEngine(PlcVariableService variableService,
-                         S7ReadWriteService readWriteService,
+                         PlcIoRouter readWriteService,
                          S7DataPublisher publisher) {
         this.variableService = variableService;
         this.readWriteService = readWriteService;
