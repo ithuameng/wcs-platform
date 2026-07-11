@@ -517,14 +517,12 @@ public class MiniOrderPoolPanel {
             String aisle = allAisles.get(i);
             long count = countMap.getOrDefault(aisle, 0L);
             boolean empty = count == 0;
-            boolean isMax = !empty && maxCount > 0 && count >= maxCount;
 
-            // 颜色：活跃通道橙色高亮 > 数量最多绿色 > 普通蓝色 > 无单灰色
+            // 颜色：正在执行绿色 > 普通蓝色 > 无单灰色
             boolean isActive = activeChannelManager != null && activeChannelManager.isActive(aisle);
             String color;
             if (empty)           color = "#334155";
-            else if (isActive)   color = toHex(ACCENT_AMBER);
-            else if (isMax)      color = toHex(ACCENT_GREEN);
+            else if (isActive)   color = toHex(ACCENT_GREEN);
             else                 color = toHex(ACCENT_BLUE);
 
             // 外层列：水平均分、底部对齐
@@ -554,8 +552,8 @@ public class MiniOrderPoolPanel {
             bar.setStyle(
                     "-fx-background-color: " + (empty ? color : "linear-gradient(to top, " + color + "aa, " + color + ")") + ";" +
                     "-fx-background-radius: 3 3 0 0;" +
-                    (((isActive || isMax) && !empty)
-                        ? "-fx-effect: dropshadow(gaussian, " + color + "55, 6, 0, 0, 0);"
+                    (isActive && !empty
+                        ? "-fx-effect: dropshadow(gaussian, " + toHex(ACCENT_GREEN) + "55, 6, 0, 0, 0);"
                         : (empty ? "-fx-opacity: 0.55;" : ""))
             );
 
