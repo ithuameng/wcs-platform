@@ -200,7 +200,7 @@ public class GuiMain extends Application {
                     Platform.runLater(() -> controlPanel.refreshReplenishToggle()));
         }
 
-        miniOrderPoolPanel = new MiniOrderPoolPanel(orderPoolService, accumulationTimer);
+        miniOrderPoolPanel = new MiniOrderPoolPanel(orderPoolService, accumulationTimer, activeChannelManager);
 
         VBox wmsColumn = new VBox(3);
         wmsColumn.setPrefWidth(420);

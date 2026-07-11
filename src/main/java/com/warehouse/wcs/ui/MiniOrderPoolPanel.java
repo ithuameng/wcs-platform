@@ -2,10 +2,13 @@ package com.warehouse.wcs.ui;
 
 import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.service.pool.AccumulationTimer;
+import com.warehouse.wcs.service.pool.ActiveChannelManager;
 import com.warehouse.wcs.service.pool.OrderPoolService;
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.DoubleBinding;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -14,6 +17,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -31,10 +35,12 @@ import java.util.stream.Collectors;
  *   │  └────┘  └────┘  └────┘             │
  *   ├──────────────────────────────────────┤
  *   │  巷道分布                             │
- *   │  ● A01  ████████████████        1    │
- *   │  ● A02  ██████████              1    │
- *   │  ● A03  ██████                  1    │
- *   │  ● A06  ██████                  1    │
+ *   │     3         5                      │
+ *   │    ███       ███                     │
+ *   │    ███       ███     ██     █        │
+ *   │    ███       ███     ██     █        │
+ *   │  ───────────────────────────────    │
+ *   │    A01       A02     A03    A06      │
  *   └──────────────────────────────────────┘
  */
 public class MiniOrderPoolPanel {
@@ -42,6 +48,7 @@ public class MiniOrderPoolPanel {
     private final Pane pane;
     private final OrderPoolService orderPoolService;
     private final AccumulationTimer accumulationTimer;
+    private final ActiveChannelManager activeChannelManager;
 
     // 标题区
     private HBox statusPill;
@@ -66,9 +73,20 @@ public class MiniOrderPoolPanel {
     private VBox aisleListBox;
     private VBox emptyStateBox;
     private Label listHeader;
+    private HBox currentAisleChart;
+    private final List<Region> aisleBars = new ArrayList<>();
+    private final List<Long> aisleBarCounts = new ArrayList<>();
+    private long lastAisleMaxCount;
 
     // 动画
     private Timeline pulseTimeline;
+
+    // 柱状图自适应高度常量
+    private static final double AISLE_CHART_MIN_H = 80.0;      // chart 最小高度
+    private static final double AISLE_NAME_ROW_OVERHEAD = 26.0; // nameRow + baseline + spacing
+    private static final double AISLE_LABEL_RESERVE = 18.0;    // 数字标签 + 间距预留
+    private static final double AISLE_BAR_MIN = 4.0;           // 无单巷道最小可见高度
+    private static final double AISLE_BAR_W = 16.0;            // 柱宽
 
     // 配色 — 引用统一主题常量（Color 缓存）
     private static final Color BG_PANEL      = ThemeConstants.color(ThemeConstants.BG_PANEL);
@@ -83,11 +101,14 @@ public class MiniOrderPoolPanel {
     private static final Color ACCENT_GREEN  = ThemeConstants.color(ThemeConstants.ACCENT_GREEN);
     private static final Color ACCENT_AMBER  = ThemeConstants.color(ThemeConstants.ACCENT_AMBER);
     private static final Color ACCENT_RED    = ThemeConstants.color(ThemeConstants.ACCENT_RED);
-    private static final String[] AISLE_COLORS = ThemeConstants.AISLE_COLORS;
 
-    public MiniOrderPoolPanel(OrderPoolService orderPoolService, AccumulationTimer accumulationTimer) {
+
+    public MiniOrderPoolPanel(OrderPoolService orderPoolService,
+                              AccumulationTimer accumulationTimer,
+                              ActiveChannelManager activeChannelManager) {
         this.orderPoolService = orderPoolService;
         this.accumulationTimer = accumulationTimer;
+        this.activeChannelManager = activeChannelManager;
         this.pane = buildUI();
         setupPulseAnimation();
     }
@@ -170,6 +191,9 @@ public class MiniOrderPoolPanel {
 
         // 初始为空状态（不含『巷道分布』标题，由 refresh 在有数据时动态添加）
         contentBox.getChildren().addAll(emptyStateBox);
+
+        // 面板高度变化时自动重算柱高，让柱状图占满可用空间
+        aisleListBox.heightProperty().addListener((obs, old, nv) -> updateAisleBarHeights());
 
         root.getChildren().addAll(titleRow, metricsRow, separator, contentBox);
         return root;
@@ -459,6 +483,8 @@ public class MiniOrderPoolPanel {
 
     private void buildAisleList(List<PooledOrder> allOrders) {
         aisleListBox.getChildren().clear();
+        aisleBars.clear();
+        aisleBarCounts.clear();
 
         Map<String, Long> countMap = allOrders.stream()
                 .collect(Collectors.groupingBy(PooledOrder::getStorageAisleCode, Collectors.counting()));
@@ -468,106 +494,124 @@ public class MiniOrderPoolPanel {
         if (allAisles.isEmpty()) return;
 
         long maxCount = countMap.values().stream().max(Long::compareTo).orElse(0L);
+        lastAisleMaxCount = maxCount;
+
+        // ── 迷你柱状图：垂直柱，柱底对齐 x 轴，高度占满 aisleListBox 可用空间 ──
+        HBox chart = new HBox(6);
+        chart.setAlignment(Pos.BOTTOM_CENTER);
+        currentAisleChart = chart;
+
+        // chart 高度绑定到 aisleListBox 的剩余空间（减 nameRow + baseline + spacing）
+        DoubleBinding chartHeightBinding = Bindings.createDoubleBinding(
+                () -> Math.max(AISLE_CHART_MIN_H, aisleListBox.getHeight() - AISLE_NAME_ROW_OVERHEAD),
+                aisleListBox.heightProperty()
+        );
+        chart.prefHeightProperty().bind(chartHeightBinding);
+        chart.minHeightProperty().bind(chartHeightBinding);
+
+        HBox nameRow = new HBox(6);
+        nameRow.setAlignment(Pos.CENTER);
+        nameRow.setPadding(new Insets(2, 0, 0, 0));
 
         for (int i = 0; i < allAisles.size(); i++) {
             String aisle = allAisles.get(i);
             long count = countMap.getOrDefault(aisle, 0L);
-            aisleListBox.getChildren().add(buildAisleRow(aisle, count, maxCount, i));
+            boolean empty = count == 0;
+            boolean isMax = !empty && maxCount > 0 && count >= maxCount;
+
+            // 颜色：活跃通道橙色高亮 > 数量最多绿色 > 普通蓝色 > 无单灰色
+            boolean isActive = activeChannelManager != null && activeChannelManager.isActive(aisle);
+            String color;
+            if (empty)           color = "#334155";
+            else if (isActive)   color = toHex(ACCENT_AMBER);
+            else if (isMax)      color = toHex(ACCENT_GREEN);
+            else                 color = toHex(ACCENT_BLUE);
+
+            // 外层列：水平均分、底部对齐
+            VBox col = new VBox();
+            col.setAlignment(Pos.BOTTOM_CENTER);
+            col.setMinWidth(24);
+            HBox.setHgrow(col, Priority.ALWAYS);
+
+            // 内层柱列：固定柱宽，保证数字标签与柱子绝对居中对齐
+            VBox barCol = new VBox(3);
+            barCol.setAlignment(Pos.TOP_CENTER);
+            barCol.setPrefWidth(AISLE_BAR_W);
+            barCol.setMinWidth(AISLE_BAR_W);
+            barCol.setMaxWidth(AISLE_BAR_W);
+
+            Label countLabel = new Label(empty ? "" : String.valueOf(count));
+            countLabel.setAlignment(Pos.CENTER);
+            countLabel.setPrefWidth(AISLE_BAR_W);
+            countLabel.setMinWidth(AISLE_BAR_W);
+            countLabel.setMaxWidth(AISLE_BAR_W);
+            countLabel.setStyle("-fx-text-fill: " + (empty ? toHex(TEXT_MUTED) : toHex(TEXT_PRIMARY))
+                    + "; -fx-font-size: 10px; -fx-font-weight: bold; -fx-font-family: 'Consolas';");
+
+            Region bar = new Region();
+            bar.setPrefWidth(AISLE_BAR_W);
+            bar.setMaxWidth(AISLE_BAR_W);
+            bar.setStyle(
+                    "-fx-background-color: " + (empty ? color : "linear-gradient(to top, " + color + "aa, " + color + ")") + ";" +
+                    "-fx-background-radius: 3 3 0 0;" +
+                    (((isActive || isMax) && !empty)
+                        ? "-fx-effect: dropshadow(gaussian, " + color + "55, 6, 0, 0, 0);"
+                        : (empty ? "-fx-opacity: 0.55;" : ""))
+            );
+
+            barCol.getChildren().addAll(countLabel, bar);
+            col.getChildren().add(barCol);
+            chart.getChildren().add(col);
+
+            aisleBars.add(bar);
+            aisleBarCounts.add(count);
+
+            // 巷道名列（与 chart 列同结构同宽，保证严格对齐）
+            VBox nameCol = new VBox();
+            nameCol.setAlignment(Pos.CENTER);
+            nameCol.setMinWidth(24);
+            HBox.setHgrow(nameCol, Priority.ALWAYS);
+
+            Label nameLabel = new Label(aisle);
+            nameLabel.setAlignment(Pos.CENTER);
+            nameLabel.setStyle("-fx-text-fill: " + (empty ? toHex(TEXT_MUTED) : toHex(TEXT_SECONDARY))
+                    + "; -fx-font-size: 9px; -fx-font-family: 'Consolas';");
+            nameCol.getChildren().add(nameLabel);
+            nameRow.getChildren().add(nameCol);
         }
+
+        // x 轴基线
+        Region baseline = new Region();
+        baseline.setPrefHeight(1);
+        baseline.setMinHeight(1);
+        baseline.setMaxHeight(1);
+        baseline.setStyle("-fx-background-color: " + toHex(BORDER_DIM) + "; -fx-opacity: 0.6;");
+
+        // chart 与基线紧贴，消除 VBox 默认间距导致柱底浮起
+        VBox chartWrapper = new VBox(0);
+        chartWrapper.setAlignment(Pos.TOP_CENTER);
+        chartWrapper.getChildren().addAll(chart, baseline);
+
+        aisleListBox.getChildren().addAll(chartWrapper, nameRow);
+
+        // 首次构建后按当前可用空间计算柱高
+        updateAisleBarHeights();
     }
 
-    private HBox buildAisleRow(String name, long count, long maxCount, int colorIndex) {
-        HBox row = new HBox(8);
-        row.setAlignment(Pos.CENTER_LEFT);
-        row.setPadding(new Insets(10, 2, 10, 2));
+    private void updateAisleBarHeights() {
+        if (aisleBars.isEmpty() || lastAisleMaxCount == 0 || currentAisleChart == null) return;
 
-        boolean empty = count == 0;
-        boolean isMax = !empty && maxCount > 0 && count >= maxCount;
-        String color = empty ? "#475569" : AISLE_COLORS[colorIndex % AISLE_COLORS.length];
+        double chartH = Math.max(AISLE_CHART_MIN_H, aisleListBox.getHeight() - AISLE_NAME_ROW_OVERHEAD);
+        double maxBarH = Math.max(AISLE_BAR_MIN + 1, chartH - AISLE_LABEL_RESERVE);
 
-        // 左侧彩色竖线（替代圆点）
-        Region accentLine = new Region();
-        accentLine.setPrefWidth(3);
-        accentLine.setMinWidth(3);
-        accentLine.setMaxWidth(3);
-        accentLine.setPrefHeight(14);
-        accentLine.setMaxHeight(14);
-        accentLine.setStyle("-fx-background-color: " + color + "; -fx-background-radius: 2;"
-                + (empty ? " -fx-opacity: 0.35;" : ""));
-
-        // 巷道名
-        Label nameLabel = new Label(name);
-        nameLabel.setPrefWidth(36);
-        nameLabel.setStyle("-fx-text-fill: " + (empty ? toHex(TEXT_MUTED) : toHex(TEXT_PRIMARY))
-                + "; -fx-font-size: 11px; -fx-font-family: 'Consolas';");
-
-        // 进度条（12px 高）
-        StackPane barStack = new StackPane();
-        barStack.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(barStack, Priority.ALWAYS);
-
-        Region barBg = new Region();
-        barBg.setPrefHeight(12);
-        barBg.setMaxHeight(12);
-        barBg.setStyle("-fx-background-color: " + toHex(BG_BAR) + "; -fx-background-radius: 6;");
-        barBg.prefWidthProperty().bind(barStack.widthProperty());
-
-        double ratio = maxCount > 0 ? (double) count / maxCount : 0;
-        double barOpacity = isMax ? 1.0 : Math.max(0.30, 0.30 + 0.70 * ratio);
-
-        Region bar = new Region();
-        bar.setPrefHeight(12);
-        bar.setMaxHeight(12);
-        bar.setPrefWidth(Math.max(empty ? 0 : 6, ratio * 140));
-
-        String barStyle = empty ?
-                "-fx-background-color: transparent;" :
-                "-fx-background-color: linear-gradient(to right, " + color + ", " + color + "cc); " +
-                "-fx-background-radius: 6; " +
-                (isMax
-                    ? "-fx-effect: dropshadow(gaussian, " + color + "25, 6, 0, 0, 0); "
-                    : "-fx-effect: dropshadow(gaussian, " + color + "10, 3, 0, 0, 0); ") +
-                "-fx-opacity: " + String.format("%.2f", barOpacity) + ";";
-        bar.setStyle(barStyle);
-
-        barStack.getChildren().addAll(barBg, bar);
-
-        // 数量 + 百分比
-        HBox countBox = new HBox(3);
-        countBox.setAlignment(Pos.CENTER_RIGHT);
-        countBox.setMinWidth(50);
-
-        Label countLabel = new Label(empty ? "" : String.valueOf(count));
-        countLabel.setAlignment(Pos.CENTER_RIGHT);
-        countLabel.setStyle("-fx-text-fill: " + (empty ? toHex(TEXT_MUTED) : toHex(TEXT_PRIMARY))
-                + "; -fx-font-size: 11px; -fx-font-weight: bold; -fx-font-family: 'Consolas';");
-        countBox.getChildren().add(countLabel);
-
-        if (count > 0 && maxCount > 0) {
-            int pct = (int) Math.round(ratio * 100);
-            Label pctLabel = new Label(pct + "%");
-            pctLabel.setStyle(
-                    "-fx-text-fill: " + toHex(TEXT_MUTED) + ";" +
-                    "-fx-font-size: 9px;" +
-                    "-fx-font-family: 'Consolas';");
-            countBox.getChildren().add(pctLabel);
-        } else if (empty) {
-            Label zeroLabel = new Label("0");
-            zeroLabel.setStyle("-fx-text-fill: " + toHex(TEXT_MUTED) + "; -fx-font-size: 11px; -fx-font-family: 'Consolas';");
-            countBox.getChildren().add(zeroLabel);
+        for (int i = 0; i < aisleBars.size(); i++) {
+            long count = aisleBarCounts.get(i);
+            double ratio = lastAisleMaxCount > 0 ? (double) count / lastAisleMaxCount : 0;
+            double barH = count == 0 ? AISLE_BAR_MIN : (AISLE_BAR_MIN + (maxBarH - AISLE_BAR_MIN) * ratio);
+            Region bar = aisleBars.get(i);
+            bar.setPrefHeight(barH);
+            bar.setMinHeight(barH);
         }
-
-        row.getChildren().addAll(accentLine, nameLabel, barStack, countBox);
-
-        // 悬停
-        row.setOnMouseEntered(e -> {
-            if (!empty) {
-                row.setStyle("-fx-background-color: " + toHex(Color.web("#1e293b")) + "; -fx-background-radius: 4;");
-            }
-        });
-        row.setOnMouseExited(e -> row.setStyle("-fx-background-color: transparent;"));
-
-        return row;
     }
 
     // ==================== 工具 ====================
