@@ -2622,7 +2622,12 @@ function showConfirm(title, msg, cb) {
 function closeConfirm() { document.getElementById('confirmOverlay').style.display = 'none'; confirmCallback = null; }
 
 // ==================== Strategy Modal ====================
-function showStrategyModal() { renderStrategyModal(); }
+let strategyModalTarget = null;   // 当前要添加策略的目标链；null = 仅浏览模式（隐藏"添加"）
+
+function showStrategyModal(target) {
+  strategyModalTarget = target || null;   // 顶栏"可用策略"无目标 → 浏览模式
+  renderStrategyModal();
+}
 
 function renderStrategyModal() {
   document.getElementById('strategyCount').textContent = '（共 '+availableStrategies.length+' 个）';
