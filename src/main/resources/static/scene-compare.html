@@ -97,8 +97,18 @@ body {
 }
 .header-left h1 { font-size:17px; font-weight:700; color:var(--text); }
 .header-right { display:flex; align-items:center; gap:14px; }
-.header-right a { color: var(--text-secondary); text-decoration:none; font-size:13px; transition:color var(--transition); }
-.header-right a:hover { color: var(--primary); }
+  .nav-link {
+    color: var(--text-secondary); text-decoration:none;
+    font-size:13px; font-weight:500; padding:7px 12px; border-radius:8px;
+    transition: all var(--transition); position:relative; white-space:nowrap;
+  }
+  .nav-link:hover { color: var(--primary); background: var(--primary-bg); }
+  .nav-link.active { color: var(--primary); background: var(--primary-bg); }
+  .nav-link.active::after {
+    content:''; position:absolute; left:50%; bottom:-17px;
+    width:24px; height:2px; background:var(--primary); border-radius:2px;
+    transform:translateX(-50%);
+  }
 
 .container { max-width:1200px; margin:0 auto; padding:28px 36px 48px; }
 
@@ -264,10 +274,11 @@ body {
     <h1>🔍 场景对比</h1>
   </div>
   <div class="header-right">
-    <a href="/scene-config.html">📋 场景配置</a>
-    <a href="/custom-strategy.html">🧩 自定义策略</a>
-    <a href="/aisle-dock-config.html">🎯 接驳位</a>
-    <a href="/plc-config.html">🔌 PLC配置</a>
+    <a class="nav-link" href="/scene-config.html">📋 场景配置</a>
+    <a class="nav-link" href="/custom-strategy.html">🧩 自定义策略</a>
+    <a class="nav-link active" href="/scene-compare.html">🔍 场景对比</a>
+    <a class="nav-link" href="/aisle-dock-config.html">🎯 接驳位配置</a>
+    <a class="nav-link" href="/plc-config.html">🔌 PLC配置</a>
   </div>
 </header>
 

@@ -107,11 +107,17 @@
   .header-right { display:flex; align-items:center; gap:8px; }
   .nav-link {
     color: var(--text-secondary); text-decoration: none;
-    font-size: 12px; font-weight: 500;
-    padding: 5px 10px; border-radius: 6px;
-    transition: all var(--transition);
+    font-size: 13px; font-weight: 500;
+    padding: 7px 12px; border-radius: 8px;
+    transition: all var(--transition); position:relative; white-space:nowrap;
   }
   .nav-link:hover { color: var(--primary); background: var(--primary-bg); }
+  .nav-link.active { color: var(--primary); background: var(--primary-bg); }
+  .nav-link.active::after {
+    content:''; position:absolute; left:50%; bottom:-17px;
+    width:24px; height:2px; background:var(--primary); border-radius:2px;
+    transform:translateX(-50%);
+  }
 
   .badge {
     display:inline-flex; align-items:center; gap:5px;
@@ -1121,9 +1127,10 @@
   </div>
   <div class="header-right">
     <span id="activeBadge" class="badge badge-muted">无激活场景</span>
+    <a class="nav-link active" href="/scene-config.html">📋 场景配置</a>
     <a class="nav-link" href="/custom-strategy.html">🧩 自定义策略</a>
     <a class="nav-link" href="/scene-compare.html">🔍 场景对比</a>
-    <a class="nav-link" href="/aisle-dock-config.html">🎯 接驳位</a>
+    <a class="nav-link" href="/aisle-dock-config.html">🎯 接驳位配置</a>
     <a class="nav-link" href="/plc-config.html">🔌 PLC配置</a>
     <button class="btn btn-ghost btn-sm" onclick="showStrategyModal()">📋 可用策略</button>
     <button class="btn btn-ghost btn-sm" onclick="refreshAll()">🔄 刷新</button>
