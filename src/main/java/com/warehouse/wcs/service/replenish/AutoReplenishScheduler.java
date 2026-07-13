@@ -274,7 +274,10 @@ public class AutoReplenishScheduler {
             }
 
             if (!taskPlanStore.savePlan(plan)) {
-                log.warn("[自动补空架] 任务持久化失败，中止下发: {}", taskNo);
+                // 持久化失败：buildReplenishPlan 内部已通过 CAS 锁定源/目标位，
+                // 必须回滚仓位锁，避免库位长期被本任务占用（与下方 submit 异常分支保持一致）。
+                log.warn("[自动补空架] 任务持久化失败，已回滚仓位锁: {}", taskNo);
+                positionService.rollbackPositionsByTaskNo(taskNo);
                 return;
             }
 
