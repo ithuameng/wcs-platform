@@ -3,7 +3,6 @@ package com.warehouse.wcs.controller;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONUtil;
 import com.warehouse.wcs.entity.CustomStrategyEntity;
-import com.warehouse.wcs.model.CustomStrategy;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.model.ZoneType;
