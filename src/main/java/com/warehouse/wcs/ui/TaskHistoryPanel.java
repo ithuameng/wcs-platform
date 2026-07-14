@@ -396,10 +396,10 @@ public class TaskHistoryPanel {
                 if (empty || item == null) { setText("-"); setStyle("-fx-alignment: CENTER; -fx-text-fill: #475569;"); return; }
                 setText(item);
                 String color;
-                switch (item) {
-                    case "WMS":    color = "#3b82f6"; break;
-                    case "MANUAL": color = "#f59e0b"; break;
-                    default:       color = "#64748b"; // SYSTEM
+                if (item.equals("WMS")) {
+                    color = "#3b82f6";
+                } else {
+                    color = "#64748b"; // SYSTEM
                 }
                 setStyle("-fx-text-fill: " + color + "; -fx-font-weight: bold; -fx-alignment: CENTER;");
             }

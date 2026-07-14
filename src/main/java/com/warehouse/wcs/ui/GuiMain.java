@@ -406,7 +406,7 @@ public class GuiMain extends Application {
                         } else {
                             PooledOrder order = new PooledOrder(
                                     taskNo, taskType.getPoolCode(), fromCode, effectiveToCode,
-                                    storageAisleCode, 99, TaskSource.MANUAL);
+                                    storageAisleCode, 99, TaskSource.SYSTEM);
                             if (orderPoolService.addOrder(order)) {
                                 System.out.println("[GUI] 任务已入蓄单池: " + taskNo
                                         + " (" + taskTypeStr + ", toCode=" + effectiveToCode + ", 巷道: " + storageAisleCode + ")");
@@ -451,7 +451,7 @@ public class GuiMain extends Application {
                         return;
                     }
 
-                    plan.setSource(TaskSource.MANUAL);
+                    plan.setSource(TaskSource.SYSTEM);
 
                     if (!taskPlanStore.savePlan(plan)) {
                         System.err.println("[GUI] 任务持久化失败: " + taskNo);

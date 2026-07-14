@@ -19,7 +19,7 @@ public class TaskPlanEntity {
     /** 任务类型：INBOUND / OUTBOUND / CROSS_AREA_REPLENISH */
     private String taskType;
 
-    /** 任务来源：WMS / SYSTEM / MANUAL */
+    /** 任务来源：WMS / SYSTEM */
     private String source;
 
     /** 当前步骤指针（0-based，-1=未开始） */

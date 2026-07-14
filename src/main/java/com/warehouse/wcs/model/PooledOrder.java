@@ -12,7 +12,7 @@ public class PooledOrder {
 
     private final String taskNo;
     private final String taskType;          // INBOUND / OUTBOUND
-    private final TaskSource source;         // 任务来源：WMS（WMS下发）/ MANUAL（GUI人工）
+    private final TaskSource source;         // 任务来源：WMS（WMS下发）/ SYSTEM（系统内部）
     private final String fromCode;
     private final String toCode;
     private final String storageAisleCode;  // 所属通道（巷道），入库=目标存储位巷道，出库=源存储位巷道

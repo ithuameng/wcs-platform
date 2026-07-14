@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class TaskPlan {
     private final String taskNo;
     private String taskType;                   // 入库 / 出库 / 入库(含腾位) / 出库(含补空架) / 跨区补空架
-    private TaskSource source;                 // 任务来源：WMS（WMS下发）/ SYSTEM（系统内部）/ MANUAL（人工）
+    private TaskSource source;                 // 任务来源：WMS（WMS下发）/ SYSTEM（系统内部）
     private LocalDateTime createTime;          // 任务创建时间（用于排序展示）
     private final List<TaskStep> steps = new ArrayList<>();
     private final AtomicInteger currentStepIndex = new AtomicInteger(0);  // 下一个待执行步骤的索引，线程安全
