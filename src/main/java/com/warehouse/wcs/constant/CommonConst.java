@@ -23,7 +23,7 @@ public interface CommonConst {
         String UNLOAD = "UNLOAD";
 
         /**
-         * 卸货
+         * 移动
          */
         String MOVE = "MOVE";
     }
