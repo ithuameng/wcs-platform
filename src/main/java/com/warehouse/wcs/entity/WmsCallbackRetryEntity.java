@@ -21,7 +21,8 @@ public class WmsCallbackRetryEntity {
     /** 任务编号 */
     private String taskNo;
 
-    /** 任务状态: CREATED / EXECUTING / DONE / FAILED / CANCELLED */
+    /** 任务状态: CREATED / EXECUTING / DONE / FAILED / CANCELLED
+     *  与 task_no 组成唯一键 uk_taskno_status，保证每个 (taskNo, status) 只回调一次 */
     private String taskStatus;
 
     /** 回调请求体 JSON（仅含 taskNo 和 status） */
@@ -36,7 +37,7 @@ public class WmsCallbackRetryEntity {
     /** 最近一次失败的错误信息 */
     private String lastError;
 
-    /** 重试状态: PENDING / SUCCESS / ABANDONED */
+    /** 重试状态: SENDING / PENDING / SUCCESS / ABANDONED */
     private String retryStatus;
 
     /** 下次重试时间 */
@@ -50,6 +51,8 @@ public class WmsCallbackRetryEntity {
 
     // -- 便捷常量 --
 
+    /** 发送中（占位状态）：首次同步占位插入时使用，定时重试任务不会扫描此状态 */
+    public static final String STATUS_SENDING = "SENDING";
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_SUCCESS = "SUCCESS";
     public static final String STATUS_ABANDONED = "ABANDONED";

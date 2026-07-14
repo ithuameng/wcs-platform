@@ -11,6 +11,7 @@ import com.warehouse.wcs.model.TaskPlan;
 import com.warehouse.wcs.utils.HttpClientUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -66,7 +67,15 @@ public class WmsCallbackService {
     }
 
     /**
-     * 通知 WMS 任务状态变更（异步）
+     * 通知 WMS 任务状态变更（异步 + 幂等）
+     *
+     * 幂等保证：每个 (taskNo, status) 只会真正回调 WMS 一次。
+     * 依赖 t_wms_callback_retry 表唯一索引 uk_taskno_status(task_no, task_status)：
+     *   1. 发送前先「占位插入」一条 SENDING 记录，若唯一键冲突（DuplicateKeyException）
+     *      说明该状态已回调过，直接跳过；
+     *   2. 随后异步发送：成功 → SUCCESS；失败 → PENDING（交定时任务重试）
+     *      或 ABANDONED（未启用重试）。
+     * 全生命周期一个 (taskNo, status) 始终只有一行记录。
      *
      * @param plan   任务计划
      * @param status 任务状态：CREATED / EXECUTING / DONE / FAILED / CANCELLED
@@ -87,90 +96,122 @@ public class WmsCallbackService {
             return;
         }
 
-        String taskNo = plan.getTaskNo();
-        String fromCode = plan.getFromCode();
-        String toCode = plan.getToCode();
-        boolean retryEnabled = Boolean.TRUE.equals(config.getRetryEnabled());
+        final String taskNo = plan.getTaskNo();
+        final boolean retryEnabled = Boolean.TRUE.equals(config.getRetryEnabled());
+
+        // 构造回调 payload（同步）
+        final String payloadJson;
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("taskNo", taskNo);
+            payload.put("status", status);
+            payload.put("taskType", plan.getTaskType());
+            if (plan.getFromCode() != null) payload.put("fromCode", plan.getFromCode());
+            if (plan.getToCode() != null) payload.put("toCode", plan.getToCode());
+            payloadJson = objectMapper.writeValueAsString(payload);
+        } catch (Exception e) {
+            log.error("[WMS回调] payload序列化失败，跳过: taskNo={}, status={}, error={}",
+                    taskNo, status, e.getMessage());
+            return;
+        }
+
+        // 幂等占位：(taskNo, status) 已存在则跳过，保证只回调一次
+        final Long recordId;
+        try {
+            recordId = reserveRecord(taskNo, status, payloadJson);
+        } catch (DuplicateKeyException dup) {
+            log.info("[WMS回调] 幂等跳过（(taskNo,status)已回调过）: taskNo={}, status={}", taskNo, status);
+            return;
+        } catch (Exception e) {
+            // DB 异常保守跳过，绝不外抛以免影响主业务流程
+            log.error("[WMS回调] 占位写入失败，跳过本次回调: taskNo={}, status={}, error={}",
+                    taskNo, status, e.getMessage());
+            return;
+        }
 
         executor.submit(() -> {
             try {
-                Map<String, Object> payload = new LinkedHashMap<>();
-                payload.put("taskNo", taskNo);
-                payload.put("status", status);
-                payload.put("taskType", plan.getTaskType());
-                if (fromCode != null) payload.put("fromCode", fromCode);
-                if (toCode != null) payload.put("toCode", toCode);
-
-                String json = objectMapper.writeValueAsString(payload);
-                log.info("[WMS回调] 发送 {} -> {}, payload={}", taskNo, status, json);
-
+                log.info("[WMS回调] 发送 {} -> {}, payload={}", taskNo, status, payloadJson);
                 String response = HttpClientUtils.sendPost(
-                        config.getUrl(), json, config.getTimeOut());
-
+                        config.getUrl(), payloadJson, config.getTimeOut());
                 log.info("[WMS回调] {} -> {} 响应: {}", taskNo, status, response);
-
-                // 成功回调也落库，供全生命周期追踪查询
-                saveSuccessRecord(taskNo, status, json);
+                markSuccess(recordId);
             } catch (Exception e) {
                 log.error("[WMS回调] 发送失败: taskNo={}, status={}, retryEnabled={}, error={}",
                         taskNo, status, retryEnabled, e.getMessage());
-
                 if (retryEnabled) {
-                    saveRetryRecord(taskNo, status, e);
+                    markPendingForRetry(recordId, e);
+                } else {
+                    markAbandoned(recordId, e);
                 }
             }
         });
     }
 
     /**
-     * 保存成功回调记录到数据库
+     * 幂等占位：插入一条 SENDING 状态记录。
+     * 依赖唯一索引 uk_taskno_status，若 (taskNo, status) 已存在会抛 DuplicateKeyException。
+     *
+     * @return 新插入记录的主键 id
+     * @throws DuplicateKeyException 该 (taskNo, status) 已回调过
      */
-    private void saveSuccessRecord(String taskNo, String status, String payloadJson) {
+    private Long reserveRecord(String taskNo, String status, String payloadJson) {
+        WmsCallbackRetryEntity entity = new WmsCallbackRetryEntity();
+        entity.setTaskNo(taskNo);
+        entity.setTaskStatus(status);
+        entity.setPayloadJson(payloadJson);
+        entity.setRetryCount(0);
+        entity.setMaxRetries(config.getMaxRetries());
+        entity.setRetryStatus(WmsCallbackRetryEntity.STATUS_SENDING);
+        entity.setNextRetryTime(LocalDateTime.now());
+        retryMapper.insert(entity);
+        return entity.getId();
+    }
+
+    /** 回调成功 → 标记 SUCCESS */
+    private void markSuccess(Long id) {
         try {
-            WmsCallbackRetryEntity entity = new WmsCallbackRetryEntity();
-            entity.setTaskNo(taskNo);
-            entity.setTaskStatus(status);
-            entity.setPayloadJson(payloadJson);
-            entity.setRetryCount(0);
-            entity.setMaxRetries(0);
-            entity.setRetryStatus(WmsCallbackRetryEntity.STATUS_SUCCESS);
-            retryMapper.insert(entity);
+            retryMapper.update(null,
+                    new LambdaUpdateWrapper<WmsCallbackRetryEntity>()
+                            .eq(WmsCallbackRetryEntity::getId, id)
+                            .set(WmsCallbackRetryEntity::getRetryStatus,
+                                    WmsCallbackRetryEntity.STATUS_SUCCESS)
+                            .set(WmsCallbackRetryEntity::getLastError, null));
         } catch (Exception ex) {
-            log.error("[WMS回调] 写入成功记录失败: taskNo={}, status={}, error={}",
-                    taskNo, status, ex.getMessage());
+            log.error("[WMS回调] 更新成功状态失败: id={}, error={}", id, ex.getMessage());
         }
     }
 
-    /**
-     * 保存失败重试记录到数据库
-     */
-    private void saveRetryRecord(String taskNo, String status, Exception error) {
+    /** 回调失败且启用重试 → 标记 PENDING，交由定时任务重发 */
+    private void markPendingForRetry(Long id, Exception error) {
         try {
-            // 构造 payload JSON（仅保留任务号和状态）
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("taskNo", taskNo);
-            payload.put("status", status);
-            String json = objectMapper.writeValueAsString(payload);
-
-            // 计算首次重试时间
             int backoffSec = retryBackoffSecs.length > 0 ? retryBackoffSecs[0] : 30;
             LocalDateTime nextRetry = LocalDateTime.now().plusSeconds(backoffSec);
-
-            WmsCallbackRetryEntity entity = new WmsCallbackRetryEntity();
-            entity.setTaskNo(taskNo);
-            entity.setTaskStatus(status);
-            entity.setPayloadJson(json);
-            entity.setRetryCount(0);
-            entity.setMaxRetries(config.getMaxRetries());
-            entity.setLastError(truncate(error.getMessage(), 500));
-            entity.setRetryStatus(WmsCallbackRetryEntity.STATUS_PENDING);
-            entity.setNextRetryTime(nextRetry);
-
-            retryMapper.insert(entity);
-            log.info("[WMS回调] 已记录重试: taskNo={}, status={}, nextRetry={}",
-                    taskNo, status, nextRetry);
+            retryMapper.update(null,
+                    new LambdaUpdateWrapper<WmsCallbackRetryEntity>()
+                            .eq(WmsCallbackRetryEntity::getId, id)
+                            .set(WmsCallbackRetryEntity::getRetryStatus,
+                                    WmsCallbackRetryEntity.STATUS_PENDING)
+                            .set(WmsCallbackRetryEntity::getRetryCount, 0)
+                            .set(WmsCallbackRetryEntity::getLastError, truncate(error.getMessage(), 500))
+                            .set(WmsCallbackRetryEntity::getNextRetryTime, nextRetry));
+            log.info("[WMS回调] 已记录重试: id={}, nextRetry={}", id, nextRetry);
         } catch (Exception ex) {
-            log.error("[WMS回调] 写入重试记录失败: taskNo={}, error={}", taskNo, ex.getMessage());
+            log.error("[WMS回调] 更新重试状态失败: id={}, error={}", id, ex.getMessage());
+        }
+    }
+
+    /** 回调失败且未启用重试 → 标记 ABANDONED */
+    private void markAbandoned(Long id, Exception error) {
+        try {
+            retryMapper.update(null,
+                    new LambdaUpdateWrapper<WmsCallbackRetryEntity>()
+                            .eq(WmsCallbackRetryEntity::getId, id)
+                            .set(WmsCallbackRetryEntity::getRetryStatus,
+                                    WmsCallbackRetryEntity.STATUS_ABANDONED)
+                            .set(WmsCallbackRetryEntity::getLastError, truncate(error.getMessage(), 500)));
+        } catch (Exception ex) {
+            log.error("[WMS回调] 更新放弃状态失败: id={}, error={}", id, ex.getMessage());
         }
     }
 
