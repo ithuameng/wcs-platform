@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.pool;
 
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.mapper.PooledOrderMapper;
 import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.model.PooledOrder.OrderStatus;
@@ -45,11 +46,11 @@ class OrderPoolServiceTest {
     }
 
     private PooledOrder in(String taskNo, String aisle, int priority) {
-        return new PooledOrder(taskNo, "INBOUND", "F_" + taskNo, "T_" + taskNo, aisle, priority);
+        return new PooledOrder(taskNo, "INBOUND", "F_" + taskNo, "T_" + taskNo, aisle, priority, TaskSource.WMS);
     }
 
     private PooledOrder out(String taskNo, String aisle, int priority) {
-        return new PooledOrder(taskNo, "OUTBOUND", "F_" + taskNo, "T_" + taskNo, aisle, priority);
+        return new PooledOrder(taskNo, "OUTBOUND", "F_" + taskNo, "T_" + taskNo, aisle, priority, TaskSource.WMS);
     }
 
     @Test

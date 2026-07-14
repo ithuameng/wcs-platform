@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.replenish;
 
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.mapper.CommonMapper;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
@@ -273,6 +274,7 @@ public class AutoReplenishScheduler {
                 return;
             }
 
+            plan.setSource(TaskSource.SYSTEM);
             if (!taskPlanStore.savePlan(plan)) {
                 // 持久化失败：buildReplenishPlan 内部已通过 CAS 锁定源/目标位，
                 // 必须回滚仓位锁，避免库位长期被本任务占用（与下方 submit 异常分支保持一致）。

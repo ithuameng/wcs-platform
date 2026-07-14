@@ -2,6 +2,7 @@ package com.warehouse.wcs.ui;
 
 import com.warehouse.wcs.config.AgvFleetConfig;
 import com.warehouse.wcs.config.SpringContextHolder;
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.constant.TaskType;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
@@ -405,7 +406,7 @@ public class GuiMain extends Application {
                         } else {
                             PooledOrder order = new PooledOrder(
                                     taskNo, taskType.getPoolCode(), fromCode, effectiveToCode,
-                                    storageAisleCode, 99);
+                                    storageAisleCode, 99, TaskSource.MANUAL);
                             if (orderPoolService.addOrder(order)) {
                                 System.out.println("[GUI] 任务已入蓄单池: " + taskNo
                                         + " (" + taskTypeStr + ", toCode=" + effectiveToCode + ", 巷道: " + storageAisleCode + ")");
@@ -450,6 +451,8 @@ public class GuiMain extends Application {
                         return;
                     }
 
+                    plan.setSource(TaskSource.MANUAL);
+
                     if (!taskPlanStore.savePlan(plan)) {
                         System.err.println("[GUI] 任务持久化失败: " + taskNo);
                         return;
@@ -489,6 +492,7 @@ public class GuiMain extends Application {
             System.err.println("[GUI][腾位] 腾位任务生成失败，原出库任务=" + originalTaskNo);
             return false;
         }
+        plan.setSource(TaskSource.SYSTEM);
         if (!taskPlanStore.savePlan(plan)) {
             System.err.println("[GUI][腾位] 腾位任务持久化失败: " + vacateTaskNo);
             return false;

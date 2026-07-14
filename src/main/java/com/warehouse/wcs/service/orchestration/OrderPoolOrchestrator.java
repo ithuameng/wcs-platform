@@ -275,7 +275,8 @@ public class OrderPoolOrchestrator {
                 return OrchestrateResult.fail(reason);
             }
 
-            // 保存并提交
+            // 保存并提交（蓄单池订单携带来源，来自 WMS 的才回调）
+            plan.setSource(order.getSource());
             if (!taskPlanStore.savePlan(plan)) {
                 String reason = "任务计划持久化失败";
                 log.error("[蓄单编排器] {}: {}", reason, taskNo);

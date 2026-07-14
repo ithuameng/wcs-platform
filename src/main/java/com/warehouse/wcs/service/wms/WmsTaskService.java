@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.wms;
 
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.config.SceneConfigService;
@@ -242,7 +243,7 @@ public class WmsTaskService {
             return inboundDirect(taskNo, fromCode, toCode);
         }
 
-        PooledOrder order = new PooledOrder(taskNo, "INBOUND", fromCode, toCode, aisleCode, 99);
+        PooledOrder order = new PooledOrder(taskNo, "INBOUND", fromCode, toCode, aisleCode, 99, TaskSource.WMS);
         if (!orderPoolService.addOrder(order))
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
 
@@ -285,7 +286,7 @@ public class WmsTaskService {
             throw new RuntimeException("出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
         }
 
-        PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, targetCode, aisleCode, 99);
+        PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, targetCode, aisleCode, 99, TaskSource.WMS);
         if (!orderPoolService.addOrder(order)) {
             positionService.rollbackPositionsByTaskNo(taskNo);
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
@@ -312,6 +313,7 @@ public class WmsTaskService {
             String detail = taskOrchestrator.getLastFailureSummary();
             throw new RuntimeException("入库任务编排失败: " + detail);
         }
+        plan.setSource(TaskSource.WMS);
 
         if (!taskPlanStore.savePlan(plan))
             throw new RuntimeException("入库任务持久化失败: " + taskNo);
@@ -341,6 +343,7 @@ public class WmsTaskService {
             String detail = taskOrchestrator.getLastFailureSummary();
             throw new RuntimeException("出库任务编排失败: " + detail);
         }
+        plan.setSource(TaskSource.WMS);
 
         if (!taskPlanStore.savePlan(plan))
             throw new RuntimeException("出库任务持久化失败（可能任务号重复）: " + taskNo);
@@ -367,6 +370,7 @@ public class WmsTaskService {
             String detail = taskOrchestrator.getLastFailureSummary();
             throw new RuntimeException("移库任务编排失败: " + detail);
         }
+        plan.setSource(TaskSource.WMS);
 
         if (!taskPlanStore.savePlan(plan))
             throw new RuntimeException("移库任务持久化失败: " + taskNo);
@@ -417,6 +421,7 @@ public class WmsTaskService {
             log.warn("[腾位] 腾位任务生成失败，原出库任务={}", originalTaskNo);
             return null;
         }
+        plan.setSource(TaskSource.SYSTEM);
 
         if (!taskPlanStore.savePlan(plan)) {
             log.warn("[腾位] 腾位任务持久化失败: {}", vacateTaskNo);

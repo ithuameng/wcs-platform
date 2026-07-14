@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.warehouse.wcs.config.WmsCallbackConfig;
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.entity.WmsCallbackRetryEntity;
 import com.warehouse.wcs.mapper.WmsCallbackRetryMapper;
 import com.warehouse.wcs.model.TaskPlan;
@@ -76,6 +77,13 @@ public class WmsCallbackService {
         }
         if (config.getUrl() == null || config.getUrl().isEmpty()) {
             log.warn("WMS回调URL未配置，跳过通知: taskNo={}, status={}", plan.getTaskNo(), status);
+            return;
+        }
+
+        // 仅回调「WMS 下发」的任务；系统内部（自动补货/腾位）与人工手动任务不回调 WMS
+        if (plan.getSource() != TaskSource.WMS) {
+            log.debug("跳过非WMS下发任务的回调: taskNo={}, status={}, source={}",
+                    plan.getTaskNo(), status, plan.getSource());
             return;
         }
 

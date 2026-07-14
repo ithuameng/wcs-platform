@@ -19,6 +19,9 @@ public class TaskPlanEntity {
     /** 任务类型：INBOUND / OUTBOUND / CROSS_AREA_REPLENISH */
     private String taskType;
 
+    /** 任务来源：WMS / SYSTEM / MANUAL */
+    private String source;
+
     /** 当前步骤指针（0-based，-1=未开始） */
     private Integer currentStepIndex;
 
@@ -50,6 +53,9 @@ public class TaskPlanEntity {
 
     public String getTaskType() { return taskType; }
     public void setTaskType(String taskType) { this.taskType = taskType; }
+
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
 
     public Integer getCurrentStepIndex() { return currentStepIndex; }
     public void setCurrentStepIndex(Integer currentStepIndex) { this.currentStepIndex = currentStepIndex; }

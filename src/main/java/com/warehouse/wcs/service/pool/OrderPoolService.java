@@ -1,6 +1,7 @@
 package com.warehouse.wcs.service.pool;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.entity.PooledOrderEntity;
 import com.warehouse.wcs.mapper.LocationMapper;
 import com.warehouse.wcs.mapper.PooledOrderMapper;
@@ -127,7 +128,8 @@ public class OrderPoolService {
                         e.getTaskNo(), e.getTaskType(),
                         e.getFromCode(), e.getToCode(),
                         e.getStorageAisleCode(), e.getPriority(),
-                        e.getCreateTime(), OrderStatus.valueOf(e.getStatus())
+                        e.getCreateTime(), OrderStatus.valueOf(e.getStatus()),
+                        TaskSource.WMS
                 );
                 // 直接放入内存，不再写库（已在库中）
                 if (orderMap.putIfAbsent(order.getTaskNo(), order) == null) {

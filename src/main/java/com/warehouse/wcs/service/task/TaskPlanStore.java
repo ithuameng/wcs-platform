@@ -2,6 +2,7 @@ package com.warehouse.wcs.service.task;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.entity.TaskPlanEntity;
 import com.warehouse.wcs.entity.TaskStepEntity;
 import com.warehouse.wcs.mapper.TaskPlanMapper;
@@ -123,6 +124,8 @@ public class TaskPlanStore {
         plan.setTaskType(planEntity.getTaskType());
         plan.setFromCode(planEntity.getFromCode());
         plan.setToCode(planEntity.getToCode());
+        plan.setSource(planEntity.getSource() != null
+                ? TaskSource.valueOf(planEntity.getSource()) : null);
 
         // 如果是 FAILED 任务，仅加载供展示，不恢复执行
         boolean alreadyFailed = "FAILED".equals(planEntity.getStatus());
@@ -641,6 +644,7 @@ public class TaskPlanStore {
         entity.setStatus("CREATED");
         entity.setFromCode(plan.getFromCode());
         entity.setToCode(plan.getToCode());
+        entity.setSource(plan.getSource() != null ? plan.getSource().name() : null);
         return entity;
     }
 

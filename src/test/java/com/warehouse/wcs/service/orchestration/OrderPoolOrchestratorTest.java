@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepType;
@@ -80,7 +81,7 @@ class OrderPoolOrchestratorTest {
     }
 
     private PooledOrder order(String taskNo, String type) {
-        return new PooledOrder(taskNo, type, "FROM_" + taskNo, "TO_" + taskNo, "A", 99);
+        return new PooledOrder(taskNo, type, "FROM_" + taskNo, "TO_" + taskNo, "A", 99, TaskSource.WMS);
     }
 
     @Test

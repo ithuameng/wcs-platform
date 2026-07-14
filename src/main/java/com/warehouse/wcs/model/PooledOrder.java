@@ -1,5 +1,6 @@
 package com.warehouse.wcs.model;
 
+import com.warehouse.wcs.constant.TaskSource;
 import java.time.LocalDateTime;
 
 /**
@@ -11,6 +12,7 @@ public class PooledOrder {
 
     private final String taskNo;
     private final String taskType;          // INBOUND / OUTBOUND
+    private final TaskSource source;         // 任务来源：WMS（WMS下发）/ MANUAL（GUI人工）
     private final String fromCode;
     private final String toCode;
     private final String storageAisleCode;  // 所属通道（巷道），入库=目标存储位巷道，出库=源存储位巷道
@@ -32,9 +34,9 @@ public class PooledOrder {
     }
 
     public PooledOrder(String taskNo, String taskType, String fromCode, String toCode,
-                       String storageAisleCode, int priority) {
+                       String storageAisleCode, int priority, TaskSource source) {
         this(taskNo, taskType, fromCode, toCode, storageAisleCode, priority,
-                LocalDateTime.now(), OrderStatus.POOLING);
+                LocalDateTime.now(), OrderStatus.POOLING, source);
     }
 
     /**
@@ -42,7 +44,7 @@ public class PooledOrder {
      */
     public PooledOrder(String taskNo, String taskType, String fromCode, String toCode,
                        String storageAisleCode, int priority,
-                       LocalDateTime createTime, OrderStatus status) {
+                       LocalDateTime createTime, OrderStatus status, TaskSource source) {
         this.taskNo = taskNo;
         this.taskType = taskType;
         this.fromCode = fromCode;
@@ -51,12 +53,14 @@ public class PooledOrder {
         this.priority = priority;
         this.createTime = createTime;
         this.status = status;
+        this.source = source;
     }
 
     // ---------- Getters ----------
 
     public String getTaskNo() { return taskNo; }
     public String getTaskType() { return taskType; }
+    public TaskSource getSource() { return source; }
     public String getFromCode() { return fromCode; }
     public String getToCode() { return toCode; }
     public String getStorageAisleCode() { return storageAisleCode; }
