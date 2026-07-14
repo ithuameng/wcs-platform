@@ -1,6 +1,7 @@
 package com.warehouse.wcs.ui;
 
 import com.warehouse.wcs.config.SpringContextHolder;
+import com.warehouse.wcs.entity.TaskPlanEntity;
 import com.warehouse.wcs.entity.TaskStepEntity;
 import com.warehouse.wcs.service.task.TaskHistoryService;
 import com.warehouse.wcs.service.task.TaskHistoryService.HistorySummary;
@@ -380,6 +381,30 @@ public class TaskHistoryPanel {
             }
         });
 
+        // 任务来源（最后一列，操作列之前）
+        TableColumn<HistorySummary, String> srcCol = new TableColumn<>("来源");
+        srcCol.setPrefWidth(80);
+        srcCol.setMinWidth(70);
+        srcCol.setCellValueFactory(data -> {
+            TaskPlanEntity p = data.getValue().plan;
+            String s = (p != null) ? p.getSource() : null;
+            return javafx.beans.binding.Bindings.createStringBinding(() -> s);
+        });
+        srcCol.setCellFactory(c -> new TableCell<HistorySummary, String>() {
+            @Override protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) { setText("-"); setStyle("-fx-alignment: CENTER; -fx-text-fill: #475569;"); return; }
+                setText(item);
+                String color;
+                switch (item) {
+                    case "WMS":    color = "#3b82f6"; break;
+                    case "MANUAL": color = "#f59e0b"; break;
+                    default:       color = "#64748b"; // SYSTEM
+                }
+                setStyle("-fx-text-fill: " + color + "; -fx-font-weight: bold; -fx-alignment: CENTER;");
+            }
+        });
+
         // 详情按钮列
         TableColumn<HistorySummary, Void> actCol = new TableColumn<>("");
         actCol.setCellFactory(c -> new TableCell<HistorySummary, Void>() {
@@ -402,7 +427,7 @@ public class TaskHistoryPanel {
         actCol.setMaxWidth(50);
         actCol.setSortable(false);
 
-        tv.getColumns().addAll(idxCol, noCol, typeCol, stCol, progCol, timeCol, durCol, fromCol, toCol, actCol);
+        tv.getColumns().addAll(idxCol, noCol, typeCol, stCol, progCol, timeCol, durCol, fromCol, toCol, srcCol, actCol);
         return tv;
     }
 
