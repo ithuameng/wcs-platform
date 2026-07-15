@@ -430,14 +430,14 @@ public class TaskMonitorPanel {
                 Button pickupBtn = smallButton("取货完成", "#1e3a5f", "#60a5fa");
                 pickupBtn.setOnAction(e -> {
                     System.out.println("[GUI] 取货完成: stepId=" + step.getStepId() + " (" + stepText + ")");
-                    stepExecutor.handleRcsCallback(step.getStepId(), 3, true);
+                    stepExecutor.handleRcsCallback(step.getStepId(), 3, 3);
                 });
                 rightBox.getChildren().add(pickupBtn);
             } else {
                 Button completeBtn = smallButton("手动完成", "#166534", "#4ade80");
                 completeBtn.setOnAction(e -> {
                     System.out.println("[GUI] 手动触发完成: stepId=" + step.getStepId() + " (" + stepText + ")");
-                    stepExecutor.handleRcsCallback(step.getStepId(), 4, null);
+                    stepExecutor.handleRcsCallback(step.getStepId(), 4, 3);
                 });
                 rightBox.getChildren().add(completeBtn);
             }
