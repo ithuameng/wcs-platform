@@ -14,13 +14,12 @@ import javafx.scene.layout.*;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.time.format.DateTimeFormatter;
+import java.time.LocalTime;
+import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 /**
  * WMS 回调记录面板
@@ -457,35 +456,54 @@ public class WmsCallbackPanel {
 
     /** 重置重试并立即重新触发 */
     private void doResetRetry(WmsCallbackRetryEntity entity) {
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
-        confirm.setTitle("确认重新回调");
-        confirm.setHeaderText("重置回调重试计数");
-        confirm.setContentText("任务号: " + entity.getTaskNo() + "\n"
-                + "当前状态: " + entity.getRetryStatus() + "\n"
-                + "已重试: " + entity.getRetryCount() + "/" + entity.getMaxRetries() + "\n\n"
-                + "确认重置为 PENDING 并从头开始重试？");
+        String message = String.format(
+                "确定要重新回调该任务吗？\n" +
+                "任务号：%s\n" +
+                "当前状态：%s\n" +
+                "重试进度：%d / %d\n\n" +
+                "此操作将立即执行，请确认信息无误。",
+                nvl(entity.getTaskNo()),
+                statusLabel(entity.getRetryStatus()),
+                entity.getRetryCount(),
+                entity.getMaxRetries());
 
-        Optional<ButtonType> result = confirm.showAndWait();
-        if (result.isPresent() && result.get() == ButtonType.OK) {
-            new Thread(() -> {
-                try {
-                    WmsCallbackService service = SpringContextHolder.getBean(WmsCallbackService.class);
-                    service.resetRetry(entity.getId());
-                    Platform.runLater(() -> {
-                        doQuery();
-                        // 短暂提示
-                        summaryLabel.setText("已重置重试: " + entity.getTaskNo() + "，下次定时扫描时将自动重发");
-                        summaryLabel.setStyle("-fx-text-fill: #22c55e; -fx-font-size: 11px;");
-                    });
-                } catch (Exception ex) {
-                    Platform.runLater(() -> {
-                        summaryLabel.setText("重置失败: " + ex.getMessage());
-                        summaryLabel.setStyle("-fx-text-fill: #ef4444; -fx-font-size: 11px;");
-                    });
-                }
-            }, "wms-callback-reset").start();
+        boolean confirmed = DialogUtil.confirm(
+                pane.getScene() != null ? pane.getScene().getWindow() : null,
+                "确认重新回调", message);
+        if (!confirmed) {
+            return;
+        }
+
+
+        new Thread(() -> {
+            try {
+                WmsCallbackService service = SpringContextHolder.getBean(WmsCallbackService.class);
+                service.resetRetry(entity.getId());
+                Platform.runLater(() -> {
+                    doQuery();
+                    // 短暂提示
+                    summaryLabel.setText("已重置重试: " + entity.getTaskNo() + "，下次定时扫描时将自动重发");
+                    summaryLabel.setStyle("-fx-text-fill: #22c55e; -fx-font-size: 11px;");
+                });
+            } catch (Exception ex) {
+                Platform.runLater(() -> {
+                    summaryLabel.setText("重置失败: " + ex.getMessage());
+                    summaryLabel.setStyle("-fx-text-fill: #ef4444; -fx-font-size: 11px;");
+                });
+            }
+        }, "wms-callback-reset").start();
+    }
+
+    private String statusLabel(String status) {
+        if (status == null) return "-";
+        switch (status) {
+            case WmsCallbackRetryEntity.STATUS_SUCCESS:   return "成功";
+            case WmsCallbackRetryEntity.STATUS_PENDING:   return "待重试";
+            case WmsCallbackRetryEntity.STATUS_ABANDONED: return "已放弃";
+            default: return status;
         }
     }
+
 
     /** 查看回调记录详情 */
     private void showDetail(WmsCallbackRetryEntity entity) {
