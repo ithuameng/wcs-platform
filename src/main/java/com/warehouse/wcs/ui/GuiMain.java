@@ -245,7 +245,7 @@ public class GuiMain extends Application {
     // ==================== 标题栏链接 ====================
 
     private Label makeConfigLink() {
-        Label lbl = new Label("系统配置");
+        Label lbl = new Label("接驳位配置");
         lbl.setStyle("-fx-text-fill: " + ThemeConstants.TEXT_DARK + "; -fx-font-size: 11px; -fx-cursor: hand;");
         lbl.setOnMouseEntered(e -> lbl.setStyle(
                 "-fx-text-fill: " + ThemeConstants.ACCENT_BLUE + "; -fx-font-size: 11px; -fx-cursor: hand; -fx-underline: true;"));
@@ -259,7 +259,7 @@ public class GuiMain extends Application {
         try {
             java.awt.Desktop desktop = java.awt.Desktop.getDesktop();
             if (desktop.isSupported(java.awt.Desktop.Action.BROWSE)) {
-                desktop.browse(new java.net.URI("http://localhost:12000"));
+                desktop.browse(new java.net.URI("http://localhost:12000/aisle-dock-config.html"));
                 return;
             }
         } catch (Exception ignored) {
@@ -267,15 +267,15 @@ public class GuiMain extends Application {
         try {
             String os = System.getProperty("os.name").toLowerCase();
             if (os.contains("win")) {
-                Runtime.getRuntime().exec(new String[]{"cmd", "/c", "start", "", "http://localhost:12000"});
+                Runtime.getRuntime().exec(new String[]{"cmd", "/c", "start", "", "http://localhost:12000/aisle-dock-config.html"});
             } else if (os.contains("mac")) {
-                Runtime.getRuntime().exec(new String[]{"open", "http://localhost:12000"});
+                Runtime.getRuntime().exec(new String[]{"open", "http://localhost:12000/aisle-dock-config.html"});
             } else {
-                Runtime.getRuntime().exec(new String[]{"xdg-open", "http://localhost:12000"});
+                Runtime.getRuntime().exec(new String[]{"xdg-open", "http://localhost:12000/aisle-dock-config.html"});
             }
         } catch (Exception ex) {
             DialogUtil.warn(null, "打开失败",
-                    "无法打开配置页面，请手动访问 http://localhost:12000\n" + ex.getClass().getName());
+                    "无法打开配置页面，请手动访问 http://localhost:12000/aisle-dock-config.html\n" + ex.getClass().getName());
         }
     }
 
