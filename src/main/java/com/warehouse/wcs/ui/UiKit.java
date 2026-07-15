@@ -75,17 +75,45 @@ public final class UiKit {
     // ==================== 文本工具 ====================
 
     public static String agvStatusText(Integer status) {
-        if (status == null) return "N/A";
+        if (status == null) return "未下发";
         switch (status) {
-            case 0: return "0:INIT(初始化)";
-            case 1: return "1:已分解";
-            case 2: return "2:已派发";
-            case 3: return "3:任务中";
-            case 4: return "4:已完成";
-            case 5: return "5:已取消";
-            case 6: return "6:异常";
+            case 0: return "init";
+            case 1: return "已分解";
+            case 2: return "已派发";
+            case 3: return "任务中";
+            case 4: return "已完成";
+            case 5: return "已取消";
+            case 6: return "异常";
             default: return status.toString();
         }
+    }
+
+    /** RCS/AGV 执行状态 → 颜色（与 agvStatusText 一一对应） */
+    public static String agvStatusColor(Integer status) {
+        if (status == null) return "#94a3b8"; // 未下发 slate-400
+        switch (status) {
+            case 0: return "#94a3b8"; // init 石板灰
+            case 1: return "#38bdf8"; // 已分解 天蓝 sky-400
+            case 2: return "#818cf8"; // 已派发 靛蓝 indigo-400
+            case 3: return "#fbbf24"; // 任务中 琥珀金 amber-400
+            case 4: return "#34d399"; // 已完成 翠绿 emerald-400
+            case 5: return "#a78bfa"; // 已取消 紫 violet-400
+            case 6: return "#f87171"; // 异常 红 red-400
+            default: return "#94a3b8";
+        }
+    }
+
+    /**
+     * RCS/AGV 执行状态纯文字标签（仅状态色文字，无背景/边框）。
+     * 用于步骤行直接展示 0~6 状态。
+     */
+    public static Label agvStatusBadge(Integer status) {
+        String color = agvStatusColor(status);
+        Label label = new Label(agvStatusText(status));
+        label.setStyle(String.format(
+                "-fx-text-fill: %s; -fx-font-size: 11px; -fx-font-weight: bold; "
+                        + "-fx-font-family: 'Consolas', 'Microsoft YaHei', monospace;", color));
+        return label;
     }
 
     public static String formatDuration(long totalSeconds) {

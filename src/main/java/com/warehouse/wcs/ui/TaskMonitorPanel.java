@@ -132,6 +132,8 @@ public class TaskMonitorPanel {
                 fp.append(plan.getTaskNo()).append(':');
                 for (TaskStep s : plan.getAllSteps()) {
                     fp.append(s.getStatus().name().charAt(0));
+                    // RCS/AGV 执行状态(0~6)变化也要刷新，否则状态徽章不更新
+                    fp.append('G').append(s.getAgvStatus() == null ? "X" : s.getAgvStatus());
                     // 取货完成状态变化也影响按钮显示，纳入指纹
                     if (stepExecutor != null && stepExecutor.isPickupCompleted(s.getStepId())) {
                         fp.append('P');
@@ -387,6 +389,9 @@ public class TaskMonitorPanel {
                     + "-fx-font-weight: bold;");
             leftInfo.getChildren().add(palletBadge);
         }
+
+        // RCS/AGV 执行状态徽章（0~6）：init/已分解/已派发/任务中/已完成/已取消/异常
+        leftInfo.getChildren().add(UiKit.agvStatusBadge(step.getAgvStatus()));
 
         // 中间 spacer：把失败原因和操作按钮推到右侧
         Region spacer = new Region();
@@ -686,7 +691,7 @@ public class TaskMonitorPanel {
         Region arrowPath = new Region();
         arrowPath.setPrefHeight(1);
 
-        HBox headerRow = new HBox(8, stepTitle, statusPill);
+        HBox headerRow = new HBox(8, stepTitle, statusPill, UiKit.agvStatusBadge(step.getAgvStatus()));
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         // 路径行
