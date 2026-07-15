@@ -5,7 +5,7 @@ import javafx.animation.ScaleTransition;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.PasswordField;
+
 import javafx.scene.layout.*;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -226,115 +226,7 @@ public class DialogUtil {
         stage.showAndWait();
     }
 
-    // 默认管理密码
-    private static final String ADMIN_PASSWORD = "admin";
 
-    /**
-     * 密码验证弹窗，验证通过返回 true。
-     *
-     * @param owner  父窗口
-     * @param title  弹窗标题
-     * @param prompt 提示文字（如"请输入管理密码以继续"）
-     * @return true=密码正确
-     */
-    public static boolean promptPassword(Window owner, String title, String prompt) {
-        CompletableFuture<Boolean> future = new CompletableFuture<>();
-
-        Stage stage = new Stage();
-        stage.initModality(Modality.APPLICATION_MODAL);
-        stage.initOwner(owner);
-        stage.initStyle(StageStyle.TRANSPARENT);
-        stage.setTitle(title);
-
-        VBox root = new VBox(0);
-        root.setStyle("-fx-background-color: " + BG + "; "
-                + "-fx-border-color: " + BORDER + "; -fx-border-width: 1; "
-                + "-fx-border-radius: 10; -fx-background-radius: 10; "
-                + "-fx-effect: dropshadow(gaussian, rgba(0,0,0,0.6), 20, 0, 0, 8);");
-
-        // ── 标题栏 ──
-        HBox titleBar = new HBox(10);
-        titleBar.setPadding(new javafx.geometry.Insets(18, 20, 0, 20));
-        titleBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-        Circle dot = new Circle(4);
-        dot.setFill(Color.web(ICON_WARN));
-        Label titleLabel = new Label(title);
-        titleLabel.setStyle("-fx-text-fill: " + TITLE_COLOR + "; -fx-font-size: 15px; -fx-font-weight: bold;");
-        titleBar.getChildren().addAll(dot, titleLabel);
-
-        // ── 内容 ──
-        VBox body = new VBox(8);
-        body.setPadding(new javafx.geometry.Insets(14, 20, 16, 20));
-        body.setMaxWidth(380);
-        body.setMinWidth(340);
-
-        Label promptLabel = new Label(prompt);
-        promptLabel.setWrapText(true);
-        promptLabel.setStyle("-fx-text-fill: " + BODY_COLOR + "; -fx-font-size: 13px;");
-
-        PasswordField passwordField = new PasswordField();
-        passwordField.setPromptText("请输入密码");
-        passwordField.setStyle("-fx-background-color: #0f172a; -fx-text-fill: #e2e8f0; "
-                + "-fx-font-size: 14px; -fx-padding: 10 12; "
-                + "-fx-background-radius: 6; -fx-border-color: " + BORDER + "; -fx-border-width: 1; -fx-border-radius: 6; "
-                + "-fx-prompt-text-fill: #475569;");
-
-        Label errorLabel = new Label("");
-        errorLabel.setStyle("-fx-text-fill: " + ICON_ERROR + "; -fx-font-size: 12px;");
-        errorLabel.setVisible(false);
-        errorLabel.setManaged(false);
-
-        body.getChildren().addAll(promptLabel, passwordField, errorLabel);
-
-        // ── 按钮栏 ──
-        HBox btnBar = new HBox(10);
-        btnBar.setPadding(new javafx.geometry.Insets(10, 20, 16, 20));
-        btnBar.setAlignment(javafx.geometry.Pos.CENTER_RIGHT);
-
-        Button cancelBtn = styledButton("取消", BTN_CANCEL_BG, BTN_CANCEL_TEXT, false);
-        Button confirmBtn = styledButton("确认", BTN_DANGER_BG, BTN_DANGER_TEXT, true);
-
-        cancelBtn.setOnAction(e -> { future.complete(false); stage.close(); });
-        confirmBtn.setOnAction(e -> {
-            String input = passwordField.getText();
-            if (ADMIN_PASSWORD.equals(input)) {
-                future.complete(true);
-                stage.close();
-            } else {
-                errorLabel.setText("密码错误，请重试");
-                errorLabel.setVisible(true);
-                errorLabel.setManaged(true);
-                passwordField.clear();
-                passwordField.requestFocus();
-            }
-        });
-        // Enter 键触发确认
-        passwordField.setOnAction(e -> confirmBtn.fire());
-
-        stage.setOnCloseRequest(e -> future.complete(false));
-        btnBar.getChildren().addAll(cancelBtn, confirmBtn);
-
-        root.getChildren().addAll(titleBar, body, btnBar);
-        Scene scene = new Scene(root);
-        scene.setFill(Color.TRANSPARENT);
-        scene.getStylesheets().add(DialogUtil.class.getResource("style.css").toExternalForm());
-        // 快捷键：Enter=确认，Esc=取消
-        scene.setOnKeyPressed(e -> {
-            switch (e.getCode()) {
-                case ENTER:  confirmBtn.fire(); break;
-                case ESCAPE: cancelBtn.fire(); break;
-            }
-        });
-        stage.setScene(scene);
-        stage.setResizable(false);
-
-        animateIn(root, stage);
-        // 聚焦密码框（优先输入密码）
-        passwordField.requestFocus();
-        stage.showAndWait();
-
-        return future.getNow(false);
-    }
 
     /** 入场动画：0.85→1.0 缩放 + 淡入 */
     private static void animateIn(VBox root, Stage stage) {
