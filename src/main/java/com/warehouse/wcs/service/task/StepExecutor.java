@@ -362,45 +362,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
     }
 
     /**
-     * 【手动模拟】模拟 AGV 取货完成：释放 FROM 位、暂存托盘码。
-     * 用于测试/演示场景，跳过真实 RCS 回调。
-     *
-     * @param step 要模拟取货的步骤（必须处于 EXECUTING 状态）
-     * @throws RuntimeException 若步骤状态不允许取货
-     */
-    public void forcePickupDone(TaskStep step) {
-        if (step.getStatus() != StepStatus.EXECUTING) {
-            throw new RuntimeException("步骤 " + step.getStepId() + " 状态为 " + step.getStatus()
-                    + "，不是 EXECUTING，无法模拟取货完成。需先 retry_step 将步骤重置为 PENDING 并重新执行");
-        }
-        // 若步骤不在 pendingSteps 中（手动补做场景），也允许执行
-        onPickupCompleted(step);
-    }
-
-    /**
-     * 【手动模拟】模拟 AGV 搬运完成（RCS status=4）：释放 FROM+TO 位、标记步骤 DONE、触发下一步。
-     * 使用与真实 RCS 回调完全一致的逻辑（onAgvCompleted）。
-     *
-     * @param step 要模拟完成的步骤（必须处于 EXECUTING 状态）
-     * @throws RuntimeException 若步骤状态不允许完成
-     */
-    public void forceStepDone(TaskStep step) {
-        if (step.getStatus() != StepStatus.EXECUTING) {
-            throw new RuntimeException("步骤 " + step.getStepId() + " 状态为 " + step.getStatus()
-                    + "，不是 EXECUTING，无法模拟完成。需先 retry_step 将步骤重置为 PENDING 并重新执行");
-        }
-        // 确保 AGV 已分配（模拟环境下可能未分配）
-        if (step.getAssignedAgvId() == null || step.getAssignedAgvId().isEmpty()) {
-            step.setAssignedAgvId("SIMULATED-AGV");
-        }
-        // 若尚未取货，自动先做取货完成
-        if (!Boolean.TRUE.equals(fromReleasedSteps.get(step.getStepId()))) {
-            onPickupCompleted(step);
-        }
-        onAgvCompleted(step);
-    }
-
-    /**
      * AGV 完成回调（RCS 任务完成后触发）
      * 按文档 §9.6 事务边界设计
      *
