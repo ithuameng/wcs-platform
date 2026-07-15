@@ -53,7 +53,7 @@ public class RcsController {
         log.info("收到RCS回调: batchNumber={}, status={}", rcsResultDto.getBatchNumber(), rcsResultDto.getStatus());
 
         stepExecutor.handleRcsCallback(rcsResultDto.getBatchNumber(), rcsResultDto.getStatus(),
-                rcsResultDto.getPickupCompleted());
+                rcsResultDto.getLoadCompleted());
 
         RcsTaskReturnDto result = new RcsTaskReturnDto();
         result.setCode(0);

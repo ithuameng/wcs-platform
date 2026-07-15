@@ -255,7 +255,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
      * @param status          RCS 返回的任务状态: 0=init, 1=已分解, 2=已派发, 3=任务中, 4=已完成, 5=已取消, 6=异常
      * @param pickupCompleted AGV 是否已完成取货（仅 status=3 时有意义，可为 null）
      */
-    public void handleRcsCallback(String batchNumber, Integer status, Boolean pickupCompleted) {
+    public void handleRcsCallback(String batchNumber, Integer status, Integer pickupCompleted) {
         TaskStep step = pendingSteps.remove(batchNumber);
         String agvId = pendingAgvIds.remove(batchNumber);
 
@@ -285,7 +285,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         } else {
             // 中间状态（0/1/2/3），持久化 agvStatus 防止崩溃丢失
             taskPlanStore.onStepAgvStatusUpdate(step);
-            if (Boolean.TRUE.equals(pickupCompleted)) {
+            if (pickupCompleted != null && pickupCompleted == 3) {
                 onPickupCompleted(step);
             }
             // 继续等待后续回调

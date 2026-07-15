@@ -21,9 +21,10 @@ public class RcsResultDto implements Serializable {
     private Integer status;
 
     /**
-     * 是否取货完成（AGV 已将货物从源位取走）。
-     * 仅 status=3（任务中）时有效：true 表示可以立即释放源仓位的锁并更新状态；
-     * false 或 null 表示未取货或未知，保持源仓位锁定。
+     * 装货完成状态（AGV 是否已从源位取走货物）。
+     * 取值：0=未完成，3=已完成。
+     * 仅 status=3（任务中）时有效：3 表示可以立即释放源仓位的锁并更新状态；
+     * 0 或 null 表示未取货或未知，保持源仓位锁定。
      */
-    private Boolean pickupCompleted;
+    private Integer loadCompleted;
 }
