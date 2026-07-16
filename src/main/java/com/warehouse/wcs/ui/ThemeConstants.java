@@ -100,6 +100,12 @@ public final class ThemeConstants {
     public static final String PATH_CYAN_SOFT   = "#22d3ee";
     /** 路径极浅 cyan（箭头描边） */
     public static final String PATH_CYAN_PALE   = "#cffafe";
+    /** 路径潜伏AGV配色（橙系，与底部 AGV 忙色一致） */
+    public static final String PATH_LATENT      = "#f59e0b";
+    public static final String PATH_LATENT_LIGHT = "#fbbf24";
+    public static final String PATH_LATENT_DARK = "#b45309";
+    public static final String PATH_LATENT_SOFT = "#fcd34d";
+    public static final String PATH_LATENT_PALE = "#fef3c7";
     /** 路径成功 / 终点色（绿） */
     public static final String PATH_GREEN       = "#4ade80";
     public static final String PATH_GREEN_LIGHT = "#bbf7d0";

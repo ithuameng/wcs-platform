@@ -129,6 +129,24 @@
     -fx-text-fill: #f1f5f9;
 }
 
+/* 自动连线开关 — 纯文本式 toggle */
+.btn-path-toggle {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: #94a3b8;
+    -fx-font-size: 11px;
+    -fx-font-weight: normal;
+    -fx-padding: 4 6;
+    -fx-cursor: hand;
+}
+.btn-path-toggle:hover {
+    -fx-text-fill: #e2e8f0;
+}
+.btn-path-toggle:selected {
+    -fx-text-fill: #38bdf8;
+    -fx-font-weight: bold;
+}
+
 /* 快捷场景按钮 — 小尺寸紧凑型 */
 .btn-quick {
     -fx-background-color: #1e2d45;

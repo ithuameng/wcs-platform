@@ -54,6 +54,7 @@ public class PositionManagePanel {
 
     // ── 搜索 & 过滤 ──
     private TextField searchField;
+    private ToggleButton autoPathToggle;
     private ComboBox<String> filterZoneCombo;
     private ComboBox<String> filterStateCombo;
     private Label filterZoneLabel;
@@ -280,6 +281,18 @@ public class PositionManagePanel {
             }
         });
 
+        // 自动连线开关：纯文本式，开启时网格自动绘制所有活跃任务「执行中」步骤的流向（仅网络视图显示）
+        autoPathToggle = new ToggleButton("自动连线");
+        autoPathToggle.getStyleClass().add("btn-path-toggle");
+        autoPathToggle.setTooltip(new Tooltip("开启后自动绘制所有执行中任务的流向（潜伏=橙 / 搬运=青）"));
+        autoPathToggle.setSelected(false);
+        autoPathToggle.selectedProperty().addListener((obs, o, n) -> {
+            gridPanel.setAutoPathEnabled(n);
+            autoPathToggle.setText(n ? "连线中" : "自动连线");
+        });
+        autoPathToggle.setVisible(false);
+        autoPathToggle.setManaged(false);
+
         filterZoneLabel = new Label("区域:");
         filterZoneLabel.getStyleClass().add("form-label");
         filterZoneCombo = new ComboBox<>();
@@ -307,7 +320,7 @@ public class PositionManagePanel {
 
         Region searchSpacer = new Region();
         HBox.setHgrow(searchSpacer, Priority.ALWAYS);
-        searchRow.getChildren().addAll(searchField, searchSpacer, filterZoneLabel, filterZoneCombo, filterStateLabel, filterStateCombo, gridHintLabel);
+        searchRow.getChildren().addAll(searchField, autoPathToggle, searchSpacer, filterZoneLabel, filterZoneCombo, filterStateLabel, filterStateCombo, gridHintLabel);
         return searchRow;
     }
 
@@ -504,6 +517,11 @@ public class PositionManagePanel {
         if (gridHintLabel != null) {
             gridHintLabel.setVisible(!visible);
             gridHintLabel.setManaged(!visible);
+        }
+        // 自动连线按钮仅网络视图显示，与网格视图同步
+        if (autoPathToggle != null) {
+            autoPathToggle.setVisible(!visible);
+            autoPathToggle.setManaged(!visible);
         }
     }
 

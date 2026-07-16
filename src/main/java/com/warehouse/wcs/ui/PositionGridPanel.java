@@ -4,6 +4,7 @@ import com.warehouse.wcs.model.AisleDockConfig;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepStatus;
+import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.model.TaskPlan;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.model.ZoneType;
@@ -89,7 +90,8 @@ public class PositionGridPanel {
     private final TaskPlanStore taskPlanStore;
     private StackPane gridContainer;          // 叠加容器：网格 + 连线层
     private Pane lineOverlay;                 // 透明连线覆盖层（不可交互）
-    private String highlightTaskNo = null;    // 当前高亮路径对应的任务号
+    private String highlightTaskNo = null;    // 当前高亮路径对应的任务号（搜索模式，全程显示）
+    private boolean autoPathEnabled = false;   // 自动连线开关：开启时绘制所有活跃任务的执行中步骤
     private final List<Timeline> pathAnims = new ArrayList<>();  // 路径动画（流动/脉冲）
     private Timeline pathRefreshTimer;        // 任务状态轮询定时器
     private final Map<String, Integer> posLayerMap = new HashMap<>(); // positionCode → layerNo（跨层角标用）
@@ -824,13 +826,25 @@ public class PositionGridPanel {
         updatePathRefreshTimer();
     }
 
-    /** 启动/停止任务状态轮询：高亮任务号存在时每秒刷新一次，任务完成后自动清线 */
+    /** 设置/取消自动连线：开启时每秒刷新，绘制所有活跃任务「执行中」步骤的连线 */
+    public void setAutoPathEnabled(boolean enabled) {
+        this.autoPathEnabled = enabled;
+        scheduleDrawPath();
+        updatePathRefreshTimer();
+    }
+
+    public boolean isAutoPathEnabled() {
+        return autoPathEnabled;
+    }
+
+    /** 启动/停止任务状态轮询：搜索模式或自动连线模式存在时每秒刷新一次 */
     private void updatePathRefreshTimer() {
         if (pathRefreshTimer != null) {
             pathRefreshTimer.stop();
             pathRefreshTimer = null;
         }
-        if (highlightTaskNo == null || taskPlanStore == null) return;
+        if (taskPlanStore == null) return;
+        if (highlightTaskNo == null && !autoPathEnabled) return;
 
         pathRefreshTimer = new Timeline(new KeyFrame(Duration.seconds(1), e -> scheduleDrawPath()));
         pathRefreshTimer.setCycleCount(Timeline.INDEFINITE);
@@ -842,17 +856,29 @@ public class PositionGridPanel {
         Platform.runLater(this::drawTaskPath);
     }
 
-    /** 绘制当前任务号对应的位置流向（仅绘制与当前层可见的线段） */
+    /** 绘制位置流向连线。三种模式：搜索单任务全程 / 自动连线（仅执行中步骤）/ 无 */
     private void drawTaskPath() {
         if (lineOverlay == null) return;
         lineOverlay.getChildren().clear();
         stopPathAnimations();
-        if (highlightTaskNo == null || taskPlanStore == null) {
-            updateLayerButtonHighlights(Collections.emptySet());
+
+        // 模式1：搜索单任务（优先，全程显示）
+        if (highlightTaskNo != null && taskPlanStore != null) {
+            drawSinglePlanPath(highlightTaskNo);
             return;
         }
+        // 模式2：自动连线（所有活跃任务的「执行中」步骤，按 AGV 类型着色）
+        if (autoPathEnabled && taskPlanStore != null) {
+            drawAutoPaths();
+            return;
+        }
+        // 模式3：无任何连线
+        updateLayerButtonHighlights(Collections.emptySet());
+    }
 
-        TaskPlan plan = taskPlanStore.getPlan(highlightTaskNo);
+    /** 搜索模式：绘制单个任务的完整路径（沿用原逻辑，全程 + 状态分级） */
+    private void drawSinglePlanPath(String taskNo) {
+        TaskPlan plan = taskPlanStore.getPlan(taskNo);
         if (plan == null || !isPlanActive(plan)) {
             updateLayerButtonHighlights(Collections.emptySet());
             return;
@@ -878,8 +904,8 @@ public class PositionGridPanel {
         }
 
         // 起点 / 终点 / 失败点 判定
-        String startCode = steps.isEmpty() ? null : steps.get(0).getFromPosition();
-        String endCode   = steps.isEmpty() ? null : steps.get(steps.size() - 1).getToPosition();
+        String startCode = steps.get(0).getFromPosition();
+        String endCode   = steps.get(steps.size() - 1).getToPosition();
         Set<String> failedCodes = new HashSet<>();
         for (TaskStep step : steps) {
             if (step.getStatus() == StepStatus.FAILED && step.getToPosition() != null) {
@@ -892,7 +918,7 @@ public class PositionGridPanel {
             StackPane fc = (step.getFromPosition() != null) ? gridCellMap.get(step.getFromPosition()) : null;
             StackPane tc = (step.getToPosition() != null) ? gridCellMap.get(step.getToPosition()) : null;
             if (fc != null && tc != null) {
-                drawSegment(fc, tc, step.getStatus());
+                drawSegment(fc, tc, step.getStepType(), step.getStatus());
             }
         }
 
@@ -913,6 +939,30 @@ public class PositionGridPanel {
         updateLayerButtonHighlights(involvedLayers);
     }
 
+    /** 自动连线模式：遍历所有活跃任务，只绘制「执行中」步骤的线段，按 AGV 类型着色 */
+    private void drawAutoPaths() {
+        Set<Integer> involvedLayers = new TreeSet<>();
+        for (TaskPlan plan : taskPlanStore.getAllPlans()) {
+            if (!isPlanActive(plan)) continue;
+            for (TaskStep step : plan.getAllSteps()) {
+                if (step.getStatus() != StepStatus.EXECUTING) continue;
+                StackPane fc = (step.getFromPosition() != null) ? gridCellMap.get(step.getFromPosition()) : null;
+                StackPane tc = (step.getToPosition() != null) ? gridCellMap.get(step.getToPosition()) : null;
+                if (fc != null && tc != null) {
+                    drawSegment(fc, tc, step.getStepType(), StepStatus.EXECUTING);
+                    drawNodeMarker(fc, NodeRole.START);
+                    drawNodeMarker(tc, NodeRole.END);
+                }
+                Integer fl = (step.getFromPosition() != null) ? posLayerMap.get(step.getFromPosition()) : null;
+                if (fl != null) involvedLayers.add(fl);
+                Integer tl = (step.getToPosition() != null) ? posLayerMap.get(step.getToPosition()) : null;
+                if (tl != null) involvedLayers.add(tl);
+            }
+        }
+        involvedLayers.remove(gridLayer);
+        updateLayerButtonHighlights(involvedLayers);
+    }
+
     /**
      * 绘制一段连接线，按步骤状态分级：
      *  DONE      → 淡实线（已走过，弱化）
@@ -921,7 +971,7 @@ public class PositionGridPanel {
      *  FAILED    → 红色虚线（异常）
      *  CANCELLED → 不绘制
      */
-    private void drawSegment(StackPane fc, StackPane tc, StepStatus status) {
+    private void drawSegment(StackPane fc, StackPane tc, StepType stepType, StepStatus status) {
         if (status == StepStatus.CANCELLED) return;
 
         Bounds fb = fc.getBoundsInParent();
@@ -939,7 +989,15 @@ public class PositionGridPanel {
         double sx = x1 + ux * pad, sy = y1 + uy * pad;
         double ex = x2 - ux * pad, ey = y2 - uy * pad;
 
-        // ── 按状态确定线型 / 配色 ──
+        // ── 按 AGV 类型选主配色（潜伏=橙，搬运=青），失败统一红色 ──
+        boolean latent = (stepType == StepType.LATENT);
+        String C_DARK  = latent ? ThemeConstants.PATH_LATENT_DARK  : ThemeConstants.PATH_CYAN_DARK;
+        String C_SOFT  = latent ? ThemeConstants.PATH_LATENT_SOFT  : ThemeConstants.PATH_CYAN_SOFT;
+        String C_LIGHT = latent ? ThemeConstants.PATH_LATENT_LIGHT : ThemeConstants.PATH_CYAN_LIGHT;
+        String C_MAIN  = latent ? ThemeConstants.PATH_LATENT       : ThemeConstants.PATH_CYAN;
+        String C_PALE  = latent ? ThemeConstants.PATH_LATENT_PALE  : ThemeConstants.PATH_CYAN_PALE;
+
+        // ── 按状态确定线型 / 透明度和发光 ──
         boolean flowing = (status == StepStatus.EXECUTING || status == StepStatus.PENDING);
         boolean dashed  = (status != StepStatus.DONE);
         double baseAlpha, lineAlpha, glowAlpha, glowBlur, flowDur;
@@ -947,13 +1005,13 @@ public class PositionGridPanel {
         switch (status) {
             case DONE:
                 baseAlpha = 0.10; lineAlpha = 0.35; glowAlpha = 0; glowBlur = 0; flowDur = 0.9;
-                baseCol = ThemeConstants.PATH_CYAN_DARK; lineCol1 = ThemeConstants.PATH_CYAN_SOFT; lineCol2 = ThemeConstants.PATH_CYAN_SOFT;
-                arrowCol = ThemeConstants.PATH_CYAN_SOFT; arrowStroke = ThemeConstants.PATH_CYAN_PALE; glowCol = ThemeConstants.PATH_CYAN_DARK;
+                baseCol = C_DARK; lineCol1 = C_SOFT; lineCol2 = C_SOFT;
+                arrowCol = C_SOFT; arrowStroke = C_PALE; glowCol = C_DARK;
                 break;
             case PENDING:
                 baseAlpha = 0.08; lineAlpha = 0.45; glowAlpha = 0.4; glowBlur = 6; flowDur = 2.2;
-                baseCol = ThemeConstants.PATH_CYAN_DARK; lineCol1 = ThemeConstants.PATH_CYAN_SOFT; lineCol2 = ThemeConstants.PATH_CYAN_LIGHT;
-                arrowCol = ThemeConstants.PATH_CYAN_LIGHT; arrowStroke = ThemeConstants.PATH_CYAN_PALE; glowCol = ThemeConstants.PATH_CYAN_SOFT;
+                baseCol = C_DARK; lineCol1 = C_SOFT; lineCol2 = C_LIGHT;
+                arrowCol = C_LIGHT; arrowStroke = C_PALE; glowCol = C_SOFT;
                 break;
             case FAILED:
                 baseAlpha = 0.20; lineAlpha = 0.85; glowAlpha = 0.5; glowBlur = 8; flowDur = 0.9;
@@ -963,8 +1021,8 @@ public class PositionGridPanel {
             case EXECUTING:
             default:
                 baseAlpha = 0.16; lineAlpha = 1.0; glowAlpha = 0.6; glowBlur = 6; flowDur = 0.9;
-                baseCol = ThemeConstants.PATH_CYAN; lineCol1 = ThemeConstants.PATH_CYAN; lineCol2 = ThemeConstants.PATH_CYAN_LIGHT;
-                arrowCol = ThemeConstants.PATH_CYAN; arrowStroke = ThemeConstants.PATH_CYAN_PALE; glowCol = ThemeConstants.PATH_CYAN_SOFT;
+                baseCol = C_MAIN; lineCol1 = C_MAIN; lineCol2 = C_LIGHT;
+                arrowCol = C_MAIN; arrowStroke = C_PALE; glowCol = C_SOFT;
                 break;
         }
 
