@@ -89,7 +89,7 @@ class StepExecutorRuntimeTest {
                 PositionState.HAS_RACK_GOODS, null, PositionState.HAS_RACK, PositionState.HAS_RACK_GOODS,
                 fromPos, pos("ST1", ZoneType.STORAGE, PositionState.FREE));
 
-        executor.handleRcsCallback(step.getStepId(), 3, true);
+        executor.handleRcsCallback(step.getStepId(), 3, 3);
 
         // 取货完成：步骤仍在等待后续回调（未完成）
         assertThat(step.getStatus()).isEqualTo(StepStatus.EXECUTING);

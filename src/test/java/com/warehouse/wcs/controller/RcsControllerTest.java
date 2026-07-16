@@ -130,11 +130,11 @@ class RcsControllerTest {
         RcsResultDto dto = new RcsResultDto();
         dto.setBatchNumber("B1");
         dto.setStatus(4);
-        dto.setPickupCompleted(true);
+        dto.setLoadCompleted(3);
 
         RcsTaskReturnDto resp = controller.rcsTaskResultBack(dto);
 
         assertThat(resp.getCode()).isEqualTo(0);
-        verify(stepExecutor).handleRcsCallback("B1", 4, true);
+        verify(stepExecutor).handleRcsCallback("B1", 4, 3);
     }
 }
