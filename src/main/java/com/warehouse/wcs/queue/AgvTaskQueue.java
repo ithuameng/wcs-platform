@@ -172,6 +172,16 @@ public class AgvTaskQueue {
      * @param agvId 空闲的 AGV ID
      */
     public void onAgvIdle(String agvId) {
+        onAgvIdle(agvId, null);
+    }
+
+    /**
+     * AGV 完成当前任务后回调，从共享队列智能选择下一个任务。
+     *
+     * @param agvId              空闲的 AGV ID
+     * @param justFinishedTaskNo 刚完成步骤所属的任务号（用于任务连续性优先）；无连续性诉求时传 null
+     */
+    public void onAgvIdle(String agvId, String justFinishedTaskNo) {
         AgvSlot slot = slots.get(agvId);
         if (slot == null) {
             log.warn("onAgvIdle 未知 agvId={}", agvId);
@@ -181,7 +191,7 @@ public class AgvTaskQueue {
         ConcurrentLinkedDeque<TaskStep> queue = sharedQueues.get(slot.type);
 
         // 1. 从共享队列取下一个任务
-        TaskStep next = selectNextStep(queue, slot.type);
+        TaskStep next = selectNextStep(queue, slot.type, justFinishedTaskNo);
         if (next != null) {
             next.setAssignedAgvId(agvId);
             log.info("{} 取下一个步骤: task={}#{}", slot.type.getDesc(),
@@ -194,7 +204,7 @@ public class AgvTaskQueue {
         slot.busy.set(false);
 
         // 3. Double-check（防 Lost Wake-Up）
-        next = selectNextStep(queue, slot.type);
+        next = selectNextStep(queue, slot.type, justFinishedTaskNo);
         if (next != null && slot.busy.compareAndSet(false, true)) {
             next.setAssignedAgvId(agvId);
             log.info("{} double-check 取到步骤: task={}#{}", slot.type.getDesc(),
@@ -207,8 +217,19 @@ public class AgvTaskQueue {
 
     // ── 巷道优先选择逻辑（与单台模式完全一致） ──
 
-    private TaskStep selectNextStep(ConcurrentLinkedDeque<TaskStep> queue, StepType agvType) {
+    private TaskStep selectNextStep(ConcurrentLinkedDeque<TaskStep> queue, StepType agvType, String justFinishedTaskNo) {
         if (!aislePriorityEnabled) {
+            // FIFO 模式：任务连续性优先（刚完成任务的同 taskNo 下一步优先）
+            if (justFinishedTaskNo != null) {
+                for (Iterator<TaskStep> it = queue.iterator(); it.hasNext(); ) {
+                    TaskStep s = it.next();
+                    if (justFinishedTaskNo.equals(s.getTaskNo())) {
+                        it.remove();
+                        log.info("{} 任务连续性优先(FIFO): task={}#{}", agvType.getDesc(), s.getTaskNo(), s.getStepNo());
+                        return s;
+                    }
+                }
+            }
             return queue.poll();
         }
 
@@ -222,7 +243,7 @@ public class AgvTaskQueue {
 
         long now = System.currentTimeMillis();
 
-        // 1. 防饥饿
+        // 1. 防饥饿（最高优先级，原逻辑不动）
         TaskStep starved = null;
         long maxWait = 0;
         for (TaskStep s : snapshot) {
@@ -239,14 +260,27 @@ public class AgvTaskQueue {
             return starved;
         }
 
-        // 2. 按巷道分组计数
+        // 2. 任务连续性优先：刚完成任务的 AGV 空闲时，同 taskNo 的等待步骤优先。
+        //    仅在同类型队列内生效；队列里同 taskNo 步骤最多一个（步骤严格串行），
+        //    故等价于"同任务下一步"，不影响防饥饿与巷道优先的落点逻辑。
+        if (justFinishedTaskNo != null) {
+            for (TaskStep s : snapshot) {
+                if (justFinishedTaskNo.equals(s.getTaskNo())) {
+                    queue.remove(s);
+                    log.info("{} 任务连续性优先: task={}#{}", agvType.getDesc(), s.getTaskNo(), s.getStepNo());
+                    return s;
+                }
+            }
+        }
+
+        // 3. 按巷道分组计数
         Map<String, List<TaskStep>> byAisle = new LinkedHashMap<>();
         for (TaskStep s : snapshot) {
             String aisle = s.getStorageAisleCode() != null ? s.getStorageAisleCode() : "_UNKNOWN_";
             byAisle.computeIfAbsent(aisle, k -> new ArrayList<>()).add(s);
         }
 
-        // 3. 选任务数最多的巷道
+        // 4. 选任务数最多的巷道
         String bestAisle = null;
         int maxCount = 0;
         for (Map.Entry<String, List<TaskStep>> e : byAisle.entrySet()) {
@@ -256,7 +290,7 @@ public class AgvTaskQueue {
             }
         }
 
-        // 4. 该巷道中最早入队的步骤
+        // 5. 该巷道中最早入队的步骤
         TaskStep selected = byAisle.get(bestAisle).get(0);
         queue.remove(selected);
         long wait = now - selected.getEnqueuedAt();

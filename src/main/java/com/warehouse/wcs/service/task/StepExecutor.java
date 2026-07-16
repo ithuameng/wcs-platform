@@ -519,8 +519,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             printPlanSummary(plan);
         }
 
-        // 当前 AGV 空闲，尝试从队列取下一个任务
-        agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
+        // 当前 AGV 空闲，尝试从队列取下一个任务（传入刚完成的 taskNo 以启用任务连续性优先）
+        agvTaskQueue.onAgvIdle(step.getAssignedAgvId(), step.getTaskNo());
     }
 
     // ==================== zone-aware 状态校验 ====================
