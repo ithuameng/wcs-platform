@@ -150,16 +150,16 @@ class WmsControllerTest {
     // ==================== 任务转发 ====================
 
     @Test
-    @DisplayName("inboundTask 转发到 WmsTaskService.processInbound")
+    @DisplayName("inboundTask 转发到 WmsTaskService.processInbound(带 maxHeight)")
     void inboundTask_delegates() {
         Map<String, Object> expected = new LinkedHashMap<>();
         expected.put("success", true);
-        when(wmsTaskService.processInbound("T1", "F1", "T1")).thenReturn(expected);
+        when(wmsTaskService.processInbound("T1", "F1", "T1", 3)).thenReturn(expected);
 
         Map<String, Object> r = controller.inboundTask(
                 body("taskNo", "T1", "fromCode", "F1", "toCode", "T1", "maxHeight", "3"));
         assertThat(r).isSameAs(expected);
-        verify(wmsTaskService).processInbound("T1", "F1", "T1");
+        verify(wmsTaskService).processInbound("T1", "F1", "T1", 3);
     }
 
     @Test
