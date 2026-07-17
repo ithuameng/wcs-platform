@@ -1,6 +1,7 @@
 package com.warehouse.wcs.model;
 
 import com.warehouse.wcs.constant.TaskSource;
+import com.warehouse.wcs.service.orchestration.StepBuilder;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +73,25 @@ public class TaskPlan {
     public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
     public List<TaskStep> getAllSteps() { return steps; }
     public int getTotalSteps() { return steps.size(); }
+
+    /**
+     * 将入库最大堆高写入序号最大的步骤（入库任务最后一步 = CARRY 搬运到存储位）。
+     * maxHeight 为 null 时不做任何处理。
+     */
+    public void setMaxHeightOnLastStep(Integer maxHeight) {
+        if (maxHeight == null) return;
+        TaskStep last = null;
+        for (TaskStep s : steps) {
+            if (last == null || s.getStepNo() > last.getStepNo()) last = s;
+        }
+        if (last != null) {
+            last.setMaxHeight(maxHeight);
+            // 同步刷新该步 RCS 请求体，写入货架高度上限 shelfHeightUpperLimit
+            last.setRequestData(StepBuilder.buildRequestData(
+                    last.getStepId(), last.getStepType(),
+                    last.getFromPosition(), last.getToPosition(), maxHeight));
+        }
+    }
     public int getCurrentStepIndex() { return currentStepIndex.get(); }
     public String getFromCode() { return fromCode; }
     public void setFromCode(String fromCode) { this.fromCode = fromCode; }

@@ -54,12 +54,24 @@ public final class StepBuilder {
      * 根据步骤的基本信息拼装请求体，供下游 RCS 系统使用。
      */
     public static String buildRequestData(String stepId, StepType type, String from, String to) {
+        return buildRequestData(stepId, type, from, to, null);
+    }
+
+    /**
+     * 构建 AGV 下发请求参数（JSON）。
+     * 根据步骤的基本信息拼装请求体，供下游 RCS 系统使用。
+     * maxHeight 非空时（入库任务最后一步）写入货架高度上限 shelfHeightUpperLimit。
+     */
+    public static String buildRequestData(String stepId, StepType type, String from, String to, Integer maxHeight) {
         // TODO 根据type下发不同的请求体
         RcsTaskDto rcsTaskDto = new RcsTaskDto();
         rcsTaskDto.setBatchNumber(stepId);
         rcsTaskDto.setType(CommonConst.RCS_TYPE.TRANSPORT);
         rcsTaskDto.setSourceCode(from);
         rcsTaskDto.setTargetCode(to);
+        if (maxHeight != null) {
+            rcsTaskDto.setShelfHeightUpperLimit(maxHeight);
+        }
         return JSONUtil.toJsonStr(rcsTaskDto);
     }
 

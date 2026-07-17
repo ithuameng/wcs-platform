@@ -46,4 +46,9 @@ public class RcsTaskDto implements Serializable {
      * 允许低电量执⾏任务
      */
     private Boolean allowLowBattery;
+
+    /**
+     * 仓位高度上限
+     */
+    private Integer shelfHeightUpperLimit;
 }

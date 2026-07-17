@@ -39,6 +39,9 @@ public class PooledOrderEntity {
     /** 入池时间 */
     private LocalDateTime createTime;
 
+    /** 入库最大堆高（仅入库单有值，单位按 WMS 约定） */
+    private Integer maxHeight;
+
     // ========== Getter / Setter ==========
 
     public String getTaskNo() { return taskNo; }
@@ -64,4 +67,7 @@ public class PooledOrderEntity {
 
     public LocalDateTime getCreateTime() { return createTime; }
     public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
+
+    public Integer getMaxHeight() { return maxHeight; }
+    public void setMaxHeight(Integer maxHeight) { this.maxHeight = maxHeight; }
 }

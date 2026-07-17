@@ -129,7 +129,7 @@ public class OrderPoolService {
                         e.getFromCode(), e.getToCode(),
                         e.getStorageAisleCode(), e.getPriority(),
                         e.getCreateTime(), OrderStatus.valueOf(e.getStatus()),
-                        TaskSource.WMS
+                        TaskSource.WMS, e.getMaxHeight()
                 );
                 // 直接放入内存，不再写库（已在库中）
                 if (orderMap.putIfAbsent(order.getTaskNo(), order) == null) {
@@ -573,6 +573,7 @@ public class OrderPoolService {
             entity.setPriority(order.getPriority());
             entity.setStatus(order.getStatus().name());
             entity.setCreateTime(order.getCreateTime());
+            entity.setMaxHeight(order.getMaxHeight());
             pooledOrderMapper.insert(entity);
         } catch (Exception e) {
             log.error("[蓄单池] 订单持久化失败 taskNo={}", order.getTaskNo(), e);

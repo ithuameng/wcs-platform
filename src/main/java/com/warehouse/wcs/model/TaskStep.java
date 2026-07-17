@@ -35,6 +35,7 @@ public class TaskStep {
     private final String storageAisleCode;         // 仓储位所在巷道（入库=目标存储位，出库=源存储位，补空架=null）
     private volatile long enqueuedAt;              // 入队时间戳（ms），供巷道优先调度防饥饿使用
     private volatile String assignedAgvId;         // 执行此步骤的 AGV 实例 ID（多AGV模式）
+    private volatile Integer maxHeight;             // 入库任务的最大堆高（仅最后一步写入，单位按 WMS 约定）
 
     public TaskStep(String taskNo, int stepNo, StepType stepType,
                     String fromPosition, String toPosition,
@@ -118,6 +119,8 @@ public class TaskStep {
     public void setEnqueuedAt(long enqueuedAt) { this.enqueuedAt = enqueuedAt; }
     public String getAssignedAgvId() { return assignedAgvId; }
     public void setAssignedAgvId(String assignedAgvId) { this.assignedAgvId = assignedAgvId; }
+    public Integer getMaxHeight() { return maxHeight; }
+    public void setMaxHeight(Integer maxHeight) { this.maxHeight = maxHeight; }
 
     @Override
     public String toString() {

@@ -263,6 +263,11 @@ public class OrderPoolOrchestrator {
                 return OrchestrateResult.fail(reason);
             }
 
+            if (plan != null) {
+                // 入库单：将蓄单池保存的最大堆高写入最后一步（CARRY）
+                plan.setMaxHeightOnLastStep(order.getMaxHeight());
+            }
+
             if (plan == null) {
                 // 优先取 TaskOrchestrator 记录的详细原因，兜底为通用描述
                 String reason = taskOrchestrator.getLastFailureSummary();

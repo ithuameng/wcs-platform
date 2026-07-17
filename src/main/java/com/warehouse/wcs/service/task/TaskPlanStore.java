@@ -631,6 +631,7 @@ public class TaskPlanStore {
         step.setFailReason(se.getFailReason());
         step.setAssignedAgvId(se.getAssignedAgvId());
         step.setPalletCode(se.getPalletCode());
+        step.setMaxHeight(se.getMaxHeight());
 
         return step;
     }
@@ -669,6 +670,7 @@ public class TaskPlanStore {
         entity.setAgvStatus(step.getAgvStatus());
         entity.setPalletCode(step.getPalletCode());
         entity.setStorageAisleCode(step.getStorageAisleCode());
+        entity.setMaxHeight(step.getMaxHeight());
         return entity;
     }
 }

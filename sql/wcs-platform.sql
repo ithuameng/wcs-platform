@@ -1810,6 +1810,7 @@ CREATE TABLE `t_pooled_order`  (
   `priority` int(11) NOT NULL DEFAULT 99 COMMENT '优先级',
   `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'POOLING' COMMENT '状态：POOLING / ORCHESTRATING / ORCHESTRATED / FAILED / CANCELLED',
   `create_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '入池时间',
+  `max_height` int(11) NULL DEFAULT NULL COMMENT '入库最大堆高（仅入库单保存，单位按 WMS 约定）',
   PRIMARY KEY (`task_no`) USING BTREE,
   INDEX `idx_status`(`status`) USING BTREE,
   INDEX `idx_aisle`(`storage_aisle_code`) USING BTREE
@@ -1902,6 +1903,10 @@ CREATE TABLE `t_task_plan`  (
 -- 已有库升级（新增 复合索引，加速 AutoReplenishScheduler 按 task_type+status 的周期性 count 查询）：
 -- CREATE INDEX `idx_task_type_status` ON `t_task_plan` (`task_type`, `status`);
 
+-- 已有库升级（入库任务最大堆高字段）：
+-- ALTER TABLE `t_task_step` ADD COLUMN `max_height` int(11) NULL DEFAULT NULL COMMENT '入库最大堆高（仅最后一步保存，单位按 WMS 约定）' AFTER `assigned_agv_id`;
+-- ALTER TABLE `t_pooled_order` ADD COLUMN `max_height` int(11) NULL DEFAULT NULL COMMENT '入库最大堆高（仅入库单保存，单位按 WMS 约定）' AFTER `create_time`;
+
 -- ----------------------------
 -- Records of t_task_plan
 -- ----------------------------
@@ -1933,6 +1938,7 @@ CREATE TABLE `t_task_step`  (
   `pallet_code` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '托盘码',
   `storage_aisle_code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '仓储位巷道',
   `assigned_agv_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '指派AGV编号',
+  `max_height` int(11) NULL DEFAULT NULL COMMENT '入库最大堆高（仅最后一步保存，单位按 WMS 约定）',
   `priority` int(11) NULL DEFAULT 0 COMMENT '步骤优先级',
   `parallel_group` int(11) NULL DEFAULT 0 COMMENT '并行分组：0=单步 1=组1 2=组2（尾单并行）',
   PRIMARY KEY (`id`) USING BTREE,

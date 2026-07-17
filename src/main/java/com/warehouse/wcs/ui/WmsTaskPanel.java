@@ -30,6 +30,7 @@ public class WmsTaskPanel {
     private ComboBox<String> taskTypeCombo;
     private TextField fromField;
     private TextField toField;
+    private TextField maxHeightField;
     private TextField taskNoField;
     private ListView<String> pendingList;
     private Button addBtn;
@@ -52,12 +53,15 @@ public class WmsTaskPanel {
         public final String taskNo;
         public final String fromCode;
         public final String toCode;
+        /** 入库最大堆高（仅入库任务有值，单位按 WMS 约定） */
+        public final Integer maxHeight;
 
-        public PendingTask(String taskType, String taskNo, String fromCode, String toCode) {
+        public PendingTask(String taskType, String taskNo, String fromCode, String toCode, Integer maxHeight) {
             this.taskType = taskType;
             this.taskNo = taskNo;
             this.fromCode = fromCode;
             this.toCode = toCode;
+            this.maxHeight = maxHeight;
         }
     }
 
@@ -120,12 +124,18 @@ public class WmsTaskPanel {
         // 出库时目标位置由系统自动分配，禁止手动填写
         taskTypeCombo.setOnAction(e -> {
             boolean isOutbound = "出库".equals(taskTypeCombo.getValue());
+            boolean isInbound = "入库".equals(taskTypeCombo.getValue());
             toField.setDisable(isOutbound);
             if (isOutbound) {
                 toField.clear();
                 toField.setPromptText("出库目标由系统自动分配");
             } else {
                 toField.setPromptText("请填写目标位置");
+            }
+            // 最大堆高仅入库任务有意义
+            maxHeightField.setDisable(!isInbound);
+            if (!isInbound) {
+                maxHeightField.clear();
             }
         });
 
@@ -152,6 +162,16 @@ public class WmsTaskPanel {
         toField.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(toField, Priority.ALWAYS);
 
+        // 最大堆高（仅入库任务填写，单位按 WMS 约定）
+        Label maxHeightLabel = new Label("最大堆高");
+        maxHeightLabel.getStyleClass().add("form-label");
+        maxHeightField = new TextField();
+        maxHeightField.setPromptText("入库最大堆高(整数)");
+        maxHeightField.setMaxWidth(Double.MAX_VALUE);
+        GridPane.setHgrow(maxHeightField, Priority.ALWAYS);
+        // 默认任务类型为「入库」，故初始启用
+        maxHeightField.setDisable(false);
+
         // 两列布局
         formGrid.add(typeLabel, 0, 0);
         formGrid.add(taskTypeCombo, 1, 0);
@@ -161,6 +181,8 @@ public class WmsTaskPanel {
         formGrid.add(fromField, 1, 2);
         formGrid.add(toLabel, 0, 3);
         formGrid.add(toField, 1, 3);
+        formGrid.add(maxHeightLabel, 0, 4);
+        formGrid.add(maxHeightField, 1, 4);
         formGrid.getColumnConstraints().addAll(
                 new ColumnConstraints(56),
                 new ColumnConstraints());
@@ -210,6 +232,7 @@ public class WmsTaskPanel {
         taskNoField.setOnKeyPressed(enterHandler);
         fromField.setOnKeyPressed(enterHandler);
         toField.setOnKeyPressed(enterHandler);
+        maxHeightField.setOnKeyPressed(enterHandler);
 
         // 整个面板也监听快捷键
         box.setOnKeyPressed(enterHandler);
@@ -368,6 +391,7 @@ public class WmsTaskPanel {
     private void clearForm() {
         fromField.clear();
         toField.clear();
+        maxHeightField.clear();
         taskNoField.setText("Z" + System.currentTimeMillis());
         taskTypeCombo.setValue("入库");
     }
@@ -393,6 +417,24 @@ public class WmsTaskPanel {
             return;
         }
 
+        // 入库任务必须填写最大堆高（整数）
+        Integer maxHeight = null;
+        if ("入库".equals(taskType)) {
+            String mhRaw = maxHeightField.getText().trim();
+            if (mhRaw.isEmpty()) {
+                System.err.println("[GUI] 入库任务请填写最大堆高");
+                return;
+            }
+            try {
+                maxHeight = Integer.parseInt(mhRaw);
+            } catch (NumberFormatException ex) {
+                System.err.println("[GUI] 最大堆高必须为整数: " + mhRaw);
+                return;
+            }
+        } else {
+            maxHeightField.clear();
+        }
+
         // 检查是否重复
         for (PendingTask pt : pendingTasks) {
             if (pt.taskNo.equals(taskNo)) {
@@ -401,10 +443,11 @@ public class WmsTaskPanel {
             }
         }
 
-        pendingTasks.add(new PendingTask(taskType, taskNo, from, to));
+        pendingTasks.add(new PendingTask(taskType, taskNo, from, to, maxHeight));
 
         String displayTo = to.isEmpty() ? "自动" : to;
-        pendingItems.add(String.format("[%s] %-8s %s → %s", taskType, taskNo, from, displayTo));
+        String displayMh = ("入库".equals(taskType) && maxHeight != null) ? (" 堆高=" + maxHeight) : "";
+        pendingItems.add(String.format("[%s] %-8s %s → %s%s", taskType, taskNo, from, displayTo, displayMh));
         updatePendingCount();
 
         System.out.println("[GUI] 已添加任务到待下发列表: " + taskNo + " (" + taskType + " " + from + "→" + displayTo + ")");

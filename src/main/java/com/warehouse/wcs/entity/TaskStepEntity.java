@@ -67,6 +67,9 @@ public class TaskStepEntity {
     /** 指派 AGV 编号，如 LATENT-01 */
     private String assignedAgvId;
 
+    /** 入库任务最大堆高（仅最后一步保存，单位按 WMS 约定） */
+    private Integer maxHeight;
+
     /** 当前 AGV 状态：0=init 1=已分解 2=已派发 3=任务中 4=已完成 5=已取消 6=异常 */
     private Integer agvStatus;
 
@@ -128,6 +131,9 @@ public class TaskStepEntity {
 
     public String getAssignedAgvId() { return assignedAgvId; }
     public void setAssignedAgvId(String assignedAgvId) { this.assignedAgvId = assignedAgvId; }
+
+    public Integer getMaxHeight() { return maxHeight; }
+    public void setMaxHeight(Integer maxHeight) { this.maxHeight = maxHeight; }
 
     public Integer getAgvStatus() { return agvStatus; }
     public void setAgvStatus(Integer agvStatus) { this.agvStatus = agvStatus; }

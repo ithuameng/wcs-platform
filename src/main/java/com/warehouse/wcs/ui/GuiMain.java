@@ -406,7 +406,7 @@ public class GuiMain extends Application {
                         } else {
                             PooledOrder order = new PooledOrder(
                                     taskNo, taskType.getPoolCode(), fromCode, effectiveToCode,
-                                    storageAisleCode, 99, TaskSource.SYSTEM);
+                                    storageAisleCode, 99, TaskSource.SYSTEM, pt.maxHeight);
                             if (orderPoolService.addOrder(order)) {
                                 System.out.println("[GUI] 任务已入蓄单池: " + taskNo
                                         + " (" + taskTypeStr + ", toCode=" + effectiveToCode + ", 巷道: " + storageAisleCode + ")");
@@ -425,6 +425,9 @@ public class GuiMain extends Application {
                     switch (taskType) {
                         case INBOUND:
                             plan = taskOrchestrator.buildInboundPlan(taskNo, fromCode, effectiveToCode);
+                            if (plan != null) {
+                                plan.setMaxHeightOnLastStep(pt.maxHeight);  // 最大堆高写入最后一步（CARRY）
+                            }
                             break;
                         case OUTBOUND:
                             plan = taskOrchestrator.buildOutboundPlan(taskNo, fromCode, null);

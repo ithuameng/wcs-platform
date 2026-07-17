@@ -82,10 +82,17 @@ public class WmsTaskService {
      * 处理入库任务：蓄单池启用时入池，否则直接编排下发。
      */
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode) {
+        return processInbound(taskNo, fromCode, toCode, null);
+    }
+
+    /**
+     * 处理入库任务（带最大堆高）：蓄单池启用时入池，否则直接编排下发。
+     */
+    public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight) {
         if (isOrderPoolEnabled()) {
-            return inboundToPool(taskNo, fromCode, toCode);
+            return inboundToPool(taskNo, fromCode, toCode, maxHeight);
         }
-        return inboundDirect(taskNo, fromCode, toCode);
+        return inboundDirect(taskNo, fromCode, toCode, maxHeight);
     }
 
     /**
@@ -214,7 +221,7 @@ public class WmsTaskService {
 
     // ── 蓄单池入池逻辑 ──
 
-    private Map<String, Object> inboundToPool(String taskNo, String fromCode, String toCode) {
+    private Map<String, Object> inboundToPool(String taskNo, String fromCode, String toCode, Integer maxHeight) {
         if (taskPlanStore.exists(taskNo) || (orderPoolService != null && orderPoolService.contains(taskNo))) {
             throw new RuntimeException("任务号重复，已存在执行中/蓄单池中: " + taskNo);
         }
@@ -240,10 +247,10 @@ public class WmsTaskService {
         String aisleCode = positionService.getAisleCode(toCode);
         if (aisleCode == null) {
             log.warn("[蓄单池-入库] 无法推断巷道，改为直接编排: taskNo={}, toCode={}", taskNo, toCode);
-            return inboundDirect(taskNo, fromCode, toCode);
+            return inboundDirect(taskNo, fromCode, toCode, maxHeight);
         }
 
-        PooledOrder order = new PooledOrder(taskNo, "INBOUND", fromCode, toCode, aisleCode, 99, TaskSource.WMS);
+        PooledOrder order = new PooledOrder(taskNo, "INBOUND", fromCode, toCode, aisleCode, 99, TaskSource.WMS, maxHeight);
         if (!orderPoolService.addOrder(order))
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
 
@@ -304,7 +311,7 @@ public class WmsTaskService {
 
     // ── 即时编排逻辑 ──
 
-    private Map<String, Object> inboundDirect(String taskNo, String fromCode, String toCode) {
+    private Map<String, Object> inboundDirect(String taskNo, String fromCode, String toCode, Integer maxHeight) {
         if (taskPlanStore.exists(taskNo))
             throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
 
@@ -314,6 +321,7 @@ public class WmsTaskService {
             throw new RuntimeException("入库任务编排失败: " + detail);
         }
         plan.setSource(TaskSource.WMS);
+        plan.setMaxHeightOnLastStep(maxHeight);  // 最大堆高写入最后一步（CARRY）
 
         if (!taskPlanStore.savePlan(plan))
             throw new RuntimeException("入库任务持久化失败: " + taskNo);

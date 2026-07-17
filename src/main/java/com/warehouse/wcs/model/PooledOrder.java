@@ -17,6 +17,7 @@ public class PooledOrder {
     private final String toCode;
     private final String storageAisleCode;  // 所属通道（巷道），入库=目标存储位巷道，出库=源存储位巷道
     private final int priority;             // 优先级，数值越小越优先（默认 99）
+    private final Integer maxHeight;        // 入库最大堆高（仅入库单有值，单位按 WMS 约定）
     private final LocalDateTime createTime; // 入池时间
     private volatile OrderStatus status;    // POOLING / ORCHESTRATING / ORCHESTRATED / FAILED / CANCELLED
     private volatile String failReason;     // 编排失败原因（仅在 status == FAILED 时有值）
@@ -36,7 +37,14 @@ public class PooledOrder {
     public PooledOrder(String taskNo, String taskType, String fromCode, String toCode,
                        String storageAisleCode, int priority, TaskSource source) {
         this(taskNo, taskType, fromCode, toCode, storageAisleCode, priority,
-                LocalDateTime.now(), OrderStatus.POOLING, source);
+                LocalDateTime.now(), OrderStatus.POOLING, source, null);
+    }
+
+    /** 带最大堆高的构造（入库单在蓄单池路径下保存 maxHeight） */
+    public PooledOrder(String taskNo, String taskType, String fromCode, String toCode,
+                       String storageAisleCode, int priority, TaskSource source, Integer maxHeight) {
+        this(taskNo, taskType, fromCode, toCode, storageAisleCode, priority,
+                LocalDateTime.now(), OrderStatus.POOLING, source, maxHeight);
     }
 
     /**
@@ -44,13 +52,14 @@ public class PooledOrder {
      */
     public PooledOrder(String taskNo, String taskType, String fromCode, String toCode,
                        String storageAisleCode, int priority,
-                       LocalDateTime createTime, OrderStatus status, TaskSource source) {
+                       LocalDateTime createTime, OrderStatus status, TaskSource source, Integer maxHeight) {
         this.taskNo = taskNo;
         this.taskType = taskType;
         this.fromCode = fromCode;
         this.toCode = toCode;
         this.storageAisleCode = storageAisleCode;
         this.priority = priority;
+        this.maxHeight = maxHeight;
         this.createTime = createTime;
         this.status = status;
         this.source = source;
@@ -65,6 +74,7 @@ public class PooledOrder {
     public String getToCode() { return toCode; }
     public String getStorageAisleCode() { return storageAisleCode; }
     public int getPriority() { return priority; }
+    public Integer getMaxHeight() { return maxHeight; }
     public LocalDateTime getCreateTime() { return createTime; }
     public OrderStatus getStatus() { return status; }
 
