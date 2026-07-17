@@ -22,6 +22,9 @@
         <div class="field" style="flex:1;"><label>源位 fromCode</label><input id="ib-from" placeholder="接驳位/缓存区"></div>
         <div class="field" style="flex:1;"><label>目标位 toCode</label><input id="ib-to" placeholder="仓储位"></div>
       </div>
+      <div class="row">
+        <div class="field" style="flex:1;"><label>最大限高 maxHeight</label><input id="ib-max" type="number" placeholder="整数，如 3" value="0"></div>
+      </div>
       <button class="btn btn-primary" style="margin-top:14px;" onclick="dispatch('inbound')">下发入库</button>
     </div>
 
@@ -57,7 +60,7 @@ renderHeader('/dispatch.html');
 async function dispatch(type) {
   let path, body = {};
   if (type === 'inbound') {
-    body = { taskNo: v('ib-no'), fromCode: v('ib-from'), toCode: v('ib-to'), maxHeight: '0' };
+    body = { taskNo: v('ib-no'), fromCode: v('ib-from'), toCode: v('ib-to'), maxHeight: v('ib-max') };
     path = '/api/wms/tasks/inbound';
   } else if (type === 'outbound') {
     body = { taskNo: v('ob-no'), fromCode: v('ob-from') };
@@ -70,7 +73,7 @@ async function dispatch(type) {
     path = '/api/wms/tasks/cancel';
   }
   for (const k in body) {
-    if (k !== 'maxHeight' && !body[k]) { toast('请填写 ' + k, 'err'); return; }
+    if (!body[k]) { toast('请填写 ' + k, 'err'); return; }
   }
   try {
     const r = await apiPost(path, body);
