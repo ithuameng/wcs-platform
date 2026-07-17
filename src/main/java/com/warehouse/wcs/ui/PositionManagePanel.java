@@ -10,7 +10,9 @@ import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.config.ZoneTypeConfigService;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import javafx.animation.FadeTransition;
+import javafx.animation.KeyFrame;
 import javafx.animation.SequentialTransition;
+import javafx.animation.Timeline;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
@@ -21,6 +23,7 @@ import javafx.scene.control.*;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.*;
+import javafx.scene.shape.Circle;
 import javafx.util.Duration;
 
 import java.util.*;
@@ -55,6 +58,9 @@ public class PositionManagePanel {
     // ── 搜索 & 过滤 ──
     private TextField searchField;
     private ToggleButton autoPathToggle;
+    private Circle autoPathDot;
+    private Label autoPathLabel;
+    private Timeline autoPathPulse;
     private ComboBox<String> filterZoneCombo;
     private ComboBox<String> filterStateCombo;
     private Label filterZoneLabel;
@@ -281,14 +287,32 @@ public class PositionManagePanel {
             }
         });
 
-        // 自动连线开关：纯文本式，开启时网格自动绘制所有活跃任务「执行中」步骤的流向（仅网络视图显示）
-        autoPathToggle = new ToggleButton("自动连线");
+        // 自动连线开关：指示灯胶囊式 toggle，开启时网格自动绘制所有活跃任务「执行中」步骤的流向（仅网络视图显示）
+        autoPathDot = new Circle(4.5);
+        autoPathDot.getStyleClass().add("path-dot");
+        autoPathLabel = new Label("自动连线");
+        autoPathLabel.getStyleClass().add("path-label");
+        HBox autoPathGraphic = new HBox(6, autoPathDot, autoPathLabel);
+        autoPathGraphic.setAlignment(Pos.CENTER);
+
+        autoPathToggle = new ToggleButton();
+        autoPathToggle.setGraphic(autoPathGraphic);
         autoPathToggle.getStyleClass().add("btn-path-toggle");
         autoPathToggle.setTooltip(new Tooltip("开启后自动绘制所有执行中任务的流向（潜伏=橙 / 搬运=青）"));
         autoPathToggle.setSelected(false);
+
+        // 选中态指示灯呼吸动画（透明度脉冲，不影响布局）
+        autoPathPulse = new Timeline(
+            new KeyFrame(Duration.ZERO, e -> autoPathDot.setOpacity(1)),
+            new KeyFrame(Duration.millis(700), e -> autoPathDot.setOpacity(0.3)),
+            new KeyFrame(Duration.millis(1400), e -> autoPathDot.setOpacity(1))
+        );
+        autoPathPulse.setCycleCount(Timeline.INDEFINITE);
+
         autoPathToggle.selectedProperty().addListener((obs, o, n) -> {
             gridPanel.setAutoPathEnabled(n);
-            autoPathToggle.setText(n ? "连线中" : "自动连线");
+            if (n) autoPathPulse.play();
+            else { autoPathPulse.stop(); autoPathDot.setOpacity(1); }
         });
         autoPathToggle.setVisible(false);
         autoPathToggle.setManaged(false);
