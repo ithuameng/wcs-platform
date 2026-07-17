@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>任务监控 — AGV仓储WCS调度系统</title>
+<link rel="stylesheet" href="/common.css">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="page">
+  <div class="page-head">
+    <div>
+      <h2>任务监控</h2>
+      <div class="sub">实时展示活跃任务步骤状态与 AGV 队列（每 1.2 秒刷新）</div>
+    </div>
+    <div><span class="live-dot"></span> <span class="muted" id="updated">--</span></div>
+  </div>
+
+  <div class="grid grid-3" style="margin-bottom:16px;">
+    <div class="stat"><div class="label">活跃任务</div><div class="value" id="st-tasks">0</div></div>
+    <div class="stat"><div class="label">执行中步骤</div><div class="value" id="st-exec">0</div></div>
+    <div class="stat"><div class="label">AGV 总数 / 忙碌</div><div class="value sm" id="st-agv">0 / 0</div></div>
+  </div>
+
+  <div class="grid grid-4" id="agv-bar" style="margin-bottom:20px;"></div>
+
+  <div id="tasks"></div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+renderHeader('/monitor.html');
+
+function stepRow(s) {
+  const dot = '<span class="step-no">' + s.stepNo + '</span>';
+  const type = stepTypeBadge(s.stepType);
+  const st = badge(s.status);
+  const route = '<span class="code">' + esc(s.from) + ' → ' + esc(s.to) + '</span>'
+    + (s.assignedAgvId ? ' <span class="muted">@' + esc(s.assignedAgvId) + '</span>' : '')
+    + (s.failReason ? ' <span class="badge b-red">原因: ' + esc(s.failReason) + '</span>' : '');
+  return '<div class="step-row">' + dot + type + st + route + '</div>';
+}
+
+function taskCard(t) {
+  const done = t.doneSteps || 0;
+  const prog = t.totalSteps ? Math.round(done / t.totalSteps * 100) : 0;
+  let html = '<div class="task-card">'
+    + '<h3><span class="code">' + esc(t.taskNo) + '</span>'
+    + '<span class="badge b-purple">' + esc(t.taskType || '-') + '</span>'
+    + (t.source ? '<span class="badge b-gray">' + esc(t.source) + '</span>' : '')
+    + badge(currentStatus(t)) + '</h3>'
+    + '<div class="task-meta">源 → 目标：<span class="code">' + esc(t.fromCode) + ' → ' + esc(t.toCode)
+    + '</span> ｜ 进度 ' + done + '/' + t.totalSteps + ' (' + prog + '%)</div>'
+    + '<div style="background:var(--bg-card-alt);border:1px solid var(--border);border-radius:8px;padding:6px 12px;">';
+  (t.steps || []).forEach(s => html += stepRow(s));
+  html += '</div></div>';
+  return html;
+}
+
+function currentStatus(t) {
+  if (!t.steps || !t.steps.length) return '-';
+  // 当前步骤（currentStepNo）的状态，若已完成则整个任务显示进行中
+  const cur = t.steps.filter(s => s.stepNo === t.currentStepNo)[0];
+  if (cur) return cur.status;
+  return 'DONE';
+}
+
+let timer;
+async function load() {
+  try {
+    const d = await apiGet('/api/ops/tasks');
+    const tasks = d.tasks || [];
+    document.getElementById('st-tasks').textContent = tasks.length;
+    let exec = 0;
+    tasks.forEach(t => (t.steps || []).forEach(s => { if (s.status === 'EXECUTING') exec++; }));
+    document.getElementById('st-exec').textContent = exec;
+
+    const agv = d.agv || [];
+    const busy = agv.filter(a => a.busy).length;
+    document.getElementById('st-agv').textContent = agv.length + ' / ' + busy;
+
+    const barEl = document.getElementById('agv-bar');
+    smoothRender(barEl, agv.map(a =>
+      '<div class="stat"><div class="label">' + esc(a.agvId) + ' · ' + esc(a.type) + '</div>'
+      + '<div class="value sm">' + (a.busy ? '<span class="badge b-blue">忙碌</span>' : '<span class="badge b-green">空闲</span>')
+      + ' <span class="muted">队列 ' + a.queueSize + '</span></div></div>'
+    ).join(''));
+
+    const tasksHtml = tasks.length
+      ? tasks.map(taskCard).join('')
+      : '<div class="empty">当前无活跃任务</div>';
+    smoothRender(document.getElementById('tasks'), tasksHtml, { enter: true });
+
+    document.getElementById('updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    smoothRender(document.getElementById('tasks'), '<div class="empty">加载失败：' + esc(e.message) + '</div>');
+  }
+}
+load();
+timer = setInterval(load, 1200);
+window.addEventListener('beforeunload', () => clearInterval(timer));
+</script>
+</body>
+</html>

@@ -1,0 +1,317 @@
+package com.warehouse.wcs.controller;
+
+import com.warehouse.wcs.model.*;
+import com.warehouse.wcs.queue.AgvTaskQueue;
+import com.warehouse.wcs.service.position.PositionService;
+import com.warehouse.wcs.service.pool.AccumulationTimer;
+import com.warehouse.wcs.service.pool.ActiveChannelManager;
+import com.warehouse.wcs.service.pool.OrderPoolService;
+import com.warehouse.wcs.service.replenish.AutoReplenishScheduler;
+import com.warehouse.wcs.service.task.TaskHistoryService;
+import com.warehouse.wcs.service.task.TaskPlanStore;
+import com.warehouse.wcs.service.wms.ApiLogService;
+import com.warehouse.wcs.service.wms.WmsCallbackService;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+
+/**
+ * 运营监控台 REST 接口 — 供 HTML 前端（无显示服务器）访问。
+ *
+ * 路径前缀 /api/ops，与现有 /api/wms（WMS对接）、/api/scene（场景配置）等隔离，
+ * 不影响任何已有配置页面与其后端接口。
+ *
+ * 接口清单：
+ *   GET  /api/ops/tasks       当前活跃任务快照（含步骤）+ AGV 车队状态（任务监控页）
+ *   GET  /api/ops/agv         AGV 车队忙闲 + 队列长度（控制面板）
+ *   GET  /api/ops/locations   库位列表（可按区域/状态/巷道筛选 + 内存分页）
+ *   GET  /api/ops/order-pool  蓄单池仪表盘快照
+ *   GET  /api/ops/history     历史任务查询
+ *   GET  /api/ops/logs        接口调用日志
+ *   GET  /api/ops/callbacks   WMS 回调记录
+ *   GET  /api/ops/control     控制面板状态（补空架开关/阈值/AGV/DB双写失败数）
+ *   POST /api/ops/replenish   自动补空架启停开关
+ */
+@RestController
+@RequestMapping("/api/ops")
+public class DashboardController {
+
+    private final TaskPlanStore taskPlanStore;
+    private final AgvTaskQueue agvTaskQueue;
+    private final PositionService positionService;
+    private final OrderPoolService orderPoolService;
+    private final AccumulationTimer accumulationTimer;
+    private final ActiveChannelManager activeChannelManager;
+    private final TaskHistoryService taskHistoryService;
+    private final ApiLogService apiLogService;
+    private final WmsCallbackService wmsCallbackService;
+    private final AutoReplenishScheduler autoReplenishScheduler;
+
+    public DashboardController(TaskPlanStore taskPlanStore,
+                               AgvTaskQueue agvTaskQueue,
+                               PositionService positionService,
+                               OrderPoolService orderPoolService,
+                               AccumulationTimer accumulationTimer,
+                               ActiveChannelManager activeChannelManager,
+                               TaskHistoryService taskHistoryService,
+                               ApiLogService apiLogService,
+                               WmsCallbackService wmsCallbackService,
+                               AutoReplenishScheduler autoReplenishScheduler) {
+        this.taskPlanStore = taskPlanStore;
+        this.agvTaskQueue = agvTaskQueue;
+        this.positionService = positionService;
+        this.orderPoolService = orderPoolService;
+        this.accumulationTimer = accumulationTimer;
+        this.activeChannelManager = activeChannelManager;
+        this.taskHistoryService = taskHistoryService;
+        this.apiLogService = apiLogService;
+        this.wmsCallbackService = wmsCallbackService;
+        this.autoReplenishScheduler = autoReplenishScheduler;
+    }
+
+    // ==================== 任务监控 ====================
+
+    @GetMapping("/tasks")
+    public Map<String, Object> tasks() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (TaskPlan plan : taskPlanStore.getAllPlans()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("taskNo", plan.getTaskNo());
+            m.put("taskType", plan.getTaskType());
+            m.put("source", plan.getSource() != null ? plan.getSource().name() : null);
+            m.put("fromCode", plan.getFromCode());
+            m.put("toCode", plan.getToCode());
+            m.put("totalSteps", plan.getTotalSteps());
+            m.put("currentStepIndex", plan.getCurrentStepIndex());
+
+            TaskStep current = plan.getCurrentStep();
+            m.put("currentStepNo", current != null ? current.getStepNo() : null);
+
+            int done = 0;
+            List<Map<String, Object>> steps = new ArrayList<>();
+            for (TaskStep s : plan.getAllSteps()) {
+                if (s.getStatus() == StepStatus.DONE) done++;
+                Map<String, Object> sm = new LinkedHashMap<>();
+                sm.put("stepNo", s.getStepNo());
+                sm.put("stepType", s.getStepType().name());
+                sm.put("stepTypeDesc", s.getStepType().getDesc());
+                sm.put("status", s.getStatus().name());
+                sm.put("from", s.getFromPosition());
+                sm.put("to", s.getToPosition());
+                sm.put("assignedAgvId", s.getAssignedAgvId());
+                sm.put("storageAisleCode", s.getStorageAisleCode());
+                sm.put("palletCode", s.getPalletCode());
+                sm.put("failReason", s.getFailReason());
+                steps.add(sm);
+            }
+            m.put("doneSteps", done);
+            m.put("steps", steps);
+            list.add(m);
+        }
+        // 按当前步骤号倒序，正在执行的排前
+        list.sort(new Comparator<Map<String, Object>>() {
+            public int compare(Map<String, Object> a, Map<String, Object> b) {
+                Object ca = a.get("currentStepNo");
+                Object cb = b.get("currentStepNo");
+                if (ca == null && cb == null) return 0;
+                if (ca == null) return 1;
+                if (cb == null) return -1;
+                return Integer.compare((Integer) cb, (Integer) ca);
+            }
+        });
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("tasks", list);
+        resp.put("agv", buildAgvList());
+        resp.put("generatedAt", System.currentTimeMillis());
+        return resp;
+    }
+
+    @GetMapping("/agv")
+    public List<Map<String, Object>> agv() {
+        return buildAgvList();
+    }
+
+    private List<Map<String, Object>> buildAgvList() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (AgvTaskQueue.AgvStatus s : agvTaskQueue.getFleetStatus()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("agvId", s.agvId);
+            m.put("type", s.getTypeLabel());
+            m.put("busy", s.busy);
+            m.put("queueSize", s.sharedQueueSize);
+            list.add(m);
+        }
+        return list;
+    }
+
+    // ==================== 库位管理 ====================
+
+    @GetMapping("/locations")
+    public Map<String, Object> locations(@RequestParam(value = "zone", required = false) String zone,
+                                          @RequestParam(value = "state", required = false) String state,
+                                          @RequestParam(value = "aisle", required = false) String aisle,
+                                          @RequestParam(value = "keyword", required = false) String keyword,
+                                          @RequestParam(value = "page", defaultValue = "1") int page,
+                                          @RequestParam(value = "size", defaultValue = "300") int size) {
+        List<Map<String, Object>> all = new ArrayList<>();
+        for (Position p : positionService.getAllPositions().values()) {
+            if (zone != null && !zone.isEmpty() && !zone.equals(p.getZoneType().getCode())) continue;
+            if (state != null && !state.isEmpty() && !state.equals(p.getState().name())) continue;
+            if (aisle != null && !aisle.isEmpty() && !aisle.equals(p.getAisleCode())) continue;
+            if (keyword != null && !keyword.isEmpty()
+                    && !p.getPositionCode().contains(keyword)
+                    && !(p.getLockedByTask() != null && p.getLockedByTask().contains(keyword))) continue;
+
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("code", p.getPositionCode());
+            m.put("zone", p.getZoneType().getCode());
+            m.put("zoneDesc", p.getZoneType().getDesc());
+            m.put("aisle", p.getAisleCode());
+            m.put("row", p.getRowNo());
+            m.put("column", p.getColumnNo());
+            m.put("layer", p.getLayerNo());
+            m.put("state", p.getState().name());
+            m.put("lockedByTask", p.getLockedByTask());
+            m.put("palletCode", p.getPalletCode());
+            all.add(m);
+        }
+        // 按编码排序
+        all.sort(new Comparator<Map<String, Object>>() {
+            public int compare(Map<String, Object> a, Map<String, Object> b) {
+                return String.valueOf(a.get("code")).compareTo(String.valueOf(b.get("code")));
+            }
+        });
+
+        int total = all.size();
+        int from = Math.max(0, (page - 1) * size);
+        int to = Math.min(total, from + size);
+        List<Map<String, Object>> pageData = from < total ? all.subList(from, to) : new ArrayList<Map<String, Object>>();
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("total", total);
+        resp.put("page", page);
+        resp.put("size", size);
+        resp.put("locations", pageData);
+        return resp;
+    }
+
+    // ==================== 蓄单池 ====================
+
+    @GetMapping("/order-pool")
+    public Map<String, Object> orderPool() {
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("currentSize", orderPoolService.getCurrentSize());
+        resp.put("totalPooledCount", orderPoolService.getTotalPooledCount());
+        resp.put("aisleCount", orderPoolService.getAisleCount());
+
+        resp.put("counting", accumulationTimer.isCounting());
+        resp.put("remainingSeconds", accumulationTimer.getRemainingSeconds());
+        resp.put("accumulationSeconds", accumulationTimer.getAccumulationSeconds());
+        resp.put("timerEnabled", accumulationTimer.isEnabled());
+
+        resp.put("maxActiveChannels", activeChannelManager.getMaxActiveChannels());
+        resp.put("activeChannels", activeChannelManager.getActiveChannels());
+        resp.put("silentChannels", activeChannelManager.getSilentChannels());
+
+        Map<String, Integer> statusCounts = new LinkedHashMap<>();
+        for (Map.Entry<PooledOrder.OrderStatus, Integer> e : orderPoolService.getStatusCounts().entrySet()) {
+            statusCounts.put(e.getKey().name(), e.getValue());
+        }
+        resp.put("statusCounts", statusCounts);
+
+        List<Map<String, Object>> aisles = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : orderPoolService.getAisleOrderCounts()) {
+            Map<String, Object> am = new LinkedHashMap<>();
+            am.put("aisle", e.getKey());
+            am.put("count", e.getValue());
+            aisles.add(am);
+        }
+        resp.put("aisles", aisles);
+
+        List<Map<String, Object>> orders = new ArrayList<>();
+        for (PooledOrder o : orderPoolService.getAllOrders()) {
+            Map<String, Object> om = new LinkedHashMap<>();
+            om.put("taskNo", o.getTaskNo());
+            om.put("taskType", o.getTaskType());
+            om.put("from", o.getFromCode());
+            om.put("to", o.getToCode());
+            om.put("aisle", o.getStorageAisleCode());
+            om.put("priority", o.getPriority());
+            om.put("status", o.getStatus().name());
+            om.put("createTime", o.getCreateTime());
+            orders.add(om);
+        }
+        resp.put("orders", orders);
+        resp.put("generatedAt", System.currentTimeMillis());
+        return resp;
+    }
+
+    // ==================== 历史 / 日志 / 回调 ====================
+
+    @GetMapping("/history")
+    public Map<String, Object> history(@RequestParam(value = "taskType", required = false) String taskType,
+                                       @RequestParam(value = "status", required = false) String status,
+                                       @RequestParam(value = "taskNo", required = false) String taskNo,
+                                       @RequestParam(value = "limit", defaultValue = "200") int limit) {
+        List<?> list = taskHistoryService.queryHistory(null, null,
+                taskType != null && !taskType.isEmpty() ? taskType : null,
+                status != null && !status.isEmpty() ? status : null,
+                taskNo != null && !taskNo.trim().isEmpty() ? taskNo.trim() : null,
+                limit);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("total", list.size());
+        resp.put("history", list);
+        return resp;
+    }
+
+    @GetMapping("/logs")
+    public Map<String, Object> logs(@RequestParam(value = "success", required = false) Integer success,
+                                    @RequestParam(value = "keyword", required = false) String keyword,
+                                    @RequestParam(value = "limit", defaultValue = "200") int limit) {
+        List<?> list = apiLogService.query(null, null, success,
+                keyword != null && !keyword.isEmpty() ? keyword : null, limit);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("total", list.size());
+        resp.put("logs", list);
+        return resp;
+    }
+
+    @GetMapping("/callbacks")
+    public Map<String, Object> callbacks(@RequestParam(value = "taskNo", required = false) String taskNo,
+                                         @RequestParam(value = "status", required = false) String status,
+                                         @RequestParam(value = "limit", defaultValue = "200") int limit) {
+        List<?> list = wmsCallbackService.queryCallbacks(
+                taskNo != null && !taskNo.trim().isEmpty() ? taskNo.trim() : null,
+                status != null && !status.isEmpty() ? status : null,
+                null, null, limit);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("total", list.size());
+        resp.put("callbacks", list);
+        return resp;
+    }
+
+    // ==================== 控制面板 ====================
+
+    @GetMapping("/control")
+    public Map<String, Object> control() {
+        Map<String, Object> resp = new LinkedHashMap<>();
+        Map<String, Object> replenish = new LinkedHashMap<>();
+        replenish.put("enabled", autoReplenishScheduler.isEnabled());
+        replenish.put("threshold", autoReplenishScheduler.getThreshold());
+        replenish.put("intervalSec", autoReplenishScheduler.getIntervalSec());
+        resp.put("replenish", replenish);
+        resp.put("agv", buildAgvList());
+        resp.put("dbSyncFailCount", positionService.getDbSyncFailCount());
+        return resp;
+    }
+
+    @PostMapping("/replenish")
+    public Map<String, Object> replenish(@RequestParam("enable") boolean enable) {
+        autoReplenishScheduler.setEnabled(enable);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("success", true);
+        resp.put("enabled", autoReplenishScheduler.isEnabled());
+        return resp;
+    }
+}

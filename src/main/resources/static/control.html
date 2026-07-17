@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>控制面板 — AGV仓储WCS调度系统</title>
+<link rel="stylesheet" href="/common.css">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="page">
+  <div class="page-head">
+    <div><h2>控制面板</h2><div class="sub">系统开关与 AGV 状态总览（每 3 秒刷新）</div></div>
+  </div>
+
+  <div class="grid grid-3" style="margin-bottom:16px;">
+    <div class="stat"><div class="label">自动补空架</div><div class="value sm" id="s-rep">-</div></div>
+    <div class="stat"><div class="label">补空架阈值 / 间隔</div><div class="value sm" id="s-rep-cfg">-</div></div>
+    <div class="stat"><div class="label">库位 DB 双写失败</div><div class="value sm" id="s-db">0</div></div>
+  </div>
+
+  <div class="grid grid-2">
+    <div class="card">
+      <h3 style="margin-bottom:14px;">🤖 AGV 车队状态</h3>
+      <div class="table-wrap">
+        <table><thead><tr><th>AGV</th><th>类型</th><th>状态</th><th>队列长度</th></tr></thead>
+        <tbody id="agv"></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:14px;">⚙️ 自动补空架开关</h3>
+      <div class="task-meta" style="margin-bottom:16px;">
+        低于阈值时自动生成补空架任务。开启后将按配置周期检测入库缓存区空架数。
+      </div>
+      <div class="row">
+        <button class="btn btn-primary" id="btn-on" onclick="toggle(true)">开启</button>
+        <button class="btn btn-danger" id="btn-off" onclick="toggle(false)">关闭</button>
+      </div>
+      <div id="rep-state" class="task-meta" style="margin-top:14px;"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+renderHeader('/control.html');
+
+async function toggle(enable) {
+  try {
+    const r = await apiPost('/api/ops/replenish?enable=' + enable, {});
+    toast('自动补空架已' + (r.enabled ? '开启' : '关闭'), 'ok');
+    load();
+  } catch (e) {
+    toast('操作失败：' + esc(e.message), 'err');
+  }
+}
+
+let timer;
+async function load() {
+  try {
+    const d = await apiGet('/api/ops/control');
+    const rep = d.replenish || {};
+    document.getElementById('s-rep').innerHTML = rep.enabled
+      ? '<span class="badge b-green">已开启</span>' : '<span class="badge b-gray">已关闭</span>';
+    document.getElementById('s-rep-cfg').textContent = (rep.threshold != null ? rep.threshold : '-')
+      + ' / ' + (rep.intervalSec != null ? rep.intervalSec + 's' : '-');
+    document.getElementById('s-db').textContent = d.dbSyncFailCount;
+
+    document.getElementById('btn-on').disabled = rep.enabled;
+    document.getElementById('btn-off').disabled = !rep.enabled;
+    document.getElementById('rep-state').innerHTML = '当前状态：'
+      + (rep.enabled ? '<span class="badge b-green">运行中</span>' : '<span class="badge b-gray">停止</span>');
+
+    smoothRender(document.getElementById('agv'),
+      (d.agv || []).map(a =>
+        '<tr><td class="mono">' + esc(a.agvId) + '</td>'
+        + '<td>' + esc(a.type) + '</td>'
+        + '<td>' + (a.busy ? '<span class="badge b-blue">忙碌</span>' : '<span class="badge b-green">空闲</span>') + '</td>'
+        + '<td>' + a.queueSize + '</td></tr>'
+      ).join('') || '<tr><td colspan="4" class="empty">无 AGV</td></tr>',
+      { skeleton: skeletonRows(4, 6) });
+  } catch (e) {
+    document.getElementById('agv').innerHTML = '<tr><td colspan="4" class="empty">加载失败：' + esc(e.message) + '</td></tr>';
+  }
+}
+load();
+timer = setInterval(load, 3000);
+window.addEventListener('beforeunload', () => clearInterval(timer));
+</script>
+</body>
+</html>

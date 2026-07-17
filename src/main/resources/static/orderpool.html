@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>蓄单池 — AGV仓储WCS调度系统</title>
+<link rel="stylesheet" href="/common.css">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="page">
+  <div class="page-head">
+    <div><h2>蓄单池</h2><div class="sub">通道分组蓄单与编排状态（每 2 秒刷新）</div></div>
+    <div><span class="live-dot"></span> <span class="muted" id="updated">--</span></div>
+  </div>
+
+  <div class="grid grid-4" style="margin-bottom:16px;">
+    <div class="stat"><div class="label">池内订单</div><div class="value" id="s-size">0</div></div>
+    <div class="stat"><div class="label">累计入池</div><div class="value" id="s-total">0</div></div>
+    <div class="stat"><div class="label">通道数</div><div class="value" id="s-aisle">0</div></div>
+    <div class="stat"><div class="label">倒计时</div><div class="value sm" id="s-timer">-</div></div>
+  </div>
+
+  <div class="grid grid-2" style="margin-bottom:16px;">
+    <div class="card">
+      <h3 style="margin-bottom:12px;">通道状态</h3>
+      <div id="channels"></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:12px;">各状态订单数</h3>
+      <div id="statusCounts"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-bottom:12px;">通道订单分布</h3>
+    <div class="table-wrap">
+      <table><thead><tr><th>巷道</th><th>订单数</th></tr></thead><tbody id="aisles"></tbody></table>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <h3 style="margin-bottom:12px;">池内订单明细</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>任务号</th><th>类型</th><th>源→目标</th><th>巷道</th><th>优先级</th><th>状态</th><th>入池时间</th></tr></thead>
+        <tbody id="orders"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+renderHeader('/orderpool.html');
+
+let timer;
+async function load() {
+  try {
+    const d = await apiGet('/api/ops/order-pool');
+    document.getElementById('s-size').textContent = d.currentSize;
+    document.getElementById('s-total').textContent = d.totalPooledCount;
+    document.getElementById('s-aisle').textContent = d.aisleCount;
+    let timerTxt = '未启用';
+    if (d.timerEnabled) {
+      timerTxt = d.counting ? ('剩余 ' + d.remainingSeconds + 's / 共 ' + d.accumulationSeconds + 's')
+                             : ('待触发 / 共 ' + d.accumulationSeconds + 's');
+    }
+    document.getElementById('s-timer').textContent = timerTxt;
+
+    const ch = [];
+    (d.activeChannels || []).forEach(a => ch.push('<div class="step-row"><span class="badge b-green">活跃</span><span class="mono">' + esc(a) + '</span></div>'));
+    (d.silentChannels || []).forEach(a => ch.push('<div class="step-row"><span class="badge b-gray">静默</span><span class="mono">' + esc(a) + '</span></div>'));
+    ch.push('<div class="task-meta">最大活跃通道数：' + d.maxActiveChannels + '</div>');
+    smoothRender(document.getElementById('channels'), ch.join('') || '<span class="muted">无通道</span>');
+
+    const sc = d.statusCounts || {};
+    smoothRender(document.getElementById('statusCounts'), Object.keys(sc).length
+      ? Object.keys(sc).map(k => '<div class="step-row">' + badge(k) + '<span class="spacer"></span><b>' + sc[k] + '</b></div>').join('')
+      : '<span class="muted">无</span>');
+
+    smoothRender(document.getElementById('aisles'),
+      (d.aisles || []).map(a =>
+        '<tr><td class="mono">' + esc(a.aisle) + '</td><td>' + a.count + '</td></tr>'
+      ).join('') || '<tr><td colspan="2" class="empty">无</td></tr>',
+      { skeleton: skeletonRows(2, 6) });
+
+    smoothRender(document.getElementById('orders'),
+      (d.orders || []).map(o =>
+        '<tr><td class="mono">' + esc(o.taskNo) + '</td>'
+        + '<td>' + esc(o.taskType || '-') + '</td>'
+        + '<td class="mono">' + esc(o.from) + ' → ' + esc(o.to) + '</td>'
+        + '<td class="mono">' + esc(o.aisle) + '</td>'
+        + '<td>' + o.priority + '</td>'
+        + '<td>' + badge(o.status) + '</td>'
+        + '<td class="mono">' + fmtTime(o.createTime) + '</td></tr>'
+      ).join('') || '<tr><td colspan="7" class="empty">蓄单池为空</td></tr>',
+      { skeleton: skeletonRows(7, 8) });
+
+    document.getElementById('updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    smoothRender(document.getElementById('orders'), '<tr><td colspan="7" class="empty">加载失败：' + esc(e.message) + '</td></tr>');
+  }
+}
+load();
+timer = setInterval(load, 2000);
+window.addEventListener('beforeunload', () => clearInterval(timer));
+</script>
+</body>
+</html>

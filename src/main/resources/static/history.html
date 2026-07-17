@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>任务历史 — AGV仓储WCS调度系统</title>
+<link rel="stylesheet" href="/common.css">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="page">
+  <div class="page-head">
+    <div><h2>任务历史</h2><div class="sub">已完成 / 失败 / 已取消的任务查询</div></div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px;">
+    <div class="row">
+      <div class="field" style="flex:1; min-width:160px;"><label>任务类型</label><input id="f-type" placeholder="如 入库 / 出库"></div>
+      <div class="field"><label>状态</label>
+        <select id="f-status">
+          <option value="">全部</option>
+          <option value="DONE">DONE 完成</option>
+          <option value="FAILED">FAILED 失败</option>
+          <option value="CANCELLED">CANCELLED 取消</option>
+        </select>
+      </div>
+      <div class="field" style="flex:1; min-width:160px;"><label>任务号</label><input id="f-no" placeholder="模糊匹配"></div>
+      <div class="field"><label>条数</label><input id="f-limit" type="number" value="200" style="width:90px;"></div>
+      <button class="btn btn-primary" onclick="query()">查询</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="task-meta" style="margin-bottom:10px;">共 <b id="total">0</b> 条</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>任务号</th><th>类型</th><th>状态</th><th>源→目标</th><th>步骤</th><th>耗时</th><th>创建时间</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+renderHeader('/history.html');
+
+function stepMini(s) {
+  return '<div class="step-row"><span class="step-no">' + s.stepNo + '</span>'
+    + stepTypeBadge(s.stepType) + badge(s.status)
+    + '<span class="code">' + esc(s.fromPosition) + ' → ' + esc(s.toPosition) + '</span></div>';
+}
+
+async function query() {
+  const type = document.getElementById('f-type').value.trim();
+  const status = document.getElementById('f-status').value;
+  const no = document.getElementById('f-no').value.trim();
+  const limit = document.getElementById('f-limit').value || 200;
+  const qs = 'taskType=' + encodeURIComponent(type) + '&status=' + encodeURIComponent(status)
+    + '&taskNo=' + encodeURIComponent(no) + '&limit=' + limit;
+  try {
+    const d = await apiGet('/api/ops/history?' + qs);
+    document.getElementById('total').textContent = d.total;
+    const rows = (d.history || []).map(h => {
+      const p = h.plan || {};
+      const steps = (h.steps || []).map(stepMini).join('');
+      return '<tr>'
+        + '<td class="mono">' + esc(p.taskNo) + '</td>'
+        + '<td>' + esc(p.taskType || '-') + '</td>'
+        + '<td>' + badge(p.status) + '</td>'
+        + '<td class="mono">' + esc(p.fromCode) + ' → ' + esc(p.toCode) + '</td>'
+        + '<td>' + (h.doneSteps || 0) + '/' + (p.totalSteps || 0) + '</td>'
+        + '<td>' + (h.durationSeconds != null ? h.durationSeconds + 's' : '-') + '</td>'
+        + '<td class="mono">' + fmtTime(p.createTime) + '</td>'
+        + '</tr>'
+        + '<tr><td colspan="7" style="background:var(--bg-card-alt);">'
+        + (steps || '<span class="muted">无步骤</span>') + '</td></tr>';
+    }).join('');
+    smoothRender(document.getElementById('tbody'),
+      rows || '<tr><td colspan="7" class="empty">无历史任务</td></tr>',
+      { skeleton: skeletonRows(7, 8), enter: true });
+  } catch (e) {
+    smoothRender(document.getElementById('tbody'), '<tr><td colspan="7" class="empty">加载失败：' + esc(e.message) + '</td></tr>');
+  }
+}
+query();
+</script>
+</body>
+</html>

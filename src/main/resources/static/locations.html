@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>库位管理 — AGV仓储WCS调度系统</title>
+<link rel="stylesheet" href="/common.css">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="page">
+  <div class="page-head">
+    <div><h2>库位管理</h2><div class="sub">全部库位状态查询（内存实时）</div></div>
+    <div><span class="live-dot"></span> <span class="muted" id="updated">--</span></div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px;">
+    <div class="row">
+      <div class="field"><label>区域</label>
+        <select id="f-zone">
+          <option value="">全部</option>
+          <option value="STORAGE">STORAGE 仓储</option>
+          <option value="INBOUND_BUFFER">INBOUND_BUFFER 入库缓存</option>
+          <option value="OUTBOUND_BUFFER">OUTBOUND_BUFFER 出库缓存</option>
+          <option value="DOCK">DOCK 接驳位</option>
+        </select>
+      </div>
+      <div class="field"><label>状态</label>
+        <select id="f-state">
+          <option value="">全部</option>
+          <option value="FREE">FREE 空闲</option>
+          <option value="HAS_RACK">HAS_RACK 有空架</option>
+          <option value="HAS_RACK_GOODS">HAS_RACK_GOODS 有货</option>
+          <option value="LOCKED">LOCKED 锁定</option>
+        </select>
+      </div>
+      <div class="field" style="flex:1; min-width:140px;"><label>巷道</label><input id="f-aisle" placeholder="如 A01"></div>
+      <div class="field" style="flex:1; min-width:160px;"><label>关键字(编码/任务)</label><input id="f-kw" placeholder="库位码或任务号"></div>
+      <button class="btn btn-primary" onclick="query(1)">查询</button>
+      <button class="btn" onclick="resetFilter()">重置</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="task-meta" style="margin-bottom:10px;">共 <b id="total">0</b> 个库位，当前页 <span id="pg">1</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>库位码</th><th>区域</th><th>巷道</th><th>排</th><th>列</th><th>层</th><th>状态</th><th>锁定任务</th><th>托盘码</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:14px; justify-content:center;">
+      <button class="btn btn-sm" onclick="query(curPage-1)" id="prev">上一页</button>
+      <span class="muted" id="pginfo" style="align-self:center;"></span>
+      <button class="btn btn-sm" onclick="query(currPage+1)" id="next">下一页</button>
+    </div>
+  </div>
+</div>
+
+<script src="/common.js"></script>
+<script>
+renderHeader('/locations.html');
+let currPage = 1;
+
+function stateBadge(s) {
+  const map = {
+    FREE:'b-green', HAS_RACK:'b-blue', HAS_RACK_GOODS:'b-purple', LOCKED:'b-amber'
+  };
+  return '<span class="badge ' + (map[s]||'b-gray') + '">' + s + '</span>';
+}
+
+async function query(page) {
+  page = Math.max(1, page || 1);
+  currPage = page;
+  const zone = document.getElementById('f-zone').value;
+  const state = document.getElementById('f-state').value;
+  const aisle = document.getElementById('f-aisle').value.trim();
+  const kw = document.getElementById('f-kw').value.trim();
+  const qs = 'zone=' + encodeURIComponent(zone) + '&state=' + encodeURIComponent(state)
+    + '&aisle=' + encodeURIComponent(aisle) + '&keyword=' + encodeURIComponent(kw)
+    + '&page=' + page + '&size=300';
+  try {
+    const d = await apiGet('/api/ops/locations?' + qs);
+    document.getElementById('total').textContent = d.total;
+    document.getElementById('pg').textContent = d.page;
+    document.getElementById('pginfo').textContent = '第 ' + d.page + ' 页';
+    const rows = (d.locations || []).map(l =>
+      '<tr><td class="mono">' + esc(l.code) + '</td>'
+      + '<td>' + esc(l.zoneDesc) + ' <span class="muted">' + esc(l.zone) + '</span></td>'
+      + '<td class="mono">' + esc(l.aisle) + '</td>'
+      + '<td>' + l.row + '</td><td>' + l.column + '</td><td>' + l.layer + '</td>'
+      + '<td>' + stateBadge(l.state) + '</td>'
+      + '<td class="mono">' + (l.lockedByTask ? esc(l.lockedByTask) : '-') + '</td>'
+      + '<td class="mono">' + (l.palletCode ? esc(l.palletCode) : '-') + '</td></tr>'
+    ).join('');
+    smoothRender(document.getElementById('tbody'),
+      rows || '<tr><td colspan="9" class="empty">无匹配库位</td></tr>',
+      { skeleton: skeletonRows(9, 8), enter: true });
+    document.getElementById('updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
+    document.getElementById('prev').disabled = page <= 1;
+    document.getElementById('next').disabled = (d.page * d.size) >= d.total;
+  } catch (e) {
+    smoothRender(document.getElementById('tbody'), '<tr><td colspan="9" class="empty">加载失败：' + esc(e.message) + '</td></tr>');
+  }
+}
+function resetFilter() {
+  document.getElementById('f-zone').value = '';
+  document.getElementById('f-state').value = '';
+  document.getElementById('f-aisle').value = '';
+  document.getElementById('f-kw').value = '';
+  query(1);
+}
+['f-zone','f-state','f-aisle','f-kw'].forEach(id =>
+  document.getElementById(id).addEventListener('keydown', e => { if (e.key === 'Enter') query(1); }));
+query(1);
+</script>
+</body>
+</html>
