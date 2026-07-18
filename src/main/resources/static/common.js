@@ -9,6 +9,7 @@ const OPS_NAV = {
     { href: '/scene-compare.html',    label: '🔍 场景对比' },
     { href: '/aisle-dock-config.html',label: '🎯 接驳位配置' },
     { href: '/plc-config.html',       label: '🔌 PLC配置' },
+    { href: '/io-monitor.html',       label: '📡 IO监控' },
   ],
   // 新增运营页面
   ops: [

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PLC(S7) 配置与监控 — AGV仓储WCS调度系统</title>
+<title>PLC(S7/Modbus) 配置与监控 — AGV仓储WCS调度系统</title>
 <style>
   :root {
     --bg:          #070b14;
@@ -182,6 +182,7 @@
   .badge-read    { background: var(--primary-bg); color: var(--primary); border:1px solid var(--primary-border); }
   .badge-write   { background: var(--warning-bg); color: var(--warning); border:1px solid var(--warning-border); }
   .badge-rw      { background: var(--purple-bg);  color: var(--purple);  border:1px solid var(--purple-border); }
+  .badge-purple  { background: var(--purple-bg);  color: var(--purple);  border:1px solid var(--purple-border); }
 
   /* ===== Drawer ===== */
   .drawer-overlay {
@@ -296,7 +297,7 @@
 <header class="header">
   <div class="header-left">
     <a href="/index.html" class="logo">S</a>
-    <h1>PLC(S7) 配置与监控</h1>
+    <h1>PLC(S7/Modbus) 配置与监控</h1>
   </div>
   <div class="header-right">
     <a class="nav-link" href="/scene-config.html">📋 场景配置</a>
@@ -304,6 +305,7 @@
     <a class="nav-link" href="/scene-compare.html">🔍 场景对比</a>
     <a class="nav-link" href="/aisle-dock-config.html">🎯 接驳位配置</a>
     <a class="nav-link active" href="/plc-config.html">🔌 PLC配置</a>
+    <a class="nav-link" href="/io-monitor.html">📡 IO监控</a>
   </div>
 </header>
 
@@ -345,7 +347,7 @@
       <table class="grid">
         <thead>
           <tr>
-            <th>设备编码</th><th>名称</th><th>IP:端口</th><th>型号</th><th>机架/槽</th>
+            <th>设备编码</th><th>名称</th><th>协议</th><th>IP:端口</th><th>型号</th><th>机架/槽</th>
             <th>状态</th><th>启用</th><th class="nowrap">操作</th>
           </tr>
         </thead>
@@ -513,11 +515,36 @@
         <input class="form-input mono" id="devPort" type="number" value="102">
       </div>
       <div class="form-field">
-        <label>PLC 型号</label>
-        <select class="form-input" id="devType">
-          <option>S7-1200</option><option>S7-1500</option><option>S7-300</option>
-          <option>S7-400</option><option>S7-200</option><option>S7-200_SMART</option>
+        <label>通信协议 <span class="req">*</span></label>
+        <select class="form-input" id="devProtocol" onchange="onProtocolChange()">
+          <option value="S7">S7 (西门子PLC)</option>
+          <option value="MODBUS_TCP">MODBUS_TCP (标准Modbus)</option>
         </select>
+      </div>
+      <!-- S7 专属字段 -->
+      <div id="devS7Fields">
+        <div class="form-field">
+          <label>PLC 型号</label>
+          <select class="form-input" id="devType">
+            <option>S7-1200</option><option>S7-1500</option><option>S7-300</option>
+            <option>S7-400</option><option>S7-200</option><option>S7-200_SMART</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>机架 rack</label>
+          <input class="form-input mono" id="devRack" type="number" value="0">
+        </div>
+        <div class="form-field">
+          <label>槽号 slot</label>
+          <input class="form-input mono" id="devSlot" type="number" value="1">
+        </div>
+      </div>
+      <!-- Modbus 专属字段 -->
+      <div id="devModbusFields" style="display:none;">
+        <div class="form-field">
+          <label>从站地址(unitId)</label>
+          <input class="form-input mono" id="devModbusUnitId" type="number" value="1">
+        </div>
       </div>
       <div class="form-field">
         <label>连接超时(ms)</label>
@@ -526,14 +553,6 @@
       <div class="form-field">
         <label>接收超时(ms)</label>
         <input class="form-input mono" id="devRecvTimeout" type="number" value="3000">
-      </div>
-      <div class="form-field">
-        <label>机架 rack</label>
-        <input class="form-input mono" id="devRack" type="number" value="0">
-      </div>
-      <div class="form-field">
-        <label>槽号 slot</label>
-        <input class="form-input mono" id="devSlot" type="number" value="1">
       </div>
       <div class="form-field full">
         <label>备注</label>
@@ -902,18 +921,27 @@ function renderDeviceTable(){
   empty.style.display='none';
   body.innerHTML = devices.map(d=>{
     const online = yn(d.connected);
+    const protocol = d.protocol || 'S7';
+    const protoBadge = protocol === 'MODBUS_TCP'
+      ? '<span class="badge badge-purple">Modbus</span>'
+      : '<span class="badge badge-read">S7</span>';
     const badge = online ? '<span class="badge badge-online">已连接</span>' : '<span class="badge badge-offline">未连接</span>';
     const en = yn(d.enabled) ? '<span class="badge badge-online">启用</span>' : '<span class="badge badge-muted">停用</span>';
     const connBtn = online
       ? `<button class="btn btn-ghost btn-xs" onclick="disconnectDevice('${esc(d.deviceCode)}')">断开</button>
          <button class="btn btn-ghost btn-xs" onclick="reconnectDevice('${esc(d.deviceCode)}')">重连</button>`
       : `<button class="btn btn-success btn-xs" onclick="connectDevice('${esc(d.deviceCode)}')">连接</button>`;
+    // Modbus 显示 unitId，S7 显示 rack/slot
+    const rackSlot = protocol === 'MODBUS_TCP'
+      ? `<span class="text-muted">unitId=${esc(d.modbusUnitId||1)}</span>`
+      : `<span class="mono">${esc(d.rack)}/${esc(d.slot)}</span>`;
     return `<tr>
       <td class="mono">${esc(d.deviceCode)}</td>
       <td>${esc(d.deviceName||'—')}</td>
+      <td>${protoBadge}</td>
       <td class="mono">${esc(d.ip)}:${esc(d.port)}</td>
-      <td>${esc(d.plcType)}</td>
-      <td class="mono">${esc(d.rack)}/${esc(d.slot)}</td>
+      <td>${esc(d.plcType||'—')}</td>
+      <td>${rackSlot}</td>
       <td>${badge}</td>
       <td>${en}</td>
       <td>
@@ -999,29 +1027,38 @@ function openDeviceDrawer(code){
     document.getElementById('devCode').value = d.deviceCode;
     document.getElementById('devName').value = d.deviceName||'';
     document.getElementById('devIp').value = d.ip||'';
-    document.getElementById('devPort').value = d.port??102;
-    document.getElementById('devType').value = d.plcType||'S7-1200';
+    document.getElementById('devProtocol').value = d.protocol||'S7';
+    if ((d.protocol||'S7') === 'MODBUS_TCP') {
+      document.getElementById('devPort').value = d.port||502;
+      document.getElementById('devModbusUnitId').value = d.modbusUnitId||1;
+    } else {
+      document.getElementById('devPort').value = d.port||102;
+      document.getElementById('devType').value = d.plcType||'S7-1200';
+      document.getElementById('devRack').value = d.rack??0;
+      document.getElementById('devSlot').value = d.slot??1;
+    }
     document.getElementById('devConnTimeout').value = d.connectTimeout??3000;
     document.getElementById('devRecvTimeout').value = d.receiveTimeout??3000;
-    document.getElementById('devRack').value = d.rack??0;
-    document.getElementById('devSlot').value = d.slot??1;
     document.getElementById('devRemark').value = d.remark||'';
     document.getElementById('devEnabled').checked = yn(d.enabled);
-    document.getElementById('devCode').readOnly = true; // 编码作为唯一键不可改
+    document.getElementById('devCode').readOnly = true;
   } else {
     document.getElementById('devCode').value='';
     document.getElementById('devName').value='';
     document.getElementById('devIp').value='';
+    document.getElementById('devProtocol').value='S7';
     document.getElementById('devPort').value=102;
     document.getElementById('devType').value='S7-1200';
     document.getElementById('devConnTimeout').value=3000;
     document.getElementById('devRecvTimeout').value=3000;
     document.getElementById('devRack').value=0;
     document.getElementById('devSlot').value=1;
+    document.getElementById('devModbusUnitId').value=1;
     document.getElementById('devRemark').value='';
     document.getElementById('devEnabled').checked=true;
     document.getElementById('devCode').readOnly=false;
   }
+  onProtocolChange();
   document.getElementById('devDrawer').classList.add('open');
   document.getElementById('devOverlay').classList.add('open');
 }
@@ -1029,21 +1066,34 @@ function closeDeviceDrawer(){
   document.getElementById('devDrawer').classList.remove('open');
   document.getElementById('devOverlay').classList.remove('open');
 }
+function onProtocolChange(){
+  const protocol = document.getElementById('devProtocol').value;
+  const isModbus = protocol === 'MODBUS_TCP';
+  document.getElementById('devS7Fields').style.display = isModbus ? 'none' : '';
+  document.getElementById('devModbusFields').style.display = isModbus ? '' : 'none';
+  // 切换端口默认值
+  if (!document.getElementById('devId').value && document.getElementById('devPort').value === document.getElementById('devPort').defaultValue) {
+    document.getElementById('devPort').value = isModbus ? 502 : 102;
+  }
+}
 async function saveDevice(){
   const code = document.getElementById('devCode').value.trim();
   if (!code){ showToast('error','请填写设备编码'); return; }
   const ip = document.getElementById('devIp').value.trim();
   if (!ip){ showToast('error','请填写 IP 地址'); return; }
+  const protocol = document.getElementById('devProtocol').value;
   const payload = {
     deviceCode: code,
     deviceName: document.getElementById('devName').value.trim(),
     ip: ip,
-    port: parseInt(document.getElementById('devPort').value||'102',10),
-    plcType: document.getElementById('devType').value,
+    port: parseInt(document.getElementById('devPort').value||(protocol==='MODBUS_TCP'?'502':'102'),10),
+    protocol: protocol,
+    plcType: protocol==='MODBUS_TCP' ? 'MODBUS' : document.getElementById('devType').value,
     connectTimeout: parseInt(document.getElementById('devConnTimeout').value||'3000',10),
     receiveTimeout: parseInt(document.getElementById('devRecvTimeout').value||'3000',10),
-    rack: parseInt(document.getElementById('devRack').value||'0',10),
-    slot: parseInt(document.getElementById('devSlot').value||'1',10),
+    rack: protocol==='MODBUS_TCP' ? 0 : parseInt(document.getElementById('devRack').value||'0',10),
+    slot: protocol==='MODBUS_TCP' ? 1 : parseInt(document.getElementById('devSlot').value||'1',10),
+    modbusUnitId: protocol==='MODBUS_TCP' ? parseInt(document.getElementById('devModbusUnitId').value||'1',10) : null,
     enabled: document.getElementById('devEnabled').checked,
     remark: document.getElementById('devRemark').value.trim()
   };

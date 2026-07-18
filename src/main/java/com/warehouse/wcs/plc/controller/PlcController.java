@@ -283,6 +283,8 @@ public class PlcController {
         m.put("rack", d.getRack());
         m.put("slot", d.getSlot());
         m.put("plcType", d.getPlcType());
+        m.put("protocol", d.getProtocol() != null ? d.getProtocol() : "S7");
+        m.put("modbusUnitId", d.getModbusUnitId() != null ? d.getModbusUnitId() : 1);
         m.put("connectTimeout", d.getConnectTimeout());
         m.put("receiveTimeout", d.getReceiveTimeout());
         m.put("enabled", d.getEnabled());
