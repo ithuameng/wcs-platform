@@ -202,17 +202,22 @@
     -fx-border-color: #3b82f6;
 }
 
-/* ── 强调操作按钮（一键下发等） ── */
+/* ── 强调操作按钮（一键下发等）── 蓝青渐变 + 柔和光晕 ── */
 .btn-emphasis {
-    -fx-background-color: linear-gradient(to right, #8b5cf6, #ec4899);
+    -fx-background-color: linear-gradient(to right, #2563eb, #0891b2);
     -fx-text-fill: white;
     -fx-font-size: 13px;
     -fx-padding: 8 24;
     -fx-font-weight: bold;
+    -fx-background-radius: 5;
+    -fx-effect: dropshadow(gaussian, rgba(8,145,178,0.25), 8, 0, 0, 2);
 }
 .btn-emphasis:hover {
-    -fx-background-color: linear-gradient(to right, #a78bfa, #f472b6);
-    -fx-effect: dropshadow(gaussian, rgba(139,92,246,0.4), 8, 0, 0, 2);
+    -fx-background-color: linear-gradient(to right, #3b82f6, #06b6d4);
+    -fx-effect: dropshadow(gaussian, rgba(6,182,212,0.45), 14, 0, 0, 4);
+}
+.btn-emphasis:pressed {
+    -fx-background-color: linear-gradient(to right, #1d4ed8, #0e7490);
 }
 
 /* ══════════════════════════════════════════════════════════════

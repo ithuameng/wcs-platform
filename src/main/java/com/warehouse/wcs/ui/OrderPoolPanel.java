@@ -900,16 +900,16 @@ public class OrderPoolPanel {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        // 立即编排按钮 — 紫粉渐变 + 脉冲光效
+        // 立即编排按钮 — 蓝青渐变 + 柔和脉冲光效
         forceBtn = new Button("⚡ 立即编排");
         forceBtn.setFont(Font.font("Microsoft YaHei", FontWeight.BOLD, 11));
         forceBtn.setPadding(new Insets(7, 18, 7, 18));
         forceBtn.setDisable(true);
         forceBtn.setTooltip(new Tooltip("忽略倒计时，立即编排蓄单池中所有订单"));
         forceBtn.setStyle(
-            "-fx-background-color: linear-gradient(to right, #6d28d9, #7c3aed); " +
+            "-fx-background-color: linear-gradient(to right, #2563eb, #0891b2); " +
             "-fx-text-fill: #e0e7ff; " +
-            "-fx-background-radius: 8; " +
+            "-fx-background-radius: 5; " +
             "-fx-cursor: hand;"
         );
         forceBtn.disableProperty().addListener((obs, was, isDisabled) -> {
@@ -917,36 +917,36 @@ public class OrderPoolPanel {
                 forceBtn.setStyle(
                     "-fx-background-color: #1a2030; " +
                     "-fx-text-fill: #4b5563; " +
-                    "-fx-background-radius: 8; " +
+                    "-fx-background-radius: 5; " +
                     "-fx-border-color: #1e3050; " +
-                    "-fx-border-radius: 8;"
+                    "-fx-border-radius: 5;"
                 );
                 forceBtn.setOnMouseEntered(null);
                 forceBtn.setOnMouseExited(null);
             } else {
                 forceBtn.setStyle(
-                    "-fx-background-color: linear-gradient(to right, #6d28d9, #7c3aed); " +
+                    "-fx-background-color: linear-gradient(to right, #2563eb, #0891b2); " +
                     "-fx-text-fill: #e0e7ff; " +
-                    "-fx-background-radius: 8; " +
+                    "-fx-background-radius: 5; " +
                     "-fx-cursor: hand;"
                 );
                 forceBtn.setOnMouseEntered(e -> forceBtn.setStyle(
-                    "-fx-background-color: linear-gradient(to right, #7c3aed, #8b5cf6); " +
+                    "-fx-background-color: linear-gradient(to right, #3b82f6, #06b6d4); " +
                     "-fx-text-fill: #fff; " +
-                    "-fx-background-radius: 8; " +
+                    "-fx-background-radius: 5; " +
                     "-fx-cursor: hand;"
                 ));
                 forceBtn.setOnMouseExited(e -> forceBtn.setStyle(
-                    "-fx-background-color: linear-gradient(to right, #6d28d9, #7c3aed); " +
+                    "-fx-background-color: linear-gradient(to right, #2563eb, #0891b2); " +
                     "-fx-text-fill: #e0e7ff; " +
-                    "-fx-background-radius: 8; " +
+                    "-fx-background-radius: 5; " +
                     "-fx-cursor: hand;"
                 ));
             }
         });
 
         DropShadow forceGlow = new DropShadow();
-        forceGlow.setColor(Color.web("#8b5cf660")); forceGlow.setRadius(8);
+        forceGlow.setColor(Color.web("#06b6d460")); forceGlow.setRadius(8);
         Timeline forcePulse = new Timeline(
             new KeyFrame(Duration.ZERO, new KeyValue(forceGlow.radiusProperty(), 8)),
             new KeyFrame(Duration.seconds(1.2), new KeyValue(forceGlow.radiusProperty(), 16)),
