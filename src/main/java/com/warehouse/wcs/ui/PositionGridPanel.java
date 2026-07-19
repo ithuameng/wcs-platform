@@ -178,9 +178,9 @@ public class PositionGridPanel {
     private static final String LOCK_ICON_STYLE = "-fx-font-size: 9px; -fx-text-fill: #78350f;";
     private static final String DOT_STYLE = "-fx-font-size: 7px; -fx-text-fill: #34d399;";
 
-    // ── DOCK 接驳位方向角标（居中大字，清晰可见）──
-    private static final String DOCK_IN_STYLE = "-fx-font-size: 10px; -fx-text-fill: #34d399; -fx-font-weight: bold;";
-    private static final String DOCK_OUT_STYLE = "-fx-font-size: 10px; -fx-text-fill: #60a5fa; -fx-font-weight: bold;";
+    // ── DOCK 接驳位方向色条（底部色条，清晰直观）──
+    private static final String DOCK_BAR_IN_STYLE = "-fx-background-color: #34d399;";
+    private static final String DOCK_BAR_OUT_STYLE = "-fx-background-color: #60a5fa;";
 
     // ==================== 构造函数 ====================
 
@@ -590,7 +590,7 @@ public class PositionGridPanel {
             }
         }
 
-        // DOCK 接驳位方向角标（仅 FREE 时显示，避免与状态文字重叠）
+        // DOCK 接驳位方向色条（底部色条替代三角箭头，直观清晰）
         if (p.getZoneType() == ZoneType.DOCK && p.getState() == PositionState.FREE
                 && aisleDockConfigService != null) {
             AisleDockConfig dockCfg = aisleDockConfigService.getByAisle(p.getAisleCode());
@@ -598,28 +598,34 @@ public class PositionGridPanel {
             boolean isOut = dockCfg.isOutboundActive() && dockCfg.getOutboundDockCodes().contains(p.getPositionCode());
 
             if (isIn && isOut) {
-                HBox badgeBox = new HBox(2);
-                badgeBox.setAlignment(Pos.CENTER);
-                Label inBadge = new Label("\u25B2");
-                inBadge.setStyle(DOCK_IN_STYLE);
-                Label outBadge = new Label("\u25BC");
-                outBadge.setStyle(DOCK_OUT_STYLE);
-                badgeBox.getChildren().addAll(inBadge, outBadge);
-                StackPane.setAlignment(badgeBox, Pos.CENTER);
-                cell.getChildren().add(badgeBox);
+                HBox barBox = new HBox();
+                barBox.setMaxHeight(3);
+                Region inBar = new Region();
+                inBar.setStyle(DOCK_BAR_IN_STYLE);
+                inBar.setPrefSize(CELL_W / 2, 3);
+                inBar.setMaxSize(CELL_W / 2, 3);
+                Region outBar = new Region();
+                outBar.setStyle(DOCK_BAR_OUT_STYLE);
+                outBar.setPrefSize(CELL_W / 2, 3);
+                outBar.setMaxSize(CELL_W / 2, 3);
+                barBox.getChildren().addAll(inBar, outBar);
+                StackPane.setAlignment(barBox, Pos.BOTTOM_CENTER);
+                cell.getChildren().add(barBox);
             } else if (isIn) {
-                Label badge = new Label("\u25B2");
-                badge.setStyle(DOCK_IN_STYLE);
-                StackPane.setAlignment(badge, Pos.CENTER);
-                cell.getChildren().add(badge);
+                Region bar = new Region();
+                bar.setStyle(DOCK_BAR_IN_STYLE);
+                bar.setPrefSize(CELL_W, 3);
+                bar.setMaxSize(CELL_W, 3);
+                StackPane.setAlignment(bar, Pos.BOTTOM_CENTER);
+                cell.getChildren().add(bar);
             } else if (isOut) {
-                Label badge = new Label("\u25BC");
-                badge.setStyle(DOCK_OUT_STYLE);
-                StackPane.setAlignment(badge, Pos.CENTER);
-                cell.getChildren().add(badge);
+                Region bar = new Region();
+                bar.setStyle(DOCK_BAR_OUT_STYLE);
+                bar.setPrefSize(CELL_W, 3);
+                bar.setMaxSize(CELL_W, 3);
+                StackPane.setAlignment(bar, Pos.BOTTOM_CENTER);
+                cell.getChildren().add(bar);
             }
-
-
         }
 
         // 悬停高亮
