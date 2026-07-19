@@ -71,6 +71,29 @@ wcs:
   plc:
     enabled: false
 
+  # ==========================================
+  # IO 模块（光电传感器无线模块）后台轮询
+  # ==========================================
+  # 启用后服务端定时轮询 8 路离散输入，状态变化时发布 PlcDataEvent，
+  # 业务侧通过 @EventListener(PlcDataEvent.class) 即可监听。
+  io-module:
+    enabled: false
+    ip: 192.168.1.105
+    port: 10001
+    unit-id: 1
+    poll-interval-ms: 500
+    connect-timeout: 3000
+    read-timeout: 3000
+    station-mapping:
+      - "CH-01"
+      - "CH-02"
+      - "CH-03"
+      - "CH-04"
+      - "CH-05"
+      - "CH-06"
+      - "CH-07"
+      - "CH-08"
+
 
 # ==========================================
 # 日志
