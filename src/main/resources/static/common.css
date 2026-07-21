@@ -189,9 +189,9 @@ input:focus, select:focus { border-color:var(--border-focus); box-shadow:0 0 0 3
    丝滑增强：入场 / 差异刷新淡入 / 骨架屏 / 滚动条 / 过渡
    ========================================================= */
 
-/* 页面整体入场 */
+/* 页面整体入场（挂在 .page 上，避免 body 的 transform 成为 fixed 弹框的包含块） */
 @keyframes pageFade { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
-body { animation: pageFade .42s cubic-bezier(.4,0,.2,1) both; }
+.page { animation: pageFade .42s cubic-bezier(.4,0,.2,1) both; }
 
 /* 内容刷新淡入（仅数据发生变化时由 JS 触发，轮询不再闪烁） */
 @keyframes flash { from { opacity:.3; } to { opacity:1; } }

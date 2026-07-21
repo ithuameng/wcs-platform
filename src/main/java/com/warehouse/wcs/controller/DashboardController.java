@@ -2,6 +2,7 @@ package com.warehouse.wcs.controller;
 
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
+import com.warehouse.wcs.service.position.LocationManageService;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.pool.AccumulationTimer;
 import com.warehouse.wcs.service.pool.ActiveChannelManager;
@@ -46,6 +47,7 @@ public class DashboardController {
     private final ApiLogService apiLogService;
     private final WmsCallbackService wmsCallbackService;
     private final AutoReplenishScheduler autoReplenishScheduler;
+    private final LocationManageService locationManageService;
 
     public DashboardController(TaskPlanStore taskPlanStore,
                                AgvTaskQueue agvTaskQueue,
@@ -56,7 +58,8 @@ public class DashboardController {
                                TaskHistoryService taskHistoryService,
                                ApiLogService apiLogService,
                                WmsCallbackService wmsCallbackService,
-                               AutoReplenishScheduler autoReplenishScheduler) {
+                               AutoReplenishScheduler autoReplenishScheduler,
+                               LocationManageService locationManageService) {
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.positionService = positionService;
@@ -67,6 +70,7 @@ public class DashboardController {
         this.apiLogService = apiLogService;
         this.wmsCallbackService = wmsCallbackService;
         this.autoReplenishScheduler = autoReplenishScheduler;
+        this.locationManageService = locationManageService;
     }
 
     // ==================== 任务监控 ====================
@@ -194,6 +198,53 @@ public class DashboardController {
         resp.put("size", size);
         resp.put("locations", pageData);
         return resp;
+    }
+
+    // ============ 库位管理：批量生成 / 增 / 删 / 改 ============
+
+    @PostMapping("/locations/batch-generate")
+    public Map<String, Object> batchGenerateLocations(@RequestBody Map<String, Object> body) {
+        try {
+            return locationManageService.batchGenerate(body);
+        } catch (Exception e) {
+            return err("批量生成失败: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/locations")
+    public Map<String, Object> createLocation(@RequestBody Map<String, Object> body) {
+        try {
+            return locationManageService.createLocation(body);
+        } catch (Exception e) {
+            return err("新增失败: " + e.getMessage());
+        }
+    }
+
+    @PutMapping("/locations/{code}")
+    public Map<String, Object> updateLocation(@PathVariable("code") String code,
+                                              @RequestBody Map<String, Object> body) {
+        try {
+            return locationManageService.updateLocation(code, body);
+        } catch (Exception e) {
+            return err("修改失败: " + e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/locations/{code}")
+    public Map<String, Object> deleteLocation(@PathVariable("code") String code) {
+        try {
+            return locationManageService.deleteLocation(code);
+        } catch (Exception e) {
+            return err("删除失败: " + e.getMessage());
+        }
+    }
+
+    /** JDK8 兼容的失败结果封装（Map.of 需 JDK9+） */
+    private Map<String, Object> err(String message) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("success", false);
+        m.put("message", message);
+        return m;
     }
 
     // ==================== 蓄单池 ====================

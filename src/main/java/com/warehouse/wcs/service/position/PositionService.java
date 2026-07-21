@@ -152,6 +152,26 @@ public class PositionService {
         return false;
     }
 
+    /**
+     * 替换库位（结构性字段在 Position 中为 final，无法原地修改，故删除旧对象、写入新对象）。
+     * 同时写回数据库对应记录（按 location_code 匹配）。
+     */
+    public void replacePosition(String code, Position newPos) {
+        if (newPos == null) return;
+        positionMap.put(code, newPos);
+
+        LocationEntity entity = new LocationEntity();
+        entity.setZoneType(newPos.getZoneType().getCode());
+        entity.setAisleCode(newPos.getAisleCode());
+        entity.setRowNo(newPos.getRowNo());
+        entity.setColumnNo(newPos.getColumnNo());
+        entity.setLayerNo(newPos.getLayerNo());
+        entity.setState(newPos.getState().name());
+        locationMapper.update(entity,
+                new LambdaQueryWrapper<LocationEntity>()
+                        .eq(LocationEntity::getLocationCode, code));
+    }
+
     public Position findFirstByZoneAndState(ZoneType zone, PositionState state) {
         if (zone == null || state == null) return null;
         for (Position pos : positionMap.values()) {
