@@ -205,6 +205,7 @@ public class PlcRuleController {
         m.put("enabled", r.getEnabled());
         m.put("triggerMode", r.getTriggerMode());
         m.put("debounceMs", r.getDebounceMs());
+        m.put("logicExpr", r.getLogicExpr());
         m.put("actionType", r.getActionType());
         m.put("actionConfig", r.getActionConfig());
         m.put("payloadTemplate", r.getPayloadTemplate());
