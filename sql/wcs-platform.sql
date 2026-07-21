@@ -1897,7 +1897,7 @@ CREATE TABLE `t_plc_device`  (
   `port` int(11) NULL DEFAULT 102 COMMENT '端口, 默认 102',
   `rack` int(11) NULL DEFAULT 0 COMMENT '机架号 rack',
   `slot` int(11) NULL DEFAULT 1 COMMENT '槽号 slot',
-  `plc_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'S7-1200' COMMENT 'PLC型号: S7-1200/S7-1500/S7-300/S7-400/S7-200/S7-200_SMART',
+  `plc_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'PLC型号: S7-1200/S7-1500/S7-300/S7-400/S7-200/S7-200_SMART (产品化后仅S7协议有效)',
   `connect_timeout` int(11) NULL DEFAULT 3000 COMMENT '连接超时(ms)',
   `receive_timeout` int(11) NULL DEFAULT 3000 COMMENT '接收超时(ms)',
   `enabled` tinyint(4) NULL DEFAULT 1 COMMENT '是否启用(1启用 0停用)',

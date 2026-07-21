@@ -421,7 +421,8 @@
         <div class="card">
             <div class="card-header">
                 <h2>IO 模块连接</h2>
-                <div style="display:flex; gap:8px;">
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <select id="io-device" onchange="ioSelectDevice()" style="padding:6px 10px; border-radius:8px; background:var(--bg); border:1px solid var(--border); color:var(--text); font-size:13px;"></select>
                     <button class="btn btn-green btn-sm" id="io-btn-start" onclick="ioStartPoll()">开始轮询</button>
                     <button class="btn btn-red btn-sm" id="io-btn-stop" onclick="ioStopPoll()">停止</button>
                     <button class="btn btn-sm" onclick="ioScanOnce()">单次扫描</button>
@@ -827,38 +828,50 @@ function loadDevices() {
 function openDeviceModal(code) {
     $('device-modal-title').textContent = code ? '编辑设备' : '新增设备';
     $('device-edit-id').value = code || '';
-    loadProductOptions();
-    // Defaults
+    // Reset to defaults before any async load
+    $('device-productCode').value = '';
+    $('device-code').value = '';
+    $('device-code').disabled = false;
+    $('device-name').value = '';
+    $('device-protocol').value = '';
+    $('device-ip').value = '';
     $('device-port').value = 102;
+    $('device-rack').value = 0;
+    $('device-slot').value = 1;
+    $('device-unitId').value = 1;
     $('device-s7-fields').style.display = 'block';
     $('device-modbus-fields').style.display = 'none';
-    if (code) {
+    openModal('modal-device');
+
+    // 必须先等 loadProductOptions 完成，否则下面给 select 赋值时选项还没塞进去
+    loadProductOptions().then(() => {
+        if (!code) return;  // 新增：等用户选产品，onchange 触发 onDeviceProductChange
         fetch(api.device + '/device/list?deviceCode=' + code)
             .then(r => r.json()).then(d => {
                 const de = (d.data || []).find(x => x.deviceCode === code);
                 if (!de) return;
+                // 按设备真实值回填（不要调 onDeviceProductChange，否则会被产品默认值覆盖）
                 $('device-productCode').value = de.productCode || '';
-                $('device-code').value = de.deviceCode; $('device-code').disabled = true;
+                $('device-code').value = de.deviceCode || '';
+                $('device-code').disabled = true;
                 $('device-name').value = de.deviceName || '';
-                $('device-protocol').value = de.protocol || '';
+                $('device-protocol').value = de.protocol || 'S7';
                 $('device-ip').value = de.ip || '';
                 $('device-port').value = de.port || 102;
                 $('device-rack').value = de.rack ?? 0;
                 $('device-slot').value = de.slot ?? 1;
-                $('device-unitId').value = de.unitId ?? 1;
-                onDeviceProductChange();
+                $('device-unitId').value = de.modbusUnitId ?? 1;
+                const isS7 = (de.protocol || 'S7') === 'S7';
+                $('device-s7-fields').style.display = isS7 ? 'block' : 'none';
+                $('device-modbus-fields').style.display = isS7 ? 'none' : 'block';
             });
-    } else {
-        $('device-code').value = ''; $('device-code').disabled = false;
-        $('device-name').value = '';
-        $('device-ip').value = '';
-    }
-    openModal('modal-device');
+    });
 }
 
 function loadProductOptions() {
-    fetch(api.product + '/list')
-        .then(r => r.json()).then(d => {
+    return fetch(api.product + '/list')
+        .then(r => r.json())
+        .then(d => {
             if (!d.data) return;
             $('device-productCode').innerHTML = d.data.map(p => `<option value="${p.productCode}">${p.productCode} - ${p.productName||''} (${p.protocol})</option>`).join('');
         });
@@ -1164,6 +1177,51 @@ function deleteRule(code) {
 let ioPollTimer = null;
 const DEFAULT_STATIONS = ['CH-01','CH-02','CH-03','CH-04','CH-05','CH-06','CH-07','CH-08'];
 let ioStations = [...DEFAULT_STATIONS];
+let currentIoDevice = null;
+
+function ioLoadDevices() {
+    return fetch(api.io + '/devices').then(r => r.json()).then(d => {
+        const sel = $('io-device');
+        sel.innerHTML = '';
+        if (d.success && d.data && d.data.length) {
+            d.data.forEach(dev => {
+                const opt = document.createElement('option');
+                opt.value = dev.deviceCode;
+                opt.textContent = (dev.deviceName || dev.deviceCode) + ' (' + (dev.ip || '?') + ')';
+                sel.appendChild(opt);
+            });
+            currentIoDevice = d.data[0].deviceCode;
+            sel.value = currentIoDevice;
+            return loadIoStations();
+        }
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '（无 MODBUS_IO 设备）';
+        sel.appendChild(opt);
+        currentIoDevice = null;
+    });
+}
+
+function ioSelectDevice() {
+    currentIoDevice = $('io-device').value;
+    loadIoStations();
+    if (ioPollTimer) { ioStopPoll(); ioStartPoll(); }
+}
+
+function loadIoStations() {
+    if (!currentIoDevice) return;
+    return fetch(api.io + '/stations?deviceCode=' + encodeURIComponent(currentIoDevice)).then(r => r.json()).then(d => {
+        if (d.success && d.data && d.data.stations && d.data.stations.length === 8) {
+            ioStations = d.data.stations;
+            ioStations.forEach((s, i) => {
+                const cell = $('io-ch-' + i);
+                if (cell) cell.querySelector('.ch-label').textContent = s;
+                const inp = $('io-st-' + i);
+                if (inp) inp.value = s;
+            });
+        }
+    });
+}
 
 function initIoSensors() {
     const grid = $('io-sensor-grid');
@@ -1172,20 +1230,16 @@ function initIoSensors() {
     </div>`).join('');
     // Init station inputs
     $('io-station-inputs').innerHTML = DEFAULT_STATIONS.map((s, i) => `<div class="form-group"><label>bit${i}</label><input id="io-st-${i}" value="${s}"></div>`).join('');
-    // Load saved mapping
-    fetch(api.io + '/stations').then(r => r.json()).then(d => {
-        if (d.data && d.data.length === 8) {
-            ioStations = d.data;
-            d.data.forEach((s, i) => { $('io-ch-' + i).querySelector('.ch-label').textContent = s; });
-            $('io-station-inputs').querySelectorAll('input').forEach((inp, i) => inp.value = ioStations[i] || DEFAULT_STATIONS[i]);
-        }
-    });
+    // 加载设备列表与映射
+    ioLoadDevices();
 }
 
 function ioScanOnce() {
-    const ip = $('io-ip').value, port = parseInt($('io-port').value) || 10001, unitId = parseInt($('io-unitId').value) || 1;
-    const st = ioStations;
-    const url = api.io + '/status?ip=' + ip + '&port=' + port + '&unitId=' + unitId + '&stations=' + st.join(',');
+    if (!currentIoDevice) {
+        updateIoStatus(false, '请先在右上角选择一个 IO 设备');
+        return;
+    }
+    const url = api.io + '/engine?deviceCode=' + encodeURIComponent(currentIoDevice);
     fetch(url).then(r => r.json()).then(d => {
         if (!d.success || !d.data) { updateIoStatus(false, d.message); return; }
         updateIoUI(d.data);
@@ -1200,6 +1254,7 @@ function ioPing() {
 }
 
 function ioStartPoll() {
+    if (!currentIoDevice) { alert('请先在右上角选择一个 IO 设备'); return; }
     ioStopPoll();
     $('io-btn-start').disabled = true;
     $('io-status').textContent = '● 轮询中';
@@ -1251,6 +1306,7 @@ function updateIoStatus(connected, msg) {
 }
 
 function ioSaveStations() {
+    if (!currentIoDevice) { alert('请先选择一个 IO 设备'); return; }
     ioStations = [];
     for (let i = 0; i < 8; i++) {
         ioStations.push($('io-st-' + i).value.trim() || DEFAULT_STATIONS[i]);
@@ -1258,7 +1314,7 @@ function ioSaveStations() {
     fetch(api.io + '/stations/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ioStations)
+        body: JSON.stringify({ deviceCode: currentIoDevice, stations: ioStations })
     }).then(r => r.json()).then(d => {
         alert(d.success ? '保存成功' : ('保存失败: ' + d.message));
         if (d.success) {

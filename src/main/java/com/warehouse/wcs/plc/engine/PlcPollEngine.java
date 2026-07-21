@@ -1,10 +1,13 @@
 package com.warehouse.wcs.plc.engine;
 
+import com.warehouse.wcs.entity.PlcDeviceEntity;
+import com.warehouse.wcs.entity.PlcDeviceEntity;
 import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.core.PlcDataEvent;
 import com.warehouse.wcs.plc.core.PlcDataPublisher;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
 import com.warehouse.wcs.plc.enums.PlcDataType;
+import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +44,7 @@ public class PlcPollEngine {
     private final PlcVariableService variableService;
     private final PlcIoRouter readWriteService;
     private final PlcDataPublisher publisher;
+    private final PlcDeviceService deviceService;
 
     /** deviceCode#varName → 上次轮询时间 */
     private final ConcurrentHashMap<String, Long> lastPollTime = new ConcurrentHashMap<>();
@@ -49,10 +53,12 @@ public class PlcPollEngine {
 
     public PlcPollEngine(PlcVariableService variableService,
                          PlcIoRouter readWriteService,
-                         PlcDataPublisher publisher) {
+                         PlcDataPublisher publisher,
+                         PlcDeviceService deviceService) {
         this.variableService = variableService;
         this.readWriteService = readWriteService;
         this.publisher = publisher;
+        this.deviceService = deviceService;
     }
 
     @Scheduled(initialDelay = 3000, fixedDelay = TICK)
@@ -79,6 +85,11 @@ public class PlcPollEngine {
         // 2) 每台设备一次批量读，把 N 个变量压缩为少量 PLC 请求
         for (Map.Entry<String, List<PlcVariableEntity>> e : byDevice.entrySet()) {
             String deviceCode = e.getKey();
+            // IO 设备（MODBUS_IO）由 IoPollEngine 统一轮询，这里跳过避免重复读取/重复事件
+            PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
+            if (dev != null && "MODBUS_IO".equalsIgnoreCase(dev.getProtocol())) {
+                continue;
+            }
             List<PlcVariableEntity> devVars = e.getValue();
             try {
                 Map<String, Object> values = readWriteService.readVarsBatch(deviceCode, devVars);

@@ -1,216 +1,216 @@
 package com.warehouse.wcs.plc.engine;
 
+import com.warehouse.wcs.entity.PlcDeviceEntity;
+import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.core.PlcDataEvent;
+import com.warehouse.wcs.plc.core.PlcDataPublisher;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.modbus.IoModuleDriver;
-import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
-import com.github.xingshuangs.iot.protocol.modbus.service.ModbusTcp;
+import com.warehouse.wcs.plc.service.PlcDeviceService;
+import com.warehouse.wcs.plc.service.PlcVariableService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
 import javax.annotation.PreDestroy;
-import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * IO 模块后台轮询引擎（产品化重构版）。
+ * IO 模块轮询引擎（产品化版）。
  *
- * <p>替代旧版裸 Socket 的 IoModuleClient 轮询，改用 IoModuleDriver
- * （通过 iot-communication 库的 ModbusTcp）实现功能码 02 离散输入读取。
- *
- * <p>主要改进：
- *   - 连接复用：通过 ModbusConnectionManager 管理
- *   - 统一驱动：纳入 PlcDriver 体系
- *   - 事件发布：状态变化时继续发布 PlcDataEvent
- *   - 可变映射：支持 setStationMapping() 动态更新工位标签
- *
- * <p>配置（application.yml）：wcs.io-module.*
+ * <p>不再硬编码单台设备，而是<b>遍历 t_plc_device 中所有 protocol=MODBUS_IO 的设备</b>，
+ * 逐个批量读 8 路离散输入，按通道做边沿检测后发布 {@link PlcDataEvent}。
+ * 这样「产品模板(MODBUS_IO) → 设备实例(不同 IP)」新增后即可被自动轮询，无需改代码。
  */
 @Component
 @ConditionalOnProperty(prefix = "wcs.io-module", name = "enabled", havingValue = "true")
 public class IoPollEngine {
 
     private static final Logger log = LoggerFactory.getLogger(IoPollEngine.class);
+    public static final String PROTOCOL = "MODBUS_IO";
+    private static final int IO_CHANNELS = 8;
 
-    /** 设备编码 */
-    public static final String DEVICE_CODE = "IO-MODULE-001";
+    @Autowired
+    private IoModuleDriver ioModuleDriver;
+    @Autowired
+    private PlcDataPublisher eventPublisher;
+    @Autowired
+    private PlcDeviceService deviceService;
+    @Autowired
+    private PlcVariableService variableService;
 
-    // ======== yml 配置参数 ========
-    private final String ip;
-    private final int port;
-    private final int unitId;
-    private final long pollIntervalMs;
-    private final int connectTimeout;
-    private final int readTimeout;
+    private final long pollIntervalMs = 500;
 
-    private final IoModuleDriver ioModuleDriver;
-    private final ModbusConnectionManager connectionManager;
-    private final ApplicationEventPublisher eventPublisher;
-
-    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "io-poll-worker");
-        t.setDaemon(true);
-        return t;
-    });
-
-    private final AtomicBoolean running = new AtomicBoolean(false);
-
-    /** 通道位（0~7）→ 上一次状态（true=通光, false=遮挡） */
-    private final Map<Integer, Boolean> lastState = new ConcurrentHashMap<>();
-
-    /** 通道序号（0~7）→ 工位标签（CH-01 ~ CH-08） */
-    private List<String> stationMapping;
-
-    private volatile boolean connected = false;
-    private volatile String lastError = null;
-    private volatile LocalDateTime lastPollTime = null;
-
-    /** IO 模块 ModbusTcp 连接实例 */
-    private volatile ModbusTcp modbusClient;
-
-    public IoPollEngine(
-            IoModuleDriver ioModuleDriver,
-            ModbusConnectionManager connectionManager,
-            ApplicationEventPublisher eventPublisher,
-            @Value("${wcs.io-module.ip:192.168.1.105}") String ip,
-            @Value("${wcs.io-module.port:10001}") int port,
-            @Value("${wcs.io-module.unit-id:1}") int unitId,
-            @Value("${wcs.io-module.poll-interval-ms:500}") long pollIntervalMs,
-            @Value("${wcs.io-module.connect-timeout:3000}") int connectTimeout,
-            @Value("${wcs.io-module.read-timeout:3000}") int readTimeout) {
-        this.ioModuleDriver = ioModuleDriver;
-        this.connectionManager = connectionManager;
-        this.eventPublisher = eventPublisher;
-        this.ip = ip;
-        this.port = port;
-        this.unitId = unitId;
-        this.pollIntervalMs = pollIntervalMs;
-        this.connectTimeout = connectTimeout;
-        this.readTimeout = readTimeout;
-
-        // 初始化站映射（从 yml 读取）
-        this.stationMapping = new ArrayList<>();
-    }
-
-    @Value("${wcs.io-module.station-mapping:#{null}}")
-    public void setStationMapping(List<String> mapping) {
-        if (mapping != null && !mapping.isEmpty()) {
-            this.stationMapping = new ArrayList<>(mapping);
-            // 同步到 Driver
-            ioModuleDriver.updateStationMapping(DEVICE_CODE, this.stationMapping);
-        }
-    }
-
-    public List<String> getStationMapping() {
-        return Collections.unmodifiableList(stationMapping);
-    }
+    private ScheduledExecutorService scheduler;
+    /** 每台设备的运行时状态（连接/最近错误/最近轮询时间/最近比特值） */
+    private final Map<String, DeviceRuntime> runtime = new ConcurrentHashMap<>();
+    /** 每台设备每通道上一次状态（边沿检测） */
+    private final Map<String, Map<Integer, Boolean>> lastState = new ConcurrentHashMap<>();
+    /** 已断开的设备集合（轮询时跳过） */
+    private final Set<String> pausedDevices = ConcurrentHashMap.newKeySet();
 
     @PostConstruct
     public void start() {
-        running.set(true);
-
-        // 创建 ModbusTcp 连接并配置给 IoModuleDriver
-        modbusClient = new ModbusTcp(unitId, ip, port);
-        modbusClient.setConnectTimeout(connectTimeout);
-        modbusClient.setReceiveTimeout(readTimeout);
-        modbusClient.setEnableReconnect(true);
         try {
-            modbusClient.connect();
+            scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "io-poll-engine");
+                t.setDaemon(true);
+                return t;
+            });
+            scheduler.scheduleAtFixedRate(this::pollAll, 1000, pollIntervalMs, TimeUnit.MILLISECONDS);
+            log.info("IO 轮询引擎已启动（扫描全部 protocol={} 设备）", PROTOCOL);
         } catch (Exception e) {
-            log.warn("[IoPollEngine] 初始连接失败 {}:{}: {}，将在轮询时自动重连", ip, port, e.getMessage());
+            log.error("IO 轮询引擎启动失败: {}", e.getMessage(), e);
         }
-        ioModuleDriver.configure(ip, port, unitId, modbusClient);
-
-        scheduler.scheduleWithFixedDelay(() -> {
-            try {
-                if (!running.get()) return;
-                pollAndPublish();
-            } catch (Exception e) {
-                log.warn("[IoPollEngine] 轮询异常: {}", e.getMessage());
-                lastError = e.getMessage();
-            }
-        }, 0, pollIntervalMs, TimeUnit.MILLISECONDS);
-
-        log.info("[IoPollEngine] 已启动，目标 {}:{}, unitId={}, 间隔 {}ms, 驱动=IoModuleDriver",
-                ip, port, unitId, pollIntervalMs);
     }
 
     @PreDestroy
     public void stop() {
-        running.set(false);
-        scheduler.shutdown();
-        if (modbusClient != null) {
-            try { modbusClient.close(); } catch (Exception ignored) {}
-        }
-        log.info("[IoPollEngine] 已停止");
-    }
-
-    /**
-     * 执行一次轮询并发布变化事件。
-     */
-    private void pollAndPublish() {
-        try {
-            // 通过 IoModuleDriver 读取全部 8 位（一次 Modbus 请求）
-            Map<String, Object> stateMap = ioModuleDriver.readVarsBatch(DEVICE_CODE, null);
-
-            Object rawBits = stateMap.get("_raw_bits");
-            if (!(rawBits instanceof List)) {
-                connected = false;
-                lastError = "读取结果异常";
-                return;
-            }
-
-            List<Boolean> bits = (List<Boolean>) rawBits;
-            connected = true;
-            lastError = null;
-            lastPollTime = LocalDateTime.now();
-
-            // 逐通道比对变化，发布事件
-            for (int i = 0; i < 8; i++) {
-                boolean current = Boolean.TRUE.equals(bits.get(i));
-                Boolean previous = lastState.put(i, current);
-
-                // 首次读取或值发生变化时发布事件
-                if (previous == null || current != previous) {
-                    String label = i < stationMapping.size()
-                            ? stationMapping.get(i)
-                            : "CH-" + String.format("%02d", i + 1);
-
-                    PlcDataEvent event = new PlcDataEvent(DEVICE_CODE, label,
-                            String.valueOf(i), PlcDataType.BOOL, current, previous,
-                            System.currentTimeMillis());
-                    eventPublisher.publishEvent(event);
-
-                    log.debug("[IoPollEngine] 通道变化: {} = {} (有货={})",
-                            label, current, !current);
-                }
-            }
-        } catch (Exception e) {
-            connected = false;
-            lastError = e.getMessage();
-            log.warn("[IoPollEngine] 轮询失败: {}", e.getMessage());
+        if (scheduler != null) {
+            scheduler.shutdownNow();
         }
     }
 
-    // ==================== 对外查询 ====================
-
-    public Map<Integer, Boolean> getCachedState() {
-        return new HashMap<>(lastState);
+    /** 返回所有 MODBUS_IO 设备 */
+    public List<PlcDeviceEntity> ioDevices() {
+        List<PlcDeviceEntity> list = new ArrayList<>();
+        for (PlcDeviceEntity d : deviceService.listAll()) {
+            if (PROTOCOL.equalsIgnoreCase(d.getProtocol())) {
+                list.add(d);
+            }
+        }
+        return list;
     }
 
-    public String getIp() { return ip; }
-    public int getPort() { return port; }
-    public boolean isConnected() { return connected; }
-    public String getLastError() { return lastError; }
-    public LocalDateTime getLastPollTime() { return lastPollTime; }
+    private void pollAll() {
+        for (PlcDeviceEntity dev : ioDevices()) {
+            if (pausedDevices.contains(dev.getDeviceCode())) {
+                continue;
+            }
+            try {
+                pollDevice(dev);
+            } catch (Exception e) {
+                log.warn("IO 设备 {} 轮询异常: {}", dev.getDeviceCode(), e.getMessage());
+                DeviceRuntime rt = runtime.computeIfAbsent(dev.getDeviceCode(), k -> new DeviceRuntime());
+                rt.connected = false;
+                rt.lastError = e.getMessage();
+            }
+        }
+    }
+
+    private void pollDevice(PlcDeviceEntity dev) {
+        String deviceCode = dev.getDeviceCode();
+        List<PlcVariableEntity> vars = variableService.getByDeviceCode(deviceCode);
+        Map<String, Object> result = ioModuleDriver.readVarsBatch(deviceCode, vars);
+
+        @SuppressWarnings("unchecked")
+        List<Integer> raw = (List<Integer>) result.get("_raw_bits");
+        List<Boolean> bits = new ArrayList<>();
+        if (raw != null) {
+            for (Integer i : raw) {
+                bits.add(i != null && i != 0);
+            }
+        }
+
+        DeviceRuntime rt = runtime.computeIfAbsent(deviceCode, k -> new DeviceRuntime());
+        rt.connected = true;
+        rt.lastError = null;
+        rt.lastPollTime = System.currentTimeMillis();
+        rt.lastBits = bits;
+
+        List<String> stations = ioModuleDriver.getStationMapping(deviceCode);
+        Map<Integer, Boolean> prev = lastState.computeIfAbsent(deviceCode, k -> new ConcurrentHashMap<>());
+        long ts = System.currentTimeMillis();
+        for (int i = 0; i < IO_CHANNELS; i++) {
+            boolean val = i < bits.size() && bits.get(i);
+            Boolean old = prev.get(i);
+            if (old == null || old != val) {
+                String label = i < stations.size() ? stations.get(i) : "CH-" + String.format("%02d", i + 1);
+                eventPublisher.publish(new PlcDataEvent(
+                        deviceCode, label, null, PlcDataType.BOOL, (Object) Boolean.toString(val), null, ts));
+                prev.put(i, val);
+            }
+        }
+    }
+
+    // ==================== 状态查询（设备级） ====================
+
+    public List<String> getStationMapping(String deviceCode) {
+        return ioModuleDriver.getStationMapping(deviceCode);
+    }
+
+    public Map<Integer, Boolean> getCachedState(String deviceCode) {
+        DeviceRuntime rt = runtime.get(deviceCode);
+        if (rt == null || rt.lastBits == null) {
+            return Collections.emptyMap();
+        }
+        Map<Integer, Boolean> m = new LinkedHashMap<>();
+        for (int i = 0; i < rt.lastBits.size(); i++) {
+            m.put(i, rt.lastBits.get(i));
+        }
+        return m;
+    }
+
+    public boolean isConnected(String deviceCode) {
+        DeviceRuntime rt = runtime.get(deviceCode);
+        return rt != null && rt.connected;
+    }
+
+    public String getLastError(String deviceCode) {
+        DeviceRuntime rt = runtime.get(deviceCode);
+        return rt != null ? rt.lastError : null;
+    }
+
+    public long getLastPollTime(String deviceCode) {
+        DeviceRuntime rt = runtime.get(deviceCode);
+        return rt != null ? rt.lastPollTime : 0;
+    }
+
+    public String getIp(String deviceCode) {
+        PlcDeviceEntity d = deviceService.getByDeviceCode(deviceCode);
+        return d != null ? d.getIp() : null;
+    }
+
+    public int getPort(String deviceCode) {
+        PlcDeviceEntity d = deviceService.getByDeviceCode(deviceCode);
+        return d != null && d.getPort() != null ? d.getPort() : 0;
+    }
+
+    /** 取第一个 MODBUS_IO 设备（兼容旧的单设备调用） */
+    public String getFirstDeviceCode() {
+        List<PlcDeviceEntity> ds = ioDevices();
+        return ds.isEmpty() ? null : ds.get(0).getDeviceCode();
+    }
+
+    /** 暂停指定设备的轮询（断开时调用） */
+    public void pause(String deviceCode) {
+        pausedDevices.add(deviceCode);
+        runtime.remove(deviceCode);
+        lastState.remove(deviceCode);
+        log.info("IO 轮询已暂停: deviceCode={}", deviceCode);
+    }
+
+    /** 恢复指定设备的轮询（连接/重连时调用） */
+    public void resume(String deviceCode) {
+        pausedDevices.remove(deviceCode);
+        log.info("IO 轮询已恢复: deviceCode={}", deviceCode);
+    }
+
+    public boolean isPaused(String deviceCode) {
+        return pausedDevices.contains(deviceCode);
+    }
+
+    static class DeviceRuntime {
+        boolean connected;
+        String lastError;
+        long lastPollTime;
+        List<Boolean> lastBits;
+    }
 }

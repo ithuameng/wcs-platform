@@ -77,22 +77,15 @@ wcs:
   # 启用后服务端定时轮询 8 路离散输入，状态变化时发布 PlcDataEvent，
   # 业务侧通过 @EventListener(PlcDataEvent.class) 即可监听。
   io-module:
+    # 启用后服务端定时轮询所有 protocol=MODBUS_IO 的设备（连接/IP 来自 t_plc_device，无需在此硬编码）
     enabled: false
+    poll-interval-ms: 500
+    # 以下为可选默认值，仅当 t_plc_device 中缺省时使用；现代实践推荐设备信息入库
     ip: 192.168.1.105
     port: 10001
     unit-id: 1
-    poll-interval-ms: 500
     connect-timeout: 3000
     read-timeout: 3000
-    station-mapping:
-      - "CH-01"
-      - "CH-02"
-      - "CH-03"
-      - "CH-04"
-      - "CH-05"
-      - "CH-06"
-      - "CH-07"
-      - "CH-08"
 
 
 # ==========================================

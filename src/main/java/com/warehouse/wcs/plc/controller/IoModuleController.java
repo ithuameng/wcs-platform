@@ -1,8 +1,10 @@
 package com.warehouse.wcs.plc.controller;
 
+import com.warehouse.wcs.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.engine.IoPollEngine;
 import com.warehouse.wcs.plc.modbus.IoModuleDriver;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
+import com.warehouse.wcs.plc.service.PlcDeviceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +43,9 @@ public class IoModuleController {
 
     @Autowired
     private IoModuleDriver ioModuleDriver;
+
+    @Autowired
+    private PlcDeviceService deviceService;
 
     /**
      * 测试 IO 模块连通性。
@@ -124,26 +129,51 @@ public class IoModuleController {
         }
     }
 
-    /** 获取默认工位映射列表 */
+    /** 获取所有 MODBUS_IO 设备（供前端设备选择器） */
+    @GetMapping("/devices")
+    public Map<String, Object> listDevices() {
+        List<Map<String, Object>> devices = new ArrayList<>();
+        if (deviceService != null) {
+            for (PlcDeviceEntity d : deviceService.listAll()) {
+                if (!"MODBUS_IO".equalsIgnoreCase(d.getProtocol())) {
+                    continue;
+                }
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("deviceCode", d.getDeviceCode());
+                m.put("deviceName", d.getDeviceName());
+                m.put("ip", d.getIp());
+                m.put("port", d.getPort());
+                m.put("stationMapping", ioModuleDriver.getStationMapping(d.getDeviceCode()));
+                devices.add(m);
+            }
+        }
+        return success(devices);
+    }
+
+    /** 获取某设备的工位映射列表（deviceCode 缺省取第一个 MODBUS_IO 设备） */
     @GetMapping("/stations")
-    public Map<String, Object> getDefaultStations() {
-        List<String> stations = (pollEngine != null)
-                ? pollEngine.getStationMapping()
-                : Arrays.asList(DEFAULT_STATIONS);
+    public Map<String, Object> getDefaultStations(@RequestParam(required = false) String deviceCode) {
+        String dc = resolveDeviceCode(deviceCode);
+        List<String> stations = dc != null ? ioModuleDriver.getStationMapping(dc) : Arrays.asList(DEFAULT_STATIONS);
         Map<String, Object> data = new LinkedHashMap<>();
+        data.put("deviceCode", dc);
         data.put("count", stations.size());
         data.put("stations", stations);
         return success(data);
     }
 
     /**
-     * 保存工位映射（产品化新增）。
+     * 保存工位映射（设备级）。
      * POST /api/io-module/stations/save
-     * Body: {"stations":["CH-01","CH-02",...]}
+     * Body: {"deviceCode":"...", "stations":["CH-01","CH-02",...]}
      */
     @PostMapping("/stations/save")
     public Map<String, Object> saveStations(@RequestBody Map<String, Object> body) {
         try {
+            String deviceCode = (String) body.get("deviceCode");
+            if (deviceCode == null || deviceCode.isEmpty()) {
+                return fail("deviceCode 不能为空");
+            }
             @SuppressWarnings("unchecked")
             List<String> stations = (List<String>) body.get("stations");
             if (stations == null || stations.isEmpty()) {
@@ -153,9 +183,8 @@ public class IoModuleController {
                 return fail("工位映射必须为 8 个通道");
             }
 
-            // 同步到内存缓存
-            ioModuleDriver.updateStationMapping("IO-MODULE-001", stations);
-            log.info("工位映射已保存: {}", stations);
+            ioModuleDriver.updateStationMapping(deviceCode, stations);
+            log.info("工位映射已保存 deviceCode={} mapping={}", deviceCode, stations);
 
             return success(null);
         } catch (Exception e) {
@@ -163,32 +192,63 @@ public class IoModuleController {
         }
     }
 
-    /** 读取后台引擎缓存的最近一次通道状态 */
+    /** 读取后台引擎缓存的最近一次通道状态（设备级） */
     @GetMapping("/engine")
-    public Map<String, Object> engineStatus() {
+    public Map<String, Object> engineStatus(@RequestParam(required = false) String deviceCode) {
+        String dc = resolveDeviceCode(deviceCode);
+        if (dc == null) {
+            return fail("无 MODBUS_IO 设备（请先在「产品模板」建 MODBUS_IO 产品并创建设备）");
+        }
         if (pollEngine == null) {
             return fail("IO模块后台轮询引擎未启用（wcs.io-module.enabled=false）");
         }
-        Map<Integer, Boolean> state = pollEngine.getCachedState();
-        Map<String, Object> channels = new LinkedHashMap<>();
-        List<String> mapping = pollEngine.getStationMapping();
+        Map<Integer, Boolean> state = pollEngine.getCachedState(dc);
+        List<String> mapping = pollEngine.getStationMapping(dc);
+        Map<String, Object> statusMap = new LinkedHashMap<>();
+        int occupiedCount = 0;
         for (int i = 0; i < 8; i++) {
             String label = i < mapping.size() ? mapping.get(i) : "CH-" + String.format("%02d", i + 1);
             Boolean val = state.get(i);
             Map<String, Object> ch = new LinkedHashMap<>();
             ch.put("value", val);
             ch.put("occupied", val != null && !val);
-            channels.put(label, ch);
+            ch.put("index", i);
+            statusMap.put(label, ch);
+            if (val != null && !val) {
+                occupiedCount++;
+            }
         }
 
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ip", pollEngine.getIp());
-        data.put("port", pollEngine.getPort());
-        data.put("connected", pollEngine.isConnected());
-        data.put("lastPollTime", pollEngine.getLastPollTime());
-        data.put("lastError", pollEngine.getLastError());
-        data.put("channels", channels);
+        data.put("deviceCode", dc);
+        data.put("ip", pollEngine.getIp(dc));
+        data.put("port", pollEngine.getPort(dc));
+        data.put("connected", pollEngine.isConnected(dc));
+        data.put("lastPollTime", pollEngine.getLastPollTime(dc));
+        data.put("lastError", pollEngine.getLastError(dc));
+        data.put("stations", statusMap);
+        data.put("totalChannels", 8);
+        data.put("occupiedChannels", occupiedCount);
+        data.put("idleChannels", 8 - occupiedCount);
         return success(data);
+    }
+
+    /** 解析 deviceCode：显式传入优先；否则取第一个 MODBUS_IO 设备 */
+    private String resolveDeviceCode(String deviceCode) {
+        if (deviceCode != null && !deviceCode.isEmpty()) {
+            return deviceCode;
+        }
+        if (pollEngine != null) {
+            return pollEngine.getFirstDeviceCode();
+        }
+        if (deviceService != null) {
+            for (PlcDeviceEntity d : deviceService.listAll()) {
+                if ("MODBUS_IO".equalsIgnoreCase(d.getProtocol())) {
+                    return d.getDeviceCode();
+                }
+            }
+        }
+        return null;
     }
 
     // ==================== 工具 ====================
@@ -211,7 +271,7 @@ public class IoModuleController {
         return b;
     }
 
-    private Map<String, Object> success(Map<String, Object> data) {
+    private Map<String, Object> success(Object data) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
         r.put("data", data);

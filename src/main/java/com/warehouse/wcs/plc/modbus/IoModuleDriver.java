@@ -1,207 +1,233 @@
 package com.warehouse.wcs.plc.modbus;
 
+import com.github.xingshuangs.iot.protocol.modbus.service.ModbusTcp;
 import com.warehouse.wcs.entity.PlcDeviceEntity;
 import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.core.PlcDriver;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
-import com.github.xingshuangs.iot.protocol.modbus.service.ModbusTcp;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
 import java.util.*;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * IO 模块驱动——8 路光电传感器离散输入读取。
+ * IO 无线模块（光电传感器）驱动 —— 通过 Modbus-TCP 读离散输入（功能码 02）。
  *
- * <p>专门处理 MODBUS_IO 产品类型（功能码 02 离散输入）。
- * 相比 ModbusDriver，本驱动：
- *   - 只支持读离散输入（BOOL 类型 8 通道）
- *   - 不支持写操作（IO 模块为纯输入设备）
- *   - 通过 IoPollEngine 维护 ModbusTcp 连接
- *
- * <p>输入地址格式：
- *   - Boolean 地址为通道索引 0~7（简单数字，不携带面积前缀）
- *   - 也可支持 Modbus 标准地址: 1x0, 1x1, ..., 1x7
- *
- * <p>替代原有裸 Socket 的 IoModuleClient，纳入统一 Driver 体系。
+ * <p>产品化要点：
+ *   - <b>不再硬编码单设备</b>，连接参数（IP/端口/从站）来自 {@code t_plc_device}，
+ *     因此「产品模板 → 设备实例」模型可直接驱动：建好 MODBUS_IO 产品 + 设备即可自动轮询。
+ *   - 连接按 deviceCode 缓存到 {@link #clientMap}，每台物理 IO 模块独立一条链路。
+ *   - {@link #readVarsBatch} 优先按传入的点表（vars）以「变量名」为键返回，使通用
+ *     PlcPollEngine 也能消费；未传 vars 时回退到 8 通道 + 工位映射。
  */
-@Component
-@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
+@Service
 public class IoModuleDriver implements PlcDriver {
 
     private static final Logger log = LoggerFactory.getLogger(IoModuleDriver.class);
 
-    /** 默认 8 通道标签 */
-    private static final String[] DEFAULT_STATIONS = {
-            "CH-01", "CH-02", "CH-03", "CH-04", "CH-05", "CH-06", "CH-07", "CH-08"
-    };
+    public static final String PROTOCOL = "MODBUS_IO";
+    public static final int IO_CHANNELS = 8;
+    private static final List<String> DEFAULT_STATIONS =
+            Arrays.asList("CH-01", "CH-02", "CH-03", "CH-04", "CH-05", "CH-06", "CH-07", "CH-08");
 
-    private final PlcDeviceService deviceService;
-    private final PlcVariableService variableService;
+    @Autowired(required = false)
+    private PlcDeviceService deviceService;
+    @Autowired(required = false)
+    private PlcVariableService variableService;
 
-    /** IO 模块 ModbusTcp 连接（由 IoPollEngine 初始化并维护） */
-    private volatile ModbusTcp modbusClient;
+    /** 每台设备的 Modbus 连接（按 deviceCode 缓存） */
+    private final Map<String, ModbusTcp> clientMap = new ConcurrentHashMap<>();
 
-    /** IO 模块 IP */
-    private volatile String ioIp;
-    /** IO 模块端口 */
-    private volatile int ioPort = 10001;
-    /** IO 模块 unitId */
-    private volatile int ioUnitId = 1;
-
-    /** 设备编码 → 站映射列表的缓存 */
-    private final Map<String, List<String>> stationMappingCache = new HashMap<>();
-
-    public IoModuleDriver(PlcDeviceService deviceService,
-                          PlcVariableService variableService) {
-        this.deviceService = deviceService;
-        this.variableService = variableService;
-    }
+    /** 工位映射缓存（设备级，按 deviceCode 缓存） */
+    private final Map<String, List<String>> stationMappingCache = new ConcurrentHashMap<>();
 
     @Override
     public String getProtocol() {
-        return "MODBUS_IO";
+        return PROTOCOL;
     }
 
-    /**
-     * 由 IoPollEngine 初始化时调用，配置连接参数和 ModbusTcp 实例。
-     */
-    public void configure(String ip, int port, int unitId, ModbusTcp client) {
-        this.ioIp = ip;
-        this.ioPort = port;
-        this.ioUnitId = unitId;
-        this.modbusClient = client;
-        log.info("[IoModuleDriver] 已配置 IO 模块 {}:{}, unitId={}", ip, port, unitId);
+    public boolean supportsBatchRead() {
+        return true;
     }
 
-    /**
-     * 读取 IO 模块的指定离散输入通道。
-     *
-     * @param deviceCode 设备编码
-     * @param address    通道地址，格式：0~7（通道索引）
-     * @param type       必须为 BOOL
-     * @param strLength  忽略
-     * @return true=通光无货，false=遮挡有货
-     */
-    @Override
-    public Object read(String deviceCode, String address, PlcDataType type, Integer strLength) {
-        if (type != PlcDataType.BOOL) {
-            throw new IllegalArgumentException("IO模块只支持BOOL类型读取");
+    public boolean isConnected(String deviceCode) {
+        ModbusTcp c = clientMap.get(deviceCode);
+        return c != null && c.checkConnected();
+    }
+
+    /** 断开指定设备连接并清理缓存 */
+    public void disconnect(String deviceCode) {
+        ModbusTcp c = clientMap.remove(deviceCode);
+        if (c != null) {
+            try { c.close(); } catch (Exception ignored) {}
         }
-        int channelIndex = parseChannelIndex(address);
-        int unitId = resolveUnitId(deviceCode);
-        try {
-            List<Boolean> bits = getClient().readDiscreteInput(unitId, 0, Math.max(channelIndex + 1, 8));
-            return channelIndex < bits.size() ? bits.get(channelIndex) : false;
-        } catch (Exception e) {
-            log.error("IoModuleDriver 读取失败 device={}, channel={}: {}", deviceCode, channelIndex, e.getMessage());
-            throw new RuntimeException("IO模块读取失败: " + e.getMessage(), e);
-        }
-    }
-
-    /**
-     * IO 模块不支持写操作。
-     */
-    @Override
-    public void write(String deviceCode, String address, PlcDataType type, Object rawValue) {
-        throw new UnsupportedOperationException("IO模块（MODBUS_IO）为纯输入设备，不支持写操作");
-    }
-
-    /**
-     * 批量读取所有 8 通道状态——一次 Modbus 请求读取全部 8 位。
-     */
-    @Override
-    public Map<String, Object> readVarsBatch(String deviceCode, List<PlcVariableEntity> vars) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        try {
-            int unitId = resolveUnitId(deviceCode);
-            List<Boolean> bits = getClient().readDiscreteInput(unitId, 0, 8);
-            List<String> stations = getStationMapping(deviceCode);
-
-            for (int i = 0; i < 8; i++) {
-                String label = i < stations.size() ? stations.get(i) : "CH-" + String.format("%02d", i + 1);
-                result.put(label, i < bits.size() ? bits.get(i) : false);
-            }
-            result.put("_raw_bits", bits);
-        } catch (Exception e) {
-            log.warn("IoModuleDriver 批量读取失败 device={}: {}", deviceCode, e.getMessage());
-            for (int i = 0; i < 8; i++) {
-                String label = i < DEFAULT_STATIONS.length ? DEFAULT_STATIONS[i] : "CH-" + String.format("%02d", i + 1);
-                result.put(label, null);
-            }
-        }
-        return result;
-    }
-
-    /**
-     * 获取设备的站映射标签列表。
-     */
-    public List<String> getStationMapping(String deviceCode) {
-        return stationMappingCache.computeIfAbsent(deviceCode, code -> {
-            List<PlcVariableEntity> vars = variableService.getByDeviceCode(code);
-            if (vars != null && !vars.isEmpty()) {
-                List<String> mapping = new ArrayList<>();
-                for (PlcVariableEntity v : vars) {
-                    if ("READ".equals(v.getReadWrite()) && "BOOL".equals(v.getDataType())) {
-                        mapping.add(v.getVarName() != null ? v.getVarName() : "CH-" + v.getVarAddress());
-                    }
-                }
-                if (mapping.size() >= 8) {
-                    return mapping.subList(0, 8);
-                }
-            }
-            return new CopyOnWriteArrayList<>(Arrays.asList(DEFAULT_STATIONS));
-        });
-    }
-
-    /**
-     * 更新站映射。
-     */
-    public void updateStationMapping(String deviceCode, List<String> stations) {
-        stationMappingCache.put(deviceCode, new ArrayList<>(stations));
-        log.info("IO模块站映射已更新 device={}, mapping={}", deviceCode, stations);
-    }
-
-    /**
-     * 清除站映射缓存。
-     */
-    public void clearStationMapping(String deviceCode) {
         stationMappingCache.remove(deviceCode);
+        log.info("IO 模块已断开: deviceCode={}", deviceCode);
     }
 
-    // ==================== 内部工具 ====================
-
-    private ModbusTcp getClient() {
-        ModbusTcp c = modbusClient;
-        if (c == null) {
-            throw new IllegalStateException("IO模块尚未配置连接（请检查 IoPollEngine 是否启动）");
+    /** 按设备建立/复用 Modbus 连接（连接参数来自 t_plc_device） */
+    private ModbusTcp getClient(String deviceCode) {
+        ModbusTcp c = clientMap.get(deviceCode);
+        if (c != null) {
+            return c;
         }
-        return c;
-    }
-
-    /**
-     * 解析通道索引。支持：
-     *   "0"~"7" → 0~7
-     *   "1x0"~"1x7" → 0~7
-     */
-    private int parseChannelIndex(String address) {
-        String addr = address.trim();
-        if (addr.toLowerCase().startsWith("1x")) {
-            return Integer.parseInt(addr.substring(2));
+        synchronized (clientMap) {
+            c = clientMap.get(deviceCode);
+            if (c != null) {
+                return c;
+            }
+            PlcDeviceEntity dev = deviceService != null ? deviceService.getByDeviceCode(deviceCode) : null;
+            if (dev == null) {
+                throw new IllegalStateException("IO 模块设备不存在: " + deviceCode);
+            }
+            int port = dev.getPort() != null ? dev.getPort() : 10001;
+            int ct = dev.getConnectTimeout() != null ? dev.getConnectTimeout() : 3000;
+            int rt = dev.getReceiveTimeout() != null ? dev.getReceiveTimeout() : 3000;
+            ModbusTcp client = new ModbusTcp(dev.getIp(), port);
+            client.setConnectTimeout(ct);
+            client.setReceiveTimeout(rt);
+            client.setEnableReconnect(true);
+            try {
+                client.connect();
+            } catch (Exception e) {
+                log.warn("IoModuleDriver 连接设备 {} 失败: {}", deviceCode, e.getMessage());
+            }
+            clientMap.put(deviceCode, client);
+            return client;
         }
-        return Integer.parseInt(addr);
     }
 
     private int resolveUnitId(String deviceCode) {
-        PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
-        if (dev != null && dev.getModbusUnitId() != null) {
-            return dev.getModbusUnitId();
+        if (deviceService != null) {
+            PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
+            if (dev != null && dev.getModbusUnitId() != null) {
+                return dev.getModbusUnitId();
+            }
         }
-        return ioUnitId;
+        return 1;
+    }
+
+    private int parseBitIndex(String address) {
+        if (address == null) {
+            return -1;
+        }
+        String s = address.trim().toUpperCase();
+        if (s.startsWith("I")) {
+            s = s.substring(1);
+        }
+        if (s.contains(".")) {
+            s = s.split("\\.")[1];
+        }
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    @Override
+    public Object read(String deviceCode, String address, PlcDataType type, Integer strLength) {
+        int unitId = resolveUnitId(deviceCode);
+        int channel = parseBitIndex(address);
+        if (channel < 0 || channel >= IO_CHANNELS) {
+            throw new IllegalArgumentException("IO 通道超出范围: " + address);
+        }
+        try {
+            List<Boolean> bits = getClient(deviceCode).readDiscreteInput(unitId, channel, 1);
+            return (bits != null && !bits.isEmpty()) ? bits.get(0) : null;
+        } catch (Exception e) {
+            log.error("IO 读取失败 deviceCode={} channel={}: {}", deviceCode, channel, e.getMessage());
+            throw new RuntimeException("IO 读取失败: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public void write(String deviceCode, String address, PlcDataType type, Object rawValue) {
+        int unitId = resolveUnitId(deviceCode);
+        int coil = parseBitIndex(address);
+        if (coil < 0) {
+            throw new IllegalArgumentException("IO 线圈地址无效: " + address);
+        }
+        boolean value = Boolean.parseBoolean(String.valueOf(rawValue));
+        try {
+            getClient(deviceCode).writeCoil(unitId, coil, value);
+        } catch (Exception e) {
+            log.error("IO 写入失败 deviceCode={} coil={}: {}", deviceCode, coil, e.getMessage());
+            throw new RuntimeException("IO 写入失败: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public Map<String, Object> readVarsBatch(String deviceCode, List<PlcVariableEntity> vars) {
+        int unitId = resolveUnitId(deviceCode);
+        List<String> stations = getStationMapping(deviceCode);
+        try {
+            List<Boolean> bits = getClient(deviceCode).readDiscreteInput(unitId, 0, IO_CHANNELS);
+            Map<String, Object> result = new LinkedHashMap<>();
+            if (vars != null && !vars.isEmpty()) {
+                for (PlcVariableEntity v : vars) {
+                    int idx = parseBitIndex(v.getVarAddress());
+                    if (idx < 0 || idx >= IO_CHANNELS) {
+                        continue;
+                    }
+                    result.put(v.getVarName(), bits.get(idx));
+                }
+            } else {
+                for (int i = 0; i < IO_CHANNELS; i++) {
+                    String label = i < stations.size() ? stations.get(i) : "CH-" + String.format("%02d", i + 1);
+                    result.put(label, bits.get(i));
+                }
+            }
+            List<Integer> raw = new ArrayList<>();
+            for (Boolean b : bits) {
+                raw.add(b ? 1 : 0);
+            }
+            result.put("_raw_bits", raw);
+            return result;
+        } catch (Exception e) {
+            log.error("IO 批量读取失败 deviceCode={}: {}", deviceCode, e.getMessage());
+            throw new RuntimeException("IO 批量读取失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 获取工位映射（优先缓存 → 设备点表 READ+BOOL 变量名 → 默认 8 通道） */
+    public List<String> getStationMapping(String deviceCode) {
+        if (stationMappingCache.containsKey(deviceCode)) {
+            return stationMappingCache.get(deviceCode);
+        }
+        List<String> names = new ArrayList<>();
+        if (variableService != null && deviceService != null
+                && deviceService.getByDeviceCode(deviceCode) != null) {
+            for (PlcVariableEntity v : variableService.getByDeviceCode(deviceCode)) {
+                if ("READ".equals(v.getReadWrite()) && "BOOL".equalsIgnoreCase(v.getDataType())) {
+                    names.add(v.getVarName());
+                }
+            }
+        }
+        if (names.size() != IO_CHANNELS) {
+            return new ArrayList<>(DEFAULT_STATIONS);
+        }
+        return names;
+    }
+
+    public void updateStationMapping(String deviceCode, List<String> stations) {
+        if (stations == null || stations.size() != IO_CHANNELS) {
+            throw new IllegalArgumentException("工位映射必须为 " + IO_CHANNELS + " 个通道");
+        }
+        stationMappingCache.put(deviceCode, new ArrayList<>(stations));
+        log.info("IO 工位映射已更新 deviceCode={} mapping={}", deviceCode, stations);
+    }
+
+    public void clearStationMapping(String deviceCode) {
+        if (deviceCode == null) {
+            stationMappingCache.clear();
+        } else {
+            stationMappingCache.remove(deviceCode);
+        }
     }
 }

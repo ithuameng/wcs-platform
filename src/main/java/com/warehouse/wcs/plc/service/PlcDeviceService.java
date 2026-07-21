@@ -2,6 +2,7 @@ package com.warehouse.wcs.plc.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.warehouse.wcs.entity.PlcDeviceEntity;
+import com.warehouse.wcs.entity.PlcProductEntity;
 import com.warehouse.wcs.entity.PlcProductVariableEntity;
 import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.mapper.PlcDeviceMapper;
@@ -30,14 +31,17 @@ public class PlcDeviceService {
     private final PlcDeviceMapper mapper;
     private final PlcProductVariableService productVariableService;
     private final PlcVariableService variableService;
+    private final PlcProductService productService;
     private final ConcurrentHashMap<String, PlcDeviceEntity> cache = new ConcurrentHashMap<>();
 
     public PlcDeviceService(PlcDeviceMapper mapper,
                             PlcProductVariableService productVariableService,
-                            PlcVariableService variableService) {
+                            PlcVariableService variableService,
+                            PlcProductService productService) {
         this.mapper = mapper;
         this.productVariableService = productVariableService;
         this.variableService = variableService;
+        this.productService = productService;
     }
 
     @PostConstruct
@@ -55,6 +59,9 @@ public class PlcDeviceService {
 
     /** 保存或更新（按 deviceCode 唯一键 upsert） */
     public PlcDeviceEntity save(PlcDeviceEntity entity) {
+        // 非 S7 协议设备清空 plcType（避免 DB 默认值污染）
+        resolveAndClearNonS7PlcType(entity);
+
         LambdaQueryWrapper<PlcDeviceEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(PlcDeviceEntity::getDeviceCode, entity.getDeviceCode());
         PlcDeviceEntity existing = mapper.selectOne(wrapper);
@@ -70,6 +77,23 @@ public class PlcDeviceService {
         reloadCache();
         log.info("PLC 设备已保存: {}", entity.getDeviceCode());
         return entity;
+    }
+
+    /**
+     * 非 S7 协议设备清空 plcType。
+     * 设备实体的 protocol 优先，若为空则从关联产品继承。
+     */
+    private void resolveAndClearNonS7PlcType(PlcDeviceEntity entity) {
+        String protocol = entity.getProtocol();
+        if (protocol == null && entity.getProductCode() != null) {
+            PlcProductEntity product = productService.getByProductCode(entity.getProductCode());
+            if (product != null) {
+                protocol = product.getProtocol();
+            }
+        }
+        if (protocol != null && !"S7".equalsIgnoreCase(protocol)) {
+            entity.setPlcType(null);
+        }
     }
 
     /**

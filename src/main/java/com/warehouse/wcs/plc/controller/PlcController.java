@@ -5,6 +5,7 @@ import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
 import com.warehouse.wcs.plc.s7.S7ConnectionManager;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
+import com.warehouse.wcs.plc.engine.IoPollEngine;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
@@ -36,17 +37,23 @@ public class PlcController {
     private final S7ConnectionManager connectionManager;
     private final ModbusConnectionManager modbusConnectionManager;
     private final PlcIoRouter ioRouter;
+    private final com.warehouse.wcs.plc.modbus.IoModuleDriver ioModuleDriver;
+    private final IoPollEngine ioPollEngine;
 
     public PlcController(PlcDeviceService deviceService,
                          PlcVariableService variableService,
                          S7ConnectionManager connectionManager,
                          ModbusConnectionManager modbusConnectionManager,
-                         PlcIoRouter ioRouter) {
+                         PlcIoRouter ioRouter,
+                         com.warehouse.wcs.plc.modbus.IoModuleDriver ioModuleDriver,
+                         IoPollEngine ioPollEngine) {
         this.deviceService = deviceService;
         this.variableService = variableService;
         this.connectionManager = connectionManager;
         this.modbusConnectionManager = modbusConnectionManager;
         this.ioRouter = ioRouter;
+        this.ioModuleDriver = ioModuleDriver;
+        this.ioPollEngine = ioPollEngine;
     }
 
     // ==================== 设备管理 ====================
@@ -97,6 +104,9 @@ public class PlcController {
             } else {
                 connectionManager.connect(deviceCode);
             }
+            if (ioPollEngine != null) {
+                ioPollEngine.resume(deviceCode);
+            }
             return result(true, "连接成功");
         } catch (Exception e) {
             return fail(e.getMessage());
@@ -108,6 +118,13 @@ public class PlcController {
         try {
             if (isModbus(deviceCode)) {
                 modbusConnectionManager.disconnect(deviceCode);
+                // IO 模块使用独立连接池，需额外清理
+                if ("MODBUS_IO".equalsIgnoreCase(deviceService.getByDeviceCode(deviceCode).getProtocol())) {
+                    ioModuleDriver.disconnect(deviceCode);
+                    if (ioPollEngine != null) {
+                        ioPollEngine.pause(deviceCode);
+                    }
+                }
             } else {
                 connectionManager.disconnect(deviceCode);
             }

@@ -1,6 +1,8 @@
 package com.warehouse.wcs.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -38,7 +40,8 @@ public class PlcDeviceEntity {
     /** 槽号 slot */
     private Integer slot;
 
-    /** PLC 型号：S7-1200 / S7-1500 / S7-300 / S7-400 / S7-200 / S7-200_SMART */
+    /** PLC 型号：S7-1200 / S7-1500 / S7-300 / S7-400 / S7-200 / S7-200_SMART（仅 S7 协议有效） */
+    @TableField(updateStrategy = FieldStrategy.IGNORED)
     private String plcType;
 
     /** 通信协议：S7（默认）/ MODBUS_TCP */
