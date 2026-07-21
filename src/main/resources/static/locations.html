@@ -205,9 +205,7 @@ function query(page) {
           '<td>' + (m.row ?? '-') + '</td>' +
           '<td>' + (m.column ?? '-') + '</td>' +
           '<td>' + (m.layer ?? '-') + '</td>' +
-          stateBadge(m.state) +
-          '<td>' + (m.lockedByTask ? '<span class="badge b-amber">🔒 ' + esc(m.lockedByTask) + '</span>' : '') +
-          '</td>' +
+          '<td>' + stateBadge(m.state) + (m.lockedByTask ? ' <span class="badge b-amber">🔒 ' + esc(m.lockedByTask) + '</span>' : '') + '</td>' +
           opCell(m) +
         '</tr>';
       });

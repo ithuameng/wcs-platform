@@ -2,6 +2,8 @@ package com.warehouse.wcs.plc.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.warehouse.wcs.entity.PlcDeviceEntity;
+import com.warehouse.wcs.entity.PlcProductVariableEntity;
+import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.mapper.PlcDeviceMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,10 +28,16 @@ public class PlcDeviceService {
     private static final Logger log = LoggerFactory.getLogger(PlcDeviceService.class);
 
     private final PlcDeviceMapper mapper;
+    private final PlcProductVariableService productVariableService;
+    private final PlcVariableService variableService;
     private final ConcurrentHashMap<String, PlcDeviceEntity> cache = new ConcurrentHashMap<>();
 
-    public PlcDeviceService(PlcDeviceMapper mapper) {
+    public PlcDeviceService(PlcDeviceMapper mapper,
+                            PlcProductVariableService productVariableService,
+                            PlcVariableService variableService) {
         this.mapper = mapper;
+        this.productVariableService = productVariableService;
+        this.variableService = variableService;
     }
 
     @PostConstruct
@@ -55,10 +63,43 @@ public class PlcDeviceService {
             mapper.updateById(entity);
         } else {
             mapper.insert(entity);
+            // 方式 A（克隆快照）：首次创建且选择了产品时，从产品物模型克隆点表到本设备，
+            // 使同型号 N 台设备无需逐台重复录入相同的 DB 块点表。
+            clonePointsFromProduct(entity);
         }
         reloadCache();
         log.info("PLC 设备已保存: {}", entity.getDeviceCode());
         return entity;
+    }
+
+    /**
+     * 从产品物模型点表克隆到本设备（方式 A）。
+     * 仅首次创建时调用；产品模板后续修改不会影响已克隆的设备点（除非显式「同步」）。
+     */
+    private void clonePointsFromProduct(PlcDeviceEntity entity) {
+        if (entity.getProductCode() == null) {
+            return;
+        }
+        List<PlcProductVariableEntity> template = productVariableService.listByProductCode(entity.getProductCode());
+        if (template == null || template.isEmpty()) {
+            return;
+        }
+        int n = 0;
+        for (PlcProductVariableEntity t : template) {
+            PlcVariableEntity v = new PlcVariableEntity();
+            v.setDeviceCode(entity.getDeviceCode());
+            v.setVarName(t.getVarName());
+            v.setVarAddress(t.getVarAddress());
+            v.setDataType(t.getDataType());
+            v.setReadWrite(t.getReadWrite());
+            v.setPollEnable(t.getPollEnable());
+            v.setPollInterval(t.getPollInterval());
+            v.setStrLength(t.getStrLength());
+            v.setRemark(t.getRemark());
+            variableService.save(v);
+            n++;
+        }
+        log.info("PLC 设备 {} 已从产品 {} 克隆 {} 个点表", entity.getDeviceCode(), entity.getProductCode(), n);
     }
 
     public boolean delete(String deviceCode) {

@@ -165,18 +165,35 @@
         /* ── Forms ── */
         .form-group { margin-bottom: 14px; }
         .form-group label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 6px; font-weight: 500; }
-        .form-group input, .form-group select, .form-group textarea {
+        .form-group > input, .form-group > select, .form-group > textarea {
             width: 100%; padding: 9px 12px; font-size: 13px;
             background: var(--bg); border: 1px solid var(--border);
             border-radius: 8px; color: var(--text);
             transition: border-color var(--transition), box-shadow var(--transition);
         }
-        .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+        .form-group > input:focus, .form-group > select:focus, .form-group > textarea:focus {
             outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow);
         }
         .form-group textarea { resize: vertical; min-height: 60px; }
         .form-row { display: flex; gap: 14px; }
         .form-row .form-group { flex: 1; }
+
+        /* ── Product Variable Rows (点表行) ── */
+        .pv-row input, .pv-row select {
+            padding: 7px 10px; font-size: 13px;
+            background: var(--bg); border: 1px solid var(--border);
+            border-radius: 8px; color: var(--text);
+            transition: border-color var(--transition), box-shadow var(--transition);
+        }
+        .pv-row input:focus, .pv-row select:focus {
+            outline: none; border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+        .pv-row input[type=checkbox] {
+            width: 16px; height: 16px; padding: 0;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
 
         /* ── Tables ── */
         table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -206,6 +223,16 @@
             z-index: 100; align-items: center; justify-content: center;
         }
         .modal-overlay.show { display: flex; }
+        /* 产品编辑弹框：内容多，给滚动条强制占位，避免 Windows overlay 滚动条遮内容 */
+        #modal-product .modal {
+            max-width: 920px;
+            max-height: 94vh;
+            padding: 20px 26px;
+            overflow-y: scroll;
+            scrollbar-gutter: stable;
+        }
+        #modal-product .form-group { margin-bottom: 10px; }
+        #modal-product .form-group textarea { min-height: 50px; }
         .modal {
             background: linear-gradient(145deg, rgba(14,19,32,.98), rgba(9,13,22,.99));
             border: 1px solid var(--border);
@@ -444,6 +471,12 @@
             <div class="form-group"><label>默认 IP</label><input id="product-defaultIp" placeholder="192.168.1."></div>
         </div>
         <div class="form-group"><label>备注</label><textarea id="product-remark"></textarea></div>
+        <div class="form-group">
+            <label>产品点表（物模型）</label>
+            <div id="product-vars" style="display:flex;flex-direction:column;gap:8px;"></div>
+            <button type="button" class="btn btn-sm" style="margin-top:8px;" onclick="addProductVarRow()">+ 添加点</button>
+            <div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.6;">定义一次，所有继承该产品的设备自动获得这些点；在设备卡片点「同步点表」可把改动批量下发到已建设的设备。</div>
+        </div>
         <div class="modal-footer">
             <button class="btn" onclick="closeModal('modal-product')">取消</button>
             <button class="btn btn-primary" onclick="saveProduct()">保存</button>
@@ -580,7 +613,7 @@ function loadProducts() {
                 return `<div class="product-card">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                         <span class="badge ${badgeCls}">${p.protocol}</span>
-                        <span style="color:${p.enabled===1?'var(--green)':'var(--red)'};font-size:12px;">${p.enabled===1?'● 启用':'○ 禁用'}</span>
+                        <span style="color:${p.enabled?'var(--green)':'var(--red)'};font-size:12px;">${p.enabled?'● 启用':'○ 禁用'}</span>
                     </div>
                     <div style="font-weight:600;margin-bottom:4px;">${p.productName || p.productCode}</div>
                     <div style="font-size:12px;color:var(--text2);margin-bottom:8px;">${p.productCode}</div>
@@ -594,6 +627,7 @@ function loadProducts() {
                     </div>
                     <div style="margin-top:12px;display:flex;gap:6px;">
                         <button class="btn btn-sm" onclick="editProduct('${p.productCode}')">编辑</button>
+                        <button class="btn btn-sm" onclick="syncProduct('${p.productCode}')">同步点表</button>
                         <button class="btn btn-red btn-sm" onclick="deleteProduct('${p.productCode}')">删除</button>
                     </div>
                 </div>`;
@@ -621,12 +655,14 @@ function openProductModal(code) {
                 $('product-remark').value = p.remark || '';
                 onProtocolChange();
             });
+        loadProductVariables(code);
     } else {
         $('product-code').value = ''; $('product-code').disabled = false;
         $('product-name').value = '';
         $('product-protocol').value = 'S7';
         $('product-port').value = 102;
         onProtocolChange();
+        $('product-vars').innerHTML = '';
     }
     openModal('modal-product');
 }
@@ -656,9 +692,38 @@ function saveProduct() {
     if ($('product-edit-id').value) body.id = parseInt($('product-edit-id').value);
     fetch(api.product + '/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then(r => r.json()).then(d => {
-            if (d.success) { closeModal('modal-product'); loadProducts(); }
-            else alert(d.message || '保存失败');
+            if (d.success) {
+                const code = $('product-code').value.trim();
+                saveProductVariables(code).then(() => { closeModal('modal-product'); loadProducts(); });
+            } else alert(d.message || '保存失败');
         });
+}
+function saveProductVariables(code) {
+    const rows = document.querySelectorAll('#product-vars .pv-row');
+    const points = [];
+    rows.forEach(r => {
+        const name = r.querySelector('.pv-name').value.trim();
+        const addr = r.querySelector('.pv-addr').value.trim();
+        if (!name || !addr) return;
+        points.push({
+            varName: name,
+            varAddress: addr,
+            dataType: r.querySelector('.pv-type').value,
+            readWrite: r.querySelector('.pv-rw').value,
+            pollEnable: r.querySelector('.pv-poll').checked ? 1 : 0,
+            pollInterval: 1000,
+            strLength: 0,
+            remark: null
+        });
+    });
+    return fetch(api.product + '/' + code + '/variables/replace', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(points)
+    }).then(r => r.json()).then(d => { if (!d.success) alert(d.message || '点表保存失败'); return d; });
+}
+function syncProduct(code) {
+    if (!confirm('将产品「' + code + '」的物模型点表同步到所有继承它的设备？同名点将被覆盖。')) return;
+    fetch(api.product + '/' + code + '/sync', { method: 'POST' })
+        .then(r => r.json()).then(d => { alert(d.message || (d.success ? '同步完成' : '同步失败')); });
 }
 function editProduct(code) { openProductModal(code); }
 function deleteProduct(code) {
@@ -667,6 +732,41 @@ function deleteProduct(code) {
         .then(r => r.json()).then(d => {
             if (d.success) loadProducts();
             else alert(d.message);
+        });
+}
+
+// ==================== 产品物模型点表 ====================
+const PV_TYPES = ['BOOL','INT','UINT','DINT','UDINT','REAL','LREAL','BYTE','STRING'];
+function pvTypeOptions(selected) {
+    return PV_TYPES.map(t => `<option value="${t}" ${t === selected ? 'selected' : ''}>${t}</option>`).join('');
+}
+function addProductVarRow(p) {
+    p = p || {};
+    const div = document.createElement('div');
+    div.className = 'pv-row';
+    div.style.cssText = 'display:flex;flex-wrap:nowrap;gap:8px;align-items:center;';
+    div.innerHTML = `
+        <input class="pv-name" placeholder="变量名" value="${p.varName || ''}" style="flex:1 1 110px;min-width:100px;">
+        <input class="pv-addr" placeholder="地址 如 DB1.DBD0" value="${p.varAddress || ''}" style="flex:1.5 1 160px;min-width:140px;">
+        <select class="pv-type" style="flex:0 0 88px;">${pvTypeOptions(p.dataType || 'BOOL')}</select>
+        <select class="pv-rw" style="flex:0 0 92px;">
+            <option value="READ" ${(p.readWrite || 'READ') === 'READ' ? 'selected' : ''}>READ</option>
+            <option value="WRITE" ${p.readWrite === 'WRITE' ? 'selected' : ''}>WRITE</option>
+            <option value="READ_WRITE" ${p.readWrite === 'READ_WRITE' ? 'selected' : ''}>READ_WRITE</option>
+        </select>
+        <label style="flex:0 0 76px;display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;cursor:pointer;">
+            <input type="checkbox" class="pv-poll" style="margin:0;flex:none;" ${p.pollEnable ? 'checked' : ''}> 轮询
+        </label>
+        <button class="btn btn-red btn-sm" type="button" style="flex:0 0 36px;" onclick="this.closest('.pv-row').remove()">✕</button>
+    `;
+    $('product-vars').appendChild(div);
+}
+function loadProductVariables(code) {
+    fetch(api.product + '/' + code + '/variables')
+        .then(r => r.json()).then(d => {
+            const box = $('product-vars');
+            box.innerHTML = '';
+            (d.data || []).forEach(p => addProductVarRow(p));
         });
 }
 
@@ -687,7 +787,7 @@ function loadDevices() {
                     <td><span class="badge ${badgeCls}">${de.protocol || '-'}</span></td>
                     <td>${de.ip || '-'}:${de.port || '-'}</td><td>${de.plcType || '-'}</td>
                     <td><span class="badge ${de.connected?'badge-on':'badge-off'}">${de.connected?'已连接':'未连接'}</span></td>
-                    <td>${de.enabled===1?'✓':''}</td>
+                    <td>${de.enabled?'✓':''}</td>
                     <td>
                         <button class="btn btn-green btn-sm" onclick="connectDevice('${de.deviceCode}')">连接</button>
                         <button class="btn btn-red btn-sm" onclick="disconnectDevice('${de.deviceCode}')">断开</button>
@@ -936,7 +1036,7 @@ function loadRules() {
         $('rule-tbody').innerHTML = rules.map(r => `<tr>
             <td><strong>${r.ruleCode}</strong></td><td>${r.ruleName || '-'}</td>
             <td>${r.triggerType || '-'}</td><td>${r.conditionCount || 0}</td>
-            <td><span class="badge ${r.enabled===1?'badge-on':'badge-off'}">${r.enabled===1?'启用':'禁用'}</span></td>
+            <td><span class="badge ${r.enabled?'badge-on':'badge-off'}">${r.enabled?'启用':'禁用'}</span></td>
             <td>
                 <button class="btn btn-sm" onclick="editRule('${r.ruleCode}')">编辑</button>
                 <button class="btn btn-red btn-sm" onclick="deleteRule('${r.ruleCode}')">删除</button>
