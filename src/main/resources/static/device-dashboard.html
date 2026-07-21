@@ -337,6 +337,7 @@
     <div id="tab-devices" class="tab-panel">
         <!-- 统计 -->
         <div class="stats-row" id="device-stats"></div>
+        <div class="stats-row" id="variable-stats" style="margin-top:-6px;"></div>
 
         <!-- 设备列表 -->
         <div class="card">
@@ -608,6 +609,8 @@ const api = {
     rule: '/api/plc/rule'
 };
 
+let cachedDevices = [];   // 设备列表缓存，供规则条件里的设备下拉框使用
+
 function openModal(id) { document.getElementById(id).classList.add('show'); }
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 function $(id) { return document.getElementById(id); }
@@ -797,6 +800,7 @@ function loadDevices() {
         .then(r => r.json()).then(d => {
             if (!d.success) return;
             const devs = d.data || [];
+            cachedDevices = devs;
             $('device-stats').innerHTML = `
                 <div class="stat-card"><div class="num">${devs.length}</div><div class="label">设备总数</div></div>
                 <div class="stat-card"><div class="num">${devs.filter(x=>x.connected).length}</div><div class="label">已连接</div></div>
@@ -942,16 +946,11 @@ function loadVariables() {
     fetch(url).then(r => r.json()).then(d => {
         if (!d.success) return;
         const vars = d.data || [];
-        // update stats
         const pollCount = vars.filter(v => v.pollEnable).length;
-        const statEl = $('device-stats');
-        if (statEl.querySelectorAll('.stat-card').length <= 2) {
-            statEl.innerHTML += `<div class="stat-card"><div class="num">${vars.length}</div><div class="label">变量总数</div></div>
-                <div class="stat-card"><div class="num">${pollCount}</div><div class="label">轮询变量</div></div>`;
-        } else {
-            statEl.querySelectorAll('.stat-card')[2].querySelector('.num').textContent = vars.length;
-            statEl.querySelectorAll('.stat-card')[3].querySelector('.num').textContent = pollCount;
-        }
+        // 变量统计写入独立容器，避免与设备统计竞态互相覆盖
+        $('variable-stats').innerHTML = `
+            <div class="stat-card"><div class="num">${vars.length}</div><div class="label">变量总数</div></div>
+            <div class="stat-card"><div class="num">${pollCount}</div><div class="label">轮询变量</div></div>`;
         $('variable-tbody').innerHTML = vars.map(v => `<tr>
             <td>${v.deviceCode || '-'}</td><td><strong>${v.varName || '-'}</strong></td>
             <td>${v.varAddress || '-'}</td><td>${v.dataType || '-'}</td>
@@ -1085,91 +1084,139 @@ function loadRules() {
         const rules = d.data || [];
         $('rule-tbody').innerHTML = rules.map(r => `<tr>
             <td><strong>${r.ruleCode}</strong></td><td>${r.ruleName || '-'}</td>
-            <td>${r.triggerType || '-'}</td><td>${r.conditionCount || 0}</td>
+            <td>${r.triggerMode || '-'}</td><td>${r.conditionCount || 0}</td>
             <td><span class="badge ${r.enabled?'badge-on':'badge-off'}">${r.enabled?'启用':'禁用'}</span></td>
             <td>
-                <button class="btn btn-sm" onclick="editRule('${r.ruleCode}')">编辑</button>
-                <button class="btn btn-red btn-sm" onclick="deleteRule('${r.ruleCode}')">删除</button>
+                <button class="btn btn-sm" onclick="editRule(${r.id})">编辑</button>
+                <button class="btn btn-red btn-sm" onclick="deleteRule(${r.id})">删除</button>
             </td>
         </tr>`).join('');
     });
 }
 
-function openRuleModal(code) {
-    $('rule-modal-title').textContent = code ? '编辑规则' : '新增规则';
-    $('rule-edit-id').value = code || '';
-    if (code) {
+function deviceOptionsHtml(selected) {
+    if (!cachedDevices.length) return '<option value="">（无设备）</option>';
+    return cachedDevices.map(d => `<option value="${d.deviceCode}" ${selected === d.deviceCode ? 'selected' : ''}>${d.deviceCode}</option>`).join('');
+}
+
+function openRuleModal(id) {
+    ruleConditionIdx = 0;
+    $('rule-conditions').innerHTML = '';
+    $('rule-modal-title').textContent = id ? '编辑规则' : '新增规则';
+    $('rule-edit-id').value = id || '';   // 存数字 id（后端 delete 按 Long id）
+    if (id) {
         fetch(api.rule + '/list').catch(() => null).then(r => r && r.json()).then(d => {
-            const rl = (d.data || []).find(x => x.ruleCode === code);
+            const rl = (d.data || []).find(x => x.id === id);
             if (!rl) return;
             $('rule-code').value = rl.ruleCode; $('rule-code').disabled = true;
             $('rule-name').value = rl.ruleName || '';
-            $('rule-trigger').value = rl.triggerType || 'EDGE';
-            $('rule-cooldown').value = rl.cooldownMs || 1000;
+            // 后端字段为 triggerMode / debounceMs / logicExpr
+            $('rule-trigger').value = rl.triggerMode || 'EDGE';
+            $('rule-cooldown').value = rl.debounceMs || 1000;
             $('rule-logic').value = rl.logicExpr || '';
             $('rule-action').value = rl.actionType || 'EVENT';
             $('rule-actionConfig').value = rl.actionConfig || '';
+        });
+        // 加载已有条件（后端 /rule/condition/list）
+        fetch(api.rule + '/condition/list?ruleId=' + id).then(r => r.json()).then(cd => {
+            (cd.data || []).forEach(c => addCondition(c));
         });
     } else {
         $('rule-code').value = ''; $('rule-code').disabled = false;
         $('rule-name').value = ''; $('rule-trigger').value = 'EDGE';
         $('rule-cooldown').value = 1000; $('rule-logic').value = '';
         $('rule-action').value = 'EVENT'; $('rule-actionConfig').value = '';
-        $('rule-conditions').innerHTML = '';
     }
     openModal('modal-rule');
 }
 
 let ruleConditionIdx = 0;
-function addCondition(alias, varName, operator, value) {
+function addCondition(c) {
+    c = c || {};
     ruleConditionIdx++;
     const div = document.createElement('div');
-    div.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:6px;';
-    div.innerHTML = `<span style="font-size:12px;min-width:20px;color:var(--accent);">${String.fromCharCode(64+ruleConditionIdx)}</span>
-        <input placeholder="变量名" style="flex:1;padding:6px 8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${alias||''}">
-        <select style="width:80px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;">
-            <option value="EQ" ${operator==='EQ'?'selected':''}>等于</option>
-            <option value="NE" ${operator==='NE'?'selected':''}>不等于</option>
-            <option value="GT" ${operator==='GT'?'selected':''}>大于</option>
-            <option value="LT" ${operator==='LT'?'selected':''}>小于</option>
-            <option value="TRUE" ${operator==='TRUE'?'selected':''}>为真</option>
-            <option value="FALSE" ${operator==='FALSE'?'selected':''}>为假</option>
+    div.className = 'rule-cond-row';
+    div.dataset.id = c.id != null ? c.id : '';
+    div.style.cssText = 'display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap;';
+    div.innerHTML = `
+        <span style="font-size:12px;min-width:20px;color:var(--accent);">${String.fromCharCode(64+ruleConditionIdx)}</span>
+        <select class="rc-device" style="width:130px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;">${deviceOptionsHtml(c.deviceCode)}</select>
+        <input class="rc-var" placeholder="点表变量名" style="flex:1;min-width:120px;padding:6px 8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${c.varName || ''}">
+        <select class="rc-op" style="width:90px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;">
+            <option value="EQ" ${c.operator==='EQ'?'selected':''}>等于</option>
+            <option value="NE" ${c.operator==='NE'?'selected':''}>不等于</option>
+            <option value="GT" ${c.operator==='GT'?'selected':''}>大于</option>
+            <option value="LT" ${c.operator==='LT'?'selected':''}>小于</option>
+            <option value="GE" ${c.operator==='GE'?'selected':''}>≥</option>
+            <option value="LE" ${c.operator==='LE'?'selected':''}>≤</option>
+            <option value="TRUE" ${c.operator==='TRUE'?'selected':''}>为真</option>
+            <option value="FALSE" ${c.operator==='FALSE'?'selected':''}>为假</option>
         </select>
-        <input placeholder="值" style="width:100px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${value||''}">
+        <input class="rc-val" placeholder="期望值" style="width:100px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${c.expectedValue != null ? c.expectedValue : ''}">
+        <input class="rc-alias" placeholder="输出别名" style="width:90px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${c.alias || ''}">
         <button onclick="this.parentElement.remove()" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:16px;">×</button>`;
     $('rule-conditions').appendChild(div);
 }
 
 function saveRule() {
-    const conditions = [];
-    $('rule-conditions').querySelectorAll('div').forEach(div => {
-        const inputs = div.querySelectorAll('input');
-        const select = div.querySelector('select');
-        if (inputs[0].value) conditions.push({ alias: inputs[0].value, operator: select.value, value: inputs[1].value });
-    });
+    const ruleCode = $('rule-code').value.trim();
+    if (!ruleCode) { alert('请输入规则编码'); return; }
     const body = {
-        ruleCode: $('rule-code').value.trim(),
+        ruleCode: ruleCode,
         ruleName: $('rule-name').value.trim() || null,
-        triggerType: $('rule-trigger').value,
-        cooldownMs: parseInt($('rule-cooldown').value) || 1000,
+        triggerMode: $('rule-trigger').value,        // 后端字段名
+        debounceMs: parseInt($('rule-cooldown').value) || 1000,
         logicExpr: $('rule-logic').value.trim() || null,
         actionType: $('rule-action').value,
         actionConfig: $('rule-actionConfig').value.trim() || null,
-        conditions: conditions,
         enabled: 1
     };
     if ($('rule-edit-id').value) body.id = parseInt($('rule-edit-id').value);
     fetch(api.rule + '/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
         .then(r => r.json()).then(d => {
-            if (d.success) { closeModal('modal-rule'); loadRules(); }
-            else alert(d.message || '保存失败');
+            if (!d.success) { alert(d.message || '保存失败'); return; }
+            const ruleId = (d.data && d.data.id) || body.id;
+            syncRuleConditions(ruleId).then(() => { closeModal('modal-rule'); loadRules(); });
         });
 }
 
-function editRule(code) { openRuleModal(code); }
-function deleteRule(code) {
-    if (!confirm('确认删除规则 ' + code + '？')) return;
-    fetch(api.rule + '/delete/' + code, { method: 'POST' })
+// 条件行通过独立接口持久化（后端 /rule/condition/save，删除走 /rule/condition/delete/{id}）
+function syncRuleConditions(ruleId) {
+    if (!ruleId) return Promise.resolve();
+    const rows = Array.from($('rule-conditions').querySelectorAll('.rule-cond-row'));
+    const current = rows.map((div, i) => ({
+        id: div.dataset.id ? parseInt(div.dataset.id) : null,
+        deviceCode: div.querySelector('.rc-device').value,
+        varName: div.querySelector('.rc-var').value.trim(),
+        operator: div.querySelector('.rc-op').value,
+        expectedValue: div.querySelector('.rc-val').value.trim(),
+        alias: div.querySelector('.rc-alias').value.trim() || null,
+        seq: i + 1
+    }));
+    return fetch(api.rule + '/condition/list?ruleId=' + ruleId).then(r => r.json()).then(cd => {
+        const existing = cd.data || [];
+        const currentIds = new Set(current.filter(c => c.id).map(c => c.id));
+        const dels = existing.filter(c => c.id != null && !currentIds.has(c.id))
+            .map(c => fetch(api.rule + '/condition/delete/' + c.id, { method: 'POST' }));
+        return Promise.all(dels);
+    }).then(() => {
+        const saves = current.filter(c => c.deviceCode && c.varName).map(c => {
+            const payload = {
+                ruleId: ruleId, deviceCode: c.deviceCode, varName: c.varName,
+                operator: c.operator, expectedValue: c.expectedValue, alias: c.alias, seq: c.seq
+            };
+            if (c.id) payload.id = c.id;
+            return fetch(api.rule + '/condition/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+                .then(r => r.json());
+        });
+        return Promise.all(saves);
+    });
+}
+
+function editRule(id) { openRuleModal(id); }
+function deleteRule(id) {
+    if (!confirm('确认删除规则 ' + id + '？')) return;
+    fetch(api.rule + '/delete/' + id, { method: 'POST' })
         .then(r => r.json()).then(d => { if (d.success) loadRules(); else alert(d.message); });
 }
 
@@ -1184,13 +1231,17 @@ function ioLoadDevices() {
         const sel = $('io-device');
         sel.innerHTML = '';
         if (d.success && d.data && d.data.length) {
+            const codes = d.data.map(dev => dev.deviceCode);
             d.data.forEach(dev => {
                 const opt = document.createElement('option');
                 opt.value = dev.deviceCode;
                 opt.textContent = (dev.deviceName || dev.deviceCode) + ' (' + (dev.ip || '?') + ')';
                 sel.appendChild(opt);
             });
-            currentIoDevice = d.data[0].deviceCode;
+            // 若当前已选中的设备仍在列表里，则保持不变，避免切回页签时轮询偷偷换成第一个设备
+            if (!currentIoDevice || !codes.includes(currentIoDevice)) {
+                currentIoDevice = d.data[0].deviceCode;
+            }
             sel.value = currentIoDevice;
             return loadIoStations();
         }
