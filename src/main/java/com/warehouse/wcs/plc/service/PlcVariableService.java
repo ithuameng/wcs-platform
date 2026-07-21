@@ -98,6 +98,17 @@ public class PlcVariableService {
         return false;
     }
 
+    /** 切换是否轮询（仅更新 pollEnable 字段，刷新缓存） */
+    public PlcVariableEntity togglePoll(Long id, Boolean pollEnable) {
+        PlcVariableEntity v = mapper.selectById(id);
+        if (v == null) throw new RuntimeException("变量不存在: id=" + id);
+        v.setPollEnable(pollEnable);
+        mapper.updateById(v);
+        reloadCache();
+        log.info("PLC 变量轮询状态已切换: id={}, pollEnable={}", id, pollEnable);
+        return v;
+    }
+
     public void reloadCache() {
         List<PlcVariableEntity> entities = mapper.selectList(null);
         cache.clear();

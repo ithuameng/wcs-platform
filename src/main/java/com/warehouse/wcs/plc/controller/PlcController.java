@@ -177,6 +177,18 @@ public class PlcController {
         }
     }
 
+    @PostMapping("/variable/toggle-poll")
+    public Map<String, Object> togglePoll(@RequestBody Map<String, Object> body) {
+        try {
+            Long id = ((Number) body.get("id")).longValue();
+            Boolean pollEnable = (Boolean) body.get("pollEnable");
+            PlcVariableEntity v = variableService.togglePoll(id, pollEnable);
+            return ok("data", toVarMap(v));
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
     @GetMapping("/variable/list")
     public Map<String, Object> listVariable(@RequestParam(required = false) String deviceCode) {
         try {

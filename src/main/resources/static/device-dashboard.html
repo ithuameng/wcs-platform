@@ -159,6 +159,11 @@
         .btn-green:hover { background: var(--green); color: #04221f; border-color: var(--green); }
         .btn-red { border-color: var(--red-border); color: var(--red); background: var(--red-bg); }
         .btn-red:hover { background: var(--red); color: #fff; border-color: var(--red); }
+        /* 开关式按钮（轮询 ON/OFF） */
+        .btn-on { background: var(--green); color: #04221f; border-color: var(--green); font-weight:600; min-width:48px; }
+        .btn-on:hover { background: var(--green); color: #04221f; }
+        .btn-off { background: var(--bg); color: var(--text2); border-color: var(--border); min-width:48px; }
+        .btn-off:hover { color: var(--text); }
         .btn-orange { border-color: var(--orange); color: var(--orange); background: rgba(245,166,35,.08); }
         .btn-orange:hover { background: var(--orange); color: #2a1c00; }
 
@@ -173,6 +178,13 @@
         }
         .form-group > input:focus, .form-group > select:focus, .form-group > textarea:focus {
             outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+        .form-group > input[type=checkbox],
+        .form-group > input[type=radio] {
+            width: 16px; height: 16px; padding: 0; margin: 0;
+            accent-color: var(--accent); cursor: pointer;
+            background: transparent; border: none; border-radius: 0;
+            box-shadow: none;
         }
         .form-group textarea { resize: vertical; min-height: 60px; }
         .form-row { display: flex; gap: 14px; }
@@ -537,6 +549,14 @@
         <div class="form-row">
             <div class="form-group"><label>读写方向</label><select id="variable-rw"><option value="READ">READ</option><option value="WRITE">WRITE</option></select></div>
             <div class="form-group"><label>STRING 长度</label><input id="variable-strLen" type="number" value="20"></div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+                    <input type="checkbox" id="variable-pollEnable"> 是否轮询
+                </label>
+            </div>
+            <div class="form-group"><label>轮询间隔(ms)</label><input id="variable-pollInterval" type="number" min="50" step="50" value="1000" placeholder="1000"></div>
         </div>
         <div class="form-group"><label>备注</label><input id="variable-remark"></div>
         <div class="modal-footer">
@@ -910,7 +930,7 @@ function loadVariables() {
         if (!d.success) return;
         const vars = d.data || [];
         // update stats
-        const pollCount = vars.filter(v => v.pollEnabled === 1).length;
+        const pollCount = vars.filter(v => v.pollEnable).length;
         const statEl = $('device-stats');
         if (statEl.querySelectorAll('.stat-card').length <= 2) {
             statEl.innerHTML += `<div class="stat-card"><div class="num">${vars.length}</div><div class="label">变量总数</div></div>
@@ -922,7 +942,8 @@ function loadVariables() {
         $('variable-tbody').innerHTML = vars.map(v => `<tr>
             <td>${v.deviceCode || '-'}</td><td><strong>${v.varName || '-'}</strong></td>
             <td>${v.varAddress || '-'}</td><td>${v.dataType || '-'}</td>
-            <td>${v.readWrite || '-'}</td><td>${v.pollEnabled===1?'✓':''}</td>
+            <td>${v.readWrite || '-'}</td>
+            <td><button class="btn btn-sm ${v.pollEnable?'btn-on':'btn-off'}" onclick="toggleVariablePoll(${v.id},${!!v.pollEnable})">${v.pollEnable?'ON':'OFF'}</button></td>
             <td>
                 <button class="btn btn-sm" onclick="editVariable(${v.id})">编辑</button>
                 <button class="btn btn-red btn-sm" onclick="deleteVariable(${v.id})">删除</button>
@@ -945,12 +966,16 @@ function openVariableModal(id) {
                 $('variable-type').value = v.dataType || 'BOOL';
                 $('variable-rw').value = v.readWrite || 'READ';
                 $('variable-strLen').value = v.strLength || 20;
+                $('variable-pollEnable').checked = !!v.pollEnable;
+                $('variable-pollInterval').value = v.pollInterval || 1000;
                 $('variable-remark').value = v.remark || '';
             });
     } else {
         $('variable-name').value = ''; $('variable-address').value = '';
         $('variable-type').value = 'BOOL'; $('variable-rw').value = 'READ';
         $('variable-strLen').value = 20; $('variable-remark').value = '';
+        $('variable-pollEnable').checked = true;
+        $('variable-pollInterval').value = 1000;
     }
     loadDevices();
     openModal('modal-variable');
@@ -964,8 +989,9 @@ function saveVariable() {
         dataType: $('variable-type').value,
         readWrite: $('variable-rw').value,
         strLength: parseInt($('variable-strLen').value) || null,
-        remark: $('variable-remark').value.trim() || null,
-        pollEnabled: 1
+        pollEnable: $('variable-pollEnable').checked,
+        pollInterval: parseInt($('variable-pollInterval').value) || 1000,
+        remark: $('variable-remark').value.trim() || null
     };
     if ($('variable-edit-id').value) body.id = parseInt($('variable-edit-id').value);
     fetch(api.device + '/variable/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -980,6 +1006,17 @@ function deleteVariable(id) {
     if (!confirm('确认删除此变量？')) return;
     fetch(api.device + '/variable/delete/' + id, { method: 'POST' })
         .then(r => r.json()).then(d => { if (d.success) loadVariables(); else alert(d.message); });
+}
+
+// 快速切换变量是否参与轮询（不打开弹框）
+function toggleVariablePoll(id, current) {
+    fetch(api.device + '/variable/toggle-poll', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: id, pollEnable: !current })
+    }).then(r => r.json()).then(d => {
+        if (d.success) loadVariables();
+        else alert(d.message || '切换失败');
+    });
 }
 
 // ==================== MANUAL READ/WRITE ====================
