@@ -270,7 +270,9 @@ public class PlcController {
     /** 按设备 protocol 判断是否为 Modbus 设备（路由连接管理用） */
     private boolean isModbus(String deviceCode) {
         PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
-        return dev != null && "MODBUS_TCP".equalsIgnoreCase(dev.getProtocol());
+        if (dev == null) return false;
+        String proto = dev.getProtocol();
+        return "MODBUS_TCP".equalsIgnoreCase(proto) || "MODBUS_IO".equalsIgnoreCase(proto);
     }
 
     private Map<String, Object> toDeviceMap(PlcDeviceEntity d) {
@@ -278,6 +280,7 @@ public class PlcController {
         m.put("id", d.getId());
         m.put("deviceCode", d.getDeviceCode());
         m.put("deviceName", d.getDeviceName());
+        m.put("productCode", d.getProductCode());
         m.put("ip", d.getIp());
         m.put("port", d.getPort());
         m.put("rack", d.getRack());

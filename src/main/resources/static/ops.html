@@ -55,7 +55,12 @@
 </head>
 <body>
 
-<div id="app-header"></div>
+<header class="header">
+  <div class="header-left">
+    <a href="/index.html" class="logo" title="配置首页">S</a>
+    <h1>调度控制台</h1>
+  </div>
+</header>
 
 <!-- ===== Hero ===== -->
 <div class="hero">
@@ -128,7 +133,7 @@
 
 <script src="/common.js"></script>
 <script>
-renderHeader(null, 'ops');
+
 
 async function overview() {
   try {

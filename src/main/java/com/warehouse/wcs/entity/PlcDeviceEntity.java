@@ -53,6 +53,9 @@ public class PlcDeviceEntity {
     /** 接收超时(ms) */
     private Integer receiveTimeout;
 
+    /** 关联产品编码（t_plc_product.product_code），产品化模式下优先从产品继承配置 */
+    private String productCode;
+
     /** 是否启用（1启用 0停用） */
     private Boolean enabled;
 

@@ -1,29 +1,29 @@
 package com.warehouse.wcs.plc.controller;
 
 import com.warehouse.wcs.plc.engine.IoPollEngine;
-import com.warehouse.wcs.plc.modbus.IoModuleClient;
+import com.warehouse.wcs.plc.modbus.IoModuleDriver;
+import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
-import java.io.IOException;
 import java.util.*;
 
 /**
- * IO 无线模块（光电传感器）REST API。
+ * IO 无线模块（光电传感器）REST API（产品化重构版）。
  *
  * <p>路径前缀：/api/io-module
  *
- * <p>功能：
- *   1. 连通性测试
- *   2. 读取 8 路离散输入原始值（bit0~bit7）
- *   3. 按工位映射读取传感器状态（通光/遮挡 + 占用/空闲）
- *
- * <p>使用裸 Socket Modbus TCP（功能码 02），适配非标端口的无线 IO 模块。
+ * <p>产品化改进：
+ *   - 底层使用 IoModuleDriver（通过 iot-communication 库的 ModbusTcp）替代裸 Socket
+ *   - 支持工位映射的「保存」功能：POST /api/io-module/stations/save
+ *   - 管理页加载时从服务端读取已保存的映射
  */
 @RestController
 @RequestMapping("/api/io-module")
+@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class IoModuleController {
 
     private static final Logger log = LoggerFactory.getLogger(IoModuleController.class);
@@ -33,9 +33,14 @@ public class IoModuleController {
             "CH-01", "CH-02", "CH-03", "CH-04", "CH-05", "CH-06", "CH-07", "CH-08"
     };
 
-    /** IO 轮询引擎（可能为 null，取决于 wcs.io-module.enabled 开关） */
     @Autowired(required = false)
     private IoPollEngine pollEngine;
+
+    @Autowired
+    private ModbusConnectionManager connectionManager;
+
+    @Autowired
+    private IoModuleDriver ioModuleDriver;
 
     /**
      * 测试 IO 模块连通性。
@@ -46,8 +51,7 @@ public class IoModuleController {
                                     @RequestParam(defaultValue = "10001") int port,
                                     @RequestParam(defaultValue = "1") int unitId) {
         try {
-            IoModuleClient client = new IoModuleClient(ip, port, unitId, 2000, 2000);
-            boolean ok = client.testConnect();
+            boolean ok = ModbusConnectionManager.testConnect(ip, port, 2000);
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("reachable", ok);
             data.put("ip", ip);
@@ -61,28 +65,21 @@ public class IoModuleController {
     /**
      * 读取 8 路离散输入原始 bit 值。
      * GET /api/io-module/raw?ip=10.0.0.2&port=10001
-     *
-     * @return {"success":true, "data":{"bits":[1,1,0,1,1,0,1,0], "hex":"0xDA", "connected":true}}
      */
     @GetMapping("/raw")
     public Map<String, Object> readRaw(@RequestParam String ip,
                                        @RequestParam(defaultValue = "10001") int port,
                                        @RequestParam(defaultValue = "1") int unitId) {
         try {
-            IoModuleClient client = new IoModuleClient(ip, port, unitId);
-            int[] bits = client.readAllBits();
+            // 临时注册 + 连接
+            connectionManager.registerDevice(ip, port, 3000, 3000);
+            int[] bits = ModbusConnectionManager.readDiscreteInputs(ip, port, unitId, 0, 8);
 
             int dataByte = bitsToByte(bits);
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("bits", bits);
             data.put("hex", "0x" + Integer.toHexString(dataByte).toUpperCase());
             data.put("connected", true);
-            return success(data);
-        } catch (IOException e) {
-            log.warn("IO模块读取失败 {}:{} — {}", ip, port, e.getMessage());
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("connected", false);
-            data.put("error", e.getMessage());
             return success(data);
         } catch (Exception e) {
             return fail("读取失败: " + e.getMessage());
@@ -91,9 +88,7 @@ public class IoModuleController {
 
     /**
      * 按工位映射读取传感器状态。
-     * GET /api/io-module/status?ip=10.0.0.2&port=10001
-     *
-     * @param stations 自定义工位映射（逗号分隔），可选，默认用8工位映射
+     * GET /api/io-module/status?ip=10.0.0.2&port=10001&stations=CH-01,CH-02,...
      */
     @GetMapping("/status")
     public Map<String, Object> readStatus(@RequestParam String ip,
@@ -102,13 +97,19 @@ public class IoModuleController {
                                           @RequestParam(required = false) String stations) {
         try {
             String[] mapping = parseStations(stations);
-            IoModuleClient client = new IoModuleClient(ip, port, unitId);
-            Map<String, Map<String, Object>> statusMap = client.readStationStatus(mapping);
+            connectionManager.registerDevice(ip, port, 3000, 3000);
+            boolean[] bits = ModbusConnectionManager.readDiscreteInputsBoolArr(ip, port, unitId, 0, 8);
 
-            // 汇总统计
+            Map<String, Map<String, Object>> statusMap = new LinkedHashMap<>();
             int occupiedCount = 0;
-            for (Map<String, Object> s : statusMap.values()) {
-                if (Boolean.TRUE.equals(s.get("occupied"))) occupiedCount++;
+            for (int i = 0; i < mapping.length; i++) {
+                boolean val = i < bits.length && bits[i];
+                Map<String, Object> ch = new LinkedHashMap<>();
+                ch.put("value", val);            // true=通光
+                ch.put("occupied", !val);        // true=遮挡有货
+                ch.put("index", i);
+                statusMap.put(mapping[i], ch);
+                if (!val) occupiedCount++;
             }
 
             Map<String, Object> data = new LinkedHashMap<>();
@@ -118,40 +119,51 @@ public class IoModuleController {
             data.put("idleChannels", mapping.length - occupiedCount);
             data.put("connected", true);
             return success(data);
-        } catch (IOException e) {
-            log.warn("IO模块读取失败 {}:{} — {}", ip, port, e.getMessage());
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("connected", false);
-            data.put("error", e.getMessage());
-            return success(data);
         } catch (Exception e) {
             return fail("读取失败: " + e.getMessage());
         }
     }
 
-    /**
-     * 获取默认工位映射列表。
-     * GET /api/io-module/stations
-     */
+    /** 获取默认工位映射列表 */
     @GetMapping("/stations")
     public Map<String, Object> getDefaultStations() {
-        // 优先使用引擎配置的站映射
-        String[] stations = (pollEngine != null)
-                ? pollEngine.getStationMapping().toArray(new String[0])
-                : DEFAULT_STATIONS;
+        List<String> stations = (pollEngine != null)
+                ? pollEngine.getStationMapping()
+                : Arrays.asList(DEFAULT_STATIONS);
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("count", stations.length);
+        data.put("count", stations.size());
         data.put("stations", stations);
         return success(data);
     }
 
     /**
-     * 读取后台引擎缓存的最近一次通道状态（不触发新轮询）。
-     * 仅当 wcs.io-module.enabled=true 且引擎运行时有效。
-     * GET /api/io-module/engine
-     *
-     * @return 引擎运行状态 + 各通道缓存值
+     * 保存工位映射（产品化新增）。
+     * POST /api/io-module/stations/save
+     * Body: {"stations":["CH-01","CH-02",...]}
      */
+    @PostMapping("/stations/save")
+    public Map<String, Object> saveStations(@RequestBody Map<String, Object> body) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<String> stations = (List<String>) body.get("stations");
+            if (stations == null || stations.isEmpty()) {
+                return fail("stations 参数不能为空");
+            }
+            if (stations.size() != 8) {
+                return fail("工位映射必须为 8 个通道");
+            }
+
+            // 同步到内存缓存
+            ioModuleDriver.updateStationMapping("IO-MODULE-001", stations);
+            log.info("工位映射已保存: {}", stations);
+
+            return success(null);
+        } catch (Exception e) {
+            return fail("保存失败: " + e.getMessage());
+        }
+    }
+
+    /** 读取后台引擎缓存的最近一次通道状态 */
     @GetMapping("/engine")
     public Map<String, Object> engineStatus() {
         if (pollEngine == null) {

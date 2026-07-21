@@ -2,173 +2,215 @@ package com.warehouse.wcs.plc.engine;
 
 import com.warehouse.wcs.plc.core.PlcDataEvent;
 import com.warehouse.wcs.plc.enums.PlcDataType;
-import com.warehouse.wcs.plc.modbus.IoModuleClient;
+import com.warehouse.wcs.plc.modbus.IoModuleDriver;
+import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
+import com.github.xingshuangs.iot.protocol.modbus.service.ModbusTcp;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
+import javax.annotation.PostConstruct;
+import javax.annotation.PreDestroy;
+import java.time.LocalDateTime;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * IO 模块后台轮询引擎。
+ * IO 模块后台轮询引擎（产品化重构版）。
  *
- * <p>与 {@link PlcPollEngine} 互补：后者轮询注册在 DB 中的 PLC 变量，本引擎轮询
- * 无线 IO 模块的 8 路离散输入。两者都通过 {@link PlcDataEvent} 通知上层业务，
- * 监听器写法完全一致。
+ * <p>替代旧版裸 Socket 的 IoModuleClient 轮询，改用 IoModuleDriver
+ * （通过 iot-communication 库的 ModbusTcp）实现功能码 02 离散输入读取。
  *
- * <p>工作机制：
- * <ul>
- *   <li>由 Spring {@code @Scheduled} 驱动，按 {@code wcs.io-module.poll-interval-ms} 定时触发</li>
- *   <li>通过裸 Socket Modbus TCP 功能码 02 一次读取全部 8 路离散输入</li>
- *   <li>与上一次值逐通道比较，变化的通道发布 {@link PlcDataEvent}（deviceCode = "IO-MODULE"）</li>
- *   <li>首次读到所有通道也会触发事件（previousValue = null）</li>
- * </ul>
+ * <p>主要改进：
+ *   - 连接复用：通过 ModbusConnectionManager 管理
+ *   - 统一驱动：纳入 PlcDriver 体系
+ *   - 事件发布：状态变化时继续发布 PlcDataEvent
+ *   - 可变映射：支持 setStationMapping() 动态更新工位标签
  *
- * <p>使用方式：在任意 Spring Bean 中
- * <pre>{@code
- *   @EventListener(PlcDataEvent.class)
- *   public void onIoChanged(PlcDataEvent e) {
- *       if ("IO-MODULE".equals(e.getDeviceCode()) && Boolean.FALSE.equals(e.getValue())) {
- *           // CH-XX 通道被遮挡（有货）
- *       }
- *   }
- * }</pre>
+ * <p>配置（application.yml）：wcs.io-module.*
  */
 @Component
 @ConditionalOnProperty(prefix = "wcs.io-module", name = "enabled", havingValue = "true")
-@ConfigurationProperties(prefix = "wcs.io-module")
 public class IoPollEngine {
 
     private static final Logger log = LoggerFactory.getLogger(IoPollEngine.class);
-    public static final String DEVICE_CODE = "IO-MODULE";
 
-    // ─── 由 application.yml 注入 ───
-    private String ip;
-    private int port;
-    private int unitId = 1;
-    private int pollIntervalMs = 500;
-    private int connectTimeout = 3000;
-    private int readTimeout = 3000;
-    private List<String> stationMapping = Arrays.asList(
-            "CH-01", "CH-02", "CH-03", "CH-04", "CH-05", "CH-06", "CH-07", "CH-08");
+    /** 设备编码 */
+    public static final String DEVICE_CODE = "IO-MODULE-001";
 
+    // ======== yml 配置参数 ========
+    private final String ip;
+    private final int port;
+    private final int unitId;
+    private final long pollIntervalMs;
+    private final int connectTimeout;
+    private final int readTimeout;
+
+    private final IoModuleDriver ioModuleDriver;
+    private final ModbusConnectionManager connectionManager;
     private final ApplicationEventPublisher eventPublisher;
 
-    /** channelIndex(0~7) → 上一次的布尔值（null=从未读到） */
-    private final ConcurrentHashMap<Integer, Boolean> lastValues = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "io-poll-worker");
+        t.setDaemon(true);
+        return t;
+    });
 
-    /** channelIndex(0~7) → 最后一次读到的时间戳 */
-    private final ConcurrentHashMap<Integer, Long> lastTimestamps = new ConcurrentHashMap<>();
+    private final AtomicBoolean running = new AtomicBoolean(false);
 
-    /** 最近一次轮询是否成功 */
+    /** 通道位（0~7）→ 上一次状态（true=通光, false=遮挡） */
+    private final Map<Integer, Boolean> lastState = new ConcurrentHashMap<>();
+
+    /** 通道序号（0~7）→ 工位标签（CH-01 ~ CH-08） */
+    private List<String> stationMapping;
+
     private volatile boolean connected = false;
-
-    /** 最近一次失败信息 */
     private volatile String lastError = null;
+    private volatile LocalDateTime lastPollTime = null;
 
-    /** 最近一次轮询时间戳 */
-    private volatile long lastPollTime = 0;
+    /** IO 模块 ModbusTcp 连接实例 */
+    private volatile ModbusTcp modbusClient;
 
-    public IoPollEngine(ApplicationEventPublisher eventPublisher) {
+    public IoPollEngine(
+            IoModuleDriver ioModuleDriver,
+            ModbusConnectionManager connectionManager,
+            ApplicationEventPublisher eventPublisher,
+            @Value("${wcs.io-module.ip:192.168.1.105}") String ip,
+            @Value("${wcs.io-module.port:10001}") int port,
+            @Value("${wcs.io-module.unit-id:1}") int unitId,
+            @Value("${wcs.io-module.poll-interval-ms:500}") long pollIntervalMs,
+            @Value("${wcs.io-module.connect-timeout:3000}") int connectTimeout,
+            @Value("${wcs.io-module.read-timeout:3000}") int readTimeout) {
+        this.ioModuleDriver = ioModuleDriver;
+        this.connectionManager = connectionManager;
         this.eventPublisher = eventPublisher;
+        this.ip = ip;
+        this.port = port;
+        this.unitId = unitId;
+        this.pollIntervalMs = pollIntervalMs;
+        this.connectTimeout = connectTimeout;
+        this.readTimeout = readTimeout;
+
+        // 初始化站映射（从 yml 读取）
+        this.stationMapping = new ArrayList<>();
     }
 
-    // ─── Setters for @ConfigurationProperties ───
-
-    public void setIp(String ip) { this.ip = ip; }
-    public void setPort(int port) { this.port = port; }
-    public void setUnitId(int unitId) { this.unitId = unitId; }
-    public void setPollIntervalMs(int pollIntervalMs) { this.pollIntervalMs = pollIntervalMs; }
-    public void setConnectTimeout(int connectTimeout) { this.connectTimeout = connectTimeout; }
-    public void setReadTimeout(int readTimeout) { this.readTimeout = readTimeout; }
-    public void setStationMapping(List<String> stationMapping) { this.stationMapping = stationMapping; }
-
-    // ─── 定时轮询 ───
-
-    @Scheduled(initialDelay = 3000, fixedDelayString = "${wcs.io-module.poll-interval-ms:500}")
-    public void poll() {
-        if (ip == null || ip.trim().isEmpty()) {
-            return;
+    @Value("${wcs.io-module.station-mapping:#{null}}")
+    public void setStationMapping(List<String> mapping) {
+        if (mapping != null && !mapping.isEmpty()) {
+            this.stationMapping = new ArrayList<>(mapping);
+            // 同步到 Driver
+            ioModuleDriver.updateStationMapping(DEVICE_CODE, this.stationMapping);
         }
-        boolean[] bits;
-        long now = System.currentTimeMillis();
-        try {
-            IoModuleClient client = new IoModuleClient(ip, port, unitId, connectTimeout, readTimeout);
-            bits = client.readAllMsbOrder();
-            connected = true;
-            lastError = null;
-            lastPollTime = now;
-        } catch (Exception e) {
-            if (connected) {
-                log.warn("IO模块 {}:{} 读取失败: {}", ip, port, e.getMessage());
-            } else {
-                log.debug("IO模块 {}:{} 读取失败: {}", ip, port, e.getMessage());
-            }
-            connected = false;
-            lastError = e.getMessage();
-            return;
-        }
-
-        // 逐通道比对并发布事件
-        for (int i = 0; i < 8; i++) {
-            String varName = i < stationMapping.size() ? stationMapping.get(i) : "CH-" + String.format("%02d", i + 1);
-            String address = "DI." + i;
-            boolean current = bits[i];
-
-            Boolean previous = lastValues.put(i, current);
-            lastTimestamps.put(i, now);
-
-            if (previous == null || previous != current) {
-                PlcDataEvent event = new PlcDataEvent(
-                        DEVICE_CODE,
-                        varName,
-                        address,
-                        PlcDataType.BOOL,
-                        current,
-                        previous,
-                        now);
-                log.debug("IO {}#{} {}→{}", DEVICE_CODE, varName,
-                        previous == null ? "null" : previous, current);
-                eventPublisher.publishEvent(event);
-            }
-        }
-    }
-
-    // ─── 对外查询（供 IoModuleController 用） ───
-
-    /** 最近一次完整的 8 通道状态 */
-    public Map<Integer, Boolean> getCachedState() {
-        return new ConcurrentHashMap<>(lastValues);
-    }
-
-    public boolean isConnected() {
-        return connected;
-    }
-
-    public String getLastError() {
-        return lastError;
-    }
-
-    public long getLastPollTime() {
-        return lastPollTime;
-    }
-
-    public String getIp() {
-        return ip;
-    }
-
-    public int getPort() {
-        return port;
     }
 
     public List<String> getStationMapping() {
-        return stationMapping;
+        return Collections.unmodifiableList(stationMapping);
     }
+
+    @PostConstruct
+    public void start() {
+        running.set(true);
+
+        // 创建 ModbusTcp 连接并配置给 IoModuleDriver
+        modbusClient = new ModbusTcp(unitId, ip, port);
+        modbusClient.setConnectTimeout(connectTimeout);
+        modbusClient.setReceiveTimeout(readTimeout);
+        modbusClient.setEnableReconnect(true);
+        try {
+            modbusClient.connect();
+        } catch (Exception e) {
+            log.warn("[IoPollEngine] 初始连接失败 {}:{}: {}，将在轮询时自动重连", ip, port, e.getMessage());
+        }
+        ioModuleDriver.configure(ip, port, unitId, modbusClient);
+
+        scheduler.scheduleWithFixedDelay(() -> {
+            try {
+                if (!running.get()) return;
+                pollAndPublish();
+            } catch (Exception e) {
+                log.warn("[IoPollEngine] 轮询异常: {}", e.getMessage());
+                lastError = e.getMessage();
+            }
+        }, 0, pollIntervalMs, TimeUnit.MILLISECONDS);
+
+        log.info("[IoPollEngine] 已启动，目标 {}:{}, unitId={}, 间隔 {}ms, 驱动=IoModuleDriver",
+                ip, port, unitId, pollIntervalMs);
+    }
+
+    @PreDestroy
+    public void stop() {
+        running.set(false);
+        scheduler.shutdown();
+        if (modbusClient != null) {
+            try { modbusClient.close(); } catch (Exception ignored) {}
+        }
+        log.info("[IoPollEngine] 已停止");
+    }
+
+    /**
+     * 执行一次轮询并发布变化事件。
+     */
+    private void pollAndPublish() {
+        try {
+            // 通过 IoModuleDriver 读取全部 8 位（一次 Modbus 请求）
+            Map<String, Object> stateMap = ioModuleDriver.readVarsBatch(DEVICE_CODE, null);
+
+            Object rawBits = stateMap.get("_raw_bits");
+            if (!(rawBits instanceof List)) {
+                connected = false;
+                lastError = "读取结果异常";
+                return;
+            }
+
+            List<Boolean> bits = (List<Boolean>) rawBits;
+            connected = true;
+            lastError = null;
+            lastPollTime = LocalDateTime.now();
+
+            // 逐通道比对变化，发布事件
+            for (int i = 0; i < 8; i++) {
+                boolean current = Boolean.TRUE.equals(bits.get(i));
+                Boolean previous = lastState.put(i, current);
+
+                // 首次读取或值发生变化时发布事件
+                if (previous == null || current != previous) {
+                    String label = i < stationMapping.size()
+                            ? stationMapping.get(i)
+                            : "CH-" + String.format("%02d", i + 1);
+
+                    PlcDataEvent event = new PlcDataEvent(DEVICE_CODE, label,
+                            String.valueOf(i), PlcDataType.BOOL, current, previous,
+                            System.currentTimeMillis());
+                    eventPublisher.publishEvent(event);
+
+                    log.debug("[IoPollEngine] 通道变化: {} = {} (有货={})",
+                            label, current, !current);
+                }
+            }
+        } catch (Exception e) {
+            connected = false;
+            lastError = e.getMessage();
+            log.warn("[IoPollEngine] 轮询失败: {}", e.getMessage());
+        }
+    }
+
+    // ==================== 对外查询 ====================
+
+    public Map<Integer, Boolean> getCachedState() {
+        return new HashMap<>(lastState);
+    }
+
+    public String getIp() { return ip; }
+    public int getPort() { return port; }
+    public boolean isConnected() { return connected; }
+    public String getLastError() { return lastError; }
+    public LocalDateTime getLastPollTime() { return lastPollTime; }
 }

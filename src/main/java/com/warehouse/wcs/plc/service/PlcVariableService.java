@@ -45,6 +45,17 @@ public class PlcVariableService {
         return cache.get(key(deviceCode, varName));
     }
 
+    /** 获取指定设备下的所有变量 */
+    public List<PlcVariableEntity> getByDeviceCode(String deviceCode) {
+        List<PlcVariableEntity> result = new ArrayList<>();
+        for (PlcVariableEntity v : cache.values()) {
+            if (deviceCode.equals(v.getDeviceCode())) {
+                result.add(v);
+            }
+        }
+        return result;
+    }
+
     public List<PlcVariableEntity> listAll() {
         return new ArrayList<>(cache.values());
     }

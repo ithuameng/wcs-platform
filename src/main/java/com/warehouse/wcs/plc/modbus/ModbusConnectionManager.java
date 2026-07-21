@@ -8,7 +8,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -141,5 +144,89 @@ public class ModbusConnectionManager {
             result.put(dev.getDeviceCode(), item);
         }
         return result;
+    }
+
+    // ==================== IO 模块扩展方法（产品化新增） ====================
+
+    /**
+     * 临时注册设备（不从 DB 查询，用于 IO 模块的动态连接）。
+     * 用于 ping/raw/status 等操作，使用完毕后应调用 disconnect。
+     */
+    public void registerDevice(String ip, int port, int connectTimeout, int readTimeout) {
+        String key = "ADR_" + ip + ":" + port;
+        if (connections.containsKey(key) && connections.get(key).checkConnected()) {
+            return;
+        }
+        ModbusTcp client = new ModbusTcp(1, ip, port);
+        client.setConnectTimeout(connectTimeout);
+        client.setReceiveTimeout(readTimeout);
+        client.setEnableReconnect(true);
+        try {
+            client.connect();
+            connections.put(key, client);
+        } catch (Exception e) {
+            log.warn("Modbus临时注册失败 {}:{} — {}", ip, port, e.getMessage());
+        }
+    }
+
+    /**
+     * 连接并获取 ModbusTcp（用于 IoModuleDriver）。
+     */
+    public ModbusTcp connectAndGetModbusTcp(String deviceCode) {
+        return getOrConnect(deviceCode);
+    }
+
+    // ==================== 静态工具方法 ====================
+
+    /**
+     * 测试 Modbus TCP 连通性。
+     */
+    public static boolean testConnect(String ip, int port, int timeout) {
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(ip, port), timeout);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * 读取离散输入（功能码 02），返回 int 数组。
+     */
+    public static int[] readDiscreteInputs(String ip, int port, int unitId, int offset, int count) {
+        ModbusTcp client = new ModbusTcp(unitId, ip, port);
+        client.setConnectTimeout(2000);
+        client.setReceiveTimeout(2000);
+        try {
+            client.connect();
+            List<Boolean> bits = client.readDiscreteInput(unitId, offset, count);
+            int[] result = new int[count];
+            for (int i = 0; i < count; i++) {
+                result[i] = (i < bits.size() && Boolean.TRUE.equals(bits.get(i))) ? 1 : 0;
+            }
+            return result;
+        } finally {
+            try { client.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /**
+     * 读取离散输入（功能码 02），返回 boolean 数组。
+     */
+    public static boolean[] readDiscreteInputsBoolArr(String ip, int port, int unitId, int offset, int count) {
+        ModbusTcp client = new ModbusTcp(unitId, ip, port);
+        client.setConnectTimeout(2000);
+        client.setReceiveTimeout(2000);
+        try {
+            client.connect();
+            List<Boolean> list = client.readDiscreteInput(unitId, offset, count);
+            boolean[] result = new boolean[count];
+            for (int i = 0; i < count; i++) {
+                result[i] = i < list.size() && Boolean.TRUE.equals(list.get(i));
+            }
+            return result;
+        } finally {
+            try { client.close(); } catch (Exception ignored) {}
+        }
     }
 }

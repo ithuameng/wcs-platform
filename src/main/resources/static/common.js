@@ -27,28 +27,11 @@ const OPS_NAV = {
 function renderHeader(active, mode) {
   const el = document.getElementById('app-header');
   if (!el) return;
-  const isOps = mode !== 'config';           // 业务页：home 指向 ops.html
+  const isOps = mode !== 'config';
   const home = isOps ? '/ops.html' : '/index.html';
   let html = '<div class="header-left">'
-    + '<a href="' + home + '" class="logo" title="业务控制台首页">S</a>'
-    + '<h1>调度控制台</h1></div><div class="header-right">';
-
-  function link(item) {
-    const cls = item.href === active ? 'nav-link active' : 'nav-link';
-    return '<a class="' + cls + '" href="' + item.href + '">' + item.label + '</a>';
-  }
-  if (isOps) {
-    // 业务页：仅展示运营/运行监控导航，不展示配置页导航
-    OPS_NAV.ops.forEach(i => html += link(i));
-    html += '<span class="nav-sep"></span>';
-    html += '<a class="nav-link" href="/index.html" title="返回配置首页">⚙️ 配置首页</a>';
-  } else {
-    // 配置页：仅展示配置页导航 + 单一业务入口
-    OPS_NAV.config.forEach(i => html += link(i));
-    html += '<span class="nav-sep"></span>';
-    html += '<a class="nav-link" href="/ops.html" title="进入业务控制台">📊 运行监控</a>';
-  }
-  html += '</div>';
+    + '<a href="' + home + '" class="logo" title="返回首页">S</a>'
+    + '<h1>调度控制台</h1></div>';
   el.outerHTML = '<header class="header">' + html + '</header>';
 }
 
