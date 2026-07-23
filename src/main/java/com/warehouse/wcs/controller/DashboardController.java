@@ -8,9 +8,11 @@ import com.warehouse.wcs.service.pool.AccumulationTimer;
 import com.warehouse.wcs.service.pool.ActiveChannelManager;
 import com.warehouse.wcs.service.pool.OrderPoolService;
 import com.warehouse.wcs.service.replenish.AutoReplenishScheduler;
+import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskHistoryService;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import com.warehouse.wcs.service.wms.ApiLogService;
+import com.warehouse.wcs.service.wms.WmsTaskService;
 import com.warehouse.wcs.service.wms.WmsCallbackService;
 import org.springframework.web.bind.annotation.*;
 
@@ -45,9 +47,11 @@ public class DashboardController {
     private final ActiveChannelManager activeChannelManager;
     private final TaskHistoryService taskHistoryService;
     private final ApiLogService apiLogService;
+    private final WmsTaskService wmsTaskService;
     private final WmsCallbackService wmsCallbackService;
     private final AutoReplenishScheduler autoReplenishScheduler;
     private final LocationManageService locationManageService;
+    private final StepExecutor stepExecutor;
 
     public DashboardController(TaskPlanStore taskPlanStore,
                                AgvTaskQueue agvTaskQueue,
@@ -57,9 +61,11 @@ public class DashboardController {
                                ActiveChannelManager activeChannelManager,
                                TaskHistoryService taskHistoryService,
                                ApiLogService apiLogService,
+                               WmsTaskService wmsTaskService,
                                WmsCallbackService wmsCallbackService,
                                AutoReplenishScheduler autoReplenishScheduler,
-                               LocationManageService locationManageService) {
+                               LocationManageService locationManageService,
+                               StepExecutor stepExecutor) {
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.positionService = positionService;
@@ -68,9 +74,11 @@ public class DashboardController {
         this.activeChannelManager = activeChannelManager;
         this.taskHistoryService = taskHistoryService;
         this.apiLogService = apiLogService;
+        this.wmsTaskService = wmsTaskService;
         this.wmsCallbackService = wmsCallbackService;
         this.autoReplenishScheduler = autoReplenishScheduler;
         this.locationManageService = locationManageService;
+        this.stepExecutor = stepExecutor;
     }
 
     // ==================== 任务监控 ====================
@@ -97,6 +105,8 @@ public class DashboardController {
                 if (s.getStatus() == StepStatus.DONE) done++;
                 Map<String, Object> sm = new LinkedHashMap<>();
                 sm.put("stepNo", s.getStepNo());
+                sm.put("stepId", s.getStepId());
+                sm.put("pickupCompleted", stepExecutor.isPickupCompleted(s.getStepId()));
                 sm.put("stepType", s.getStepType().name());
                 sm.put("stepTypeDesc", s.getStepType().getDesc());
                 sm.put("status", s.getStatus().name());
@@ -110,6 +120,7 @@ public class DashboardController {
             }
             m.put("doneSteps", done);
             m.put("steps", steps);
+            m.put("cancelRejectReason", wmsTaskService.getCancelRejectReason(plan));
             list.add(m);
         }
         // 按当前步骤号倒序，正在执行的排前
@@ -364,5 +375,40 @@ public class DashboardController {
         resp.put("success", true);
         resp.put("enabled", autoReplenishScheduler.isEnabled());
         return resp;
+    }
+
+    // ==================== 步骤手动操作（模拟 RCS 回调，便于无实车联调） ====================
+
+    @PostMapping("/tasks/{stepId}/pickup")
+    public Map<String, Object> manualPickup(@PathVariable("stepId") String stepId) {
+        try {
+            stepExecutor.handleRcsCallback(stepId, 3, 3);
+            return ok("取货完成已提交: " + stepId);
+        } catch (Exception e) {
+            return err("取货完成失败: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/tasks/{stepId}/complete")
+    public Map<String, Object> manualComplete(@PathVariable("stepId") String stepId) {
+        try {
+            stepExecutor.handleRcsCallback(stepId, 4, 3);
+            return ok("手动完成已提交: " + stepId);
+        } catch (Exception e) {
+            return err("手动完成失败: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/tasks/{taskNo}/cancel")
+    public Map<String, Object> cancelTask(@PathVariable("taskNo") String taskNo) {
+        return wmsTaskService.cancelTask(taskNo);
+    }
+
+    /** 成功结果封装 */
+    private Map<String, Object> ok(String message) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("success", true);
+        m.put("message", message);
+        return m;
     }
 }

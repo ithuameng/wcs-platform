@@ -41,7 +41,17 @@ function stepRow(s) {
   const route = '<span class="code">' + esc(s.from) + ' → ' + esc(s.to) + '</span>'
     + (s.assignedAgvId ? ' <span class="muted">@' + esc(s.assignedAgvId) + '</span>' : '')
     + (s.failReason ? ' <span class="badge b-red">原因: ' + esc(s.failReason) + '</span>' : '');
-  return '<div class="step-row">' + dot + type + st + route + '</div>';
+  // 执行中步骤：未取货显示“取货完成”，已取货显示“手动完成”（与 JavaFX 一致）
+  let act = '';
+  if (s.status === 'EXECUTING') {
+    if (s.pickupCompleted) {
+      act = '<button class="btn btn-mini btn-primary step-act" data-act="complete" data-step="' + esc(s.stepId) + '">手动完成</button>';
+    } else {
+      act = '<button class="btn btn-mini step-act" data-act="pickup" data-step="' + esc(s.stepId) + '">取货完成</button>';
+    }
+  }
+  const actWrap = act ? '<span class="step-act-wrap">' + act + '</span>' : '';
+  return '<div class="step-row">' + dot + type + st + route + actWrap + '</div>';
 }
 
 function taskCard(t) {
@@ -51,7 +61,7 @@ function taskCard(t) {
     + '<h3><span class="code">' + esc(t.taskNo) + '</span>'
     + '<span class="badge b-purple">' + esc(t.taskType || '-') + '</span>'
     + (t.source ? '<span class="badge b-gray">' + esc(t.source) + '</span>' : '')
-    + badge(currentStatus(t)) + '</h3>'
+    + badge(currentStatus(t)) + cancelBtnHtml(t) + '</h3>'
     + '<div class="task-meta">源 → 目标：<span class="code">' + esc(t.fromCode) + ' → ' + esc(t.toCode)
     + '</span> ｜ 进度 ' + done + '/' + t.totalSteps + ' (' + prog + '%)</div>'
     + '<div style="background:var(--bg-card-alt);border:1px solid var(--border);border-radius:8px;padding:6px 12px;">';
@@ -67,6 +77,61 @@ function currentStatus(t) {
   if (cur) return cur.status;
   return 'DONE';
 }
+
+// 任务取消按钮（与 JavaFX 一致）：终态任务不显示；有拒绝原因则禁用并提示；否则可点击取消
+function cancelBtnHtml(t) {
+  const st = currentStatus(t);
+  const terminal = st === 'DONE' || st === 'FAILED' || st === 'CANCELLED';
+  if (terminal) return '';
+  if (t.cancelRejectReason) {
+    return ' <button class="btn btn-sm btn-danger" disabled title="' + esc(t.cancelRejectReason) + '">不可取消</button>';
+  }
+  return ' <button class="btn btn-sm btn-danger task-cancel" data-no="' + esc(t.taskNo) + '">取消</button>';
+}
+
+// 步骤手动操作：模拟 RCS 回调（取货完成 / 手动完成），与 JavaFX 任务监控行为一致
+document.getElementById('tasks').addEventListener('click', async (e) => {
+  // 步骤手动操作：取货完成 / 手动完成
+  const stepBtn = e.target.closest('.step-act');
+  if (stepBtn && !stepBtn.disabled) {
+    const stepId = stepBtn.dataset.step;
+    const act = stepBtn.dataset.act;
+    stepBtn.disabled = true;
+    const old = stepBtn.textContent;
+    stepBtn.textContent = '处理中…';
+    try {
+      const url = '/api/ops/tasks/' + encodeURIComponent(stepId) + (act === 'pickup' ? '/pickup' : '/complete');
+      const r = await apiPost(url);
+      toast(r.message || (act === 'pickup' ? '取货完成已提交' : '手动完成已提交'), r.success ? 'ok' : 'err');
+      if (r.success) load();
+    } catch (err) {
+      toast('请求失败：' + err.message, 'err');
+    } finally {
+      stepBtn.disabled = false;
+      stepBtn.textContent = old;
+    }
+    return;
+  }
+  // 任务取消（与 JavaFX 取消逻辑一致）
+  const cancelBtn = e.target.closest('.task-cancel');
+  if (cancelBtn && !cancelBtn.disabled) {
+    const taskNo = cancelBtn.dataset.no;
+    if (!window.confirm('确认取消任务 ' + taskNo + '？此操作不可恢复')) return;
+    cancelBtn.disabled = true;
+    const old = cancelBtn.textContent;
+    cancelBtn.textContent = '处理中…';
+    try {
+      const r = await apiPost('/api/ops/tasks/' + encodeURIComponent(taskNo) + '/cancel');
+      toast(r.message || '任务已取消', r.success ? 'ok' : 'err');
+      if (r.success) load();
+    } catch (err) {
+      toast('请求失败：' + err.message, 'err');
+    } finally {
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = old;
+    }
+  }
+});
 
 let timer;
 async function load() {

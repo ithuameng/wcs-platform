@@ -161,6 +161,8 @@ input:focus, select:focus { border-color:var(--border-focus); box-shadow:0 0 0 3
 .btn-danger { color:var(--danger); border-color:var(--danger-border); background:var(--danger-bg); }
 .btn-danger:hover { background:#3a1010; }
 .btn-sm { padding:6px 10px; font-size:12px; }
+.btn-mini { padding:3px 10px; font-size:12px; font-weight:600; }
+.step-act-wrap { margin-left:auto; flex:0 0 auto; }
 
 /* ===== Misc ===== */
 .muted { color:var(--text-muted); }
