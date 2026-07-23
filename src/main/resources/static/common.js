@@ -2,22 +2,22 @@
 
 const OPS_NAV = {
   config: [
-    { href: '/index.html',            label: '🏠 首页' },
-    { href: '/scene-config.html',     label: '📋 场景配置' },
-    { href: '/custom-strategy.html',  label: '🧩 自定义策略' },
-    { href: '/scene-compare.html',    label: '🔍 场景对比' },
-    { href: '/aisle-dock-config.html',label: '🎯 接驳位配置' },
+    { href: '/index.html',            label: '首页' },
+    { href: '/scene-config.html',     label: '场景配置' },
+    { href: '/custom-strategy.html',  label: '自定义策略' },
+    { href: '/scene-compare.html',    label: '场景对比' },
+    { href: '/aisle-dock-config.html',label: '接驳位配置' },
   ],
   ops: [
-    { href: '/ops.html',       label: '🏠 首页' },
-    { href: '/monitor.html',   label: '📡 任务监控' },
-    { href: '/locations.html', label: '🗺️ 库位管理' },
-    { href: '/dispatch.html',  label: '📥 任务下发' },
-    { href: '/history.html',   label: '🕓 任务历史' },
-    { href: '/orderpool.html', label: '📦 蓄单池' },
-    { href: '/control.html',   label: '⚙️ 控制面板' },
-    { href: '/apilog.html',    label: '🔗 接口日志' },
-    { href: '/callback.html',  label: '↩️ 回调记录' },
+    { href: '/ops.html',       label: '首页' },
+    { href: '/monitor.html',   label: '任务监控' },
+    { href: '/locations.html', label: '库位管理' },
+    { href: '/dispatch.html',  label: '任务下发' },
+    { href: '/history.html',   label: '任务历史' },
+    { href: '/orderpool.html', label: '蓄单池' },
+    { href: '/control.html',   label: '控制面板' },
+    { href: '/apilog.html',    label: '接口日志' },
+    { href: '/callback.html',  label: '回调记录' },
     { href: '/index.html',     label: '⚙️ 配置中心' },
   ]
 };
