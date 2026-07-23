@@ -12,7 +12,11 @@
 <div class="page">
   <div class="page-head">
     <div><h2>蓄单池</h2><div class="sub">通道分组蓄单与编排状态（每 2 秒刷新）</div></div>
-    <div><span class="live-dot"></span> <span class="muted" id="updated">--</span></div>
+    <div class="toolbar">
+      <span class="live-dot"></span> <span class="muted" id="updated">--</span>
+      <button id="btn-force" class="btn btn-sm btn-primary">⚡ 立即编排</button>
+      <button id="btn-clear" class="btn btn-sm btn-danger">🗑 清空</button>
+    </div>
   </div>
 
   <div class="grid grid-4" style="margin-bottom:16px;">
@@ -44,7 +48,7 @@
     <h3 style="margin-bottom:12px;">池内订单明细</h3>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>任务号</th><th>类型</th><th>源→目标</th><th>巷道</th><th>优先级</th><th>状态</th><th>入池时间</th></tr></thead>
+        <thead><tr><th>任务号</th><th>类型</th><th>源→目标</th><th>巷道</th><th>优先级</th><th>状态</th><th>入池时间</th><th>操作</th></tr></thead>
         <tbody id="orders"></tbody>
       </table>
     </div>
@@ -95,18 +99,55 @@ async function load() {
         + '<td class="mono">' + esc(o.aisle) + '</td>'
         + '<td>' + o.priority + '</td>'
         + '<td>' + badge(o.status) + '</td>'
-        + '<td class="mono">' + fmtTime(o.createTime) + '</td></tr>'
-      ).join('') || '<tr><td colspan="7" class="empty">蓄单池为空</td></tr>',
+        + '<td class="mono">' + fmtTime(o.createTime) + '</td>'
+        + '<td>' + (o.status === 'CANCELLED' ? '<span class="muted">-</span>'
+            : '<button class="btn btn-mini btn-danger order-cancel" data-no="' + esc(o.taskNo) + '">取消</button>') + '</td></tr>'
+      ).join('') || '<tr><td colspan="8" class="empty">蓄单池为空</td></tr>',
       { skeleton: skeletonRows(7, 8) });
 
     document.getElementById('updated').textContent = '更新于 ' + new Date().toLocaleTimeString();
   } catch (e) {
-    smoothRender(document.getElementById('orders'), '<tr><td colspan="7" class="empty">加载失败：' + esc(e.message) + '</td></tr>');
+    smoothRender(document.getElementById('orders'), '<tr><td colspan="8" class="empty">加载失败：' + esc(e.message) + '</td></tr>');
   }
 }
 load();
 timer = setInterval(load, 2000);
 window.addEventListener('beforeunload', () => clearInterval(timer));
+
+// 蓄单池操作：立即编排 / 清空 / 取消订单（与 JavaFX 蓄单池面板一致）
+document.getElementById('btn-force').addEventListener('click', async () => {
+  if (!window.confirm('确认立即编排蓄单池？')) return;
+  try {
+    const r = await apiPost('/api/ops/order-pool/force-orchestrate');
+    toast(r.message || '已触发立即编排', r.success ? 'ok' : 'err');
+    if (r.success) load();
+  } catch (e) { toast('请求失败：' + e.message, 'err'); }
+});
+
+document.getElementById('btn-clear').addEventListener('click', async () => {
+  if (!window.confirm('确认清空蓄单池？此操作会移除所有入池订单')) return;
+  try {
+    const r = await apiPost('/api/ops/order-pool/clear');
+    toast(r.message || '蓄单池已清空', r.success ? 'ok' : 'err');
+    if (r.success) load();
+  } catch (e) { toast('请求失败：' + e.message, 'err'); }
+});
+
+document.getElementById('orders').addEventListener('click', async (e) => {
+  const btn = e.target.closest('.order-cancel');
+  if (!btn || btn.disabled) return;
+  const taskNo = btn.dataset.no;
+  if (!window.confirm('确认取消订单 ' + taskNo + '？')) return;
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = '处理中…';
+  try {
+    const r = await apiPost('/api/ops/order-pool/cancel?taskNo=' + encodeURIComponent(taskNo));
+    toast(r.message || '订单已取消', r.success ? 'ok' : 'err');
+    if (r.success) load();
+  } catch (err) { toast('请求失败：' + err.message, 'err'); }
+  finally { btn.disabled = false; btn.textContent = old; }
+});
 </script>
 </body>
 </html>

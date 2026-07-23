@@ -7,6 +7,7 @@ import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.pool.AccumulationTimer;
 import com.warehouse.wcs.service.pool.ActiveChannelManager;
 import com.warehouse.wcs.service.pool.OrderPoolService;
+import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
 import com.warehouse.wcs.service.replenish.AutoReplenishScheduler;
 import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskHistoryService;
@@ -43,6 +44,7 @@ public class DashboardController {
     private final AgvTaskQueue agvTaskQueue;
     private final PositionService positionService;
     private final OrderPoolService orderPoolService;
+    private final OrderPoolOrchestrator orderPoolOrchestrator;
     private final AccumulationTimer accumulationTimer;
     private final ActiveChannelManager activeChannelManager;
     private final TaskHistoryService taskHistoryService;
@@ -57,6 +59,7 @@ public class DashboardController {
                                AgvTaskQueue agvTaskQueue,
                                PositionService positionService,
                                OrderPoolService orderPoolService,
+                               OrderPoolOrchestrator orderPoolOrchestrator,
                                AccumulationTimer accumulationTimer,
                                ActiveChannelManager activeChannelManager,
                                TaskHistoryService taskHistoryService,
@@ -70,6 +73,7 @@ public class DashboardController {
         this.agvTaskQueue = agvTaskQueue;
         this.positionService = positionService;
         this.orderPoolService = orderPoolService;
+        this.orderPoolOrchestrator = orderPoolOrchestrator;
         this.accumulationTimer = accumulationTimer;
         this.activeChannelManager = activeChannelManager;
         this.taskHistoryService = taskHistoryService;
@@ -307,6 +311,44 @@ public class DashboardController {
         resp.put("orders", orders);
         resp.put("generatedAt", System.currentTimeMillis());
         return resp;
+    }
+
+    // ==================== 蓄单池操作 ====================
+
+    /** 取消单个订单（与 JavaFX 蓄单池右键取消一致） */
+    @PostMapping("/order-pool/cancel")
+    public Map<String, Object> cancelOrder(@RequestParam("taskNo") String taskNo) {
+        try {
+            boolean removed = orderPoolService.cancelOrder(taskNo);
+            if (removed) return ok("订单已取消: " + taskNo);
+            return err("订单不存在或不可取消: " + taskNo);
+        } catch (Exception e) {
+            return err("取消失败: " + e.getMessage());
+        }
+    }
+
+    /** 清空蓄单池（订单 + 倒计时 + 通道管理器，与 JavaFX 一致） */
+    @PostMapping("/order-pool/clear")
+    public Map<String, Object> clearPool() {
+        try {
+            int cleared = orderPoolService.clearAll();
+            accumulationTimer.clear();
+            activeChannelManager.reset();
+            return ok("蓄单池已清空，移除订单 " + cleared + " 条");
+        } catch (Exception e) {
+            return err("清空失败: " + e.getMessage());
+        }
+    }
+
+    /** 立即编排（手动触发蓄单池编排，与 JavaFX 立即编排一致） */
+    @PostMapping("/order-pool/force-orchestrate")
+    public Map<String, Object> forceOrchestrate() {
+        try {
+            orderPoolOrchestrator.forceOrchestrate();
+            return ok("已触发立即编排");
+        } catch (Exception e) {
+            return err("立即编排失败: " + e.getMessage());
+        }
     }
 
     // ==================== 历史 / 日志 / 回调 ====================
