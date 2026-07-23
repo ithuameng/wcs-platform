@@ -1,37 +1,42 @@
 /* 共享脚本：导航渲染 + API 助手 + UI 工具（所有运营页复用） */
 
 const OPS_NAV = {
-  // 原有配置页面（不改动，原样保留）
   config: [
     { href: '/index.html',            label: '🏠 首页' },
     { href: '/scene-config.html',     label: '📋 场景配置' },
     { href: '/custom-strategy.html',  label: '🧩 自定义策略' },
     { href: '/scene-compare.html',    label: '🔍 场景对比' },
     { href: '/aisle-dock-config.html',label: '🎯 接驳位配置' },
-    { href: '/plc-config.html',       label: '🔌 PLC配置' },
-    { href: '/io-monitor.html',       label: '📡 IO监控' },
   ],
-  // 新增运营页面
   ops: [
-    { href: '/monitor.html',    label: '📡 任务监控' },
-    { href: '/locations.html',  label: '🗺️ 库位管理' },
-    { href: '/dispatch.html',   label: '📥 任务下发' },
-    { href: '/history.html',    label: '🕓 任务历史' },
-    { href: '/orderpool.html',  label: '📦 蓄单池' },
-    { href: '/control.html',    label: '⚙️ 控制面板' },
-    { href: '/apilog.html',     label: '🔗 接口日志' },
-    { href: '/callback.html',   label: '↩️ 回调记录' },
+    { href: '/ops.html',       label: '🏠 首页' },
+    { href: '/monitor.html',   label: '📡 任务监控' },
+    { href: '/locations.html', label: '🗺️ 库位管理' },
+    { href: '/dispatch.html',  label: '📥 任务下发' },
+    { href: '/history.html',   label: '🕓 任务历史' },
+    { href: '/orderpool.html', label: '📦 蓄单池' },
+    { href: '/control.html',   label: '⚙️ 控制面板' },
+    { href: '/apilog.html',    label: '🔗 接口日志' },
+    { href: '/callback.html',  label: '↩️ 回调记录' },
+    { href: '/index.html',     label: '⚙️ 配置中心' },
   ]
 };
 
 function renderHeader(active, mode) {
+  mode = mode || 'ops';
   const el = document.getElementById('app-header');
   if (!el) return;
-  const isOps = mode !== 'config';
-  const home = isOps ? '/ops.html' : '/index.html';
+  const navItems = mode === 'config' ? OPS_NAV.config : OPS_NAV.ops;
+  const home = mode === 'config' ? '/index.html' : '/ops.html';
   let html = '<div class="header-left">'
     + '<a href="' + home + '" class="logo" title="返回首页">S</a>'
     + '<h1>调度控制台</h1></div>';
+  html += '<div class="header-right">';
+  navItems.forEach(item => {
+    const isActive = active === item.href;
+    html += '<a href="' + item.href + '" class="nav-link' + (isActive ? ' active' : '') + '">' + item.label + '</a>';
+  });
+  html += '</div>';
   el.outerHTML = '<header class="header">' + html + '</header>';
 }
 

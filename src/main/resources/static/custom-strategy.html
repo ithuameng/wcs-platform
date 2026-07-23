@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="/common.css">
 <title>自定义策略 — AGV仓储WCS调度系统</title>
 <style>
   :root {
@@ -1074,12 +1075,7 @@
 </head>
 <body>
 
-<header class="header">
-  <div class="header-left">
-    <a href="/index.html" class="logo" title="返回首页">S</a>
-    <h1>自定义策略编排</h1>
-  </div>
-</header>
+<div id="app-header"></div>
 
 <div class="container">
   <!-- 工具栏 -->
@@ -1235,7 +1231,9 @@
   </div>
 </div>
 
+<script src="/common.js"></script>
 <script>
+renderHeader('/custom-strategy.html', 'config');
 const API_BASE = '/api/custom-strategy';
 
 let strategies = [];

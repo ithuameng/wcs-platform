@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="/common.css">
 <title>场景配置管理 — AGV仓储WCS调度系统</title>
 <style>
   :root {
@@ -1118,14 +1119,11 @@
 </head>
 <body>
 
-<header class="header">
-  <div class="header-left">
-    <a href="/index.html" class="logo" title="返回首页">S</a>
-    <h1>场景配置管理</h1>
-    <span class="badge badge-primary" id="sceneCount">0 个场景</span>
-    <span class="badge badge-muted" id="activeBadge">无激活场景</span>
-  </div>
-</header>
+<div id="app-header"></div>
+<div style="display:flex;align-items:center;gap:10px;padding:0 28px 12px;border-bottom:1px solid var(--border);">
+  <span class="badge badge-primary" id="sceneCount">0 个场景</span>
+  <span class="badge badge-muted" id="activeBadge">无激活场景</span>
+</div>
 
 <!-- ===== Page: Scene Cards ===== -->
 <div class="page active" id="pageList">
@@ -1216,7 +1214,9 @@
   </div>
 </div>
 
+<script src="/common.js"></script>
 <script>
+renderHeader('/scene-config.html', 'config');
 // ==================== State ====================
 let scenes = [];
 let activeSceneCode = null;

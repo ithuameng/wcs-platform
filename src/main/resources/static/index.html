@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>控制台 — AGV仓储WCS调度系统</title>
+<link rel="stylesheet" href="/common.css">
 <style>
   :root {
     --bg:          #070b14;
@@ -197,12 +198,7 @@
 </head>
 <body>
 
-<header class="header">
-  <div class="header-left">
-    <a href="/index.html" class="logo" title="控制台首页">S</a>
-    <h1>调度控制台</h1>
-  </div>
-</header>
+<div id="app-header"></div>
 
 <!-- ===== Hero ===== -->
 <div class="hero">
@@ -268,5 +264,7 @@
   Wcs Platform v3.1 · 多场景模式控制台 · 所有配置实时生效
 </div>
 
+<script src="/common.js"></script>
+<script>renderHeader('/index.html','config');</script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="/common.css">
 <title>接驳位配置 — AGV仓储WCS调度系统</title>
 <style>
   :root {
@@ -484,12 +485,7 @@
 </head>
 <body>
 
-<header class="header">
-  <div class="header-left">
-    <a href="/index.html" class="logo">S</a>
-    <h1>接驳位配置</h1>
-  </div>
-</header>
+<div id="app-header"></div>
 
 <!-- ===== Toast Container ===== -->
 <div class="toast-container" id="toastContainer"></div>
@@ -606,7 +602,9 @@
   </div>
 </div>
 
+<script src="/common.js"></script>
 <script>
+renderHeader('/aisle-dock-config.html', 'config');
 // ==================== State ====================
 let allDocks = {};        // { aisleCode: [{code, state}, ...] }
 let allConfigs = {};      // { aisleCode: { ...config } }
