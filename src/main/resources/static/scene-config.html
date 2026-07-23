@@ -153,54 +153,21 @@
 
 /* ===== Scene Card ===== */
 .scene-card {
-  background: linear-gradient(145deg, rgba(14,19,32,.95), rgba(9,13,22,.98));
+  background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   cursor: pointer;
   transition: all var(--transition);
-  position: relative;
   overflow: hidden;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 4px 16px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.03);
 }
-.scene-card::before {
-  content: '';
-  position: absolute; inset: 0;
-  background: radial-gradient(500px circle at var(--mx,50%) var(--my,50%), rgba(79,138,249,.08), transparent);
-  opacity: 0; transition: opacity .4s ease;
-}
-.scene-card::after {
-  content: '';
-  position: absolute; top: 0; left: 0; right: 0; height: 2px;
-  opacity: .55;
-  transition: all .4s ease;
-}
-.scene-card:hover::before { opacity: 1; }
-.scene-card:hover::after { opacity: 1; }
 .scene-card:hover {
-  border-color: rgba(79,138,249,.4);
-  box-shadow: 0 12px 40px rgba(79,138,249,.12), 0 4px 20px rgba(0,0,0,.5);
-  transform: translateY(-4px);
+  border-color: rgba(255,255,255,.12);
 }
 .scene-card.active {
-  background: linear-gradient(145deg, rgba(20,31,56,.55), rgba(9,13,22,.98));
-  border-color: rgba(79,138,249,.55);
-  box-shadow: 0 0 0 1px rgba(79,138,249,.25), 0 12px 40px rgba(79,138,249,.18), 0 4px 20px rgba(0,0,0,.5);
+  border-color: rgba(79,138,249,.45);
 }
-.scene-card.active::after { opacity: 1; }
 .scene-card.active .card-name { color: #fff; }
 .scene-card.active .card-code { color: #8ab4f9; background: rgba(79,138,249,.1); border-color: rgba(79,138,249,.2); }
-
-/* 每个卡片的顶部强调色 */
-.scene-card.accent-1::after { background: linear-gradient(90deg, transparent, rgba(79,138,249,.8), transparent); }
-.scene-card.accent-2::after { background: linear-gradient(90deg, transparent, rgba(155,124,252,.8), transparent); }
-.scene-card.accent-3::after { background: linear-gradient(90deg, transparent, rgba(245,166,35,.8), transparent); }
-.scene-card.accent-4::after { background: linear-gradient(90deg, transparent, rgba(45,212,191,.8), transparent); }
-.scene-card.accent-5::after { background: linear-gradient(90deg, transparent, rgba(42,216,238,.8), transparent); }
-.scene-card.accent-6::after { background: linear-gradient(90deg, transparent, rgba(240,124,168,.8), transparent); }
-.scene-card.accent-7::after { background: linear-gradient(90deg, transparent, rgba(240,78,78,.8), transparent); }
-.scene-card.accent-8::after { background: linear-gradient(90deg, transparent, rgba(108,142,240,.8), transparent); }
 
 .card-accent { display: none; }
 
@@ -227,7 +194,7 @@
   font-size:10px; padding:5px 12px; border-radius:14px;
   background: linear-gradient(135deg, var(--primary), #6c5cfc); color:#fff;
   white-space:nowrap; flex-shrink:0; font-weight:700;
-  letter-spacing: 0.5px; box-shadow: 0 0 14px rgba(79,138,249,.25);
+  letter-spacing: 0.5px;
 }
 
 .card-desc {
@@ -253,15 +220,15 @@
   border: 1px solid rgba(255,255,255,.08);
   transition: all var(--transition);
 }
-.scene-card:hover .chip { transform: translateY(-1px); }
 
-.chip-blue   { background: rgba(79,138,249,.12); color: #8ab4f9; border-color: rgba(79,138,249,.28); box-shadow: 0 0 10px rgba(79,138,249,.08); }
-.chip-purple { background: rgba(155,124,252,.12); color: #b8a4ff; border-color: rgba(155,124,252,.28); box-shadow: 0 0 10px rgba(155,124,252,.08); }
-.chip-green  { background: rgba(45,212,191,.12); color: #6ee7d9; border-color: rgba(45,212,191,.28); box-shadow: 0 0 10px rgba(45,212,191,.08); }
-.chip-orange { background: rgba(245,166,35,.12); color: #f5c66c; border-color: rgba(245,166,35,.28); box-shadow: 0 0 10px rgba(245,166,35,.08); }
-.chip-cyan   { background: rgba(42,216,238,.12); color: #7ee8f7; border-color: rgba(42,216,238,.28); box-shadow: 0 0 10px rgba(42,216,238,.08); }
-.chip-pink   { background: rgba(240,124,168,.12); color: #f9a8c4; border-color: rgba(240,124,168,.28); box-shadow: 0 0 10px rgba(240,124,168,.08); }
-.chip-red    { background: rgba(240,78,78,.12); color: #fca5a5; border-color: rgba(240,78,78,.28); box-shadow: 0 0 10px rgba(240,78,78,.08); }
+
+.chip-blue   { background: rgba(79,138,249,.12); color: #8ab4f9; border-color: rgba(79,138,249,.28); }
+.chip-purple { background: rgba(155,124,252,.12); color: #b8a4ff; border-color: rgba(155,124,252,.28); }
+.chip-green  { background: rgba(45,212,191,.12); color: #6ee7d9; border-color: rgba(45,212,191,.28); }
+.chip-orange { background: rgba(245,166,35,.12); color: #f5c66c; border-color: rgba(245,166,35,.28); }
+.chip-cyan   { background: rgba(42,216,238,.12); color: #7ee8f7; border-color: rgba(42,216,238,.28); }
+.chip-pink   { background: rgba(240,124,168,.12); color: #f9a8c4; border-color: rgba(240,124,168,.28); }
+.chip-red    { background: rgba(240,78,78,.12); color: #fca5a5; border-color: rgba(240,78,78,.28); }
 
 /* ===== Empty State ===== */
   .empty-state {
@@ -2795,29 +2762,6 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'strategyOverlay') closeStrategyModal();
   if (e.target.id === 'codeOverlay') closeCodeModal();
   if (e.target.id === 'confirmOverlay') closeConfirm();
-});
-
-// ==================== Card Hover Glow ====================
-let glowRaf = null;
-document.getElementById('cardGrid').addEventListener('mousemove', (e) => {
-  if (glowRaf) return;
-  glowRaf = requestAnimationFrame(() => {
-    const card = e.target.closest('.scene-card');
-    if (!card) { glowRaf = null; return; }
-    const rect = card.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    card.style.setProperty('--mx', x + 'px');
-    card.style.setProperty('--my', y + 'px');
-    glowRaf = null;
-  });
-});
-document.getElementById('cardGrid').addEventListener('mouseleave', (e) => {
-  const card = e.target.closest('.scene-card');
-  if (card) {
-    card.style.removeProperty('--mx');
-    card.style.removeProperty('--my');
-  }
 });
 
 // ==================== Boot ====================
