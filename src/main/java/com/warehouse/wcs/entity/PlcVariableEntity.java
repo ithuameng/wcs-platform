@@ -37,6 +37,10 @@ public class PlcVariableEntity {
     @TableField("rw_direction")
     private String readWrite;
 
+    /** 写后回读校验：true=写入后读回比对，不一致则视为写入失败(抛异常) */
+    @TableField("write_verify")
+    private Boolean writeVerify;
+
     /** 是否轮询（1轮询 0不轮询） */
     private Boolean pollEnable;
 

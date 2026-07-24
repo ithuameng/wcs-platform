@@ -362,7 +362,7 @@
                 </div>
             </div>
             <table><thead><tr>
-                <th>设备</th><th>变量名</th><th>地址</th><th>类型</th><th>读写</th><th>轮询</th><th>操作</th>
+                <th>设备</th><th>变量名</th><th>地址</th><th>类型</th><th>读写</th><th>轮询</th><th>写后校验</th><th>操作</th>
             </tr></thead><tbody id="variable-tbody"></tbody></table>
         </div>
 
@@ -556,6 +556,14 @@
             </div>
             <div class="form-group"><label>轮询间隔(ms)</label><input id="variable-pollInterval" type="number" min="50" step="50" value="1000" placeholder="1000"></div>
         </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;">
+                    <input type="checkbox" id="variable-writeVerify"> 写后回读校验
+                </label>
+            </div>
+            <div class="form-group" style="flex:2;"><label style="color:var(--text-2);font-size:12px;line-height:1.5;">开启后写入立即读回比对，不一致视为写入失败</label></div>
+        </div>
         <div class="form-group"><label>备注</label><input id="variable-remark"></div>
         <div class="modal-footer">
             <button class="btn" onclick="closeModal('modal-variable')">取消</button>
@@ -731,6 +739,7 @@ function saveProductVariables(code) {
             dataType: r.querySelector('.pv-type').value,
             readWrite: r.querySelector('.pv-rw').value,
             pollEnable: r.querySelector('.pv-poll').checked ? 1 : 0,
+            writeVerify: r.querySelector('.pv-verify').checked ? 1 : 0,
             pollInterval: 1000,
             strLength: 0,
             remark: null
@@ -776,6 +785,9 @@ function addProductVarRow(p) {
         </select>
         <label style="flex:0 0 76px;display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;cursor:pointer;">
             <input type="checkbox" class="pv-poll" style="margin:0;flex:none;" ${p.pollEnable ? 'checked' : ''}> 轮询
+        </label>
+        <label style="flex:0 0 76px;display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;cursor:pointer;">
+            <input type="checkbox" class="pv-verify" style="margin:0;flex:none;" ${p.writeVerify ? 'checked' : ''}> 校验
         </label>
         <button class="btn btn-red btn-sm" type="button" style="flex:0 0 36px;" onclick="this.closest('.pv-row').remove()">✕</button>
     `;
@@ -952,6 +964,7 @@ function loadVariables() {
             <td>${v.varAddress || '-'}</td><td>${v.dataType || '-'}</td>
             <td>${v.readWrite || '-'}</td>
             <td><button class="btn btn-sm ${v.pollEnable?'btn-on':'btn-off'}" onclick="toggleVariablePoll(${v.id},${!!v.pollEnable})">${v.pollEnable?'ON':'OFF'}</button></td>
+            <td>${v.writeVerify?'<span class="btn btn-sm btn-on">ON</span>':'<span class="btn btn-sm btn-off">OFF</span>'}</td>
             <td>
                 <button class="btn btn-sm" onclick="editVariable(${v.id})">编辑</button>
                 <button class="btn btn-red btn-sm" onclick="deleteVariable(${v.id})">删除</button>
@@ -975,6 +988,7 @@ function openVariableModal(id) {
                 $('variable-rw').value = v.readWrite || 'READ';
                 $('variable-strLen').value = v.strLength || 20;
                 $('variable-pollEnable').checked = !!v.pollEnable;
+                $('variable-writeVerify').checked = !!v.writeVerify;
                 $('variable-pollInterval').value = v.pollInterval || 1000;
                 $('variable-remark').value = v.remark || '';
             });
@@ -983,6 +997,7 @@ function openVariableModal(id) {
         $('variable-type').value = 'BOOL'; $('variable-rw').value = 'READ';
         $('variable-strLen').value = 20; $('variable-remark').value = '';
         $('variable-pollEnable').checked = true;
+        $('variable-writeVerify').checked = false;
         $('variable-pollInterval').value = 1000;
     }
     loadDevices();
@@ -998,6 +1013,7 @@ function saveVariable() {
         readWrite: $('variable-rw').value,
         strLength: parseInt($('variable-strLen').value) || null,
         pollEnable: $('variable-pollEnable').checked,
+        writeVerify: $('variable-writeVerify').checked,
         pollInterval: parseInt($('variable-pollInterval').value) || 1000,
         remark: $('variable-remark').value.trim() || null
     };

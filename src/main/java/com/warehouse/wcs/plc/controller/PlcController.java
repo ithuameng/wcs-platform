@@ -335,6 +335,7 @@ public class PlcController {
         m.put("varAddress", v.getVarAddress());
         m.put("dataType", v.getDataType());
         m.put("readWrite", v.getReadWrite());
+        m.put("writeVerify", v.getWriteVerify());
         m.put("pollEnable", v.getPollEnable());
         m.put("pollInterval", v.getPollInterval());
         m.put("strLength", v.getStrLength());

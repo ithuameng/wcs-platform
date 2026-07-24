@@ -63,6 +63,11 @@ public class PlcIoRouter {
 
     /**
      * 按变量名写入。
+     *
+     * <p>若变量开启了 {@code writeVerify}，写入后回读比对；
+     * 不一致则抛出 IllegalStateException，使调用方（控制器/规则引擎）感知写入未生效。
+     * 注意：MODBUS_IO 设备的 read 返回离散输入（只读），与写入的线圈并非同一地址空间，
+     * 回读校验无意义，故对该协议跳过。
      */
     public void writeVar(String deviceCode, String varName, Object value) {
         PlcVariableEntity v = variableService.getByVarName(deviceCode, varName);
@@ -70,8 +75,63 @@ public class PlcIoRouter {
             throw new IllegalArgumentException("该设备下无此变量: " + deviceCode + "." + varName);
         }
         PlcDriver driver = driverRegistry.getDriverByDevice(deviceCode);
-        driver.write(deviceCode, v.getVarAddress(),
-                PlcDataType.of(v.getDataType()), value);
+        PlcDataType type = PlcDataType.of(v.getDataType());
+        driver.write(deviceCode, v.getVarAddress(), type, value);
+
+        if (Boolean.TRUE.equals(v.getWriteVerify()) && isWritable(v.getReadWrite())
+                && !"MODBUS_IO".equalsIgnoreCase(driver.getProtocol())) {
+            Object actual = driver.read(deviceCode, v.getVarAddress(), type, v.getStrLength());
+            if (!canonicalEquals(type, value, actual)) {
+                throw new IllegalStateException(String.format(
+                        "写后回读校验失败 device=%s var=%s 地址=%s 写入=%s 回读=%s",
+                        deviceCode, varName, v.getVarAddress(), value, actual));
+            }
+            log.info("写后回读校验通过 device={} var={}", deviceCode, varName);
+        }
+    }
+
+    /** 变量是否可写 */
+    private boolean isWritable(String rw) {
+        return "WRITE".equalsIgnoreCase(rw) || "READ_WRITE".equalsIgnoreCase(rw);
+    }
+
+    /**
+     * 按数据类型把写入值与回读值归一到可比较形式后比对。
+     * BOOL 按布尔比较；STRING 按字符串(去空白)比较；其余按数值(容差 1e-6)比较。
+     */
+    private boolean canonicalEquals(PlcDataType type, Object input, Object actual) {
+        if (input == null && actual == null) return true;
+        if (input == null || actual == null) return false;
+        if (type == PlcDataType.BOOL) {
+            return toBool(input) == toBool(actual);
+        }
+        if (type == PlcDataType.STRING) {
+            return String.valueOf(input).trim().equals(String.valueOf(actual).trim());
+        }
+        try {
+            double a = toNumber(input).doubleValue();
+            double b = toNumber(actual).doubleValue();
+            return Math.abs(a - b) < 1e-6;
+        } catch (Exception e) {
+            return String.valueOf(input).equals(String.valueOf(actual));
+        }
+    }
+
+    private boolean toBool(Object o) {
+        if (o instanceof Boolean) return (Boolean) o;
+        if (o instanceof Number) return ((Number) o).intValue() != 0;
+        if (o instanceof String) {
+            String s = ((String) o).trim().toLowerCase();
+            return s.equals("true") || s.equals("1") || s.equals("on");
+        }
+        return false;
+    }
+
+    private Number toNumber(Object o) {
+        if (o instanceof Number) return (Number) o;
+        if (o instanceof Boolean) return (Boolean) o ? 1 : 0;
+        if (o instanceof String) return Double.parseDouble(((String) o).trim());
+        throw new IllegalArgumentException("无法转为数值: " + o);
     }
 
     /**
