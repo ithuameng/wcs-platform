@@ -7,6 +7,7 @@ const OPS_NAV = {
     { href: '/custom-strategy.html',  label: '自定义策略' },
     { href: '/scene-compare.html',    label: '场景对比' },
     { href: '/aisle-dock-config.html',label: '接驳位配置' },
+    { href: '/ops.html',label: '📥 业务控制台' },
   ],
   ops: [
     { href: '/ops.html',       label: '首页' },
