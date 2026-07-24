@@ -134,6 +134,7 @@ public class PlcProductController {
                         v.setVarAddress(t.getVarAddress());
                         v.setDataType(t.getDataType());
                         v.setReadWrite(t.getReadWrite());
+                        v.setWriteVerify(t.getWriteVerify());
                         v.setPollEnable(t.getPollEnable());
                         v.setPollInterval(t.getPollInterval());
                         v.setStrLength(t.getStrLength());
