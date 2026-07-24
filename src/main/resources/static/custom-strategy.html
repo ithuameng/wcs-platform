@@ -359,15 +359,18 @@
 
   /* ===== 编辑器 ===== */
   .editor {
+    display: none;
     background: var(--bg-card); border:1px solid var(--border);
     border-radius:var(--radius-md); padding:32px 36px;
-    opacity: 0; transform: translateY(12px);
-    pointer-events: none;
     box-shadow: var(--shadow-md);
     max-width:960px; margin:0 auto;
-    transition: opacity .3s ease, transform .3s ease;
+    animation: editorIn .28s ease;
   }
-  .editor.active { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .editor.active { display: block; }
+  @keyframes editorIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   .editor-title {
     font-size:20px; font-weight:700; margin-bottom:28px;
     display:flex; align-items:center; gap:12px;
