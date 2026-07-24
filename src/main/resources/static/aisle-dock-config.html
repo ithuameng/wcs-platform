@@ -188,77 +188,256 @@
   /* ===== Aisle Cards Grid ===== */
   .aisle-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 16px;
   }
   .aisle-card {
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 0;
+    overflow: hidden;
     cursor: pointer;
     transition: all var(--transition);
-    overflow: hidden;
     position: relative;
   }
-  .aisle-card:hover {
-    border-color: var(--primary-border);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 32px var(--primary-glow);
+  /* 顶部光带：状态指示 */
+  .aisle-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 12px; right: 12px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border-light) 50%, transparent);
+    opacity: .5;
+    transition: all var(--transition);
   }
-  .aisle-card.configured { border-color: rgba(45,212,191,.25); }
-  .aisle-card.configured:hover { border-color: var(--success-border); box-shadow: 0 8px 32px rgba(45,212,191,.12); }
+  .aisle-card.configured::before {
+    background: linear-gradient(90deg, transparent, var(--success) 50%, transparent);
+    opacity: .9;
+    box-shadow: 0 0 12px rgba(45,212,191,.4);
+  }
+  .aisle-card:hover {
+    border-color: var(--border-light);
+    transform: translateY(-3px);
+    box-shadow: 0 10px 28px rgba(0,0,0,.5);
+  }
+  .aisle-card.configured:hover {
+    border-color: var(--success-border);
+    box-shadow: 0 10px 28px rgba(45,212,191,.18);
+  }
 
+  /* 头部：巷道号 + 徽章 */
   .card-top {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--border);
+    padding: 16px 18px 14px;
+  }
+  .card-top-left {
+    display: flex; align-items: baseline; gap: 10px;
+    min-width: 0;
   }
   .card-aisle-code {
-    font-size: 22px; font-weight: 700;
-    background: linear-gradient(135deg, var(--text), var(--text-secondary));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    font-size: 22px;
+    font-weight: 700;
+    font-family: 'SF Mono', 'Consolas', 'Monaco', 'Courier New', monospace;
+    letter-spacing: .8px;
+    color: var(--text);
+    line-height: 1;
   }
   .aisle-card.configured .card-aisle-code {
-    background: linear-gradient(135deg, var(--success), #6ee7d4);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    color: var(--success);
   }
-  .badge {
-    padding: 3px 10px; border-radius: 12px;
-    font-size: 11px; font-weight: 600; letter-spacing:.2px;
+  .card-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: 'SF Mono', 'Consolas', 'Monaco', monospace;
+    letter-spacing: .3px;
   }
-  .badge-configured { background: var(--success-bg); color: var(--success); border: 1px solid var(--success-border); }
-  .badge-empty     { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
 
-  .card-body { padding: 16px 20px; display:flex; flex-direction:column; gap:10px; }
-  .config-row {
-    display: flex; align-items: center; gap: 10px;
-    padding: 8px 12px; border-radius: var(--radius-sm);
-    background: var(--bg-card-alt);
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 12px;
+    font-size: 11px; font-weight: 600; letter-spacing:.3px;
+    white-space: nowrap;
   }
-  .config-row .row-icon {
-    font-size:14px; flex-shrink: 0;
-  }
-  .config-row .row-label {
-    font-size:12px; color: var(--text-muted); width: 32px; flex-shrink: 0;
-  }
-  .config-row .row-status {
-    font-size:12px; font-weight:600; padding: 2px 8px; border-radius: 10px;
+  .badge-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 6px currentColor;
     flex-shrink: 0;
   }
-  .row-status.active-inbound  { background: var(--success-bg); color: var(--success); }
-  .row-status.active-outbound { background: var(--purple-bg);  color: var(--purple);  }
-  .row-status.inactive        { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
-  .row-codes {
-    font-size:11px; color: var(--text-secondary);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    flex: 1; min-width: 0;
+  .badge-configured {
+    background: var(--success-bg);
+    color: var(--success);
+    border: 1px solid var(--success-border);
   }
-  .row-codes.empty { color: var(--text-muted); font-style: italic; }
+  .badge-empty {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+  .badge-empty .badge-dot {
+    box-shadow: none;
+    opacity: .4;
+  }
+
+  /* 双通道主体 */
+  .card-body {
+    padding: 4px 14px 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .dock-channel {
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-card-alt);
+    display: flex; flex-direction: column; gap: 8px;
+    position: relative;
+    transition: all .2s ease;
+    min-height: 70px;
+  }
+  .dock-channel.channel-active.channel-inbound {
+    background: linear-gradient(135deg, rgba(45,212,191,.06), transparent 70%);
+    border-color: rgba(45,212,191,.35);
+  }
+  .dock-channel.channel-active.channel-outbound {
+    background: linear-gradient(135deg, rgba(155,124,252,.06), transparent 70%);
+    border-color: rgba(155,124,252,.35);
+  }
+  .dock-channel.channel-inactive {
+    background: transparent;
+    border-style: dashed;
+    border-color: var(--border);
+    opacity: .7;
+  }
+  .aisle-card:hover .dock-channel.channel-inactive {
+    opacity: 1;
+    border-color: var(--border-light);
+  }
+
+  .channel-head {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .channel-icon {
+    width: 18px; height: 18px;
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: 'SF Mono', 'Consolas', monospace;
+    flex-shrink: 0;
+  }
+  .channel-inbound .channel-icon {
+    background: var(--success-bg);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+  }
+  .channel-outbound .channel-icon {
+    background: var(--purple-bg);
+    color: var(--purple);
+    border: 1px solid var(--purple-border);
+  }
+  .channel-inactive .channel-icon {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+  .channel-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    flex: 1;
+    letter-spacing: .3px;
+  }
+  .channel-inactive .channel-label {
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  /* 状态徽章（含 LED 点） */
+  .row-status {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 3px 8px 3px 6px;
+    border-radius: 10px;
+    letter-spacing: .3px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .row-status::before {
+    content: '';
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+  }
+  .row-status.active-inbound {
+    background: var(--success-bg);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+  }
+  .row-status.active-inbound::before {
+    box-shadow: 0 0 6px var(--success);
+  }
+  .row-status.active-outbound {
+    background: var(--purple-bg);
+    color: var(--purple);
+    border: 1px solid var(--purple-border);
+  }
+  .row-status.active-outbound::before {
+    box-shadow: 0 0 6px var(--purple);
+  }
+  .row-status.inactive {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+  .row-status.inactive::before {
+    box-shadow: none;
+    opacity: .4;
+  }
+
+  /* 接驳位 tags */
+  .channel-content {
+    display: flex; flex-wrap: wrap; gap: 4px;
+    align-items: center;
+    min-height: 20px;
+  }
+  .channel-empty {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-style: italic;
+    padding: 1px 0;
+    letter-spacing: .2px;
+  }
+  .dock-tag {
+    font-size: 10px;
+    font-family: 'SF Mono', 'Consolas', 'Monaco', 'Courier New', monospace;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    letter-spacing: .2px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .channel-inbound .dock-tag {
+    color: var(--success);
+    border-color: rgba(45,212,191,.4);
+    background: rgba(45,212,191,.08);
+  }
+  .channel-outbound .dock-tag {
+    color: var(--purple);
+    border-color: rgba(155,124,252,.4);
+    background: rgba(155,124,252,.08);
+  }
+  .dock-tag-more {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-family: 'SF Mono', 'Consolas', monospace;
+    padding: 2px 6px;
+    letter-spacing: .2px;
+  }
 
   /* ===== Drawer (Slide Panel) ===== */
   .drawer-overlay {
@@ -287,10 +466,7 @@
   }
   .drawer-header h2 {
     font-size: 18px; font-weight: 700;
-    background: linear-gradient(135deg, var(--text), var(--text-secondary));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    color: var(--text);
   }
   .drawer-close {
     width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border);
@@ -699,6 +875,24 @@ function renderStats() {
   document.getElementById('statOutbound').textContent = outboundActive;
 }
 
+// 渲染接驳位 tags：前 3 个完整展示，剩余 +N 计数
+function renderChannelTags(codes, type, active) {
+  if (!active) {
+    return '<span class="channel-empty">未启用，点击卡片配置</span>';
+  }
+  if (!codes || codes.length === 0) {
+    return '<span class="channel-empty">已启用但未选接驳位</span>';
+  }
+  const tagClass = 'dock-tag';
+  const visible = codes.slice(0, 3);
+  const more = codes.length - visible.length;
+  let html = visible.map(c => `<span class="${tagClass}">${c}</span>`).join('');
+  if (more > 0) {
+    html += `<span class="dock-tag-more">+${more}</span>`;
+  }
+  return html;
+}
+
 function renderAisleCards() {
   const search = (document.getElementById('searchInput').value || '').toLowerCase().trim();
   const grid = document.getElementById('aisleGrid');
@@ -734,12 +928,8 @@ function renderAisleCards() {
     const inboundActive = cfg && cfg.inboundActive;
     const outboundActive = cfg && cfg.outboundActive;
 
-    const inboundCodes = (cfg && cfg.inboundDockCodes && cfg.inboundDockCodes.length)
-      ? cfg.inboundDockCodes.join(', ')
-      : '—';
-    const outboundCodes = (cfg && cfg.outboundDockCodes && cfg.outboundDockCodes.length)
-      ? cfg.outboundDockCodes.join(', ')
-      : '—';
+    const inboundCodes = (cfg && cfg.inboundDockCodes) || [];
+    const outboundCodes = (cfg && cfg.outboundDockCodes) || [];
 
     const badgeClass = hasConfig ? 'badge-configured' : 'badge-empty';
     const badgeText  = hasConfig ? '已配置' : '未配置';
@@ -750,24 +940,48 @@ function renderAisleCards() {
     const obStatusClass = outboundActive ? 'active-outbound' : 'inactive';
     const obStatusText  = outboundActive ? '已启用' : '未启用';
 
+    const inboundChannelClass  = inboundActive
+      ? 'dock-channel channel-inbound channel-active'
+      : 'dock-channel channel-inbound channel-inactive';
+    const outboundChannelClass = outboundActive
+      ? 'dock-channel channel-outbound channel-active'
+      : 'dock-channel channel-outbound channel-inactive';
+
+    const ibIcon = inboundActive ? 'IN' : 'IN';
+    const obIcon = outboundActive ? 'OUT' : 'OUT';
+
     return `
       <div class="${cardClass}" onclick="openDrawer('${code}')" title="点击配置巷道 ${code}">
         <div class="card-top">
-          <span class="card-aisle-code">${code}</span>
-          <span class="badge ${badgeClass}">${badgeText}</span>
+          <div class="card-top-left">
+            <span class="card-aisle-code">${code}</span>
+            <span class="card-meta">${docks.length} 仓位</span>
+          </div>
+          <span class="badge ${badgeClass}">
+            <span class="badge-dot"></span>
+            ${badgeText}
+          </span>
         </div>
         <div class="card-body">
-          <div class="config-row">
-            <span class="row-icon">📥</span>
-            <span class="row-label">入库</span>
-            <span class="row-status ${ibStatusClass}">${ibStatusText}</span>
-            <span class="row-codes${!inboundActive ? ' empty' : ''}">${inboundCodes}</span>
+          <div class="${inboundChannelClass}">
+            <div class="channel-head">
+              <span class="channel-icon">${ibIcon}</span>
+              <span class="channel-label">入库</span>
+              <span class="row-status ${ibStatusClass}">${ibStatusText}</span>
+            </div>
+            <div class="channel-content">
+              ${renderChannelTags(inboundCodes, 'inbound', inboundActive)}
+            </div>
           </div>
-          <div class="config-row">
-            <span class="row-icon">📤</span>
-            <span class="row-label">出库</span>
-            <span class="row-status ${obStatusClass}">${obStatusText}</span>
-            <span class="row-codes${!outboundActive ? ' empty' : ''}">${outboundCodes}</span>
+          <div class="${outboundChannelClass}">
+            <div class="channel-head">
+              <span class="channel-icon">${obIcon}</span>
+              <span class="channel-label">出库</span>
+              <span class="row-status ${obStatusClass}">${obStatusText}</span>
+            </div>
+            <div class="channel-content">
+              ${renderChannelTags(outboundCodes, 'outbound', outboundActive)}
+            </div>
           </div>
         </div>
       </div>
