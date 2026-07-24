@@ -258,6 +258,61 @@
             width: 16px; height: 16px; padding: 0; margin: 0; accent-color: var(--accent); cursor: pointer;
         }
         .form-group textarea { resize: vertical; min-height: 60px; }
+
+        /* ── 浏览器 autofill 覆盖（修复暗色模式下输入框变白）── */
+        input:-webkit-autofill,
+        input:-webkit-autofill:hover,
+        input:-webkit-autofill:focus,
+        input:-webkit-autofill:active,
+        textarea:-webkit-autofill,
+        select:-webkit-autofill {
+            -webkit-box-shadow: 0 0 0 30px var(--surface-2) inset !important;
+            -webkit-text-fill-color: var(--text) !important;
+            caret-color: var(--text) !important;
+            transition: background-color 5000s ease-in-out 0s;
+        }
+        html.dark input:-webkit-autofill,
+        html.dark textarea:-webkit-autofill,
+        html.dark select:-webkit-autofill {
+            -webkit-box-shadow: 0 0 0 30px #111827 inset !important;
+            -webkit-text-fill-color: #e4eaf2 !important;
+        }
+
+        /* ── number 输入框原生 spinner 按钮主题化 ── */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none; appearance: none;
+            background: transparent; opacity: .55;
+            height: 28px; width: 14px;
+        }
+        input[type=number]::-webkit-inner-spin-button:hover,
+        input[type=number]::-webkit-outer-spin-button:hover {
+            opacity: 1;
+        }
+        /* Firefox 数字框 */
+        input[type=number] { -moz-appearance: textfield; }
+
+        /* ── select 原生下拉箭头主题化（base64 SVG 避免 URL 编码解析问题） ── */
+        select.filter, .form-group > select {
+            -webkit-appearance: none !important;
+            -moz-appearance: none !important;
+            appearance: none !important;
+            background: var(--surface-2) url("data:image/svg+xml;base64,PHN2ZyB4bWxucz1cImh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnXCIgd2lkdGg9XCIxMlwiIGhlaWdodD1cIjEyXCIgdmlld0JveD1cIjAgMCAyNCAyNFwiIGZpbGw9XCJub25lXCIgc3Ryb2tlPVwiIzY0NzQ4YlwiIHN0cm9rZS13aWR0aD1cIjJcIiBzdHJva2UtbGluZWNhcD1cInJvdW5kXCIgc3Ryb2tlLWxpbmVqb2luPVwicm91bmRcIj48cG9seWxpbmUgcG9pbnRzPVwiNiA5IDEyIDE1IDE4IDlcIi8+PC9zdmc+") no-repeat right 10px center / 12px 12px !important;
+            padding-right: 32px !important;
+        }
+        html.dark select.filter, html.dark .form-group > select {
+            background: var(--surface-2) url("data:image/svg+xml;base64,PHN2ZyB4bWxucz1cImh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnXCIgd2lkdGg9XCIxMlwiIGhlaWdodD1cIjEyXCIgdmlld0JveD1cIjAgMCAyNCAyNFwiIGZpbGw9XCJub25lXCIgc3Ryb2tlPVwiIzk4YThjMFwiIHN0cm9rZS13aWR0aD1cIjJcIiBzdHJva2UtbGluZWNhcD1cInJvdW5kXCIgc3Ryb2tlLWxpbmVqb2luPVwicm91bmRcIj48cG9seWxpbmUgcG9pbnRzPVwiNiA5IDEyIDE1IDE4IDlcIi8+PC9zdmc+") no-repeat right 10px center / 12px 12px !important;
+        }
+
+        /* ── datalist / autofill 弹层选项主题化（仅 Webkit 有限支持） ── */
+        ::-webkit-calendar-picker-indicator {
+            filter: invert(.7) opacity(.7);
+            cursor: pointer;
+        }
+        html.dark ::-webkit-calendar-picker-indicator {
+            filter: invert(.85);
+        }
+
         .form-row { display: flex; gap: 14px; }
         .form-row .form-group { flex: 1; }
         .inline-check {
@@ -536,29 +591,29 @@
                     <div class="form-row" style="margin-bottom:14px;">
                         <div class="form-group">
                             <label>设备编码</label>
-                            <input id="rw-device" placeholder="如 PLC-001" list="device-datalist">
+                            <input id="rw-device" placeholder="如 PLC-001" list="device-datalist" autocomplete="off">
                             <datalist id="device-datalist"></datalist>
                         </div>
                         <div class="form-group">
                             <label>模式</label>
-                            <select id="rw-mode" class="filter" onchange="toggleRwMode()">
+                            <select id="rw-mode" class="filter" autocomplete="off" onchange="toggleRwMode()">
                                 <option value="address">按地址</option>
                                 <option value="varname">按变量名</option>
                             </select>
                         </div>
                     </div>
                     <div class="form-row" id="rw-addr-group">
-                        <div class="form-group"><label>地址</label><input id="rw-address" placeholder="如 DB1.0"></div>
-                        <div class="form-group"><label>数据类型</label><select id="rw-type" class="filter">
+                        <div class="form-group"><label>地址</label><input id="rw-address" placeholder="如 DB1.0" autocomplete="off"></div>
+                        <div class="form-group"><label>数据类型</label><select id="rw-type" class="filter" autocomplete="off">
                             <option value="BOOL">BOOL</option><option value="BYTE">BYTE</option>
                             <option value="INT">INT</option><option value="DINT">DINT</option>
                             <option value="REAL">REAL</option><option value="STRING">STRING</option>
                         </select></div>
-                        <div class="form-group"><label>写入值</label><input id="rw-value" placeholder="写入时填写"></div>
+                        <div class="form-group"><label>写入值</label><input id="rw-value" placeholder="写入时填写" autocomplete="off"></div>
                     </div>
                     <div class="form-row" id="rw-var-group" style="display:none;">
-                        <div class="form-group"><label>变量名</label><input id="rw-varname" placeholder="如 running"></div>
-                        <div class="form-group"><label>写入值</label><input id="rw-varvalue" placeholder="写入时填写"></div>
+                        <div class="form-group"><label>变量名</label><input id="rw-varname" placeholder="如 running" autocomplete="off"></div>
+                        <div class="form-group"><label>写入值</label><input id="rw-varvalue" placeholder="写入时填写" autocomplete="off"></div>
                     </div>
                     <div class="toolbar" style="margin-top:4px;">
                         <button class="btn btn-primary btn-sm" onclick="doRead()">读取</button>
@@ -588,7 +643,7 @@
                     <div class="card-head">
                         <h2>IO 模块状态</h2>
                         <div class="toolbar">
-                            <select id="io-device" class="filter" onchange="ioSelectDevice()"></select>
+                            <select id="io-device" class="filter" autocomplete="off" onchange="ioSelectDevice()"></select>
                             <button class="btn btn-green btn-sm" id="io-btn-start" onclick="ioStartPoll()">开始轮询</button>
                             <button class="btn btn-red btn-sm" id="io-btn-stop" onclick="ioStopPoll()">停止</button>
                             <button class="btn btn-sm" onclick="ioScanOnce()">单次扫描</button>
@@ -596,10 +651,10 @@
                         </div>
                     </div>
                     <div class="io-config-row">
-                        <div class="form-group"><label>IP</label><input id="io-ip" value="192.168.1.105" style="width:160px;"></div>
-                        <div class="form-group"><label>端口</label><input id="io-port" value="10001" type="number" style="width:100px;"></div>
-                        <div class="form-group"><label>从站</label><input id="io-unitId" value="1" type="number" style="width:80px;"></div>
-                        <div class="form-group"><label>间隔(ms)</label><input id="io-interval" value="500" type="number" style="width:100px;"></div>
+                        <div class="form-group"><label>IP</label><input id="io-ip" value="192.168.1.105" style="width:160px;" autocomplete="off"></div>
+                        <div class="form-group"><label>端口</label><input id="io-port" value="10001" type="number" style="width:100px;" autocomplete="off"></div>
+                        <div class="form-group"><label>从站</label><input id="io-unitId" value="1" type="number" style="width:80px;" autocomplete="off"></div>
+                        <div class="form-group"><label>间隔(ms)</label><input id="io-interval" value="500" type="number" style="width:100px;" autocomplete="off"></div>
                         <span id="io-status" style="color:var(--text-2); font-size:13px;">● 待连接</span>
                     </div>
                     <div class="rack" id="io-sensor-grid"></div>
@@ -632,34 +687,34 @@
             <h3 id="product-modal-title">新增产品</h3>
             <span class="x" onclick="closeModal('modal-product')">×</span>
         </div>
-        <input type="hidden" id="product-edit-id">
+        <input type="hidden" id="product-edit-id" autocomplete="off">
         <div class="form-row">
-            <div class="form-group"><label>产品编码 *</label><input id="product-code"></div>
-            <div class="form-group"><label>产品名称 *</label><input id="product-name"></div>
+            <div class="form-group"><label>产品编码 *</label><input id="product-code" autocomplete="off"></div>
+            <div class="form-group"><label>产品名称 *</label><input id="product-name" autocomplete="off"></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>协议 *</label><select id="product-protocol" class="filter" onchange="onProtocolChange()">
+            <div class="form-group"><label>协议 *</label><select id="product-protocol" class="filter" autocomplete="off" onchange="onProtocolChange()">
                 <option value="S7">S7 (Siemens)</option>
                 <option value="MODBUS_TCP">Modbus TCP</option>
                 <option value="MODBUS_IO">Modbus IO</option>
             </select></div>
-            <div class="form-group"><label>默认端口</label><input id="product-port" type="number" value="102"></div>
+            <div class="form-group"><label>默认端口</label><input id="product-port" type="number" value="102" autocomplete="off"></div>
         </div>
         <div id="product-s7-fields">
             <div class="form-row">
-                <div class="form-group"><label>PLC 型号</label><input id="product-plcType" value="S7-1200"></div>
-                <div class="form-group"><label>机架</label><input id="product-rack" type="number" value="0"></div>
+                <div class="form-group"><label>PLC 型号</label><input id="product-plcType" value="S7-1200" autocomplete="off"></div>
+                <div class="form-group"><label>机架</label><input id="product-rack" type="number" value="0" autocomplete="off"></div>
             </div>
-            <div class="form-group"><label>槽号</label><input id="product-slot" type="number" value="1"></div>
+            <div class="form-group"><label>槽号</label><input id="product-slot" type="number" value="1" autocomplete="off"></div>
         </div>
         <div id="product-modbus-fields" style="display:none;">
-            <div class="form-group"><label>从站地址</label><input id="product-unitId" type="number" value="1"></div>
+            <div class="form-group"><label>从站地址</label><input id="product-unitId" type="number" value="1" autocomplete="off"></div>
         </div>
         <div class="form-row">
             <div class="form-group"><label>轮询间隔(ms)</label><input id="product-pollInterval" type="number" value="500"></div>
-            <div class="form-group"><label>默认 IP</label><input id="product-defaultIp" placeholder="192.168.1."></div>
+            <div class="form-group"><label>默认 IP</label><input id="product-defaultIp" placeholder="192.168.1." autocomplete="off"></div>
         </div>
-        <div class="form-group"><label>备注</label><textarea id="product-remark"></textarea></div>
+        <div class="form-group"><label>备注</label><textarea id="product-remark" autocomplete="off"></textarea></div>
         <div class="form-group">
             <label>产品点表（物模型）</label>
             <div id="product-vars"></div>
@@ -680,27 +735,27 @@
             <h3 id="device-modal-title">新增设备</h3>
             <span class="x" onclick="closeModal('modal-device')">×</span>
         </div>
-        <input type="hidden" id="device-edit-id">
+        <input type="hidden" id="device-edit-id" autocomplete="off">
         <div class="form-row">
-            <div class="form-group"><label>产品 *</label><select id="device-productCode" class="filter" onchange="onDeviceProductChange()"></select></div>
-            <div class="form-group"><label>设备编码 *</label><input id="device-code"></div>
+            <div class="form-group"><label>产品 *</label><select id="device-productCode" class="filter" autocomplete="off" onchange="onDeviceProductChange()"></select></div>
+            <div class="form-group"><label>设备编码 *</label><input id="device-code" autocomplete="off"></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>设备名称</label><input id="device-name"></div>
+            <div class="form-group"><label>设备名称</label><input id="device-name" autocomplete="off"></div>
             <div class="form-group"><label>协议</label><input id="device-protocol" readonly></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>IP *</label><input id="device-ip"></div>
-            <div class="form-group"><label>端口</label><input id="device-port" type="number"></div>
+            <div class="form-group"><label>IP *</label><input id="device-ip" autocomplete="off"></div>
+            <div class="form-group"><label>端口</label><input id="device-port" type="number" autocomplete="off"></div>
         </div>
         <div id="device-s7-fields">
             <div class="form-row">
-                <div class="form-group"><label>机架</label><input id="device-rack" type="number" value="0"></div>
-                <div class="form-group"><label>槽号</label><input id="device-slot" type="number" value="1"></div>
+                <div class="form-group"><label>机架</label><input id="device-rack" type="number" value="0" autocomplete="off"></div>
+                <div class="form-group"><label>槽号</label><input id="device-slot" type="number" value="1" autocomplete="off"></div>
             </div>
         </div>
         <div id="device-modbus-fields" style="display:none;">
-            <div class="form-group"><label>从站地址</label><input id="device-unitId" type="number" value="1"></div>
+            <div class="form-group"><label>从站地址</label><input id="device-unitId" type="number" value="1" autocomplete="off"></div>
         </div>
         <div class="modal-footer">
             <button class="btn" onclick="closeModal('modal-device')">取消</button>
@@ -716,28 +771,28 @@
             <h3 id="variable-modal-title">新增变量</h3>
             <span class="x" onclick="closeModal('modal-variable')">×</span>
         </div>
-        <input type="hidden" id="variable-edit-id">
+        <input type="hidden" id="variable-edit-id" autocomplete="off">
         <div class="form-row">
-            <div class="form-group"><label>设备 *</label><select id="variable-deviceCode" class="filter"></select></div>
-            <div class="form-group"><label>变量名 *</label><input id="variable-name"></div>
+            <div class="form-group"><label>设备 *</label><select id="variable-deviceCode" class="filter" autocomplete="off"></select></div>
+            <div class="form-group"><label>变量名 *</label><input id="variable-name" autocomplete="off"></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>PLC 地址 *</label><input id="variable-address" placeholder="DB1.0 / MW100"></div>
-            <div class="form-group"><label>数据类型</label><select id="variable-type" class="filter">
+            <div class="form-group"><label>PLC 地址 *</label><input id="variable-address" placeholder="DB1.0 / MW100" autocomplete="off"></div>
+            <div class="form-group"><label>数据类型</label><select id="variable-type" class="filter" autocomplete="off">
                 <option value="BOOL">BOOL</option><option value="BYTE">BYTE</option>
                 <option value="INT">INT</option><option value="DINT">DINT</option>
                 <option value="REAL">REAL</option><option value="STRING">STRING</option>
             </select></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>读写方向</label><select id="variable-rw" class="filter"><option value="READ">READ</option><option value="WRITE">WRITE</option><option value="READ_WRITE">READ_WRITE</option></select></div>
-            <div class="form-group"><label>STRING 长度</label><input id="variable-strLen" type="number" value="20"></div>
+            <div class="form-group"><label>读写方向</label><select id="variable-rw" class="filter" autocomplete="off"><option value="READ">READ</option><option value="WRITE">WRITE</option><option value="READ_WRITE">READ_WRITE</option></select></div>
+            <div class="form-group"><label>STRING 长度</label><input id="variable-strLen" type="number" value="20" autocomplete="off"></div>
         </div>
         <div class="form-row">
             <div class="form-group">
                 <label class="inline-check"><input type="checkbox" id="variable-pollEnable"> 是否轮询</label>
             </div>
-            <div class="form-group"><label>轮询间隔(ms)</label><input id="variable-pollInterval" type="number" min="50" step="50" value="1000" placeholder="1000"></div>
+            <div class="form-group"><label>轮询间隔(ms)</label><input id="variable-pollInterval" type="number" min="50" step="50" value="1000" placeholder="1000" autocomplete="off"></div>
         </div>
         <div class="form-row">
             <div class="form-group">
@@ -745,7 +800,7 @@
             </div>
             <div class="form-group" style="flex:2;"><div class="hint" style="margin-top:4px;">开启后写入立即读回比对，不一致视为写入失败</div></div>
         </div>
-        <div class="form-group"><label>备注</label><input id="variable-remark"></div>
+        <div class="form-group"><label>备注</label><input id="variable-remark" autocomplete="off"></div>
         <div class="modal-footer">
             <button class="btn" onclick="closeModal('modal-variable')">取消</button>
             <button class="btn btn-primary" onclick="saveVariable()">保存</button>
@@ -760,22 +815,22 @@
             <h3 id="rule-modal-title">新增规则</h3>
             <span class="x" onclick="closeModal('modal-rule')">×</span>
         </div>
-        <input type="hidden" id="rule-edit-id">
+        <input type="hidden" id="rule-edit-id" autocomplete="off">
         <div class="form-row">
-            <div class="form-group"><label>规则编码 *</label><input id="rule-code"></div>
-            <div class="form-group"><label>规则名称</label><input id="rule-name"></div>
+            <div class="form-group"><label>规则编码 *</label><input id="rule-code" autocomplete="off"></div>
+            <div class="form-group"><label>规则名称</label><input id="rule-name" autocomplete="off"></div>
         </div>
         <div class="form-row">
-            <div class="form-group"><label>触发方式</label><select id="rule-trigger" class="filter">
+            <div class="form-group"><label>触发方式</label><select id="rule-trigger" class="filter" autocomplete="off">
                 <option value="EDGE">边沿触发</option><option value="LEVEL">电平触发</option>
             </select></div>
-            <div class="form-group"><label>冷却时间(ms)</label><input id="rule-cooldown" type="number" value="1000"></div>
+            <div class="form-group"><label>冷却时间(ms)</label><input id="rule-cooldown" type="number" value="1000" autocomplete="off"></div>
         </div>
-        <div class="form-group"><label>逻辑表达式 (如: A AND B)</label><input id="rule-logic" placeholder="A AND B"></div>
-        <div class="form-group"><label>动作类型</label><select id="rule-action" class="filter">
+        <div class="form-group"><label>逻辑表达式 (如: A AND B)</label><input id="rule-logic" placeholder="A AND B" autocomplete="off"></div>
+        <div class="form-group"><label>动作类型</label><select id="rule-action" class="filter" autocomplete="off">
             <option value="EVENT">发布事件</option><option value="WEBHOOK">HTTP 回调</option><option value="WRITE">PLC 写回</option>
         </select></div>
-        <div class="form-group"><label>动作配置 (JSON)</label><textarea id="rule-actionConfig" rows="3" placeholder='{"url":"http://..."}'></textarea></div>
+        <div class="form-group"><label>动作配置 (JSON)</label><textarea id="rule-actionConfig" rows="3" placeholder='{&#34;url&#34;:&#34;http://...&#34;}' autocomplete="off"></textarea></div>
         <fieldset class="cond-box">
             <legend>条件列表</legend>
             <div id="rule-conditions"></div>
@@ -984,8 +1039,8 @@ function addProductVarRow(p) {
     const div = document.createElement('div');
     div.className = 'pv-row';
     div.innerHTML = `
-        <input class="pv-name" placeholder="变量名" value="${p.varName || ''}" style="flex:1 1 110px;min-width:100px;">
-        <input class="pv-addr" placeholder="地址 如 DB1.DBD0" value="${p.varAddress || ''}" style="flex:1.5 1 160px;min-width:140px;">
+<input class="pv-name" placeholder="变量名" value="${p.varName || ''}" style="flex:1 1 110px;min-width:100px;" autocomplete="off">
+            <input class="pv-addr" placeholder="地址 如 DB1.DBD0" value="${p.varAddress || ''}" style="flex:1.5 1 160px;min-width:140px;" autocomplete="off">
         <select class="pv-type" style="flex:0 0 88px;">${pvTypeOptions(p.dataType || 'BOOL')}</select>
         <select class="pv-rw" style="flex:0 0 92px;">
             <option value="READ" ${(p.readWrite || 'READ') === 'READ' ? 'selected' : ''}>READ</option>
@@ -1376,7 +1431,7 @@ function addCondition(c) {
     div.innerHTML = `
         <span style="font-size:12px;min-width:20px;color:var(--accent);font-weight:700;">${String.fromCharCode(64+ruleConditionIdx)}</span>
         <select class="rc-device" style="width:130px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;">${deviceOptionsHtml(c.deviceCode)}</select>
-        <input class="rc-var" placeholder="点表变量名" style="flex:1;min-width:120px;padding:6px 8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${c.varName || ''}">
+        <input class="rc-var" placeholder="点表变量名" style="flex:1;min-width:120px;padding:6px 8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${c.varName || ''}" autocomplete="off">
         <select class="rc-op" style="width:90px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;">
             <option value="EQ" ${c.operator==='EQ'?'selected':''}>等于</option>
             <option value="NE" ${c.operator==='NE'?'selected':''}>不等于</option>
@@ -1387,8 +1442,8 @@ function addCondition(c) {
             <option value="TRUE" ${c.operator==='TRUE'?'selected':''}>为真</option>
             <option value="FALSE" ${c.operator==='FALSE'?'selected':''}>为假</option>
         </select>
-        <input class="rc-val" placeholder="期望值" style="width:100px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${c.expectedValue != null ? c.expectedValue : ''}">
-        <input class="rc-alias" placeholder="输出别名" style="width:90px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${c.alias || ''}">
+<input class="rc-val" placeholder="期望值" style="width:100px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${c.expectedValue != null ? c.expectedValue : ''}" autocomplete="off">
+            <input class="rc-alias" placeholder="输出别名" style="width:90px;padding:6px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px;" value="${c.alias || ''}" autocomplete="off">
         <button onclick="this.parentElement.remove()" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:16px;">×</button>`;
     $('rule-conditions').appendChild(div);
 }
