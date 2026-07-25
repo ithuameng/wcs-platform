@@ -6,6 +6,7 @@ import com.warehouse.wcs.entity.PlcRuleConditionEntity;
 import com.warehouse.wcs.entity.PlcRuleEntity;
 import com.warehouse.wcs.plc.service.PlcAlarmRecordService;
 import com.warehouse.wcs.plc.service.PlcRuleService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -28,6 +29,7 @@ import java.util.Map;
  * ${别名} 自动替换为对应条件的当前捕获值（captured）。
  */
 @Component
+@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class AlarmActionExecutor implements PlcRuleActionExecutor {
 
     private final PlcAlarmRecordService alarmService;
