@@ -257,12 +257,6 @@
     font-size: 11px; font-weight: 600; letter-spacing:.3px;
     white-space: nowrap;
   }
-  .badge-dot {
-    width: 6px; height: 6px; border-radius: 50%;
-    background: currentColor;
-    box-shadow: 0 0 6px currentColor;
-    flex-shrink: 0;
-  }
   .badge-configured {
     background: var(--success-bg);
     color: var(--success);
@@ -273,8 +267,7 @@
     color: var(--text-muted);
     border: 1px solid var(--border);
   }
-  .badge-empty .badge-dot {
-    box-shadow: none;
+  .badge-empty::before {
     opacity: .4;
   }
 
@@ -958,7 +951,6 @@ function renderAisleCards() {
             <span class="card-meta">${docks.length} 仓位</span>
           </div>
           <span class="badge ${badgeClass}">
-            <span class="badge-dot"></span>
             ${badgeText}
           </span>
         </div>
