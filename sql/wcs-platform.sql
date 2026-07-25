@@ -11,7 +11,7 @@
  Target Server Version : 50744
  File Encoding         : 65001
 
- Date: 21/07/2026 17:04:52
+ Date: 25/07/2026 13:03:42
 */
 
 SET NAMES utf8mb4;
@@ -166,6 +166,37 @@ INSERT INTO `t_api_log` VALUES (85, '/api/wms/tasks/inbound', '接收入库任�
 INSERT INTO `t_api_log` VALUES (86, '/api/wms/tasks/outbound', '接收出库任务', '{\"taskNo\":\"WMS000020\",\"fromCode\":\"ST-01-01-04-1\"}', '{\"aisleCode\":\"A01\",\"toCode\":\"ST-04-02-20-1\",\"poolSize\":1,\"message\":\"出库订单已入蓄单池: WMS000020\",\"success\":true,\"taskNo\":\"WMS000020\"}', 1, NULL, 6, '2026-07-15 15:34:57');
 INSERT INTO `t_api_log` VALUES (87, '/api/wms/tasks/inbound', '接收入库任务', '{\"toCode\":\"123123\",\"maxHeight\":\"123123\",\"taskNo\":\"123123\",\"fromCode\":\"123123\"}', '{\"error\":\"入库源位置不存在: 123123\"}', 0, '入库源位置不存在: 123123', 7, '2026-07-17 13:09:10');
 INSERT INTO `t_api_log` VALUES (88, '/api/wms/tasks/outbound', '接收出库任务', '{\"taskNo\":\"213213\",\"fromCode\":\"12312\"}', '{\"error\":\"出库源位置不存在: 12312\"}', 0, '出库源位置不存在: 12312', 12, '2026-07-19 10:45:50');
+
+-- ----------------------------
+-- Table structure for t_audit_log
+-- ----------------------------
+DROP TABLE IF EXISTS `t_audit_log`;
+CREATE TABLE `t_audit_log`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `operator` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'anonymous' COMMENT '操作人',
+  `operate_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '操作类型: SAVE/DELETE/CONNECT/WRITE_VAR 等',
+  `target_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '目标类型: DEVICE/VARIABLE/RULE/PRODUCT',
+  `target_key` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '目标标识(设备编码/变量名等)',
+  `target_id` bigint(20) NULL DEFAULT NULL COMMENT '目标ID',
+  `description` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '操作描述',
+  `request_params` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '请求参数(JSON, 最多2000字符)',
+  `before_data` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '变更前数据(JSON)',
+  `after_data` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '变更后数据(JSON, 最多1000字符)',
+  `client_ip` varchar(45) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '客户端IP',
+  `success` tinyint(4) NULL DEFAULT 1 COMMENT '是否成功: 0=失败 1=成功',
+  `error_message` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '错误信息',
+  `duration_ms` int(11) NULL DEFAULT 0 COMMENT '耗时(毫秒)',
+  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_operator`(`operator`) USING BTREE,
+  INDEX `idx_operate_type`(`operate_type`) USING BTREE,
+  INDEX `idx_target_type`(`target_type`) USING BTREE,
+  INDEX `idx_create_time`(`create_time`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '操作审计日志表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_audit_log
+-- ----------------------------
 
 -- ----------------------------
 -- Table structure for t_custom_strategy
@@ -1886,6 +1917,38 @@ INSERT INTO `t_location` VALUES (5663, 'ST-06-02-15-3', 'STORAGE', 'A06', 2, 15,
 INSERT INTO `t_location` VALUES (5664, 'ST-06-02-15-4', 'STORAGE', 'A06', 2, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-06-03 16:41:11', '2026-07-21 08:51:53');
 
 -- ----------------------------
+-- Table structure for t_plc_alarm_record
+-- ----------------------------
+DROP TABLE IF EXISTS `t_plc_alarm_record`;
+CREATE TABLE `t_plc_alarm_record`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `rule_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '规则编码',
+  `device_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '设备编码',
+  `var_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '变量名',
+  `alarm_level` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'INFO' COMMENT '告警级别: CRITICAL/MAJOR/MINOR/INFO',
+  `alarm_type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'CUSTOM' COMMENT '告警类型: OVER_LIMIT/COMM_FAIL/STUCK/CUSTOM',
+  `alarm_status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'ACTIVE' COMMENT '告警状态: ACTIVE/ACK/CLOSED/SHELVED',
+  `alarm_message` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '告警消息',
+  `snapshot_value` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '触发瞬间的变量值快照(JSON)',
+  `payload` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '原始触发载荷(JSON)',
+  `ack_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '确认人',
+  `ack_time` datetime(0) NULL DEFAULT NULL COMMENT '确认时间',
+  `ack_remark` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '确认备注',
+  `recovered_at` datetime(0) NULL DEFAULT NULL COMMENT '恢复时间',
+  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_device`(`device_code`) USING BTREE,
+  INDEX `idx_status`(`alarm_status`) USING BTREE,
+  INDEX `idx_rule_device`(`rule_code`, `device_code`) USING BTREE,
+  INDEX `idx_create_time`(`create_time`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC告警记录表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_plc_alarm_record
+-- ----------------------------
+
+-- ----------------------------
 -- Table structure for t_plc_device
 -- ----------------------------
 DROP TABLE IF EXISTS `t_plc_device`;
@@ -1907,6 +1970,7 @@ CREATE TABLE `t_plc_device`  (
   `protocol` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'S7' COMMENT '协议: S7/MODBUS_TCP',
   `modbus_unit_id` int(11) NULL DEFAULT 1 COMMENT 'Modbus从站地址(unitId), 仅 protocol=MODBUS_TCP 时生效',
   `product_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '关联产品编码(t_plc_product.product_code)',
+  `group_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '设备分组（如 入库区/出库区/输送线A段）',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_device_code`(`device_code`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备配置表' ROW_FORMAT = Dynamic;
@@ -1914,6 +1978,36 @@ CREATE TABLE `t_plc_device`  (
 -- ----------------------------
 -- Records of t_plc_device
 -- ----------------------------
+
+-- ----------------------------
+-- Table structure for t_plc_device_stats
+-- ----------------------------
+DROP TABLE IF EXISTS `t_plc_device_stats`;
+CREATE TABLE `t_plc_device_stats`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `device_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '设备编码',
+  `stat_date` date NOT NULL COMMENT '统计日期',
+  `connect_count` int(11) NULL DEFAULT 0 COMMENT '今日连接次数',
+  `disconnect_count` int(11) NULL DEFAULT 0 COMMENT '今日断开次数',
+  `read_count` int(11) NULL DEFAULT 0 COMMENT '今日读取次数',
+  `read_success` int(11) NULL DEFAULT 0 COMMENT '今日读取成功次数',
+  `write_count` int(11) NULL DEFAULT 0 COMMENT '今日写入次数',
+  `write_success` int(11) NULL DEFAULT 0 COMMENT '今日写入成功次数',
+  `last_online_time` datetime(0) NULL DEFAULT NULL COMMENT '最后在线时间',
+  `last_offline_time` datetime(0) NULL DEFAULT NULL COMMENT '最后离线时间',
+  `current_status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'OFFLINE' COMMENT '当前状态: ONLINE/OFFLINE/ERROR',
+  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_device_date`(`device_code`, `stat_date`) USING BTREE,
+  INDEX `idx_device_code`(`device_code`) USING BTREE,
+  INDEX `idx_status`(`current_status`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备运行统计表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_plc_device_stats
+-- ----------------------------
+INSERT INTO `t_plc_device_stats` VALUES (1, 'TEST-01', '2026-07-25', 0, 0, 7, 7, 0, 0, NULL, NULL, 'ONLINE', '2026-07-25 13:02:47', '2026-07-25 13:02:47');
 
 -- ----------------------------
 -- Table structure for t_plc_product
@@ -1935,6 +2029,7 @@ CREATE TABLE `t_plc_product`  (
   `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
   `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
   `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  `version` int(11) NULL DEFAULT 1 COMMENT '物模型版本号，点表变更后自增，用于差量同步追溯',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_product_code`(`product_code`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 4 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC产品模板表' ROW_FORMAT = Dynamic;
@@ -1942,9 +2037,35 @@ CREATE TABLE `t_plc_product`  (
 -- ----------------------------
 -- Records of t_plc_product
 -- ----------------------------
-INSERT INTO `t_plc_product` VALUES (1, 'S7-1200-STD', '西门子S7-1200标准版', 'S7', 'S7-1200', NULL, 102, 0, 1, 1, 1000, 1, '适用于所有S7-1200系列PLC', '2026-07-21 15:50:18', '2026-07-21 15:50:18');
-INSERT INTO `t_plc_product` VALUES (2, 'MODBUS-TCP-STD', 'Modbus TCP标准版', 'MODBUS_TCP', NULL, NULL, 502, 0, 1, 1, 1000, 1, '适用于所有Modbus TCP设备', '2026-07-21 15:50:18', '2026-07-21 15:50:18');
-INSERT INTO `t_plc_product` VALUES (3, 'IO-MODULE-8CH', 'IO无线模块-8路光电传感器', 'MODBUS_IO', NULL, NULL, 10001, 0, 1, 1, 500, 1, '8路离散输入光电传感器，功能码02', '2026-07-21 15:50:18', '2026-07-21 15:50:18');
+INSERT INTO `t_plc_product` VALUES (1, 'S7-1200-STD', '西门子S7-1200标准版', 'S7', 'S7-1200', NULL, 102, 0, 1, 1, 1000, 1, '适用于所有S7-1200系列PLC', '2026-07-21 15:50:18', '2026-07-21 15:50:18', 1);
+INSERT INTO `t_plc_product` VALUES (2, 'MODBUS-TCP-STD', 'Modbus TCP标准版', 'MODBUS_TCP', NULL, NULL, 502, 0, 1, 1, 1000, 1, '适用于所有Modbus TCP设备', '2026-07-21 15:50:18', '2026-07-21 15:50:18', 1);
+INSERT INTO `t_plc_product` VALUES (3, 'IO-MODULE-8CH', 'IO无线模块-8路光电传感器', 'MODBUS_IO', NULL, NULL, 10001, 0, 1, 1, 500, 1, '8路离散输入光电传感器，功能码02', '2026-07-21 15:50:18', '2026-07-21 15:50:18', 1);
+
+-- ----------------------------
+-- Table structure for t_plc_product_variable
+-- ----------------------------
+DROP TABLE IF EXISTS `t_plc_product_variable`;
+CREATE TABLE `t_plc_product_variable`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `product_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '关联产品编码(t_plc_product.product_code)',
+  `var_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '变量名(业务侧引用, 如 agvArrived)',
+  `var_address` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT 'PLC地址, 如 DB1.DBX0.0 / DB1.DBD4 / M0.0 / I0.0 / Q0.0',
+  `data_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '数据类型: BOOL/INT/UINT/DINT/UDINT/REAL/LREAL/BYTE/STRING',
+  `rw_direction` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'READ' COMMENT '读写方向: READ/WRITE/READ_WRITE',
+  `poll_enable` tinyint(4) NULL DEFAULT 0 COMMENT '是否轮询(1轮询 0不轮询)',
+  `poll_interval` int(11) NULL DEFAULT 1000 COMMENT '轮询间隔(ms), 仅在 poll_enable=1 时生效',
+  `str_length` int(11) NULL DEFAULT 0 COMMENT 'STRING 类型读取长度(0=按S7字符串协议自动解析)',
+  `write_verify` tinyint(4) NULL DEFAULT 0 COMMENT '写后回读校验(1开启: 写入后读回比对, 不一致判失败)',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
+  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_product_var`(`product_code`, `var_name`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC产品物模型点表(设备从这里继承)' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_plc_product_variable
+-- ----------------------------
 
 -- ----------------------------
 -- Table structure for t_plc_rule
@@ -2047,28 +2168,6 @@ CREATE TABLE `t_plc_variable`  (
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_device_var`(`device_code`, `var_name`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量点表配置' ROW_FORMAT = Dynamic;
-
--- ----------------------------
--- Table structure for t_plc_product_variable
--- ----------------------------
-DROP TABLE IF EXISTS `t_plc_product_variable`;
-CREATE TABLE `t_plc_product_variable`  (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `product_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '关联产品编码(t_plc_product.product_code)',
-  `var_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '变量名(业务侧引用, 如 agvArrived)',
-  `var_address` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT 'PLC地址, 如 DB1.DBX0.0 / DB1.DBD4 / M0.0 / I0.0 / Q0.0',
-  `data_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '数据类型: BOOL/INT/UINT/DINT/UDINT/REAL/LREAL/BYTE/STRING',
-  `rw_direction` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'READ' COMMENT '读写方向: READ/WRITE/READ_WRITE',
-  `poll_enable` tinyint(4) NULL DEFAULT 0 COMMENT '是否轮询(1轮询 0不轮询)',
-  `poll_interval` int(11) NULL DEFAULT 1000 COMMENT '轮询间隔(ms), 仅在 poll_enable=1 时生效',
-  `str_length` int(11) NULL DEFAULT 0 COMMENT 'STRING 类型读取长度(0=按S7字符串协议自动解析)',
-  `write_verify` tinyint(4) NULL DEFAULT 0 COMMENT '写后回读校验(1开启: 写入后读回比对, 不一致判失败)',
-  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
-  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
-  `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
-  PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `uk_product_var`(`product_code`, `var_name`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC产品物模型点表(设备从这里继承)' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_variable
