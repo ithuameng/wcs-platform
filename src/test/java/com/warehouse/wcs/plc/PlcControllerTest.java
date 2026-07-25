@@ -9,7 +9,9 @@ import com.warehouse.wcs.plc.modbus.IoModuleDriver;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
 import com.warehouse.wcs.plc.s7.S7ConnectionManager;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
+import com.warehouse.wcs.plc.service.PlcDeviceStatsService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
+import com.warehouse.wcs.plc.service.PlcVariableExcelService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,8 @@ class PlcControllerTest {
 
     private PlcDeviceService deviceService;
     private PlcVariableService variableService;
+    private PlcVariableExcelService variableExcelService;
+    private PlcDeviceStatsService statsService;
     private S7ConnectionManager connectionManager;
     private ModbusConnectionManager modbusConnectionManager;
     private PlcIoRouter ioRouter;
@@ -43,13 +47,15 @@ class PlcControllerTest {
     void setUp() {
         deviceService = mock(PlcDeviceService.class);
         variableService = mock(PlcVariableService.class);
+        variableExcelService = mock(PlcVariableExcelService.class);
+        statsService = mock(PlcDeviceStatsService.class);
         connectionManager = mock(S7ConnectionManager.class);
         modbusConnectionManager = mock(ModbusConnectionManager.class);
         ioRouter = mock(PlcIoRouter.class);
         ioModuleDriver = mock(IoModuleDriver.class);
         ioPollEngine = mock(IoPollEngine.class);
-        controller = new PlcController(deviceService, variableService, connectionManager,
-                modbusConnectionManager, ioRouter, ioModuleDriver, ioPollEngine);
+        controller = new PlcController(deviceService, variableService, variableExcelService,
+                statsService, connectionManager, modbusConnectionManager, ioRouter, ioModuleDriver, ioPollEngine);
         when(connectionManager.isConnected(any())).thenReturn(false);
         when(modbusConnectionManager.isConnected(any())).thenReturn(false);
     }
