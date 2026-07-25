@@ -155,10 +155,18 @@
             <artifactId>s7connector</artifactId>
             <version>${s7.version}</version>
         </dependency>
+        <!-- PLC 通信库 (Modbus 等) -->
         <dependency>
             <groupId>com.github.xingshuangs</groupId>
             <artifactId>iot-communication</artifactId>
             <version>${iot.version}</version>
+        </dependency>
+
+        <!-- Apache POI — Excel 导入导出 -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.2.3</version>
         </dependency>
     </dependencies>
 

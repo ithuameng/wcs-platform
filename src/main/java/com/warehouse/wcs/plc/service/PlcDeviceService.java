@@ -9,11 +9,16 @@ import com.warehouse.wcs.mapper.PlcDeviceMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.PostConstruct;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -37,7 +42,7 @@ public class PlcDeviceService {
     public PlcDeviceService(PlcDeviceMapper mapper,
                             PlcProductVariableService productVariableService,
                             PlcVariableService variableService,
-                            PlcProductService productService) {
+                            @Lazy PlcProductService productService) {
         this.mapper = mapper;
         this.productVariableService = productVariableService;
         this.variableService = variableService;
@@ -55,6 +60,133 @@ public class PlcDeviceService {
 
     public List<PlcDeviceEntity> listAll() {
         return new ArrayList<>(cache.values());
+    }
+
+    /** 按产品编码列出设备（用于产品点表差量同步） */
+    public List<PlcDeviceEntity> listByProductCode(String productCode) {
+        List<PlcDeviceEntity> result = new ArrayList<>();
+        if (productCode == null) {
+            return result;
+        }
+        for (PlcDeviceEntity d : cache.values()) {
+            if (productCode.equals(d.getProductCode())) {
+                result.add(d);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 列出所有分组及设备数量（未分组设备归到 "未分组"）
+     */
+    public List<Map<String, Object>> listGroups() {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (PlcDeviceEntity d : cache.values()) {
+            String g = (d.getGroupName() == null || d.getGroupName().isEmpty()) ? "未分组" : d.getGroupName();
+            counts.put(g, counts.getOrDefault(g, 0) + 1);
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : counts.entrySet()) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("groupName", e.getKey());
+            m.put("count", e.getValue());
+            result.add(m);
+        }
+        return result;
+    }
+
+    /**
+     * 批量设置设备分组
+     */
+    public void setGroup(List<String> deviceCodes, String groupName) {
+        if (deviceCodes == null || deviceCodes.isEmpty()) {
+            return;
+        }
+        for (String code : deviceCodes) {
+            PlcDeviceEntity e = getByDeviceCode(code);
+            if (e != null) {
+                e.setGroupName(groupName);
+                mapper.updateById(e);
+            }
+        }
+        reloadCache();
+    }
+
+    /**
+     * 将产品最新物模型差量同步到指定设备：
+     * - 产品新增的变量 → 追加到设备
+     * - 产品修改的变量 → 覆盖设备对应点（地址/类型/方向/轮询/校验）
+     * - 产品删除的变量 → 保留设备侧点（仅标记为产品已废弃，不自动删除，避免影响在运设备）
+     *
+     * @return 本次实际变更（新增+覆盖）的变量数
+     */
+    public int syncProductPoints(String deviceCode) {
+        PlcDeviceEntity device = getByDeviceCode(deviceCode);
+        if (device == null || device.getProductCode() == null) {
+            return 0;
+        }
+        List<PlcProductVariableEntity> template =
+                productVariableService.listByProductCode(device.getProductCode());
+        List<PlcVariableEntity> deviceVars = getByDeviceCodeVariables(deviceCode);
+        Map<String, PlcVariableEntity> existing = new HashMap<>();
+        for (PlcVariableEntity v : deviceVars) {
+            existing.put(v.getVarName(), v);
+        }
+        int changed = 0;
+        for (PlcProductVariableEntity pv : template) {
+            PlcVariableEntity dv = existing.get(pv.getVarName());
+            if (dv == null) {
+                PlcVariableEntity nv = new PlcVariableEntity();
+                copyProductVarToDevice(nv, pv, deviceCode);
+                variableService.save(nv);
+                changed++;
+            } else {
+                boolean updated = false;
+                if (!Objects.equals(dv.getVarAddress(), pv.getVarAddress())) {
+                    dv.setVarAddress(pv.getVarAddress()); updated = true;
+                }
+                if (!Objects.equals(dv.getDataType(), pv.getDataType())) {
+                    dv.setDataType(pv.getDataType()); updated = true;
+                }
+                if (!Objects.equals(dv.getReadWrite(), pv.getReadWrite())) {
+                    dv.setReadWrite(pv.getReadWrite()); updated = true;
+                }
+                if (!Objects.equals(dv.getPollEnable(), pv.getPollEnable())) {
+                    dv.setPollEnable(pv.getPollEnable()); updated = true;
+                }
+                if (!Objects.equals(dv.getPollInterval(), pv.getPollInterval())) {
+                    dv.setPollInterval(pv.getPollInterval()); updated = true;
+                }
+                if (!Objects.equals(dv.getWriteVerify(), pv.getWriteVerify())) {
+                    dv.setWriteVerify(pv.getWriteVerify()); updated = true;
+                }
+                if (!Objects.equals(dv.getStrLength(), pv.getStrLength())) {
+                    dv.setStrLength(pv.getStrLength()); updated = true;
+                }
+                if (updated) {
+                    variableService.update(dv);
+                    changed++;
+                }
+            }
+        }
+        return changed;
+    }
+
+    private List<PlcVariableEntity> getByDeviceCodeVariables(String deviceCode) {
+        return variableService.getByDeviceCode(deviceCode);
+    }
+
+    private void copyProductVarToDevice(PlcVariableEntity target, PlcProductVariableEntity src, String deviceCode) {
+        target.setDeviceCode(deviceCode);
+        target.setVarName(src.getVarName());
+        target.setVarAddress(src.getVarAddress());
+        target.setDataType(src.getDataType());
+        target.setReadWrite(src.getReadWrite());
+        target.setPollEnable(src.getPollEnable());
+        target.setPollInterval(src.getPollInterval());
+        target.setWriteVerify(src.getWriteVerify());
+        target.setStrLength(src.getStrLength());
+        target.setRemark(src.getRemark());
     }
 
     /** 保存或更新（按 deviceCode 唯一键 upsert） */

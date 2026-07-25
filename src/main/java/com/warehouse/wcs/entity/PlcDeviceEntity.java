@@ -59,6 +59,9 @@ public class PlcDeviceEntity {
     /** 关联产品编码（t_plc_product.product_code），产品化模式下优先从产品继承配置 */
     private String productCode;
 
+    /** 设备分组（如 入库区/出库区/输送线A段），用于批量管理和分组展示 */
+    private String groupName;
+
     /** 是否启用（1启用 0停用） */
     private Boolean enabled;
 

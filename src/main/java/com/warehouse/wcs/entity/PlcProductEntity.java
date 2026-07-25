@@ -55,6 +55,9 @@ public class PlcProductEntity {
     /** 默认轮询间隔(ms) */
     private Integer defaultPollInterval;
 
+    /** 物模型版本号，点表每次变更后自增，用于差量同步追溯 */
+    private Integer version;
+
     /** 是否启用 */
     private Boolean enabled;
 

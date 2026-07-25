@@ -98,6 +98,12 @@ public class PlcVariableService {
         return false;
     }
 
+    /** 更新已有变量（按 id） */
+    public void update(PlcVariableEntity entity) {
+        mapper.updateById(entity);
+        reloadCache();
+    }
+
     /** 切换是否轮询（仅更新 pollEnable 字段，刷新缓存） */
     public PlcVariableEntity togglePoll(Long id, Boolean pollEnable) {
         PlcVariableEntity v = mapper.selectById(id);

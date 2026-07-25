@@ -1,13 +1,13 @@
 package com.warehouse.wcs.plc.engine;
 
 import com.warehouse.wcs.entity.PlcDeviceEntity;
-import com.warehouse.wcs.entity.PlcDeviceEntity;
 import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.core.PlcDataEvent;
 import com.warehouse.wcs.plc.core.PlcDataPublisher;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
+import com.warehouse.wcs.plc.service.PlcDeviceStatsService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,6 +45,7 @@ public class PlcPollEngine {
     private final PlcIoRouter readWriteService;
     private final PlcDataPublisher publisher;
     private final PlcDeviceService deviceService;
+    private final PlcDeviceStatsService statsService;
 
     /** deviceCode#varName → 上次轮询时间 */
     private final ConcurrentHashMap<String, Long> lastPollTime = new ConcurrentHashMap<>();
@@ -54,11 +55,13 @@ public class PlcPollEngine {
     public PlcPollEngine(PlcVariableService variableService,
                          PlcIoRouter readWriteService,
                          PlcDataPublisher publisher,
-                         PlcDeviceService deviceService) {
+                         PlcDeviceService deviceService,
+                         PlcDeviceStatsService statsService) {
         this.variableService = variableService;
         this.readWriteService = readWriteService;
         this.publisher = publisher;
         this.deviceService = deviceService;
+        this.statsService = statsService;
     }
 
     @Scheduled(initialDelay = 3000, fixedDelay = TICK)
@@ -107,8 +110,12 @@ public class PlcPollEngine {
                                 type, value, previous, now));
                     }
                 }
+                // 记录读取成功统计
+                statsService.recordRead(deviceCode, true);
             } catch (Exception ex) {
                 log.warn("PLC 批量轮询失败 device={} : {}", deviceCode, ex.getMessage());
+                // 记录读取失败统计
+                statsService.recordRead(deviceCode, false);
             }
         }
     }

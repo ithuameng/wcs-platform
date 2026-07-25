@@ -1,5 +1,6 @@
 package com.warehouse.wcs.plc.controller;
 
+import com.warehouse.wcs.annotation.AuditOperation;
 import com.warehouse.wcs.entity.PlcDeviceEntity;
 import com.warehouse.wcs.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
@@ -8,10 +9,17 @@ import com.warehouse.wcs.plc.core.PlcIoRouter;
 import com.warehouse.wcs.plc.engine.IoPollEngine;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
+import com.warehouse.wcs.plc.service.PlcDeviceStatsService;
+import com.warehouse.wcs.plc.service.PlcVariableExcelService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URLEncoder;
 import java.util.*;
 
 /**
@@ -34,6 +42,8 @@ public class PlcController {
 
     private final PlcDeviceService deviceService;
     private final PlcVariableService variableService;
+    private final PlcVariableExcelService variableExcelService;
+    private final PlcDeviceStatsService statsService;
     private final S7ConnectionManager connectionManager;
     private final ModbusConnectionManager modbusConnectionManager;
     private final PlcIoRouter ioRouter;
@@ -42,6 +52,8 @@ public class PlcController {
 
     public PlcController(PlcDeviceService deviceService,
                          PlcVariableService variableService,
+                         PlcVariableExcelService variableExcelService,
+                         PlcDeviceStatsService statsService,
                          S7ConnectionManager connectionManager,
                          ModbusConnectionManager modbusConnectionManager,
                          PlcIoRouter ioRouter,
@@ -49,6 +61,8 @@ public class PlcController {
                          IoPollEngine ioPollEngine) {
         this.deviceService = deviceService;
         this.variableService = variableService;
+        this.variableExcelService = variableExcelService;
+        this.statsService = statsService;
         this.connectionManager = connectionManager;
         this.modbusConnectionManager = modbusConnectionManager;
         this.ioRouter = ioRouter;
@@ -59,6 +73,7 @@ public class PlcController {
     // ==================== 设备管理 ====================
 
     @PostMapping("/device/save")
+    @AuditOperation(operateType = "SAVE", targetType = "DEVICE", description = "保存设备")
     public Map<String, Object> saveDevice(@RequestBody PlcDeviceEntity entity) {
         try {
             PlcDeviceEntity saved = deviceService.save(entity);
@@ -82,6 +97,7 @@ public class PlcController {
     }
 
     @PostMapping("/device/delete/{deviceCode}")
+    @AuditOperation(operateType = "DELETE", targetType = "DEVICE", description = "删除设备")
     public Map<String, Object> deleteDevice(@PathVariable String deviceCode) {
         try {
             boolean ok = deviceService.delete(deviceCode);
@@ -99,14 +115,7 @@ public class PlcController {
     @PostMapping("/device/connect/{deviceCode}")
     public Map<String, Object> connect(@PathVariable String deviceCode) {
         try {
-            if (isModbus(deviceCode)) {
-                modbusConnectionManager.connect(deviceCode);
-            } else {
-                connectionManager.connect(deviceCode);
-            }
-            if (ioPollEngine != null) {
-                ioPollEngine.resume(deviceCode);
-            }
+            doConnect(deviceCode);
             return result(true, "连接成功");
         } catch (Exception e) {
             return fail(e.getMessage());
@@ -116,18 +125,7 @@ public class PlcController {
     @PostMapping("/device/disconnect/{deviceCode}")
     public Map<String, Object> disconnect(@PathVariable String deviceCode) {
         try {
-            if (isModbus(deviceCode)) {
-                modbusConnectionManager.disconnect(deviceCode);
-                // IO 模块使用独立连接池，需额外清理
-                if ("MODBUS_IO".equalsIgnoreCase(deviceService.getByDeviceCode(deviceCode).getProtocol())) {
-                    ioModuleDriver.disconnect(deviceCode);
-                    if (ioPollEngine != null) {
-                        ioPollEngine.pause(deviceCode);
-                    }
-                }
-            } else {
-                connectionManager.disconnect(deviceCode);
-            }
+            doDisconnect(deviceCode);
             return result(true, "已断开");
         } catch (Exception e) {
             return fail(e.getMessage());
@@ -185,6 +183,7 @@ public class PlcController {
     // ==================== 变量点表 ====================
 
     @PostMapping("/variable/save")
+    @AuditOperation(operateType = "SAVE", targetType = "VARIABLE", description = "保存变量")
     public Map<String, Object> saveVariable(@RequestBody PlcVariableEntity entity) {
         try {
             PlcVariableEntity saved = variableService.save(entity);
@@ -223,6 +222,7 @@ public class PlcController {
     }
 
     @PostMapping("/variable/delete/{id}")
+    @AuditOperation(operateType = "DELETE", targetType = "VARIABLE", description = "删除变量")
     public Map<String, Object> deleteVariable(@PathVariable Long id) {
         try {
             boolean ok = variableService.delete(id);
@@ -237,6 +237,62 @@ public class PlcController {
         try {
             variableService.reloadCache();
             return result(true, "变量缓存已刷新");
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    // ==================== 变量点表 Excel 导入/导出 ====================
+
+    /**
+     * 导出设备点表为 Excel
+     */
+    @GetMapping("/variable/export/{deviceCode}")
+    public ResponseEntity<byte[]> exportVariable(@PathVariable String deviceCode) {
+        try {
+            byte[] bytes = variableExcelService.exportVariables(deviceCode);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+            String filename = URLEncoder.encode("点表_" + deviceCode + ".xlsx", "UTF-8");
+            headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + filename);
+            headers.setContentLength(bytes.length);
+            return ResponseEntity.ok().headers(headers).body(bytes);
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    /**
+     * 下载 Excel 导入模板
+     */
+    @GetMapping("/variable/template")
+    public ResponseEntity<byte[]> downloadTemplate() {
+        try {
+            byte[] bytes = variableExcelService.downloadTemplate();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+            String filename = URLEncoder.encode("变量点表导入模板.xlsx", "UTF-8");
+            headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + filename);
+            headers.setContentLength(bytes.length);
+            return ResponseEntity.ok().headers(headers).body(bytes);
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    /**
+     * 导入 Excel 点表到指定设备
+     */
+    @PostMapping("/variable/import/{deviceCode}")
+    @AuditOperation(operateType = "IMPORT", targetType = "VARIABLE", description = "批量导入变量点表")
+    public Map<String, Object> importVariable(@PathVariable String deviceCode,
+                                               @RequestParam("file") MultipartFile file) {
+        try {
+            Map<String, Object> importResult = variableExcelService.importVariables(deviceCode, file);
+            if (importResult != null && importResult.get("successCount") != null) {
+                variableService.reloadCache();
+            }
+            return ok("data", importResult);
         } catch (Exception e) {
             return fail(e.getMessage());
         }
@@ -258,6 +314,7 @@ public class PlcController {
     }
 
     @PostMapping("/write")
+    @AuditOperation(operateType = "WRITE", targetType = "DEVICE", description = "手动写入PLC地址")
     public Map<String, Object> write(@RequestBody Map<String, Object> body) {
         try {
             String deviceCode = (String) body.get("deviceCode");
@@ -265,8 +322,11 @@ public class PlcController {
             String type = (String) body.get("type");
             Object value = body.get("value");
             ioRouter.write(deviceCode, address, PlcDataType.of(type), value);
+            statsService.recordWrite(deviceCode, true);
             return result(true, "写入成功");
         } catch (Exception e) {
+            String deviceCode = (String) body.get("deviceCode");
+            statsService.recordWrite(deviceCode, false);
             return fail(e.getMessage());
         }
     }
@@ -282,16 +342,187 @@ public class PlcController {
     }
 
     @PostMapping("/write-var")
+    @AuditOperation(operateType = "WRITE_VAR", targetType = "VARIABLE", description = "手动写入变量")
     public Map<String, Object> writeVar(@RequestBody Map<String, Object> body) {
         try {
             String deviceCode = (String) body.get("deviceCode");
             String varName = (String) body.get("varName");
             Object value = body.get("value");
             ioRouter.writeVar(deviceCode, varName, value);
+            statsService.recordWrite(deviceCode, true);
             return result(true, "写入成功");
+        } catch (Exception e) {
+            String deviceCode = (String) body.get("deviceCode");
+            statsService.recordWrite(deviceCode, false);
+            return fail(e.getMessage());
+        }
+    }
+
+    // ==================== 设备健康统计 ====================
+
+    @GetMapping("/device/health/{deviceCode}")
+    public Map<String, Object> deviceHealth(@PathVariable String deviceCode) {
+        try {
+            Map<String, Object> health = statsService.getDeviceHealth(deviceCode);
+            return ok("data", health);
         } catch (Exception e) {
             return fail(e.getMessage());
         }
+    }
+
+    @GetMapping("/device/health-all")
+    public Map<String, Object> allDeviceHealth() {
+        try {
+            Map<String, Object> allHealth = statsService.getAllDeviceHealthList();
+            return ok("data", allHealth);
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    // ==================== 设备分组与批量控制 ====================
+
+    /** 列出所有分组及设备数 */
+    @GetMapping("/device/groups")
+    public Map<String, Object> deviceGroups() {
+        try {
+            return ok("data", deviceService.listGroups());
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 批量设置设备分组 */
+    @PostMapping("/device/group/set")
+    @AuditOperation(operateType = "GROUP", targetType = "DEVICE", description = "设置设备分组")
+    public Map<String, Object> setDeviceGroup(@RequestBody Map<String, Object> body) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<String> deviceCodes = (List<String>) body.get("deviceCodes");
+            String groupName = (String) body.get("groupName");
+            deviceService.setGroup(deviceCodes, groupName);
+            return result(true, "分组已更新");
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 批量连接设备 */
+    @PostMapping("/device/batch-connect")
+    public Map<String, Object> batchConnect(@RequestBody Map<String, Object> body) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<String> deviceCodes = (List<String>) body.get("deviceCodes");
+            List<String> success = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            if (deviceCodes != null) {
+                for (String code : deviceCodes) {
+                    try {
+                        doConnect(code);
+                        success.add(code);
+                    } catch (Exception ex) {
+                        failed.add(code + "(" + ex.getMessage() + ")");
+                    }
+                }
+            }
+            Map<String, Object> data = new HashMap<>();
+            data.put("success", success);
+            data.put("failed", failed);
+            return ok("data", data);
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 批量断开设备 */
+    @PostMapping("/device/batch-disconnect")
+    public Map<String, Object> batchDisconnect(@RequestBody Map<String, Object> body) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<String> deviceCodes = (List<String>) body.get("deviceCodes");
+            List<String> success = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            if (deviceCodes != null) {
+                for (String code : deviceCodes) {
+                    try {
+                        doDisconnect(code);
+                        success.add(code);
+                    } catch (Exception ex) {
+                        failed.add(code + "(" + ex.getMessage() + ")");
+                    }
+                }
+            }
+            Map<String, Object> data = new HashMap<>();
+            data.put("success", success);
+            data.put("failed", failed);
+            return ok("data", data);
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 批量写值（向同一变量名的一组设备下发相同值） */
+    @PostMapping("/device/batch-write")
+    @AuditOperation(operateType = "WRITE", targetType = "VARIABLE", description = "批量写变量")
+    public Map<String, Object> batchWrite(@RequestBody Map<String, Object> body) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<String> deviceCodes = (List<String>) body.get("deviceCodes");
+            String varName = (String) body.get("varName");
+            Object value = body.get("value");
+            if (varName == null || varName.isEmpty()) {
+                return fail("varName 不能为空");
+            }
+            List<String> success = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            if (deviceCodes != null) {
+                for (String code : deviceCodes) {
+                    try {
+                        ioRouter.writeVar(code, varName, value);
+                        statsService.recordWrite(code, true);
+                        success.add(code);
+                    } catch (Exception ex) {
+                        statsService.recordWrite(code, false);
+                        failed.add(code + "(" + ex.getMessage() + ")");
+                    }
+                }
+            }
+            Map<String, Object> data = new HashMap<>();
+            data.put("success", success);
+            data.put("failed", failed);
+            return ok("data", data);
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 单设备连接逻辑（批量/单设备共用） */
+    private void doConnect(String deviceCode) {
+        if (isModbus(deviceCode)) {
+            modbusConnectionManager.connect(deviceCode);
+        } else {
+            connectionManager.connect(deviceCode);
+        }
+        if (ioPollEngine != null) {
+            ioPollEngine.resume(deviceCode);
+        }
+        statsService.recordConnect(deviceCode);
+    }
+
+    /** 单设备断开逻辑（批量/单设备共用） */
+    private void doDisconnect(String deviceCode) {
+        if (isModbus(deviceCode)) {
+            modbusConnectionManager.disconnect(deviceCode);
+            if ("MODBUS_IO".equalsIgnoreCase(deviceService.getByDeviceCode(deviceCode).getProtocol())) {
+                ioModuleDriver.disconnect(deviceCode);
+                if (ioPollEngine != null) {
+                    ioPollEngine.pause(deviceCode);
+                }
+            }
+        } else {
+            connectionManager.disconnect(deviceCode);
+        }
+        statsService.recordDisconnect(deviceCode);
     }
 
     // ==================== 工具 ====================

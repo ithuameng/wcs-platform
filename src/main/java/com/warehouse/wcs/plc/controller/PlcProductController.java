@@ -107,7 +107,28 @@ public class PlcProductController {
                                                        @RequestBody List<PlcProductVariableEntity> points) {
         try {
             productVariableService.replaceAll(productCode, points);
+            productService.bumpVersion(productCode);
             return result(true, "物模型点表已保存");
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 预览产品物模型与继承设备的点表差异（不落库） */
+    @PostMapping("/{productCode}/sync-diff")
+    public Map<String, Object> syncDiff(@PathVariable String productCode) {
+        try {
+            return ok("data", productService.syncDiff(productCode));
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 将产品最新物模型差量同步到所有继承设备 */
+    @PostMapping("/{productCode}/sync-apply")
+    public Map<String, Object> syncApply(@PathVariable String productCode) {
+        try {
+            return ok("data", productService.applySync(productCode));
         } catch (Exception e) {
             return fail(e.getMessage());
         }

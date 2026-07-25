@@ -196,6 +196,16 @@
             content: ''; width: 4px; height: 15px; border-radius: 3px; background: var(--accent);
         }
         .card-head .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .batch-bar {
+            display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+            padding: 10px 14px; margin-bottom: 12px;
+            background: var(--surface-2); border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .sync-device-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
+        .sync-device-row:last-child { border-bottom: none; }
+        .sync-dev-name { font-weight: 600; font-size: 13px; color: var(--text); margin-bottom: 6px; }
+        .sync-dev-changes { display: flex; flex-wrap: wrap; gap: 6px; }
 
         /* ── 统计卡 ── */
         .stats-wrap { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
@@ -244,13 +254,13 @@
         /* ── 表单 ── */
         .form-group { margin-bottom: 14px; }
         .form-group label { display: block; font-size: 12px; color: var(--text-2); margin-bottom: 6px; font-weight: 600; }
-        .form-group > input, .form-group > select, .form-group > textarea {
+        .form-group input, .form-group select, .form-group textarea {
             width: 100%; padding: 9px 12px; font-size: 13px;
             background: var(--surface-2); border: 1px solid var(--border);
             border-radius: var(--radius-sm); color: var(--text);
             transition: border-color var(--transition), box-shadow var(--transition), background var(--transition);
         }
-        .form-group > input:focus, .form-group > select:focus, .form-group > textarea:focus {
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
             outline: none; border-color: var(--accent); background: var(--surface-3);
             box-shadow: 0 0 0 3px var(--accent-soft);
         }
@@ -362,6 +372,15 @@
         .badge-on { background: var(--green-bg); color: var(--green); }
         .badge-off { background: var(--red-bg); color: var(--red); }
         .badge-plain { padding: 2px 9px; border-radius: 6px; background: var(--surface-3); color: var(--text-2); font-size: 11.5px; font-weight: 600; }
+        .badge-red { background: var(--red-bg); color: var(--red); }
+        .badge-orange { background: var(--orange); color: #fff; opacity:.85; } html.dark .badge-orange { background: rgba(245,166,35,.18); color: var(--warning); }
+        .badge-yellow { background: var(--yellow); color: #fff; opacity:.8; } html.dark .badge-yellow { background: rgba(245,166,35,.12); color: var(--warning); opacity:1; }
+        .badge-blue { background: var(--accent-soft); color: var(--accent); }
+        .badge-green { background: var(--green-bg); color: var(--green); }
+        .badge-gray { background: var(--surface-3); color: var(--text-muted); }
+        .level-badge { padding: 2px 10px; border-radius: 12px; font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+        .level-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .9; }
+        .status-badge { padding: 2px 10px; border-radius: 12px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
         .badge-plain::before { display: none; }
         .led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
         .led.green { background: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
@@ -471,6 +490,55 @@
 
         .empty { text-align: center; color: var(--text-2); padding: 32px; font-size: 13px; }
 
+        /* ── Phase 1 新增组件 ── */
+        .badge-alarm {
+            display: inline-flex; align-items: center; justify-content: center;
+            background: var(--danger); color: #fff; font-size: 10px; font-weight: 700;
+            min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px;
+            margin-left: auto; line-height: 1;
+        }
+        .health-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+        }
+        .health-card {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 16px 20px;
+        }
+        .health-card .hc-head {
+            display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+        }
+        .health-card .hc-device {
+            font-weight: 600; font-size: 15px; color: var(--text);
+        }
+        .health-card .hc-status-dot {
+            width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px;
+        }
+        .health-card .hc-status-dot.online { background: var(--success); box-shadow: 0 0 6px var(--success); }
+        .health-card .hc-status-dot.offline { background: var(--danger); }
+        .health-card .hc-status-dot.warning { background: var(--warning); }
+        .health-card .hc-stats {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px;
+            font-size: 13px; color: var(--text-2);
+        }
+        .health-card .hc-stats b { color: var(--text); }
+        .health-card .hc-score {
+            margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .health-card .hc-score-label { font-size: 12px; color: var(--text-muted); }
+        .health-card .hc-score-bar {
+            width: 100px; height: 6px; border-radius: 3px; background: var(--surface-3);
+            overflow: hidden; display: inline-block; vertical-align: middle;
+        }
+        .health-card .hc-score-fill {
+            height: 100%; border-radius: 3px; transition: width .4s;
+        }
+        .health-card .hc-score-fill.good { background: var(--success); }
+        .health-card .hc-score-fill.warn { background: var(--warning); }
+        .health-card .hc-score-fill.bad { background: var(--danger); }
+
         @media (max-width: 900px) {
             .sidebar { display: none; }
             .rack { grid-template-columns: repeat(4, 1fr); }
@@ -507,6 +575,20 @@
             <button class="tab-btn" onclick="switchTab('io-monitor')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
                 IO 监控
+            </button>
+            <div class="nav-group">运维</div>
+            <button class="tab-btn" onclick="switchTab('alarm')" id="nav-alarm">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                告警管理
+                <span class="badge-alarm" id="alarm-badge" style="display:none;">0</span>
+            </button>
+            <button class="tab-btn" onclick="switchTab('health')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                健康统计
+            </button>
+            <button class="tab-btn" onclick="switchTab('audit-log')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                审计日志
             </button>
         </nav>
         <div class="sidebar-foot">WCS Platform · v1.0</div>
@@ -557,13 +639,25 @@
                     <div class="card-head">
                         <h2>设备列表</h2>
                         <div class="actions">
+                            <select id="device-group-filter" class="filter" onchange="filterDevicesByGroup()">
+                                <option value="">全部分组</option>
+                            </select>
                             <button class="btn btn-green btn-sm" onclick="connectAllDevices()">全部连接</button>
                             <button class="btn btn-primary btn-sm" onclick="openDeviceModal()">+ 新增设备</button>
                         </div>
                     </div>
+                    <div class="batch-bar" id="device-batch-bar" style="display:none;">
+                        <span id="device-selected-count" style="font-size:13px;color:var(--text-2);">已选 0 台</span>
+                        <button class="btn btn-sm" onclick="batchSetGroup()">设置分组</button>
+                        <button class="btn btn-green btn-sm" onclick="batchConnect()">批量连接</button>
+                        <button class="btn btn-red btn-sm" onclick="batchDisconnect()">批量断开</button>
+                        <button class="btn btn-orange btn-sm" onclick="batchWrite()">批量写值</button>
+                        <button class="btn btn-sm" onclick="clearDeviceSelection()">取消选择</button>
+                    </div>
                     <div class="table-wrap">
                         <table><thead><tr>
-                            <th>设备编码</th><th>名称</th><th>协议</th><th>IP : 端口</th><th>型号</th>
+                            <th style="width:36px;"><input type="checkbox" id="device-check-all" onchange="toggleAllDeviceCheck(this)"></th>
+                            <th>设备编码</th><th>名称</th><th>分组</th><th>协议</th><th>IP : 端口</th><th>型号</th>
                             <th>连接</th><th>启用</th><th>操作</th>
                         </tr></thead><tbody id="device-tbody"></tbody></table>
                     </div>
@@ -577,6 +671,10 @@
                                 <option value="">全部设备</option>
                             </select>
                             <button class="btn btn-primary btn-sm" onclick="openVariableModal()">+ 新增变量</button>
+                            <button class="btn btn-sm" onclick="exportVariables()">导出Excel</button>
+                            <button class="btn btn-green btn-sm" onclick="$('var-import-file').click()">导入Excel</button>
+                            <input type="file" id="var-import-file" accept=".xlsx,.xls" style="display:none;" onchange="importVariables()">
+                            <button class="btn btn-sm" onclick="downloadVarTemplate()">下载模板</button>
                         </div>
                     </div>
                     <div class="table-wrap">
@@ -671,6 +769,95 @@
                     <div class="card-head"><h2>工位映射</h2></div>
                     <div class="station-grid" id="io-station-inputs"></div>
                     <button class="btn btn-primary btn-sm" style="margin-top:14px;" onclick="ioSaveStations()">保存映射</button>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 4: 告警管理 ==================== -->
+            <div id="tab-alarm" class="tab-panel">
+                <div class="stats-wrap">
+                    <div class="stats-row" id="alarm-stats"></div>
+                </div>
+                <div class="card">
+                    <div class="card-head">
+                        <h2>活动告警</h2>
+                        <div class="toolbar">
+                            <button class="btn btn-sm" onclick="ackAllActiveAlarms()">全部确认</button>
+                            <button class="btn btn-sm" onclick="loadAlarms()">刷新</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table><thead><tr>
+                            <th style="width:60px;"><input type="checkbox" onchange="toggleAllAlarmCheck(this)" title="全选"></th>
+                            <th>级别</th><th>设备</th><th>变量</th><th>消息</th><th>状态</th><th>触发时间</th><th>操作</th>
+                        </tr></thead><tbody id="alarm-active-tbody"></tbody></table>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-head">
+                        <h2>历史告警</h2>
+                        <div class="toolbar">
+                            <select id="alarm-filter-level" class="filter" autocomplete="off" onchange="loadAlarms()">
+                                <option value="">全部级别</option>
+                                <option value="CRITICAL">严重</option><option value="MAJOR">重要</option>
+                                <option value="MINOR">一般</option><option value="INFO">提示</option>
+                            </select>
+                            <select id="alarm-filter-status" class="filter" autocomplete="off" onchange="loadAlarms()">
+                                <option value="">全部状态</option>
+                                <option value="ACTIVE">活动</option><option value="ACK">已确认</option>
+                                <option value="CLOSED">已恢复</option><option value="SHELVED">已静默</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table><thead><tr>
+                            <th>ID</th><th>级别</th><th>类型</th><th>设备</th><th>消息</th><th>状态</th><th>确认人</th><th>时间</th>
+                        </tr></thead><tbody id="alarm-history-tbody"></tbody></table>
+                    </div>
+                    <div class="toolbar" style="justify-content:center;gap:8px;margin-top:12px;" id="alarm-pager">
+                        <button class="btn btn-sm" onclick="alarmPrevPage()">上一页</button>
+                        <span id="alarm-page-info" style="font-size:13px;color:var(--text-2);">第1页 / 共1页</span>
+                        <button class="btn btn-sm" onclick="alarmNextPage()">下一页</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 5: 健康统计 ==================== -->
+            <div id="tab-health" class="tab-panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>设备健康概览</h2>
+                        <button class="btn btn-sm" onclick="loadHealth()">刷新</button>
+                    </div>
+                    <div class="health-grid" id="health-grid"></div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 6: 审计日志 ==================== -->
+            <div id="tab-audit-log" class="tab-panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>操作审计日志</h2>
+                        <div class="toolbar">
+                            <select id="audit-filter-type" class="filter" autocomplete="off" onchange="loadAuditLogs()">
+                                <option value="">全部类型</option>
+                                <option value="SAVE">保存</option><option value="DELETE">删除</option>
+                                <option value="CONNECT">连接</option><option value="DISCONNECT">断开</option>
+                                <option value="WRITE">写值</option><option value="WRITE_VAR">写变量</option>
+                                <option value="IMPORT">导入</option>
+                            </select>
+                            <select id="audit-filter-target" class="filter" autocomplete="off" onchange="loadAuditLogs()">
+                                <option value="">全部目标</option>
+                                <option value="DEVICE">设备</option><option value="VARIABLE">变量</option>
+                                <option value="RULE">规则</option><option value="PRODUCT">产品</option>
+                            </select>
+                            <button class="btn btn-sm" onclick="loadAuditLogs()">刷新</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table><thead><tr>
+                            <th>时间</th><th>操作人</th><th>类型</th><th>目标</th><th>描述</th><th>IP</th><th>耗时</th><th>结果</th>
+                        </tr></thead><tbody id="audit-tbody"></tbody></table>
+                    </div>
                 </div>
             </div>
 
@@ -826,11 +1013,43 @@
             </select></div>
             <div class="form-group"><label>冷却时间(ms)</label><input id="rule-cooldown" type="number" value="1000" autocomplete="off"></div>
         </div>
-        <div class="form-group"><label>逻辑表达式 (如: A AND B)</label><input id="rule-logic" placeholder="A AND B" autocomplete="off"></div>
-        <div class="form-group"><label>动作类型</label><select id="rule-action" class="filter" autocomplete="off">
-            <option value="EVENT">发布事件</option><option value="WEBHOOK">HTTP 回调</option><option value="WRITE">PLC 写回</option>
+        <div class="form-row">
+            <div class="form-group" style="min-width:160px;"><label>条件组合方式</label><select id="rule-join" class="filter" onchange="generateLogicExpr()" autocomplete="off">
+                <option value="AND">AND（同时满足）</option><option value="OR">OR（任一满足）</option>
+            </select></div>
+            <div class="form-group" style="flex:1;"><label>逻辑表达式（可手写，或点按钮自动生成）</label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <input id="rule-logic" placeholder="如 (temp AND arrived)" style="flex:1;" autocomplete="off">
+                    <button class="btn btn-sm" type="button" onclick="generateLogicExpr()">根据条件生成</button>
+                </div>
+            </div>
+        </div>
+        <div class="form-group"><label>动作类型</label><select id="rule-action" class="filter" onchange="onRuleActionChange()" autocomplete="off">
+            <option value="EVENT">发布事件</option>
+            <option value="ALARM_NATIVE">原生告警</option>
+            <option value="WEBHOOK">HTTP 回调</option>
+            <option value="WRITE">PLC 写回</option>
         </select></div>
-        <div class="form-group"><label>动作配置 (JSON)</label><textarea id="rule-actionConfig" rows="3" placeholder='{&#34;url&#34;:&#34;http://...&#34;}' autocomplete="off"></textarea></div>
+        <div class="form-group"><label>动作配置（JSON，留空则根据下方表单自动生成）</label><textarea id="rule-actionConfig" rows="2" placeholder='{"url":"http://..."}' autocomplete="off"></textarea></div>
+
+        <fieldset class="cond-box" id="wh-config" style="display:none;">
+            <legend>Webhook 配置</legend>
+            <div class="form-group"><label>URL</label><input id="wh-url" placeholder="http://..." autocomplete="off"></div>
+            <div class="form-group"><label>方法</label><select id="wh-method" class="filter" autocomplete="off"><option>POST</option><option>GET</option><option>PUT</option></select></div>
+            <div class="form-group"><label>请求头 (JSON)</label><input id="wh-headers" placeholder='{"Content-Type":"application/json"}' autocomplete="off"></div>
+            <div class="form-group"><label>请求体（支持 ${别名} 占位符）</label><textarea id="wh-body" rows="3" placeholder='{"device":"${deviceCode}","value":"${temp}"}' autocomplete="off"></textarea></div>
+        </fieldset>
+
+        <fieldset class="cond-box" id="alarm-config" style="display:none;">
+            <legend>告警配置</legend>
+            <div class="form-row">
+                <div class="form-group"><label>告警级别</label><select id="al-level" class="filter" autocomplete="off">
+                    <option value="CRITICAL">严重</option><option value="MAJOR">重要</option><option value="MINOR">一般</option><option value="INFO">提示</option></select></div>
+                <div class="form-group"><label>告警类型</label><input id="al-type" placeholder="如 OVER_LIMIT" autocomplete="off"></div>
+            </div>
+            <div class="form-group"><label>告警消息（支持 {deviceCode} 与 ${别名}）</label><input id="al-message" placeholder="设备 {deviceCode} 温度过高" autocomplete="off"></div>
+        </fieldset>
+
         <fieldset class="cond-box">
             <legend>条件列表</legend>
             <div id="rule-conditions"></div>
@@ -843,19 +1062,42 @@
     </div>
 </div>
 
+<!-- ==================== 产品差异同步弹窗 ==================== -->
+<div class="modal" id="modal-sync" style="display:none;">
+    <div class="modal-box" style="max-width:720px;">
+        <div class="modal-head">
+            <h3 id="sync-title">物模型差异同步</h3>
+            <span class="x" onclick="closeModal('modal-sync')">×</span>
+        </div>
+        <div class="modal-body">
+            <div class="form-group"><label>物模型版本</label><span id="sync-version" class="muted">-</span></div>
+            <div id="sync-diff-content"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('modal-sync')">关闭</button>
+            <button class="btn btn-primary" onclick="applySyncDiff()">确认同步到所有设备</button>
+        </div>
+    </div>
+</div>
+
 <script>
 // ==================== UTILS ====================
 const api = {
     product: '/api/plc/product',
     device: '/api/plc',
     io: '/api/io-module',
-    rule: '/api/plc/rule'
+    rule: '/api/plc/rule',
+    alarm: '/api/plc/alarm',
+    audit: '/api/audit-log'
 };
 
 const PAGE_META = {
     products:   { title: '产品管理', sub: '产品模板与物模型点表' },
     devices:    { title: '设备管理', sub: '设备实例、变量点表与规则编排' },
-    'io-monitor': { title: 'IO 监控', sub: '无线 IO 模块通道与货位状态' }
+    'io-monitor': { title: 'IO 监控', sub: '无线 IO 模块通道与货位状态' },
+    'alarm':    { title: '告警管理', sub: '实时告警记录、确认与追溯' },
+    'health':   { title: '健康统计', sub: '设备运行状态与通信成功率' },
+    'audit-log':{ title: '审计日志', sub: '关键操作变更记录与追溯' }
 };
 
 let cachedDevices = [];
@@ -890,6 +1132,13 @@ function switchTab(name) {
     if (meta) { $('page-title').textContent = meta.title; $('page-sub').textContent = meta.sub; }
     if (name === 'devices') { loadDevices(); loadVariables(); loadRules(); }
     if (name === 'io-monitor') { initIoSensors(); }
+    if (name === 'alarm') { loadAlarms(); updateAlarmBadge(); }
+    if (name === 'health') { loadHealth(); }
+    if (name === 'audit-log') { loadAuditLogs(); }
+    // 定时刷新告警徽标
+    if (!window._alarmBadgeTimer) {
+        window._alarmBadgeTimer = setInterval(updateAlarmBadge, 10000);
+    }
 }
 
 // ==================== PRODUCTS ====================
@@ -916,17 +1165,59 @@ function loadProducts() {
                         ${p.defaultRack != null ? `<div>Rack/Slot <b>${p.defaultRack}/${p.defaultSlot}</b></div>` : '<div></div>'}
                         ${p.defaultUnitId != null ? `<div>从站 <b>${p.defaultUnitId}</b></div>` : '<div></div>'}
                         ${p.defaultPollInterval ? `<div>轮询 <b>${p.defaultPollInterval}ms</b></div>` : '<div></div>'}
+                        ${p.version != null ? `<div>版本 <b>v${p.version}</b></div>` : '<div></div>'}
                         <div>${enabled}</div>
                     </div>
                     <div class="pc-foot">
                         <button class="btn btn-sm" onclick="editProduct('${p.productCode}')">编辑</button>
-                        <button class="btn btn-sm" onclick="syncProduct('${p.productCode}')">同步点表</button>
+                        <button class="btn btn-sm" onclick="openSyncDiff('${p.productCode}')">差异同步</button>
                         <button class="btn btn-red btn-sm" onclick="deleteProduct('${p.productCode}')">删除</button>
                     </div>
                 </div>`;
             }).join('');
         });
 }
+// ==================== 产品差异同步 ====================
+let syncProductCode = null;
+function openSyncDiff(productCode) {
+    syncProductCode = productCode;
+    fetch(api.product + '/' + encodeURIComponent(productCode) + '/sync-diff', { method: 'POST' })
+        .then(r => r.json()).then(d => {
+            if (!d.success || !d.data) { alert(d.message || '获取差异失败'); return; }
+            const data = d.data;
+            $('sync-version').textContent = 'v' + (data.version || '?');
+            const devices = data.devices || [];
+            if (devices.length === 0) {
+                $('sync-diff-content').innerHTML = '<div class="empty">该物模型暂无可同步的设备</div>';
+            } else {
+                $('sync-diff-content').innerHTML = devices.map(dev => {
+                    const added = (dev.added || []).map(v => '<span class="badge badge-green">+ ' + v + '</span>').join(' ');
+                    const modified = (dev.modified || []).map(m => '<span class="badge badge-yellow">~ ' + m.varName + '(' + m.fields + ')</span>').join(' ');
+                    const deprecated = (dev.deprecated || []).map(v => '<span class="badge badge-gray">- ' + v + '</span>').join(' ');
+                    return '<div class="sync-device-row">' +
+                        '<div class="sync-dev-name">' + dev.deviceCode + '</div>' +
+                        '<div class="sync-dev-changes">' +
+                            (added || modified || deprecated ? (added + ' ' + modified + ' ' + deprecated) : '<span class="muted">已是最新</span>') +
+                        '</div>' +
+                    '</div>';
+                }).join('');
+            }
+            openModal('modal-sync');
+        });
+}
+function applySyncDiff() {
+    if (!syncProductCode) return;
+    if (!confirm('确认将物模型 v' + ($('sync-version').textContent) + ' 差量同步到所有继承设备？\n（新增/修改项将被下发，产品已删除的变量将保留在设备上不自动删除）')) return;
+    fetch(api.product + '/' + encodeURIComponent(syncProductCode) + '/sync-apply', { method: 'POST' })
+        .then(r => r.json()).then(d => {
+            if (!d.success) { alert(d.message || '同步失败'); return; }
+            const summary = d.data || {};
+            alert('同步完成，共变更 ' + (summary.changed || 0) + ' 个变量点\n设备: ' + (summary.devices || []).join(', '));
+            closeModal('modal-sync');
+            loadProducts();
+        });
+}
+
 function openProductModal(code) {
     $('product-modal-title').textContent = code ? '编辑产品' : '新增产品';
     $('product-edit-id').value = code || '';
@@ -1079,15 +1370,17 @@ function loadDevices() {
                 <div class="stat-card green"><div class="num">${online}</div><div class="label">已连接</div></div>`;
             $('topbar-status').innerHTML = `<span class="dot ${online ? 'on' : ''}"></span> 在线 ${online}/${devs.length}`;
             $('device-tbody').innerHTML = devs.length === 0
-                ? '<tr><td colspan="8" class="empty">暂无设备，点击「新增设备」并选择产品模板</td></tr>'
+                ? '<tr><td colspan="10" class="empty">暂无设备，点击「新增设备」并选择产品模板</td></tr>'
                 : devs.map(de => {
                 const badgeCls = de.protocol === 'S7' ? 'badge-s7' : de.protocol === 'MODBUS_IO' ? 'badge-io' : 'badge-modbus';
                 const conn = de.connected
                     ? '<span class="badge badge-on">已连接</span>'
                     : '<span class="badge badge-off">未连接</span>';
                 return `<tr data-code="${de.deviceCode}">
+                    <td><input type="checkbox" class="dev-check" value="${de.deviceCode}" onchange="onDeviceCheckChange()"></td>
                     <td><a class="cell-link" onclick="selectDevice('${de.deviceCode}')">${de.deviceCode}</a></td>
                     <td>${de.deviceName || '<span class="muted">-</span>'}</td>
+                    <td>${de.groupName || '<span class="muted">-</span>'}</td>
                     <td><span class="badge ${badgeCls}">${de.protocol || '-'}</span></td>
                     <td class="muted">${de.ip || '-'} : ${de.port || '-'}</td>
                     <td class="muted">${de.plcType || '-'}</td>
@@ -1104,6 +1397,12 @@ function loadDevices() {
             $('var-filter-device').innerHTML = '<option value="">全部设备</option>' + devs.map(d => `<option value="${d.deviceCode}">${d.deviceCode}</option>`).join('');
             $('device-datalist').innerHTML = devs.map(d => `<option value="${d.deviceCode}">`).join('');
             $('variable-deviceCode').innerHTML = devs.map(d => `<option value="${d.deviceCode}">${d.deviceCode}</option>`).join('');
+            // 分组筛选下拉
+            const groups = [];
+            devs.forEach(d => { const g = d.groupName || '未分组'; if (groups.indexOf(g) < 0) groups.push(g); });
+            groups.sort();
+            $('device-group-filter').innerHTML = '<option value="">全部分组</option>' + groups.map(g => `<option value="${g}">${g}</option>`).join('');
+            applyDeviceGroupFilter();
         });
 }
 
@@ -1219,6 +1518,103 @@ function deleteDevice(code) {
         .then(r => r.json()).then(d => { if (d.success) loadDevices(); else alert(d.message); });
 }
 function editDevice(code) { openDeviceModal(code); }
+
+// ==================== 设备分组 / 批量控制 ====================
+function getSelectedDevices() {
+    const checks = document.querySelectorAll('.dev-check:checked');
+    const arr = [];
+    checks.forEach(c => arr.push(c.value));
+    return arr;
+}
+function onDeviceCheckChange() {
+    const selected = getSelectedDevices();
+    $('device-selected-count').textContent = '已选 ' + selected.length + ' 台';
+    $('device-batch-bar').style.display = selected.length > 0 ? 'flex' : 'none';
+    const all = document.querySelectorAll('.dev-check');
+    const allChecked = all.length > 0 && selected.length === all.length;
+    $('device-check-all').checked = allChecked;
+}
+function toggleAllDeviceCheck(el) {
+    document.querySelectorAll('.dev-check').forEach(c => {
+        const tr = c.closest('tr');
+        if (tr && tr.style.display !== 'none') c.checked = el.checked;
+    });
+    onDeviceCheckChange();
+}
+function clearDeviceSelection() {
+    document.querySelectorAll('.dev-check').forEach(c => c.checked = false);
+    onDeviceCheckChange();
+}
+function filterDevicesByGroup() {
+    applyDeviceGroupFilter();
+}
+function applyDeviceGroupFilter() {
+    const g = $('device-group-filter').value;
+    document.querySelectorAll('#device-tbody tr').forEach(tr => {
+        const code = tr.getAttribute('data-code');
+        if (!code) return; // 空行
+        const dev = (cachedDevices || []).find(x => x.deviceCode === code);
+        const grp = dev ? (dev.groupName || '未分组') : '未分组';
+        tr.style.display = (!g || g === grp) ? '' : 'none';
+    });
+}
+function batchSetGroup() {
+    const selected = getSelectedDevices();
+    if (selected.length === 0) { alert('请先选择设备'); return; }
+    const groupName = prompt('请输入分组名称（留空表示取消分组）：');
+    if (groupName === null) return;
+    fetch(api.device + '/device/group/set', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceCodes: selected, groupName: groupName.trim() })
+    }).then(r => r.json()).then(d => {
+        if (d.success) { alert('分组已更新'); loadDevices(); } else alert(d.message);
+    });
+}
+function batchConnect() {
+    const selected = getSelectedDevices();
+    if (selected.length === 0) { alert('请先选择设备'); return; }
+    if (!confirm('确认连接选中的 ' + selected.length + ' 台设备？')) return;
+    fetch(api.device + '/device/batch-connect', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceCodes: selected })
+    }).then(r => r.json()).then(d => {
+        let msg = '连接完成';
+        if (d.data) {
+            if (d.data.failed && d.data.failed.length) msg += '\n失败: ' + d.data.failed.join('; ');
+        }
+        alert(msg); loadDevices();
+    });
+}
+function batchDisconnect() {
+    const selected = getSelectedDevices();
+    if (selected.length === 0) { alert('请先选择设备'); return; }
+    if (!confirm('确认断开选中的 ' + selected.length + ' 台设备？')) return;
+    fetch(api.device + '/device/batch-disconnect', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceCodes: selected })
+    }).then(r => r.json()).then(d => {
+        let msg = '断开完成';
+        if (d.data && d.data.failed && d.data.failed.length) msg += '\n失败: ' + d.data.failed.join('; ');
+        alert(msg); loadDevices();
+    });
+}
+function batchWrite() {
+    const selected = getSelectedDevices();
+    if (selected.length === 0) { alert('请先选择设备'); return; }
+    const varName = prompt('请输入要写入的变量名：');
+    if (!varName) return;
+    const value = prompt('请输入写入值：');
+    if (value === null) return;
+    if (!confirm('向选中的 ' + selected.length + ' 台设备写入 ' + varName + ' = ' + value + '？')) return;
+    fetch(api.device + '/device/batch-write', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceCodes: selected, varName: varName, value: value })
+    }).then(r => r.json()).then(d => {
+        let msg = '写入完成';
+        if (d.data && d.data.failed && d.data.failed.length) msg += '\n失败: ' + d.data.failed.join('; ');
+        alert(msg); loadDevices();
+    });
+}
 
 // ==================== VARIABLES ====================
 function loadVariables() {
@@ -1407,6 +1803,8 @@ function openRuleModal(id) {
             $('rule-logic').value = rl.logicExpr || '';
             $('rule-action').value = rl.actionType || 'EVENT';
             $('rule-actionConfig').value = rl.actionConfig || '';
+            onRuleActionChange();
+            fillActionConfigForms(rl.actionConfig);
         });
         fetch(api.rule + '/condition/list?ruleId=' + id).then(r => r.json()).then(cd => {
             (cd.data || []).forEach(c => addCondition(c));
@@ -1416,6 +1814,7 @@ function openRuleModal(id) {
         $('rule-name').value = ''; $('rule-trigger').value = 'EDGE';
         $('rule-cooldown').value = 1000; $('rule-logic').value = '';
         $('rule-action').value = 'EVENT'; $('rule-actionConfig').value = '';
+        onRuleActionChange();
     }
     openModal('modal-rule');
 }
@@ -1448,17 +1847,75 @@ function addCondition(c) {
     $('rule-conditions').appendChild(div);
 }
 
+// 根据条件行自动生成逻辑表达式
+function generateLogicExpr() {
+    const join = $('rule-join').value || 'AND';
+    const rows = Array.from(document.querySelectorAll('#rule-conditions .rule-cond-row'));
+    const tokens = rows.map(div => {
+        const alias = div.querySelector('.rc-alias').value.trim();
+        const varName = div.querySelector('.rc-var').value.trim();
+        return alias || varName;
+    }).filter(Boolean);
+    if (tokens.length === 0) { $('rule-logic').value = ''; return; }
+    $('rule-logic').value = '(' + tokens.join(' ' + join + ' ') + ')';
+}
+// 动作类型切换：显示对应配置表单
+function onRuleActionChange() {
+    const t = $('rule-action').value;
+    $('wh-config').style.display = (t === 'WEBHOOK') ? 'block' : 'none';
+    $('alarm-config').style.display = (t === 'ALARM_NATIVE') ? 'block' : 'none';
+}
+// 根据 JSON 配置回填 Webhook / 告警表单（编辑时）
+function fillActionConfigForms(json) {
+    if (!json) return;
+    try {
+        const cfg = JSON.parse(json);
+        if ($('rule-action').value === 'WEBHOOK') {
+            if (cfg.url) $('wh-url').value = cfg.url;
+            if (cfg.method) $('wh-method').value = cfg.method;
+            if (cfg.headers) $('wh-headers').value = JSON.stringify(cfg.headers);
+            if (cfg.body) $('wh-body').value = cfg.body;
+        } else if ($('rule-action').value === 'ALARM_NATIVE') {
+            if (cfg.alarmLevel) $('al-level').value = cfg.alarmLevel;
+            if (cfg.alarmType) $('al-type').value = cfg.alarmType;
+            if (cfg.message) $('al-message').value = cfg.message;
+        }
+    } catch (e) { /* 非 JSON 忽略 */ }
+}
+
 function saveRule() {
     const ruleCode = $('rule-code').value.trim();
     if (!ruleCode) { alert('请输入规则编码'); return; }
+    if (!$('rule-logic').value.trim()) generateLogicExpr();
+    const actionType = $('rule-action').value;
+    let actionConfig = $('rule-actionConfig').value.trim() || null;
+    // 若未手写 JSON，则根据可视表单生成
+    if (!actionConfig) {
+        if (actionType === 'WEBHOOK') {
+            const url = $('wh-url').value.trim();
+            if (!url) { alert('请填写 Webhook URL'); return; }
+            const cfg = { url: url, method: $('wh-method').value || 'POST' };
+            const headers = $('wh-headers').value.trim();
+            if (headers) { try { cfg.headers = JSON.parse(headers); } catch (e) { alert('请求头不是合法 JSON'); return; } }
+            cfg.body = $('wh-body').value || '';
+            actionConfig = JSON.stringify(cfg);
+        } else if (actionType === 'ALARM_NATIVE') {
+            const cfg = {
+                alarmLevel: $('al-level').value,
+                alarmType: $('al-type').value.trim() || 'CUSTOM',
+                message: $('al-message').value.trim() || ''
+            };
+            actionConfig = JSON.stringify(cfg);
+        }
+    }
     const body = {
         ruleCode: ruleCode,
         ruleName: $('rule-name').value.trim() || null,
         triggerMode: $('rule-trigger').value,
         debounceMs: parseInt($('rule-cooldown').value) || 1000,
         logicExpr: $('rule-logic').value.trim() || null,
-        actionType: $('rule-action').value,
-        actionConfig: $('rule-actionConfig').value.trim() || null,
+        actionType: actionType,
+        actionConfig: actionConfig,
         enabled: 1
     };
     if ($('rule-edit-id').value) body.id = parseInt($('rule-edit-id').value);
@@ -1677,7 +2134,318 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) { applyTheme('light'); }
     loadProducts();
     initIoSensors();
+    updateAlarmBadge();
+    // 定时刷新告警徽标
+    if (!window._alarmBadgeTimer) {
+        window._alarmBadgeTimer = setInterval(updateAlarmBadge, 10000);
+    }
 });
+
+// ==================== Phase 1: 告警管理 ====================
+var alarmPage = 1, alarmPageSize = 20;
+
+function loadAlarms() {
+    alarmPage = 1;
+    loadActiveAlarms();
+    loadAlarmHistory();
+    loadAlarmStats();
+}
+
+function loadActiveAlarms() {
+    fetch(api.alarm + '/active')
+        .then(function(r){return r.json();})
+        .then(function(d){
+            if (!d.success) return;
+            var tbody = $('alarm-active-tbody');
+            if (!d.data || d.data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="empty">暂无活动告警</td></tr>';
+                return;
+            }
+            tbody.innerHTML = d.data.map(function(a){
+                var lvlCls = levelBadgeClass(a.alarmLevel);
+                var statCls = statusBadgeClass(a.alarmStatus);
+                return '<tr>' +
+                    '<td><input type="checkbox" class="alarm-check" value="' + a.id + '"></td>' +
+                    '<td><span class="' + lvlCls + '">' + alarmLevelLabel(a.alarmLevel) + '</span></td>' +
+                    '<td>' + (a.deviceCode||'-') + '</td>' +
+                    '<td>' + (a.varName||'-') + '</td>' +
+                    '<td>' + (a.alarmMessage||'-') + '</td>' +
+                    '<td><span class="' + statCls + '">' + alarmStatusLabel(a.alarmStatus) + '</span></td>' +
+                    '<td>' + fmtTime(a.createTime) + '</td>' +
+                    '<td style="white-space:nowrap;">' +
+                        alarmActionButtons(a) +
+                    '</td>' +
+                '</tr>';
+            }).join('');
+        });
+}
+
+function loadAlarmHistory() {
+    var level = $('alarm-filter-level').value;
+    var status = $('alarm-filter-status').value;
+    var params = 'page=' + alarmPage + '&size=' + alarmPageSize;
+    if (level) params += '&alarmLevel=' + level;
+    if (status) params += '&alarmStatus=' + status;
+    fetch(api.alarm + '/list?' + params)
+        .then(function(r){return r.json();})
+        .then(function(d){
+            if (!d.success) return;
+            var tbody = $('alarm-history-tbody');
+            if (!d.data || !d.data.records || d.data.records.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="empty">暂无告警记录</td></tr>';
+                $('alarm-page-info').textContent = '第1页 / 共1页';
+                return;
+            }
+            var total = d.data.total || 0;
+            tbody.innerHTML = d.data.records.map(function(a){
+                return '<tr>' +
+                    '<td>' + a.id + '</td>' +
+                    '<td><span class="' + levelBadgeClass(a.alarmLevel) + '">' + alarmLevelLabel(a.alarmLevel) + '</span></td>' +
+                    '<td>' + (a.alarmType||'-') + '</td>' +
+                    '<td>' + (a.deviceCode||'-') + '</td>' +
+                    '<td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (a.alarmMessage||'-') + '</td>' +
+                    '<td><span class="' + statusBadgeClass(a.alarmStatus) + '">' + alarmStatusLabel(a.alarmStatus) + '</span></td>' +
+                    '<td>' + (a.ackBy||'-') + '</td>' +
+                    '<td>' + fmtTime(a.createTime) + '</td>' +
+                '</tr>';
+            }).join('');
+            $('alarm-page-info').textContent = '第' + alarmPage + '页 / 共' + Math.ceil(total/alarmPageSize) + '页';
+        });
+}
+
+function loadAlarmStats() {
+    fetch(api.alarm + '/today-stats')
+        .then(function(r){return r.json();})
+        .then(function(d){
+            if (!d.success || !d.data) return;
+            var s = d.data;
+            $('alarm-stats').innerHTML =
+                '<div class="stat-item"><div class="stat-num">' + (s.total||0) + '</div><div class="stat-label">今日告警</div></div>' +
+                '<div class="stat-item"><div class="stat-num" style="color:var(--danger)">' + (s.active||0) + '</div><div class="stat-label">当前活动</div></div>';
+        });
+}
+
+function ackAlarm(id) {
+    var remark = prompt('确认备注（可选）：');
+    fetch(api.alarm + '/ack/' + id, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({operator:'admin', remark:remark||''})
+    }).then(function(r){return r.json();})
+      .then(function(d){
+          if (d.success) { loadAlarms(); updateAlarmBadge(); }
+          else alert(d.message||'确认失败');
+      });
+}
+
+function shelveAlarm(id) {
+    if (!confirm('确定将此告警静默？')) return;
+    fetch(api.alarm + '/shelve/' + id, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({operator:'admin'})
+    }).then(function(r){return r.json();})
+      .then(function(d){
+          if (d.success) { loadAlarms(); updateAlarmBadge(); }
+          else alert(d.message||'操作失败');
+      });
+}
+
+function closeAlarm(id) {
+    fetch(api.alarm + '/close/' + id, {method:'POST'})
+        .then(function(r){return r.json();})
+        .then(function(d){
+            if (d.success) { loadAlarms(); updateAlarmBadge(); }
+        });
+}
+
+function ackAllActiveAlarms() {
+    var checks = document.querySelectorAll('.alarm-check:checked');
+    if (checks.length === 0) { alert('请先勾选需要确认的告警'); return; }
+    var ids = [];
+    checks.forEach(function(c){ ids.push(parseInt(c.value)); });
+    var remark = prompt('批量确认备注（可选）：');
+    fetch(api.alarm + '/ack-batch', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ids:ids, operator:'admin', remark:remark||''})
+    }).then(function(r){return r.json();})
+      .then(function(d){
+          if (d.success) { loadAlarms(); updateAlarmBadge(); }
+      });
+}
+
+function toggleAllAlarmCheck(el) {
+    document.querySelectorAll('.alarm-check').forEach(function(c){ c.checked = el.checked; });
+}
+
+function updateAlarmBadge() {
+    fetch(api.alarm + '/active-count')
+        .then(function(r){return r.json();})
+        .then(function(d){
+            if (!d.success || !d.data) return;
+            var badge = $('alarm-badge');
+            var count = d.data.count || 0;
+            if (count > 0) {
+                badge.style.display = 'inline-flex';
+                badge.textContent = count > 99 ? '99+' : count;
+            } else {
+                badge.style.display = 'none';
+            }
+        })
+        .catch(function(){});
+}
+
+function alarmPrevPage() { if (alarmPage > 1) { alarmPage--; loadAlarmHistory(); } }
+function alarmNextPage() { alarmPage++; loadAlarmHistory(); }
+
+function alarmActionButtons(a) {
+    var btns = '';
+    if (a.alarmStatus === 'ACTIVE') {
+        btns += '<button class="btn btn-sm" onclick="ackAlarm(' + a.id + ')">确认</button> ';
+        btns += '<button class="btn btn-sm" onclick="shelveAlarm(' + a.id + ')">静默</button> ';
+    }
+    if (a.alarmStatus === 'ACK') {
+        btns += '<button class="btn btn-sm btn-green" onclick="closeAlarm(' + a.id + ')">恢复</button> ';
+    }
+    return btns;
+}
+
+function levelBadgeClass(level) {
+    var map = {'CRITICAL':'badge badge-red','MAJOR':'badge badge-orange','MINOR':'badge badge-yellow','INFO':'badge badge-blue'};
+    return (map[level] || 'badge') + ' level-badge';
+}
+
+function statusBadgeClass(status) {
+    var map = {'ACTIVE':'badge badge-red','ACK':'badge badge-yellow','CLOSED':'badge badge-green','SHELVED':'badge badge-gray'};
+    return (map[status] || 'badge') + ' status-badge';
+}
+
+function alarmLevelLabel(l) {
+    var map = {'CRITICAL':'严重','MAJOR':'重要','MINOR':'一般','INFO':'提示'};
+    return map[l] || l || '-';
+}
+
+function alarmStatusLabel(s) {
+    var map = {'ACTIVE':'活动','ACK':'已确认','CLOSED':'已恢复','SHELVED':'已静默'};
+    return map[s] || s || '-';
+}
+
+// ==================== Phase 1: 健康统计 ====================
+function loadHealth() {
+    fetch(api.device + '/device/health-all')
+        .then(function(r){return r.json();})
+        .then(function(d){
+            if (!d.success || !d.data) return;
+            var grid = $('health-grid');
+            var keys = Object.keys(d.data);
+            if (keys.length === 0) {
+                grid.innerHTML = '<div class="empty">暂无设备统计数据</div>';
+                return;
+            }
+            grid.innerHTML = keys.map(function(code){
+                var h = d.data[code];
+                var cls = h.currentStatus === 'ONLINE' ? 'online' : 'offline';
+                var score = h.healthScore || 0;
+                var scCls = score >= 80 ? 'good' : score >= 40 ? 'warn' : 'bad';
+                return '<div class="health-card">' +
+                    '<div class="hc-head">' +
+                        '<span class="hc-device">' + code + '</span>' +
+                        '<span><span class="hc-status-dot ' + cls + '"></span>' + (h.currentStatus||'UNKNOWN') + '</span>' +
+                    '</div>' +
+                    '<div class="hc-stats">' +
+                        '<div>读取成功率: <b>' + (h.readSuccessRate||0) + '%</b></div>' +
+                        '<div>写入成功率: <b>' + (h.writeSuccessRate||0) + '%</b></div>' +
+                        '<div>今日连接: <b>' + (h.connectCount||0) + '</b></div>' +
+                        '<div>今日读取: <b>' + (h.readTotalCount||0) + '</b></div>' +
+                    '</div>' +
+                    '<div class="hc-score">' +
+                        '<span class="hc-score-label">健康评分</span>' +
+                        '<span style="font-weight:700;font-size:14px;color:var(--text)">' + score + '分 </span>' +
+                        '<div class="hc-score-bar"><div class="hc-score-fill ' + scCls + '" style="width:' + score + '%"></div></div>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+        });
+}
+
+// ==================== Phase 1: 审计日志 ====================
+function loadAuditLogs() {
+    var type = $('audit-filter-type').value;
+    var target = $('audit-filter-target').value;
+    var params = 'page=1&size=50';
+    if (type) params += '&operateType=' + type;
+    if (target) params += '&targetType=' + target;
+    fetch(api.audit + '/list?' + params)
+        .then(function(r){return r.json();})
+        .then(function(d){
+            if (!d.success) return;
+            var tbody = $('audit-tbody');
+            if (!d.data || !d.data.records || d.data.records.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="empty">暂无审计日志</td></tr>';
+                return;
+            }
+            tbody.innerHTML = d.data.records.map(function(a){
+                var resBg = a.success === 1 ? 'color:var(--success)' : 'color:var(--danger)';
+                return '<tr>' +
+                    '<td>' + fmtTime(a.createTime) + '</td>' +
+                    '<td>' + (a.operator||'-') + '</td>' +
+                    '<td><code>' + (a.operateType||'-') + '</code></td>' +
+                    '<td>' + (a.targetType||'-') + '/' + (a.targetKey||'-') + '</td>' +
+                    '<td>' + (a.description||'-') + '</td>' +
+                    '<td>' + (a.clientIp||'-') + '</td>' +
+                    '<td>' + (a.durationMs||0) + 'ms</td>' +
+                    '<td style="' + resBg + ';font-weight:600;">' + (a.success === 1 ? '成功' : '失败') + '</td>' +
+                '</tr>';
+            }).join('');
+        });
+}
+
+// ==================== Phase 1: Excel 导入/导出 ====================
+function exportVariables() {
+    var dev = $('var-filter-device').value;
+    if (!dev) { alert('请先选择设备'); return; }
+    window.open(api.device + '/variable/export/' + encodeURIComponent(dev), '_blank');
+}
+
+function downloadVarTemplate() {
+    window.open(api.device + '/variable/template', '_blank');
+}
+
+function importVariables() {
+    var dev = $('var-filter-device').value;
+    if (!dev) { alert('请先选择目标设备'); return; }
+    var fileInput = $('var-import-file');
+    var file = fileInput.files[0];
+    if (!file) return;
+    var formData = new FormData();
+    formData.append('file', file);
+    fetch(api.device + '/variable/import/' + encodeURIComponent(dev), {
+        method: 'POST',
+        body: formData
+    }).then(function(r){return r.json();})
+      .then(function(d){
+          if (!d.success) { alert(d.message||'导入失败'); return; }
+          var data = d.data || {};
+          var msg = '导入成功: ' + (data.successCount||0) + ' 条';
+          if (data.failCount > 0) {
+              msg += ', 失败: ' + data.failCount + ' 条';
+              if (data.errors && data.errors.length > 0) {
+                  msg += '\n\n错误详情:\n' + data.errors.map(function(e){return '行' + e.row + ': ' + e.message;}).join('\n');
+              }
+          }
+          alert(msg);
+          fileInput.value = '';
+          loadVariables();
+          loadDevices();
+      })
+      .catch(function(e){ alert('导入失败: ' + e.message); });
+}
+
+function fmtTime(t) {
+    if (!t) return '-';
+    return t.substring(0, 16).replace('T',' ');
+}
 </script>
 </body>
 </html>
