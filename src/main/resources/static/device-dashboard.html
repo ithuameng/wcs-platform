@@ -314,6 +314,21 @@
             background: var(--surface-2) url("data:image/svg+xml;base64,PHN2ZyB4bWxucz1cImh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnXCIgd2lkdGg9XCIxMlwiIGhlaWdodD1cIjEyXCIgdmlld0JveD1cIjAgMCAyNCAyNFwiIGZpbGw9XCJub25lXCIgc3Ryb2tlPVwiIzk4YThjMFwiIHN0cm9rZS13aWR0aD1cIjJcIiBzdHJva2UtbGluZWNhcD1cInJvdW5kXCIgc3Ryb2tlLWxpbmVqb2luPVwicm91bmRcIj48cG9seWxpbmUgcG9pbnRzPVwiNiA5IDEyIDE1IDE4IDlcIi8+PC9zdmc+") no-repeat right 10px center / 12px 12px !important;
         }
 
+        /* ── 弹框内 select 修复：强制 light color-scheme，消除 Win/Chrome 残留深色 chrome ── */
+        #modal-widget { color-scheme: light; }
+        #modal-widget select.filter,
+        #modal-widget .form-group > select {
+            box-shadow: none !important;
+            text-shadow: none !important;
+            -webkit-text-fill-color: var(--text);
+            min-height: 36px;
+        }
+        #modal-widget select.filter option,
+        #modal-widget .form-group > select option {
+            background-color: var(--card);
+            color: var(--text);
+        }
+
         /* ── datalist / autofill 弹层选项主题化（仅 Webkit 有限支持） ── */
         ::-webkit-calendar-picker-indicator {
             filter: invert(.7) opacity(.7);
@@ -539,6 +554,130 @@
         .health-card .hc-score-fill.warn { background: var(--warning); }
         .health-card .hc-score-fill.bad { background: var(--danger); }
 
+        /* ===== 监控看板 ===== */
+        .dash-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+        .dash-toolbar .btn { white-space: nowrap; }
+        .dash-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr);
+            gap: 14px;
+            grid-auto-rows: minmax(160px, auto);
+        }
+        .dash-grid.drag-over { outline: 2px dashed var(--accent); outline-offset: 2px; border-radius: 8px; }
+        .widget {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 10px; display: flex; flex-direction: column;
+            overflow: hidden; position: relative; transition: box-shadow .2s, opacity .15s;
+            cursor: grab;
+        }
+        .widget:active { cursor: grabbing; }
+        .widget.dragging { opacity: .45; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+        .widget.drag-target { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+        .widget-head {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 8px 12px; border-bottom: 1px solid var(--border);
+            background: var(--surface-2); font-size: 12.5px;
+        }
+        .widget-head-left { display: flex; align-items: center; gap: 6px; overflow: hidden; }
+        .widget-head-left .wtitle { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .widget-head-left .wsub { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+        .widget-head-right { display: flex; gap: 4px; flex-shrink: 0; }
+        .widget-head-right button {
+            width: 24px; height: 24px; border-radius: 5px; border: none; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            background: transparent; color: var(--text-2); font-size: 13px; transition: .15s;
+        }
+        .widget-head-right button:hover { background: var(--surface-3); color: var(--text); }
+        .widget-head-right .w-del:hover { background: rgba(220,38,38,.12); color: var(--danger); }
+        .widget-body {
+            flex: 1; padding: 12px 14px; display: flex; flex-direction: column;
+            justify-content: center; min-height: 100px;
+        }
+        .widget-body.skeleton {
+            background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
+            background-size: 200% 100%; animation: shimmer 1.4s infinite;
+        }
+        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+        /* real-time card */
+        .rt-card-value {
+            font-size: 36px; font-weight: 800; letter-spacing: -1px; color: var(--text);
+            line-height: 1.2;
+        }
+        .rt-card-value .unit { font-size: 16px; font-weight: 500; color: var(--text-muted); margin-left: 4px; }
+        .rt-card-label { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+        .rt-card-status {
+            display: inline-flex; align-items: center; gap: 5px; font-size: 12px; margin-top: 6px;
+            font-weight: 500;
+        }
+        .rt-card-status .dot { width: 7px; height: 7px; border-radius: 50%; }
+        .rt-card-status.ok { color: var(--success); }
+        .rt-card-status.warn { color: var(--warning); }
+        .rt-card-status.alert { color: var(--danger); }
+        .rt-sparkline { margin-top: 8px; width: 100%; height: 36px; }
+        .rt-sparkline polyline { fill: none; stroke-width: 2; }
+        /* chart widget */
+        .chart-widget {
+            flex: 1; display: flex; flex-direction: column; min-height: 180px;
+        }
+        .chart-widget canvas { flex: 1; width: 100%; cursor: crosshair; }
+        .chart-periods { display: flex; gap: 4px; margin-top: 8px; justify-content: center; }
+        .chart-periods button {
+            font-size: 11px; padding: 3px 9px; border-radius: 12px; border: 1px solid var(--border);
+            background: var(--card); color: var(--text-2); cursor: pointer; transition: .15s;
+        }
+        .chart-periods button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+        .chart-periods button:hover:not(.active) { background: var(--surface-3); }
+        /* status grid widget */
+        .status-grid-widget {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+            gap: 6px; font-size: 11.5px; max-height: 260px; overflow-y: auto;
+        }
+        .status-grid-widget .sg-item {
+            padding: 6px 8px; border-radius: 6px; background: var(--surface-2);
+            display: flex; flex-direction: column; gap: 2px;
+        }
+        .status-grid-widget .sg-name { color: var(--text-muted); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .status-grid-widget .sg-val { color: var(--text); font-weight: 600; font-size: 13px; }
+        .status-grid-widget .sg-dot { width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; display: inline-block; }
+        /* empty state */
+        .dash-empty {
+            grid-column: 1/-1; text-align: center; padding: 60px 20px;
+            color: var(--text-muted); font-size: 14px;
+        }
+        .dash-empty svg { margin-bottom: 12px; opacity: .4; }
+        /* context menu */
+        .ctx-menu {
+            position: fixed; z-index: 9999; background: var(--card); border: 1px solid var(--border);
+            border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.15); min-width: 130px;
+            padding: 4px; display: none; font-size: 13px;
+        }
+        .ctx-menu button {
+            display: block; width: 100%; text-align: left; padding: 7px 12px;
+            border: none; border-radius: 5px; background: none; cursor: pointer;
+            color: var(--text-2);
+        }
+        .ctx-menu button:hover { background: var(--surface-3); color: var(--text); }
+        .ctx-menu button.danger { color: var(--danger); }
+        .ctx-menu button.danger:hover { background: rgba(220,38,38,.08); }
+        /* widget add modal */
+        .wtype-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px;
+        }
+        .wtype-card {
+            padding: 14px; border: 2px solid var(--border); border-radius: 10px;
+            cursor: pointer; text-align: center; transition: .15s;
+        }
+        .wtype-card:hover { border-color: var(--accent); background: var(--surface-2); }
+        .wtype-card.selected { border-color: var(--accent); background: rgba(37,99,235,.06); }
+        .wtype-card .wtype-icon { font-size: 24px; margin-bottom: 6px; }
+        .wtype-card .wtype-label { font-size: 13px; font-weight: 600; color: var(--text); }
+        .wtype-card .wtype-hint { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+        @media (max-width: 1100px) {
+            .dash-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 700px) {
+            .dash-grid { grid-template-columns: 1fr; }
+        }
+
         @media (max-width: 900px) {
             .sidebar { display: none; }
             .rack { grid-template-columns: repeat(4, 1fr); }
@@ -575,6 +714,10 @@
             <button class="tab-btn" onclick="switchTab('io-monitor')">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
                 IO 监控
+            </button>
+            <button class="tab-btn" onclick="switchTab('dashboard')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+                监控看板
             </button>
             <div class="nav-group">运维</div>
             <button class="tab-btn" onclick="switchTab('alarm')" id="nav-alarm">
@@ -832,6 +975,32 @@
                 </div>
             </div>
 
+            <!-- ==================== TAB 7: 监控看板 ==================== -->
+            <div id="tab-dashboard" class="tab-panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>自定义监控看板</h2>
+                        <div class="actions">
+                            <select id="dash-filter-device" class="filter" onchange="dashboard.filterByDevice()">
+                                <option value="">全部设备</option>
+                            </select>
+                            <button class="btn btn-sm" onclick="dashboard.addWidget()">+ 添加卡片</button>
+                            <button class="btn btn-sm" id="dash-export-btn" onclick="dashboard.exportConfig()">导出配置</button>
+                            <button class="btn btn-sm" id="dash-import-btn" onclick="$('dash-import-file').click()">导入配置</button>
+                            <input type="file" id="dash-import-file" accept=".json" style="display:none;" onchange="dashboard.importConfig(event)">
+                            <button class="btn btn-sm" onclick="dashboard.resetAll()" style="color:var(--danger);">重置</button>
+                        </div>
+                    </div>
+                    <div class="dash-grid" id="dash-grid">
+                        <div class="dash-empty">
+                            <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+                            <div>点击「+ 添加卡片」创建监控卡片</div>
+                            <div style="font-size:12px;margin-top:4px;">支持实时变量、趋势图和设备状态三种类型</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- ==================== TAB 6: 审计日志 ==================== -->
             <div id="tab-audit-log" class="tab-panel">
                 <div class="card">
@@ -1080,6 +1249,81 @@
     </div>
 </div>
 
+<!-- Widget 编辑弹窗 -->
+<div class="modal-overlay" id="modal-widget">
+    <div class="modal modal-box" style="max-width:600px;">
+        <div class="modal-head">
+            <h3 id="widget-modal-title">添加卡片</h3>
+            <span class="x" onclick="closeModal('modal-widget')">×</span>
+        </div>
+        <div class="modal-body">
+            <div class="wtype-grid">
+                <div class="wtype-card" id="wtype-card" onclick="dashboard.selectType('card')">
+                    <div class="wtype-icon">&#x1F4CA;</div>
+                    <div class="wtype-label">实时变量卡片</div>
+                    <div class="wtype-hint">单个变量值 + 迷你趋势</div>
+                </div>
+                <div class="wtype-card" id="wtype-chart" onclick="dashboard.selectType('chart')">
+                    <div class="wtype-icon">&#x1F4C8;</div>
+                    <div class="wtype-label">趋势图</div>
+                    <div class="wtype-hint">Canvas 时序曲线</div>
+                </div>
+                <div class="wtype-card" id="wtype-status" onclick="dashboard.selectType('status')">
+                    <div class="wtype-icon">&#x1F4E6;</div>
+                    <div class="wtype-label">设备状态</div>
+                    <div class="wtype-hint">所有变量值一览</div>
+                </div>
+            </div>
+            <div id="widget-form-card" style="display:none;">
+                <div class="form-row">
+                    <div class="form-group"><label>设备 *</label><select id="wf-device" class="filter" onchange="dashboard.onDeviceChange()"></select></div>
+                    <div class="form-group"><label>变量 *</label><select id="wf-varname" class="filter"></select></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>显示名称</label><input id="wf-label" autocomplete="off"></div>
+                    <div class="form-group"><label>单位</label><input id="wf-unit" autocomplete="off" placeholder="如 °C、rpm"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>小数位数</label><input id="wf-decimals" type="number" value="2" min="0" max="6"></div>
+                    <div class="form-group"><label>Sparkline 点数</label><input id="wf-sparkline" type="number" value="60" min="10" max="300"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>警告阈值</label><input id="wf-warn" type="number" autocomplete="off" placeholder="可选"></div>
+                    <div class="form-group"><label>告警阈值</label><input id="wf-alert" type="number" autocomplete="off" placeholder="可选"></div>
+                    <div class="form-group"><label>方向</label><select id="wf-dir" class="filter"><option value="above">高于阈值</option><option value="below">低于阈值</option></select></div>
+                </div>
+            </div>
+            <div id="widget-form-chart" style="display:none;">
+                <div class="form-row">
+                    <div class="form-group"><label>设备 *</label><select id="wf-c-device" class="filter" onchange="dashboard.onChartDeviceChange()"></select></div>
+                    <div class="form-group"><label>变量 *</label><select id="wf-c-varname" class="filter"></select></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>显示名称</label><input id="wf-c-label" autocomplete="off"></div>
+                    <div class="form-group"><label>默认时间范围</label><select id="wf-c-period" class="filter">
+                        <option value="5m">5 分钟</option><option value="15m" selected>15 分钟</option>
+                        <option value="30m">30 分钟</option><option value="1h">1 小时</option><option value="6h">6 小时</option>
+                    </select></div>
+                </div>
+            </div>
+            <div id="widget-form-status" style="display:none;">
+                <div class="form-group"><label>设备 *</label><select id="wf-s-device" class="filter"></select></div>
+                <div class="form-group"><label>显示名称</label><input id="wf-s-label" autocomplete="off"></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('modal-widget')">取消</button>
+            <button class="btn btn-primary" onclick="dashboard.saveWidget()">保存</button>
+        </div>
+    </div>
+</div>
+
+<!-- 右键菜单 -->
+<div class="ctx-menu" id="ctx-menu">
+    <button onclick="dashboard.editWidget()">编辑</button>
+    <button class="danger" onclick="dashboard.deleteWidget()">删除</button>
+</div>
+
 <script>
 // ==================== UTILS ====================
 const api = {
@@ -1097,7 +1341,8 @@ const PAGE_META = {
     'io-monitor': { title: 'IO 监控', sub: '无线 IO 模块通道与货位状态' },
     'alarm':    { title: '告警管理', sub: '实时告警记录、确认与追溯' },
     'health':   { title: '健康统计', sub: '设备运行状态与通信成功率' },
-    'audit-log':{ title: '审计日志', sub: '关键操作变更记录与追溯' }
+    'audit-log':{ title: '审计日志', sub: '关键操作变更记录与追溯' },
+    'dashboard': { title: '监控看板', sub: '自定义拖拽布局 · 实时变量 · 趋势图 · 设备状态' }
 };
 
 let cachedDevices = [];
@@ -1135,6 +1380,7 @@ function switchTab(name) {
     if (name === 'alarm') { loadAlarms(); updateAlarmBadge(); }
     if (name === 'health') { loadHealth(); }
     if (name === 'audit-log') { loadAuditLogs(); }
+    if (name === 'dashboard') { dashboard.init(); }
     // 定时刷新告警徽标
     if (!window._alarmBadgeTimer) {
         window._alarmBadgeTimer = setInterval(updateAlarmBadge, 10000);
@@ -2446,6 +2692,720 @@ function fmtTime(t) {
     if (!t) return '-';
     return t.substring(0, 16).replace('T',' ');
 }
+
+// ==================== 监控看板 ====================
+window.dashboard = {
+    _widgets: [],
+    _editId: null,
+    _type: 'card',
+    _timers: {},
+    _buffers: {},   // widgetId → [{ts,v}]
+    _canvasStates: {}, // widgetId → {period: '15m'}
+    _ctxTarget: null,
+    _devices: [],
+    _allVars: [],
+
+    // ── 初始化 ──
+    init() {
+        this._loadFromStorage();
+        this._loadDevices().then(() => {
+            this._renderAll();
+            this._startPolling();
+        });
+        document.addEventListener('click', () => { const m = document.getElementById('ctx-menu'); if (m) m.style.display = 'none'; });
+    },
+
+    // ── 加载设备列表 ──
+    async _loadDevices() {
+        try {
+            const r = await fetch(api.device + '/device/list');
+            const d = await r.json();
+            if (!d.success || !d.data) return;
+            this._devices = d.data;
+            this._allVars = [];
+            // populate device select
+            const sel = document.getElementById('dash-filter-device');
+            if (sel && sel.options.length <= 1) {
+                const frag = document.createDocumentFragment();
+                d.data.forEach(dev => {
+                    const o = document.createElement('option');
+                    o.value = dev.deviceCode; o.textContent = dev.deviceCode;
+                    frag.appendChild(o);
+                });
+                sel.appendChild(frag);
+            }
+        } catch(e) { console.error('loadDevices:', e); }
+    },
+
+    // ── 加载变量列表 ──
+    async _loadVars(deviceCode) {
+        if (!deviceCode) return [];
+        try {
+            const r = await fetch(api.device + '/variable/list?deviceCode=' + encodeURIComponent(deviceCode));
+            const d = await r.json();
+            if (!d.success || !d.data) return [];
+            return Array.isArray(d.data) ? d.data : (d.data.records || []);
+        } catch(e) { console.error('loadVars:', e); return []; }
+    },
+
+    // ── 读取变量值 ──
+    async _readVar(deviceCode, varName) {
+        try {
+            const r = await fetch(api.device + '/read-var?deviceCode=' + encodeURIComponent(deviceCode) + '&varName=' + encodeURIComponent(varName));
+            const d = await r.json();
+            if (!d.success) return null;
+            const v = d.data != null ? d.data : (d.data && d.data.value != null ? d.data.value : null);
+            const val = (v != null && typeof v === 'object' && v.value != null) ? v.value : v;
+            return val;
+        } catch(e) { return null; }
+    },
+
+    async _readAllVars(deviceCode) {
+        // 1. get variable list
+        try {
+            const r = await fetch(api.device + '/variable/list?deviceCode=' + encodeURIComponent(deviceCode));
+            const d = await r.json();
+            if (!d.success || !d.data) return {};
+            const vars = Array.isArray(d.data) ? d.data : (d.data.records || []);
+            // 2. read all vars in parallel (max 20)
+            const toRead = vars.slice(0, 20);
+            const results = await Promise.allSettled(
+                toRead.map(v => this._readVar(deviceCode, v.varName))
+            );
+            // 3. build map
+            const map = {};
+            toRead.forEach((v, i) => {
+                const r = results[i];
+                map[v.varName] = (r.status === 'fulfilled') ? r.value : 'ERR';
+            });
+            return map;
+        } catch(e) { return {}; }
+    },
+
+    // ── localStorage 持久化 ──
+    _loadFromStorage() {
+        try {
+            const raw = localStorage.getItem('wcs_dashboard_widgets');
+            if (raw) this._widgets = JSON.parse(raw);
+        } catch(e) { this._widgets = []; }
+    },
+    _saveToStorage() {
+        try { localStorage.setItem('wcs_dashboard_widgets', JSON.stringify(this._widgets)); } catch(e) {}
+    },
+
+    // ── 渲染所有卡片 ──
+    _renderAll() {
+        const grid = document.getElementById('dash-grid');
+        const filtered = this._getFiltered();
+        if (filtered.length === 0) {
+            grid.innerHTML = `<div class="dash-empty">
+                <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+                <div>点击「+ 添加卡片」创建监控卡片</div>
+                <div style="font-size:12px;margin-top:4px;">支持实时变量、趋势图和设备状态三种类型</div>
+            </div>`;
+            return;
+        }
+        grid.innerHTML = filtered.map(w => this._widgetHTML(w)).join('');
+        // bind events
+        filtered.forEach(w => {
+            const el = document.getElementById('widget-' + w.id);
+            if (!el) return;
+            el.addEventListener('dragstart', e => this._onDragStart(e, w.id));
+            el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drag-target'); });
+            el.addEventListener('dragleave', () => el.classList.remove('drag-target'));
+            el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('drag-target'); this._onDrop(e, w.id); });
+            el.addEventListener('contextmenu', e => { e.preventDefault(); this._showCtxMenu(e, w.id); });
+        });
+    },
+    _widgetHTML(w) {
+        const cfg = w.config || {};
+        const id = 'widget-' + w.id;
+        switch(w.type) {
+            case 'card': return this._cardHTML(id, w, cfg);
+            case 'chart': return this._chartHTML(id, w, cfg);
+            case 'status': return this._statusHTML(id, w, cfg);
+            default: return '';
+        }
+    },
+    _cardHTML(id, w, cfg) {
+        return `<div class="widget" id="${id}" draggable="true" data-wid="${w.id}">
+            <div class="widget-head">
+                <div class="widget-head-left">
+                    <span class="wtitle">${this._esc(cfg.label || cfg.varName || '-')}</span>
+                    <span class="wsub">${this._esc(cfg.deviceCode)} / ${this._esc(cfg.varName)}</span>
+                </div>
+                <div class="widget-head-right">
+                    <button title="编辑" onclick="dashboard._startEdit('${w.id}')">✎</button>
+                    <button class="w-del" title="删除" onclick="dashboard._confirmDel('${w.id}')">×</button>
+                </div>
+            </div>
+            <div class="widget-body skeleton" id="${id}-body">
+                <div class="rt-card-value">--</div>
+                <div class="rt-card-label">加载中...</div>
+                <svg class="rt-sparkline" id="${id}-spark" viewBox="0 0 200 36" preserveAspectRatio="none"><polyline points="" fill="none" stroke="var(--accent)" stroke-width="2"/></svg>
+            </div>
+        </div>`;
+    },
+    _chartHTML(id, w, cfg) {
+        const period = cfg.period || '15m';
+        this._canvasStates[w.id] = this._canvasStates[w.id] || { period };
+        return `<div class="widget" id="${id}" draggable="true" data-wid="${w.id}" style="min-height:280px;">
+            <div class="widget-head">
+                <div class="widget-head-left">
+                    <span class="wtitle">${this._esc(cfg.label || cfg.varName || '-')}</span>
+                    <span class="wsub">${this._esc(cfg.deviceCode)} / ${this._esc(cfg.varName)}</span>
+                </div>
+                <div class="widget-head-right">
+                    <button title="编辑" onclick="dashboard._startEdit('${w.id}')">✎</button>
+                    <button class="w-del" title="删除" onclick="dashboard._confirmDel('${w.id}')">×</button>
+                </div>
+            </div>
+            <div class="widget-body" id="${id}-body" style="padding:8px;">
+                <div class="chart-widget">
+                    <canvas id="${id}-canvas"></canvas>
+                    <div class="chart-periods">${this._periodBtnsHTML(w.id, this._canvasStates[w.id].period)}</div>
+                </div>
+            </div>
+        </div>`;
+    },
+    _statusHTML(id, w, cfg) {
+        return `<div class="widget" id="${id}" draggable="true" data-wid="${w.id}">
+            <div class="widget-head">
+                <div class="widget-head-left">
+                    <span class="wtitle">${this._esc(cfg.label || cfg.deviceCode || '-')}</span>
+                    <span class="wsub">${this._esc(cfg.deviceCode)} 所有变量</span>
+                </div>
+                <div class="widget-head-right">
+                    <button title="编辑" onclick="dashboard._startEdit('${w.id}')">✎</button>
+                    <button class="w-del" title="删除" onclick="dashboard._confirmDel('${w.id}')">×</button>
+                </div>
+            </div>
+            <div class="widget-body skeleton" id="${id}-body" style="padding:10px;">
+                <div class="status-grid-widget" id="${id}-grid"></div>
+            </div>
+        </div>`;
+    },
+    _periodBtnsHTML(wid, active) {
+        const periods = [
+            {v:'1m',l:'1分'},{v:'5m',l:'5分'},{v:'15m',l:'15分'},{v:'30m',l:'30分'},{v:'1h',l:'1时'},{v:'6h',l:'6时'}
+        ];
+        return periods.map(p => {
+            const cls = p.v === active ? 'active' : '';
+            return `<button class="${cls}" onclick="dashboard._changePeriod('${wid}','${p.v}')">${p.l}</button>`;
+        }).join('');
+    },
+    _changePeriod(wid, period) {
+        this._canvasStates[wid] = this._canvasStates[wid] || {};
+        this._canvasStates[wid].period = period;
+        // update buttons
+        const w = this._widgets.find(x => x.id === wid);
+        if (!w) return;
+        const id = 'widget-' + wid;
+        const container = document.getElementById(id);
+        if (container) {
+            const btns = container.querySelector('.chart-periods');
+            if (btns) btns.innerHTML = this._periodBtnsHTML(wid, period);
+        }
+    },
+    _esc(s) { if (!s) return ''; const d = document.createElement('div'); d.textContent = '' + s; return d.innerHTML; },
+
+    // ── 拖拽 ──
+    _onDragStart(e, wid) {
+        e.dataTransfer.setData('text/plain', wid);
+        e.dataTransfer.effectAllowed = 'move';
+        const el = document.getElementById('widget-' + wid);
+        if (el) setTimeout(() => el.classList.add('dragging'), 0);
+    },
+    _onDrop(e, targetId) {
+        const srcId = e.dataTransfer.getData('text/plain');
+        if (srcId === targetId) return;
+        const idxA = this._widgets.findIndex(w => w.id === srcId);
+        const idxB = this._widgets.findIndex(w => w.id === targetId);
+        if (idxA < 0 || idxB < 0) return;
+        [this._widgets[idxA], this._widgets[idxB]] = [this._widgets[idxB], this._widgets[idxA]];
+        this._saveToStorage();
+        this._renderAll();
+        this._startPolling();
+    },
+
+    // ── 右键菜单 ──
+    _showCtxMenu(e, wid) {
+        this._ctxTarget = wid;
+        const menu = document.getElementById('ctx-menu');
+        menu.style.display = 'block';
+        menu.style.left = e.clientX + 'px';
+        menu.style.top = e.clientY + 'px';
+        e.stopPropagation();
+    },
+    editWidget() {
+        const wid = this._ctxTarget;
+        document.getElementById('ctx-menu').style.display = 'none';
+        if (wid) this._startEdit(wid);
+    },
+    deleteWidget() {
+        document.getElementById('ctx-menu').style.display = 'none';
+        if (this._ctxTarget) this._confirmDel(this._ctxTarget);
+    },
+    _confirmDel(wid) {
+        if (!confirm('确认删除此卡片？')) return;
+        this._widgets = this._widgets.filter(w => w.id !== wid);
+        this._saveToStorage();
+        this._renderAll();
+        this._startPolling();
+    },
+    _startEdit(wid) {
+        const w = this._widgets.find(x => x.id === wid);
+        if (!w) return;
+        this._editId = wid;
+        this._type = w.type;
+        this._populateModal(w.type);
+        document.getElementById('widget-modal-title').textContent = '编辑卡片';
+        // fill form
+        const cfg = w.config || {};
+        setTimeout(() => {
+            this._fillForm(w.type, cfg);
+        }, 150);
+        openModal('modal-widget');
+    },
+
+    // ── Widget 类型选择 ──
+    selectType(t) {
+        this._type = t;
+        this._populateModal(t);
+    },
+    _populateModal(type) {
+        // clear previous selections
+        document.querySelectorAll('.wtype-card').forEach(c => c.classList.remove('selected'));
+        document.getElementById('wtype-' + type).classList.add('selected');
+        document.getElementById('widget-form-card').style.display = type === 'card' ? 'block' : 'none';
+        document.getElementById('widget-form-chart').style.display = type === 'chart' ? 'block' : 'none';
+        document.getElementById('widget-form-status').style.display = type === 'status' ? 'block' : 'none';
+        // populate ALL device selects (avoid empty state when switching type)
+        ['wf-device', 'wf-c-device', 'wf-s-device'].forEach(sid => {
+            const sel = document.getElementById(sid);
+            if (!sel) return;
+            sel.innerHTML = '<option value="">请选择</option>';
+            this._devices.forEach(d => {
+                const o = document.createElement('option');
+                o.value = d.deviceCode; o.textContent = d.deviceCode;
+                sel.appendChild(o);
+            });
+        });
+    },
+    async onDeviceChange() {
+        const dev = document.getElementById('wf-device');
+        if (!dev) return;
+        const code = dev.value;
+        const vars = await this._loadVars(code);
+        const sel = document.getElementById('wf-varname');
+        if (!sel) return;
+        sel.innerHTML = '<option value="">请选择</option>';
+        vars.forEach(v => {
+            const o = document.createElement('option');
+            o.value = v.varName; o.textContent = v.varName + (v.dataType ? ' (' + v.dataType + ')' : '');
+            sel.appendChild(o);
+        });
+    },
+    async onChartDeviceChange() {
+        const dev = document.getElementById('wf-c-device');
+        if (!dev) return;
+        const code = dev.value;
+        const vars = await this._loadVars(code);
+        const sel = document.getElementById('wf-c-varname');
+        if (!sel) return;
+        sel.innerHTML = '<option value="">请选择</option>';
+        vars.forEach(v => {
+            const o = document.createElement('option');
+            o.value = v.varName; o.textContent = v.varName + (v.dataType ? ' (' + v.dataType + ')' : '');
+            sel.appendChild(o);
+        });
+    },
+    _fillForm(type, cfg) {
+        if (type === 'card') {
+            const dev = document.getElementById('wf-device');
+            if (dev) { dev.value = cfg.deviceCode || ''; dev.dispatchEvent(new Event('change')); }
+            setTimeout(() => {
+                const vn = document.getElementById('wf-varname');
+                if (vn) vn.value = cfg.varName || '';
+            }, 200);
+            const fl = document.getElementById('wf-label'); if (fl) fl.value = cfg.label || '';
+            const fu = document.getElementById('wf-unit'); if (fu) fu.value = cfg.unit || '';
+            const fd = document.getElementById('wf-decimals'); if (fd) fd.value = cfg.decimalPlaces != null ? cfg.decimalPlaces : 2;
+            const fs = document.getElementById('wf-sparkline'); if (fs) fs.value = cfg.sparklineCount || 60;
+            const fw = document.getElementById('wf-warn'); if (fw) fw.value = cfg.warnThreshold != null ? cfg.warnThreshold : '';
+            const fa = document.getElementById('wf-alert'); if (fa) fa.value = cfg.alertThreshold != null ? cfg.alertThreshold : '';
+            const fdir = document.getElementById('wf-dir'); if (fdir) fdir.value = cfg.thresholdDir || 'above';
+        } else if (type === 'chart') {
+            const dev = document.getElementById('wf-c-device');
+            if (dev) { dev.value = cfg.deviceCode || ''; dev.dispatchEvent(new Event('change')); }
+            setTimeout(() => {
+                const vn = document.getElementById('wf-c-varname');
+                if (vn) vn.value = cfg.varName || '';
+            }, 200);
+            const fl = document.getElementById('wf-c-label'); if (fl) fl.value = cfg.label || '';
+            const fp = document.getElementById('wf-c-period'); if (fp) fp.value = cfg.period || '15m';
+        } else if (type === 'status') {
+            const dev = document.getElementById('wf-s-device');
+            if (dev) { dev.value = cfg.deviceCode || ''; }
+            const fl = document.getElementById('wf-s-label'); if (fl) fl.value = cfg.label || '';
+        }
+    },
+    addWidget(type) {
+        this._editId = null;
+        this._type = type || 'card';
+        this._populateModal(this._type);
+        document.getElementById('widget-modal-title').textContent = '添加卡片';
+        // clear form
+        setTimeout(() => {
+            this._fillForm(this._type, {});
+        }, 100);
+        openModal('modal-widget');
+    },
+    saveWidget() {
+        const type = this._type;
+        let cfg = {};
+        if (type === 'card') {
+            cfg = {
+                deviceCode: document.getElementById('wf-device').value,
+                varName: document.getElementById('wf-varname').value,
+                label: document.getElementById('wf-label').value.trim(),
+                unit: document.getElementById('wf-unit').value.trim(),
+                decimalPlaces: parseInt(document.getElementById('wf-decimals').value) || 2,
+                sparklineCount: parseInt(document.getElementById('wf-sparkline').value) || 60,
+                warnThreshold: document.getElementById('wf-warn').value ? parseFloat(document.getElementById('wf-warn').value) : null,
+                alertThreshold: document.getElementById('wf-alert').value ? parseFloat(document.getElementById('wf-alert').value) : null,
+                thresholdDir: document.getElementById('wf-dir').value || 'above'
+            };
+            if (!cfg.deviceCode || !cfg.varName) { alert('请选择设备和变量'); return; }
+        } else if (type === 'chart') {
+            cfg = {
+                deviceCode: document.getElementById('wf-c-device').value,
+                varName: document.getElementById('wf-c-varname').value,
+                label: document.getElementById('wf-c-label').value.trim(),
+                period: document.getElementById('wf-c-period').value || '15m'
+            };
+            if (!cfg.deviceCode || !cfg.varName) { alert('请选择设备和变量'); return; }
+            this._canvasStates[this._editId || 'new'] = { period: cfg.period };
+        } else if (type === 'status') {
+            cfg = {
+                deviceCode: document.getElementById('wf-s-device').value,
+                label: document.getElementById('wf-s-label').value.trim()
+            };
+            if (!cfg.deviceCode) { alert('请选择设备'); return; }
+        }
+
+        if (this._editId) {
+            const w = this._widgets.find(x => x.id === this._editId);
+            if (w) { w.type = type; w.config = cfg; }
+        } else {
+            this._widgets.push({
+                id: 'w' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                type, config: cfg
+            });
+        }
+        this._editId = null;
+        this._saveToStorage();
+        this._renderAll();
+        this._startPolling();
+        closeModal('modal-widget');
+    },
+
+    // ── 实时轮询 ──
+    _startPolling() {
+        // clear existing timers
+        Object.values(this._timers).forEach(t => clearInterval(t));
+        this._timers = {};
+        const filtered = this._getFiltered();
+        const cardWidgets = filtered.filter(w => w.type === 'card');
+        const chartWidgets = filtered.filter(w => w.type === 'chart');
+        const statusWidgets = filtered.filter(w => w.type === 'status');
+
+        // cards: 1.5s
+        if (cardWidgets.length > 0) {
+            this._timers.card = setInterval(() => this._pollCards(cardWidgets), 1500);
+            this._pollCards(cardWidgets); // immediate
+        }
+        // charts: 2s
+        if (chartWidgets.length > 0) {
+            this._timers.chart = setInterval(() => this._pollCharts(chartWidgets), 2000);
+            this._pollCharts(chartWidgets);
+        }
+        // status: 3s
+        if (statusWidgets.length > 0) {
+            this._timers.status = setInterval(() => this._pollStatuses(statusWidgets), 3000);
+            this._pollStatuses(statusWidgets);
+        }
+    },
+    async _pollCards(widgets) {
+        for (const w of widgets) {
+            const cfg = w.config;
+            const val = await this._readVar(cfg.deviceCode, cfg.varName);
+            const bodyId = 'widget-' + w.id + '-body';
+            const body = document.getElementById(bodyId);
+            if (!body) continue;
+            // add to buffer
+            if (!this._buffers[w.id]) this._buffers[w.id] = [];
+            const buf = this._buffers[w.id];
+            buf.push({ ts: Date.now(), v: val });
+            const max = cfg.sparklineCount || 60;
+            while (buf.length > max) buf.shift();
+            this._renderCardBody(body, w, cfg, val, buf);
+        }
+    },
+    _renderCardBody(bodyEl, w, cfg, val, buf) {
+        bodyEl.classList.remove('skeleton');
+        const decimals = cfg.decimalPlaces != null ? cfg.decimalPlaces : 2;
+        const displayVal = typeof val === 'number' ? val.toFixed(decimals) : (val != null ? val : '--');
+        // threshold status
+        let statusHtml = '';
+        let statusCls = 'ok';
+        if (cfg.warnThreshold != null || cfg.alertThreshold != null) {
+            const numVal = parseFloat(val);
+            if (!isNaN(numVal)) {
+                const alertHit = cfg.alertThreshold != null && (cfg.thresholdDir === 'above' ? numVal > cfg.alertThreshold : numVal < cfg.alertThreshold);
+                const warnHit = cfg.warnThreshold != null && (cfg.thresholdDir === 'above' ? numVal > cfg.warnThreshold : numVal < cfg.warnThreshold);
+                if (alertHit) { statusCls = 'alert'; statusHtml = '<span class="dot" style="background:var(--danger)"></span>告警'; }
+                else if (warnHit) { statusCls = 'warn'; statusHtml = '<span class="dot" style="background:var(--warning)"></span>警告'; }
+                else { statusCls = 'ok'; statusHtml = '<span class="dot" style="background:var(--success)"></span>正常'; }
+            }
+        }
+        // sparkline
+        const svgPoints = buf.length > 1 ? this._sparklinePoly(buf) : '';
+        let sparkSVG = '';
+        if (svgPoints) {
+            const color = statusCls === 'alert' ? 'var(--danger)' : statusCls === 'warn' ? 'var(--warning)' : 'var(--accent)';
+            sparkSVG = `<svg class="rt-sparkline" viewBox="0 0 200 36" preserveAspectRatio="none"><polyline points="${svgPoints}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+        }
+        bodyEl.innerHTML = `<div class="rt-card-value">${displayVal}<span class="unit">${cfg.unit || ''}</span></div>
+            <div class="rt-card-label">${this._esc(cfg.varName)} · ${this._esc(cfg.deviceCode)}</div>
+            ${statusHtml ? '<div class="rt-card-status ' + statusCls + '">' + statusHtml + '</div>' : ''}
+            ${sparkSVG}`;
+    },
+    _sparklinePoly(buf) {
+        if (buf.length < 2) return '';
+        const vals = buf.map(p => p.v).filter(v => typeof v === 'number');
+        if (vals.length < 2) return '';
+        const min = Math.min(...vals);
+        const max = Math.max(...vals);
+        const range = max - min || 1;
+        const w = 200, h = 36, pad = 4;
+        return vals.map((v, i) => {
+            const x = (i / (vals.length - 1)) * w;
+            const y = h - pad - ((v - min) / range) * (h - pad * 2);
+            return x.toFixed(1) + ',' + y.toFixed(1);
+        }).join(' ');
+    },
+    // ── Chart polling & render ──
+    async _pollCharts(widgets) {
+        for (const w of widgets) {
+            const cfg = w.config;
+            const val = await this._readVar(cfg.deviceCode, cfg.varName);
+            if (!this._buffers[w.id]) this._buffers[w.id] = [];
+            const buf = this._buffers[w.id];
+            buf.push({ ts: Date.now(), v: val });
+            // keep 3600 points (1 hour at 1s)
+            while (buf.length > 3600) buf.shift();
+            this._drawChart(w.id, cfg, buf);
+        }
+    },
+    _drawChart(wid, cfg, buf) {
+        const canvas = document.getElementById('widget-' + wid + '-canvas');
+        if (!canvas) return;
+        const state = this._canvasStates[wid] || { period: '15m' };
+        const periodMs = { '1m':60000,'5m':300000,'15m':900000,'30m':1800000,'1h':3600000,'6h':21600000 };
+        const windowMs = periodMs[state.period] || 900000;
+        const cutoff = Date.now() - windowMs;
+        const pts = buf.filter(p => p.ts >= cutoff && typeof p.v === 'number');
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const W = rect.width * dpr;
+        const H = rect.height * dpr;
+        canvas.width = W;
+        canvas.height = H;
+        canvas.style.width = rect.width + 'px';
+        canvas.style.height = rect.height + 'px';
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, W, H);
+        if (pts.length < 2) {
+            ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim() || '#999';
+            ctx.font = (14*dpr) + 'px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('等待数据...', W/2, H/2);
+            return;
+        }
+        const pad = { top: 8*dpr, right: 8*dpr, bottom: 20*dpr, left: 45*dpr };
+        const pw = W - pad.left - pad.right;
+        const ph = H - pad.top - pad.bottom;
+        const vals = pts.map(p => p.v);
+        const yMin = Math.min(...vals);
+        const yMax = Math.max(...vals);
+        const yRange = (yMax - yMin) || 1;
+        const yPad = yRange * 0.1;
+        const y0 = yMin - yPad;
+        const y1 = yMax + yPad;
+        const t0 = cutoff;
+        const t1 = Date.now();
+        const scaleX = (t) => pad.left + ((t - t0) / (t1 - t0)) * pw;
+        const scaleY = (v) => pad.top + ph - ((v - y0) / (y1 - y0)) * ph;
+
+        // bg
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--card').trim() || '#1e293b';
+        ctx.fillRect(0, 0, W, H);
+        // grid
+        ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--border').trim() || '#334155';
+        ctx.lineWidth = 0.5 * dpr;
+        const gridLines = 4;
+        for (let i = 0; i <= gridLines; i++) {
+            const yy = pad.top + (i / gridLines) * ph;
+            ctx.beginPath(); ctx.moveTo(pad.left, yy); ctx.lineTo(W - pad.right, yy); ctx.stroke();
+        }
+        // area fill
+        ctx.beginPath();
+        ctx.moveTo(scaleX(pts[0].ts), pad.top + ph);
+        pts.forEach((p, i) => {
+            const x = scaleX(p.ts);
+            const y = scaleY(p.v);
+            if (i === 0) ctx.lineTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.lineTo(scaleX(pts[pts.length-1].ts), pad.top + ph);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + ph);
+        grad.addColorStop(0, 'rgba(37,99,235,0.2)');
+        grad.addColorStop(1, 'rgba(37,99,235,0.02)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+        // line
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(37,99,235,0.9)';
+        ctx.lineWidth = 2 * dpr;
+        ctx.lineJoin = 'round';
+        pts.forEach((p, i) => {
+            const x = scaleX(p.ts), y = scaleY(p.v);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        // labels
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text-muted').trim() || '#94a3b8';
+        const fs = 10 * dpr;
+        ctx.font = fs + 'px sans-serif';
+        ctx.textAlign = 'right';
+        // Y axis labels
+        for (let i = 0; i <= gridLines; i++) {
+            const v = y0 + (y1 - y0) * (gridLines - i) / gridLines;
+            const yy = pad.top + (i / gridLines) * ph;
+            ctx.fillText(Number(v).toFixed(1), pad.left - 4*dpr, yy + fs/3);
+        }
+        // min/max labels on chart
+        const maxPt = pts.reduce((a, b) => a.v > b.v ? a : b);
+        const minPt = pts.reduce((a, b) => a.v < b.v ? a : b);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'var(--success)';
+        ctx.fillText('Max ' + Number(maxPt.v).toFixed(1), scaleX(maxPt.ts) + 4*dpr, scaleY(maxPt.v) - 2*dpr);
+        ctx.fillStyle = 'var(--warning)';
+        ctx.fillText('Min ' + Number(minPt.v).toFixed(1), scaleX(minPt.ts) + 4*dpr, scaleY(minPt.v) + fs);
+        // title
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || '#f1f5f9';
+        ctx.font = (12*dpr) + 'px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(cfg.label || cfg.varName, pad.left, pad.top - 2*dpr);
+    },
+    // ── Status grid ──
+    async _pollStatuses(widgets) {
+        for (const w of widgets) {
+            const cfg = w.config;
+            const map = await this._readAllVars(cfg.deviceCode);
+            const gridId = 'widget-' + w.id + '-grid';
+            const grid = document.getElementById(gridId);
+            if (!grid) continue;
+            const body = document.getElementById('widget-' + w.id + '-body');
+            if (body) body.classList.remove('skeleton');
+            const entries = Object.entries(map);
+            if (entries.length === 0) {
+                grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:20px;">无数据</div>';
+                continue;
+            }
+            grid.innerHTML = entries.slice(0, 30).map(([name, val]) => {
+                const display = typeof val === 'number' ? Number(val).toFixed(2) : (val != null ? String(val) : '--');
+                return `<div class="sg-item">
+                    <span class="sg-name">${this._esc(name)}</span>
+                    <span class="sg-val"><span class="sg-dot" style="background:var(--accent)"></span>${display}</span>
+                </div>`;
+            }).join('');
+        }
+    },
+
+    // ── 筛选 ──
+    filterByDevice() {
+        const code = document.getElementById('dash-filter-device').value;
+        // rebuild
+        this._renderAll();
+        this._startPolling();
+    },
+    _getFiltered() {
+        const code = document.getElementById('dash-filter-device').value;
+        if (!code) return this._widgets;
+        return this._widgets.filter(w => {
+            const cfg = w.config || {};
+            return cfg.deviceCode === code;
+        });
+    },
+
+    // ── 导入导出 ──
+    exportConfig() {
+        const data = JSON.stringify(this._widgets, null, 2);
+        const blob = new Blob([data], {type:'application/json'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'wcs-dashboard-' + new Date().toISOString().slice(0,10) + '.json';
+        a.click();
+    },
+    importConfig(evt) {
+        const file = evt.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const arr = JSON.parse(e.target.result);
+                if (!Array.isArray(arr)) throw new Error('格式错误');
+                if (!confirm('将覆盖当前看板配置，导入 ' + arr.length + ' 个卡片，确认？')) return;
+                this._widgets = arr;
+                this._saveToStorage();
+                this._renderAll();
+                this._startPolling();
+            } catch(err) {
+                alert('导入失败: ' + err.message);
+            }
+        };
+        reader.readAsText(file);
+        evt.target.value = '';
+    },
+    resetAll() {
+        if (!confirm('将清除所有卡片，确认重置？')) return;
+        this._widgets = [];
+        this._saveToStorage();
+        this._renderAll();
+        Object.values(this._timers).forEach(t => clearInterval(t));
+        this._timers = {};
+        this._buffers = {};
+    },
+
+    // ── 清理 (离开tab时) ──
+    destroy() {
+        Object.values(this._timers).forEach(t => clearInterval(t));
+        this._timers = {};
+    }
+};
+
+// 离开看板标签时清理定时器
+(function(){
+    const orig = switchTab;
+    window.switchTab = function(name) {
+        if (document.querySelector('#tab-dashboard.active') && name !== 'dashboard') {
+            dashboard.destroy();
+        }
+        return orig(name);
+    };
+})();
 </script>
 </body>
 </html>
