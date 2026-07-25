@@ -268,6 +268,7 @@
         <a href="#ui-health" class="level2">4.5 健康统计</a>
         <a href="#ui-audit" class="level2">4.6 审计日志</a>
         <a href="#ui-other" class="level2">4.7 其他页面</a>
+        <a href="#ui-dashboard" class="level2">4.8 自定义监控看板</a>
         <a href="#api">5. 后端 API 速查</a>
       </nav>
     </div>
@@ -461,6 +462,31 @@
   <tr><td><code>apilog.html</code></td><td>API 调用日志查看</td></tr>
   <tr><td><code>control.html</code> / <code>dispatch.html</code> / <code>ops.html</code></td><td>业务控制台/调度/运维</td></tr>
 </table>
+
+<h3 id="ui-dashboard">4.8 自定义监控看板</h3>
+<p>和设备管理在同一页面（<code>device-dashboard.html</code>）中，通过顶部<b>「自定义监控看板」</b>标签进入。可把任意设备的任意变量自由拼成个人看板，无需改代码、无需后端配置。</p>
+
+<h4>三种卡片类型</h4>
+<table>
+  <tr><th>类型</th><th>用途</th><th>数据来源</th><th>刷新频率</th></tr>
+  <tr><td><b>实时卡片</b> (card)</td><td>显示单个变量当前值 + 迷你趋势线（sparkline），可配阈值告警/警告配色</td><td><code>/api/plc/device/read-var</code></td><td>1.5s</td></tr>
+  <tr><td><b>趋势图</b> (chart)</td><td>单个变量的时间序列曲线，可切 1m/5m/15m/30m/1h/6h 时间窗</td><td><code>/api/plc/device/read-var</code></td><td>2s</td></tr>
+  <tr><td><b>设备状态</b> (status)</td><td>某设备多个变量（最多 20 个）的实时状态网格</td><td>先 <code>/api/plc/device/variable/list</code> 取变量列表，再并行读取</td><td>3s</td></tr>
+</table>
+
+<h4>操作</h4>
+<ul>
+  <li><b>添加</b>：点右上角「+ 添加卡片」→ 选类型 → 选设备 / 变量 / 单位 / 小数位 / 阈值（卡片类）→ 保存。保存后看板立即按对应频率开始轮询。</li>
+  <li><b>编辑 / 删除</b>：卡片右上角按钮，或在该卡片上右键弹出菜单。删除后对应定时器自动停止。</li>
+  <li><b>拖拽排序</b>：按住卡片拖动可调整顺序，自动落盘。</li>
+  <li><b>设备筛选</b>：顶部下拉选某设备，只看该设备的卡片（其余隐藏）。</li>
+  <li><b>导出 / 导入</b>：把当前看板配置导出成 JSON 文件备份，或导入他人分享的配置（导入会覆盖当前配置）。</li>
+  <li><b>重置</b>：清空全部卡片。</li>
+</ul>
+
+<div class="warn"><b>轮询生命周期</b>：所有卡片共用一组定时器（card / chart / status 各一个）。切到其它标签页时定时器会<b>自动停止（destroy）</b>，切回看板标签时<b>自动重启</b>；添加、删除、拖拽、筛选操作后也会重启轮询以刷新卡片集合。<b>关闭浏览器不会残留定时器</b>。</div>
+
+<div class="danger">⚠️ <b>配置仅存于浏览器本地</b>：看板布局保存在当前浏览器的 <code>localStorage</code>（key：<code>wcs_dashboard_widgets</code>），<b>不上传服务器</b>。换浏览器 / 换设备 / 清缓存都会丢失。跨设备或多人共享布局请用「导出 / 导入」JSON 备份。</div>
 
 <!-- ============ 5 ============ -->
 <h2 id="api">5. 后端 API 速查</h2>
