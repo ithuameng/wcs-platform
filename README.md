@@ -187,6 +187,9 @@ java -jar wcs-app/target/wcs-app.jar
 
 # 方式三：纯后端 API 模式（不启动 GUI，推荐服务器部署）
 java -jar wcs-app/target/wcs-app.jar --nogui
+
+# 运行全部单元测试（240+ 用例，分布在各业务模块的 src/test 下，纯 mock 无需数据库）
+mvn test
 ```
 
 服务默认端口 **12000**。启动后：

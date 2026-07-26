@@ -127,6 +127,21 @@
         </dependencies>
     </dependencyManagement>
 
+    <!-- 全模块统一测试依赖（JUnit5 + Mockito + AssertJ，由 Boot parent 管理版本） -->
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- 支持 static / final 类 mock（IoModuleControllerTest、PlcRuleControllerTest 依赖） -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-inline</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
     <!-- 国内 Maven 镜像加速 -->
     <repositories>
         <repository>

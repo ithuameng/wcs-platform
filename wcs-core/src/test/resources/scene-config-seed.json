@@ -1,0 +1,23 @@
+{
+  "defaultTaskFlowRules": "{\"INBOUND\":{\"targetZone\":\"STORAGE\"}}",
+  "defaultInboundTaskLabels": "{\"INBOUND_BUFFER\":\"入库\"}",
+  "scenes": [
+    {
+      "sceneCode": "SCENE_A",
+      "sceneName": "测试场景A",
+      "description": "descA",
+      "latentEnabled": true,
+      "carryEnabled": true,
+      "inboundEnabled": true,
+      "outboundEnabled": false,
+      "inboundStrategyChain": ["DirectCarryStrategy", "NormalInboundStrategy"],
+      "outboundStrategyChain": ["NormalOutboundStrategy"],
+      "dockStrategy": "SKIP",
+      "replenishThreshold": 5
+    },
+    {
+      "sceneCode": "SCENE_B",
+      "sceneName": "测试场景B"
+    }
+  ]
+}
