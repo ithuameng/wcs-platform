@@ -93,20 +93,31 @@
 | 构建 | Maven（已配阿里云镜像加速） |
 | JDK | 1.8 |
 
-### 1.3 模块全景（包结构）
+### 1.3 模块全景（Maven 多模块）
 
-| 包 | 职责 | 关键类 |
+项目为 **8 个 Maven 模块** 的父子工程（父 pom 统一管理版本），依赖关系严格单向、无环：
+
+```
+wcs-core ────────────── 共享领域层（模型/枚举/DTO/常量/SPI），被所有模块依赖
+  ├─ wcs-reliable-callback   可靠回调（失败落库 + 指数退避重发）
+  ├─ wcs-robot-task-queue    AGV 任务队列（CAS 选车 / 共享队列）
+  ├─ wcs-accumulation-pool   蓄单池（订单聚合 / 倒计时编排）
+  ├─ wcs-plc-starter         PLC 设备接入框架（S7 / Modbus / 规则引擎）
+  ├─ wcs-resource-lock       库位资源锁（CAS 预占 / 回滚）
+  │    └─ wcs-rule-engine    调度规则引擎（场景路由 / 策略链 / TaskPlan 构建）
+  └─ wcs-app                 应用终端（REST / GUI / 持久化 / 编排入口，聚合上述全部模块）
+```
+
+| 模块 | 职责 | 关键类 |
 |---|---|---|
-| `controller/` | 顶层 REST 入口（WMS / RCS / Ops） | WmsController、RcsController、DashboardController |
-| `service/orchestration/` | **任务编排核心** | TaskOrchestrator、SceneRouter、StrategyChainFactory |
-| `service/pool/` | 蓄单池 | OrderPoolService、AccumulationTimer |
-| `service/task/` | 任务执行与存储 | TaskPlanStore、StepExecutor |
-| `queue/` | AGV 任务队列 | AgvTaskQueue |
-| `service/replenish/` + `scheduler/` | 自动补空架 / 重试扫描 / 启动恢复 | AutoReplenishScheduler |
-| `plc/` | **设备管理与 PLC 对接** | controller/PlcController、core/PlcIoRouter、rule/PlcRuleEngine、engine/IoPollEngine |
-| `ui/` | JavaFX 桌面界面（库位网格可视化等） | PositionGridPanel |
-| `model/` `entity/` `mapper/` | 领域模型 / 表实体 / DAO | TaskPlan、Position、PlcDeviceEntity … |
-| `aspect/` `config/` | AOP 日志、Spring 配置 | 接口调用日志切面 |
+| `wcs-core` | 共享模型 / 枚举 / DTO / 常量 / 工具 / SPI 接口 | TaskStep、Position、SceneConfig、spi.PositionRollback |
+| `wcs-reliable-callback` | 可靠回调重试 | ReliableCallbackService |
+| `wcs-robot-task-queue` | AGV 任务队列 | AgvTaskQueue |
+| `wcs-accumulation-pool` | 蓄单池 | OrderPoolService、AccumulationTimer |
+| `wcs-resource-lock` | 库位锁定 / 回滚 | PositionService |
+| `wcs-rule-engine` | **任务编排核心** | SceneRouter、StrategyChainFactory、TaskPlan |
+| `wcs-plc-starter` | **设备管理与 PLC 对接** | PlcController、PlcIoRouter、PlcRuleEngine、IoPollEngine |
+| `wcs-app` | REST 入口 / JavaFX GUI / 持久化 / WMS 对接 | WmsController、TaskOrchestrator、TaskPlanStore、StepExecutor |
 
 ### 1.4 双形态运行
 
@@ -152,7 +163,7 @@ source sql/wcs-platform.sql;
 
 ### 步骤 2：修改配置
 
-编辑 `src/main/resources/application.yml`：
+编辑 `wcs-app/src/main/resources/application.yml`：
 
 ```yaml
 spring:
@@ -168,14 +179,14 @@ spring:
 
 ```bash
 # 方式一：Maven 直接运行（带 JavaFX 桌面 GUI）
-mvn spring-boot:run
+mvn -pl wcs-app -am spring-boot:run
 
-# 方式二：打包后运行（带 GUI）
+# 方式二：打包后运行（带 GUI）——多模块工程在根目录整体构建
 mvn clean package
-java -jar target/wcs-platform.jar
+java -jar wcs-app/target/wcs-app.jar
 
 # 方式三：纯后端 API 模式（不启动 GUI，推荐服务器部署）
-java -jar target/wcs-platform.jar --nogui
+java -jar wcs-app/target/wcs-app.jar --nogui
 ```
 
 服务默认端口 **12000**。启动后：
@@ -187,16 +198,16 @@ java -jar target/wcs-platform.jar --nogui
 ### 步骤 4：新手阅读路径（建议顺序）
 
 1. 先把项目跑起来，打开 `/monitor.html` 看任务监控页；
-2. 读 `model/TaskPlan.java` / `model/TaskStep.java` 理解"任务长什么样"；
-3. 读 `controller/WmsController.java` 看 WMS 指令入口；
-4. 读 `service/orchestration/TaskOrchestrator.java` 看编排主线；
-5. 读 `plc/controller/PlcController.java` + `plc/core/PlcIoRouter.java` 看设备如何读写。
+2. 读 `wcs-rule-engine` 的 `service/orchestration/TaskPlan.java` 与 `wcs-core` 的 `model/TaskStep.java`，理解"任务长什么样"；
+3. 读 `wcs-app` 的 `controller/WmsController.java` 看 WMS 指令入口；
+4. 读 `wcs-app` 的 `service/orchestration/TaskOrchestrator.java` 看编排主线；
+5. 读 `wcs-plc-starter` 的 `plc/controller/PlcController.java` + `plc/core/PlcIoRouter.java` 看设备如何读写。
 
 ---
 
 ## 四、任务编排（重点一）
 
-> 包：`service/orchestration/`、`service/pool/`、`service/task/`、`queue/`、`model/`
+> 涉及模块：`wcs-rule-engine`（SceneRouter / StrategyChainFactory / TaskPlan）、`wcs-accumulation-pool`（蓄单池）、`wcs-robot-task-queue`（AGV 队列）、`wcs-resource-lock`（库位锁）、`wcs-reliable-callback`（回调重试）、`wcs-app`（TaskOrchestrator / StepExecutor 等编排入口）
 
 ### 4.1 端到端流程：一条 WMS 指令如何变成 AGV 多步任务
 
@@ -292,7 +303,7 @@ java -jar target/wcs-platform.jar --nogui
 
 ## 五、设备管理（重点二）
 
-> 包：`plc/`（controller、service、core、s7、modbus、engine、rule）
+> 涉及模块：`wcs-plc-starter`，包 `plc/`（controller、service、core、s7、modbus、engine、rule）
 > 这是一套**类工业互联网平台的物模型管理体系**，把 PLC 抽象成四层模型。
 
 ### 5.1 四层模型

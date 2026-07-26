@@ -15,160 +15,117 @@
     <groupId>com.warehouse</groupId>
     <artifactId>wcs-platform</artifactId>
     <version>3.0.0-SNAPSHOT</version>
-    <packaging>jar</packaging>
+    <packaging>pom</packaging>
 
     <name>WCS Platform</name>
-    <description>WCS任务编排调度系统 — 连接WMS与AGV的核心编排层</description>
+    <description>WCS任务编排调度系统 — 连接WMS与AGV的核心编排层（多模块父工程）</description>
 
     <properties>
         <java.version>1.8</java.version>
         <javafx.version>17.0.6</javafx.version>
         <s7.version>2.1</s7.version>
         <iot.version>1.5.3</iot.version>
+        <mybatis-plus.version>3.5.3.1</mybatis-plus.version>
+        <hutool.version>5.6.2</hutool.version>
+        <httpclient.version>4.5.14</httpclient.version>
+        <poi.version>5.2.3</poi.version>
+        <mysql.version>8.0.33</mysql.version>
     </properties>
 
-    <dependencies>
-        <!-- Spring Boot Web -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
-        </dependency>
+    <!-- 子模块：wcs-core（共享领域/工具） + wcs-plc-starter（PLC接入框架） + wcs-app（业务应用） -->
+    <modules>
+        <module>wcs-core</module>
+        <module>wcs-reliable-callback</module>
+        <module>wcs-robot-task-queue</module>
+        <module>wcs-accumulation-pool</module>
+        <module>wcs-resource-lock</module>
+        <module>wcs-rule-engine</module>
+        <module>wcs-plc-starter</module>
+        <module>wcs-app</module>
+    </modules>
 
-        <!-- Spring Boot AOP（WMS接口日志切面） -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
-        </dependency>
+    <!-- 统一依赖版本，子模块按需声明（不带版本号） -->
+    <dependencyManagement>
+        <dependencies>
+            <!-- 内部模块 -->
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-plc-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-reliable-callback</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-robot-task-queue</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-accumulation-pool</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-resource-lock</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-rule-engine</artifactId>
+                <version>${project.version}</version>
+            </dependency>
 
-        <!-- Spring Boot Actuator (健康检查) -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-actuator</artifactId>
-        </dependency>
+            <!-- 持久层 -->
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus-boot-starter</artifactId>
+                <version>${mybatis-plus.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>mysql</groupId>
+                <artifactId>mysql-connector-java</artifactId>
+                <version>${mysql.version}</version>
+            </dependency>
 
-        <!-- JavaFX 依赖 -->
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-controls</artifactId>
-            <version>${javafx.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-graphics</artifactId>
-            <version>${javafx.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-base</artifactId>
-            <version>${javafx.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-web</artifactId>
-            <version>${javafx.version}</version>
-        </dependency>
-        <!-- JavaFX 平台原生库（跨平台支持） -->
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-graphics</artifactId>
-            <version>${javafx.version}</version>
-            <classifier>linux</classifier>
-        </dependency>
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-graphics</artifactId>
-            <version>${javafx.version}</version>
-            <classifier>win</classifier>
-        </dependency>
-        <dependency>
-            <groupId>org.openjfx</groupId>
-            <artifactId>javafx-graphics</artifactId>
-            <version>${javafx.version}</version>
-            <classifier>mac</classifier>
-        </dependency>
+            <!-- 工具 -->
+            <dependency>
+                <groupId>cn.hutool</groupId>
+                <artifactId>hutool-all</artifactId>
+                <version>${hutool.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.httpcomponents</groupId>
+                <artifactId>httpclient</artifactId>
+                <version>${httpclient.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.poi</groupId>
+                <artifactId>poi-ooxml</artifactId>
+                <version>${poi.version}</version>
+            </dependency>
 
-        <!-- MySQL 驱动 -->
-        <dependency>
-            <groupId>mysql</groupId>
-            <artifactId>mysql-connector-java</artifactId>
-            <version>8.0.33</version>
-        </dependency>
-
-        <!-- MyBatis-Plus Spring Boot Starter -->
-        <dependency>
-            <groupId>com.baomidou</groupId>
-            <artifactId>mybatis-plus-boot-starter</artifactId>
-            <version>3.5.3.1</version>
-        </dependency>
-
-        <!-- 测试 -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-            <exclusions>
-                <exclusion>
-                    <groupId>org.mockito</groupId>
-                    <artifactId>mockito-core</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-
-        <!-- 启用 mockito-inline，支持静态方法 mock（HttpClientUtils 等） -->
-        <dependency>
-            <groupId>org.mockito</groupId>
-            <artifactId>mockito-inline</artifactId>
-            <scope>test</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-validation</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-lang3</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>cn.hutool</groupId>
-            <artifactId>hutool-all</artifactId>
-            <version>5.6.2</version>
-        </dependency>
-
-        <!-- Apache HttpClient -->
-        <dependency>
-            <groupId>org.apache.httpcomponents</groupId>
-            <artifactId>httpclient</artifactId>
-            <version>4.5.14</version>
-        </dependency>
-
-        <!--s7-->
-        <dependency>
-            <groupId>com.github.s7connector</groupId>
-            <artifactId>s7connector</artifactId>
-            <version>${s7.version}</version>
-        </dependency>
-        <!-- PLC 通信库 (Modbus 等) -->
-        <dependency>
-            <groupId>com.github.xingshuangs</groupId>
-            <artifactId>iot-communication</artifactId>
-            <version>${iot.version}</version>
-        </dependency>
-
-        <!-- Apache POI — Excel 导入导出 -->
-        <dependency>
-            <groupId>org.apache.poi</groupId>
-            <artifactId>poi-ooxml</artifactId>
-            <version>5.2.3</version>
-        </dependency>
-    </dependencies>
+            <!-- PLC 通信库 -->
+            <dependency>
+                <groupId>com.github.s7connector</groupId>
+                <artifactId>s7connector</artifactId>
+                <version>${s7.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.xingshuangs</groupId>
+                <artifactId>iot-communication</artifactId>
+                <version>${iot.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <!-- 国内 Maven 镜像加速 -->
     <repositories>
@@ -181,52 +138,35 @@
     </repositories>
 
     <build>
-        <finalName>wcs-platform</finalName>
-        <resources>
-            <!-- 标准资源目录 -->
-            <resource>
-                <directory>src/main/resources</directory>
-            </resource>
-            <!-- 将 src/main/java 下的非 .java 文件也复制到输出目录（如 style.css） -->
-            <resource>
-                <directory>src/main/java</directory>
-                <includes>
-                    <include>**/*.css</include>
-                    <include>**/*.fxml</include>
-                    <include>**/*.properties</include>
-                </includes>
-            </resource>
-        </resources>
-
-        <plugins>
-            <!-- 明确指定编译 Java 版本 -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.11.0</version>
-                <configuration>
-                    <source>1.8</source>
-                    <target>1.8</target>
-                </configuration>
-            </plugin>
-
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-                <configuration>
-                    <mainClass>com.warehouse.wcs.WcsApplication</mainClass>
-                </configuration>
-            </plugin>
-
-            <!-- JavaFX Maven Plugin -->
-            <plugin>
-                <groupId>org.openjfx</groupId>
-                <artifactId>javafx-maven-plugin</artifactId>
-                <version>0.0.8</version>
-                <configuration>
-                    <mainClass>com.warehouse.wcs.WcsApplication</mainClass>
-                </configuration>
-            </plugin>
-        </plugins>
+        <!-- 产物名 = 模块名（去掉 -3.0.0-SNAPSHOT 版本后缀），仅影响 target/ 下的 jar 名，
+             不影响 install/deploy 到仓库的坐标（仓库内仍是 artifactId-version.jar） -->
+        <finalName>${project.artifactId}</finalName>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <configuration>
+                        <source>1.8</source>
+                        <target>1.8</target>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                    <configuration>
+                        <mainClass>com.warehouse.wcs.WcsApplication</mainClass>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.openjfx</groupId>
+                    <artifactId>javafx-maven-plugin</artifactId>
+                    <version>0.0.8</version>
+                    <configuration>
+                        <mainClass>com.warehouse.wcs.WcsApplication</mainClass>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
     </build>
 </project>

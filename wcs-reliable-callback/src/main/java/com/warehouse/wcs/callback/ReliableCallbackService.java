@@ -1,0 +1,273 @@
+package com.warehouse.wcs.callback;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.warehouse.wcs.entity.WmsCallbackRetryEntity;
+import com.warehouse.wcs.mapper.WmsCallbackRetryMapper;
+import com.warehouse.wcs.utils.HttpClientUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * 可靠回调（出站通知）服务 —— 通用框架，不绑定 WMS 业务
+ *
+ * 设计要点（与业务解耦）：
+ *   1. 入参为通用的 {@link CallbackRequest}，不依赖任何领域模型（如 TaskPlan）；
+ *   2. 报文由请求字段即时序列化，唯一索引 (task_no, task_status) 保证幂等；
+ *   3. 发送失败 → 落库 PENDING，由 {@link ReliableCallbackRetryScheduler} 按退避重发；
+ *   4. 超过 maxRetries 仍失败 → ABANDONED 并告警。
+ *
+ * 业务侧（如 WMS 回写）只需构造 CallbackRequest 并调用 {@link #notifyStatus(CallbackRequest)}，
+ * 是否「只对某类任务回写」等策略应由调用方决定（见 wcs-app 的 WmsCallbackService 适配器）。
+ */
+@Service
+public class ReliableCallbackService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReliableCallbackService.class);
+
+    private final ReliableCallbackConfig config;
+    private final WmsCallbackRetryMapper retryMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /** 重试退避间隔数组（秒），由配置解析 */
+    private volatile int[] retryBackoffSecs;
+
+    /** 单线程异步执行器，保证回调顺序且不阻塞主流程 */
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "reliable-callback");
+        t.setDaemon(true);
+        return t;
+    });
+
+    public ReliableCallbackService(ReliableCallbackConfig config,
+                                   WmsCallbackRetryMapper retryMapper) {
+        this.config = config;
+        this.retryMapper = retryMapper;
+        this.retryBackoffSecs = parseBackoffSec(config.getRetryBackoffSec());
+    }
+
+    /**
+     * 发起一次可靠回调（异步 + 幂等）
+     *
+     * @param req 通用回调请求
+     */
+    public void notifyStatus(CallbackRequest req) {
+        if (!Boolean.TRUE.equals(config.getEnabled())) {
+            return;
+        }
+        if (config.getUrl() == null || config.getUrl().isEmpty()) {
+            log.warn("[可靠回调] 回调URL未配置，跳过: taskNo={}, status={}", req.getTaskNo(), req.getStatus());
+            return;
+        }
+
+        final String taskNo = req.getTaskNo();
+        final boolean retryEnabled = Boolean.TRUE.equals(config.getRetryEnabled());
+        final int maxRetries = req.getMaxRetries() != null ? req.getMaxRetries() : config.getMaxRetries();
+
+        final String payloadJson;
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("taskNo", taskNo);
+            payload.put("status", req.getStatus());
+            payload.put("taskType", req.getTaskType());
+            if (req.getFromCode() != null) payload.put("fromCode", req.getFromCode());
+            if (req.getToCode() != null) payload.put("toCode", req.getToCode());
+            payloadJson = objectMapper.writeValueAsString(payload);
+        } catch (Exception e) {
+            log.error("[可靠回调] payload序列化失败，跳过: taskNo={}, status={}, error={}",
+                    taskNo, req.getStatus(), e.getMessage());
+            return;
+        }
+
+        // 幂等占位：(taskNo, status) 已存在则跳过，保证只回调一次
+        final Long recordId;
+        try {
+            recordId = reserveRecord(taskNo, req.getStatus(), payloadJson, maxRetries);
+        } catch (DuplicateKeyException dup) {
+            log.info("[可靠回调] 幂等跳过（(taskNo,status)已回调过）: taskNo={}, status={}", taskNo, req.getStatus());
+            return;
+        } catch (Exception e) {
+            log.error("[可靠回调] 占位写入失败，跳过本次回调: taskNo={}, status={}, error={}",
+                    taskNo, req.getStatus(), e.getMessage());
+            return;
+        }
+
+        executor.submit(() -> {
+            try {
+                log.info("[可靠回调] 发送 {} -> {}, payload={}", taskNo, req.getStatus(), payloadJson);
+                String response = HttpClientUtils.sendPost(
+                        config.getUrl(), payloadJson, config.getTimeOut());
+                log.info("[可靠回调] {} -> {} 响应: {}", taskNo, req.getStatus(), response);
+                markSuccess(recordId);
+            } catch (Exception e) {
+                log.error("[可靠回调] 发送失败: taskNo={}, status={}, retryEnabled={}, error={}",
+                        taskNo, req.getStatus(), retryEnabled, e.getMessage());
+                if (retryEnabled) {
+                    markPendingForRetry(recordId, e);
+                } else {
+                    markAbandoned(recordId, e);
+                }
+            }
+        });
+    }
+
+    /** 幂等占位：插入一条 SENDING 状态记录 */
+    private Long reserveRecord(String taskNo, String status, String payloadJson, int maxRetries) {
+        WmsCallbackRetryEntity entity = new WmsCallbackRetryEntity();
+        entity.setTaskNo(taskNo);
+        entity.setTaskStatus(status);
+        entity.setPayloadJson(payloadJson);
+        entity.setRetryCount(0);
+        entity.setMaxRetries(maxRetries);
+        entity.setRetryStatus(WmsCallbackRetryEntity.STATUS_SENDING);
+        entity.setNextRetryTime(LocalDateTime.now());
+        retryMapper.insert(entity);
+        return entity.getId();
+    }
+
+    private void markSuccess(Long id) {
+        try {
+            retryMapper.update(null,
+                    new LambdaUpdateWrapper<WmsCallbackRetryEntity>()
+                            .eq(WmsCallbackRetryEntity::getId, id)
+                            .set(WmsCallbackRetryEntity::getRetryStatus,
+                                    WmsCallbackRetryEntity.STATUS_SUCCESS)
+                            .set(WmsCallbackRetryEntity::getLastError, null));
+        } catch (Exception ex) {
+            log.error("[可靠回调] 更新成功状态失败: id={}, error={}", id, ex.getMessage());
+        }
+    }
+
+    private void markPendingForRetry(Long id, Exception error) {
+        try {
+            int backoffSec = retryBackoffSecs.length > 0 ? retryBackoffSecs[0] : 30;
+            LocalDateTime nextRetry = LocalDateTime.now().plusSeconds(backoffSec);
+            retryMapper.update(null,
+                    new LambdaUpdateWrapper<WmsCallbackRetryEntity>()
+                            .eq(WmsCallbackRetryEntity::getId, id)
+                            .set(WmsCallbackRetryEntity::getRetryStatus,
+                                    WmsCallbackRetryEntity.STATUS_PENDING)
+                            .set(WmsCallbackRetryEntity::getRetryCount, 0)
+                            .set(WmsCallbackRetryEntity::getLastError, truncate(error.getMessage(), 500))
+                            .set(WmsCallbackRetryEntity::getNextRetryTime, nextRetry));
+            log.info("[可靠回调] 已记录重试: id={}, nextRetry={}", id, nextRetry);
+        } catch (Exception ex) {
+            log.error("[可靠回调] 更新重试状态失败: id={}, error={}", id, ex.getMessage());
+        }
+    }
+
+    private void markAbandoned(Long id, Exception error) {
+        try {
+            retryMapper.update(null,
+                    new LambdaUpdateWrapper<WmsCallbackRetryEntity>()
+                            .eq(WmsCallbackRetryEntity::getId, id)
+                            .set(WmsCallbackRetryEntity::getRetryStatus,
+                                    WmsCallbackRetryEntity.STATUS_ABANDONED)
+                            .set(WmsCallbackRetryEntity::getLastError, truncate(error.getMessage(), 500)));
+        } catch (Exception ex) {
+            log.error("[可靠回调] 更新放弃状态失败: id={}, error={}", id, ex.getMessage());
+        }
+    }
+
+    static int[] parseBackoffSec(String config) {
+        if (config == null || config.trim().isEmpty()) {
+            return new int[]{30, 60, 120, 300, 600};
+        }
+        try {
+            String[] parts = config.split(",");
+            int[] arr = new int[parts.length];
+            for (int i = 0; i < parts.length; i++) {
+                arr[i] = Integer.parseInt(parts[i].trim());
+            }
+            return arr;
+        } catch (NumberFormatException e) {
+            return new int[]{30, 60, 120, 300, 600};
+        }
+    }
+
+    /** 获取退避间隔（秒），超出数组长度使用最后一个值 */
+    public int getBackoffSec(int retryCount) {
+        int idx = Math.min(retryCount, retryBackoffSecs.length - 1);
+        return retryBackoffSecs[idx];
+    }
+
+    private static String truncate(String s, int maxLen) {
+        if (s == null) return null;
+        return s.length() <= maxLen ? s : s.substring(0, maxLen);
+    }
+
+    // ==================== 查询 & 重试管理 ====================
+
+    public List<WmsCallbackRetryEntity> queryCallbacks(String taskNo, String retryStatus,
+                                                        LocalDateTime startTime, LocalDateTime endTime, int limit) {
+        LambdaQueryWrapper<WmsCallbackRetryEntity> wrapper =
+                new LambdaQueryWrapper<WmsCallbackRetryEntity>()
+                        .orderByDesc(WmsCallbackRetryEntity::getCreateTime);
+        if (taskNo != null && !taskNo.trim().isEmpty()) {
+            wrapper.like(WmsCallbackRetryEntity::getTaskNo, taskNo.trim());
+        }
+        if (retryStatus != null && !retryStatus.trim().isEmpty()) {
+            wrapper.eq(WmsCallbackRetryEntity::getRetryStatus, retryStatus.trim());
+        }
+        if (startTime != null) {
+            wrapper.ge(WmsCallbackRetryEntity::getCreateTime, startTime);
+        }
+        if (endTime != null) {
+            wrapper.le(WmsCallbackRetryEntity::getCreateTime, endTime);
+        }
+        wrapper.last("LIMIT " + Math.min(limit, 1000));
+        return retryMapper.selectList(wrapper);
+    }
+
+    public void resetRetry(Long id) {
+        retryMapper.update(null,
+                new LambdaUpdateWrapper<WmsCallbackRetryEntity>()
+                        .eq(WmsCallbackRetryEntity::getId, id)
+                        .set(WmsCallbackRetryEntity::getRetryCount, 0)
+                        .set(WmsCallbackRetryEntity::getRetryStatus,
+                                WmsCallbackRetryEntity.STATUS_PENDING)
+                        .set(WmsCallbackRetryEntity::getNextRetryTime, LocalDateTime.now())
+                        .set(WmsCallbackRetryEntity::getLastError, null));
+        log.info("[可靠回调] 手动重置重试: id={}", id);
+    }
+
+    public Map<String, Long> countByStatus(String taskNo, LocalDateTime startTime, LocalDateTime endTime) {
+        LambdaQueryWrapper<WmsCallbackRetryEntity> wrapper =
+                new LambdaQueryWrapper<WmsCallbackRetryEntity>();
+        if (taskNo != null && !taskNo.trim().isEmpty()) {
+            wrapper.like(WmsCallbackRetryEntity::getTaskNo, taskNo.trim());
+        }
+        if (startTime != null) {
+            wrapper.ge(WmsCallbackRetryEntity::getCreateTime, startTime);
+        }
+        if (endTime != null) {
+            wrapper.le(WmsCallbackRetryEntity::getCreateTime, endTime);
+        }
+        List<WmsCallbackRetryEntity> all = retryMapper.selectList(wrapper);
+        long pending = all.stream()
+                .filter(e -> WmsCallbackRetryEntity.STATUS_PENDING.equals(e.getRetryStatus()))
+                .count();
+        long success = all.stream()
+                .filter(e -> WmsCallbackRetryEntity.STATUS_SUCCESS.equals(e.getRetryStatus()))
+                .count();
+        long abandoned = all.stream()
+                .filter(e -> WmsCallbackRetryEntity.STATUS_ABANDONED.equals(e.getRetryStatus()))
+                .count();
+        Map<String, Long> map = new LinkedHashMap<>();
+        map.put("total", (long) all.size());
+        map.put("pending", pending);
+        map.put("success", success);
+        map.put("abandoned", abandoned);
+        return map;
+    }
+}
