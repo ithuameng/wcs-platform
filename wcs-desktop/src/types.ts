@@ -1,0 +1,366 @@
+// ===== 库位 =====
+export type PositionState = 'FREE' | 'HAS_RACK' | 'HAS_RACK_GOODS' | 'LOCKED';
+
+export const POSITION_STATE_TEXT: Record<PositionState, string> = {
+  FREE: '空闲',
+  HAS_RACK: '有空架无货',
+  HAS_RACK_GOODS: '有货',
+  LOCKED: '锁定',
+};
+
+export interface PositionRaw {
+  code: string;
+  zone?: string;
+  zoneDesc?: string;
+  aisle?: string;
+  row?: number | null;
+  column?: number | null;
+  layer?: number | null;
+  state?: string | null; // FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED
+  lockedByTask?: string | null;
+  palletCode?: string | null;
+  [k: string]: any;
+}
+
+export interface Position {
+  code: string;
+  zone: string;
+  zoneDesc: string;
+  aisle: string;
+  row?: number;
+  col?: number;
+  level?: number;
+  state: PositionState;
+  status: PositionState;
+  statusText: string;
+  locked: boolean;
+  lockTask: string | null;
+  trayCode: string | null;
+  /** 网格空位标记（非真实库位） */
+  _empty?: boolean;
+}
+
+/** 库位区域下拉选项（ZoneType 枚举） */
+export const ZONE_OPTIONS: { code: string; label: string }[] = [
+  { code: "INBOUND_BUFFER", label: "入库缓存区" },
+  { code: "OUTBOUND_BUFFER", label: "出库缓存区" },
+  { code: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
+  { code: "DOCK", label: "接驳区" },
+  { code: "STORAGE", label: "存储区" },
+];
+
+/** 新增/编辑库位表单（提交时映射到后端字段名） */
+export interface LocationForm {
+  code: string; // 新增用 locationCode
+  zone: string; // 区域 code（ZoneType）
+  aisle: string; // 巷道编码
+  row: number | null;
+  col: number | null;
+  layer: number | null;
+  state: PositionState | string; // 状态 code
+  pallet: string; // 托盘码（编辑用 palletCode）
+}
+
+/** 批量生成库位表单 */
+export interface BatchGenerateForm {
+  prefix: string;
+  separator: string;
+  aislePrefix: string;
+  aislePad: number;
+  rowPad: number;
+  colPad: number;
+  layerPad: number;
+  aisleMin: number;
+  aisleMax: number;
+  rowMin: number;
+  rowMax: number;
+  colMin: number;
+  colMax: number;
+  layerMin: number;
+  layerMax: number;
+}
+
+// ===== 任务 =====
+export type StepStatus = 'PENDING' | 'EXECUTING' | 'DONE' | 'FAILED' | 'CANCELLED';
+
+export const STEP_STATUS_TEXT: Record<StepStatus, string> = {
+  PENDING: '待执行',
+  EXECUTING: '执行中',
+  DONE: '已完成',
+  FAILED: '失败',
+  CANCELLED: '已取消',
+};
+
+export interface TaskStep {
+  stepNo: number;
+  stepId: string;
+  pickupCompleted?: boolean;
+  stepType: 'LATENT' | 'CARRY' | string;
+  stepTypeDesc?: string;
+  status: StepStatus | string;
+  from?: string | null;
+  to?: string | null;
+  assignedAgvId?: string | null;
+  storageAisleCode?: string | null;
+  palletCode?: string | null;
+  failReason?: string | null;
+  [k: string]: any;
+}
+
+export interface TaskPlan {
+  taskNo: string;
+  taskType: string;
+  source: string | null;
+  fromCode?: string | null;
+  toCode?: string | null;
+  totalSteps: number;
+  currentStepIndex: number;
+  currentStepNo?: number | null;
+  doneSteps: number;
+  steps: TaskStep[];
+  cancelRejectReason?: string | null;
+}
+
+/** 通用操作结果 { success, message } */
+export interface OpResult {
+  success: boolean;
+  message?: string;
+  [k: string]: any;
+}
+
+// ===== 历史任务 =====
+export type HistoryStatus = 'DONE' | 'FAILED' | 'CANCELLED';
+
+export const HISTORY_STATUS_TEXT: Record<HistoryStatus, string> = {
+  DONE: '已完成',
+  FAILED: '失败',
+  CANCELLED: '已取消',
+};
+
+export const HISTORY_STATUS_ORDER: HistoryStatus[] = ['DONE', 'FAILED', 'CANCELLED'];
+
+export const TASK_TYPE_TEXT: Record<string, string> = {
+  INBOUND: '入库',
+  OUTBOUND: '出库',
+  CROSS_AREA_REPLENISH: '补空架',
+  MOVE: '移库',
+};
+
+export const TASK_TYPE_OPTIONS: string[] = ['INBOUND', 'OUTBOUND', 'CROSS_AREA_REPLENISH', 'MOVE'];
+
+/** 历史步骤（来自 DB 实体，字段与活跃任务不同） */
+export interface HistoryStep {
+  stepId: string;
+  taskNo: string;
+  stepNo: number;
+  stepType: string;
+  fromPosition?: string | null;
+  toPosition?: string | null;
+  status: string;
+  failReason?: string | null;
+  agvCommandId?: string | null;
+  assignedAgvId?: string | null;
+  palletCode?: string | null;
+  createTime?: any;
+  updateTime?: any;
+}
+
+/** 历史任务摘要（对应 HistorySummary） */
+export interface HistoryItem {
+  taskNo: string;
+  taskType: string;
+  status: string;
+  totalSteps: number;
+  doneSteps: number;
+  durationSeconds: number | null;
+  createTime: any;
+  updateTime: any;
+  fromCode?: string | null;
+  toCode?: string | null;
+  plan?: {
+    source?: string | null;
+  };
+  steps: HistoryStep[];
+}
+
+export interface HistoryResponse {
+  total: number;
+  history: HistoryItem[];
+}
+
+// ===== 蓄单池 =====
+export type OrderStatus =
+  | 'POOLING'
+  | 'ORCHESTRATING'
+  | 'ORCHESTRATED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export const ORDER_STATUS_TEXT: Record<OrderStatus, string> = {
+  POOLING: '蓄单中',
+  ORCHESTRATING: '编排中',
+  ORCHESTRATED: '已编排',
+  FAILED: '编排失败',
+  CANCELLED: '已取消',
+};
+
+/** 蓄单池状态顺序（用于筛选器与统计展示） */
+export const ORDER_STATUS_ORDER: OrderStatus[] = [
+  'POOLING',
+  'ORCHESTRATING',
+  'ORCHESTRATED',
+  'FAILED',
+  'CANCELLED',
+];
+
+export interface PooledOrder {
+  taskNo: string;
+  taskType: string;
+  from: string | null;
+  to: string | null;
+  aisle: string | null;
+  priority: number;
+  status: OrderStatus | string;
+  createTime: any; // LocalDateTime：数组/字符串/数字多种形态
+  failReason?: string | null;
+}
+
+export interface AisleCount {
+  aisle: string;
+  count: number;
+}
+
+export interface OrderPoolSnapshot {
+  currentSize: number;
+  totalPooledCount: number;
+  aisleCount: number;
+  counting: boolean;
+  remainingSeconds: number;
+  accumulationSeconds: number;
+  timerEnabled: boolean;
+  maxActiveChannels: number;
+  activeChannels: string[];
+  silentChannels: string[];
+  statusCounts: Record<string, number>;
+  aisles: AisleCount[];
+  orders: PooledOrder[];
+  generatedAt: number;
+}
+
+export interface AgvStatus {
+  agvId: string;
+  type: string;
+  busy: boolean;
+  queueSize: number;
+}
+
+export interface TasksResponse {
+  tasks: TaskPlan[];
+  agv: AgvStatus[];
+  generatedAt: number;
+}
+
+// ===== 接口日志 =====
+export interface ApiLogItem {
+  id?: number;
+  apiPath: string;
+  apiDesc: string;
+  requestBody: string | null;
+  responseBody: string | null;
+  success: number; // 0=失败 1=成功
+  errorMessage: string | null;
+  durationMs: number;
+  createTime: any;
+}
+
+export interface ApiLogResponse {
+  total: number;
+  logs: ApiLogItem[];
+}
+
+/** API 描述下拉选项（对齐 JavaFX DESC_MAP） */
+export const API_DESC_OPTIONS: { key: string; label: string }[] = [
+  { key: "bindRack", label: "空架绑定仓位" },
+  { key: "bindPallet", label: "托盘绑定仓位" },
+  { key: "unbindRack", label: "空架解绑仓位" },
+  { key: "unbindPallet", label: "托盘解绑仓位" },
+  { key: "inboundTask", label: "接收入库任务" },
+  { key: "outboundTask", label: "接收出库任务" },
+  { key: "moveTask", label: "接收移库任务" },
+  { key: "cancelTask", label: "取消任务" },
+  { key: "rcsTaskResultBack", label: "RCS指令任务回传" },
+  { key: "rcsPickPlacePermission", label: "取卸货权限申请" },
+];
+
+// ===== 回调记录 =====
+export interface CallbackItem {
+  id: number;
+  taskNo: string;
+  taskStatus: string;
+  payloadJson: string | null;
+  retryCount: number;
+  maxRetries: number;
+  lastError: string | null;
+  retryStatus: string; // SENDING | PENDING | SUCCESS | ABANDONED
+  nextRetryTime: any;
+  createTime: any;
+  updateTime: any;
+}
+
+export interface CallbackResponse {
+  total: number;
+  callbacks: CallbackItem[];
+}
+
+export const CALLBACK_STATUS_MAP: Record<string, { label: string; color: string }> = {
+  SENDING: { label: "发送中", color: "#f59e0b" },
+  PENDING: { label: "待重试", color: "#ef4444" },
+  SUCCESS: { label: "成功", color: "#22c55e" },
+  ABANDONED: { label: "已放弃", color: "#6b7280" },
+};
+
+// ===== 接驳位配置 =====
+export interface DockDTO {
+  code: string;
+  aisle: string;
+  rowNo: number | null;
+  columnNo: number | null;
+  layerNo: number | null;
+  state?: string;
+}
+
+export interface AisleDockConfig {
+  id?: number;
+  aisleCode: string;
+  inboundEnabled: boolean;
+  outboundEnabled: boolean;
+  inboundDockCodes: string[];
+  outboundDockCodes: string[];
+  inboundActive?: boolean;
+  outboundActive?: boolean;
+  createTime?: any;
+  updateTime?: any;
+}
+
+export type AvailableDocksResponse = Record<string, DockDTO[]>;
+
+export type AisleDockListResponse = AisleDockConfig[];
+
+// ===== 系统控制 =====
+export interface ReplenishStatus {
+  enabled: boolean;
+  threshold: number;
+  intervalSec: number;
+}
+
+export interface ControlStatus {
+  replenish: ReplenishStatus;
+  agv: AgvStatus[];
+  dbSyncFailCount: number;
+}
+
+export interface SystemStatus {
+  running?: boolean;
+  autoRefill?: boolean;
+  [k: string]: any;
+}

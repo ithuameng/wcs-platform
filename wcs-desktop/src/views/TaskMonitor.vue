@@ -1,0 +1,1142 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import {
+  RefreshCw,
+  Pause,
+  Play,
+  Search,
+  XCircle,
+  RotateCcw,
+  PackageCheck,
+  CheckCircle2,
+  Bot,
+  AlertTriangle,
+  ChevronDown,
+  ArrowRight,
+  Inbox,
+  CircleDot,
+} from "lucide-vue-next";
+import {
+  getTasks,
+  pickupStep,
+  completeStep,
+  retryStep,
+  cancelTask,
+} from "@/api/ops";
+import type { TaskPlan, TaskStep, AgvStatus } from "@/types";
+import { STEP_STATUS_TEXT } from "@/types";
+
+/* ================= 数据 ================= */
+const tasks = ref<TaskPlan[]>([]);
+const agvs = ref<AgvStatus[]>([]);
+const lastUpdate = ref<string>("--");
+const loading = ref(false);
+const backendDown = ref(false);
+const usingMock = ref(false);
+
+/* ================= 筛选 ================= */
+const keyword = ref("");
+const typeFilter = ref("ALL");
+const statusFilter = ref<"ALL" | "EXECUTING" | "FAILED">("ALL");
+
+const taskTypes = computed(() => {
+  const s = new Set<string>();
+  tasks.value.forEach((t) => t.taskType && s.add(t.taskType));
+  return [...s];
+});
+
+const filteredTasks = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  return tasks.value.filter((t) => {
+    if (typeFilter.value !== "ALL" && t.taskType !== typeFilter.value)
+      return false;
+    if (statusFilter.value === "FAILED" && !hasFailed(t)) return false;
+    if (statusFilter.value === "EXECUTING" && !hasExecuting(t)) return false;
+    if (!kw) return true;
+    const hay = [
+      t.taskNo,
+      t.fromCode,
+      t.toCode,
+      ...t.steps.flatMap((s) => [
+        s.from,
+        s.to,
+        s.palletCode,
+        s.assignedAgvId,
+        s.stepId,
+      ]),
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(kw);
+  });
+});
+
+function hasFailed(t: TaskPlan) {
+  return t.steps.some((s) => s.status === "FAILED");
+}
+function hasExecuting(t: TaskPlan) {
+  return t.steps.some((s) => s.status === "EXECUTING");
+}
+
+/* ================= 统计 ================= */
+const stats = computed(() => {
+  let executing = 0,
+    failed = 0,
+    pending = 0;
+  for (const t of tasks.value)
+    for (const s of t.steps) {
+      if (s.status === "EXECUTING") executing++;
+      else if (s.status === "FAILED") failed++;
+      else if (s.status === "PENDING") pending++;
+    }
+  const busy = agvs.value.filter((a) => a.busy).length;
+  return { total: tasks.value.length, executing, failed, pending, busy };
+});
+
+const latentAgvs = computed(() =>
+  agvs.value.filter((a) => a.type?.includes("潜伏"))
+);
+const carryAgvs = computed(() =>
+  agvs.value.filter((a) => !a.type?.includes("潜伏"))
+);
+
+/* ================= 折叠 ================= */
+const collapsed = ref<Set<string>>(new Set());
+function toggleCollapse(taskNo: string) {
+  const s = new Set(collapsed.value);
+  s.has(taskNo) ? s.delete(taskNo) : s.add(taskNo);
+  collapsed.value = s;
+}
+
+/* ================= 轮询 ================= */
+const autoRefresh = ref(true);
+const intervalMs = ref(2000);
+let timer: number | undefined;
+
+async function refresh(silent = true) {
+  if (!silent) loading.value = true;
+  try {
+    const r = await getTasks();
+    tasks.value = r.tasks ?? [];
+    agvs.value = r.agv ?? [];
+    backendDown.value = false;
+    usingMock.value = false;
+    lastUpdate.value = new Date().toLocaleTimeString();
+  } catch {
+    backendDown.value = true;
+    if (!tasks.value.length) {
+      tasks.value = mockTasks();
+      agvs.value = mockAgvs();
+      usingMock.value = true;
+      lastUpdate.value = new Date().toLocaleTimeString() + "（演示）";
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+
+function startTimer() {
+  stopTimer();
+  timer = window.setInterval(() => {
+    if (autoRefresh.value) refresh();
+  }, intervalMs.value);
+}
+function stopTimer() {
+  if (timer) window.clearInterval(timer);
+  timer = undefined;
+}
+function changeInterval() {
+  startTimer();
+}
+
+onMounted(() => {
+  refresh(false);
+  startTimer();
+});
+onBeforeUnmount(stopTimer);
+
+/* ================= 操作 ================= */
+const pendingOp = ref<Set<string>>(new Set());
+function opKey(kind: string, id: string) {
+  return `${kind}:${id}`;
+}
+function isPending(kind: string, id: string) {
+  return pendingOp.value.has(opKey(kind, id));
+}
+
+async function runOp(
+  kind: string,
+  id: string,
+  fn: () => Promise<{ success: boolean; message?: string }>
+) {
+  const key = opKey(kind, id);
+  if (pendingOp.value.has(key)) return;
+  pendingOp.value = new Set(pendingOp.value).add(key);
+  try {
+    const r = await fn();
+    toast(r.success ? "success" : "error", r.message || (r.success ? "操作成功" : "操作失败"));
+    if (r.success) await refresh();
+  } catch (e: any) {
+    toast("error", e?.message || "请求失败，请检查服务连接");
+  } finally {
+    const s = new Set(pendingOp.value);
+    s.delete(key);
+    pendingOp.value = s;
+  }
+}
+
+function onPickup(s: TaskStep) {
+  runOp("pickup", s.stepId, () => pickupStep(s.stepId));
+}
+function onComplete(s: TaskStep) {
+  runOp("complete", s.stepId, () => completeStep(s.stepId));
+}
+function onRetry(s: TaskStep) {
+  runOp("retry", s.stepId, () => retryStep(s.stepId));
+}
+
+/* 取消任务：二次确认 */
+const confirmTask = ref<TaskPlan | null>(null);
+function askCancel(t: TaskPlan) {
+  confirmTask.value = t;
+}
+function doCancel() {
+  const t = confirmTask.value;
+  confirmTask.value = null;
+  if (t) runOp("cancel", t.taskNo, () => cancelTask(t.taskNo));
+}
+
+/* ================= Toast ================= */
+interface Toast {
+  id: number;
+  kind: "success" | "error";
+  text: string;
+}
+const toasts = ref<Toast[]>([]);
+let toastSeq = 0;
+function toast(kind: Toast["kind"], text: string) {
+  const id = ++toastSeq;
+  toasts.value.push({ id, kind, text });
+  window.setTimeout(() => {
+    toasts.value = toasts.value.filter((t) => t.id !== id);
+  }, 3200);
+}
+
+/* ================= 显示辅助 ================= */
+function typeColor(taskType: string): string {
+  if (taskType?.includes("出库")) return "var(--warning)";
+  if (taskType?.includes("移库") || taskType?.includes("补空架"))
+    return "var(--info)";
+  return "var(--primary)";
+}
+function statusText(s: string) {
+  return (STEP_STATUS_TEXT as any)[s] ?? s;
+}
+function statusBadge(s: string) {
+  switch (s) {
+    case "DONE":
+      return "badge-success";
+    case "EXECUTING":
+      return "badge-primary";
+    case "FAILED":
+      return "badge-danger";
+    case "CANCELLED":
+      return "badge-muted";
+    default:
+      return "badge-muted";
+  }
+}
+function progressPct(t: TaskPlan) {
+  if (!t.totalSteps) return 0;
+  return Math.round((t.doneSteps / t.totalSteps) * 100);
+}
+
+/* ================= 演示数据 ================= */
+function mockTasks(): TaskPlan[] {
+  return [
+    {
+      taskNo: "Z20260727100001",
+      taskType: "入库",
+      source: "WMS",
+      fromCode: "JB-01",
+      toCode: "CC-A-01-1-05-1",
+      totalSteps: 2,
+      currentStepIndex: 1,
+      currentStepNo: 2,
+      doneSteps: 1,
+      cancelRejectReason: null,
+      steps: [
+        {
+          stepNo: 1,
+          stepId: "MOCK-S1",
+          stepType: "LATENT",
+          stepTypeDesc: "潜伏AGV",
+          status: "DONE",
+          from: "HC-01",
+          to: "JB-01",
+          assignedAgvId: "L-01",
+          palletCode: "P0001",
+          pickupCompleted: true,
+        },
+        {
+          stepNo: 2,
+          stepId: "MOCK-S2",
+          stepType: "CARRY",
+          stepTypeDesc: "搬运AGV",
+          status: "EXECUTING",
+          from: "JB-01",
+          to: "CC-A-01-1-05-1",
+          assignedAgvId: "C-02",
+          palletCode: "P0001",
+          pickupCompleted: false,
+        },
+      ],
+    },
+    {
+      taskNo: "Z20260727100002",
+      taskType: "出库",
+      source: "WMS",
+      fromCode: "CC-A-02-2-01-1",
+      toCode: "HC-02",
+      totalSteps: 2,
+      currentStepIndex: 0,
+      currentStepNo: 1,
+      doneSteps: 0,
+      cancelRejectReason: null,
+      steps: [
+        {
+          stepNo: 1,
+          stepId: "MOCK-S3",
+          stepType: "CARRY",
+          stepTypeDesc: "搬运AGV",
+          status: "FAILED",
+          from: "CC-A-02-2-01-1",
+          to: "JB-02",
+          assignedAgvId: "C-01",
+          palletCode: "P0002",
+          failReason: "RCS 下发失败: 连接超时",
+        },
+        {
+          stepNo: 2,
+          stepId: "MOCK-S4",
+          stepType: "LATENT",
+          stepTypeDesc: "潜伏AGV",
+          status: "PENDING",
+          from: "JB-02",
+          to: "HC-02",
+        },
+      ],
+    },
+  ];
+}
+function mockAgvs(): AgvStatus[] {
+  return [
+    { agvId: "L-01", type: "潜伏AGV", busy: true, queueSize: 1 },
+    { agvId: "L-02", type: "潜伏AGV", busy: false, queueSize: 0 },
+    { agvId: "C-01", type: "搬运AGV", busy: true, queueSize: 2 },
+    { agvId: "C-02", type: "搬运AGV", busy: true, queueSize: 0 },
+    { agvId: "C-03", type: "搬运AGV", busy: false, queueSize: 0 },
+  ];
+}
+</script>
+
+<template>
+  <div class="monitor">
+    <!-- 顶部：统计 + 筛选 -->
+    <div class="head card">
+      <div class="stats">
+        <button
+          class="stat"
+          :class="{ on: statusFilter === 'ALL' }"
+          @click="statusFilter = 'ALL'"
+        >
+          <span class="num">{{ stats.total }}</span>
+          <span class="lbl">活跃任务</span>
+        </button>
+        <button
+          class="stat s-exec"
+          :class="{ on: statusFilter === 'EXECUTING' }"
+          @click="statusFilter = statusFilter === 'EXECUTING' ? 'ALL' : 'EXECUTING'"
+        >
+          <span class="num">{{ stats.executing }}</span>
+          <span class="lbl">执行中步骤</span>
+        </button>
+        <button
+          class="stat s-fail"
+          :class="{ on: statusFilter === 'FAILED' }"
+          @click="statusFilter = statusFilter === 'FAILED' ? 'ALL' : 'FAILED'"
+        >
+          <span class="num">{{ stats.failed }}</span>
+          <span class="lbl">失败步骤</span>
+        </button>
+        <div class="stat plain">
+          <span class="num">{{ stats.pending }}</span>
+          <span class="lbl">待执行</span>
+        </div>
+        <div class="stat plain">
+          <span class="num">{{ stats.busy }}/{{ agvs.length }}</span>
+          <span class="lbl">AGV 忙碌</span>
+        </div>
+      </div>
+
+      <div class="filters">
+        <div class="search">
+          <Search :size="15" />
+          <input
+            v-model="keyword"
+            class="input"
+            placeholder="任务号 / 库位 / 托盘 / AGV"
+          />
+        </div>
+        <select v-model="typeFilter" class="input">
+          <option value="ALL">全部类型</option>
+          <option v-for="t in taskTypes" :key="t" :value="t">{{ t }}</option>
+        </select>
+        <select v-model.number="intervalMs" class="input" @change="changeInterval">
+          <option :value="1000">1s 刷新</option>
+          <option :value="2000">2s 刷新</option>
+          <option :value="5000">5s 刷新</option>
+        </select>
+        <button class="btn" @click="autoRefresh = !autoRefresh">
+          <component :is="autoRefresh ? Pause : Play" :size="15" />
+          {{ autoRefresh ? "暂停" : "继续" }}
+        </button>
+        <button class="btn" :disabled="loading" @click="refresh(false)">
+          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
+        </button>
+        <span class="upd mono">{{ lastUpdate }}</span>
+      </div>
+
+      <div v-if="backendDown" class="offline">
+        <AlertTriangle :size="14" />
+        后端服务不可用{{ usingMock ? "，当前展示演示数据" : "，展示最后一次数据" }}
+      </div>
+    </div>
+
+    <div class="body">
+      <!-- 任务列表 -->
+      <div class="tasks">
+        <div v-if="!filteredTasks.length" class="empty card">
+          <Inbox :size="36" />
+          <p>{{ tasks.length ? "没有符合筛选条件的任务" : "当前没有活跃任务" }}</p>
+        </div>
+
+        <div
+          v-for="t in filteredTasks"
+          :key="t.taskNo"
+          class="task card"
+          :class="{ 'has-fail': hasFailed(t) }"
+        >
+          <div class="bar" :style="{ background: typeColor(t.taskType) }" />
+          <div class="t-head">
+            <div class="t-title">
+              <button class="fold" @click="toggleCollapse(t.taskNo)">
+                <ChevronDown
+                  :size="16"
+                  :style="{
+                    transform: collapsed.has(t.taskNo) ? 'rotate(-90deg)' : '',
+                    transition: 'transform .15s',
+                  }"
+                />
+              </button>
+              <span class="tno mono">{{ t.taskNo }}</span>
+              <span
+                class="badge"
+                :style="{
+                  background: typeColor(t.taskType) + '1a',
+                  color: typeColor(t.taskType),
+                }"
+                >{{ t.taskType }}</span
+              >
+              <span class="badge badge-muted">{{ t.source ?? "-" }}</span>
+              <span v-if="hasFailed(t)" class="badge badge-danger">
+                <AlertTriangle :size="12" /> 有失败
+              </span>
+            </div>
+            <div class="t-actions">
+              <span class="route mono">
+                {{ t.fromCode || "自动分配" }}
+                <ArrowRight :size="13" />
+                {{ t.toCode || "自动分配" }}
+              </span>
+              <button
+                class="btn btn-cancel"
+                :disabled="isPending('cancel', t.taskNo) || !!t.cancelRejectReason"
+                :title="t.cancelRejectReason || '取消整个任务'"
+                @click="askCancel(t)"
+              >
+                <XCircle :size="14" /> 取消
+              </button>
+            </div>
+          </div>
+
+          <div class="progress">
+            <div class="p-track">
+              <div
+                class="p-fill"
+                :style="{
+                  width: progressPct(t) + '%',
+                  background: typeColor(t.taskType),
+                }"
+              />
+            </div>
+            <span class="p-txt mono">{{ t.doneSteps }}/{{ t.totalSteps }} 步</span>
+          </div>
+
+          <div v-if="!collapsed.has(t.taskNo)" class="steps">
+            <div
+              v-for="s in t.steps"
+              :key="s.stepId"
+              class="step"
+              :class="[s.status, { current: s.stepNo === t.currentStepNo }]"
+            >
+              <div class="s-rail">
+                <span class="s-dot" :class="s.status">
+                  <CircleDot v-if="s.status === 'EXECUTING'" :size="12" />
+                </span>
+              </div>
+              <div class="s-main">
+                <div class="s-line1">
+                  <span class="s-no">步骤 {{ s.stepNo }}</span>
+                  <span
+                    class="badge"
+                    :class="s.stepType === 'LATENT' ? 'badge-info' : 'badge-primary'"
+                    >{{ s.stepTypeDesc || s.stepType }}</span
+                  >
+                  <span class="badge" :class="statusBadge(s.status)">
+                    {{ statusText(s.status) }}
+                    <template v-if="s.status === 'EXECUTING' && s.pickupCompleted"
+                      >·已取货</template
+                    >
+                  </span>
+                  <span class="s-route mono">
+                    {{ s.from || "-" }} <ArrowRight :size="12" /> {{ s.to || "-" }}
+                  </span>
+                </div>
+                <div class="s-line2">
+                  <span v-if="s.assignedAgvId" class="meta">
+                    <Bot :size="13" /> {{ s.assignedAgvId }}
+                  </span>
+                  <span v-if="s.palletCode" class="meta mono">托盘 {{ s.palletCode }}</span>
+                  <span v-if="s.storageAisleCode" class="meta">巷道 {{ s.storageAisleCode }}</span>
+                  <span v-if="s.failReason" class="fail-reason" :title="s.failReason">
+                    <AlertTriangle :size="13" /> {{ s.failReason }}
+                  </span>
+                </div>
+              </div>
+              <div class="s-ops">
+                <template v-if="s.status === 'EXECUTING'">
+                  <button
+                    v-if="!s.pickupCompleted"
+                    class="btn"
+                    :disabled="isPending('pickup', s.stepId)"
+                    title="模拟 RCS 取货完成回调"
+                    @click="onPickup(s)"
+                  >
+                    <PackageCheck :size="14" /> 取货完成
+                  </button>
+                  <button
+                    class="btn"
+                    :disabled="isPending('complete', s.stepId)"
+                    title="模拟 RCS 任务完成回调"
+                    @click="onComplete(s)"
+                  >
+                    <CheckCircle2 :size="14" /> 手动完成
+                  </button>
+                </template>
+                <button
+                  v-if="s.status === 'FAILED'"
+                  class="btn btn-retry"
+                  :disabled="isPending('retry', s.stepId)"
+                  @click="onRetry(s)"
+                >
+                  <RotateCcw :size="14" /> 重试
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AGV 侧栏 -->
+      <aside class="agv-panel card">
+        <div class="a-title">AGV 车队</div>
+        <div class="a-group" v-if="latentAgvs.length">
+          <div class="a-group-t">潜伏 AGV</div>
+          <div
+            v-for="a in latentAgvs"
+            :key="a.agvId"
+            class="a-row"
+            :class="{ busy: a.busy }"
+          >
+            <span class="a-light" />
+            <span class="a-id mono">{{ a.agvId }}</span>
+            <span class="a-state">{{ a.busy ? "忙碌" : "空闲" }}</span>
+            <span v-if="a.queueSize" class="a-q mono">队列 {{ a.queueSize }}</span>
+          </div>
+        </div>
+        <div class="a-group" v-if="carryAgvs.length">
+          <div class="a-group-t">搬运 AGV</div>
+          <div
+            v-for="a in carryAgvs"
+            :key="a.agvId"
+            class="a-row"
+            :class="{ busy: a.busy }"
+          >
+            <span class="a-light" />
+            <span class="a-id mono">{{ a.agvId }}</span>
+            <span class="a-state">{{ a.busy ? "忙碌" : "空闲" }}</span>
+            <span v-if="a.queueSize" class="a-q mono">队列 {{ a.queueSize }}</span>
+          </div>
+        </div>
+        <div v-if="!agvs.length" class="a-empty">暂无 AGV 数据</div>
+      </aside>
+    </div>
+
+    <!-- 取消确认 -->
+    <Teleport to="body">
+      <div v-if="confirmTask" class="mask" @click.self="confirmTask = null">
+        <div class="dialog card">
+          <div class="d-title">
+            <XCircle :size="18" style="color: var(--danger)" /> 取消任务
+          </div>
+          <p>
+            确定取消任务
+            <b class="mono">{{ confirmTask.taskNo }}</b>（{{ confirmTask.taskType }}）吗？
+          </p>
+          <p class="d-tip">已执行的步骤不会回滚，锁定的库位将按取消流程释放。</p>
+          <div class="d-btns">
+            <button class="btn" @click="confirmTask = null">再想想</button>
+            <button class="btn btn-danger" @click="doCancel">确认取消</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- Toast -->
+    <Teleport to="body">
+      <div class="toasts">
+        <TransitionGroup name="fade">
+          <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">
+            <CheckCircle2 v-if="t.kind === 'success'" :size="15" />
+            <AlertTriangle v-else :size="15" />
+            {{ t.text }}
+          </div>
+        </TransitionGroup>
+      </div>
+    </Teleport>
+  </div>
+</template>
+
+<style scoped>
+.monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+}
+
+/* ===== 顶栏 ===== */
+.head {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stats {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 96px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.14s;
+}
+.stat.plain {
+  cursor: default;
+}
+.stat:not(.plain):hover {
+  border-color: var(--primary);
+}
+.stat.on:not(.plain) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.stat .num {
+  font-size: 20px;
+  font-weight: 700;
+  font-family: var(--mono);
+  color: var(--text);
+}
+.stat .lbl {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.stat.s-exec .num {
+  color: var(--primary);
+}
+.stat.s-fail .num {
+  color: var(--danger);
+}
+.stat.s-fail.on {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search .input {
+  padding-left: 32px;
+  width: 240px;
+}
+.upd {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.offline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ===== 主体 ===== */
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.tasks {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.empty {
+  padding: 60px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+/* ===== 任务卡片 ===== */
+.task {
+  position: relative;
+  padding: 14px 16px 14px 20px;
+  overflow: hidden;
+}
+.task.has-fail {
+  border-color: #fecaca;
+}
+.bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+}
+.t-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.t-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fold {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 2px;
+  display: grid;
+  place-items: center;
+}
+.tno {
+  font-size: 15px;
+  font-weight: 700;
+}
+.t-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.route {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.btn-cancel:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* 进度 */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+.p-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.p-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+.p-txt {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+/* ===== 步骤时间线 ===== */
+.steps {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+}
+.step {
+  display: flex;
+  gap: 10px;
+  padding: 8px 8px 8px 0;
+  border-radius: var(--radius-sm);
+}
+.step.current {
+  background: var(--surface-2);
+}
+.s-rail {
+  width: 22px;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+.s-rail::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+}
+.step:first-child .s-rail::before {
+  top: 10px;
+}
+.step:last-child .s-rail::before {
+  bottom: calc(100% - 22px);
+}
+.s-dot {
+  position: relative;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.s-dot.DONE {
+  background: var(--success);
+  border-color: var(--success);
+}
+.s-dot.EXECUTING {
+  background: var(--primary);
+  border-color: var(--primary);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.s-dot.FAILED {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+.s-dot.CANCELLED {
+  background: var(--text-muted);
+  border-color: var(--text-muted);
+}
+@keyframes pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0);
+  }
+}
+
+.s-main {
+  flex: 1;
+  min-width: 0;
+}
+.s-line1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.s-no {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.s-route {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.s-line2 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+}
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.fail-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  padding: 1px 8px;
+  border-radius: 999px;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.s-ops .btn {
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+.btn-retry:hover:not(:disabled) {
+  border-color: var(--warning);
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+/* ===== AGV 侧栏 ===== */
+.agv-panel {
+  width: 220px;
+  flex-shrink: 0;
+  padding: 14px;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.a-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.a-group-t {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.a-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+.a-row:hover {
+  background: var(--surface-2);
+}
+.a-light {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+.a-row.busy .a-light {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+  animation: blink 1.2s ease-in-out infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+.a-id {
+  font-weight: 600;
+}
+.a-state {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.a-q {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-2);
+  background: var(--surface-3);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.a-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 16px 0;
+}
+
+/* ===== 弹窗 / Toast ===== */
+.mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.4);
+  display: grid;
+  place-items: center;
+  z-index: 100;
+}
+.dialog {
+  width: 380px;
+  padding: 20px;
+  box-shadow: var(--shadow-lg);
+}
+.d-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.d-tip {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.d-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.btn-danger:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+}
+
+.toasts {
+  position: fixed;
+  top: 68px;
+  right: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 200;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.toast.success {
+  color: var(--success);
+  border-color: #bbf7d0;
+}
+.toast.error {
+  color: var(--danger);
+  border-color: #fecaca;
+}
+</style>

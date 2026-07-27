@@ -1,0 +1,992 @@
+<template>
+  <div class="adc-page">
+    <!-- ===== 统计横幅 ===== -->
+    <div class="stats-row">
+      <div class="stat-item">
+        <div class="stat-num">{{ stats.total }}</div>
+        <div class="stat-label">总巷道数</div>
+      </div>
+      <div class="stat-item stat-configured">
+        <div class="stat-num">{{ stats.configured }}</div>
+        <div class="stat-label">已配置</div>
+      </div>
+      <div class="stat-item stat-inbound">
+        <div class="stat-num">{{ stats.inboundEnabled }}</div>
+        <div class="stat-label">入库接驳位</div>
+      </div>
+      <div class="stat-item stat-outbound">
+        <div class="stat-num">{{ stats.outboundEnabled }}</div>
+        <div class="stat-label">出库接驳位</div>
+      </div>
+    </div>
+
+    <!-- ===== 工具栏 ===== -->
+    <div class="toolbar">
+      <div class="search-box">
+        <Search :size="15" />
+        <input
+          v-model="keyword"
+          placeholder="搜索巷道编码..."
+          class="inp-search"
+          @keyup.enter="search"
+        />
+        <button v-if="keyword" class="btn-clear" @click="keyword = ''; search()">
+          <X :size="13" />
+        </button>
+      </div>
+
+      <div class="filter-chips">
+        <button
+          class="chip"
+          :class="{ active: filterType === 'all' }"
+          @click="filterType = 'all'"
+        >全部</button>
+        <button
+          class="chip"
+          :class="{ active: filterType === 'configured' }"
+          @click="filterType = 'configured'"
+        >已配置</button>
+        <button
+          class="chip"
+          :class="{ active: filterType === 'inbound' }"
+          @click="filterType = 'inbound'"
+        >入库已启用</button>
+        <button
+          class="chip"
+          :class="{ active: filterType === 'outbound' }"
+          @click="filterType = 'outbound'"
+        >出库已启用</button>
+      </div>
+
+      <div class="toolbar-right">
+        <button class="btn btn-ghost" @click="loadData" :disabled="loading">
+          <RefreshCw :size="14" :class="{ spinning: loading }" /> 刷新
+        </button>
+        <button class="btn btn-warning" @click="reloadCache" :disabled="reloading">
+          <RotateCcw :size="14" :class="{ spinning: reloading }" /> 刷新缓存
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== 卡片网格 ===== -->
+    <div class="cards-grid">
+      <div
+        v-for="row in filteredRows"
+        :key="row.aisleCode"
+        class="aisle-card"
+        :class="{ 'card-configured': row.configured }"
+        @click="openDrawer(row)"
+      >
+        <!-- 卡片头 -->
+        <div class="card-header">
+          <div class="card-title">
+            <span class="aisle-code">{{ row.aisleCode }}</span>
+            <span class="dock-count">{{ row.dockCount }} 个接驳位</span>
+          </div>
+          <span class="config-badge" :class="row.configured ? 'badge-done' : 'badge-none'">
+            {{ row.configured ? '已配置' : '未配置' }}
+          </span>
+        </div>
+
+        <!-- 入库通道 -->
+        <div class="channel-row">
+          <div class="channel-icon channel-in">
+            <ArrowDownToLine :size="14" />
+          </div>
+          <div class="channel-body">
+            <div class="channel-label">入库通道</div>
+            <div class="channel-status" :class="row.inboundEnabled ? 'on' : 'off'">
+              {{ row.inboundEnabled ? '已启用' : '未启用' }}
+            </div>
+          </div>
+          <div class="channel-docks" v-if="row.inboundDocks">
+            <span
+              v-for="d in first3(row.inboundDocks)"
+              :key="d"
+              class="dock-tag"
+            >{{ d }}</span>
+            <span v-if="row.inboundDocks.length > 3" class="dock-more">
+              +{{ row.inboundDocks.length - 3 }}
+            </span>
+          </div>
+          <div v-else class="channel-empty">—</div>
+        </div>
+
+        <!-- 出库通道 -->
+        <div class="channel-row">
+          <div class="channel-icon channel-out">
+            <ArrowUpFromLine :size="14" />
+          </div>
+          <div class="channel-body">
+            <div class="channel-label">出库通道</div>
+            <div class="channel-status" :class="row.outboundEnabled ? 'on' : 'off'">
+              {{ row.outboundEnabled ? '已启用' : '未启用' }}
+            </div>
+          </div>
+          <div class="channel-docks" v-if="row.outboundDocks">
+            <span
+              v-for="d in first3(row.outboundDocks)"
+              :key="d"
+              class="dock-tag"
+            >{{ d }}</span>
+            <span v-if="row.outboundDocks.length > 3" class="dock-more">
+              +{{ row.outboundDocks.length - 3 }}
+            </span>
+          </div>
+          <div v-else class="channel-empty">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="!filteredRows.length && !loading" class="empty-state">暂无接驳位数据</div>
+
+    <!-- ===== 编辑抽屉 ===== -->
+    <Teleport to="body">
+      <div v-if="drawer" class="drawer-mask" @click.self="closeDrawer" />
+      <div v-if="drawer" class="drawer">
+        <div class="drawer-head">
+          <h3>接驳位配置 · {{ drawer.aisleCode }}</h3>
+          <button class="btn-icon" @click="closeDrawer"><X :size="18" /></button>
+        </div>
+
+        <div class="drawer-body">
+          <!-- 入库配置 -->
+          <div class="section">
+            <div class="section-head">
+              <div class="channel-icon channel-in" style="width:28px;height:28px">
+                <ArrowDownToLine :size="16" />
+              </div>
+              <span class="section-title">入库通道</span>
+              <label class="toggle-switch">
+                <input
+                  type="checkbox"
+                  v-model="editForm.inboundEnabled"
+                  @change="onToggleInbound"
+                />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+
+            <div v-if="editForm.inboundEnabled" class="dock-matrix">
+              <div class="matrix-row matrix-header">
+                <div class="matrix-corner"></div>
+                <div v-for="col in dockMatrix.columns" :key="col" class="matrix-th">{{ col }}</div>
+              </div>
+              <div v-for="(rowNo, ridx) in dockMatrix.rows" :key="rowNo" class="matrix-row">
+                <div class="matrix-th matrix-row-head">排{{ rowNo }}</div>
+                <div
+                  v-for="(cell, _cidx) in dockMatrix.matrix[ridx]"
+                  :key="cell.key"
+                  class="matrix-cell"
+                  :class="{ selected: cell.dock && editForm.inboundDocks.includes(cell.dock.code) }"
+                  @click="cell.dock && toggleDock(cell.dock.code, 'inbound')"
+                >
+                  <div class="matrix-cell-code">{{ cell.dock?.code || '-' }}</div>
+                </div>
+              </div>
+            </div>
+            <div v-else class="section-disabled">入库通道已关闭</div>
+          </div>
+
+          <!-- 分隔线 -->
+          <div class="divider" />
+
+          <!-- 出库配置 -->
+          <div class="section">
+            <div class="section-head">
+              <div class="channel-icon channel-out" style="width:28px;height:28px">
+                <ArrowUpFromLine :size="16" />
+              </div>
+              <span class="section-title">出库通道</span>
+              <label class="toggle-switch">
+                <input
+                  type="checkbox"
+                  v-model="editForm.outboundEnabled"
+                  @change="onToggleOutbound"
+                />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+
+            <div v-if="editForm.outboundEnabled" class="dock-matrix">
+              <div class="matrix-row matrix-header">
+                <div class="matrix-corner"></div>
+                <div v-for="col in dockMatrix.columns" :key="col" class="matrix-th">{{ col }}</div>
+              </div>
+              <div v-for="(rowNo, ridx) in dockMatrix.rows" :key="rowNo" class="matrix-row">
+                <div class="matrix-th matrix-row-head">排{{ rowNo }}</div>
+                <div
+                  v-for="(cell, _cidx) in dockMatrix.matrix[ridx]"
+                  :key="cell.key"
+                  class="matrix-cell"
+                  :class="{ selected: cell.dock && editForm.outboundDocks.includes(cell.dock.code) }"
+                  @click="cell.dock && toggleDock(cell.dock.code, 'outbound')"
+                >
+                  <div class="matrix-cell-code">{{ cell.dock?.code || '-' }}</div>
+                </div>
+              </div>
+            </div>
+            <div v-else class="section-disabled">出库通道已关闭</div>
+          </div>
+        </div>
+
+        <div class="drawer-foot">
+          <button class="btn btn-danger" @click="doDelete" :disabled="saving">
+            <Trash2 :size="14" /> 删除
+          </button>
+          <div class="foot-right">
+            <button class="btn btn-ghost" @click="closeDrawer">取消</button>
+            <button class="btn btn-primary" @click="doSave" :disabled="saving">
+              <Save :size="14" /> 保存
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, computed, onMounted, onUnmounted } from "vue";
+import {
+  Search,
+  X,
+  RefreshCw,
+  RotateCcw,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Save,
+  Trash2,
+} from "lucide-vue-next";
+import {
+  getAvailableDocks,
+  getDockConfigs,
+  saveDockConfig,
+  deleteDockConfig,
+  reloadDockConfig,
+} from "@/api/ops";
+import type { DockDTO, AisleDockConfig } from "@/types";
+
+// ==================== 状态 ====================
+const loading = ref(false);
+const reloading = ref(false);
+const saving = ref(false);
+const keyword = ref("");
+const filterType = ref("all");
+
+const allDocks = ref<Record<string, DockDTO[]>>({});
+const configs = ref<AisleDockConfig[]>([]);
+
+// ==================== 计算 ====================
+interface AisleRow {
+  aisleCode: string;
+  dockCount: number;
+  configured: boolean;
+  inboundEnabled: boolean;
+  outboundEnabled: boolean;
+  inboundDocks: string[];
+  outboundDocks: string[];
+  config: AisleDockConfig | null;
+}
+
+const mergedRows = computed<AisleRow[]>(() => {
+  const configMap: Record<string, AisleDockConfig> = {};
+  for (const c of configs.value) configMap[c.aisleCode] = c;
+
+  const aisles = new Set([
+    ...Object.keys(allDocks.value),
+    ...Object.keys(configMap),
+  ]);
+
+  return Array.from(aisles)
+    .sort()
+    .map((code) => {
+      const cfg = configMap[code] || null;
+      const docks = allDocks.value[code] || [];
+      return {
+        aisleCode: code,
+        dockCount: docks.length,
+        configured: cfg != null,
+        inboundEnabled: cfg?.inboundEnabled ?? false,
+        outboundEnabled: cfg?.outboundEnabled ?? false,
+        inboundDocks: cfg?.inboundDockCodes || [],
+        outboundDocks: cfg?.outboundDockCodes || [],
+        config: cfg,
+      };
+    });
+});
+
+const filteredRows = computed(() => {
+  let rows = mergedRows.value;
+  if (keyword.value) {
+    const kw = keyword.value.toLowerCase();
+    rows = rows.filter((r) => r.aisleCode.toLowerCase().includes(kw));
+  }
+  switch (filterType.value) {
+    case "configured":
+      return rows.filter((r) => r.configured);
+    case "inbound":
+      return rows.filter((r) => r.inboundEnabled);
+    case "outbound":
+      return rows.filter((r) => r.outboundEnabled);
+    default:
+      return rows;
+  }
+});
+
+const stats = computed(() => ({
+  total: mergedRows.value.length,
+  configured: mergedRows.value.filter((r) => r.configured).length,
+  inboundEnabled: mergedRows.value.filter((r) => r.inboundEnabled).length,
+  outboundEnabled: mergedRows.value.filter((r) => r.outboundEnabled).length,
+}));
+
+// ==================== 抽屉 ====================
+const drawer = ref<AisleRow | null>(null);
+
+interface EditForm {
+  inboundEnabled: boolean;
+  outboundEnabled: boolean;
+  inboundDocks: string[];
+  outboundDocks: string[];
+}
+const editForm = reactive<EditForm>({
+  inboundEnabled: false,
+  outboundEnabled: false,
+  inboundDocks: [],
+  outboundDocks: [],
+});
+
+const drawerDocks = computed(() => {
+  if (!drawer.value) return [];
+  return allDocks.value[drawer.value.aisleCode] || [];
+});
+
+interface MatrixCell {
+  key: string;
+  dock: DockDTO | null;
+}
+
+const dockMatrix = computed(() => {
+  const docks = sortedDocks(drawerDocks.value);
+  const columns = Array.from(new Set(docks.map((d) => d.columnNo).filter((c): c is number => c != null))).sort((a, b) => a - b);
+  const rows = Array.from(new Set(docks.map((d) => d.rowNo).filter((r): r is number => r != null))).sort((a, b) => a - b);
+  const matrix = rows.map((rowNo) => {
+    return columns.map((colNo) => {
+      const dock = docks.find((d) => d.rowNo === rowNo && d.columnNo === colNo) || null;
+      return { key: dock?.code || `${rowNo}-${colNo}`, dock } as MatrixCell;
+    });
+  });
+  return { columns, rows, matrix };
+});
+function sortedDocks(docks: DockDTO[]): DockDTO[] {
+  return [...docks].sort((a, b) => {
+    const ra = a.rowNo ?? 9999, rb = b.rowNo ?? 9999;
+    const ca = a.columnNo ?? 9999, cb = b.columnNo ?? 9999;
+    if (ra !== rb) return ra - rb;
+    return ca - cb;
+  });
+}
+
+function openDrawer(row: AisleRow) {
+  drawer.value = row;
+  editForm.inboundEnabled = row.inboundEnabled;
+  editForm.outboundEnabled = row.outboundEnabled;
+  editForm.inboundDocks = [...row.inboundDocks];
+  editForm.outboundDocks = [...row.outboundDocks];
+
+  // ESC 关闭
+  const onEsc = (e: KeyboardEvent) => {
+    if (e.key === "Escape") closeDrawer();
+  };
+  document.addEventListener("keydown", onEsc, { once: true });
+}
+
+function closeDrawer() {
+  drawer.value = null;
+}
+
+function toggleDock(code: string, channel: "inbound" | "outbound") {
+  const list = channel === "inbound" ? editForm.inboundDocks : editForm.outboundDocks;
+  const idx = list.indexOf(code);
+  if (idx >= 0) list.splice(idx, 1);
+  else list.push(code);
+}
+
+function onToggleInbound() {
+  if (!editForm.inboundEnabled) editForm.inboundDocks = [];
+}
+function onToggleOutbound() {
+  if (!editForm.outboundEnabled) editForm.outboundDocks = [];
+}
+
+// ==================== 操作 ====================
+async function doSave() {
+  if (!drawer.value) return;
+  saving.value = true;
+  try {
+    await saveDockConfig({
+      aisleCode: drawer.value.aisleCode,
+      inboundEnabled: editForm.inboundEnabled,
+      outboundEnabled: editForm.outboundEnabled,
+      inboundDockCodes: editForm.inboundDocks,
+      outboundDockCodes: editForm.outboundDocks,
+    });
+    closeDrawer();
+    await loadConfigs();
+  } catch {
+    alert("保存失败");
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function doDelete() {
+  if (!drawer.value) return;
+  if (!confirm(`确定删除巷道 ${drawer.value.aisleCode} 的接驳位配置吗？`)) return;
+  saving.value = true;
+  try {
+    await deleteDockConfig(drawer.value.aisleCode);
+    closeDrawer();
+    await loadConfigs();
+  } catch {
+    alert("删除失败");
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function reloadCache() {
+  reloading.value = true;
+  try {
+    await reloadDockConfig();
+    await loadData();
+  } catch {
+    alert("刷新缓存失败");
+  } finally {
+    reloading.value = false;
+  }
+}
+
+// ==================== 数据加载 ====================
+async function loadDocks() {
+  const res = await getAvailableDocks();
+  allDocks.value = res || {};
+}
+
+async function loadConfigs() {
+  const res = await getDockConfigs();
+  configs.value = res || [];
+}
+
+async function loadData() {
+  loading.value = true;
+  try {
+    await Promise.all([loadDocks(), loadConfigs()]);
+  } catch {
+    // 离线降级
+    demoData();
+  } finally {
+    loading.value = false;
+  }
+}
+
+function search() {
+  // filter computed already handles keyword
+}
+
+function first3(arr: string[]): string[] {
+  return arr.slice(0, 3);
+}
+
+// ==================== 生命周期 ====================
+onMounted(loadData);
+
+// Ctrl+S 保存
+function onKeydown(e: KeyboardEvent) {
+  if (e.ctrlKey && e.key === "s" && drawer.value) {
+    e.preventDefault();
+    doSave();
+  }
+}
+onMounted(() => document.addEventListener("keydown", onKeydown));
+onUnmounted(() => document.removeEventListener("keydown", onKeydown));
+
+// ==================== 演示数据 ====================
+function demoData() {
+  const dockCodes = [
+    ["DOCK-A1-01-01", "DOCK-A1-02-01", "DOCK-A1-03-01"],
+    ["DOCK-A2-01-01", "DOCK-A2-02-01", "DOCK-A2-03-01"],
+    ["DOCK-A3-01-01", "DOCK-A3-02-01", "DOCK-A3-03-01"],
+  ];
+  const d: Record<string, DockDTO[]> = {};
+  const c: AisleDockConfig[] = [];
+    for (let i = 0; i < 3; i++) {
+      const code = `A-0${i + 1}`;
+      const docks = dockCodes[i].map((c, j) => ({
+        code: c,
+        aisle: code,
+        rowNo: Math.floor(j / 2) + 1,
+        columnNo: (j % 2) + 25,
+        layerNo: 1,
+      }));
+      d[code] = docks;
+      c.push({
+        id: i + 1,
+        aisleCode: code,
+        inboundEnabled: i === 0,
+        outboundEnabled: i === 0,
+        inboundDockCodes: i === 0 ? docks.slice(0, 2).map((x) => x.code) : [],
+        outboundDockCodes: i === 0 ? docks.slice(2).map((x) => x.code) : [],
+        createTime: null,
+        updateTime: null,
+      });
+    }
+  allDocks.value = d;
+  configs.value = c;
+}
+</script>
+
+<style scoped>
+/* ===== 页面 ===== */
+.adc-page {
+  padding: 16px 0;
+  height: 100%;
+  overflow: auto;
+}
+
+/* ===== 统计 ===== */
+.stats-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.stat-item {
+  flex: 1;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+}
+.stat-num {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text);
+}
+.stat-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.stat-configured .stat-num { color: #6366f1; }
+.stat-inbound .stat-num { color: #f59e0b; }
+.stat-outbound .stat-num { color: #8b5cf6; }
+
+/* ===== 工具栏 ===== */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: #fff;
+  color: var(--text-muted);
+}
+.inp-search {
+  border: none;
+  outline: none;
+  font-size: 13px;
+  width: 160px;
+  background: transparent;
+  color: var(--text);
+}
+.btn-clear {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 0;
+  display: flex;
+}
+
+.filter-chips {
+  display: flex;
+  gap: 4px;
+}
+.chip {
+  padding: 5px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--text);
+  transition: 0.15s;
+  white-space: nowrap;
+}
+.chip.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+.toolbar-right {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+/* ===== 按钮 ===== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  transition: 0.15s;
+  white-space: nowrap;
+}
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.btn-primary:hover { opacity: 0.9; }
+.btn-ghost {
+  background: #fff;
+  color: var(--text);
+}
+.btn-ghost:hover { background: var(--primary-soft); color: var(--primary); }
+.btn-warning {
+  background: #fffbeb;
+  color: #d97706;
+  border-color: #fcd34d;
+}
+.btn-warning:hover { background: #fef3c7; }
+.btn-danger {
+  background: #fef2f2;
+  color: #ef4444;
+  border-color: #fecaca;
+}
+.btn-danger:hover { background: #fee2e2; }
+
+.spinning { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ===== 卡片网格 ===== */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 14px;
+}
+.aisle-card {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.aisle-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 12px rgba(0,0,0,.06);
+}
+.card-configured {
+  border-left: 3px solid #6366f1;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.aisle-code {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+.dock-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: 8px;
+}
+.config-badge {
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.badge-done { background: #eef2ff; color: #6366f1; }
+.badge-none { background: #f1f5f9; color: var(--text-muted); }
+
+/* ===== 通道行 ===== */
+.channel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid #f1f5f9;
+}
+.channel-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.channel-in {
+  background: #eff6ff;
+  color: #3b82f6;
+}
+.channel-out {
+  background: #faf5ff;
+  color: #8b5cf6;
+}
+.channel-body {
+  flex: 1;
+  min-width: 0;
+}
+.channel-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.channel-status {
+  font-size: 12px;
+  font-weight: 500;
+}
+.channel-status.on { color: #22c55e; }
+.channel-status.off { color: var(--text-muted); }
+
+.channel-docks {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  max-width: 160px;
+  justify-content: flex-end;
+}
+.dock-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: monospace;
+  background: #f1f5f9;
+  color: var(--text);
+}
+.dock-more {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 2px 4px;
+}
+.channel-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 80px 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* ===== 抽屉 ===== */
+.drawer-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.3);
+  z-index: 1000;
+}
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 480px;
+  height: 100%;
+  background: #fff;
+  z-index: 1001;
+  box-shadow: -4px 0 20px rgba(0,0,0,.1);
+  display: flex;
+  flex-direction: column;
+  animation: slideIn .2s ease;
+}
+@keyframes slideIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.drawer-head h3 { font-size: 16px; margin: 0; }
+
+.drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 20px;
+}
+
+.drawer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+}
+.foot-right {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-icon {
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: 6px;
+  padding: 4px 6px;
+  cursor: pointer;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+}
+.btn-icon:hover { border-color: var(--primary); color: var(--primary); }
+
+/* ===== 配置区 ===== */
+.section { margin-bottom: 4px; }
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.section-title {
+  font-size: 14px;
+  font-weight: 600;
+  flex: 1;
+}
+.section-disabled {
+  padding: 20px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 18px 0;
+}
+
+/* 拨动开关 */
+.toggle-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  display: inline-block;
+}
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.toggle-slider {
+  position: absolute;
+  inset: 0;
+  background: #d1d5db;
+  border-radius: 24px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.toggle-slider::before {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  left: 2px;
+  top: 2px;
+  background: #fff;
+  border-radius: 50%;
+  transition: 0.2s;
+  box-shadow: 0 1px 3px rgba(0,0,0,.15);
+}
+.toggle-switch input:checked + .toggle-slider {
+  background: var(--primary);
+}
+.toggle-switch input:checked + .toggle-slider::before {
+  transform: translateX(20px);
+}
+
+/* 仓位网格 */
+.dock-matrix {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 6px;
+}
+.matrix-row {
+  display: table-row;
+}
+.matrix-header .matrix-th,
+.matrix-corner {
+  display: table-cell;
+  text-align: center;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 8px 4px;
+}
+.matrix-row-head {
+  display: table-cell;
+  text-align: center;
+  font-weight: 500;
+  color: var(--text);
+  font-size: 12px;
+  padding: 12px 4px;
+  white-space: nowrap;
+}
+.matrix-cell {
+  display: table-cell;
+  text-align: center;
+  vertical-align: middle;
+  padding: 10px 4px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  cursor: pointer;
+  transition: 0.12s;
+  min-width: 80px;
+}
+.matrix-cell:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.matrix-cell.selected {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.matrix-cell-code {
+  font-family: monospace;
+  font-size: 12px;
+  color: var(--text);
+  font-weight: 500;
+  word-break: break-all;
+}
+.matrix-cell.selected .matrix-cell-code {
+  color: var(--primary);
+}
+
+</style>

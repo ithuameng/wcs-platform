@@ -18,6 +18,7 @@ import com.warehouse.wcs.service.wms.WmsCallbackService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 /**
@@ -174,6 +175,38 @@ public class DashboardController {
                                           @RequestParam(value = "keyword", required = false) String keyword,
                                           @RequestParam(value = "page", defaultValue = "1") int page,
                                           @RequestParam(value = "size", defaultValue = "300") int size) {
+        List<Map<String, Object>> all = buildLocationList(zone, state, aisle, keyword);
+        int total = all.size();
+        int from = Math.max(0, (page - 1) * size);
+        int to = Math.min(total, from + size);
+        List<Map<String, Object>> pageData = from < total ? all.subList(from, to) : new ArrayList<Map<String, Object>>();
+
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("total", total);
+        resp.put("page", page);
+        resp.put("size", size);
+        resp.put("locations", pageData);
+        return resp;
+    }
+
+    /**
+     * 全量库位（不分页），供前端网格视图一次性加载全部库位。
+     * 仍支持 zone/state/aisle/keyword 筛选。
+     */
+    @GetMapping("/locations/all")
+    public Map<String, Object> locationsAll(@RequestParam(value = "zone", required = false) String zone,
+                                            @RequestParam(value = "state", required = false) String state,
+                                            @RequestParam(value = "aisle", required = false) String aisle,
+                                            @RequestParam(value = "keyword", required = false) String keyword) {
+        List<Map<String, Object>> all = buildLocationList(zone, state, aisle, keyword);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("total", all.size());
+        resp.put("locations", all);
+        return resp;
+    }
+
+    /** 按条件构建排序后的库位列表（分页接口与全量接口共用） */
+    private List<Map<String, Object>> buildLocationList(String zone, String state, String aisle, String keyword) {
         List<Map<String, Object>> all = new ArrayList<>();
         for (Position p : positionService.getAllPositions().values()) {
             if (zone != null && !zone.isEmpty() && !zone.equals(p.getZoneType().getCode())) continue;
@@ -202,18 +235,7 @@ public class DashboardController {
                 return String.valueOf(a.get("code")).compareTo(String.valueOf(b.get("code")));
             }
         });
-
-        int total = all.size();
-        int from = Math.max(0, (page - 1) * size);
-        int to = Math.min(total, from + size);
-        List<Map<String, Object>> pageData = from < total ? all.subList(from, to) : new ArrayList<Map<String, Object>>();
-
-        Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("total", total);
-        resp.put("page", page);
-        resp.put("size", size);
-        resp.put("locations", pageData);
-        return resp;
+        return all;
     }
 
     // ============ 库位管理：批量生成 / 增 / 删 / 改 ============
@@ -307,6 +329,7 @@ public class DashboardController {
             om.put("priority", o.getPriority());
             om.put("status", o.getStatus().name());
             om.put("createTime", o.getCreateTime());
+            om.put("failReason", o.getFailReason());
             orders.add(om);
         }
         resp.put("orders", orders);
@@ -371,11 +394,18 @@ public class DashboardController {
     }
 
     @GetMapping("/logs")
-    public Map<String, Object> logs(@RequestParam(value = "success", required = false) Integer success,
+    public Map<String, Object> logs(@RequestParam(value = "startTime", required = false) String startTime,
+                                    @RequestParam(value = "endTime", required = false) String endTime,
+                                    @RequestParam(value = "success", required = false) Integer success,
                                     @RequestParam(value = "keyword", required = false) String keyword,
+                                    @RequestParam(value = "apiDesc", required = false) String apiDesc,
                                     @RequestParam(value = "limit", defaultValue = "200") int limit) {
-        List<?> list = apiLogService.query(null, null, success,
-                keyword != null && !keyword.isEmpty() ? keyword : null, limit);
+        LocalDateTime start = startTime != null && !startTime.isEmpty() ? LocalDateTime.parse(startTime) : null;
+        LocalDateTime end = endTime != null && !endTime.isEmpty() ? LocalDateTime.parse(endTime) : null;
+        List<?> list = apiLogService.query(start, end, success,
+                keyword != null && !keyword.isEmpty() ? keyword : null,
+                apiDesc != null && !apiDesc.isEmpty() ? apiDesc : null,
+                limit);
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("total", list.size());
         resp.put("logs", list);
@@ -385,14 +415,26 @@ public class DashboardController {
     @GetMapping("/callbacks")
     public Map<String, Object> callbacks(@RequestParam(value = "taskNo", required = false) String taskNo,
                                          @RequestParam(value = "status", required = false) String status,
+                                         @RequestParam(value = "startTime", required = false) String startTime,
+                                         @RequestParam(value = "endTime", required = false) String endTime,
                                          @RequestParam(value = "limit", defaultValue = "200") int limit) {
+        LocalDateTime start = startTime != null && !startTime.isEmpty() ? LocalDateTime.parse(startTime) : null;
+        LocalDateTime end = endTime != null && !endTime.isEmpty() ? LocalDateTime.parse(endTime) : null;
         List<?> list = wmsCallbackService.queryCallbacks(
                 taskNo != null && !taskNo.trim().isEmpty() ? taskNo.trim() : null,
                 status != null && !status.isEmpty() ? status : null,
-                null, null, limit);
+                start, end, limit);
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("total", list.size());
         resp.put("callbacks", list);
+        return resp;
+    }
+
+    @PostMapping("/callbacks/{id}/retry")
+    public Map<String, Object> retryCallback(@PathVariable Long id) {
+        wmsCallbackService.resetRetry(id);
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("success", true);
         return resp;
     }
 

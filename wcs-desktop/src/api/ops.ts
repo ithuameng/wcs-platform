@@ -1,0 +1,236 @@
+import http from "./http";
+import { unwrap } from "./http";
+import type {
+  Position,
+  PositionRaw,
+  TasksResponse,
+  AgvStatus,
+  ControlStatus,
+  OpResult,
+  OrderPoolSnapshot,
+  LocationForm,
+  BatchGenerateForm,
+  HistoryResponse,
+  ApiLogResponse,
+  CallbackResponse,
+  AvailableDocksResponse,
+  AisleDockListResponse,
+} from "@/types";
+import { POSITION_STATE_TEXT } from "@/types";
+
+// ===== 库位 =====
+/** 一次性拉取全部库位（不分页），供网格视图使用 */
+export async function getPositions(filter?: {
+  zone?: string;
+  state?: string;
+  aisle?: string;
+  keyword?: string;
+}): Promise<Position[]> {
+  const r: any = await http
+    .get("/ops/locations/all", { params: { ...filter } })
+    .then(unwrap);
+  const list: PositionRaw[] = r.locations ?? r.data ?? r ?? [];
+  return list.map(normalizePosition);
+}
+
+function normalizePosition(p: PositionRaw): Position {
+  const state = (p.state ?? 'FREE').toUpperCase() as Position['state'];
+  const safeState: Position['state'] =
+    state === 'FREE' || state === 'HAS_RACK' || state === 'HAS_RACK_GOODS' || state === 'LOCKED'
+      ? state
+      : 'FREE';
+  return {
+    code: p.code,
+    zone: p.zone ?? '',
+    zoneDesc: p.zoneDesc ?? p.zone ?? '',
+    aisle: p.aisle ?? (p.code?.split('-')[2] ?? ''),
+    row: p.row ?? undefined,
+    col: p.column ?? undefined,
+    level: p.layer ?? undefined,
+    state: safeState,
+    status: safeState,
+    statusText: POSITION_STATE_TEXT[safeState],
+    locked: p.lockedByTask != null && p.lockedByTask !== '',
+    lockTask: p.lockedByTask ?? null,
+    trayCode: p.palletCode ?? null,
+  };
+}
+
+// ===== 库位管理（增删改 / 解锁 / 初始化 / 批量生成） =====
+/** 新增库位 */
+export function createLocation(form: LocationForm): Promise<OpResult> {
+  const body = {
+    locationCode: form.code,
+    zoneType: form.zone,
+    state: form.state,
+    aisleCode: form.aisle,
+    rowNo: form.row,
+    columnNo: form.col,
+    layerNo: form.layer,
+  };
+  return http.post("/ops/locations", body).then((r) => r.data);
+}
+
+/** 修改库位 */
+export function updateLocation(code: string, form: LocationForm): Promise<OpResult> {
+  const body = {
+    zoneType: form.zone,
+    state: form.state,
+    aisleCode: form.aisle,
+    rowNo: form.row,
+    columnNo: form.col,
+    layerNo: form.layer,
+  };
+  return http.put(`/ops/locations/${encodeURIComponent(code)}`, body).then((r) => r.data);
+}
+
+/** 删除库位 */
+export function deleteLocation(code: string): Promise<OpResult> {
+  return http.delete(`/ops/locations/${encodeURIComponent(code)}`).then((r) => r.data);
+}
+
+/** 强制解锁库位 */
+export function forceUnlockLocation(code: string): Promise<OpResult> {
+  return http
+    .post(`/ops/locations/${encodeURIComponent(code)}/force-unlock`)
+    .then((r) => r.data);
+}
+
+/** 一键初始化全部库位（危险操作） */
+export function initializeLocations(): Promise<OpResult> {
+  return http.post("/ops/locations/initialize").then((r) => r.data);
+}
+
+/** 按规则批量生成库位 */
+export function batchGenerateLocations(form: BatchGenerateForm): Promise<OpResult> {
+  return http.post("/ops/locations/batch-generate", { ...form }).then((r) => r.data);
+}
+
+// ===== 任务 =====
+export function getTasks(): Promise<TasksResponse> {
+  return http.get("/ops/tasks").then(unwrap);
+}
+
+export function getAgv(): Promise<AgvStatus[]> {
+  return http.get("/ops/agv").then(unwrap);
+}
+
+/** 模拟 RCS 取货完成回调 */
+export function pickupStep(stepId: string): Promise<OpResult> {
+  return http.post(`/ops/tasks/${stepId}/pickup`).then((r) => r.data);
+}
+
+/** 模拟 RCS 任务完成回调 */
+export function completeStep(stepId: string): Promise<OpResult> {
+  return http.post(`/ops/tasks/${stepId}/complete`).then((r) => r.data);
+}
+
+/** 重试 FAILED 步骤 */
+export function retryStep(stepId: string): Promise<OpResult> {
+  return http.post(`/ops/tasks/${stepId}/retry`).then((r) => r.data);
+}
+
+/** 取消任务 */
+export function cancelTask(taskNo: string): Promise<OpResult> {
+  return http.post(`/ops/tasks/${taskNo}/cancel`).then((r) => r.data);
+}
+
+// ===== 历史任务 =====
+/** 查询历史任务 */
+export function getTaskHistory(params: {
+  taskType?: string;
+  status?: string;
+  taskNo?: string;
+  limit?: number;
+}): Promise<HistoryResponse> {
+  return http.get("/ops/history", { params }).then(unwrap);
+}
+
+// ===== 接口日志 =====
+export function getApiLogs(params: {
+  startTime?: string;
+  endTime?: string;
+  success?: number | null;
+  keyword?: string;
+  apiDesc?: string;
+  limit?: number;
+}): Promise<ApiLogResponse> {
+  return http.get("/ops/logs", { params }).then(unwrap);
+}
+
+// ===== 蓄单池 =====
+/** 蓄单池快照 */
+export function getOrderPool(): Promise<OrderPoolSnapshot> {
+  return http.get("/ops/order-pool").then(unwrap);
+}
+
+/** 取消单个池内订单 */
+export function cancelPoolOrder(taskNo: string): Promise<OpResult> {
+  return http
+    .post("/ops/order-pool/cancel", null, { params: { taskNo } })
+    .then((r) => r.data);
+}
+
+/** 立即编排 */
+export function forceOrchestrate(): Promise<OpResult> {
+  return http.post("/ops/order-pool/force-orchestrate").then((r) => r.data);
+}
+
+/** 清空蓄单池（危险操作） */
+export function clearPool(): Promise<OpResult> {
+  return http.post("/ops/order-pool/clear").then((r) => r.data);
+}
+
+// ===== 回调记录 =====
+export function getCallbacks(params: {
+  taskNo?: string;
+  status?: string;
+  startTime?: string;
+  endTime?: string;
+  limit?: number;
+}): Promise<CallbackResponse> {
+  return http.get("/ops/callbacks", { params }).then(unwrap);
+}
+
+export function resetCallbackRetry(id: number): Promise<OpResult> {
+  return http.post(`/ops/callbacks/${id}/retry`).then((r) => r.data);
+}
+
+// ===== 接驳位配置 =====
+export function getAvailableDocks(): Promise<AvailableDocksResponse> {
+  return http.get("/aisle-dock-config/available-docks").then(unwrap);
+}
+
+export function getDockConfigs(): Promise<AisleDockListResponse> {
+  return http.get("/aisle-dock-config/list").then(unwrap);
+}
+
+export function saveDockConfig(payload: {
+  aisleCode: string;
+  inboundEnabled: boolean;
+  outboundEnabled: boolean;
+  inboundDockCodes: string[];
+  outboundDockCodes: string[];
+}): Promise<OpResult> {
+  return http.post("/aisle-dock-config/save", payload).then((r) => r.data);
+}
+
+export function deleteDockConfig(aisleCode: string): Promise<OpResult> {
+  return http.post(`/aisle-dock-config/delete/${encodeURIComponent(aisleCode)}`).then((r) => r.data);
+}
+
+export function reloadDockConfig(): Promise<OpResult> {
+  return http.post("/aisle-dock-config/reload").then((r) => r.data);
+}
+
+// ===== 系统控制 =====
+export function getControlStatus(): Promise<ControlStatus> {
+  return http.get("/ops/control").then(unwrap);
+}
+
+/** 开启/关闭自动补空架 */
+export function toggleReplenish(enable: boolean): Promise<OpResult> {
+  return http
+    .post("/ops/replenish", null, { params: { enable } })
+    .then((r) => r.data);
+}
