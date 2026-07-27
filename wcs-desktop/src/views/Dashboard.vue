@@ -37,10 +37,8 @@ use([
   GaugeChart,
   TitleComponent,
   TooltipComponent,
-  LegendCompon
-    2ent,
-  Grid
-  +Component,
+  LegendComponent,
+  GridComponent,
 ]);
 
 const loading = ref(true);
