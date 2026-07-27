@@ -447,6 +447,44 @@ public class DashboardController {
         return wmsTaskService.cancelTask(taskNo);
     }
 
+    /** 重试失败步骤（与 JavaFX 任务监控"重试"按钮一致） */
+    @PostMapping("/tasks/{stepId}/retry")
+    public Map<String, Object> retryStep(@PathVariable("stepId") String stepId) {
+        try {
+            TaskStep step = taskPlanStore.findStepByStepId(stepId);
+            if (step == null) return err("步骤不存在: " + stepId);
+            if (step.getStatus() != StepStatus.FAILED) return err("步骤不是 FAILED 状态，无法重试: " + step.getStatus());
+            stepExecutor.retryFailedStep(step);
+            return ok("重试已提交: " + stepId);
+        } catch (Exception e) {
+            return err("重试失败: " + e.getMessage());
+        }
+    }
+
+    // ==================== 库位维护操作 ====================
+
+    /** 强制解锁单个库位（与 JavaFX 库位管理"强制解锁"一致） */
+    @PostMapping("/locations/{code}/force-unlock")
+    public Map<String, Object> forceUnlock(@PathVariable("code") String code) {
+        try {
+            if (positionService.forceUnlock(code)) return ok("库位已强制解锁: " + code);
+            return err("解锁失败: 库位不存在或未锁定: " + code);
+        } catch (Exception e) {
+            return err("解锁失败: " + e.getMessage());
+        }
+    }
+
+    /** 一键初始化全部库位（与 JavaFX 库位管理"初始化"一致，危险操作） */
+    @PostMapping("/locations/initialize")
+    public Map<String, Object> initializeAll() {
+        try {
+            int count = positionService.initializeAllPositions();
+            return ok("已初始化 " + count + " 个库位");
+        } catch (Exception e) {
+            return err("初始化失败: " + e.getMessage());
+        }
+    }
+
     /** 成功结果封装 */
     private Map<String, Object> ok(String message) {
         Map<String, Object> m = new HashMap<>();
