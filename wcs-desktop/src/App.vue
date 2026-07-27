@@ -11,7 +11,9 @@ import {
   Webhook,
   Boxes,
   ArrowRightLeft,
+      LayoutDashboard,
 } from "lucide-vue-next";
+import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
 import PositionManage from "@/views/PositionManage.vue";
 import TaskMonitor from "@/views/TaskMonitor.vue";
@@ -23,6 +25,7 @@ import CallbackRecord from "@/views/CallbackRecord.vue";
 import AisleDockConfig from "@/views/AisleDockConfig.vue";
 
 type PageKey =
+  | "dashboard"
   | "grid"
   | "table"
   | "monitor"
@@ -37,6 +40,12 @@ const navGroups: {
   title: string;
   items: { key: PageKey; label: string; icon: any }[];
 }[] = [
+  {
+    title: "总览",
+    items: [
+      { key: "dashboard", label: "数据看板", icon: LayoutDashboard },
+    ],
+  },
   {
     title: "库位",
     items: [
@@ -74,6 +83,7 @@ const navGroups: {
 ];
 
 const pages: Record<PageKey, any> = {
+  dashboard: Dashboard,
   grid: PositionGrid,
   table: PositionManage,
   monitor: TaskMonitor,
@@ -85,7 +95,7 @@ const pages: Record<PageKey, any> = {
   aisleDock: AisleDockConfig,
 };
 
-const active = ref<PageKey>("grid");
+const active = ref<PageKey>("dashboard");
 const activeLabel = computed(() => {
   for (const g of navGroups)
     for (const it of g.items) if (it.key === active.value) return it.label;
