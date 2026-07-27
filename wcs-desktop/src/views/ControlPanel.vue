@@ -178,10 +178,9 @@ watch(polling, () => startPoll());
         </div>
       </div>
 
-
-
     </div>
   </div>
+
 </template>
 
 <style scoped>

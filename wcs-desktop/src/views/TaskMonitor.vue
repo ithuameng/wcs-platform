@@ -47,7 +47,7 @@ const taskTypes = computed(() => {
 
 const filteredTasks = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
-  return tasks.value.filter((t) => {
+  return activeTasks.value.filter((t) => {
     if (typeFilter.value !== "ALL" && t.taskType !== typeFilter.value)
       return false;
     if (statusFilter.value === "FAILED" && !hasFailed(t)) return false;
@@ -78,20 +78,32 @@ function hasFailed(t: TaskPlan) {
 function hasExecuting(t: TaskPlan) {
   return t.steps.some((s) => s.status === "EXECUTING");
 }
+/** 已完成/已取消的任务不应再显示 */
+function isTaskActive(t: TaskPlan): boolean {
+  if (t.steps.length === 0) return true;
+  const allDone = t.steps.every((s) => s.status === "DONE");
+  const anyCancelled = t.steps.some((s) => s.status === "CANCELLED");
+  return !allDone && !anyCancelled;
+}
+
+/** 活跃任务（排除已完成/已取消） */
+const activeTasks = computed(() => tasks.value.filter(isTaskActive));
 
 /* ================= 统计 ================= */
 const stats = computed(() => {
   let executing = 0,
     failed = 0,
-    pending = 0;
-  for (const t of tasks.value)
+    pending = 0,
+    completed = 0;
+  for (const t of activeTasks.value)
     for (const s of t.steps) {
       if (s.status === "EXECUTING") executing++;
       else if (s.status === "FAILED") failed++;
       else if (s.status === "PENDING") pending++;
     }
+  completed = tasks.value.length - activeTasks.value.length;
   const busy = agvs.value.filter((a) => a.busy).length;
-  return { total: tasks.value.length, executing, failed, pending, busy };
+  return { total: activeTasks.value.length, executing, failed, pending, completed, busy };
 });
 
 const latentAgvs = computed(() =>
@@ -373,6 +385,10 @@ function mockAgvs(): AgvStatus[] {
         <div class="stat plain">
           <span class="num">{{ stats.pending }}</span>
           <span class="lbl">待执行</span>
+        </div>
+        <div class="stat plain">
+          <span class="num">{{ stats.completed }}</span>
+          <span class="lbl">已完成</span>
         </div>
         <div class="stat plain">
           <span class="num">{{ stats.busy }}/{{ agvs.length }}</span>
