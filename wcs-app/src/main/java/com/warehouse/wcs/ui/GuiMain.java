@@ -28,7 +28,6 @@ import javafx.scene.control.SplitPane;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 import javafx.stage.Stage;
-import javafx.stage.StageStyle;
 
 import java.awt.MenuItem;
 import java.awt.PopupMenu;
@@ -184,7 +183,6 @@ public class GuiMain extends Application {
         wmsTaskPanel = new WmsTaskPanel(this::onBatchDispatch);
         HBox wmsTitleBar = wmsTaskPanel.getTitleBar();
         wmsTitleBar.getChildren().addAll(
-                makeConfigLink(),
                 makeQueryLink("任务历史", this::showTaskHistoryPopup),
                 makeQueryLink("接口日志", this::showApiLogPopup),
                 makeQueryLink("WMS反馈", this::showWmsCallbackPopup),
@@ -244,41 +242,6 @@ public class GuiMain extends Application {
     }
 
     // ==================== 标题栏链接 ====================
-
-    private Label makeConfigLink() {
-        Label lbl = new Label("系统配置");
-        lbl.setStyle("-fx-text-fill: " + ThemeConstants.TEXT_DARK + "; -fx-font-size: 11px; -fx-cursor: hand;");
-        lbl.setOnMouseEntered(e -> lbl.setStyle(
-                "-fx-text-fill: " + ThemeConstants.ACCENT_BLUE + "; -fx-font-size: 11px; -fx-cursor: hand; -fx-underline: true;"));
-        lbl.setOnMouseExited(e -> lbl.setStyle(
-                "-fx-text-fill: " + ThemeConstants.TEXT_DARK + "; -fx-font-size: 11px; -fx-cursor: hand;"));
-        lbl.setOnMouseClicked(e -> openConfigPage());
-        return lbl;
-    }
-
-    private void openConfigPage() {
-        try {
-            java.awt.Desktop desktop = java.awt.Desktop.getDesktop();
-            if (desktop.isSupported(java.awt.Desktop.Action.BROWSE)) {
-                desktop.browse(new java.net.URI("http://localhost:12000"));
-                return;
-            }
-        } catch (Exception ignored) {
-        }
-        try {
-            String os = System.getProperty("os.name").toLowerCase();
-            if (os.contains("win")) {
-                Runtime.getRuntime().exec(new String[]{"cmd", "/c", "start", "", "http://localhost:12000"});
-            } else if (os.contains("mac")) {
-                Runtime.getRuntime().exec(new String[]{"open", "http://localhost:12000"});
-            } else {
-                Runtime.getRuntime().exec(new String[]{"xdg-open", "http://localhost:12000"});
-            }
-        } catch (Exception ex) {
-            DialogUtil.warn(null, "打开失败",
-                    "无法打开配置页面，请手动访问 http://localhost:12000\n" + ex.getClass().getName());
-        }
-    }
 
     private Label makeQueryLink(String text, Runnable onClick) {
         Label lbl = new Label(text);

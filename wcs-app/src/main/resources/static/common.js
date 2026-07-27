@@ -6,34 +6,17 @@ const OPS_NAV = {
     { href: '/scene-config.html',     label: '场景配置' },
     { href: '/custom-strategy.html',  label: '自定义策略' },
     { href: '/scene-compare.html',    label: '场景对比' },
-    { href: '/aisle-dock-config.html',label: '接驳位配置' },
-    { href: '/ops.html',label: '📥 业务控制台' },
-  ],
-  ops: [
-    { href: '/ops.html',       label: '首页' },
-    { href: '/monitor.html',   label: '任务监控' },
-    { href: '/locations.html', label: '库位管理' },
-    { href: '/dispatch.html',  label: '任务下发' },
-    { href: '/history.html',   label: '任务历史' },
-    { href: '/orderpool.html', label: '蓄单池' },
-    { href: '/control.html',   label: '控制面板' },
-    { href: '/apilog.html',    label: '接口日志' },
-    { href: '/callback.html',  label: '回调记录' },
-    { href: '/index.html',     label: '⚙️ 配置中心' },
   ]
 };
 
-function renderHeader(active, mode) {
-  mode = mode || 'ops';
+function renderHeader(active) {
   const el = document.getElementById('app-header');
   if (!el) return;
-  const navItems = mode === 'config' ? OPS_NAV.config : OPS_NAV.ops;
-  const home = mode === 'config' ? '/index.html' : '/ops.html';
   let html = '<div class="header-left">'
-    + '<a href="' + home + '" class="logo" title="返回首页">S</a>'
+    + '<a href="/index.html" class="logo" title="返回首页">S</a>'
     + '<h1>调度控制台</h1></div>';
   html += '<div class="header-right">';
-  navItems.forEach(item => {
+  OPS_NAV.config.forEach(item => {
     const isActive = active === item.href;
     html += '<a href="' + item.href + '" class="nav-link' + (isActive ? ' active' : '') + '">' + item.label + '</a>';
   });
