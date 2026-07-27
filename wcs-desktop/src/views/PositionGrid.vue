@@ -33,6 +33,18 @@ const ZONES = [
 ];
 const selectedZone = ref("");
 
+// 非存储区边框配色（存储区不动）
+const ZONE_BORDER: Record<string, string> = {
+  INBOUND_BUFFER: "#16a34a",
+  OUTBOUND_BUFFER: "#ea580c",
+  OUTBOUND_RACK_BUFFER: "#9333ea",
+  DOCK: "#0891b2",
+};
+function zoneBorder(p: Position): string | undefined {
+  if (p._empty || !p.zone || p.zone === "STORAGE") return undefined;
+  return ZONE_BORDER[p.zone];
+}
+
 const stateOrder: Position["state"][] = [
   "FREE",
   "HAS_RACK",
@@ -172,7 +184,7 @@ onBeforeUnmount(stopTimer);
 function genMock(): Position[] {
   const out: Position[] = [];
 
-  // 存储区
+  // 巷道内混合区域（让"全部区域"视图也能看出不同功能区）
   const aisleList = ["A01", "A02", "A03", "A04", "A05", "A06"];
   const pickState = (): Position["state"] => {
     const r = Math.random();
@@ -181,16 +193,30 @@ function genMock(): Position[] {
     if (r < 0.9) return "HAS_RACK";
     return "LOCKED";
   };
+  function pickZone(aisle: string, col: number): { zone: Position["zone"]; zoneDesc: string } {
+    // A01-A03：右侧两列为接驳区（模拟靠墙接驳位）
+    if (["A01", "A02", "A03"].includes(aisle) && col >= 25) {
+      return { zone: "DOCK", zoneDesc: "接驳区" };
+    }
+    // A04：前段入库缓存、中段出库缓存、后段出库空架缓存（模拟缓冲区并排）
+    if (aisle === "A04") {
+      if (col <= 8) return { zone: "INBOUND_BUFFER", zoneDesc: "入库缓存区" };
+      if (col <= 16) return { zone: "OUTBOUND_BUFFER", zoneDesc: "出库缓存区" };
+      if (col <= 24) return { zone: "OUTBOUND_RACK_BUFFER", zoneDesc: "出库空架缓存区" };
+    }
+    return { zone: "STORAGE", zoneDesc: "存储区" };
+  }
   for (const a of aisleList) {
     for (let r = 1; r <= 2; r++) {
       const cols = 26 + Math.floor(Math.random() * 6);
       for (let c = 1; c <= cols; c++) {
         for (let l = 1; l <= 4; l++) {
           const st = pickState();
+          const z = pickZone(a, c);
           out.push({
             code: `${a}-R${r}-C${String(c).padStart(2, "0")}-L${l}`,
-            zone: "STORAGE",
-            zoneDesc: "存储区",
+            zone: z.zone,
+            zoneDesc: z.zoneDesc,
             aisle: a,
             row: r,
             col: c,
@@ -331,6 +357,22 @@ function genMock(): Position[] {
         <i class="sw" :class="s" />
         {{ POSITION_STATE_TEXT[s] }}
       </span>
+      <span class="lg">
+        <i class="sw zone-bd-sample inbound" />
+        入库缓存区
+      </span>
+      <span class="lg">
+        <i class="sw zone-bd-sample outbound" />
+        出库缓存区
+      </span>
+      <span class="lg">
+        <i class="sw zone-bd-sample orb" />
+        出库空架缓存区
+      </span>
+      <span class="lg">
+        <i class="sw zone-bd-sample dock" />
+        接驳区
+      </span>
     </div>
 
     <!-- 网格区 -->
@@ -375,11 +417,17 @@ function genMock(): Position[] {
                   cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?.code
                   ? 'sel'
                   : '',
+                zoneBorder(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) ? 'zone-bd' : '',
               ]"
+              :style="{
+                borderColor: zoneBorder(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))),
+              }"
               :title="
                 cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty
                   ? ''
-                  : cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)).code
+                  : cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)).code +
+                    ' · ' +
+                    (cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)).zoneDesc || cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)).zone)
               "
               @click="
                 !cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty &&
@@ -396,7 +444,8 @@ function genMock(): Position[] {
             :key="idx"
             class="cell chip"
             :class="[p.state, selected?.code === p.code ? 'sel' : '']"
-            :title="p.code"
+            :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
+            :title="p.code + ' · ' + (p.zoneDesc || p.zone)"
             @click="selected = p"
           >
             <span class="chip-code">{{ p.code }}</span>
@@ -749,16 +798,16 @@ function genMock(): Position[] {
   border-color: var(--border-strong);
 }
 .cell.HAS_RACK {
-  background: var(--primary-soft);
-  border-color: #bfdbfe;
+  background: #93c5fd;
+  border-color: #60a5fa;
 }
 .cell.HAS_RACK_GOODS {
-  background: var(--success-soft);
-  border-color: #bbf7d0;
+  background: #86efac;
+  border-color: #4ade80;
 }
 .cell.LOCKED {
-  background: var(--warning-soft);
-  border-color: #fde68a;
+  background: #fde68a;
+  border-color: #facc15;
 }
 .cell.blank {
   background: transparent;
@@ -798,6 +847,20 @@ function genMock(): Position[] {
   outline-offset: 1px;
   z-index: 3;
 }
+
+/* 非存储区边框 */
+.cell.zone-bd {
+  border-width: 2px;
+}
+/* 图例采样块 */
+.zone-bd-sample {
+  background: var(--surface-3);
+  border-width: 3px;
+}
+.zone-bd-sample.inbound { border-color: #16a34a; }
+.zone-bd-sample.outbound { border-color: #ea580c; }
+.zone-bd-sample.orb { border-color: #9333ea; }
+.zone-bd-sample.dock { border-color: #0891b2; }
 .empty-state {
   width: 100%;
   padding: 40px;
