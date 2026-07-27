@@ -35,10 +35,10 @@ const selectedZone = ref("");
 
 // 非存储区边框配色（存储区不动）
 const ZONE_BORDER: Record<string, string> = {
-  INBOUND_BUFFER: "#16a34a",
-  OUTBOUND_BUFFER: "#ea580c",
-  OUTBOUND_RACK_BUFFER: "#9333ea",
-  DOCK: "#0891b2",
+  INBOUND_BUFFER: "var(--success)",
+  OUTBOUND_BUFFER: "var(--warning)",
+  OUTBOUND_RACK_BUFFER: "var(--info)",
+  DOCK: "var(--accent)",
 };
 function zoneBorder(p: Position): string | undefined {
   if (p._empty || !p.zone || p.zone === "STORAGE") return undefined;
@@ -554,13 +554,13 @@ function genMock(): Position[] {
   color: var(--text-2);
 }
 .stat.HAS_RACK .stat-n {
-  color: var(--primary);
+  color: #1d4ed8;
 }
 .stat.HAS_RACK_GOODS .stat-n {
-  color: var(--success);
+  color: #15803d;
 }
 .stat.LOCKED .stat-n {
-  color: var(--warning);
+  color: #ea580c;
 }
 
 .tools {
@@ -670,13 +670,13 @@ function genMock(): Position[] {
 }
 .tab.on .tab-count {
   background: var(--primary);
-  color: #fff;
+  color: var(--surface);
 }
 
 .mock-tip {
   background: var(--warning-soft);
   color: var(--warning);
-  border: 1px solid #fde68a;
+  border: 1px solid var(--warning);
   padding: 8px 14px;
   border-radius: var(--radius-sm);
   font-size: 13px;
@@ -707,15 +707,15 @@ function genMock(): Position[] {
 }
 .sw.HAS_RACK {
   background: #93c5fd;
-  border-color: #60a5fa;
+  border-color: #1d4ed8;
 }
 .sw.HAS_RACK_GOODS {
   background: #86efac;
-  border-color: #4ade80;
+  border-color: #15803d;
 }
 .sw.LOCKED {
-  background: #fde68a;
-  border-color: #facc15;
+  background: #fdba74;
+  border-color: #ea580c;
 }
 
 /* 网格 */
@@ -799,15 +799,15 @@ function genMock(): Position[] {
 }
 .cell.HAS_RACK {
   background: #93c5fd;
-  border-color: #60a5fa;
+  border-color: #1d4ed8;
 }
 .cell.HAS_RACK_GOODS {
   background: #86efac;
-  border-color: #4ade80;
+  border-color: #15803d;
 }
 .cell.LOCKED {
-  background: #fde68a;
-  border-color: #facc15;
+  background: #fdba74;
+  border-color: #ea580c;
 }
 .cell.blank {
   background: transparent;
@@ -857,10 +857,10 @@ function genMock(): Position[] {
   background: var(--surface-3);
   border-width: 2px;
 }
-.zone-bd-sample.inbound { border-color: #16a34a; }
-.zone-bd-sample.outbound { border-color: #ea580c; }
-.zone-bd-sample.orb { border-color: #9333ea; }
-.zone-bd-sample.dock { border-color: #0891b2; }
+.zone-bd-sample.inbound { border-color: var(--success); }
+.zone-bd-sample.outbound { border-color: var(--warning); }
+.zone-bd-sample.orb { border-color: var(--info); }
+.zone-bd-sample.dock { border-color: var(--accent); }
 .empty-state {
   width: 100%;
   padding: 40px;
@@ -876,20 +876,20 @@ function genMock(): Position[] {
   color: var(--text-2);
 }
 .HAS_RACK-txt {
-  color: var(--primary);
+  color: #1d4ed8;
 }
 .HAS_RACK_GOODS-txt {
-  color: var(--success);
+  color: #15803d;
 }
 .LOCKED-txt {
-  color: var(--warning);
+  color: #ea580c;
 }
 
 /* 抽屉 */
 .drawer-mask {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.28);
+  background: rgba(0, 0, 0, 0.35);
   display: flex;
   justify-content: flex-end;
   z-index: 50;

@@ -169,14 +169,6 @@ const SOURCE_CLASS: Record<string, string> = {
 
 // ============ Toast ============
 const toasts = ref<{ id: number; text: string; type: string }[]>([]);
-let toastId = 0;
-function toast(text: string, type: "ok" | "err" | "info" = "info") {
-  const id = ++toastId;
-  toasts.value.push({ id, text, type });
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id);
-  }, 3200);
-}
 
 // ============ 演示数据 ============
 const DEMO_HISTORY: HistoryItem[] = [
@@ -555,12 +547,12 @@ onMounted(refresh);
 }
 .chip.on {
   border-color: var(--primary);
-  background: rgba(59, 130, 246, 0.1);
+  background: var(--primary-soft);
   color: var(--text);
 }
 /* 类型色彩 */
 .c-inbound {
-  color: #2563eb;
+  color: var(--primary);
 }
 .c-outbound {
   color: #ea580c;
@@ -573,29 +565,29 @@ onMounted(refresh);
 }
 /* 状态色彩 */
 .s-done {
-  color: #16a34a;
+  color: var(--success);
 }
 .s-failed {
-  color: #dc2626;
+  color: var(--danger);
 }
 .s-cancelled {
   color: #a855f7;
 }
 .s-other {
-  color: #64748b;
+  color: var(--text-muted);
 }
 /* 来源色彩 */
 .src-wms {
-  color: #2563eb;
+  color: var(--primary);
 }
 .src-sys {
-  color: #64748b;
+  color: var(--text-muted);
 }
 
 .offline-bar {
-  background: rgba(245, 158, 11, 0.12);
+  background: var(--warning-soft);
   border: 1px solid rgba(245, 158, 11, 0.4);
-  color: #fbbf24;
+  color: var(--warning);
   padding: 8px 12px;
   border-radius: 8px;
   font-size: 13px;
@@ -614,10 +606,10 @@ onMounted(refresh);
   min-width: 80px;
 }
 .k-done {
-  border-left: 3px solid #22c55e;
+  border-left: 3px solid var(--success);
 }
 .k-failed {
-  border-left: 3px solid #ef4444;
+  border-left: 3px solid var(--danger);
 }
 .k-cancelled {
   border-left: 3px solid #a855f7;
@@ -662,13 +654,13 @@ onMounted(refresh);
   z-index: 1;
 }
 .table tbody tr:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface-3);
 }
 .row-failed {
-  background: rgba(239, 68, 68, 0.05);
+  background: var(--danger-soft);
 }
 .row-failed:hover {
-  background: rgba(239, 68, 68, 0.09);
+  background: var(--danger-soft);
 }
 .mono {
   font-family: "JetBrains Mono", ui-monospace, monospace;
@@ -689,50 +681,50 @@ onMounted(refresh);
   font-weight: 600;
 }
 .badge.s-done {
-  background: rgba(34, 197, 94, 0.15);
+  background: var(--success-soft);
 }
 .badge.s-failed {
-  background: rgba(239, 68, 68, 0.15);
+  background: var(--danger-soft);
 }
 .badge.s-cancelled {
-  background: rgba(168, 85, 247, 0.15);
+  background: var(--info-soft);
 }
 .badge.s-other {
   background: rgba(100, 116, 139, 0.12);
 }
 .badge.c-inbound {
-  background: rgba(37, 99, 235, 0.12);
+  background: var(--primary-soft);
 }
 .badge.c-outbound {
   background: rgba(234, 88, 12, 0.12);
 }
 .badge.c-replenish {
-  background: rgba(147, 51, 234, 0.12);
+  background: var(--info-soft);
 }
 .badge.c-move {
   background: rgba(13, 148, 136, 0.12);
 }
 .badge.c-other {
   background: rgba(100, 116, 139, 0.12);
-  color: #64748b;
+  color: var(--text-muted);
 }
 .badge.source {
   background: rgba(100, 116, 139, 0.1);
 }
 
 .step-type.st-latent {
-  background: rgba(59, 130, 246, 0.12);
+  background: var(--primary-soft);
   color: #60a5fa;
 }
 .step-type.st-carry {
-  background: rgba(245, 158, 11, 0.12);
-  color: #fbbf24;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 .btn-mini {
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: #334155;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
   border-radius: 8px;
   padding: 7px 12px;
   font-size: 13px;
@@ -740,9 +732,9 @@ onMounted(refresh);
   transition: 0.15s;
 }
 .btn-mini:hover {
-  background: #e2e8f0;
-  border-color: #94a3b8;
-  color: #0f172a;
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 .btn-mini.active {
   background: var(--primary);
@@ -751,10 +743,10 @@ onMounted(refresh);
 }
 .btn-mini.ghost {
   background: transparent;
-  border-color: #cbd5e1;
+  border-color: var(--border-strong);
 }
 .btn-mini.ghost:hover {
-  background: #f1f5f9;
+  background: var(--surface-2);
 }
 .btn-mini:disabled {
   opacity: 0.5;
@@ -871,7 +863,7 @@ onMounted(refresh);
   top: 0;
 }
 .fail-cell {
-  color: #f87171;
+  color: var(--danger);
 }
 /* Toast */
 .toasts {
@@ -892,13 +884,13 @@ onMounted(refresh);
   min-width: 160px;
 }
 .toast.ok {
-  background: #16a34a;
+  background: var(--success);
 }
 .toast.err {
-  background: #dc2626;
+  background: var(--danger);
 }
 .toast.info {
-  background: #2563eb;
+  background: var(--primary);
 }
 .slide-enter-active,
 .slide-leave-active {

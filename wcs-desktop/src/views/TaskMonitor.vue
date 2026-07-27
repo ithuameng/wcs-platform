@@ -788,7 +788,7 @@ function mockAgvs(): AgvStatus[] {
   overflow: hidden;
 }
 .task.has-fail {
-  border-color: #fecaca;
+  border-color: var(--danger-soft);
 }
 .bar {
   position: absolute;
@@ -937,10 +937,10 @@ function mockAgvs(): AgvStatus[] {
 @keyframes pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.35);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 35%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0);
+    box-shadow: 0 0 0 6px transparent;
   }
 }
 
@@ -1087,7 +1087,7 @@ function mockAgvs(): AgvStatus[] {
 .mask {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.4);
+  background: rgba(0, 0, 0, 0.4);
   display: grid;
   place-items: center;
   z-index: 100;
@@ -1121,8 +1121,8 @@ function mockAgvs(): AgvStatus[] {
   color: #fff;
 }
 .btn-danger:hover {
-  background: #b91c1c;
-  border-color: #b91c1c;
+  background: var(--danger);
+  border-color: var(--danger);
   color: #fff;
 }
 
@@ -1149,10 +1149,10 @@ function mockAgvs(): AgvStatus[] {
 }
 .toast.success {
   color: var(--success);
-  border-color: #bbf7d0;
+  border-color: var(--success-soft);
 }
 .toast.error {
   color: var(--danger);
-  border-color: #fecaca;
+  border-color: var(--danger-soft);
 }
 </style>

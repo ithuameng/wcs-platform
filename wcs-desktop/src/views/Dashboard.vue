@@ -41,6 +41,10 @@ use([
   GridComponent,
 ]);
 
+function c(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
 const loading = ref(true);
 const lastRefresh = ref("--");
 
@@ -124,10 +128,10 @@ const taskTrendOption = computed(() => {
     xAxis: { type: "category", data: dayKeys, axisLabel: { fontSize: 11 } },
     yAxis: { type: "value", minInterval: 1, axisLabel: { fontSize: 11 } },
     series: [
-      { name: "入库", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].inbound), itemStyle: { color: "#2563eb" } },
-      { name: "出库", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].outbound), itemStyle: { color: "#f59e0b" } },
-      { name: "移库/补货", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].move), itemStyle: { color: "#8b5cf6" } },
-      { name: "其他", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].replenish), itemStyle: { color: "#6b7280" } },
+      { name: "入库", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].inbound), itemStyle: { color: c("--primary") } },
+      { name: "出库", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].outbound), itemStyle: { color: c("--warning") } },
+      { name: "移库/补货", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].move), itemStyle: { color: c("--info") } },
+      { name: "其他", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].replenish), itemStyle: { color: c("--text-muted") } },
     ],
   };
 });
@@ -140,22 +144,22 @@ const taskTypePieOption = computed(() => {
     map[t] = (map[t] || 0) + 1;
   }
   const colorMap: Record<string, string> = {
-    "入库": "#2563eb",
-    "出库": "#f59e0b",
-    "移库": "#8b5cf6",
-    "跨区补空架": "#06b6d4",
-    "入库(含腾位)": "#3b82f6",
-    "出库(含补空架)": "#eab308",
-    "入库(直运)": "#60a5fa",
-    "出库(直运)": "#fbbf24",
-    "余料回库": "#10b981",
-    "余料回库(直运)": "#34d399",
+    "入库": c("--primary"),
+    "出库": c("--warning"),
+    "移库": c("--info"),
+    "跨区补空架": c("--accent"),
+    "入库(含腾位)": c("--primary"),
+    "出库(含补空架)": c("--warning"),
+    "入库(直运)": c("--primary"),
+    "出库(直运)": c("--warning"),
+    "余料回库": c("--success"),
+    "余料回库(直运)": c("--success"),
   };
   const data = Object.entries(map)
     .map(([name, value]) => ({
       name,
       value,
-      itemStyle: { color: colorMap[name] || "#6b7280" },
+      itemStyle: { color: colorMap[name] || c("--text-muted") },
     }))
     .sort((a, b) => b.value - a.value);
   return {
@@ -183,9 +187,8 @@ const poolGaugeOption = computed(() => {
   const remaining = pool?.remainingSeconds ?? 0;
   const counting = pool?.counting ?? false;
   const activeCount = pool?.activeChannels?.length ?? 0;
-  const totalAisles = pool?.aisleCount ?? 0;
   const pct = max > 0 ? +(((max - remaining) / max) * 100).toFixed(0) : 0;
-  const timerColor = counting ? (pct >= 80 ? "#ef4444" : pct >= 50 ? "#f59e0b" : "#2563eb") : "#94a3b8";
+  const timerColor = counting ? (pct >= 80 ? c("--danger") : pct >= 50 ? c("--warning") : c("--primary")) : c("--text-muted");
   return {
     series: [
       {
@@ -201,7 +204,7 @@ const poolGaugeOption = computed(() => {
           roundCap: true,
           itemStyle: { color: timerColor },
         },
-        axisLine: { lineStyle: { width: 16, color: [[1, "#e5e7eb"]] } },
+        axisLine: { lineStyle: { width: 16, color: [[1, c("--border")]] } },
         axisTick: { show: false },
         splitLine: { show: false },
         axisLabel: { show: false },
@@ -216,7 +219,7 @@ const poolGaugeOption = computed(() => {
           show: true,
           offsetCenter: [0, "28%"],
           fontSize: 12,
-          color: "#94a3b8",
+          color: c("--text-muted"),
         },
         data: [{ value: size, name: `积压 ${size} 单 · ${activeCount} 通道` }],
       },
@@ -256,7 +259,7 @@ const aisleBarOption = computed(() => {
         data: entries.map((e, i) => ({
           value: e[1],
           itemStyle: {
-            color: ["#2563eb", "#0891b2", "#8b5cf6", "#f59e0b", "#22c55e", "#ef4444", "#ec4899"][i % 7],
+            color: [c("--primary"), c("--accent"), c("--info"), c("--warning"), c("--success"), c("--danger"), "#ec4899"][i % 7],
             borderRadius: [4, 4, 0, 0],
           },
         })),
@@ -318,7 +321,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-icon" style="background: #fef3c7; color: #d97706">
+        <div class="kpi-icon" style="background: var(--warning-soft); color: var(--warning)">
           <Truck :size="22" />
         </div>
         <div class="kpi-body">
@@ -455,7 +458,8 @@ onUnmounted(() => {
 .loading-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--surface);
+  opacity: 0.9;
   display: flex;
   flex-direction: column;
   align-items: center;

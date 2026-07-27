@@ -688,9 +688,9 @@ onMounted(() => {
   gap: 4px;
 }
 .btn-mini {
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: #334155;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
   border-radius: 8px;
   padding: 7px 12px;
   font-size: 13px;
@@ -698,9 +698,9 @@ onMounted(() => {
   transition: 0.15s;
 }
 .btn-mini:hover {
-  background: #e2e8f0;
-  border-color: #94a3b8;
-  color: #0f172a;
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 .btn-mini.active {
   background: var(--primary);
@@ -717,26 +717,26 @@ onMounted(() => {
 }
 .btn-mini.ghost {
   background: transparent;
-  border-color: #cbd5e1;
+  border-color: var(--border);
 }
 .btn-mini.ghost:hover {
-  background: #f1f5f9;
+  background: var(--surface-2);
 }
 .btn-mini.danger {
-  background: #fff;
-  border-color: #fca5a5;
-  color: #dc2626;
+  background: var(--surface);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 .btn-mini.danger:hover {
-  background: #fef2f2;
-  border-color: #f87171;
-  color: #b91c1c;
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 .btn-mini:disabled {
   opacity: 0.5;
-  background: #f8fafc;
-  border-color: #e2e8f0;
-  color: #94a3b8;
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-muted);
   cursor: not-allowed;
 }
 .offline-bar {

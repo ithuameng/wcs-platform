@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import {
   RefreshCw,
   Clock,
@@ -52,6 +52,7 @@ async function fetchData() {
 function demoData(): ControlStatus {
   return {
     replenish: { enabled: true, threshold: 3, intervalSec: 30 },
+    agv: [],
     dbSyncFailCount: 0,
   };
 }
@@ -210,8 +211,8 @@ watch(polling, () => startPoll());
   animation: pulse 1.6s ease-in-out infinite;
 }
 .pulse-dot.off {
-  background: #f59e0b;
-  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.2);
+  background: var(--warning);
+  box-shadow: 0 0 0 4px var(--warning-soft);
   animation: none;
 }
 @keyframes pulse {
@@ -226,7 +227,7 @@ watch(polling, () => startPoll());
   font-weight: 600;
 }
 .on-text { color: var(--text); }
-.off-text { color: #b45309; }
+.off-text { color: var(--warning); }
 
 .status-right {
   display: flex;
@@ -246,7 +247,7 @@ watch(polling, () => startPoll());
   padding: 5px 8px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
   font-size: 12.5px;
   outline: none;
@@ -287,7 +288,7 @@ watch(polling, () => startPoll());
   border-radius: 12px;
   overflow: hidden;
 }
-.card.warn { border-color: #fbbf24; }
+.card.warn { border-color: var(--warning); }
 .card-head {
   display: flex;
   align-items: center;
@@ -317,19 +318,19 @@ watch(polling, () => startPoll());
   gap: 10px;
   padding: 8px 16px;
   border-radius: 10px;
-  border: 2px solid #d1d5db;
-  background: #f9fafb;
-  color: #6b7280;
+  border: 2px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: 0.2s;
 }
-.toggle:hover { border-color: #9ca3af; }
+.toggle:hover { border-color: var(--border-strong); }
 .toggle.on {
-  background: #dcfce7;
-  border-color: #22c55e;
-  color: #16a34a;
+  background: var(--success-soft);
+  border-color: var(--success);
+  color: var(--success);
 }
 .toggle.busy { opacity: 0.6; cursor: wait; }
 .toggle-knob { display: flex; }
@@ -365,13 +366,13 @@ watch(polling, () => startPoll());
 .db-count {
   font-size: 40px;
   font-weight: 800;
-  color: #22c55e;
+  color: var(--success);
   line-height: 1;
   display: flex;
   align-items: baseline;
   gap: 6px;
 }
-.db-count.fail { color: #ef4444; }
+.db-count.fail { color: var(--danger); }
 .db-unit { font-size: 14px; font-weight: 500; color: var(--text-muted); }
 .db-hint {
   display: flex;
@@ -380,7 +381,7 @@ watch(polling, () => startPoll());
   font-size: 12.5px;
   color: var(--text-2);
 }
-.c-green { color: #22c55e; }
-.c-red { color: #ef4444; }
+.c-green { color: var(--success); }
+.c-red { color: var(--danger); }
 
 </style>

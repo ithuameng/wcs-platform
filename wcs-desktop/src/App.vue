@@ -11,7 +11,9 @@ import {
   Webhook,
   Boxes,
   ArrowRightLeft,
-      LayoutDashboard,
+  LayoutDashboard,
+  Sun,
+  Moon,
 } from "lucide-vue-next";
 import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -109,7 +111,20 @@ function go(k: PageKey) {
 const clock = ref(new Date().toLocaleTimeString());
 let timer: ReturnType<typeof setInterval>;
 
+const isDark = ref(false);
+
+function toggleTheme() {
+  isDark.value = !isDark.value;
+  document.documentElement.setAttribute("data-theme", isDark.value ? "dark" : "light");
+  localStorage.setItem("wcs-theme", isDark.value ? "dark" : "light");
+}
+
 onMounted(() => {
+  const saved = localStorage.getItem("wcs-theme");
+  if (saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+    isDark.value = true;
+    document.documentElement.setAttribute("data-theme", "dark");
+  }
   timer = setInterval(() => {
     clock.value = new Date().toLocaleTimeString();
   }, 1000);
@@ -149,6 +164,10 @@ onUnmounted(() => {
 
       <div class="sidebar-foot">
         <span class="dot" /> 服务连接正常
+        <button class="theme-toggle" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
+          <Sun v-if="isDark" :size="15" />
+          <Moon v-else :size="15" />
+        </button>
       </div>
     </aside>
 
@@ -202,7 +221,7 @@ onUnmounted(() => {
   place-items: center;
   color: #fff;
   background: linear-gradient(135deg, var(--primary), var(--accent));
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 4px 12px var(--primary-soft);
 }
 .brand-txt {
   display: flex;
@@ -281,6 +300,24 @@ onUnmounted(() => {
   background: var(--success);
   box-shadow: 0 0 0 3px var(--success-soft);
 }
+.theme-toggle {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.theme-toggle:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
 
 /* ===== 主区 ===== */
 .main {
@@ -292,7 +329,8 @@ onUnmounted(() => {
 .topbar {
   height: 56px;
   flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--surface);
+  opacity: 0.85;
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
   display: flex;

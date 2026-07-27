@@ -343,12 +343,12 @@ function statusStyle(s: string) {
   const m = CALLBACK_STATUS_MAP[s] || { label: s, color: "#6b7280" };
   // 由 color 推导 bg/fg：bg 是浅色版，fg 直接用 color
   const colorToBg: Record<string, string> = {
-    "#f59e0b": "#fef9c3",
-    "#ef4444": "#fecaca",
-    "#22c55e": "#dcfce7",
-    "#6b7280": "#e5e7eb",
+    "#f59e0b": "var(--warning-soft)",
+    "#ef4444": "var(--danger-soft)",
+    "#22c55e": "var(--success-soft)",
+    "#6b7280": "var(--surface-3)",
   };
-  return { label: m.label, bg: colorToBg[m.color] || "#f1f5f9", fg: m.color };
+  return { label: m.label, bg: colorToBg[m.color] || "var(--surface-2)", fg: m.color };
 }
 
 function pct(count: number): number {
@@ -447,7 +447,7 @@ function demoData(): CallbackResponse {
   border-radius: 6px;
   padding: 5px 8px;
   font-size: 13px;
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
 }
 .sep { color: var(--text-muted); font-size: 12px; }
@@ -460,7 +460,7 @@ function demoData(): CallbackResponse {
   padding: 4px 12px;
   border-radius: 14px;
   border: 1px solid var(--border);
-  background: #f8fafc;
+  background: var(--surface-2);
   font-size: 12px;
   cursor: pointer;
   color: var(--text);
@@ -480,7 +480,7 @@ function demoData(): CallbackResponse {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 5px 10px;
-  background: #fff;
+  background: var(--surface);
   color: var(--text-muted);
 }
 .inp-search {
@@ -517,7 +517,7 @@ function demoData(): CallbackResponse {
 }
 .btn-primary:hover { opacity: 0.9; }
 .btn-ghost {
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
 }
 .btn-ghost:hover { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
@@ -532,7 +532,7 @@ function demoData(): CallbackResponse {
 .meta-tag {
   font-size: 11px;
   color: var(--text-muted);
-  background: #f1f5f9;
+  background: var(--surface-2);
   padding: 2px 8px;
   border-radius: 10px;
 }
@@ -541,7 +541,7 @@ function demoData(): CallbackResponse {
   border-radius: 6px;
   padding: 5px 8px;
   font-size: 12px;
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
 }
 .last-update {
@@ -561,7 +561,7 @@ function demoData(): CallbackResponse {
   flex: 1;
   padding: 14px;
   border-radius: 10px;
-  background: #f8fafc;
+  background: var(--surface-2);
   border: 1px solid var(--border);
   position: relative;
   overflow: hidden;
@@ -589,7 +589,7 @@ function demoData(): CallbackResponse {
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
-  background: #fff;
+  background: var(--surface);
 }
 .data-table {
   width: 100%;
@@ -597,7 +597,7 @@ function demoData(): CallbackResponse {
   font-size: 13px;
 }
 .data-table th {
-  background: #f8fafc;
+  background: var(--surface-2);
   padding: 10px 12px;
   text-align: center;
   vertical-align: middle;
@@ -611,13 +611,13 @@ function demoData(): CallbackResponse {
   text-align: center;
   vertical-align: middle;
   padding: 10px 12px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--border);
 }
 
-.row-fail { background: #fef2f2; }
-.row-fail:hover { background: #fee2e2; }
-.row-abandoned { background: #f9fafb; }
-.data-table tbody tr:hover { background: #eff6ff; }
+.row-fail { background: var(--danger-soft); }
+.row-fail:hover { background: var(--danger-soft); filter: brightness(0.92); }
+.row-abandoned { background: var(--surface-2); }
+.data-table tbody tr:hover { background: var(--surface-2); }
 
 .td-mono { font-family: monospace; font-size: 12px; }
 .td-time { white-space: nowrap; }
@@ -635,7 +635,7 @@ function demoData(): CallbackResponse {
   padding: 2px 8px;
   border-radius: 4px;
   font-size: 11px;
-  background: #f1f5f9;
+  background: var(--surface-2);
   color: var(--text);
 }
 .badge {
@@ -660,7 +660,7 @@ function demoData(): CallbackResponse {
 }
 .btn-icon {
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--surface);
   border-radius: 6px;
   padding: 4px 6px;
   cursor: pointer;
@@ -692,7 +692,7 @@ function demoData(): CallbackResponse {
   padding: 6px 16px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--surface);
   cursor: pointer;
   font-size: 13px;
   color: var(--text);
@@ -713,7 +713,7 @@ function demoData(): CallbackResponse {
   right: 0;
   width: 520px;
   height: 100%;
-  background: #fff;
+  background: var(--surface);
   z-index: 1001;
   box-shadow: -4px 0 20px rgba(0,0,0,.1);
   display: flex;

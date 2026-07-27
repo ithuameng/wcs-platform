@@ -226,7 +226,7 @@ function formatTime(raw: any): string {
   if (!raw) return "-";
   try {
     if (Array.isArray(raw)) {
-      const [y, m, d, hh = 0, mm = 0, ss = 0] = raw;
+      const [, m, d, hh = 0, mm = 0, ss = 0] = raw;
       return `${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")} ${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
     }
     const d = new Date(raw);
@@ -549,8 +549,8 @@ if (typeof window !== "undefined") {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--warning-soft);
+  color: var(--warning);
   padding: 8px 14px;
   border-radius: 8px;
   font-size: 13px;
@@ -590,21 +590,21 @@ if (typeof window !== "undefined") {
   padding: 5px 10px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: #f8fafc;
+  background: var(--surface-2);
   color: var(--text-2);
   font-size: 12.5px;
   cursor: pointer;
   transition: 0.15s;
 }
-.chip:hover { border-color: #94a3b8; }
+.chip:hover { border-color: var(--border-strong); }
 .chip.active {
   background: var(--primary-soft, #dbeafe);
   border-color: var(--primary);
   color: var(--primary);
   font-weight: 600;
 }
-.chip-ok.active { background: #dcfce7; border-color: #22c55e; color: #16a34a; }
-.chip-fail.active { background: #fee2e2; border-color: #ef4444; color: #dc2626; }
+.chip-ok.active { background: var(--success-soft); border-color: var(--success); color: var(--success); }
+.chip-fail.active { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
 .sel-desc { width: 150px; }
 .kw-wrap { position: relative; }
 .kw-ico {
@@ -634,10 +634,10 @@ if (typeof window !== "undefined") {
 }
 .btn-primary:hover { filter: brightness(1.1); }
 .btn-ghost {
-  background: #f8fafc;
+  background: var(--surface-2);
   color: var(--text-2);
 }
-.btn-ghost:hover { background: #f1f5f9; border-color: #94a3b8; }
+.btn-ghost:hover { background: var(--surface-3); border-color: var(--border-strong); }
 .filter-badge {
   background: var(--primary);
   color: #fff;
@@ -657,7 +657,7 @@ if (typeof window !== "undefined") {
   padding: 6px 10px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
   font-size: 13px;
   outline: none;
@@ -781,7 +781,7 @@ if (typeof window !== "undefined") {
   padding: 4px 10px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: #f8fafc;
+  background: var(--surface-2);
   color: var(--text-2);
   font-size: 12px;
   cursor: pointer;

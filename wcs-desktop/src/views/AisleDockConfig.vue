@@ -565,7 +565,7 @@ function demoData() {
   flex: 1;
   padding: 14px 18px;
   border-radius: 10px;
-  background: #f8fafc;
+  background: var(--surface-2);
   border: 1px solid var(--border);
 }
 .stat-num {
@@ -597,7 +597,7 @@ function demoData() {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 6px 10px;
-  background: #fff;
+  background: var(--surface);
   color: var(--text-muted);
 }
 .inp-search {
@@ -625,7 +625,7 @@ function demoData() {
   padding: 5px 14px;
   border-radius: 14px;
   border: 1px solid var(--border);
-  background: #f8fafc;
+  background: var(--surface-2);
   font-size: 12px;
   cursor: pointer;
   color: var(--text);
@@ -665,22 +665,22 @@ function demoData() {
 }
 .btn-primary:hover { opacity: 0.9; }
 .btn-ghost {
-  background: #fff;
+  background: var(--surface);
   color: var(--text);
 }
 .btn-ghost:hover { background: var(--primary-soft); color: var(--primary); }
 .btn-warning {
-  background: #fffbeb;
-  color: #d97706;
-  border-color: #fcd34d;
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: var(--warning);
 }
-.btn-warning:hover { background: #fef3c7; }
+.btn-warning:hover { background: var(--warning-soft); filter: brightness(0.92); }
 .btn-danger {
-  background: #fef2f2;
-  color: #ef4444;
-  border-color: #fecaca;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
 }
-.btn-danger:hover { background: #fee2e2; }
+.btn-danger:hover { background: var(--danger-soft); filter: brightness(0.92); }
 
 .spinning { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -692,7 +692,7 @@ function demoData() {
   gap: 14px;
 }
 .aisle-card {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 16px;
@@ -704,7 +704,7 @@ function demoData() {
   box-shadow: 0 2px 12px rgba(0,0,0,.06);
 }
 .card-configured {
-  border-left: 3px solid #6366f1;
+  border-left: 3px solid var(--primary);
 }
 
 .card-header {
@@ -729,8 +729,8 @@ function demoData() {
   font-size: 11px;
   font-weight: 500;
 }
-.badge-done { background: #eef2ff; color: #6366f1; }
-.badge-none { background: #f1f5f9; color: var(--text-muted); }
+.badge-done { background: var(--primary-soft); color: var(--primary); }
+.badge-none { background: var(--surface-2); color: var(--text-muted); }
 
 /* ===== 通道行 ===== */
 .channel-row {
@@ -738,7 +738,7 @@ function demoData() {
   align-items: center;
   gap: 10px;
   padding: 10px 0;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--border);
 }
 .channel-icon {
   width: 30px;
@@ -749,12 +749,12 @@ function demoData() {
   flex-shrink: 0;
 }
 .channel-in {
-  background: #eff6ff;
-  color: #3b82f6;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
 }
 .channel-out {
-  background: #faf5ff;
-  color: #8b5cf6;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
 }
 .channel-body {
   flex: 1;
@@ -784,7 +784,7 @@ function demoData() {
   border-radius: 4px;
   font-size: 11px;
   font-family: monospace;
-  background: #f1f5f9;
+  background: var(--surface-2);
   color: var(--text);
 }
 .dock-more {
@@ -817,7 +817,7 @@ function demoData() {
   right: 0;
   width: 480px;
   height: 100%;
-  background: #fff;
+  background: var(--surface);
   z-index: 1001;
   box-shadow: -4px 0 20px rgba(0,0,0,.1);
   display: flex;
@@ -855,7 +855,7 @@ function demoData() {
 
 .btn-icon {
   border: 1px solid var(--border);
-  background: #fff;
+  background: var(--surface);
   border-radius: 6px;
   padding: 4px 6px;
   cursor: pointer;
@@ -905,7 +905,7 @@ function demoData() {
 .toggle-slider {
   position: absolute;
   inset: 0;
-  background: #d1d5db;
+  background: var(--surface-3);
   border-radius: 24px;
   cursor: pointer;
   transition: 0.2s;
@@ -964,7 +964,7 @@ function demoData() {
   padding: 10px 4px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: #f8fafc;
+  background: var(--surface-2);
   cursor: pointer;
   transition: 0.12s;
   min-width: 80px;
