@@ -706,16 +706,16 @@ function genMock(): Position[] {
   border-color: var(--border-strong);
 }
 .sw.HAS_RACK {
-  background: var(--primary-soft);
-  border-color: var(--primary);
+  background: #93c5fd;
+  border-color: #60a5fa;
 }
 .sw.HAS_RACK_GOODS {
-  background: var(--success-soft);
-  border-color: var(--success);
+  background: #86efac;
+  border-color: #4ade80;
 }
 .sw.LOCKED {
-  background: var(--warning-soft);
-  border-color: var(--warning);
+  background: #fde68a;
+  border-color: #facc15;
 }
 
 /* 网格 */
@@ -855,7 +855,7 @@ function genMock(): Position[] {
 /* 图例采样块 */
 .zone-bd-sample {
   background: var(--surface-3);
-  border-width: 3px;
+  border-width: 2px;
 }
 .zone-bd-sample.inbound { border-color: #16a34a; }
 .zone-bd-sample.outbound { border-color: #ea580c; }
