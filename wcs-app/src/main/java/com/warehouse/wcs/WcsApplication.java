@@ -23,7 +23,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  *   java -jar agv-wcs-3.0.0.jar
  *
  * 启动参数：
- *   --nogui  纯后端模式（不启动 JavaFX 窗口），仅提供 REST API
+ *   --gui  启动 JavaFX 图形界面（默认仅启动后端 REST API）
  */
 @SpringBootApplication
 @MapperScan("com.warehouse.wcs.mapper")
@@ -34,10 +34,10 @@ public class WcsApplication {
 
     public static void main(String[] args) {
         // 判断是否启动 GUI
-        boolean guiMode = true;
+        boolean guiMode = false;
         for (String arg : args) {
-            if ("--nogui".equalsIgnoreCase(arg)) {
-                guiMode = false;
+            if ("--gui".equalsIgnoreCase(arg)) {
+                guiMode = true;
                 break;
             }
         }
@@ -51,7 +51,7 @@ public class WcsApplication {
             // 启动 JavaFX（Application.launch 会阻塞直到窗口关闭）
             javafx.application.Application.launch(GuiMain.class, args);
         } else {
-            // 纯后端模式：仅启动 Spring Boot REST API
+            // 纯后端模式（默认）：仅启动 Spring Boot REST API
             SpringApplication.run(WcsApplication.class, args);
             log.info("============================================");
             log.info("  AGV WCS 调度系统 v3.0 (Spring Boot)");
