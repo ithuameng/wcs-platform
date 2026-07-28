@@ -15,6 +15,8 @@ import {
   Sun,
   Moon,
   Settings,
+  PanelLeftClose,
+  PanelLeft,
 } from "lucide-vue-next";
 import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -119,6 +121,25 @@ const clock = ref(new Date().toLocaleTimeString());
 let timer: ReturnType<typeof setInterval>;
 
 const isDark = ref(false);
+const sidebarCollapsed = ref(false);
+const connected = ref(false);
+const checkingHealth = ref(true);
+
+function toggleSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+}
+
+async function checkHealth() {
+  try {
+    const res = await fetch("/actuator/health");
+    connected.value = res.ok;
+  } catch {
+    connected.value = false;
+  }
+  checkingHealth.value = false;
+}
+
+let healthTimer: ReturnType<typeof setInterval> | null = null;
 
 function openBackend() {
   window.open(BACKEND_URL, "_blank");
@@ -137,18 +158,23 @@ onMounted(() => {
     document.documentElement.setAttribute("data-theme", "dark");
   }
   timer = setInterval(() => {
-    clock.value = new Date().toLocaleTimeString();
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    clock.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }, 1000);
+  checkHealth();
+  healthTimer = setInterval(checkHealth, 10000);
 });
 
 onUnmounted(() => {
   clearInterval(timer);
+  if (healthTimer) clearInterval(healthTimer);
 });
 </script>
 
 <template>
   <div class="layout">
-    <aside class="sidebar">
+    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed }">
       <div class="brand">
         <div class="logo"><Boxes :size="20" /></div>
         <div class="brand-txt">
@@ -174,8 +200,12 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-foot">
-        <span class="dot" />
-        <span class="status-text">服务连接正常</span>
+        <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
+        <span class="status-text">
+          <template v-if="checkingHealth">正在检测...</template>
+          <template v-else-if="connected">服务连接正常</template>
+          <template v-else>服务连接异常</template>
+        </span>
         <div class="foot-actions">
           <button class="footer-btn" @click="openBackend" title="系统配置">
             <Settings :size="15" />
@@ -191,6 +221,10 @@ onUnmounted(() => {
     <section class="main">
       <header class="topbar">
         <div class="crumb">
+          <button class="collapse-btn" @click="toggleSidebar" :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'">
+            <PanelLeftClose v-if="!sidebarCollapsed" :size="17" />
+            <PanelLeft v-else :size="17" />
+          </button>
           <span class="crumb-root">运营视图</span>
           <span class="crumb-sep">/</span>
           <span class="crumb-cur">{{ activeLabel }}</span>
@@ -223,12 +257,67 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   padding: 16px 12px;
+  transition: width 0.2s ease;
+  overflow: hidden;
+}
+.sidebar.collapsed {
+  width: 60px;
+  padding: 16px 10px;
+}
+.sidebar.collapsed .brand-txt,
+.sidebar.collapsed .nav-group-title,
+.sidebar.collapsed .nav-item span,
+.sidebar.collapsed .status-text,
+.sidebar.collapsed .foot-actions {
+  display: none;
+}
+.sidebar.collapsed .brand {
+  justify-content: center;
+  padding: 6px 0 16px;
+}
+.sidebar.collapsed .logo {
+  width: 36px; height: 36px;
+}
+.sidebar.collapsed .nav-item {
+  justify-content: center;
+  padding: 10px 0;
+  border-radius: 8px;
+}
+.sidebar.collapsed .sidebar-foot {
+  flex-direction: column;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  padding: 10px 4px;
+}
+.sidebar.collapsed .dot {
+  margin: auto;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 8px 16px;
+}
+.collapse-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s;
+  flex-shrink: 0;
+}
+.collapse-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--surface-2);
 }
 .logo {
   width: 38px;
@@ -319,8 +408,27 @@ onUnmounted(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  background: var(--text-muted);
+  box-shadow: 0 0 0 3px transparent;
+  flex-shrink: 0;
+  transition: all 0.3s;
+}
+.dot.on {
   background: var(--success);
   box-shadow: 0 0 0 3px var(--success-soft);
+}
+.dot.off {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+.dot.checking {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+  animation: pulse-dot 1s infinite;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
 }
 .foot-actions {
   display: flex;
