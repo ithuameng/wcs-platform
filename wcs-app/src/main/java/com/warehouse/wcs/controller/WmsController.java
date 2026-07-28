@@ -129,7 +129,17 @@ public class WmsController {
         String taskNo   = require(body, "taskNo");
         String fromCode = require(body, "fromCode");
         String toCode   = require(body, "toCode");
-        return wmsTaskService.processMove(taskNo, fromCode, toCode);
+        // maxHeight 可选：移库最大堆高，未传则 null
+        Integer maxHeight = null;
+        String maxHeightRaw = body.get("maxHeight");
+        if (maxHeightRaw != null && !maxHeightRaw.trim().isEmpty()) {
+            try {
+                maxHeight = Integer.parseInt(maxHeightRaw.trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("maxHeight 必须为整数: " + maxHeightRaw);
+            }
+        }
+        return wmsTaskService.processMove(taskNo, fromCode, toCode, maxHeight);
     }
 
     @PostMapping("/tasks/cancel")

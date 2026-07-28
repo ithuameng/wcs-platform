@@ -108,9 +108,11 @@ public class WmsTaskService {
 
     /**
      * 处理移库任务：直接编排下发。
+     *
+     * @param maxHeight 移库最大堆高（可选，null 表示不限制）
      */
-    public Map<String, Object> processMove(String taskNo, String fromCode, String toCode) {
-        return moveDirect(taskNo, fromCode, toCode);
+    public Map<String, Object> processMove(String taskNo, String fromCode, String toCode, Integer maxHeight) {
+        return moveDirect(taskNo, fromCode, toCode, maxHeight);
     }
 
     // ================= 任务取消 =================
@@ -370,7 +372,7 @@ public class WmsTaskService {
         return result;
     }
 
-    private Map<String, Object> moveDirect(String taskNo, String fromCode, String toCode) {
+    private Map<String, Object> moveDirect(String taskNo, String fromCode, String toCode, Integer maxHeight) {
         if (taskPlanStore.exists(taskNo))
             throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
 
@@ -380,6 +382,11 @@ public class WmsTaskService {
             throw new RuntimeException("移库任务编排失败: " + detail);
         }
         plan.setSource(TaskSource.WMS);
+
+        // 移库最大堆高（可选）写入最后一步（CARRY 搬运到存储位）
+        if (maxHeight != null) {
+            plan.setMaxHeightOnLastStep(maxHeight);
+        }
 
         if (!taskPlanStore.savePlan(plan))
             throw new RuntimeException("移库任务持久化失败: " + taskNo);

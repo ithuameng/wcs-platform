@@ -176,10 +176,10 @@ class WmsControllerTest {
     @DisplayName("moveTask 转发到 processMove")
     void moveTask_delegates() {
         Map<String, Object> expected = new LinkedHashMap<>();
-        when(wmsTaskService.processMove("T3", "F3", "T3")).thenReturn(expected);
+        when(wmsTaskService.processMove("T3", "F3", "T3", null)).thenReturn(expected);
         Map<String, Object> r = controller.moveTask(body("taskNo", "T3", "fromCode", "F3", "toCode", "T3"));
         assertThat(r).isSameAs(expected);
-        verify(wmsTaskService).processMove("T3", "F3", "T3");
+        verify(wmsTaskService).processMove("T3", "F3", "T3", null);
     }
 
     @Test

@@ -405,6 +405,9 @@ public class GuiMain extends Application {
                             break;
                         case MOVE:
                             plan = taskOrchestrator.buildMovePlan(taskNo, fromCode, effectiveToCode);
+                            if (plan != null && pt.maxHeight != null) {
+                                plan.setMaxHeightOnLastStep(pt.maxHeight);
+                            }
                             break;
                         default:
                             System.err.println("[GUI] 未知任务类型: " + taskTypeStr);

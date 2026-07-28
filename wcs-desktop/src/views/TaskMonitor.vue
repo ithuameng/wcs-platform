@@ -259,6 +259,24 @@ function statusBadge(s: string) {
       return "badge-muted";
   }
 }
+
+// 请求/响应参数展开/收起
+const rawOpen = ref(new Set<string>());
+function toggleRaw(step: TaskStep) {
+  if (rawOpen.value.has(step.stepId)) {
+    rawOpen.value.delete(step.stepId);
+  } else {
+    rawOpen.value.add(step.stepId);
+  }
+}
+function fmtJson(raw: string): string {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
 function progressPct(t: TaskPlan) {
   if (!t.totalSteps) return 0;
   return Math.round((t.doneSteps / t.totalSteps) * 100);
@@ -290,6 +308,8 @@ function mockTasks(): TaskPlan[] {
           assignedAgvId: "L-01",
           palletCode: "P0001",
           pickupCompleted: true,
+          requestData: '{"reqCode":"RCS_DISPATCH_001","taskNo":"Z20260727100001","agvId":"L-01","fromPos":"HC-01","toPos":"JB-01","taskType":"MOVE","priority":1}',
+          responseData: '{"code":"0","message":"success","rcsTaskId":"R20260727000001"}',
         },
         {
           stepNo: 2,
@@ -302,6 +322,7 @@ function mockTasks(): TaskPlan[] {
           assignedAgvId: "C-02",
           palletCode: "P0001",
           pickupCompleted: false,
+          requestData: '{"reqCode":"RCS_DISPATCH_002","taskNo":"Z20260727100001","agvId":"C-02","fromPos":"JB-01","toPos":"CC-A-01-1-05-1","taskType":"CARRY","shelfHeightUpperLimit":4}',
         },
       ],
     },
@@ -328,6 +349,7 @@ function mockTasks(): TaskPlan[] {
           assignedAgvId: "C-01",
           palletCode: "P0002",
           failReason: "RCS 下发失败: 连接超时",
+          requestData: '{"reqCode":"RCS_DISPATCH_003","taskNo":"Z20260727100002","agvId":"C-01","fromPos":"CC-A-02-2-01-1","toPos":"JB-02","taskType":"CARRY"}',
         },
         {
           stepNo: 2,
@@ -540,6 +562,22 @@ function mockAgvs(): AgvStatus[] {
                     <AlertTriangle :size="13" /> {{ s.failReason }}
                   </span>
                 </div>
+                <template v-if="s.requestData || s.responseData">
+                  <div class="s-raw-toggle" @click="toggleRaw(s)">
+                    <ChevronDown :size="13" :class="{ rotated: rawOpen.has(s.stepId) }" />
+                    请求/响应参数
+                  </div>
+                  <div v-if="rawOpen.has(s.stepId)" class="s-raw-body">
+                    <div v-if="s.requestData" class="s-raw-block">
+                      <div class="s-raw-label">请求参数</div>
+                      <pre class="s-raw-json">{{ fmtJson(s.requestData) }}</pre>
+                    </div>
+                    <div v-if="s.responseData" class="s-raw-block">
+                      <div class="s-raw-label">返回参数</div>
+                      <pre class="s-raw-json">{{ fmtJson(s.responseData) }}</pre>
+                    </div>
+                  </div>
+                </template>
               </div>
               <div class="s-ops">
                 <template v-if="s.status === 'EXECUTING'">
@@ -993,6 +1031,58 @@ function mockAgvs(): AgvStatus[] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.s-raw-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-top: 4px;
+  user-select: none;
+}
+.s-raw-toggle:hover {
+  color: var(--primary);
+  background: var(--surface-2);
+}
+.s-raw-toggle .rotated {
+  transform: rotate(90deg);
+}
+.s-raw-body {
+  margin-top: 8px;
+  padding: 10px;
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+}
+.s-raw-block + .s-raw-block {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-default);
+}
+.s-raw-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+.s-raw-json {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: ui-monospace, "Cascadia Code", "Fira Code", Consolas, monospace;
+  line-height: 1.5;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 260px;
+  overflow: auto;
 }
 .s-ops {
   display: flex;

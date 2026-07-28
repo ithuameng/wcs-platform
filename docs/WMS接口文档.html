@@ -561,23 +561,21 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 <h3><span class="method-post">POST</span><span class="path">/api/wms/tasks/move</span></h3>
 <p>接收 WMS 下发的移库任务，将货物从一个仓位搬运至另一个仓位。</p>
 
-<div class="warn">
-  <strong>注意：</strong>该接口当前为预留接口，具体移动编排逻辑尚在开发中。调用后将返回成功但不会实际执行移动操作。
-</div>
-
 <h4>请求参数</h4>
 <table>
   <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
   <tr><td>taskNo</td><td>String</td><td>是</td><td>任务单号，由 WMS 生成并保证唯一性，例如 <code>WMS-MOVE-20260615-001</code></td></tr>
   <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码（存储区，状态应为 HAS_RACK_GOODS），例如 <code>STORE_01</code></td></tr>
   <tr><td>toCode</td><td>String</td><td>是</td><td>目标仓位编码（存储区，状态应为 FREE），例如 <code>STORE_05</code></td></tr>
+  <tr><td>maxHeight</td><td>Integer</td><td>否</td><td>移库最大堆高，限制目标仓位的货架高度上限。不传或为空则不限制</td></tr>
 </table>
 
 <h4>请求示例</h4>
 <div class="code-block">{
   "taskNo": "WMS-MOVE-20260615-001",
   "fromCode": "STORE_01",
-  "toCode": "STORE_05"
+  "toCode": "STORE_05",
+  "maxHeight": "3"
 }</div>
 
 <h4>成功响应</h4>
@@ -590,13 +588,18 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 
 <div class="code-block">{
   "success": true,
-  "message": "移库任务请求已接收（功能开发中）: WMS-MOVE-20260615-001",
+  "message": "移库任务已创建: WMS-MOVE-20260615-001",
   "taskNo": "WMS-MOVE-20260615-001"
 }</div>
 
 <h4>失败条件</h4>
 <ul>
   <li>taskNo、fromCode 或 toCode 缺失或为空</li>
+  <li>maxHeight 格式错误（非整数）</li>
+  <li>源仓位状态非 HAS_RACK_GOODS</li>
+  <li>目标仓位状态非 FREE</li>
+  <li>任务号重复</li>
+  <li>无可用 AGV 或路径资源</li>
 </ul>
 </div>
 

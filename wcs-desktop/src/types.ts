@@ -104,6 +104,8 @@ export interface TaskStep {
   storageAisleCode?: string | null;
   palletCode?: string | null;
   failReason?: string | null;
+  requestData?: string | null;
+  responseData?: string | null;
   [k: string]: any;
 }
 
@@ -160,6 +162,8 @@ export interface HistoryStep {
   failReason?: string | null;
   agvCommandId?: string | null;
   assignedAgvId?: string | null;
+  requestData?: string | null;
+  responseData?: string | null;
   palletCode?: string | null;
   createTime?: any;
   updateTime?: any;

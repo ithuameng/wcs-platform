@@ -147,7 +147,7 @@ class WmsTaskServiceTest {
         TaskPlan plan = aPlan();
         when(taskOrchestrator.buildMovePlan(TASK, FROM, TO)).thenReturn(plan);
 
-        Map<String, Object> result = wmsTaskService.processMove(TASK, FROM, TO);
+        Map<String, Object> result = wmsTaskService.processMove(TASK, FROM, TO, null);
 
         assertThat(result.get("success")).isEqualTo(true);
     }

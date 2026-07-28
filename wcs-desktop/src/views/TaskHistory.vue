@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted } from "vue";
+import { ChevronDown } from "lucide-vue-next";
 import { getTaskHistory } from "@/api/ops";
 import {
   HistoryItem,
@@ -115,6 +116,23 @@ function showDetail(it: HistoryItem) {
   detailOpen.value = true;
 }
 
+// 请求/响应参数展开/收起
+const rawOpen = ref(new Set<string>());
+function toggleRaw(step: HistoryStep) {
+  if (rawOpen.value.has(step.stepId)) {
+    rawOpen.value.delete(step.stepId);
+  } else {
+    rawOpen.value.add(step.stepId);
+  }
+}
+function fmtJson(raw: string): string {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
 // ============ 时间/耗时工具 ============
 function parseTime(v: any): Date | null {
   if (!v) return null;
@@ -185,9 +203,15 @@ const DEMO_HISTORY: HistoryItem[] = [
     toCode: "ST-A01-01-1",
     plan: { source: "WMS" },
     steps: [
-      { stepId: "S1", taskNo: "TASK-...-0001", stepNo: 1, stepType: "LATENT", fromPosition: "CACHE-01", toPosition: "DOCK-01", status: "DONE" },
-      { stepId: "S2", taskNo: "TASK-...-0001", stepNo: 2, stepType: "LATENT", fromPosition: "DOCK-01", toPosition: "INBOUND_BUFFER-01", status: "DONE" },
-      { stepId: "S3", taskNo: "TASK-...-0001", stepNo: 3, stepType: "CARRY", fromPosition: "INBOUND_BUFFER-01", toPosition: "ST-A01-01-1", status: "DONE", assignedAgvId: "LATENT-01" },
+      { stepId: "S1", taskNo: "TASK-...-0001", stepNo: 1, stepType: "LATENT", fromPosition: "CACHE-01", toPosition: "DOCK-01", status: "DONE",
+        requestData: '{"reqCode":"RCS_DISPATCH_001","agvId":"LATENT-01","fromPos":"CACHE-01","toPos":"DOCK-01","taskType":"MOVE"}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727001"}' },
+      { stepId: "S2", taskNo: "TASK-...-0001", stepNo: 2, stepType: "LATENT", fromPosition: "DOCK-01", toPosition: "INBOUND_BUFFER-01", status: "DONE",
+        requestData: '{"reqCode":"RCS_DISPATCH_002","agvId":"LATENT-02","fromPos":"DOCK-01","toPos":"INBOUND_BUFFER-01","taskType":"MOVE"}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727002"}' },
+      { stepId: "S3", taskNo: "TASK-...-0001", stepNo: 3, stepType: "CARRY", fromPosition: "INBOUND_BUFFER-01", toPosition: "ST-A01-01-1", status: "DONE", assignedAgvId: "LATENT-01",
+        requestData: '{"reqCode":"RCS_DISPATCH_003","agvId":"CARRY-01","fromPos":"INBOUND_BUFFER-01","toPos":"ST-A01-01-1","taskType":"CARRY","shelfHeightUpperLimit":4}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727003"}' },
     ],
   },
   {
@@ -203,9 +227,15 @@ const DEMO_HISTORY: HistoryItem[] = [
     toCode: "DOCK-02",
     plan: { source: "WMS" },
     steps: [
-      { stepId: "S1", taskNo: "TASK-...-0002", stepNo: 1, stepType: "CARRY", fromPosition: "ST-A01-05-1", toPosition: "OUTBOUND_BUFFER-01", status: "DONE", assignedAgvId: "LATENT-03" },
-      { stepId: "S2", taskNo: "TASK-...-0002", stepNo: 2, stepType: "LATENT", fromPosition: "OUTBOUND_BUFFER-01", toPosition: "CACHE-02", status: "DONE" },
-      { stepId: "S3", taskNo: "TASK-...-0002", stepNo: 3, stepType: "LATENT", fromPosition: "CACHE-02", toPosition: "DOCK-02", status: "DONE" },
+      { stepId: "S1", taskNo: "TASK-...-0002", stepNo: 1, stepType: "CARRY", fromPosition: "ST-A01-05-1", toPosition: "OUTBOUND_BUFFER-01", status: "DONE", assignedAgvId: "LATENT-03",
+        requestData: '{"reqCode":"RCS_DISPATCH_004","agvId":"CARRY-02","fromPos":"ST-A01-05-1","toPos":"OUTBOUND_BUFFER-01","taskType":"CARRY"}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727004"}' },
+      { stepId: "S2", taskNo: "TASK-...-0002", stepNo: 2, stepType: "LATENT", fromPosition: "OUTBOUND_BUFFER-01", toPosition: "CACHE-02", status: "DONE",
+        requestData: '{"reqCode":"RCS_DISPATCH_005","agvId":"LATENT-01","fromPos":"OUTBOUND_BUFFER-01","toPos":"CACHE-02","taskType":"MOVE"}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727005"}' },
+      { stepId: "S3", taskNo: "TASK-...-0002", stepNo: 3, stepType: "LATENT", fromPosition: "CACHE-02", toPosition: "DOCK-02", status: "DONE",
+        requestData: '{"reqCode":"RCS_DISPATCH_006","agvId":"LATENT-02","fromPos":"CACHE-02","toPos":"DOCK-02","taskType":"MOVE"}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727006"}' },
     ],
   },
   {
@@ -221,8 +251,11 @@ const DEMO_HISTORY: HistoryItem[] = [
     toCode: "ST-A01-06-1",
     plan: { source: "SYSTEM" },
     steps: [
-      { stepId: "S1", taskNo: "TASK-...-0003", stepNo: 1, stepType: "LATENT", fromPosition: "ST-B02-01-1", toPosition: "CACHE-01", status: "DONE" },
-      { stepId: "S2", taskNo: "TASK-...-0003", stepNo: 2, stepType: "CARRY", fromPosition: "CACHE-01", toPosition: "ST-A01-06-1", status: "FAILED", failReason: "目标位被锁定", assignedAgvId: "LATENT-02" },
+      { stepId: "S1", taskNo: "TASK-...-0003", stepNo: 1, stepType: "LATENT", fromPosition: "ST-B02-01-1", toPosition: "CACHE-01", status: "DONE",
+        requestData: '{"reqCode":"RCS_DISPATCH_007","agvId":"LATENT-01","fromPos":"ST-B02-01-1","toPos":"CACHE-01","taskType":"MOVE"}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727007"}' },
+      { stepId: "S2", taskNo: "TASK-...-0003", stepNo: 2, stepType: "CARRY", fromPosition: "CACHE-01", toPosition: "ST-A01-06-1", status: "FAILED", failReason: "目标位被锁定", assignedAgvId: "LATENT-02",
+        requestData: '{"reqCode":"RCS_DISPATCH_008","agvId":"CARRY-01","fromPos":"CACHE-01","toPos":"ST-A01-06-1","taskType":"CARRY"}' },
     ],
   },
   {
@@ -252,10 +285,18 @@ const DEMO_HISTORY: HistoryItem[] = [
     toCode: "ST-B02-03-1",
     plan: { source: "WMS" },
     steps: [
-      { stepId: "S1", taskNo: "TASK-...-0005", stepNo: 1, stepType: "LATENT", fromPosition: "CACHE-03", toPosition: "DOCK-03", status: "DONE" },
-      { stepId: "S2", taskNo: "TASK-...-0005", stepNo: 2, stepType: "LATENT", fromPosition: "DOCK-03", toPosition: "INBOUND_BUFFER-02", status: "DONE", assignedAgvId: "LATENT-01" },
-      { stepId: "S3", taskNo: "TASK-...-0005", stepNo: 3, stepType: "CARRY", fromPosition: "INBOUND_BUFFER-02", toPosition: "ST-B02-SC-SCAN", status: "DONE" },
-      { stepId: "S4", taskNo: "TASK-...-0005", stepNo: 4, stepType: "CARRY", fromPosition: "ST-B02-SC-SCAN", toPosition: "ST-B02-03-1", status: "DONE", assignedAgvId: "CARRY-01" },
+      { stepId: "S1", taskNo: "TASK-...-0005", stepNo: 1, stepType: "LATENT", fromPosition: "CACHE-03", toPosition: "DOCK-03", status: "DONE",
+        requestData: '{"reqCode":"RCS_DISPATCH_009","agvId":"LATENT-03","fromPos":"CACHE-03","toPos":"DOCK-03","taskType":"MOVE"}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727009"}' },
+      { stepId: "S2", taskNo: "TASK-...-0005", stepNo: 2, stepType: "LATENT", fromPosition: "DOCK-03", toPosition: "INBOUND_BUFFER-02", status: "DONE", assignedAgvId: "LATENT-01",
+        requestData: '{"reqCode":"RCS_DISPATCH_010","agvId":"LATENT-01","fromPos":"DOCK-03","toPos":"INBOUND_BUFFER-02","taskType":"MOVE"}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727010"}' },
+      { stepId: "S3", taskNo: "TASK-...-0005", stepNo: 3, stepType: "CARRY", fromPosition: "INBOUND_BUFFER-02", toPosition: "ST-B02-SC-SCAN", status: "DONE",
+        requestData: '{"reqCode":"RCS_DISPATCH_011","agvId":"CARRY-03","fromPos":"INBOUND_BUFFER-02","toPos":"ST-B02-SC-SCAN","taskType":"CARRY"}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727011"}' },
+      { stepId: "S4", taskNo: "TASK-...-0005", stepNo: 4, stepType: "CARRY", fromPosition: "ST-B02-SC-SCAN", toPosition: "ST-B02-03-1", status: "DONE", assignedAgvId: "CARRY-01",
+        requestData: '{"reqCode":"RCS_DISPATCH_012","agvId":"CARRY-01","fromPos":"ST-B02-SC-SCAN","toPos":"ST-B02-03-1","taskType":"CARRY","shelfHeightUpperLimit":3}',
+        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727012"}' },
     ],
   },
 ];
@@ -434,28 +475,56 @@ onMounted(refresh);
                     <th>状态</th>
                     <th>AGV</th>
                     <th>失败原因</th>
+                    <th>请求/响应</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="st in detail.steps" :key="st.stepId">
-                    <td class="dim">{{ st.stepNo }}</td>
-                    <td>
-                      <span class="badge step-type" :class="st.stepType === 'CARRY' ? 'st-carry' : 'st-latent'">
-                        {{ st.stepType === "CARRY" ? "搬运" : "潜伏" }}
-                      </span>
-                    </td>
-                    <td class="mono dim">{{ st.fromPosition || "—" }}</td>
-                    <td class="mono dim">{{ st.toPosition || "—" }}</td>
-                    <td>
-                      <span class="badge" :class="st.status === 'DONE' ? 's-done' : st.status === 'FAILED' ? 's-failed' : 's-other'">
-                        {{ st.status === "DONE" ? "完成" : st.status === "FAILED" ? "失败" : st.status || "—" }}
-                      </span>
-                    </td>
-                    <td class="mono dim">{{ st.assignedAgvId || "—" }}</td>
-                    <td class="fail-cell">{{ st.failReason || "—" }}</td>
-                  </tr>
+                  <template v-for="st in detail.steps" :key="st.stepId">
+                    <tr>
+                      <td class="dim">{{ st.stepNo }}</td>
+                      <td>
+                        <span class="badge step-type" :class="st.stepType === 'CARRY' ? 'st-carry' : 'st-latent'">
+                          {{ st.stepType === "CARRY" ? "搬运" : "潜伏" }}
+                        </span>
+                      </td>
+                      <td class="mono dim">{{ st.fromPosition || "—" }}</td>
+                      <td class="mono dim">{{ st.toPosition || "—" }}</td>
+                      <td>
+                        <span class="badge" :class="st.status === 'DONE' ? 's-done' : st.status === 'FAILED' ? 's-failed' : 's-other'">
+                          {{ st.status === "DONE" ? "完成" : st.status === "FAILED" ? "失败" : st.status || "—" }}
+                        </span>
+                      </td>
+                      <td class="mono dim">{{ st.assignedAgvId || "—" }}</td>
+                      <td class="fail-cell">{{ st.failReason || "—" }}</td>
+                      <td>
+                        <button
+                          v-if="st.requestData || st.responseData"
+                          class="raw-toggle-btn"
+                          @click="toggleRaw(st)"
+                        >
+                          <ChevronDown :size="13" :class="{ rotated: rawOpen.has(st.stepId) }" />
+                          查看
+                        </button>
+                        <span v-else class="dim">—</span>
+                      </td>
+                    </tr>
+                    <tr v-if="rawOpen.has(st.stepId) && (st.requestData || st.responseData)" class="raw-row">
+                      <td colspan="8">
+                        <div class="raw-block">
+                          <div v-if="st.requestData" class="raw-item">
+                            <div class="raw-label">请求参数</div>
+                            <pre class="raw-json">{{ fmtJson(st.requestData) }}</pre>
+                          </div>
+                          <div v-if="st.responseData" class="raw-item">
+                            <div class="raw-label">返回参数</div>
+                            <pre class="raw-json">{{ fmtJson(st.responseData) }}</pre>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  </template>
                   <tr v-if="detail.steps.length === 0">
-                    <td colspan="7" class="empty">无步骤记录</td>
+                    <td colspan="8" class="empty">无步骤记录</td>
                   </tr>
                 </tbody>
               </table>
@@ -864,6 +933,70 @@ onMounted(refresh);
 }
 .fail-cell {
   color: var(--danger);
+}
+.raw-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.raw-toggle-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.raw-toggle-btn .rotated {
+  transform: rotate(90deg);
+}
+.raw-row td {
+  padding: 0 !important;
+  border-bottom: 1px solid var(--border);
+  text-align: left !important;
+}
+.raw-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface-3);
+  text-align: left;
+}
+.raw-item {
+  min-width: 0;
+}
+.raw-item + .raw-item {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.raw-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+  text-align: left;
+}
+.raw-json {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: ui-monospace, "Cascadia Code", "Fira Code", Consolas, monospace;
+  line-height: 1.6;
+  color: var(--text-primary);
+  text-align: left;
+  white-space: pre;
+  word-break: normal;
+  overflow-x: auto;
+  max-height: 320px;
+  overflow-y: auto;
 }
 /* Toast */
 .toasts {

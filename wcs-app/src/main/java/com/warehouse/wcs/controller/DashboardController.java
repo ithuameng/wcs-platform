@@ -122,6 +122,8 @@ public class DashboardController {
                 sm.put("storageAisleCode", s.getStorageAisleCode());
                 sm.put("palletCode", s.getPalletCode());
                 sm.put("failReason", s.getFailReason());
+                sm.put("requestData", s.getRequestData());
+                sm.put("responseData", s.getResponseData());
                 steps.add(sm);
             }
             m.put("doneSteps", done);

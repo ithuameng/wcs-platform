@@ -132,10 +132,15 @@ public class WmsTaskPanel {
             } else {
                 toField.setPromptText("请填写目标位置");
             }
-            // 最大堆高仅入库任务有意义
-            maxHeightField.setDisable(!isInbound);
-            if (!isInbound) {
+            // 最大堆高：入库必填，移库可选
+            maxHeightField.setDisable(isOutbound);
+            if (isOutbound) {
                 maxHeightField.clear();
+                maxHeightField.setPromptText("最大堆高(仅出入库/移库)");
+            } else if (isInbound) {
+                maxHeightField.setPromptText("入库最大堆高(必填,整数)");
+            } else {
+                maxHeightField.setPromptText("移库最大堆高(可选,整数)");
             }
         });
 
@@ -417,7 +422,7 @@ public class WmsTaskPanel {
             return;
         }
 
-        // 入库任务必须填写最大堆高（整数）
+        // 入库任务必须填写最大堆高；移库可选
         Integer maxHeight = null;
         if ("入库".equals(taskType)) {
             String mhRaw = maxHeightField.getText().trim();
@@ -431,8 +436,16 @@ public class WmsTaskPanel {
                 System.err.println("[GUI] 最大堆高必须为整数: " + mhRaw);
                 return;
             }
-        } else {
-            maxHeightField.clear();
+        } else if ("移库".equals(taskType)) {
+            String mhRaw = maxHeightField.getText().trim();
+            if (!mhRaw.isEmpty()) {
+                try {
+                    maxHeight = Integer.parseInt(mhRaw);
+                } catch (NumberFormatException ex) {
+                    System.err.println("[GUI] 最大堆高必须为整数: " + mhRaw);
+                    return;
+                }
+            }
         }
 
         // 检查是否重复
@@ -446,7 +459,7 @@ public class WmsTaskPanel {
         pendingTasks.add(new PendingTask(taskType, taskNo, from, to, maxHeight));
 
         String displayTo = to.isEmpty() ? "自动" : to;
-        String displayMh = ("入库".equals(taskType) && maxHeight != null) ? (" 堆高=" + maxHeight) : "";
+        String displayMh = (maxHeight != null) ? (" 堆高=" + maxHeight) : "";
         pendingItems.add(String.format("[%s] %-8s %s → %s%s", taskType, taskNo, from, displayTo, displayMh));
         updatePendingCount();
 
