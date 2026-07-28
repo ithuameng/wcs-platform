@@ -113,20 +113,34 @@ const activeLabel = computed(() => {
   return "";
 });
 
+// 导航快捷键
+const pageShortcuts: Record<string, PageKey> = {
+  "1": "dashboard",
+  "2": "grid",
+  "3": "table",
+  "4": "monitor",
+  "5": "control",
+  "6": "pool",
+  "7": "aisleDock",
+  "8": "history",
+  "9": "apilog",
+  "0": "callback",
+};
+function navigateTo(key: PageKey) {
+  if (splitMode.value) {
+    if (activePane.value === "left") leftActive.value = key;
+    else rightActive.value = key;
+  } else {
+    active.value = key;
+  }
+}
+
 function handleClick(it: { key: string; label: string; icon: any; url?: string }) {
   if (it.url) {
     window.open(it.url, "_blank");
     return;
   }
-  if (splitMode.value) {
-    if (activePane.value === "left") {
-      leftActive.value = it.key as PageKey;
-    } else {
-      rightActive.value = it.key as PageKey;
-    }
-  } else {
-    active.value = it.key as PageKey;
-  }
+  navigateTo(it.key as PageKey);
 }
 
 const clock = ref(new Date().toLocaleTimeString());
@@ -156,9 +170,16 @@ function toggleFullscreen() {
   isFullscreen.value = !isFullscreen.value;
 }
 
-function onEscape(e: KeyboardEvent) {
-  if (e.key === "Escape" && isFullscreen.value) {
-    isFullscreen.value = false;
+function onKeydown(e: KeyboardEvent) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const target = (document.activeElement?.tagName || "").toLowerCase();
+  const isInput = target === "input" || target === "textarea" || target === "select";
+  if (e.key === "Escape") {
+    if (isFullscreen.value) isFullscreen.value = false;
+    return;
+  }
+  if (e.key in pageShortcuts && !isInput) {
+    navigateTo(pageShortcuts[e.key]);
   }
 }
 
@@ -286,7 +307,7 @@ onMounted(() => {
   checkHealth();
   healthTimer = setInterval(checkHealth, 10000);
   // 键盘事件
-  document.addEventListener("keydown", onEscape);
+  document.addEventListener("keydown", onKeydown);
 });
 
 // 页面记忆：保存变化
@@ -308,7 +329,7 @@ watch(
 onUnmounted(() => {
   clearInterval(timer);
   if (healthTimer) clearInterval(healthTimer);
-  document.removeEventListener("keydown", onEscape);
+  document.removeEventListener("keydown", onKeydown);
 });
 </script>
 
