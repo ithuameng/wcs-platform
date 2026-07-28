@@ -51,11 +51,12 @@ public class WcsApplication {
             // 启动 JavaFX（Application.launch 会阻塞直到窗口关闭）
             javafx.application.Application.launch(GuiMain.class, args);
         } else {
-            // 纯后端模式（默认）：仅启动 Spring Boot REST API
+            // 后端模式（默认）：启动 Spring Boot REST API，配合 wcs-desktop 前端
             SpringApplication.run(WcsApplication.class, args);
             log.info("============================================");
             log.info("  AGV WCS 调度系统 v3.0 (Spring Boot)");
-            log.info("  模式: 纯后端 REST API");
+            log.info("  后端 API: http://localhost:12000");
+            log.info("  前端界面: cd wcs-desktop && npm run dev");
             log.info("  Actuator: http://localhost:12000/actuator");
             log.info("============================================");
         }
