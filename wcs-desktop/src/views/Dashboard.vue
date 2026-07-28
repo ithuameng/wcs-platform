@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
-import { LineChart, PieChart, BarChart, GaugeChart } from "echarts/charts";
+import { LineChart, BarChart } from "echarts/charts";
 import {
   TitleComponent,
   TooltipComponent,
@@ -20,21 +20,17 @@ import {
   getPositions,
   getTasks,
   getTaskHistory,
-  getOrderPool,
 } from "@/api/ops";
 import type {
   Position,
   TasksResponse,
   HistoryItem,
-  OrderPoolSnapshot,
 } from "@/types";
 
 use([
   CanvasRenderer,
   LineChart,
-  PieChart,
   BarChart,
-  GaugeChart,
   TitleComponent,
   TooltipComponent,
   LegendComponent,
@@ -52,7 +48,6 @@ const lastRefresh = ref("--");
 const positions = ref<Position[]>([]);
 const tasksRes = ref<TasksResponse | null>(null);
 const historyItems = ref<HistoryItem[]>([]);
-const poolSnapshot = ref<OrderPoolSnapshot | null>(null);
 
 // ===== KPI computed =====
 const kpis = computed(() => {
@@ -138,92 +133,192 @@ const taskTrendOption = computed(() => {
   };
 });
 
-// ===== task type pie =====
-const taskTypePieOption = computed(() => {
-  const map: Record<string, number> = {};
-  for (const h of historyItems.value) {
-    const t = h.taskType || "未知";
-    map[t] = (map[t] || 0) + 1;
+// ===== 各区域库位状态分布 =====
+const ZONE_ORDER = ["OUTBOUND_RACK_BUFFER", "OUTBOUND_BUFFER", "INBOUND_BUFFER", "DOCK"] as const;
+const ZONE_LABEL: Record<string, string> = {
+  INBOUND_BUFFER: "入库缓存区",
+  OUTBOUND_BUFFER: "出库缓存区",
+  OUTBOUND_RACK_BUFFER: "出库空架缓存区",
+  DOCK: "接驳区",
+  STORAGE: "存储区",
+};
+const STATE_LABEL: Record<string, string> = {
+  FREE: "空闲",
+  HAS_RACK: "空架",
+  HAS_RACK_GOODS: "有货",
+  LOCKED: "锁定",
+};
+const stateColors: Record<string, string> = {
+  FREE: c("--text-muted"),
+  HAS_RACK: c("--primary"),
+  HAS_RACK_GOODS: c("--success"),
+  LOCKED: c("--warning"),
+};
+
+const zoneAlerts = computed(() => {
+  const alerts: { zone: string; message: string }[] = [];
+  const map: Record<string, Record<string, number>> = {};
+  for (const z of ZONE_ORDER) {
+    map[z] = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
   }
-  const colorMap: Record<string, string> = {
-    "入库": c("--primary"),
-    "出库": c("--warning"),
-    "移库": c("--info"),
-    "跨区补空架": c("--accent"),
-    "入库(含腾位)": c("--primary"),
-    "出库(含补空架)": c("--warning"),
-    "入库(直运)": c("--primary"),
-    "出库(直运)": c("--warning"),
-    "余料回库": c("--success"),
-    "余料回库(直运)": c("--success"),
-  };
-  const data = Object.entries(map)
-    .map(([name, value]) => ({
-      name,
-      value,
-      itemStyle: { color: colorMap[name] || c("--text-muted") },
-    }))
-    .sort((a, b) => b.value - a.value);
+  for (const p of positions.value) {
+    if (p.zone in map && p.state in map[p.zone]) {
+      map[p.zone][p.state]++;
+    }
+  }
+  const total = (z: string) =>
+    map[z].FREE + map[z].HAS_RACK + map[z].HAS_RACK_GOODS + map[z].LOCKED;
+  if (map.OUTBOUND_BUFFER.FREE === 0 && total("OUTBOUND_BUFFER") > 0) {
+    alerts.push({ zone: "OUTBOUND_BUFFER", message: "出库缓存区无空闲位" });
+  }
+  if (map.OUTBOUND_RACK_BUFFER.HAS_RACK === 0 && total("OUTBOUND_RACK_BUFFER") > 0) {
+    alerts.push({ zone: "OUTBOUND_RACK_BUFFER", message: "出库空架缓存区无空架" });
+  }
+  if (map.INBOUND_BUFFER.FREE === 0 && total("INBOUND_BUFFER") > 0) {
+    alerts.push({ zone: "INBOUND_BUFFER", message: "入库缓存区无空闲位" });
+  }
+  return alerts;
+});
+
+const zoneStackOption = computed(() => {
+  const map: Record<string, Record<string, number>> = {};
+  for (const z of ZONE_ORDER) {
+    map[z] = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
+  }
+  for (const p of positions.value) {
+    if (p.zone in map && p.state in map[p.zone]) {
+      map[p.zone][p.state]++;
+    }
+  }
   return {
-    tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)" },
-    legend: { orient: "vertical", right: 10, top: "center", textStyle: { fontSize: 11 } },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (params: any[]) => {
+        const zone = ZONE_LABEL[params[0]?.name] || params[0]?.name;
+        let html = `<b>${zone}</b><br/>`;
+        let total = 0;
+        for (const item of params) {
+          total += item.value || 0;
+        }
+        for (const item of params) {
+          const stateKey = Object.keys(STATE_LABEL).find((k) => STATE_LABEL[k] === item.seriesName) || "";
+          html += `${item.marker} ${item.seriesName}: ${item.value}<br/>`;
+        }
+        html += `<hr style="margin:4px 0;border:none;border-top:1px solid ${c("--border")}"/>合计: ${total}`;
+        return html;
+      },
+    },
+    legend: {
+      data: ["空闲", "空架", "有货", "锁定"],
+      bottom: 0,
+      textStyle: { fontSize: 11 },
+    },
+    grid: { top: 10, right: 12, bottom: 48, left: 42 },
+    xAxis: {
+      type: "category",
+      data: ZONE_ORDER.map((z) => ZONE_LABEL[z]),
+      axisLabel: { fontSize: 10 },
+    },
+    yAxis: {
+      type: "value",
+      minInterval: 1,
+      name: "库位数",
+      nameTextStyle: { fontSize: 11 },
+      axisLabel: { fontSize: 11 },
+    },
     series: [
       {
-        type: "pie",
-        radius: ["42%", "68%"],
-        center: ["38%", "50%"],
-        avoidLabelOverlap: false,
-        label: { show: false },
-        emphasis: { label: { show: true, fontSize: 13, fontWeight: "bold" } },
-        data,
+        name: "空闲",
+        type: "bar",
+        barWidth: 28,
+        stack: "total",
+        itemStyle: { color: stateColors.FREE },
+        data: ZONE_ORDER.map((z) => map[z].FREE),
+        markArea: {
+          silent: true,
+          itemStyle: { color: "rgba(239, 68, 68, 0.12)" },
+          data: zoneAlerts.value.map((a) => [
+            { name: a.message, xAxis: ZONE_LABEL[a.zone] },
+            { xAxis: ZONE_LABEL[a.zone] },
+          ]),
+        },
+      },
+      {
+        name: "空架",
+        type: "bar",
+        stack: "total",
+        itemStyle: { color: stateColors.HAS_RACK },
+        data: ZONE_ORDER.map((z) => map[z].HAS_RACK),
+      },
+      {
+        name: "有货",
+        type: "bar",
+        stack: "total",
+        itemStyle: { color: stateColors.HAS_RACK_GOODS },
+        data: ZONE_ORDER.map((z) => map[z].HAS_RACK_GOODS),
+      },
+      {
+        name: "锁定",
+        type: "bar",
+        stack: "total",
+        itemStyle: { color: stateColors.LOCKED },
+        data: ZONE_ORDER.map((z) => map[z].LOCKED),
       },
     ],
   };
 });
 
-// ===== 蓄单池状态 =====
-const poolGaugeOption = computed(() => {
-  const pool = poolSnapshot.value;
-  const size = pool?.currentSize ?? 0;
-  const max = (pool?.accumulationSeconds ?? 30);
-  const remaining = pool?.remainingSeconds ?? 0;
-  const counting = pool?.counting ?? false;
-  const activeCount = pool?.activeChannels?.length ?? 0;
-  const pct = max > 0 ? +(((max - remaining) / max) * 100).toFixed(0) : 0;
-  const timerColor = counting ? (pct >= 80 ? c("--danger") : pct >= 50 ? c("--warning") : c("--primary")) : c("--text-muted");
+// ===== 每小时吞吐率（入库 / 出库 / 移库） =====
+const throughputOption = computed(() => {
+  const hourMap: Record<string, { inbound: number; outbound: number; move: number }> = {};
+  const now = new Date();
+  // 最近 12 小时
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now);
+    d.setHours(d.getHours() - i, 0, 0, 0);
+    const key = `${d.getHours().toString().padStart(2, "0")}:00`;
+    hourMap[key] = { inbound: 0, outbound: 0, move: 0 };
+  }
+  const hours = Object.keys(hourMap);
+  for (const h of historyItems.value) {
+    const dt = h.createTime ? new Date(h.createTime) : null;
+    if (!dt) continue;
+    const key = `${dt.getHours().toString().padStart(2, "0")}:00`;
+    if (!(key in hourMap)) continue;
+    const t = h.taskType || "";
+    if (t.startsWith("入库") || t.includes("入库") || t.includes("回库")) hourMap[key].inbound++;
+    else if (t.startsWith("出库")) hourMap[key].outbound++;
+    else if (t.startsWith("移库") || t.includes("移库")) hourMap[key].move++;
+  }
   return {
+    tooltip: { trigger: "axis" },
+    legend: { data: ["入库", "出库", "移库"], bottom: 0, textStyle: { fontSize: 11 } },
+    grid: { top: 10, right: 12, bottom: 48, left: 42 },
+    xAxis: { type: "category", data: hours, axisLabel: { fontSize: 11 } },
+    yAxis: { type: "value", minInterval: 1, name: "单/时", nameTextStyle: { fontSize: 11 }, axisLabel: { fontSize: 11 } },
     series: [
       {
-        type: "gauge",
-        startAngle: 200,
-        endAngle: -20,
-        min: 0,
-        max: 100,
-        pointer: { show: false },
-        progress: {
-          show: true,
-          width: 16,
-          roundCap: true,
-          itemStyle: { color: timerColor },
-        },
-        axisLine: { lineStyle: { width: 16, color: [[1, c("--border")]] } },
-        axisTick: { show: false },
-        splitLine: { show: false },
-        axisLabel: { show: false },
-        detail: {
-          offsetCenter: [0, "-8%"],
-          fontSize: 26,
-          fontWeight: "bold",
-          formatter: counting ? `{value|${remaining}s}` : "{value|待命中}",
-          rich: { value: { fontSize: 26, fontWeight: "bold", color: timerColor } },
-        },
-        title: {
-          show: true,
-          offsetCenter: [0, "28%"],
-          fontSize: 12,
-          color: c("--text-muted"),
-        },
-        data: [{ value: size, name: `积压 ${size} 单 · ${activeCount} 通道` }],
+        name: "入库",
+        type: "bar",
+        barWidth: 10,
+        barGap: "20%",
+        itemStyle: { color: c("--primary"), borderRadius: [3, 3, 0, 0] },
+        data: hours.map((k) => hourMap[k].inbound),
+      },
+      {
+        name: "出库",
+        type: "bar",
+        barWidth: 10,
+        itemStyle: { color: c("--warning"), borderRadius: [3, 3, 0, 0] },
+        data: hours.map((k) => hourMap[k].outbound),
+      },
+      {
+        name: "移库",
+        type: "bar",
+        barWidth: 10,
+        itemStyle: { color: c("--success"), borderRadius: [3, 3, 0, 0] },
+        data: hours.map((k) => hourMap[k].move),
       },
     ],
   };
@@ -274,16 +369,14 @@ const aisleBarOption = computed(() => {
 async function fetchAll() {
   loading.value = true;
   try {
-    const [pos, tasks, hist, pool] = await Promise.allSettled([
+    const [pos, tasks, hist] = await Promise.allSettled([
       getPositions(),
       getTasks(),
       getTaskHistory({ limit: 500 }),
-      getOrderPool(),
     ]);
     if (pos.status === "fulfilled") positions.value = pos.value;
     if (tasks.status === "fulfilled") tasksRes.value = tasks.value;
     if (hist.status === "fulfilled") historyItems.value = hist.value.history ?? [];
-    if (pool.status === "fulfilled") poolSnapshot.value = pool.value;
   } finally {
     loading.value = false;
     lastRefresh.value = new Date().toLocaleTimeString();
@@ -349,16 +442,23 @@ onUnmounted(() => {
         <v-chart :option="taskTrendOption" :autoresize="true" style="height: 260px" />
       </div>
       <div class="chart-card">
-        <div class="chart-title">任务类型分布</div>
-        <v-chart :option="taskTypePieOption" :autoresize="true" style="height: 260px" />
+        <div class="chart-title-row">
+          <div class="chart-title">各区域库位状态</div>
+          <div v-if="zoneAlerts.length" class="chart-alert">
+            <span v-for="(a, i) in zoneAlerts" :key="a.zone" class="alert-tag">
+              {{ a.message }}
+            </span>
+          </div>
+        </div>
+        <v-chart :option="zoneStackOption" :autoresize="true" style="height: 260px" />
       </div>
     </div>
 
-    <!-- Row 3: API gauge + aisle task -->
+    <!-- Row 3: throughput + aisle task -->
     <div class="chart-row two">
       <div class="chart-card">
-        <div class="chart-title">蓄单池实时状态</div>
-        <v-chart :option="poolGaugeOption" :autoresize="true" style="height: 260px" />
+        <div class="chart-title">每小时吞吐率（近 12h）</div>
+        <v-chart :option="throughputOption" :autoresize="true" style="height: 260px" />
       </div>
       <div class="chart-card">
         <div class="chart-title">各巷道任务量</div>
@@ -454,6 +554,22 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 12px;
+}
+.chart-alert {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  max-width: 60%;
+}
+.alert-tag {
+  font-size: 11px;
+  color: #fff;
+  background: var(--danger, #ef4444);
+  padding: 3px 8px;
+  border-radius: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 
 /* loading */
