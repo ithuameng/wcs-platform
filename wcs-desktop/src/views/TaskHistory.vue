@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch, onMounted } from "vue";
 import { ChevronDown } from "lucide-vue-next";
 import { getTaskHistory } from "@/api/ops";
+import Drawer from "@/components/Drawer.vue";
 import {
   HistoryItem,
   HistoryStatus,
@@ -441,98 +442,88 @@ onMounted(refresh);
       <span class="muted">最后更新：{{ relTime(lastUpdate) }}</span>
     </div>
 
-    <!-- 步骤详情抽屉 -->
-    <transition name="slide">
-      <div v-if="detailOpen" class="drawer-mask" @click.self="detailOpen = false">
-        <div class="drawer">
-          <div class="drawer-head">
-            <h3>步骤详情 · {{ detail.task?.taskNo }}</h3>
-            <button class="x" @click="detailOpen = false">&times;</button>
-          </div>
-          <div class="detail-body">
-            <div class="detail-summary">
-              <div><span>类型</span> <b>{{ TASK_TYPE_TEXT[detail.task?.taskType || ""] || detail.task?.taskType }}</b></div>
-              <div>
-                <span>状态</span>
-                <span class="badge" :class="STATUS_CLASS[detail.task?.status || ''] || ''">
-                  {{ HISTORY_STATUS_TEXT[detail.task?.status as HistoryStatus] || detail.task?.status }}
-                </span>
-              </div>
-              <div><span>进度</span> <b>{{ detail.task?.doneSteps }}/{{ detail.task?.totalSteps }}</b></div>
-              <div><span>耗时</span> <b>{{ fmtDuration(detail.task?.durationSeconds ?? null) }}</b></div>
-              <div><span>源位置</span> <b class="mono">{{ detail.task?.fromCode || "—" }}</b></div>
-              <div><span>目标位置</span> <b class="mono">{{ detail.task?.toCode || "—" }}</b></div>
-            </div>
-            <div class="steps-title">步骤列表 ({{ detail.steps.length }})</div>
-            <div class="steps-wrap">
-              <table class="steps-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>步骤类型</th>
-                    <th>源位</th>
-                    <th>目标位</th>
-                    <th>状态</th>
-                    <th>AGV</th>
-                    <th>失败原因</th>
-                    <th>请求/响应</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <template v-for="st in detail.steps" :key="st.stepId">
-                    <tr>
-                      <td class="dim">{{ st.stepNo }}</td>
-                      <td>
-                        <span class="badge step-type" :class="st.stepType === 'CARRY' ? 'st-carry' : 'st-latent'">
-                          {{ st.stepType === "CARRY" ? "搬运" : "潜伏" }}
-                        </span>
-                      </td>
-                      <td class="mono dim">{{ st.fromPosition || "—" }}</td>
-                      <td class="mono dim">{{ st.toPosition || "—" }}</td>
-                      <td>
-                        <span class="badge" :class="st.status === 'DONE' ? 's-done' : st.status === 'FAILED' ? 's-failed' : 's-other'">
-                          {{ st.status === "DONE" ? "完成" : st.status === "FAILED" ? "失败" : st.status || "—" }}
-                        </span>
-                      </td>
-                      <td class="mono dim">{{ st.assignedAgvId || "—" }}</td>
-                      <td class="fail-cell">{{ st.failReason || "—" }}</td>
-                      <td>
-                        <button
-                          v-if="st.requestData || st.responseData"
-                          class="raw-toggle-btn"
-                          @click="toggleRaw(st)"
-                        >
-                          <ChevronDown :size="13" :class="{ rotated: rawOpen.has(st.stepId) }" />
-                          查看
-                        </button>
-                        <span v-else class="dim">—</span>
-                      </td>
-                    </tr>
-                    <tr v-if="rawOpen.has(st.stepId) && (st.requestData || st.responseData)" class="raw-row">
-                      <td colspan="8">
-                        <div class="raw-block">
-                          <div v-if="st.requestData" class="raw-item">
-                            <div class="raw-label">请求参数</div>
-                            <pre class="raw-json">{{ fmtJson(st.requestData) }}</pre>
-                          </div>
-                          <div v-if="st.responseData" class="raw-item">
-                            <div class="raw-label">返回参数</div>
-                            <pre class="raw-json">{{ fmtJson(st.responseData) }}</pre>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  </template>
-                  <tr v-if="detail.steps.length === 0">
-                    <td colspan="8" class="empty">无步骤记录</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+    <Drawer v-model:open="detailOpen">
+      <template #title>步骤详情 · {{ detail.task?.taskNo }}</template>
+      <div class="detail-summary">
+        <div><span>类型</span> <b>{{ TASK_TYPE_TEXT[detail.task?.taskType || ""] || detail.task?.taskType }}</b></div>
+        <div>
+          <span>状态</span>
+          <span class="badge" :class="STATUS_CLASS[detail.task?.status || ''] || ''">
+            {{ HISTORY_STATUS_TEXT[detail.task?.status as HistoryStatus] || detail.task?.status }}
+          </span>
         </div>
+        <div><span>进度</span> <b>{{ detail.task?.doneSteps }}/{{ detail.task?.totalSteps }}</b></div>
+        <div><span>耗时</span> <b>{{ fmtDuration(detail.task?.durationSeconds ?? null) }}</b></div>
+        <div><span>源位置</span> <b class="mono">{{ detail.task?.fromCode || "—" }}</b></div>
+        <div><span>目标位置</span> <b class="mono">{{ detail.task?.toCode || "—" }}</b></div>
       </div>
-    </transition>
+      <div class="steps-title">步骤列表 ({{ detail.steps.length }})</div>
+      <div class="steps-wrap">
+        <table class="steps-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>步骤类型</th>
+              <th>源位</th>
+              <th>目标位</th>
+              <th>状态</th>
+              <th>AGV</th>
+              <th>失败原因</th>
+              <th>请求/响应</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template v-for="st in detail.steps" :key="st.stepId">
+              <tr>
+                <td class="dim">{{ st.stepNo }}</td>
+                <td>
+                  <span class="badge step-type" :class="st.stepType === 'CARRY' ? 'st-carry' : 'st-latent'">
+                    {{ st.stepType === "CARRY" ? "搬运" : "潜伏" }}
+                  </span>
+                </td>
+                <td class="mono dim">{{ st.fromPosition || "—" }}</td>
+                <td class="mono dim">{{ st.toPosition || "—" }}</td>
+                <td>
+                  <span class="badge" :class="st.status === 'DONE' ? 's-done' : st.status === 'FAILED' ? 's-failed' : 's-other'">
+                    {{ st.status === "DONE" ? "完成" : st.status === "FAILED" ? "失败" : st.status || "—" }}
+                  </span>
+                </td>
+                <td class="mono dim">{{ st.assignedAgvId || "—" }}</td>
+                <td class="fail-cell">{{ st.failReason || "—" }}</td>
+                <td>
+                  <button
+                    v-if="st.requestData || st.responseData"
+                    class="raw-toggle-btn"
+                    @click="toggleRaw(st)"
+                  >
+                    <ChevronDown :size="13" :class="{ rotated: rawOpen.has(st.stepId) }" />
+                    查看
+                  </button>
+                  <span v-else class="dim">—</span>
+                </td>
+              </tr>
+              <tr v-if="rawOpen.has(st.stepId) && (st.requestData || st.responseData)" class="raw-row">
+                <td colspan="8">
+                  <div class="raw-block">
+                    <div v-if="st.requestData" class="raw-item">
+                      <div class="raw-label">请求参数</div>
+                      <pre class="raw-json">{{ fmtJson(st.requestData) }}</pre>
+                    </div>
+                    <div v-if="st.responseData" class="raw-item">
+                      <div class="raw-label">返回参数</div>
+                      <pre class="raw-json">{{ fmtJson(st.responseData) }}</pre>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </template>
+            <tr v-if="detail.steps.length === 0">
+              <td colspan="8" class="empty">无步骤记录</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </Drawer>
 
     <!-- Toast -->
     <div class="toasts">
@@ -837,50 +828,6 @@ onMounted(refresh);
 }
 
 /* 抽屉 */
-.drawer-mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  justify-content: flex-end;
-  z-index: 50;
-}
-.drawer {
-  width: 520px;
-  max-width: 92vw;
-  height: 100%;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.4);
-}
-.drawer-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
-}
-.drawer-head h3 {
-  margin: 0;
-  font-size: 16px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.x {
-  background: transparent;
-  border: none;
-  color: var(--text-dim);
-  font-size: 22px;
-  cursor: pointer;
-  line-height: 1;
-}
-.detail-body {
-  padding: 16px 18px;
-  overflow: auto;
-  flex: 1;
-}
 .detail-summary {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1024,14 +971,6 @@ onMounted(refresh);
 }
 .toast.info {
   background: var(--primary);
-}
-.slide-enter-active,
-.slide-leave-active {
-  transition: 0.25s;
-}
-.slide-enter-from .drawer,
-.slide-leave-to .drawer {
-  transform: translateX(100%);
 }
 .toast-enter-active,
 .toast-leave-active {

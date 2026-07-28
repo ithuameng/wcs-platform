@@ -141,96 +141,88 @@
     <div v-if="!filteredRows.length && !loading" class="empty-state">暂无接驳位数据</div>
 
     <!-- ===== 编辑抽屉 ===== -->
-    <Teleport to="body">
-      <div v-if="drawer" class="drawer-mask" @click.self="closeDrawer" />
-      <div v-if="drawer" class="drawer">
-        <div class="drawer-head">
-          <h3>接驳位配置 · {{ drawer.aisleCode }}</h3>
-          <button class="btn-icon" @click="closeDrawer"><X :size="18" /></button>
-        </div>
-
-        <div class="drawer-body">
-          <!-- 入库配置 -->
-          <div class="section">
-            <div class="section-head">
-              <div class="channel-icon channel-in" style="width:28px;height:28px">
-                <ArrowDownToLine :size="16" />
-              </div>
-              <span class="section-title">入库通道</span>
-              <label class="toggle-switch">
-                <input
-                  type="checkbox"
-                  v-model="editForm.inboundEnabled"
-                  @change="onToggleInbound"
-                />
-                <span class="toggle-slider"></span>
-              </label>
+    <Drawer v-model:open="drawerOpen">
+      <template #title>接驳位配置 · {{ drawer?.aisleCode }}</template>
+        <!-- 入库配置 -->
+        <div class="section">
+          <div class="section-head">
+            <div class="channel-icon channel-in" style="width:28px;height:28px">
+              <ArrowDownToLine :size="16" />
             </div>
-
-            <div v-if="editForm.inboundEnabled" class="dock-matrix">
-              <div class="matrix-row matrix-header">
-                <div class="matrix-corner"></div>
-                <div v-for="col in dockMatrix.columns" :key="col" class="matrix-th">{{ col }}</div>
-              </div>
-              <div v-for="(rowNo, ridx) in dockMatrix.rows" :key="rowNo" class="matrix-row">
-                <div class="matrix-th matrix-row-head">排{{ rowNo }}</div>
-                <div
-                  v-for="(cell, _cidx) in dockMatrix.matrix[ridx]"
-                  :key="cell.key"
-                  class="matrix-cell"
-                  :class="{ selected: cell.dock && editForm.inboundDocks.includes(cell.dock.code) }"
-                  @click="cell.dock && toggleDock(cell.dock.code, 'inbound')"
-                >
-                  <div class="matrix-cell-code">{{ cell.dock?.code || '-' }}</div>
-                </div>
-              </div>
-            </div>
-            <div v-else class="section-disabled">入库通道已关闭</div>
+            <span class="section-title">入库通道</span>
+            <label class="toggle-switch">
+              <input
+                type="checkbox"
+                v-model="editForm.inboundEnabled"
+                @change="onToggleInbound"
+              />
+              <span class="toggle-slider"></span>
+            </label>
           </div>
 
-          <!-- 分隔线 -->
-          <div class="divider" />
-
-          <!-- 出库配置 -->
-          <div class="section">
-            <div class="section-head">
-              <div class="channel-icon channel-out" style="width:28px;height:28px">
-                <ArrowUpFromLine :size="16" />
-              </div>
-              <span class="section-title">出库通道</span>
-              <label class="toggle-switch">
-                <input
-                  type="checkbox"
-                  v-model="editForm.outboundEnabled"
-                  @change="onToggleOutbound"
-                />
-                <span class="toggle-slider"></span>
-              </label>
+          <div v-if="editForm.inboundEnabled" class="dock-matrix">
+            <div class="matrix-row matrix-header">
+              <div class="matrix-corner"></div>
+              <div v-for="col in dockMatrix.columns" :key="col" class="matrix-th">{{ col }}</div>
             </div>
-
-            <div v-if="editForm.outboundEnabled" class="dock-matrix">
-              <div class="matrix-row matrix-header">
-                <div class="matrix-corner"></div>
-                <div v-for="col in dockMatrix.columns" :key="col" class="matrix-th">{{ col }}</div>
-              </div>
-              <div v-for="(rowNo, ridx) in dockMatrix.rows" :key="rowNo" class="matrix-row">
-                <div class="matrix-th matrix-row-head">排{{ rowNo }}</div>
-                <div
-                  v-for="(cell, _cidx) in dockMatrix.matrix[ridx]"
-                  :key="cell.key"
-                  class="matrix-cell"
-                  :class="{ selected: cell.dock && editForm.outboundDocks.includes(cell.dock.code) }"
-                  @click="cell.dock && toggleDock(cell.dock.code, 'outbound')"
-                >
-                  <div class="matrix-cell-code">{{ cell.dock?.code || '-' }}</div>
-                </div>
+            <div v-for="(rowNo, ridx) in dockMatrix.rows" :key="rowNo" class="matrix-row">
+              <div class="matrix-th matrix-row-head">排{{ rowNo }}</div>
+              <div
+                v-for="(cell, _cidx) in dockMatrix.matrix[ridx]"
+                :key="cell.key"
+                class="matrix-cell"
+                :class="{ selected: cell.dock && editForm.inboundDocks.includes(cell.dock.code) }"
+                @click="cell.dock && toggleDock(cell.dock.code, 'inbound')"
+              >
+                <div class="matrix-cell-code">{{ cell.dock?.code || '-' }}</div>
               </div>
             </div>
-            <div v-else class="section-disabled">出库通道已关闭</div>
           </div>
+          <div v-else class="section-disabled">入库通道已关闭</div>
         </div>
 
-        <div class="drawer-foot">
+        <!-- 分隔线 -->
+        <div class="divider" />
+
+        <!-- 出库配置 -->
+        <div class="section">
+          <div class="section-head">
+            <div class="channel-icon channel-out" style="width:28px;height:28px">
+              <ArrowUpFromLine :size="16" />
+            </div>
+            <span class="section-title">出库通道</span>
+            <label class="toggle-switch">
+              <input
+                type="checkbox"
+                v-model="editForm.outboundEnabled"
+                @change="onToggleOutbound"
+              />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div v-if="editForm.outboundEnabled" class="dock-matrix">
+            <div class="matrix-row matrix-header">
+              <div class="matrix-corner"></div>
+              <div v-for="col in dockMatrix.columns" :key="col" class="matrix-th">{{ col }}</div>
+            </div>
+            <div v-for="(rowNo, ridx) in dockMatrix.rows" :key="rowNo" class="matrix-row">
+              <div class="matrix-th matrix-row-head">排{{ rowNo }}</div>
+              <div
+                v-for="(cell, _cidx) in dockMatrix.matrix[ridx]"
+                :key="cell.key"
+                class="matrix-cell"
+                :class="{ selected: cell.dock && editForm.outboundDocks.includes(cell.dock.code) }"
+                @click="cell.dock && toggleDock(cell.dock.code, 'outbound')"
+              >
+                <div class="matrix-cell-code">{{ cell.dock?.code || '-' }}</div>
+              </div>
+            </div>
+          </div>
+          <div v-else class="section-disabled">出库通道已关闭</div>
+        </div>
+      <template #footer>
+        <div class="drawer-footer-row">
           <button class="btn btn-danger" @click="doDelete" :disabled="saving">
             <Trash2 :size="14" /> 删除
           </button>
@@ -241,8 +233,8 @@
             </button>
           </div>
         </div>
-      </div>
-    </Teleport>
+      </template>
+    </Drawer>
   </div>
 </template>
 
@@ -266,6 +258,7 @@ import {
   reloadDockConfig,
 } from "@/api/ops";
 import type { DockDTO, AisleDockConfig } from "@/types";
+import Drawer from "@/components/Drawer.vue";
 
 // ==================== 状态 ====================
 const loading = ref(false);
@@ -343,6 +336,12 @@ const stats = computed(() => ({
 
 // ==================== 抽屉 ====================
 const drawer = ref<AisleRow | null>(null);
+
+// v-model:open 桥接
+const drawerOpen = computed({
+  get: () => drawer.value !== null,
+  set: (v) => { if (!v) { drawer.value = null; } },
+});
 
 interface EditForm {
   inboundEnabled: boolean;
@@ -804,49 +803,11 @@ function demoData() {
   font-size: 14px;
 }
 
-/* ===== 抽屉 ===== */
-.drawer-mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,.3);
-  z-index: 1000;
-}
-.drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  width: 480px;
-  height: 100%;
-  background: var(--surface);
-  z-index: 1001;
-  box-shadow: -4px 0 20px rgba(0,0,0,.1);
-  display: flex;
-  flex-direction: column;
-  animation: slideIn .2s ease;
-}
-@keyframes slideIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
-
-.drawer-head {
+.drawer-footer-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-}
-.drawer-head h3 { font-size: 16px; margin: 0; }
-
-.drawer-body {
-  flex: 1;
-  overflow: auto;
-  padding: 20px;
-}
-
-.drawer-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
-  border-top: 1px solid var(--border);
+  width: 100%;
 }
 .foot-right {
   display: flex;

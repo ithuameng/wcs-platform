@@ -11,6 +11,7 @@ import {
 import { getPositions } from "@/api/ops";
 import type { Position } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
+import Drawer from "@/components/Drawer.vue";
 
 defineProps<{ title?: string }>();
 
@@ -21,6 +22,12 @@ const search = ref("");
 const layer = ref(1);
 const autoRefresh = ref(true);
 const selected = ref<Position | null>(null);
+
+// v-model:open 桥接
+const drawerOpen = computed({
+  get: () => selected.value !== null,
+  set: (v) => { if (!v) selected.value = null; },
+});
 let timer: number | undefined;
 
 const ZONES = [
@@ -460,46 +467,41 @@ function genMock(): Position[] {
     </div>
 
     <!-- 详情抽屉 -->
-    <transition name="fade">
-      <div v-if="selected" class="drawer-mask" @click="selected = null">
-        <div class="drawer" @click.stop>
-          <div class="drawer-head">
-            <span class="drawer-code mono">{{ selected.code }}</span>
-            <button class="btn btn-ghost" @click="selected = null">✕</button>
-          </div>
-          <div class="kv">
-            <div>
-              <label>状态</label>
-              <b :class="selected.state + '-txt'">{{ selected.statusText }}</b>
-            </div>
-            <div>
-              <label>区域</label>
-              <b>{{ selected.zoneDesc || "—" }}</b>
-            </div>
-            <div>
-              <label>巷道</label>
-              <b>{{ selected.aisle || "—" }}</b>
-            </div>
-            <div>
-              <label>排 / 列 / 层</label>
-              <b>
-                {{ selected.row != null ? `排${selected.row}` : "—" }}
-                {{ selected.col != null ? `· 列${selected.col}` : "" }}
-                {{ selected.level != null ? `· ${selected.level}层` : "" }}
-              </b>
-            </div>
-            <div>
-              <label>托盘码</label>
-              <b class="mono">{{ selected.trayCode ?? "—" }}</b>
-            </div>
-            <div>
-              <label>锁定任务</label>
-              <b class="mono">{{ selected.lockTask ?? "—" }}</b>
-            </div>
-          </div>
+    <Drawer v-model:open="drawerOpen">
+      <template #title>
+        <span class="drawer-code mono">{{ selected?.code }}</span>
+      </template>
+      <div class="kv">
+        <div>
+          <label>状态</label>
+          <b :class="(selected?.state || '') + '-txt'">{{ selected?.statusText }}</b>
+        </div>
+        <div>
+          <label>区域</label>
+          <b>{{ selected?.zoneDesc || "—" }}</b>
+        </div>
+        <div>
+          <label>巷道</label>
+          <b>{{ selected?.aisle || "—" }}</b>
+        </div>
+        <div>
+          <label>排 / 列 / 层</label>
+          <b>
+            {{ selected?.row != null ? `排${selected.row}` : "—" }}
+            {{ selected?.col != null ? `· 列${selected.col}` : "" }}
+            {{ selected?.level != null ? `· ${selected.level}层` : "" }}
+          </b>
+        </div>
+        <div>
+          <label>托盘码</label>
+          <b class="mono">{{ selected?.trayCode ?? "—" }}</b>
+        </div>
+        <div>
+          <label>锁定任务</label>
+          <b class="mono">{{ selected?.lockTask ?? "—" }}</b>
         </div>
       </div>
-    </transition>
+    </Drawer>
   </div>
 </template>
 
@@ -885,35 +887,6 @@ function genMock(): Position[] {
   color: #ea580c;
 }
 
-/* 抽屉 */
-.drawer-mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-  display: flex;
-  justify-content: flex-end;
-  z-index: 50;
-}
-.drawer {
-  width: 320px;
-  background: var(--surface);
-  height: 100%;
-  box-shadow: var(--shadow-lg);
-  padding: 18px;
-  animation: slidein 0.2s ease;
-}
-@keyframes slidein {
-  from {
-    transform: translateX(40px);
-    opacity: 0.4;
-  }
-}
-.drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
 .drawer-code {
   font-size: 16px;
   font-weight: 700;

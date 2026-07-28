@@ -17,6 +17,7 @@ import {
   LocationForm,
   BatchGenerateForm,
 } from "@/types";
+import Drawer from "@/components/Drawer.vue";
 
 // ============ 筛选 ============
 const filterZone = ref("");
@@ -510,98 +511,83 @@ onMounted(() => {
     </div>
 
     <!-- 新增/编辑抽屉 -->
-    <transition name="slide">
-      <div v-if="drawerOpen" class="drawer-mask" @click.self="drawerOpen = false">
-        <div class="drawer">
-          <div class="drawer-head">
-            <h3>{{ drawerMode === "create" ? "新增库位" : "编辑库位 · " + editingCode }}</h3>
-            <button class="x" @click="drawerOpen = false">×</button>
-          </div>
-          <div class="form">
-            <label class="fld">
-              <span>库位编码</span>
-              <input v-model="form.code" class="inp" :disabled="drawerMode === 'edit'" placeholder="如 ST-A01-01-1" />
-            </label>
-            <label class="fld">
-              <span>区域</span>
-              <select v-model="form.zone" class="select">
-                <option v-for="z in ZONE_OPTIONS" :key="z.code" :value="z.code">{{ z.label }}</option>
-              </select>
-            </label>
-            <div class="row2">
-              <label class="fld">
-                <span>巷道编码</span>
-                <input v-model="form.aisle" class="inp" placeholder="如 A" />
-              </label>
-              <label class="fld">
-                <span>状态</span>
-                <select v-model="form.state" class="select">
-                  <option v-for="s in availableStates" :key="s" :value="s">{{ STATE_DESC[s] }}</option>
-                </select>
-              </label>
-            </div>
-            <div class="row3">
-              <label class="fld"><span>排</span><input v-model.number="form.row" class="inp" type="number" /></label>
-              <label class="fld"><span>列</span><input v-model.number="form.col" class="inp" type="number" /></label>
-              <label class="fld"><span>层</span><input v-model.number="form.layer" class="inp" type="number" /></label>
-            </div>
-            <label class="fld">
-              <span>托盘码（可空）</span>
-              <input v-model="form.pallet" class="inp" placeholder="如 T-1001" />
-            </label>
-          </div>
-          <div class="drawer-foot">
-            <button class="btn-mini ghost" @click="drawerOpen = false">取消</button>
-            <button class="btn-mini primary" @click="submitForm()">
-              {{ drawerMode === "create" ? "创建" : "保存" }}
-            </button>
-          </div>
+    <Drawer v-model:open="drawerOpen">
+      <template #title>{{ drawerMode === "create" ? "新增库位" : "编辑库位 · " + editingCode }}</template>
+      <div class="form">
+        <label class="fld">
+          <span>库位编码</span>
+          <input v-model="form.code" class="inp" :disabled="drawerMode === 'edit'" placeholder="如 ST-A01-01-1" />
+        </label>
+        <label class="fld">
+          <span>区域</span>
+          <select v-model="form.zone" class="select">
+            <option v-for="z in ZONE_OPTIONS" :key="z.code" :value="z.code">{{ z.label }}</option>
+          </select>
+        </label>
+        <div class="row2">
+          <label class="fld">
+            <span>巷道编码</span>
+            <input v-model="form.aisle" class="inp" placeholder="如 A" />
+          </label>
+          <label class="fld">
+            <span>状态</span>
+            <select v-model="form.state" class="select">
+              <option v-for="s in availableStates" :key="s" :value="s">{{ STATE_DESC[s] }}</option>
+            </select>
+          </label>
         </div>
+        <div class="row3">
+          <label class="fld"><span>排</span><input v-model.number="form.row" class="inp" type="number" /></label>
+          <label class="fld"><span>列</span><input v-model.number="form.col" class="inp" type="number" /></label>
+          <label class="fld"><span>层</span><input v-model.number="form.layer" class="inp" type="number" /></label>
+        </div>
+        <label class="fld">
+          <span>托盘码（可空）</span>
+          <input v-model="form.pallet" class="inp" placeholder="如 T-1001" />
+        </label>
       </div>
-    </transition>
+      <template #footer>
+        <button class="btn-mini ghost" @click="drawerOpen = false">取消</button>
+        <button class="btn-mini primary" @click="submitForm()">
+          {{ drawerMode === "create" ? "创建" : "保存" }}
+        </button>
+      </template>
+    </Drawer>
 
     <!-- 批量生成抽屉 -->
-    <transition name="slide">
-      <div v-if="genOpen" class="drawer-mask" @click.self="genOpen = false">
-        <div class="drawer">
-          <div class="drawer-head">
-            <h3>批量生成库位</h3>
-            <button class="x" @click="genOpen = false">×</button>
-          </div>
-          <div class="form">
-            <div class="row2">
-              <label class="fld"><span>编码前缀</span><input v-model="genForm.prefix" class="inp" placeholder="如 ST" /></label>
-              <label class="fld"><span>分隔符</span><input v-model="genForm.separator" class="inp" placeholder="-" /></label>
+    <Drawer v-model:open="genOpen" title="批量生成库位">
+      <div class="form">
+        <div class="row2">
+          <label class="fld"><span>编码前缀</span><input v-model="genForm.prefix" class="inp" placeholder="如 ST" /></label>
+          <label class="fld"><span>分隔符</span><input v-model="genForm.separator" class="inp" placeholder="-" /></label>
+        </div>
+        <div class="row2">
+          <label class="fld"><span>巷道前缀</span><input v-model="genForm.aislePrefix" class="inp" placeholder="A" /></label>
+          <label class="fld"><span>巷道补零</span><input v-model.number="genForm.aislePad" class="inp" type="number" /></label>
+        </div>
+        <div class="row2">
+          <label class="fld"><span>排 补零</span><input v-model.number="genForm.rowPad" class="inp" type="number" /></label>
+          <label class="fld"><span>列 补零</span><input v-model.number="genForm.colPad" class="inp" type="number" /></label>
+        </div>
+        <label class="fld"><span>层 补零</span><input v-model.number="genForm.layerPad" class="inp" type="number" /></label>
+        <div class="ranges">
+          <div class="rng" v-for="r in ([
+            ['巷道', 'aisle'], ['排', 'row'], ['列', 'col'], ['层', 'layer'],
+          ] as [string, string][])" :key="r[1]">
+            <span class="rng-title">{{ r[0] }}</span>
+            <div class="rng-inputs">
+              <input v-model.number="genForm[(r[1] + 'Min') as keyof BatchGenerateForm]" class="inp xs" type="number" />
+              <span>~</span>
+              <input v-model.number="genForm[(r[1] + 'Max') as keyof BatchGenerateForm]" class="inp xs" type="number" />
             </div>
-            <div class="row2">
-              <label class="fld"><span>巷道前缀</span><input v-model="genForm.aislePrefix" class="inp" placeholder="A" /></label>
-              <label class="fld"><span>巷道补零</span><input v-model.number="genForm.aislePad" class="inp" type="number" /></label>
-            </div>
-            <div class="row2">
-              <label class="fld"><span>排 补零</span><input v-model.number="genForm.rowPad" class="inp" type="number" /></label>
-              <label class="fld"><span>列 补零</span><input v-model.number="genForm.colPad" class="inp" type="number" /></label>
-            </div>
-            <label class="fld"><span>层 补零</span><input v-model.number="genForm.layerPad" class="inp" type="number" /></label>
-            <div class="ranges">
-              <div class="rng" v-for="r in ([
-                ['巷道', 'aisle'], ['排', 'row'], ['列', 'col'], ['层', 'layer'],
-              ] as [string, string][])" :key="r[1]">
-                <span class="rng-title">{{ r[0] }}</span>
-                <div class="rng-inputs">
-                  <input v-model.number="genForm[(r[1] + 'Min') as keyof BatchGenerateForm]" class="inp xs" type="number" />
-                  <span>~</span>
-                  <input v-model.number="genForm[(r[1] + 'Max') as keyof BatchGenerateForm]" class="inp xs" type="number" />
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="drawer-foot">
-            <button class="btn-mini ghost" @click="genOpen = false">取消</button>
-            <button class="btn-mini primary" @click="submitGen()">生成</button>
           </div>
         </div>
       </div>
-    </transition>
+      <template #footer>
+        <button class="btn-mini ghost" @click="genOpen = false">取消</button>
+        <button class="btn-mini primary" @click="submitGen()">生成</button>
+      </template>
+    </Drawer>
 
     <!-- Confirm 模态 -->
     <div v-if="confirmState.open" class="modal-mask" @click.self="confirmCancel">
@@ -907,51 +893,10 @@ onMounted(() => {
   color: var(--text-dim);
   padding: 0 2px;
 }
-/* 抽屉 */
-.drawer-mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  justify-content: flex-end;
-  z-index: 50;
-}
-.drawer {
-  width: 420px;
-  max-width: 92vw;
-  height: 100%;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.4);
-}
-.drawer-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
-}
-.drawer-head h3 {
-  margin: 0;
-  font-size: 16px;
-}
-.x {
-  background: transparent;
-  border: none;
-  color: var(--text-dim);
-  font-size: 22px;
-  cursor: pointer;
-  line-height: 1;
-}
 .form {
-  padding: 16px 18px;
-  overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  flex: 1;
 }
 .fld {
   display: flex;
@@ -998,13 +943,6 @@ onMounted(() => {
 }
 .rng-inputs .inp.xs {
   width: 100%;
-}
-.drawer-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 14px 18px;
-  border-top: 1px solid var(--border);
 }
 /* 确认弹窗 */
 .modal-mask {
@@ -1069,14 +1007,6 @@ onMounted(() => {
 }
 .toast.info {
   background: #2563eb;
-}
-.slide-enter-active,
-.slide-leave-active {
-  transition: 0.25s;
-}
-.slide-enter-from .drawer,
-.slide-leave-to .drawer {
-  transform: translateX(100%);
 }
 .toast-enter-active,
 .toast-leave-active {

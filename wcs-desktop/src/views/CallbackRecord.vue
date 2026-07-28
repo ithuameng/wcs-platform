@@ -150,83 +150,69 @@
     </div>
 
     <!-- ========== 详情抽屉 ========== -->
-    <Teleport to="body">
-      <div v-if="detailRow" class="drawer-mask" @click.self="detailRow = null" @keyup.esc="detailRow = null"></div>
-      <div v-if="detailRow" class="drawer">
-        <div class="drawer-head">
-          <h3>回调记录 #{{ detailRow.id }}</h3>
-          <button class="btn-icon" @click="detailRow = null"><X :size="18" /></button>
+    <Drawer v-model:open="drawerOpen">
+      <template #title>回调记录 #{{ detailRow?.id }}</template>
+      <div class="meta-grid">
+        <div class="meta-item">
+          <span class="meta-lbl">任务编号</span>
+          <span class="meta-val">{{ detailRow?.taskNo }}</span>
         </div>
-        <div class="drawer-body">
-          <div class="meta-grid">
-            <div class="meta-item">
-              <span class="meta-lbl">任务编号</span>
-              <span class="meta-val">{{ detailRow.taskNo }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-lbl">任务状态</span>
-              <span class="meta-val">{{ detailRow.taskStatus }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-lbl">回调状态</span>
-              <span class="badge" :style="{ background: statusStyle(detailRow.retryStatus).bg, color: statusStyle(detailRow.retryStatus).fg }">
-                {{ statusStyle(detailRow.retryStatus).label }}
-              </span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-lbl">重试次数</span>
-              <span class="meta-val">{{ detailRow.retryCount }} / {{ detailRow.maxRetries }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-lbl">下次重试</span>
-              <span class="meta-val">{{ formatTime(detailRow.nextRetryTime) || '—' }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-lbl">创建时间</span>
-              <span class="meta-val">{{ formatTime(detailRow.createTime) }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-lbl">更新时间</span>
-              <span class="meta-val">{{ formatTime(detailRow.updateTime) }}</span>
-            </div>
-          </div>
-
-          <!-- 分段切换 -->
-          <div class="tabs">
-            <button
-              :class="{ active: detailTab === 'payload' }"
-              @click="detailTab = 'payload'"
-            >请求体</button>
-            <button
-              :class="{ active: detailTab === 'error' }"
-              @click="detailTab = 'error'"
-            >错误信息</button>
-          </div>
-          <div class="tab-content">
-            <div v-if="detailTab === 'payload'">
-              <pre v-if="payloadJson" class="code-block">{{ payloadJson }}</pre>
-              <div v-else class="empty-sm">无请求体数据</div>
-              <button v-if="payloadJson" class="btn btn-sm btn-ghost" @click="copy(payloadJson)">
-                <Copy :size="13" /> 复制
-              </button>
-            </div>
-            <div v-if="detailTab === 'error'">
-              <pre v-if="detailRow.lastError" class="code-block code-block-err">{{ detailRow.lastError }}</pre>
-              <div v-else class="empty-sm">无错误信息</div>
-            </div>
-          </div>
+        <div class="meta-item">
+          <span class="meta-lbl">任务状态</span>
+          <span class="meta-val">{{ detailRow?.taskStatus }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-lbl">回调状态</span>
+          <span class="badge" :style="{ background: statusStyle(detailRow?.retryStatus || '').bg, color: statusStyle(detailRow?.retryStatus || '').fg }">
+            {{ statusStyle(detailRow?.retryStatus || '').label }}
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-lbl">重试次数</span>
+          <span class="meta-val">{{ detailRow?.retryCount }} / {{ detailRow?.maxRetries }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-lbl">下次重试</span>
+          <span class="meta-val">{{ formatTime(detailRow?.nextRetryTime || null) || '—' }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-lbl">创建时间</span>
+          <span class="meta-val">{{ formatTime(detailRow?.createTime || null) }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-lbl">更新时间</span>
+          <span class="meta-val">{{ formatTime(detailRow?.updateTime || null) }}</span>
         </div>
       </div>
-    </Teleport>
+
+      <div class="tabs">
+        <button :class="{ active: detailTab === 'payload' }" @click="detailTab = 'payload'">请求体</button>
+        <button :class="{ active: detailTab === 'error' }" @click="detailTab = 'error'">错误信息</button>
+      </div>
+      <div class="tab-content">
+        <div v-if="detailTab === 'payload'">
+          <pre v-if="payloadJson" class="code-block">{{ payloadJson }}</pre>
+          <div v-else class="empty-sm">无请求体数据</div>
+          <button v-if="payloadJson" class="btn btn-sm btn-ghost" @click="copy(payloadJson)">
+            <Copy :size="13" /> 复制
+          </button>
+        </div>
+        <div v-if="detailTab === 'error'">
+          <pre v-if="detailRow?.lastError" class="code-block code-block-err">{{ detailRow?.lastError }}</pre>
+          <div v-else class="empty-sm">无错误信息</div>
+        </div>
+      </div>
+    </Drawer>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from "vue";
-import { Search, RotateCcw, RefreshCw, X, Copy, FileText, RotateCw } from "lucide-vue-next";
+import { Search, RotateCcw, RefreshCw, Copy, FileText, RotateCw } from "lucide-vue-next";
 import { getCallbacks, resetCallbackRetry } from "@/api/ops";
 import type { CallbackItem, CallbackResponse } from "@/types";
 import { CALLBACK_STATUS_MAP } from "@/types";
+import Drawer from "@/components/Drawer.vue";
 
 // ==================== 筛选 ====================
 const keyword = ref("");
@@ -302,6 +288,12 @@ async function doRetry(row: CallbackItem) {
 
 // ==================== 详情 ====================
 const detailRow = ref<CallbackItem | null>(null);
+
+// v-model:open 桥接 detailRow
+const drawerOpen = computed({
+  get: () => detailRow.value !== null,
+  set: (v) => { if (!v) detailRow.value = null; },
+});
 const detailTab = ref("payload");
 
 const payloadJson = computed(() => {
@@ -699,37 +691,6 @@ function demoData(): CallbackResponse {
 }
 .pager button:disabled { opacity: 0.4; cursor: not-allowed; }
 .page-info { font-size: 13px; color: var(--text-muted); }
-
-/* ====== 抽屉 ====== */
-.drawer-mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,.3);
-  z-index: 1000;
-}
-.drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  width: 520px;
-  height: 100%;
-  background: var(--surface);
-  z-index: 1001;
-  box-shadow: -4px 0 20px rgba(0,0,0,.1);
-  display: flex;
-  flex-direction: column;
-  animation: slideIn .2s ease;
-}
-@keyframes slideIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
-.drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-}
-.drawer-head h3 { font-size: 16px; margin: 0; }
-.drawer-body { flex: 1; overflow: auto; padding: 16px 20px; }
 
 .meta-grid {
   display: grid;

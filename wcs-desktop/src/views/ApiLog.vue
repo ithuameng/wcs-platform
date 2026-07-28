@@ -4,7 +4,6 @@ import {
   Search,
   RotateCcw,
   RefreshCw,
-  X,
   Copy,
   AlertCircle,
   CheckCircle2,
@@ -12,6 +11,7 @@ import {
   Zap,
 } from "lucide-vue-next";
 import { getApiLogs } from "@/api/ops";
+import Drawer from "@/components/Drawer.vue";
 import {
   API_DESC_OPTIONS,
   type ApiLogItem,
@@ -268,10 +268,7 @@ function toast(msg: string) {
 }
 
 // ==================== 键盘 ====================
-function onKey(e: KeyboardEvent) {
-  if (e.key === "Escape" && detailOpen.value) {
-    closeDetail();
-  }
+function onKey(_e: KeyboardEvent) {
 }
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", onKey);
@@ -432,68 +429,56 @@ if (typeof window !== "undefined") {
     </div>
 
     <!-- ====== 详情抽屉 ====== -->
-    <Transition name="slide">
-      <div v-if="detailOpen && detail" class="drawer-overlay" @click.self="closeDetail">
-        <div class="drawer">
-          <div class="drawer-head">
-            <h3>
-              <span class="mono" style="font-size:13px;">{{ detail.apiPath }}</span>
-              <span v-if="detail.success === 1" class="badge badge-ok ml-8"><CheckCircle2 :size="12" /> 成功</span>
-              <span v-else class="badge badge-fail ml-8"><AlertCircle :size="12" /> 失败</span>
-            </h3>
-            <button class="btn-icon" @click="closeDetail"><X :size="18" /></button>
-          </div>
+    <Drawer v-model:open="detailOpen">
+      <template #title>
+        <span class="mono" style="font-size:13px;">{{ detail?.apiPath }}</span>
+        <span v-if="detail?.success === 1" class="badge badge-ok ml-8"><CheckCircle2 :size="12" /> 成功</span>
+        <span v-else class="badge badge-fail ml-8"><AlertCircle :size="12" /> 失败</span>
+      </template>
 
-          <!-- 元信息 -->
-          <div class="drawer-meta">
-            <div class="meta-item">
-              <span class="meta-lbl">描述</span><span class="meta-val">{{ detail.apiDesc }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-lbl">调用时间</span><span class="meta-val">{{ formatTime(detail.createTime) }}</span>
-            </div>
-            <div class="meta-item">
-              <span class="meta-lbl">耗时</span>
-              <span class="meta-val" :class="durationClass(detail.durationMs)">{{ detail.durationMs }}ms</span>
-            </div>
-          </div>
-
-          <!-- 分段切换 -->
-          <div class="tabs">
-            <button
-              v-if="detail.requestBody"
-              class="tab"
-              :class="{ 'tab-on': detailTab === 'request' }"
-              @click="detailTab = 'request'"
-            >请求体</button>
-            <button
-              v-if="detail.responseBody"
-              class="tab"
-              :class="{ 'tab-on': detailTab === 'response' }"
-              @click="detailTab = 'response'"
-            >响应体</button>
-            <button
-              v-if="detail.errorMessage"
-              class="tab tab-err"
-              :class="{ 'tab-on': detailTab === 'error' }"
-              @click="detailTab = 'error'"
-            >错误信息</button>
-          </div>
-
-          <!-- 内容 -->
-          <div class="drawer-body">
-            <pre v-if="detailTab === 'request'" class="code">{{ formatJson(detail.requestBody!) }}</pre>
-            <pre v-else-if="detailTab === 'response'" class="code">{{ formatJson(detail.responseBody!) }}</pre>
-            <pre v-else class="code code-err">{{ detail.errorMessage }}</pre>
-          </div>
-
-          <div class="drawer-foot">
-            <button class="btn btn-primary" @click="copyDetail"><Copy :size="14" /> 复制全部</button>
-            <button class="btn btn-ghost" @click="closeDetail">关闭</button>
-          </div>
+      <div v-if="detail" class="drawer-meta">
+        <div class="meta-item">
+          <span class="meta-lbl">描述</span><span class="meta-val">{{ detail.apiDesc }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-lbl">调用时间</span><span class="meta-val">{{ formatTime(detail.createTime) }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-lbl">耗时</span>
+          <span class="meta-val" :class="durationClass(detail.durationMs)">{{ detail.durationMs }}ms</span>
         </div>
       </div>
-    </Transition>
+
+      <div class="tabs">
+        <button
+          v-if="detail?.requestBody"
+          class="tab"
+          :class="{ 'tab-on': detailTab === 'request' }"
+          @click="detailTab = 'request'"
+        >请求体</button>
+        <button
+          v-if="detail?.responseBody"
+          class="tab"
+          :class="{ 'tab-on': detailTab === 'response' }"
+          @click="detailTab = 'response'"
+        >响应体</button>
+        <button
+          v-if="detail?.errorMessage"
+          class="tab tab-err"
+          :class="{ 'tab-on': detailTab === 'error' }"
+          @click="detailTab = 'error'"
+        >错误信息</button>
+      </div>
+
+      <pre v-if="detailTab === 'request'" class="code">{{ formatJson(detail!.requestBody!) }}</pre>
+      <pre v-else-if="detailTab === 'response'" class="code">{{ formatJson(detail!.responseBody!) }}</pre>
+      <pre v-else class="code code-err">{{ detail?.errorMessage }}</pre>
+
+      <template #footer>
+        <button class="btn btn-ghost" @click="closeDetail">关闭</button>
+        <button class="btn btn-primary" @click="copyDetail"><Copy :size="14" /> 复制全部</button>
+      </template>
+    </Drawer>
   </div>
 </template>
 
@@ -822,41 +807,6 @@ if (typeof window !== "undefined") {
 .pg-dots { color: var(--text-muted); padding: 0 2px; }
 .pg-total { font-size: 12px; color: var(--text-muted); margin-left: 8px; }
 
-/* ====== 抽屉 ====== */
-.drawer-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-  z-index: 1000;
-  display: flex;
-  justify-content: flex-end;
-}
-.drawer {
-  width: 560px;
-  max-width: 90vw;
-  background: var(--surface);
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.15);
-}
-.drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--border);
-}
-.drawer-head h3 {
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-}
 .drawer-meta {
   display: flex;
   gap: 16px;
@@ -902,11 +852,6 @@ if (typeof window !== "undefined") {
 }
 
 /* ====== 代码块 ====== */
-.drawer-body {
-  flex: 1;
-  overflow: auto;
-  padding: 16px 20px;
-}
 .code {
   margin: 0;
   font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
@@ -922,19 +867,7 @@ if (typeof window !== "undefined") {
 }
 .code-err { color: #dc2626; }
 
-/* ====== 抽屉底部 ====== */
-.drawer-foot {
-  display: flex;
-  gap: 10px;
-  padding: 14px 20px;
-  border-top: 1px solid var(--border);
-  justify-content: flex-end;
-}
-
 /* ====== 过渡动画 ====== */
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
-
-.slide-enter-active, .slide-leave-active { transition: transform 0.25s ease; }
-.slide-enter-from, .slide-leave-to { transform: translateX(100%); }
 </style>
