@@ -100,14 +100,14 @@ const kpis = computed(() => {
 const taskTrendOption = computed(() => {
   const dayMap: Record<
     string,
-    { inbound: number; outbound: number; move: number; replenish: number }
+    { inbound: number; outbound: number; move: number; replenish: number; other: number }
   > = {};
   const today = new Date();
   for (let i = 6; i >= 0; i--) {
     const d = new Date(today);
     d.setDate(d.getDate() - i);
     const key = `${d.getMonth() + 1}/${d.getDate()}`;
-    dayMap[key] = { inbound: 0, outbound: 0, move: 0, replenish: 0 };
+    dayMap[key] = { inbound: 0, outbound: 0, move: 0, replenish: 0, other: 0 };
   }
   const dayKeys = Object.keys(dayMap);
   for (const h of historyItems.value) {
@@ -116,22 +116,24 @@ const taskTrendOption = computed(() => {
     const key = `${dt.getMonth() + 1}/${dt.getDate()}`;
     if (!(key in dayMap)) continue;
     const t = h.taskType || "";
-    if (t.startsWith("入库") || t.includes("入库")) dayMap[key].inbound++;
+    if (t.startsWith("入库") || t.includes("入库") || t.includes("回库")) dayMap[key].inbound++;
     else if (t.startsWith("出库")) dayMap[key].outbound++;
     else if (t === "移库") dayMap[key].move++;
-    else dayMap[key].replenish++;
+    else if (t.includes("补")) dayMap[key].replenish++;
+    else dayMap[key].other++;
   }
   return {
     tooltip: { trigger: "axis" },
-    legend: { data: ["入库", "出库", "移库", "其他"], bottom: 0, textStyle: { fontSize: 11 } },
-    grid: { top: 10, right: 12, bottom: 36, left: 42 },
+    legend: { data: ["入库", "出库", "移库", "补货", "其他"], bottom: 0, textStyle: { fontSize: 11 } },
+    grid: { top: 10, right: 12, bottom: 48, left: 42 },
     xAxis: { type: "category", data: dayKeys, axisLabel: { fontSize: 11 } },
     yAxis: { type: "value", minInterval: 1, axisLabel: { fontSize: 11 } },
     series: [
       { name: "入库", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].inbound), itemStyle: { color: c("--primary") } },
       { name: "出库", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].outbound), itemStyle: { color: c("--warning") } },
-      { name: "移库/补货", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].move), itemStyle: { color: c("--info") } },
-      { name: "其他", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].replenish), itemStyle: { color: c("--text-muted") } },
+      { name: "移库", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].move), itemStyle: { color: c("--info") } },
+      { name: "补货", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].replenish), itemStyle: { color: c("--accent") } },
+      { name: "其他", type: "line", smooth: true, symbolSize: 4, data: dayKeys.map((k) => dayMap[k].other), itemStyle: { color: c("--text-muted") } },
     ],
   };
 });
