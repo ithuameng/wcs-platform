@@ -18,6 +18,10 @@ import {
   BatchGenerateForm,
 } from "@/types";
 import Drawer from "@/components/Drawer.vue";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import { useConfirm, confirm } from "@/composables/useConfirm";
+
+const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
 // ============ 筛选 ============
 const filterZone = ref("");
@@ -300,42 +304,6 @@ function toast(text: string, type: "ok" | "err" | "info" = "info") {
   }, 3200);
 }
 
-// ============ Confirm 模态 ============
-const confirmState = reactive({
-  open: false,
-  title: "",
-  message: "",
-  danger: false,
-  confirmText: "确定",
-  cancelText: "取消",
-});
-let confirmResolver: ((v: boolean) => void) | null = null;
-function confirm(opts: {
-  title: string;
-  message: string;
-  danger?: boolean;
-  confirmText?: string;
-  cancelText?: string;
-}): Promise<boolean> {
-  confirmState.title = opts.title;
-  confirmState.message = opts.message;
-  confirmState.danger = !!opts.danger;
-  confirmState.confirmText = opts.confirmText || "确定";
-  confirmState.cancelText = opts.cancelText || "取消";
-  confirmState.open = true;
-  return new Promise((res) => (confirmResolver = res));
-}
-function confirmOk() {
-  confirmState.open = false;
-  confirmResolver?.(true);
-  confirmResolver = null;
-}
-function confirmCancel() {
-  confirmState.open = false;
-  confirmResolver?.(false);
-  confirmResolver = null;
-}
-
 // ============ 演示数据（离线降级） ============
 const DEMO_POSITIONS: Position[] = [
   mk("IN-A01-01-1", "INBOUND_BUFFER", "A", 1, 1, 1, "FREE"),
@@ -590,18 +558,18 @@ onMounted(() => {
     </Drawer>
 
     <!-- Confirm 模态 -->
-    <div v-if="confirmState.open" class="modal-mask" @click.self="confirmCancel">
-      <div class="modal" :class="{ danger: confirmState.danger }">
-        <h3>{{ confirmState.title }}</h3>
-        <p>{{ confirmState.message }}</p>
-        <div class="modal-foot">
-          <button class="btn-mini ghost" @click="confirmCancel">{{ confirmState.cancelText }}</button>
-          <button class="btn-mini" :class="confirmState.danger ? 'danger' : 'primary'" @click="confirmOk">
-            {{ confirmState.confirmText }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmModal
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :danger="confirmDanger"
+      :confirm-text="confirmOkText"
+      :cancel-text="confirmCancelText"
+      :busy="confirmBusy"
+      @update:open="confirmOpen = $event"
+      @confirm="onOk"
+      @cancel="onCancel"
+    />
 
     <!-- Toast -->
     <div class="toasts">
@@ -943,43 +911,6 @@ onMounted(() => {
 }
 .rng-inputs .inp.xs {
   width: 100%;
-}
-/* 确认弹窗 */
-.modal-mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 60;
-}
-.modal {
-  width: 380px;
-  max-width: 92vw;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-}
-.modal.danger {
-  border-color: rgba(239, 68, 68, 0.5);
-}
-.modal h3 {
-  margin: 0 0 8px;
-  font-size: 16px;
-}
-.modal p {
-  margin: 0 0 18px;
-  color: var(--text-dim);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.modal-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
 }
 /* Toast */
 .toasts {

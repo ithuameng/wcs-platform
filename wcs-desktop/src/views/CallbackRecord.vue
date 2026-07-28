@@ -203,6 +203,19 @@
         </div>
       </div>
     </Drawer>
+
+    <ConfirmModal
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :danger="confirmDanger"
+      :confirm-text="confirmOkText"
+      :cancel-text="confirmCancelText"
+      :busy="confirmBusy"
+      @update:open="confirmOpen = $event"
+      @confirm="onOk"
+      @cancel="onCancel"
+    />
   </div>
 </template>
 
@@ -213,6 +226,8 @@ import { getCallbacks, resetCallbackRetry } from "@/api/ops";
 import type { CallbackItem, CallbackResponse } from "@/types";
 import { CALLBACK_STATUS_MAP } from "@/types";
 import Drawer from "@/components/Drawer.vue";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import { useConfirm, confirm } from "@/composables/useConfirm";
 
 // ==================== 筛选 ====================
 const keyword = ref("");
@@ -271,10 +286,16 @@ const statusCounts = computed(() => {
   return map;
 });
 
+const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
+
 // ==================== 重试 ====================
 const retryingId = ref<number | null>(null);
 async function doRetry(row: CallbackItem) {
-  if (!confirm(`确定立即重试回调 #${row.id}（${row.taskNo}）吗？`)) return;
+  const ok = await confirm({
+    title: "重试回调",
+    message: `确定立即重试回调 #${row.id}（${row.taskNo}）吗？`,
+  });
+  if (!ok) return;
   retryingId.value = row.id;
   try {
     await resetCallbackRetry(row.id);

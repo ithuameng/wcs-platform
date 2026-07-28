@@ -4,6 +4,7 @@ import { RefreshCw, Search, Trash2, Zap, X, AlertTriangle, Filter } from "lucide
 import { getOrderPool, cancelPoolOrder, forceOrchestrate, clearPool } from "@/api/ops";
 import type { OrderPoolSnapshot, PooledOrder, OrderStatus } from "@/types";
 import { ORDER_STATUS_TEXT, ORDER_STATUS_ORDER } from "@/types";
+import ConfirmModal from "@/components/ConfirmModal.vue";
 
 // ===== 数据 =====
 const snapshot = ref<OrderPoolSnapshot | null>(null);
@@ -31,18 +32,18 @@ function toast(type: "success" | "error" | "info", text: string, ttl = 2800) {
 // ===== 确认弹窗 =====
 const confirmOpen = ref(false);
 const confirmTitle = ref("");
-const confirmText = ref("");
+const confirmMessage = ref("");
 const confirmDanger = ref(false);
 const confirmBusy = ref(false);
 let confirmAction: (() => Promise<void>) | null = null;
 function askConfirm(opts: {
   title: string;
-  text: string;
+  message: string;
   danger?: boolean;
   onOk: () => Promise<void>;
 }) {
   confirmTitle.value = opts.title;
-  confirmText.value = opts.text;
+  confirmMessage.value = opts.message;
   confirmDanger.value = opts.danger ?? false;
   confirmAction = opts.onOk;
   confirmOpen.value = true;
@@ -57,6 +58,11 @@ async function doConfirm() {
     confirmOpen.value = false;
     confirmAction = null;
   }
+}
+function cancelConfirm() {
+  if (confirmBusy.value) return;
+  confirmOpen.value = false;
+  confirmAction = null;
 }
 
 // ===== 轮询 =====
@@ -274,7 +280,7 @@ async function runOp(fn: () => Promise<any>, okText: string) {
 function onCancel(o: PooledOrder) {
   askConfirm({
     title: "取消订单",
-    text: `确认取消订单 ${o.taskNo} 吗？该订单将移出蓄单池。`,
+    message: `确认取消订单 ${o.taskNo} 吗？该订单将移出蓄单池。`,
     danger: true,
     onOk: async () => {
       await runOp(() => cancelPoolOrder(o.taskNo), "已取消");
@@ -284,7 +290,7 @@ function onCancel(o: PooledOrder) {
 function onForce() {
   askConfirm({
     title: "立即编排",
-    text: "确认立即对蓄单池执行一次编排（忽略蓄单倒计时）？",
+    message: "确认立即对蓄单池执行一次编排（忽略蓄单倒计时）？",
     onOk: async () => {
       await runOp(forceOrchestrate, "已触发编排");
     },
@@ -293,7 +299,7 @@ function onForce() {
 function onClear() {
   askConfirm({
     title: "清空蓄单池",
-    text: "此操作将丢弃蓄单池内所有订单且不可恢复，确认清空？",
+    message: "此操作将丢弃蓄单池内所有订单且不可恢复，确认清空？",
     danger: true,
     onOk: async () => {
       await runOp(clearPool, "已清空");
@@ -577,24 +583,16 @@ function demoData(): OrderPoolSnapshot {
     </div>
 
     <!-- 确认弹窗 -->
-    <div v-if="confirmOpen" class="modal-mask" @click.self="!confirmBusy && (confirmOpen = false)">
-      <div class="modal" :class="{ danger: confirmDanger }">
-        <div class="modal-title">
-          <AlertTriangle v-if="confirmDanger" :size="17" class="mt-ic" />
-          {{ confirmTitle }}
-          <button class="modal-x" :disabled="confirmBusy" @click="confirmOpen = false">
-            <X :size="15" />
-          </button>
-        </div>
-        <div class="modal-body">{{ confirmText }}</div>
-        <div class="modal-actions">
-          <button class="btn-mini" :disabled="confirmBusy" @click="confirmOpen = false">取消</button>
-          <button class="btn-mini danger" :disabled="confirmBusy" @click="doConfirm">
-            {{ confirmBusy ? "处理中…" : "确认" }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmModal
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :danger="confirmDanger"
+      :busy="confirmBusy"
+      @update:open="confirmOpen = $event"
+      @confirm="doConfirm"
+      @cancel="cancelConfirm"
+    />
   </div>
 </template>
 
@@ -1257,56 +1255,5 @@ function demoData(): OrderPoolSnapshot {
     opacity: 0;
     transform: translateY(8px);
   }
-}
-.modal-mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2000;
-}
-.modal {
-  width: 380px;
-  max-width: 90vw;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow-md);
-  padding: 16px 18px;
-}
-.modal.danger {
-  border-top: 3px solid var(--danger);
-}
-.modal-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  color: var(--text-1);
-  margin-bottom: 10px;
-}
-.mt-ic {
-  color: var(--danger);
-}
-.modal-x {
-  margin-left: auto;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  display: flex;
-}
-.modal-body {
-  font-size: 13px;
-  color: var(--text-2);
-  line-height: 1.6;
-  margin-bottom: 16px;
-}
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 </style>

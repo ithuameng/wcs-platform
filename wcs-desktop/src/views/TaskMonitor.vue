@@ -25,6 +25,10 @@ import {
 } from "@/api/ops";
 import type { TaskPlan, TaskStep, AgvStatus } from "@/types";
 import { STEP_STATUS_TEXT } from "@/types";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import { useConfirm, confirm } from "@/composables/useConfirm";
+
+const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
 /* ================= 数据 ================= */
 const tasks = ref<TaskPlan[]>([]);
@@ -198,10 +202,21 @@ async function runOp(
   }
 }
 
-function onPickup(s: TaskStep) {
+async function onPickup(s: TaskStep) {
+  const ok = await confirm({
+    title: "取货完成",
+    message: `确认步骤 ${s.stepId} 取货已完成？`,
+  });
+  if (!ok) return;
   runOp("pickup", s.stepId, () => pickupStep(s.stepId));
 }
-function onComplete(s: TaskStep) {
+async function onComplete(s: TaskStep) {
+  const ok = await confirm({
+    title: "手动完成",
+    message: `确认手动完成步骤 ${s.stepId}？`,
+    danger: true,
+  });
+  if (!ok) return;
   runOp("complete", s.stepId, () => completeStep(s.stepId));
 }
 function onRetry(s: TaskStep) {
@@ -209,14 +224,16 @@ function onRetry(s: TaskStep) {
 }
 
 /* 取消任务：二次确认 */
-const confirmTask = ref<TaskPlan | null>(null);
-function askCancel(t: TaskPlan) {
-  confirmTask.value = t;
-}
-function doCancel() {
-  const t = confirmTask.value;
-  confirmTask.value = null;
-  if (t) runOp("cancel", t.taskNo, () => cancelTask(t.taskNo));
+async function askCancel(t: TaskPlan) {
+  const ok = await confirm({
+    title: "取消任务",
+    message: `确定取消任务 ${t.taskNo}（${t.taskType}）吗？已执行的步骤不会回滚，锁定的库位将按取消流程释放。`,
+    danger: true,
+    confirmText: "确认取消",
+    cancelText: "再想想",
+  });
+  if (!ok) return;
+  runOp("cancel", t.taskNo, () => cancelTask(t.taskNo));
 }
 
 /* ================= Toast ================= */
@@ -647,25 +664,19 @@ function mockAgvs(): AgvStatus[] {
       </aside>
     </div>
 
-    <!-- 取消确认 -->
-    <Teleport to="body">
-      <div v-if="confirmTask" class="mask" @click.self="confirmTask = null">
-        <div class="dialog card">
-          <div class="d-title">
-            <XCircle :size="18" style="color: var(--danger)" /> 取消任务
-          </div>
-          <p>
-            确定取消任务
-            <b class="mono">{{ confirmTask.taskNo }}</b>（{{ confirmTask.taskType }}）吗？
-          </p>
-          <p class="d-tip">已执行的步骤不会回滚，锁定的库位将按取消流程释放。</p>
-          <div class="d-btns">
-            <button class="btn" @click="confirmTask = null">再想想</button>
-            <button class="btn btn-danger" @click="doCancel">确认取消</button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+    <!-- 确认弹窗 -->
+    <ConfirmModal
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :danger="confirmDanger"
+      :confirm-text="confirmOkText"
+      :cancel-text="confirmCancelText"
+      :busy="confirmBusy"
+      @update:open="confirmOpen = $event"
+      @confirm="onOk"
+      @cancel="onCancel"
+    />
 
     <!-- Toast -->
     <Teleport to="body">
@@ -1172,49 +1183,7 @@ function mockAgvs(): AgvStatus[] {
   padding: 16px 0;
 }
 
-/* ===== 弹窗 / Toast ===== */
-.mask {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  display: grid;
-  place-items: center;
-  z-index: 100;
-}
-.dialog {
-  width: 380px;
-  padding: 20px;
-  box-shadow: var(--shadow-lg);
-}
-.d-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 700;
-  margin-bottom: 10px;
-}
-.d-tip {
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-.d-btns {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 16px;
-}
-.btn-danger {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: #fff;
-}
-.btn-danger:hover {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: #fff;
-}
-
+/* ===== Toast ===== */
 .toasts {
   position: fixed;
   top: 68px;

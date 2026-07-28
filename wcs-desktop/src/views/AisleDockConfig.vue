@@ -236,6 +236,19 @@
       </template>
     </Drawer>
   </div>
+
+  <ConfirmModal
+    :open="confirmOpen"
+    :title="confirmTitle"
+    :message="confirmMessage"
+    :danger="confirmDanger"
+    :confirm-text="confirmOkText"
+    :cancel-text="confirmCancelText"
+    :busy="confirmBusy"
+    @update:open="confirmOpen = $event"
+    @confirm="onOk"
+    @cancel="onCancel"
+  />
 </template>
 
 <script setup lang="ts">
@@ -259,6 +272,10 @@ import {
 } from "@/api/ops";
 import type { DockDTO, AisleDockConfig } from "@/types";
 import Drawer from "@/components/Drawer.vue";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import { useConfirm, confirm } from "@/composables/useConfirm";
+
+const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
 // ==================== 状态 ====================
 const loading = ref(false);
@@ -442,7 +459,13 @@ async function doSave() {
 
 async function doDelete() {
   if (!drawer.value) return;
-  if (!confirm(`确定删除巷道 ${drawer.value.aisleCode} 的接驳位配置吗？`)) return;
+  const ok = await confirm({
+    title: "删除配置",
+    message: `确定删除巷道 ${drawer.value.aisleCode} 的接驳位配置吗？`,
+    danger: true,
+    confirmText: "删除",
+  });
+  if (!ok) return;
   saving.value = true;
   try {
     await deleteDockConfig(drawer.value.aisleCode);

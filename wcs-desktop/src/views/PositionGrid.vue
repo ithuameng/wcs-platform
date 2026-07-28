@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch, reactive } from "vue";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import { useConfirm, confirm } from "@/composables/useConfirm";
 import {
   RefreshCw,
   Search,
@@ -10,10 +12,13 @@ import {
   Plus,
   X,
   Send,
+  Pencil,
+  Unlock,
+  Check,
 } from "lucide-vue-next";
-import { getPositions, createTask } from "@/api/ops";
-import type { Position, TaskCreateRequest } from "@/types";
-import { POSITION_STATE_TEXT } from "@/types";
+import { getPositions, createTask, updateLocation, forceUnlockLocation } from "@/api/ops";
+import type { Position, TaskCreateRequest, LocationForm, PositionState } from "@/types";
+import { POSITION_STATE_TEXT, ZONE_OPTIONS } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 
 defineProps<{ title?: string }>();
@@ -25,6 +30,89 @@ const search = ref("");
 const layer = ref(1);
 const autoRefresh = ref(true);
 const selected = ref<Position | null>(null);
+
+const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
+
+// ===== 抽屉编辑模式 =====
+const editingMode = ref(false);
+const eSubmitting = ref(false);
+const form = reactive<LocationForm>({
+  code: "", zone: "", aisle: "", row: null, col: null, layer: null, state: "FREE", pallet: "",
+});
+const eMsg = ref({ text: "", ok: false });
+
+const availableStates = computed(() =>
+  form.zone === "STORAGE" ? stateOrder.filter((s) => s !== "HAS_RACK") : stateOrder,
+);
+
+function openEdit() {
+  if (!selected.value) return;
+  const p = selected.value;
+  form.code = p.code;
+  form.zone = p.zone;
+  form.aisle = p.aisle || "";
+  form.row = p.row ?? null;
+  form.col = p.col ?? null;
+  form.layer = p.level ?? null;
+  form.state = p.state;
+  form.pallet = p.trayCode || "";
+  eMsg.value = { text: "", ok: false };
+  editingMode.value = true;
+}
+
+function cancelEdit() {
+  editingMode.value = false;
+  eMsg.value = { text: "", ok: false };
+}
+
+watch(
+  () => form.zone,
+  () => {
+    if (editingMode.value && availableStates.value.indexOf(form.state as PositionState) === -1) {
+      form.state = availableStates.value[0];
+    }
+  },
+);
+
+async function submitEdit() {
+  if (!selected.value) return;
+  eSubmitting.value = true;
+  try {
+    const res = await updateLocation(selected.value.code, { ...form });
+    if (res.success) {
+      eMsg.value = { text: res.message || "保存成功", ok: true };
+      editingMode.value = false;
+      load();
+    } else {
+      eMsg.value = { text: res.message || "保存失败", ok: false };
+    }
+  } catch (e: any) {
+    eMsg.value = { text: e?.response?.data?.message || e?.message || "请求失败", ok: false };
+  } finally {
+    eSubmitting.value = false;
+  }
+}
+
+async function askUnlock() {
+  if (!selected.value) return;
+  const code = selected.value.code;
+  const ok = await confirm({
+    title: "强制解锁",
+    message: `确认强制解锁库位 ${code}？`,
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    const res = await forceUnlockLocation(code);
+    if (res.success) {
+      editingMode.value = false;
+      selected.value = null;
+      load();
+    }
+  } catch (e: any) {
+    /* ignore */
+  }
+}
 
 // ===== 任务创建模式 =====
 const creatingTask = ref(false);
@@ -66,6 +154,8 @@ function isTaskSelected(p: Position): "start" | "end" | null {
 
 function handleCellClick(p: Position) {
   if (!creatingTask.value) {
+    editingMode.value = false;
+    eMsg.value = { text: "", ok: false };
     selected.value = p;
     return;
   }
@@ -686,11 +776,43 @@ function genMock(): Position[] {
     </div>
 
     <!-- 详情抽屉 -->
-    <Drawer v-model:open="drawerOpen">
+    <Drawer v-model:open="drawerOpen" @close="editingMode = false">
       <template #title>
         <span class="drawer-code mono">{{ selected?.code }}</span>
       </template>
-      <div class="kv">
+
+      <!-- 编辑模式 -->
+      <div v-if="editingMode" class="form">
+        <label class="fld">
+          <span>区域</span>
+          <select v-model="form.zone" class="inp select">
+            <option v-for="z in ZONE_OPTIONS" :key="z.code" :value="z.code">{{ z.label }}</option>
+          </select>
+        </label>
+        <label class="fld">
+          <span>巷道</span>
+          <input v-model="form.aisle" class="inp" placeholder="如 A01" />
+        </label>
+        <div class="row3">
+          <label class="fld"><span>排</span><input v-model.number="form.row" class="inp" type="number" min="1" /></label>
+          <label class="fld"><span>列</span><input v-model.number="form.col" class="inp" type="number" min="1" /></label>
+          <label class="fld"><span>层</span><input v-model.number="form.layer" class="inp" type="number" min="1" /></label>
+        </div>
+        <label class="fld">
+          <span>状态</span>
+          <select v-model="form.state" class="inp select">
+            <option v-for="s in availableStates" :key="s" :value="s">{{ POSITION_STATE_TEXT[s] }}</option>
+          </select>
+        </label>
+        <label class="fld">
+          <span>托盘码</span>
+          <input v-model="form.pallet" class="inp" placeholder="可选" />
+        </label>
+        <div v-if="eMsg.text" class="drawer-msg" :class="{ ok: eMsg.ok }">{{ eMsg.text }}</div>
+      </div>
+
+      <!-- 查看模式 -->
+      <div v-else class="kv">
         <div>
           <label>状态</label>
           <b :class="(selected?.state || '') + '-txt'">{{ selected?.statusText }}</b>
@@ -720,7 +842,37 @@ function genMock(): Position[] {
           <b class="mono">{{ selected?.lockTask ?? "—" }}</b>
         </div>
       </div>
+
+      <template #footer>
+        <template v-if="editingMode">
+          <button class="btn-mini ghost" @click="cancelEdit">取消</button>
+          <button class="btn-mini primary" :disabled="eSubmitting" @click="submitEdit">
+            <Check :size="14" /> 保存
+          </button>
+        </template>
+        <template v-else>
+          <button class="btn-mini ghost" @click="askUnlock" :disabled="!selected?.locked">
+            <Unlock :size="14" /> 强制解锁
+          </button>
+          <button class="btn-mini primary" @click="openEdit">
+            <Pencil :size="14" /> 编辑
+          </button>
+        </template>
+      </template>
     </Drawer>
+
+    <ConfirmModal
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :danger="confirmDanger"
+      :confirm-text="confirmOkText"
+      :cancel-text="confirmCancelText"
+      :busy="confirmBusy"
+      @update:open="confirmOpen = $event"
+      @confirm="onOk"
+      @cancel="onCancel"
+    />
   </div>
 </template>
 
@@ -1046,6 +1198,102 @@ function genMock(): Position[] {
   opacity: 0.35;
   cursor: not-allowed;
 }
+
+/* 抽屉表单 */
+.drawer-code {
+  font-family: var(--font-mono);
+  font-size: 15px;
+}
+.kv {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.kv div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kv label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.kv b {
+  font-size: 15px;
+  color: var(--text);
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.fld .inp, .fld .select {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+}
+.fld .inp:focus, .fld .select:focus {
+  border-color: var(--primary);
+  outline: none;
+}
+.row3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+.drawer-msg {
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid var(--warning);
+}
+.drawer-msg.ok {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success);
+}
+.btn-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.btn-mini:hover { border-color: var(--text-2); color: var(--text); }
+.btn-mini.primary {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.btn-mini.primary:hover { background: var(--primary-600); }
+.btn-mini.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+}
+.btn-mini.ghost:hover { color: var(--text); background: var(--surface-2); }
+.btn-mini:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 图例 */
 .legend {
