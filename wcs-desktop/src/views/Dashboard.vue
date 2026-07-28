@@ -149,10 +149,10 @@ const STATE_LABEL: Record<string, string> = {
   LOCKED: "锁定",
 };
 const stateColors: Record<string, string> = {
-  FREE: c("--text-muted"),
-  HAS_RACK: c("--primary"),
-  HAS_RACK_GOODS: c("--success"),
-  LOCKED: c("--warning"),
+  FREE: "#d1d5db",
+  HAS_RACK: "#93c5fd",
+  HAS_RACK_GOODS: "#86efac",
+  LOCKED: "#fdba74",
 };
 
 const zoneAlerts = computed(() => {
@@ -174,9 +174,6 @@ const zoneAlerts = computed(() => {
   if (map.OUTBOUND_RACK_BUFFER.HAS_RACK === 0 && total("OUTBOUND_RACK_BUFFER") > 0) {
     alerts.push({ zone: "OUTBOUND_RACK_BUFFER", message: "出库空架缓存区无空架" });
   }
-  if (map.INBOUND_BUFFER.FREE === 0 && total("INBOUND_BUFFER") > 0) {
-    alerts.push({ zone: "INBOUND_BUFFER", message: "入库缓存区无空闲位" });
-  }
   return alerts;
 });
 
@@ -190,6 +187,8 @@ const zoneStackOption = computed(() => {
       map[p.zone][p.state]++;
     }
   }
+  const alertZones = new Set(zoneAlerts.value.map((a) => a.zone));
+  const dangerColor = c("--danger") || "#ef4444";
   return {
     tooltip: {
       trigger: "axis",
@@ -202,7 +201,6 @@ const zoneStackOption = computed(() => {
           total += item.value || 0;
         }
         for (const item of params) {
-          const stateKey = Object.keys(STATE_LABEL).find((k) => STATE_LABEL[k] === item.seriesName) || "";
           html += `${item.marker} ${item.seriesName}: ${item.value}<br/>`;
         }
         html += `<hr style="margin:4px 0;border:none;border-top:1px solid ${c("--border")}"/>合计: ${total}`;
@@ -214,11 +212,19 @@ const zoneStackOption = computed(() => {
       bottom: 0,
       textStyle: { fontSize: 11 },
     },
-    grid: { top: 10, right: 12, bottom: 48, left: 42 },
+    grid: { top: 20, right: 12, bottom: 48, left: 42 },
     xAxis: {
       type: "category",
-      data: ZONE_ORDER.map((z) => ZONE_LABEL[z]),
-      axisLabel: { fontSize: 10 },
+      data: ZONE_ORDER.map((z) => {
+        const label = ZONE_LABEL[z];
+        return alertZones.has(z) ? `{alert|⚠ ${label}}` : label;
+      }),
+      axisLabel: {
+        fontSize: 10,
+        rich: {
+          alert: { color: dangerColor, fontWeight: "bold", fontSize: 10 },
+        },
+      },
     },
     yAxis: {
       type: "value",
@@ -234,10 +240,13 @@ const zoneStackOption = computed(() => {
         barWidth: 28,
         stack: "total",
         itemStyle: { color: stateColors.FREE },
-        data: ZONE_ORDER.map((z) => map[z].FREE),
+        data: ZONE_ORDER.map((z) => ({
+          value: map[z].FREE,
+          itemStyle: alertZones.has(z) ? { color: dangerColor } : { color: stateColors.FREE },
+        })),
         markArea: {
           silent: true,
-          itemStyle: { color: "rgba(239, 68, 68, 0.12)" },
+          itemStyle: { color: "rgba(239, 68, 68, 0.15)" },
           data: zoneAlerts.value.map((a) => [
             { name: a.message, xAxis: ZONE_LABEL[a.zone] },
             { xAxis: ZONE_LABEL[a.zone] },
@@ -249,21 +258,30 @@ const zoneStackOption = computed(() => {
         type: "bar",
         stack: "total",
         itemStyle: { color: stateColors.HAS_RACK },
-        data: ZONE_ORDER.map((z) => map[z].HAS_RACK),
+        data: ZONE_ORDER.map((z) => ({
+          value: map[z].HAS_RACK,
+          itemStyle: alertZones.has(z) ? { color: dangerColor } : { color: stateColors.HAS_RACK },
+        })),
       },
       {
         name: "有货",
         type: "bar",
         stack: "total",
         itemStyle: { color: stateColors.HAS_RACK_GOODS },
-        data: ZONE_ORDER.map((z) => map[z].HAS_RACK_GOODS),
+        data: ZONE_ORDER.map((z) => ({
+          value: map[z].HAS_RACK_GOODS,
+          itemStyle: alertZones.has(z) ? { color: dangerColor } : { color: stateColors.HAS_RACK_GOODS },
+        })),
       },
       {
         name: "锁定",
         type: "bar",
         stack: "total",
         itemStyle: { color: stateColors.LOCKED },
-        data: ZONE_ORDER.map((z) => map[z].LOCKED),
+        data: ZONE_ORDER.map((z) => ({
+          value: map[z].LOCKED,
+          itemStyle: alertZones.has(z) ? { color: dangerColor } : { color: stateColors.LOCKED },
+        })),
       },
     ],
   };
@@ -441,14 +459,12 @@ onUnmounted(() => {
         <div class="chart-title">任务趋势（近 7 天）</div>
         <v-chart :option="taskTrendOption" :autoresize="true" style="height: 260px" />
       </div>
-      <div class="chart-card">
+      <div class="chart-card" :class="{ 'chart-card-alert': zoneAlerts.length }">
         <div class="chart-title-row">
           <div class="chart-title">各区域库位状态</div>
-          <div v-if="zoneAlerts.length" class="chart-alert">
-            <span v-for="(a, i) in zoneAlerts" :key="a.zone" class="alert-tag">
-              {{ a.message }}
-            </span>
-          </div>
+        </div>
+        <div v-if="zoneAlerts.length" class="alert-banner">
+          <span v-for="a in zoneAlerts" :key="a.zone" class="alert-text">{{ a.message }}</span>
         </div>
         <v-chart :option="zoneStackOption" :autoresize="true" style="height: 260px" />
       </div>
@@ -555,21 +571,29 @@ onUnmounted(() => {
   justify-content: space-between;
   margin-bottom: 12px;
 }
-.chart-alert {
+.chart-card-alert {
+  border-color: var(--danger, #ef4444) !important;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.35), var(--shadow-sm);
+  animation: alert-pulse 2s ease-in-out infinite;
+}
+@keyframes alert-pulse {
+  0%, 100% { box-shadow: 0 0 14px rgba(239, 68, 68, 0.35), var(--shadow-sm); }
+  50% { box-shadow: 0 0 24px rgba(239, 68, 68, 0.55), var(--shadow-sm); }
+}
+.alert-banner {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
-  max-width: 60%;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  background: rgba(239, 68, 68, 0.12);
+  border-left: 3px solid var(--danger, #ef4444);
+  border-radius: 6px;
 }
-.alert-tag {
-  font-size: 11px;
-  color: #fff;
-  background: var(--danger, #ef4444);
-  padding: 3px 8px;
-  border-radius: 12px;
-  line-height: 1.3;
-  white-space: nowrap;
+.alert-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--danger, #ef4444);
 }
 
 /* loading */
