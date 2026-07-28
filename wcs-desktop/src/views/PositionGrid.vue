@@ -20,6 +20,7 @@ import { getPositions, createTask, updateLocation, forceUnlockLocation } from "@
 import type { Position, TaskCreateRequest, LocationForm, PositionState } from "@/types";
 import { POSITION_STATE_TEXT, ZONE_OPTIONS } from "@/types";
 import Drawer from "@/components/Drawer.vue";
+import { useCrossHighlight } from "@/composables/useCrossHighlight";
 
 defineProps<{ title?: string }>();
 
@@ -32,6 +33,25 @@ const autoRefresh = ref(true);
 const selected = ref<Position | null>(null);
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
+
+// 跨页面联动：接收 TaskMonitor 高亮要求
+const crossHL = useCrossHighlight();
+
+// 高亮库位码集合
+const crossCodes = computed(() => crossHL?.codes.value ?? new Set());
+
+// 高亮关联的任务号
+const crossTaskNo = computed(() => crossHL?.taskNo.value);
+
+// 统计：全部位置中有多少匹配高亮码
+const crossTotalInGrid = computed(() => {
+  const codes = crossCodes.value;
+  if (codes.size === 0) return 0;
+  const allCodes = new Set(positions.value.map((p) => p.code));
+  let n = 0;
+  for (const c of codes) if (allCodes.has(c)) n++;
+  return n;
+});
 
 // ===== 抽屉编辑模式 =====
 const editingMode = ref(false);
@@ -333,6 +353,19 @@ const filteredPositions = computed(() => {
     return true;
   });
 });
+
+// 当前视图中可见的高亮库位数
+const crossVisibleCount = computed(() => {
+  const codes = crossCodes.value;
+  if (codes.size === 0) return 0;
+  const visible = new Set(filteredPositions.value.map((p) => p.code));
+  let n = 0;
+  for (const c of codes) if (visible.has(c)) n++;
+  return n;
+});
+
+// 当前视图是否还有未显示的高亮库位（在其他层级或区域）
+const crossHasRemainder = computed(() => crossTotalInGrid.value > crossVisibleCount.value);
 
 const layers = computed(() => {
   const s = new Set(positions.value.map((p) => p.level).filter((v) => v != null) as number[]);
@@ -653,6 +686,12 @@ function genMock(): Position[] {
       </button>
     </div>
 
+    <!-- 跨页高亮通知条 -->
+    <div v-if="crossTaskNo" class="cross-banner">
+      <span>关联任务 {{ crossTaskNo }} &middot; 高亮 {{ crossVisibleCount }}/{{ crossTotalInGrid }} 个库位<span v-if="crossHasRemainder"> (其余在其他层级或区域)</span></span>
+      <button class="cross-clear" @click="crossHL?.clear()">清除</button>
+    </div>
+
     <div v-if="usingMock" class="mock-tip">
       ⚠ 后端未连接，当前展示<strong>演示数据</strong>，仅供界面设计预览。
     </div>
@@ -728,6 +767,7 @@ function genMock(): Position[] {
                 isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) === 'start' ? 'task-start' : '',
                 isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) === 'end' ? 'task-end' : '',
                 creatingTask && !isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) && cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?.locked ? 'task-invalid' : '',
+                crossCodes.has(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?.code) ? 'cross-hl' : '',
               ]"
               :style="{
                 borderColor: zoneBorder(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))),
@@ -759,6 +799,7 @@ function genMock(): Position[] {
               isTaskSelected(p) === 'start' ? 'task-start' : '',
               isTaskSelected(p) === 'end' ? 'task-end' : '',
               creatingTask && !isTaskSelected(p) && p.locked ? 'task-invalid' : '',
+              crossCodes.has(p.code) ? 'cross-hl' : '',
             ]"
             :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
             :title="p.code + ' · ' + (p.zoneDesc || p.zone)"
@@ -1523,5 +1564,52 @@ function genMock(): Position[] {
   font-size: 14px;
   color: var(--text);
   font-weight: 600;
+}
+
+/* ===== 跨页高亮联动 ===== */
+.cross-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  margin: 0 0 2px;
+  background: rgba(234, 88, 12, 0.08);
+  border: 1px solid rgba(234, 88, 12, 0.25);
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.cross-banner strong {
+  color: var(--warning);
+  font-family: var(--mono);
+}
+.cross-clear {
+  background: transparent;
+  border: 1px solid rgba(234, 88, 12, 0.3);
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--warning);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.cross-clear:hover {
+  background: var(--warning);
+  color: #fff;
+}
+
+/* 高亮脉冲动画 */
+@keyframes cross-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px var(--warning), 0 0 8px rgba(234, 88, 12, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 3px var(--warning), 0 0 16px rgba(234, 88, 12, 0.6);
+  }
+}
+.cell.cross-hl,
+.chip.cross-hl {
+  z-index: 5;
+  animation: cross-pulse 1.5s ease-in-out infinite;
 }
 </style>

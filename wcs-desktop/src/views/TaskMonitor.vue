@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Bot,
   AlertTriangle,
+  Crosshair,
   ChevronDown,
   ArrowRight,
   Inbox,
@@ -27,6 +28,7 @@ import type { TaskPlan, TaskStep, AgvStatus } from "@/types";
 import { STEP_STATUS_TEXT } from "@/types";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
+import { useCrossHighlight } from "@/composables/useCrossHighlight";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -81,6 +83,26 @@ function hasFailed(t: TaskPlan) {
 }
 function hasExecuting(t: TaskPlan) {
   return t.steps.some((s) => s.status === "EXECUTING");
+}
+
+// 跨页面联动：点击任务 → 高亮 PositionGrid 关联库位
+const crossHL = useCrossHighlight();
+const crossSelectedTaskNo = computed(() => crossHL?.taskNo.value ?? null);
+
+function locateTask(t: TaskPlan) {
+  if (!crossHL) return;
+  if (crossHL.taskNo.value === t.taskNo) {
+    crossHL.clear();
+    return;
+  }
+  const codes: string[] = [];
+  if (t.fromCode) codes.push(t.fromCode);
+  if (t.toCode) codes.push(t.toCode);
+  for (const s of t.steps) {
+    if (s.from) codes.push(s.from);
+    if (s.to) codes.push(s.to);
+  }
+  crossHL.set(t.taskNo, codes);
 }
 /** 已完成/已取消的任务不应再显示 */
 function isTaskActive(t: TaskPlan): boolean {
@@ -481,7 +503,7 @@ function mockAgvs(): AgvStatus[] {
           v-for="t in filteredTasks"
           :key="t.taskNo"
           class="task card"
-          :class="{ 'has-fail': hasFailed(t) }"
+          :class="{ 'has-fail': hasFailed(t), 'cross-selected': crossSelectedTaskNo === t.taskNo }"
         >
           <div class="bar" :style="{ background: typeColor(t.taskType) }" />
           <div class="t-head">
@@ -515,6 +537,14 @@ function mockAgvs(): AgvStatus[] {
                 <ArrowRight :size="13" />
                 {{ t.toCode || "自动分配" }}
               </span>
+              <button
+                class="btn btn-locate"
+                :class="{ on: crossSelectedTaskNo === t.taskNo }"
+                title="定位关联库位"
+                @click="locateTask(t)"
+              >
+                <Crosshair :size="14" />
+              </button>
               <button
                 class="btn btn-cancel"
                 :disabled="isPending('cancel', t.taskNo) || !!t.cancelRejectReason"
@@ -838,6 +868,10 @@ function mockAgvs(): AgvStatus[] {
 .task.has-fail {
   border-color: var(--danger-soft);
 }
+.task.cross-selected {
+  border-color: var(--warning);
+  background: linear-gradient(to right, rgba(234, 88, 12, 0.06), transparent 50%);
+}
 .bar {
   position: absolute;
   left: 0;
@@ -891,6 +925,29 @@ function mockAgvs(): AgvStatus[] {
   border-color: var(--danger);
   color: var(--danger);
   background: var(--danger-soft);
+}
+
+.btn-locate {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.btn-locate:hover {
+  border-color: var(--warning);
+  color: var(--warning);
+  background: rgba(234, 88, 12, 0.08);
+}
+.btn-locate.on {
+  background: var(--warning);
+  color: #fff;
+  border-color: var(--warning);
 }
 
 /* 进度 */

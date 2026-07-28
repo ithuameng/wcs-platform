@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { provideCrossHighlight } from "./composables/useCrossHighlight";
 import {
   LayoutGrid,
   Table2,
@@ -145,6 +146,9 @@ const splitRatio = ref(50);
 const PAGE_STORAGE_KEY = "wcs-page-state";
 const isDragging = ref(false);
 
+// cross-highlight: 跨页面联动（TaskMonitor → PositionGrid）
+const crossHL = provideCrossHighlight();
+
 // ===== 全屏模式 =====
 const isFullscreen = ref(false);
 
@@ -190,6 +194,8 @@ function toggleSplit() {
     const keys = Object.keys(pages) as PageKey[];
     const idx = keys.indexOf(active.value);
     rightActive.value = keys[(idx + 1) % keys.length];
+  } else {
+    crossHL.clear();
   }
 }
 
