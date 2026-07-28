@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import {
   LayoutGrid,
   Table2,
@@ -18,6 +18,8 @@ import {
   PanelLeftClose,
   PanelLeft,
   Columns2,
+  Maximize,
+  Minimize,
 } from "lucide-vue-next";
 import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -140,7 +142,21 @@ const leftActive = ref<PageKey>("grid");
 const rightActive = ref<PageKey>("monitor");
 const activePane = ref<"left" | "right">("left");
 const splitRatio = ref(50);
+const PAGE_STORAGE_KEY = "wcs-page-state";
 const isDragging = ref(false);
+
+// ===== 全屏模式 =====
+const isFullscreen = ref(false);
+
+function toggleFullscreen() {
+  isFullscreen.value = !isFullscreen.value;
+}
+
+function onEscape(e: KeyboardEvent) {
+  if (e.key === "Escape" && isFullscreen.value) {
+    isFullscreen.value = false;
+  }
+}
 
 const leftLabel = computed(() => {
   for (const g of navGroups)
@@ -233,29 +249,66 @@ function toggleTheme() {
 }
 
 onMounted(() => {
+  // 主题
   const saved = localStorage.getItem("wcs-theme");
   if (saved === "dark") {
     isDark.value = true;
     document.documentElement.setAttribute("data-theme", "dark");
   }
+  // 页面记忆：恢复上次的页面和分屏状态
+  const pageState = localStorage.getItem(PAGE_STORAGE_KEY);
+  if (pageState) {
+    try {
+      const s = JSON.parse(pageState);
+      if (s.active && pages[s.active as PageKey]) active.value = s.active;
+      if (s.splitMode) {
+        splitMode.value = true;
+        if (s.leftActive && pages[s.leftActive as PageKey]) leftActive.value = s.leftActive;
+        if (s.rightActive && pages[s.rightActive as PageKey]) rightActive.value = s.rightActive;
+        if (s.activePane === "left" || s.activePane === "right") activePane.value = s.activePane;
+        if (typeof s.splitRatio === "number") splitRatio.value = s.splitRatio;
+      }
+    } catch { /* ignore corrupt state */ }
+  }
+  // 时钟
   timer = setInterval(() => {
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     clock.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }, 1000);
+  // 健康检查
   checkHealth();
   healthTimer = setInterval(checkHealth, 10000);
+  // 键盘事件
+  document.addEventListener("keydown", onEscape);
 });
+
+// 页面记忆：保存变化
+watch(
+  [active, splitMode, leftActive, rightActive, activePane, splitRatio],
+  () => {
+    localStorage.setItem(PAGE_STORAGE_KEY, JSON.stringify({
+      active: active.value,
+      splitMode: splitMode.value,
+      leftActive: leftActive.value,
+      rightActive: rightActive.value,
+      activePane: activePane.value,
+      splitRatio: splitRatio.value,
+    }));
+  },
+  { deep: true }
+);
 
 onUnmounted(() => {
   clearInterval(timer);
   if (healthTimer) clearInterval(healthTimer);
+  document.removeEventListener("keydown", onEscape);
 });
 </script>
 
 <template>
-  <div class="layout">
-    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed }">
+  <div class="layout" :class="{ fullscreen: isFullscreen }">
+    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed, 'fullscreen-hide': isFullscreen }">
       <div class="brand">
         <div class="logo"><Boxes :size="20" /></div>
         <div class="brand-txt">
@@ -305,7 +358,7 @@ onUnmounted(() => {
     </aside>
 
     <section class="main">
-      <header class="topbar">
+      <header class="topbar" :class="{ 'fullscreen-hide': isFullscreen }">
         <div class="crumb">
           <button class="collapse-btn" @click="toggleSidebar" :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'">
             <PanelLeftClose v-if="!sidebarCollapsed" :size="17" />
@@ -327,6 +380,10 @@ onUnmounted(() => {
         <div class="top-actions">
           <button class="split-toggle" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
             <Columns2 :size="17" />
+          </button>
+          <button class="fullscreen-toggle" @click="toggleFullscreen" :title="isFullscreen ? '退出全屏' : '全屏模式'">
+            <Minimize v-if="isFullscreen" :size="17" />
+            <Maximize v-else :size="17" />
           </button>
           <span class="clock mono">{{ clock }}</span>
         </div>
@@ -357,6 +414,12 @@ onUnmounted(() => {
         </div>
       </div>
     </section>
+
+    <!-- 全屏浮动退出按钮 -->
+    <button v-if="isFullscreen" class="fullscreen-exit" @click="isFullscreen = false" title="退出全屏 (Esc)">
+      <Minimize :size="18" />
+      <span>退出全屏</span>
+    </button>
   </div>
 </template>
 
@@ -755,5 +818,70 @@ onUnmounted(() => {
 .nav-item.pane-right .nav-pane-dot {
   background: var(--accent-soft, #ecfdf5);
   color: var(--accent, #059669);
+}
+
+/* ===== 全屏模式 ===== */
+.layout.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: var(--bg);
+}
+.layout.fullscreen .main {
+  padding: 0;
+}
+.layout.fullscreen .content,
+.layout.fullscreen .content-split {
+  padding: 0;
+}
+.fullscreen-hide {
+  display: none !important;
+}
+
+/* 全屏按钮 */
+.fullscreen-toggle {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s;
+}
+.fullscreen-toggle:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--surface-3);
+}
+
+/* 浮动退出按钮 */
+.fullscreen-exit {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+  opacity: 0.3;
+  transition: opacity 0.2s;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+.fullscreen-exit:hover {
+  opacity: 1;
+  color: var(--primary);
+  border-color: var(--primary);
 }
 </style>
