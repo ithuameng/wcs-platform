@@ -121,7 +121,7 @@ function toggleTheme() {
 
 onMounted(() => {
   const saved = localStorage.getItem("wcs-theme");
-  if (saved === "dark" || (!saved && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+  if (saved === "dark") {
     isDark.value = true;
     document.documentElement.setAttribute("data-theme", "dark");
   }
