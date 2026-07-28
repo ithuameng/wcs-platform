@@ -91,6 +91,16 @@ const kpis = computed(() => {
   };
 });
 
+function parseTime(raw: any): Date | null {
+  if (!raw) return null;
+  if (Array.isArray(raw)) {
+    const [y, m, d, hh = 0, mm = 0, ss = 0] = raw;
+    return new Date(y, m - 1, d, hh, mm, ss);
+  }
+  const dt = new Date(raw);
+  return isNaN(dt.getTime()) ? null : dt;
+}
+
 // ===== task trend chart (by day) =====
 const taskTrendOption = computed(() => {
   const dayMap: Record<
@@ -106,7 +116,7 @@ const taskTrendOption = computed(() => {
   }
   const dayKeys = Object.keys(dayMap);
   for (const h of historyItems.value) {
-    const dt = h.createTime ? new Date(h.createTime) : null;
+    const dt = parseTime(h.createTime);
     if (!dt) continue;
     const key = `${dt.getMonth() + 1}/${dt.getDate()}`;
     if (!(key in dayMap)) continue;
@@ -142,18 +152,6 @@ const ZONE_LABEL: Record<string, string> = {
   DOCK: "接驳区",
   STORAGE: "存储区",
 };
-const STATE_LABEL: Record<string, string> = {
-  FREE: "空闲",
-  HAS_RACK: "空架",
-  HAS_RACK_GOODS: "有货",
-  LOCKED: "锁定",
-};
-const stateColors: Record<string, string> = {
-  FREE: "#d1d5db",
-  HAS_RACK: "#93c5fd",
-  HAS_RACK_GOODS: "#86efac",
-  LOCKED: "#fdba74",
-};
 
 const zoneAlerts = computed(() => {
   const alerts: { zone: string; message: string }[] = [];
@@ -187,127 +185,110 @@ const zoneStackOption = computed(() => {
       map[p.zone][p.state]++;
     }
   }
+  const STATES = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"] as const;
+  const stateLabels = ["空闲", "空架", "有货", "锁定"];
+  const stateColors = ["#94a3b8", "#3b82f6", "#22c55e", "#f59e0b"];
   const alertZones = new Set(zoneAlerts.value.map((a) => a.zone));
-  const dangerColor = c("--danger") || "#ef4444";
+
+  const bg = c("--surface") || "#fff";
+  const txt = c("--text") || "#1e293b";
+  const txtMuted = c("--text-muted") || "#94a3b8";
+  const danger = c("--danger") || "#ef4444";
+
+  const zones = ZONE_ORDER.map((z) => ZONE_LABEL[z] || z);
+  const seriesData = STATES.map((s, si) => ({
+    name: stateLabels[si],
+    type: "bar" as const,
+    stack: "total",
+    barWidth: 22,
+    itemStyle: { color: stateColors[si], borderRadius: si === STATES.length - 1 ? [0, 4, 4, 0] : 0 },
+    label: {
+      show: true,
+      position: "inside" as const,
+      fontSize: 11,
+      fontWeight: 600,
+      color: "#fff",
+      formatter: (p: any) => (p.value > 0 ? p.value : ""),
+    },
+    data: ZONE_ORDER.map((z) => map[z][s]),
+  }));
+
   return {
     tooltip: {
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
+      trigger: "axis" as const,
+      axisPointer: { type: "shadow" as const },
+      backgroundColor: bg,
+      borderColor: c("--border") || "#e2e8f0",
+      textStyle: { color: txt, fontSize: 13 },
       formatter: (params: any[]) => {
-        const zone = ZONE_LABEL[params[0]?.name] || params[0]?.name;
-        let html = `<b>${zone}</b><br/>`;
+        const zone = params[0]?.axisValue || "";
         let total = 0;
+        let html = `<b>${zone}</b><br/>`;
         for (const item of params) {
-          total += item.value || 0;
+          const v = item.value || 0;
+          total += v;
+          html += `${item.marker} ${item.seriesName}：<b>${v}</b><br/>`;
         }
-        for (const item of params) {
-          html += `${item.marker} ${item.seriesName}: ${item.value}<br/>`;
-        }
-        html += `<hr style="margin:4px 0;border:none;border-top:1px solid ${c("--border")}"/>合计: ${total}`;
+        html += `<span style="color:${txtMuted}">合计：${total}</span>`;
         return html;
       },
     },
     legend: {
-      data: ["空闲", "空架", "有货", "锁定"],
+      data: stateLabels,
       bottom: 0,
-      textStyle: { fontSize: 11 },
+      textStyle: { fontSize: 11, color: txtMuted },
+      itemWidth: 12,
+      itemHeight: 12,
+      itemGap: 16,
     },
-    grid: { top: 20, right: 12, bottom: 48, left: 42 },
+    grid: { top: 10, right: 40, bottom: 36, left: 110 },
     xAxis: {
-      type: "category",
-      data: ZONE_ORDER.map((z) => {
-        const label = ZONE_LABEL[z];
-        return alertZones.has(z) ? `{alert|⚠ ${label}}` : label;
-      }),
-      axisLabel: {
-        fontSize: 10,
-        rich: {
-          alert: { color: dangerColor, fontWeight: "bold", fontSize: 10 },
-        },
-      },
+      type: "value" as const,
+      show: false,
     },
     yAxis: {
-      type: "value",
-      minInterval: 1,
-      name: "库位数",
-      nameTextStyle: { fontSize: 11 },
-      axisLabel: { fontSize: 11 },
-    },
-    series: [
-      {
-        name: "空闲",
-        type: "bar",
-        barWidth: 28,
-        stack: "total",
-        itemStyle: { color: stateColors.FREE },
-        data: ZONE_ORDER.map((z) => ({
-          value: map[z].FREE,
-          itemStyle: alertZones.has(z) ? { color: dangerColor } : { color: stateColors.FREE },
-        })),
-        markArea: {
-          silent: true,
-          itemStyle: { color: "rgba(239, 68, 68, 0.15)" },
-          data: zoneAlerts.value.map((a) => [
-            { name: a.message, xAxis: ZONE_LABEL[a.zone] },
-            { xAxis: ZONE_LABEL[a.zone] },
-          ]),
+      type: "category" as const,
+      data: zones,
+      inverse: true,
+      axisLabel: {
+        fontSize: 12,
+        color: txt,
+        fontWeight: 500,
+        formatter: (v: string) => {
+          const zKey = ZONE_ORDER.find((z) => (ZONE_LABEL[z] || z) === v);
+          return alertZones.has(zKey!) ? `{alert|⚠ ${v}}` : v;
         },
+        rich: { alert: { color: danger, fontWeight: "bold", fontSize: 12 } },
       },
-      {
-        name: "空架",
-        type: "bar",
-        stack: "total",
-        itemStyle: { color: stateColors.HAS_RACK },
-        data: ZONE_ORDER.map((z) => ({
-          value: map[z].HAS_RACK,
-          itemStyle: alertZones.has(z) ? { color: dangerColor } : { color: stateColors.HAS_RACK },
-        })),
-      },
-      {
-        name: "有货",
-        type: "bar",
-        stack: "total",
-        itemStyle: { color: stateColors.HAS_RACK_GOODS },
-        data: ZONE_ORDER.map((z) => ({
-          value: map[z].HAS_RACK_GOODS,
-          itemStyle: alertZones.has(z) ? { color: dangerColor } : { color: stateColors.HAS_RACK_GOODS },
-        })),
-      },
-      {
-        name: "锁定",
-        type: "bar",
-        stack: "total",
-        itemStyle: { color: stateColors.LOCKED },
-        data: ZONE_ORDER.map((z) => ({
-          value: map[z].LOCKED,
-          itemStyle: alertZones.has(z) ? { color: dangerColor } : { color: stateColors.LOCKED },
-        })),
-      },
-    ],
+      axisTick: { show: false },
+      axisLine: { show: false },
+    },
+    series: seriesData,
   };
 });
 
 // ===== 每小时吞吐率（入库 / 出库 / 移库） =====
 const throughputOption = computed(() => {
-  const hourMap: Record<string, { inbound: number; outbound: number; move: number }> = {};
+  const hourBuckets: { start: Date; key: string; inbound: number; outbound: number; move: number }[] = [];
   const now = new Date();
-  // 最近 12 小时
   for (let i = 11; i >= 0; i--) {
     const d = new Date(now);
     d.setHours(d.getHours() - i, 0, 0, 0);
     const key = `${d.getHours().toString().padStart(2, "0")}:00`;
-    hourMap[key] = { inbound: 0, outbound: 0, move: 0 };
+    hourBuckets.push({ start: d, key, inbound: 0, outbound: 0, move: 0 });
   }
-  const hours = Object.keys(hourMap);
+  const hours = hourBuckets.map((b) => b.key);
+
   for (const h of historyItems.value) {
-    const dt = h.createTime ? new Date(h.createTime) : null;
+    const dt = parseTime(h.createTime);
     if (!dt) continue;
-    const key = `${dt.getHours().toString().padStart(2, "0")}:00`;
-    if (!(key in hourMap)) continue;
+    const ts = dt.getTime();
+    const bucket = hourBuckets.find((b) => ts >= b.start.getTime() && ts < b.start.getTime() + 3600000);
+    if (!bucket) continue;
     const t = h.taskType || "";
-    if (t.startsWith("入库") || t.includes("入库") || t.includes("回库")) hourMap[key].inbound++;
-    else if (t.startsWith("出库")) hourMap[key].outbound++;
-    else if (t.startsWith("移库") || t.includes("移库")) hourMap[key].move++;
+    if (t.startsWith("入库") || t.includes("入库") || t.includes("回库")) bucket.inbound++;
+    else if (t.startsWith("出库")) bucket.outbound++;
+    else if (t.startsWith("移库") || t.includes("移库")) bucket.move++;
   }
   return {
     tooltip: { trigger: "axis" },
@@ -322,21 +303,21 @@ const throughputOption = computed(() => {
         barWidth: 10,
         barGap: "20%",
         itemStyle: { color: c("--primary"), borderRadius: [3, 3, 0, 0] },
-        data: hours.map((k) => hourMap[k].inbound),
+        data: hours.map((k) => hourBuckets.find((b) => b.key === k)?.inbound ?? 0),
       },
       {
         name: "出库",
         type: "bar",
         barWidth: 10,
         itemStyle: { color: c("--warning"), borderRadius: [3, 3, 0, 0] },
-        data: hours.map((k) => hourMap[k].outbound),
+        data: hours.map((k) => hourBuckets.find((b) => b.key === k)?.outbound ?? 0),
       },
       {
         name: "移库",
         type: "bar",
         barWidth: 10,
         itemStyle: { color: c("--success"), borderRadius: [3, 3, 0, 0] },
-        data: hours.map((k) => hourMap[k].move),
+        data: hours.map((k) => hourBuckets.find((b) => b.key === k)?.move ?? 0),
       },
     ],
   };

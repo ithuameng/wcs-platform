@@ -38,7 +38,7 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 const crossHL = useCrossHighlight();
 
 // 高亮库位码集合
-const crossCodes = computed(() => crossHL?.codes.value ?? new Set());
+const crossCodes = computed(() => crossHL?.codes.value ?? new Set<string>());
 
 // 高亮关联的任务号
 const crossTaskNo = computed(() => crossHL?.taskNo.value);

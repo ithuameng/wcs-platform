@@ -51,7 +51,7 @@ function normalizePosition(p: PositionRaw): Position {
     state: safeState,
     status: safeState,
     statusText: POSITION_STATE_TEXT[safeState],
-    locked: p.lockedByTask != null && p.lockedByTask !== '',
+    locked: safeState === 'LOCKED' || (p.lockedByTask != null && p.lockedByTask !== ''),
     lockTask: p.lockedByTask ?? null,
     trayCode: p.palletCode ?? null,
   };
