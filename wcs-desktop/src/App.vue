@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Sun,
   Moon,
+  Settings,
 } from "lucide-vue-next";
 import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -25,6 +26,8 @@ import ApiLog from "@/views/ApiLog.vue";
 import ControlPanel from "@/views/ControlPanel.vue";
 import CallbackRecord from "@/views/CallbackRecord.vue";
 import AisleDockConfig from "@/views/AisleDockConfig.vue";
+
+const BACKEND_URL = `http://${window.location.hostname}:12000`;
 
 type PageKey =
   | "dashboard"
@@ -104,14 +107,22 @@ const activeLabel = computed(() => {
   return "";
 });
 
-function go(k: PageKey) {
-  active.value = k;
+function handleClick(it: { key: string; label: string; icon: any; url?: string }) {
+  if (it.url) {
+    window.open(it.url, "_blank");
+    return;
+  }
+  active.value = it.key as PageKey;
 }
 
 const clock = ref(new Date().toLocaleTimeString());
 let timer: ReturnType<typeof setInterval>;
 
 const isDark = ref(false);
+
+function openBackend() {
+  window.open(BACKEND_URL, "_blank");
+}
 
 function toggleTheme() {
   isDark.value = !isDark.value;
@@ -154,7 +165,7 @@ onUnmounted(() => {
             :key="it.key"
             class="nav-item"
             :class="{ active: active === it.key }"
-            @click="go(it.key)"
+            @click="handleClick(it)"
           >
             <component :is="it.icon" :size="17" />
             <span>{{ it.label }}</span>
@@ -163,11 +174,17 @@ onUnmounted(() => {
       </nav>
 
       <div class="sidebar-foot">
-        <span class="dot" /> 服务连接正常
-        <button class="theme-toggle" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
+        <span class="dot" />
+        <span class="status-text">服务连接正常</span>
+        <div class="foot-actions">
+          <button class="footer-btn" @click="openBackend" title="系统配置">
+            <Settings :size="15" />
+          </button>
+          <button class="theme-toggle" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
           <Sun v-if="isDark" :size="15" />
           <Moon v-else :size="15" />
         </button>
+        </div>
       </div>
     </aside>
 
@@ -292,6 +309,11 @@ onUnmounted(() => {
   color: var(--text-2);
   border-top: 1px solid var(--border);
   margin-top: 8px;
+  line-height: 1;
+}
+.status-text {
+  display: inline-flex;
+  align-items: center;
 }
 .dot {
   width: 8px;
@@ -300,8 +322,30 @@ onUnmounted(() => {
   background: var(--success);
   box-shadow: 0 0 0 3px var(--success-soft);
 }
-.theme-toggle {
+.foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
+}
+.footer-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.footer-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.theme-toggle {
   width: 30px;
   height: 30px;
   display: grid;
