@@ -17,6 +17,7 @@ import {
   Settings,
   PanelLeftClose,
   PanelLeft,
+  Columns2,
 } from "lucide-vue-next";
 import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -114,7 +115,15 @@ function handleClick(it: { key: string; label: string; icon: any; url?: string }
     window.open(it.url, "_blank");
     return;
   }
-  active.value = it.key as PageKey;
+  if (splitMode.value) {
+    if (activePane.value === "left") {
+      leftActive.value = it.key as PageKey;
+    } else {
+      rightActive.value = it.key as PageKey;
+    }
+  } else {
+    active.value = it.key as PageKey;
+  }
 }
 
 const clock = ref(new Date().toLocaleTimeString());
@@ -124,6 +133,78 @@ const isDark = ref(false);
 const sidebarCollapsed = ref(false);
 const connected = ref(false);
 const checkingHealth = ref(true);
+
+// ===== 分屏模式 =====
+const splitMode = ref(false);
+const leftActive = ref<PageKey>("grid");
+const rightActive = ref<PageKey>("monitor");
+const activePane = ref<"left" | "right">("left");
+const splitRatio = ref(50);
+const isDragging = ref(false);
+
+const leftLabel = computed(() => {
+  for (const g of navGroups)
+    for (const it of g.items) if (it.key === leftActive.value) return it.label;
+  return "";
+});
+const rightLabel = computed(() => {
+  for (const g of navGroups)
+    for (const it of g.items) if (it.key === rightActive.value) return it.label;
+  return "";
+});
+
+function isNavActive(key: PageKey): boolean {
+  if (splitMode.value) return leftActive.value === key || rightActive.value === key;
+  return active.value === key;
+}
+function navPaneDot(key: PageKey): "" | "L" | "R" | "LR" {
+  if (!splitMode.value) return "";
+  const l = leftActive.value === key;
+  const r = rightActive.value === key;
+  if (l && r) return "LR";
+  if (l) return "L";
+  if (r) return "R";
+  return "";
+}
+
+function toggleSplit() {
+  splitMode.value = !splitMode.value;
+  if (splitMode.value) {
+    leftActive.value = active.value;
+    const keys = Object.keys(pages) as PageKey[];
+    const idx = keys.indexOf(active.value);
+    rightActive.value = keys[(idx + 1) % keys.length];
+  }
+}
+
+function switchPane(pane: "left" | "right") {
+  activePane.value = pane;
+}
+
+// 拖拽分隔线
+function onSplitterMouseDown(e: MouseEvent) {
+  isDragging.value = true;
+  document.body.style.cursor = "col-resize";
+  document.body.style.userSelect = "none";
+  e.preventDefault();
+  document.addEventListener("mousemove", onDragMove);
+  document.addEventListener("mouseup", onDragEnd);
+}
+function onDragMove(e: MouseEvent) {
+  if (!isDragging.value) return;
+  const container = document.querySelector(".content-split") as HTMLElement | null;
+  if (!container) return;
+  const rect = container.getBoundingClientRect();
+  const pct = ((e.clientX - rect.left) / rect.width) * 100;
+  splitRatio.value = Math.max(25, Math.min(75, pct));
+}
+function onDragEnd() {
+  isDragging.value = false;
+  document.body.style.cursor = "";
+  document.body.style.userSelect = "";
+  document.removeEventListener("mousemove", onDragMove);
+  document.removeEventListener("mouseup", onDragEnd);
+}
 
 function toggleSidebar() {
   sidebarCollapsed.value = !sidebarCollapsed.value;
@@ -190,11 +271,16 @@ onUnmounted(() => {
             v-for="it in g.items"
             :key="it.key"
             class="nav-item"
-            :class="{ active: active === it.key }"
+            :class="{
+              active: isNavActive(it.key),
+              'pane-left': splitMode && activePane === 'left' && leftActive === it.key,
+              'pane-right': splitMode && activePane === 'right' && rightActive === it.key,
+            }"
             @click="handleClick(it)"
           >
             <component :is="it.icon" :size="17" />
             <span>{{ it.label }}</span>
+            <span v-if="navPaneDot(it.key)" class="nav-pane-dot">{{ navPaneDot(it.key) }}</span>
           </button>
         </div>
       </nav>
@@ -225,17 +311,50 @@ onUnmounted(() => {
             <PanelLeftClose v-if="!sidebarCollapsed" :size="17" />
             <PanelLeft v-else :size="17" />
           </button>
-          <span class="crumb-root">运营视图</span>
-          <span class="crumb-sep">/</span>
-          <span class="crumb-cur">{{ activeLabel }}</span>
+          <template v-if="!splitMode">
+            <span class="crumb-root">运营视图</span>
+            <span class="crumb-sep">/</span>
+            <span class="crumb-cur">{{ activeLabel }}</span>
+          </template>
+          <template v-else>
+            <span class="crumb-root">分屏模式</span>
+            <span class="crumb-sep">|</span>
+            <span class="crumb-cur pane-label" :class="{ 'pane-active': activePane === 'left' }" @click="switchPane('left')">L: {{ leftLabel }}</span>
+            <span class="crumb-sep">·</span>
+            <span class="crumb-cur pane-label" :class="{ 'pane-active': activePane === 'right' }" @click="switchPane('right')">R: {{ rightLabel }}</span>
+          </template>
         </div>
         <div class="top-actions">
+          <button class="split-toggle" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
+            <Columns2 :size="17" />
+          </button>
           <span class="clock mono">{{ clock }}</span>
         </div>
       </header>
 
-      <div class="content">
+      <div v-if="!splitMode" class="content">
         <component :is="pages[active]" :title="activeLabel" />
+      </div>
+      <div v-else class="content-split">
+        <div
+          class="split-pane"
+          :class="{ focused: activePane === 'left' }"
+          :style="{ width: splitRatio + '%' }"
+          @click="switchPane('left')"
+        >
+          <component :is="pages[leftActive]" :title="leftLabel" />
+        </div>
+        <div class="split-divider" @mousedown="onSplitterMouseDown">
+          <div class="divider-handle" />
+        </div>
+        <div
+          class="split-pane"
+          :class="{ focused: activePane === 'right' }"
+          style="flex: 1"
+          @click="switchPane('right')"
+        >
+          <component :is="pages[rightActive]" :title="rightLabel" />
+        </div>
       </div>
     </section>
   </div>
@@ -267,6 +386,7 @@ onUnmounted(() => {
 .sidebar.collapsed .brand-txt,
 .sidebar.collapsed .nav-group-title,
 .sidebar.collapsed .nav-item span,
+.sidebar.collapsed .nav-pane-dot,
 .sidebar.collapsed .status-text,
 .sidebar.collapsed .foot-actions {
   display: none;
@@ -506,6 +626,11 @@ onUnmounted(() => {
   color: var(--text);
   font-weight: 600;
 }
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .clock {
   font-size: 13px;
   color: var(--text-2);
@@ -518,5 +643,117 @@ onUnmounted(() => {
   min-height: 0;
   padding: 18px 22px;
   overflow: auto;
+}
+
+/* ===== 分屏模式 ===== */
+.content-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+.split-pane {
+  min-width: 0;
+  overflow: auto;
+  padding: 18px;
+  transition: border-color 0.15s;
+  border: 2px solid transparent;
+  border-radius: 6px;
+}
+.split-pane.focused {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.split-divider {
+  width: 12px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--border);
+  transition: background 0.15s;
+  z-index: 10;
+}
+.split-divider:hover {
+  background: var(--primary);
+}
+.divider-handle {
+  width: 3px;
+  height: 40px;
+  border-radius: 2px;
+  background: var(--text-muted);
+  transition: background 0.15s;
+}
+.split-divider:hover .divider-handle {
+  background: #fff;
+}
+
+/* 顶栏分屏按钮 */
+.split-toggle {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s;
+  margin-right: 8px;
+}
+.split-toggle:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--surface-3);
+}
+.split-toggle.active {
+  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+/* 面包屑里的分屏窗格标签 */
+.pane-label {
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 4px;
+  transition: all 0.15s;
+  border: 1px solid transparent;
+}
+.pane-label:hover {
+  background: var(--surface-3);
+}
+.pane-label.pane-active {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* 导航项上的 L/R 指示器 */
+.nav-pane-dot {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  width: 20px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  line-height: 1;
+}
+.nav-item.pane-left .nav-pane-dot {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.nav-item.pane-right .nav-pane-dot {
+  background: var(--accent-soft, #ecfdf5);
+  color: var(--accent, #059669);
 }
 </style>
