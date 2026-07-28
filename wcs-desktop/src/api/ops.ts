@@ -15,6 +15,7 @@ import type {
   CallbackResponse,
   AvailableDocksResponse,
   AisleDockListResponse,
+  TaskCreateRequest,
 } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
 
@@ -133,6 +134,11 @@ export function retryStep(stepId: string): Promise<OpResult> {
 /** 取消任务 */
 export function cancelTask(taskNo: string): Promise<OpResult> {
   return http.post(`/ops/tasks/${taskNo}/cancel`).then((r) => r.data);
+}
+
+/** 运营端创建任务（source=SYSTEM，不回调 WMS） */
+export function createTask(req: TaskCreateRequest): Promise<OpResult> {
+  return http.post("/ops/task/create", req).then((r) => r.data);
 }
 
 // ===== 历史任务 =====

@@ -557,7 +557,6 @@ function mockAgvs(): AgvStatus[] {
                     <Bot :size="13" /> {{ s.assignedAgvId }}
                   </span>
                   <span v-if="s.palletCode" class="meta mono">托盘 {{ s.palletCode }}</span>
-                  <span v-if="s.storageAisleCode" class="meta">巷道 {{ s.storageAisleCode }}</span>
                   <span v-if="s.failReason" class="fail-reason" :title="s.failReason">
                     <AlertTriangle :size="13" /> {{ s.failReason }}
                   </span>

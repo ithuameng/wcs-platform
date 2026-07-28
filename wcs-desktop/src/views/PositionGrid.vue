@@ -7,9 +7,12 @@ import {
   Boxes,
   CircleDot,
   LayoutGrid,
+  Plus,
+  X,
+  Send,
 } from "lucide-vue-next";
-import { getPositions } from "@/api/ops";
-import type { Position } from "@/types";
+import { getPositions, createTask } from "@/api/ops";
+import type { Position, TaskCreateRequest } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 
@@ -22,6 +25,157 @@ const search = ref("");
 const layer = ref(1);
 const autoRefresh = ref(true);
 const selected = ref<Position | null>(null);
+
+// ===== 任务创建模式 =====
+const creatingTask = ref(false);
+const taskType = ref<TaskCreateRequest["taskType"]>("INBOUND");
+const taskStart = ref<Position | null>(null);
+const taskEnd = ref<Position | null>(null);
+const taskMaxHeight = ref<number | null>(null);
+const taskSubmitting = ref(false);
+const taskMsg = ref({ text: "", ok: false });
+
+// 入库合法起点区域
+const INBOUND_START_ZONES = new Set(["INBOUND_BUFFER", "OUTBOUND_BUFFER", "OUTBOUND_RACK_BUFFER"]);
+// 存储区（入库终点 / 出库起点 / 移库起终点）
+const STORAGE_ZONE = "STORAGE";
+
+function isValidTaskStart(p: Position, type: string): boolean {
+  if (p._empty || p.locked) return false;
+  switch (type) {
+    case "INBOUND":
+      return INBOUND_START_ZONES.has(p.zone);
+    case "OUTBOUND":
+    case "MOVE":
+      return p.zone === STORAGE_ZONE;
+    default:
+      return false;
+  }
+}
+
+function isValidTaskEnd(p: Position): boolean {
+  if (p._empty || p.locked) return false;
+  return p.zone === STORAGE_ZONE;
+}
+
+function isTaskSelected(p: Position): "start" | "end" | null {
+  if (taskStart.value?.code === p.code) return "start";
+  if (taskEnd.value?.code === p.code) return "end";
+  return null;
+}
+
+function handleCellClick(p: Position) {
+  if (!creatingTask.value) {
+    selected.value = p;
+    return;
+  }
+  if (p._empty) return;
+
+  // 点击已被选中的 -> 取消选中
+  if (taskStart.value?.code === p.code) {
+    taskStart.value = null;
+    taskEnd.value = null; // 重置终点
+    taskMsg.value = { text: "", ok: false };
+    return;
+  }
+  if (taskEnd.value?.code === p.code) {
+    taskEnd.value = null;
+    taskMsg.value = { text: "", ok: false };
+    return;
+  }
+
+  // 选择起点
+  if (!taskStart.value) {
+    if (!isValidTaskStart(p, taskType.value)) {
+      taskMsg.value = { text: `该位置不可作为 ${taskTypeLabel(taskType.value)} 起点`, ok: false };
+      return;
+    }
+    taskStart.value = p;
+    taskEnd.value = null;
+    taskMsg.value = { text: `已选起点: ${p.code}，请点击终点`, ok: true };
+    return;
+  }
+
+  // 选择终点
+  if (!taskEnd.value) {
+    if (taskType.value === "OUTBOUND") return; // 出库不需要终点
+    if (!isValidTaskEnd(p)) {
+      taskMsg.value = { text: "该位置不可作为终点（需要存储区 FREE/占用状态）", ok: false };
+      return;
+    }
+    if (p.code === taskStart.value.code) {
+      taskMsg.value = { text: "起点和终点不能相同", ok: false };
+      return;
+    }
+    taskEnd.value = p;
+    taskMsg.value = { text: `已选: ${taskStart.value.code} → ${p.code}，可提交`, ok: true };
+    return;
+  }
+}
+
+function taskTypeLabel(t: string) {
+  return { INBOUND: "入库", OUTBOUND: "出库", MOVE: "移库" }[t] ?? t;
+}
+
+function resetTaskForm(clearMsg = false) {
+  taskStart.value = null;
+  taskEnd.value = null;
+  taskMaxHeight.value = null;
+  if (clearMsg) taskMsg.value = { text: "", ok: false };
+}
+
+function enableCreateMode() {
+  creatingTask.value = true;
+  resetTaskForm(true);
+}
+
+function cancelCreateMode() {
+  creatingTask.value = false;
+  resetTaskForm(true);
+}
+
+function onTaskTypeChange() {
+  resetTaskForm(true);
+}
+
+async function submitTask() {
+  if (!taskStart.value) {
+    taskMsg.value = { text: "请先选择起点", ok: false };
+    return;
+  }
+  if ((taskType.value === "INBOUND" || taskType.value === "MOVE") && !taskEnd.value) {
+    taskMsg.value = { text: "请选择目标库位", ok: false };
+    return;
+  }
+  if (taskType.value === "INBOUND" && taskMaxHeight.value == null) {
+    taskMsg.value = { text: "入库任务限高为必填项", ok: false };
+    return;
+  }
+
+  taskSubmitting.value = true;
+  taskMsg.value = { text: "正在创建任务...", ok: true };
+  try {
+    const req: TaskCreateRequest = {
+      taskType: taskType.value,
+      fromCode: taskStart.value.code,
+    };
+    if (taskEnd.value) req.toCode = taskEnd.value.code;
+    if (taskMaxHeight.value != null) req.maxHeight = taskMaxHeight.value;
+
+    const res = await createTask(req);
+    if (res.success) {
+      taskMsg.value = { text: `任务创建成功: ${res.taskNo || ""}`, ok: true };
+      resetTaskForm();
+      load(); // 刷新库位
+    } else {
+      taskMsg.value = { text: res.message || "创建失败", ok: false };
+    }
+  } catch (e: any) {
+    taskMsg.value = { text: e?.response?.data?.message || e?.message || "请求失败", ok: false };
+  } finally {
+    taskSubmitting.value = false;
+  }
+}
 
 // v-model:open 桥接
 const drawerOpen = computed({
@@ -336,6 +490,61 @@ function genMock(): Position[] {
         <button class="btn btn-primary" :disabled="loading" @click="load">
           <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
         </button>
+        <button
+          class="btn task-create-btn"
+          :class="{ on: creatingTask }"
+          :disabled="usingMock"
+          :title="usingMock ? '演示数据下不可创建任务' : ''"
+          @click="creatingTask ? cancelCreateMode() : enableCreateMode()"
+        >
+          <Plus :size="15" /> {{ creatingTask ? "退出创建" : "创建任务" }}
+        </button>
+      </div>
+    </div>
+
+    <!-- 任务创建面板 -->
+    <div v-if="creatingTask" class="task-panel">
+      <div class="task-panel-row">
+        <label>任务类型</label>
+        <select v-model="taskType" @change="onTaskTypeChange" class="task-type-select">
+          <option value="INBOUND">入库</option>
+          <option value="OUTBOUND">出库</option>
+          <option value="MOVE">移库</option>
+        </select>
+
+        <template v-if="taskType !== 'OUTBOUND'">
+          <label>限高 (mm) <span v-if="taskType === 'INBOUND'" class="required">*</span></label>
+          <input
+            type="number"
+            v-model.number="taskMaxHeight"
+            class="task-height-input"
+            :placeholder="taskType === 'INBOUND' ? '必填' : '可选'"
+            min="0"
+          />
+        </template>
+
+        <template v-if="taskStart">
+          <span class="task-tag start">
+            <i class="task-tag-dot s"></i>起点: {{ taskStart.code }}
+          </span>
+        </template>
+        <template v-if="taskEnd">
+          <span class="task-tag end">
+            <i class="task-tag-dot e"></i>终点: {{ taskEnd.code }}
+          </span>
+        </template>
+
+        <span class="task-spacer"></span>
+
+        <button class="btn task-submit-btn" :disabled="taskSubmitting" @click="submitTask">
+          <Send :size="14" /> 提交
+        </button>
+        <button class="btn task-cancel-btn" @click="cancelCreateMode">
+          <X :size="14" /> 取消
+        </button>
+      </div>
+      <div v-if="taskMsg.text" class="task-msg" :class="{ ok: taskMsg.ok }">
+        {{ taskMsg.text }}
       </div>
     </div>
 
@@ -419,12 +628,16 @@ function genMock(): Position[] {
                 cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty
                   ? 'blank'
                   : cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)).state,
+                !creatingTask &&
                 selected &&
                 selected.code ===
                   cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?.code
                   ? 'sel'
                   : '',
                 zoneBorder(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) ? 'zone-bd' : '',
+                isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) === 'start' ? 'task-start' : '',
+                isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) === 'end' ? 'task-end' : '',
+                creatingTask && !isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) && cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?.locked ? 'task-invalid' : '',
               ]"
               :style="{
                 borderColor: zoneBorder(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))),
@@ -438,7 +651,7 @@ function genMock(): Position[] {
               "
               @click="
                 !cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty &&
-                  (selected = cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)))
+                  handleCellClick(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)))
               "
             ></div>
           </template>
@@ -450,10 +663,16 @@ function genMock(): Position[] {
             v-for="(p, idx) in aisleLayouts[a]?.cells"
             :key="idx"
             class="cell chip"
-            :class="[p.state, selected?.code === p.code ? 'sel' : '']"
+            :class="[
+              p.state,
+              !creatingTask && selected?.code === p.code ? 'sel' : '',
+              isTaskSelected(p) === 'start' ? 'task-start' : '',
+              isTaskSelected(p) === 'end' ? 'task-end' : '',
+              creatingTask && !isTaskSelected(p) && p.locked ? 'task-invalid' : '',
+            ]"
             :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
             :title="p.code + ' · ' + (p.zoneDesc || p.zone)"
-            @click="selected = p"
+            @click="handleCellClick(p)"
           >
             <span class="chip-code">{{ p.code }}</span>
             <span class="chip-state">{{ p.statusText }}</span>
@@ -682,6 +901,150 @@ function genMock(): Position[] {
   padding: 8px 14px;
   border-radius: var(--radius-sm);
   font-size: 13px;
+}
+
+/* ===== 任务创建面板 ===== */
+.task-create-btn.on {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: var(--warning);
+}
+.task-panel {
+  background: var(--surface);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.task-panel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.task-panel-row label {
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.required {
+  color: var(--danger);
+  font-weight: 700;
+}
+.task-type-select {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.task-height-input {
+  width: 90px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+}
+.task-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.task-tag.start {
+  background: var(--primary-soft);
+  color: var(--primary-600);
+  border: 1px solid var(--primary);
+}
+.task-tag.end {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success);
+}
+.task-tag-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.task-tag-dot.s {
+  background: var(--primary);
+}
+.task-tag-dot.e {
+  background: var(--success);
+}
+.task-spacer {
+  flex: 1;
+}
+.task-submit-btn {
+  padding: 5px 14px;
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.task-submit-btn:hover {
+  background: var(--primary-600);
+}
+.task-submit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.task-cancel-btn {
+  padding: 5px 14px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.task-cancel-btn:hover {
+  border-color: var(--text-2);
+  color: var(--text);
+}
+.task-msg {
+  font-size: 12.5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid var(--warning);
+}
+.task-msg.ok {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success);
+}
+
+/* 任务模式下的 cell 标识 */
+.cell.task-start {
+  box-shadow: 0 0 0 2px var(--primary), 0 0 8px rgba(0,102,255,.35);
+  z-index: 2;
+  position: relative;
+}
+.cell.task-end {
+  box-shadow: 0 0 0 2px var(--success), 0 0 8px rgba(34,197,94,.35);
+  z-index: 2;
+  position: relative;
+}
+.cell.task-invalid {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 /* 图例 */

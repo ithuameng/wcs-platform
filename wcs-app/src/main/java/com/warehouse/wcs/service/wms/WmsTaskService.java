@@ -90,20 +90,34 @@ public class WmsTaskService {
      * 处理入库任务（带最大堆高）：蓄单池启用时入池，否则直接编排下发。
      */
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight) {
+        return processInbound(taskNo, fromCode, toCode, maxHeight, TaskSource.WMS);
+    }
+
+    /**
+     * 处理入库任务（指定来源）。
+     */
+    public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
         if (isOrderPoolEnabled()) {
-            return inboundToPool(taskNo, fromCode, toCode, maxHeight);
+            return inboundToPool(taskNo, fromCode, toCode, maxHeight, source);
         }
-        return inboundDirect(taskNo, fromCode, toCode, maxHeight);
+        return inboundDirect(taskNo, fromCode, toCode, maxHeight, source);
     }
 
     /**
      * 处理出库任务：蓄单池启用时入池，否则直接编排下发（目标仓位由系统自动分配）。
      */
     public Map<String, Object> processOutbound(String taskNo, String fromCode) {
+        return processOutbound(taskNo, fromCode, TaskSource.WMS);
+    }
+
+    /**
+     * 处理出库任务（指定来源）。
+     */
+    public Map<String, Object> processOutbound(String taskNo, String fromCode, TaskSource source) {
         if (isOrderPoolEnabled()) {
-            return outboundToPool(taskNo, fromCode);
+            return outboundToPool(taskNo, fromCode, source);
         }
-        return outboundDirect(taskNo, fromCode);
+        return outboundDirect(taskNo, fromCode, source);
     }
 
     /**
@@ -112,7 +126,14 @@ public class WmsTaskService {
      * @param maxHeight 移库最大堆高（可选，null 表示不限制）
      */
     public Map<String, Object> processMove(String taskNo, String fromCode, String toCode, Integer maxHeight) {
-        return moveDirect(taskNo, fromCode, toCode, maxHeight);
+        return processMove(taskNo, fromCode, toCode, maxHeight, TaskSource.WMS);
+    }
+
+    /**
+     * 处理移库任务（指定来源）。
+     */
+    public Map<String, Object> processMove(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
+        return moveDirect(taskNo, fromCode, toCode, maxHeight, source);
     }
 
     // ================= 任务取消 =================
@@ -224,16 +245,19 @@ public class WmsTaskService {
 
     // ── 蓄单池入池逻辑 ──
 
-    private Map<String, Object> inboundToPool(String taskNo, String fromCode, String toCode, Integer maxHeight) {
+    private Map<String, Object> inboundToPool(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
         if (taskPlanStore.exists(taskNo) || (orderPoolService != null && orderPoolService.contains(taskNo))) {
             throw new RuntimeException("任务号重复，已存在执行中/蓄单池中: " + taskNo);
         }
 
         Position fromPos = positionService.getPosition(fromCode);
         if (fromPos == null) throw new RuntimeException("入库源位置不存在: " + fromCode);
-        if (fromPos.getZoneType() != ZoneType.INBOUND_BUFFER && fromPos.getZoneType() != ZoneType.OUTBOUND_BUFFER)
-            throw new RuntimeException(String.format("入库源位置区域错误: %s (所属区域=%s, 期望=%s 或 %s)",
-                    fromCode, fromPos.getZoneType().getCode(), ZoneType.INBOUND_BUFFER.getCode(), ZoneType.OUTBOUND_BUFFER.getCode()));
+        if (fromPos.getZoneType() != ZoneType.INBOUND_BUFFER
+                && fromPos.getZoneType() != ZoneType.OUTBOUND_BUFFER
+                && fromPos.getZoneType() != ZoneType.OUTBOUND_RACK_BUFFER)
+            throw new RuntimeException(String.format("入库源位置区域错误: %s (所属区域=%s, 期望=%s / %s / %s)",
+                    fromCode, fromPos.getZoneType().getCode(), ZoneType.INBOUND_BUFFER.getCode(),
+                    ZoneType.OUTBOUND_BUFFER.getCode(), ZoneType.OUTBOUND_RACK_BUFFER.getCode()));
         if (fromPos.getState() != PositionState.HAS_RACK_GOODS)
             throw new RuntimeException(String.format("入库源位置状态不满足: %s (当前=%s, 期望=%s)",
                     fromCode, fromPos.getState().getDesc(), PositionState.HAS_RACK_GOODS.getDesc()));
@@ -250,10 +274,10 @@ public class WmsTaskService {
         String aisleCode = positionService.getAisleCode(toCode);
         if (aisleCode == null) {
             log.warn("[蓄单池-入库] 无法推断巷道，改为直接编排: taskNo={}, toCode={}", taskNo, toCode);
-            return inboundDirect(taskNo, fromCode, toCode, maxHeight);
+            return inboundDirect(taskNo, fromCode, toCode, maxHeight, source);
         }
 
-        PooledOrder order = new PooledOrder(taskNo, "INBOUND", fromCode, toCode, aisleCode, 99, TaskSource.WMS, maxHeight);
+        PooledOrder order = new PooledOrder(taskNo, "INBOUND", fromCode, toCode, aisleCode, 99, source, maxHeight);
         if (!orderPoolService.addOrder(order))
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
 
@@ -266,7 +290,7 @@ public class WmsTaskService {
         return result;
     }
 
-    private Map<String, Object> outboundToPool(String taskNo, String fromCode) {
+    private Map<String, Object> outboundToPool(String taskNo, String fromCode, TaskSource source) {
         if (taskPlanStore.exists(taskNo) || (orderPoolService != null && orderPoolService.contains(taskNo))) {
             throw new RuntimeException("任务号重复，已存在执行中/蓄单池中: " + taskNo);
         }
@@ -283,7 +307,7 @@ public class WmsTaskService {
         String aisleCode = positionService.getAisleCode(fromCode);
         if (aisleCode == null) {
             log.warn("[蓄单池-出库] 无法推断巷道编码，回退到直接编排: taskNo={}, fromCode={}", taskNo, fromCode);
-            return outboundDirect(taskNo, fromCode);
+            return outboundDirect(taskNo, fromCode, source);
         }
 
         String targetCode = taskOrchestrator.preAllocateOutboundBuffer(fromCode, taskNo);
@@ -296,7 +320,7 @@ public class WmsTaskService {
             throw new RuntimeException("出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
         }
 
-        PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, targetCode, aisleCode, 99, TaskSource.WMS);
+        PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, targetCode, aisleCode, 99, source);
         if (!orderPoolService.addOrder(order)) {
             positionService.rollbackPositionsByTaskNo(taskNo);
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
@@ -314,7 +338,7 @@ public class WmsTaskService {
 
     // ── 即时编排逻辑 ──
 
-    private Map<String, Object> inboundDirect(String taskNo, String fromCode, String toCode, Integer maxHeight) {
+    private Map<String, Object> inboundDirect(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
         if (taskPlanStore.exists(taskNo))
             throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
 
@@ -323,7 +347,7 @@ public class WmsTaskService {
             String detail = taskOrchestrator.getLastFailureSummary();
             throw new RuntimeException("入库任务编排失败: " + detail);
         }
-        plan.setSource(TaskSource.WMS);
+        plan.setSource(source);
         plan.setMaxHeightOnLastStep(maxHeight);  // 最大堆高写入最后一步（CARRY）
 
         if (!taskPlanStore.savePlan(plan))
@@ -340,7 +364,7 @@ public class WmsTaskService {
         return result;
     }
 
-    private Map<String, Object> outboundDirect(String taskNo, String fromCode) {
+    private Map<String, Object> outboundDirect(String taskNo, String fromCode, TaskSource source) {
         if (taskPlanStore.exists(taskNo))
             throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
 
@@ -354,7 +378,7 @@ public class WmsTaskService {
             String detail = taskOrchestrator.getLastFailureSummary();
             throw new RuntimeException("出库任务编排失败: " + detail);
         }
-        plan.setSource(TaskSource.WMS);
+        plan.setSource(source);
 
         if (!taskPlanStore.savePlan(plan))
             throw new RuntimeException("出库任务持久化失败（可能任务号重复）: " + taskNo);
@@ -372,7 +396,7 @@ public class WmsTaskService {
         return result;
     }
 
-    private Map<String, Object> moveDirect(String taskNo, String fromCode, String toCode, Integer maxHeight) {
+    private Map<String, Object> moveDirect(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
         if (taskPlanStore.exists(taskNo))
             throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
 
@@ -381,7 +405,7 @@ public class WmsTaskService {
             String detail = taskOrchestrator.getLastFailureSummary();
             throw new RuntimeException("移库任务编排失败: " + detail);
         }
-        plan.setSource(TaskSource.WMS);
+        plan.setSource(source);
 
         // 移库最大堆高（可选）写入最后一步（CARRY 搬运到存储位）
         if (maxHeight != null) {

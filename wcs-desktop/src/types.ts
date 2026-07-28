@@ -123,6 +123,14 @@ export interface TaskPlan {
   cancelRejectReason?: string | null;
 }
 
+/** 任务创建请求（运营端） */
+export interface TaskCreateRequest {
+  taskType: 'INBOUND' | 'OUTBOUND' | 'MOVE';
+  fromCode: string;
+  toCode?: string;
+  maxHeight?: number;
+}
+
 /** 通用操作结果 { success, message } */
 export interface OpResult {
   success: boolean;
