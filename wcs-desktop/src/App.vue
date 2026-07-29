@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
-import { useGlobalSearch } from "./composables/useGlobalSearch";
 import {
   LayoutGrid,
   Table2,
@@ -22,7 +21,6 @@ import {
   Columns2,
   Maximize,
   Minimize,
-  Search,
 } from "lucide-vue-next";
 import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -34,7 +32,7 @@ import ApiLog from "@/views/ApiLog.vue";
 import ControlPanel from "@/views/ControlPanel.vue";
 import CallbackRecord from "@/views/CallbackRecord.vue";
 import AisleDockConfig from "@/views/AisleDockConfig.vue";
-import GlobalSearch from "@/components/GlobalSearch.vue";
+
 
 const BACKEND_URL = `http://${window.location.hostname}:12000`;
 
@@ -166,21 +164,7 @@ const isDragging = ref(false);
 // cross-highlight: 跨页面联动（TaskMonitor → PositionGrid）
 const crossHL = provideCrossHighlight();
 
-// 全局搜索
-const globalSearch = useGlobalSearch();
 
-function onSearchNavigate(pageKey: string, payload?: Record<string, any>) {
-  globalSearch.close();
-  if (pageKey === "grid" && payload?.code) {
-    crossHL.set(`search-${payload.code}`, [payload.code]);
-    navigateTo("grid");
-  } else if (pageKey === "monitor" && payload?.taskNo) {
-    crossHL.set(payload.taskNo, []);
-    navigateTo("monitor");
-  } else {
-    navigateTo(pageKey as PageKey);
-  }
-}
 
 // ===== 全屏模式 =====
 const isFullscreen = ref(false);
@@ -193,18 +177,12 @@ function onKeydown(e: KeyboardEvent) {
   const target = (document.activeElement?.tagName || "").toLowerCase();
   const isInput = target === "input" || target === "textarea" || target === "select";
   if (e.key === "Escape") {
-    if (globalSearch.isOpen.value) { globalSearch.close(); return; }
     if (isFullscreen.value) isFullscreen.value = false;
     return;
   }
   if (e.key === "F11") {
     e.preventDefault();
     isFullscreen.value = !isFullscreen.value;
-    return;
-  }
-  if ((e.ctrlKey || e.metaKey) && e.code === "KeyK") {
-    e.preventDefault();
-    globalSearch.open();
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -435,10 +413,6 @@ onUnmounted(() => {
           </template>
         </div>
         <div class="top-actions">
-          <button class="global-search-btn" @click="globalSearch.open()" title="全局搜索 (Ctrl+K)">
-            <Search :size="16" />
-            <kbd>Ctrl + K</kbd>
-          </button>
           <button class="split-toggle" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
             <Columns2 :size="17" />
           </button>
@@ -482,8 +456,6 @@ onUnmounted(() => {
       <span>退出全屏</span>
     </button>
 
-    <!-- 全局搜索 -->
-    <GlobalSearch @navigate="onSearchNavigate" />
   </div>
 </template>
 
@@ -921,39 +893,6 @@ onUnmounted(() => {
   color: var(--primary);
   border-color: var(--primary);
   background: var(--surface-3);
-}
-
-/* 全局搜索按钮 */
-.global-search-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-muted);
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.15s;
-  margin-right: 4px;
-}
-.global-search-btn kbd {
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: var(--surface-3);
-  color: var(--text-muted);
-  font-family: inherit;
-}
-.global-search-btn:hover {
-  color: var(--primary);
-  border-color: var(--primary);
-  background: var(--surface-3);
-}
-.global-search-btn:hover kbd {
-  color: var(--primary);
 }
 
 /* 浮动退出按钮 */
