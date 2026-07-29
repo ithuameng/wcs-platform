@@ -34,9 +34,9 @@ public interface CommonConst {
     interface ROBOT_TAG {
 
         /** 潜伏 AGV */
-        String LATENT = "1";
+        String LATENT = "2";
 
         /** 搬运 AGV */
-        String CARRY = "2";
+        String CARRY = "1";
     }
 }
