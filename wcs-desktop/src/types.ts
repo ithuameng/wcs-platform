@@ -301,7 +301,7 @@ export const API_DESC_OPTIONS: { key: string; label: string }[] = [
   { key: "moveTask", label: "接收移库任务" },
   { key: "cancelTask", label: "取消任务" },
   { key: "rcsTaskResultBack", label: "RCS指令任务回传" },
-  { key: "rcsPickPlacePermission", label: "取卸货权限申请" },
+  { key: "rcsLoadUnLoadPermission", label: "取卸货权限申请" },
 ];
 
 // ===== 回调记录 =====

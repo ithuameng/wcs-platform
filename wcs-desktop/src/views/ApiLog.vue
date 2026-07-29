@@ -123,7 +123,7 @@ function buildDemo(): ApiLogItem[] {
     { path: "/api/wms/positions/unbind-rack", desc: "空架解绑仓位" },
     { path: "/api/wms/positions/unbind-pallet", desc: "托盘解绑仓位" },
     { path: "/rcsTaskResultBack", desc: "RCS指令任务回传" },
-    { path: "/rcsPickPlacePermission", desc: "取卸货权限申请" },
+    { path: "/rcsLoadUnLoadPermission", desc: "取卸货权限申请" },
   ];
   const results: ApiLogItem[] = [];
   for (let i = 0; i < 25; i++) {

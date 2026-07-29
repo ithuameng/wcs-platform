@@ -75,8 +75,8 @@ public class RcsController {
      * @param dto batchNumber=步骤ID, taskType=LOAD|UNLOAD
      * @return allowed=true/false，拒绝时附带 reason 和 positionCode
      */
-    @PostMapping("/rcsPickPlacePermission")
-    public RcsPickPermissionResponse rcsPickPlacePermission(@RequestBody @Valid RcsPickPermissionDto dto) {
+    @PostMapping("/rcsLoadUnLoadPermission")
+    public RcsPickPermissionResponse rcsLoadUnLoadPermission(@RequestBody @Valid RcsPickPermissionDto dto) {
         String batchNumber = dto.getBatchNumber();
         String taskType = dto.getTaskType();
         log.info("收到取卸货权限申请: batchNumber={}, taskType={}", batchNumber, taskType);

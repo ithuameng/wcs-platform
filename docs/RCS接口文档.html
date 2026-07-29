@@ -183,7 +183,7 @@ WMS ──下发任务──▶ WCS<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── AGV 执行任务<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
 RCS ──① POST /rcsTaskResultBack ──────▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(状态回传)<br>
-RCS ──② POST /rcsPickPlacePermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(取卸货权限)<br>
+RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(取卸货权限)<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;WCS ──回调──▶ WMS &nbsp;&nbsp;&nbsp;&nbsp;(任务状态通知)
 </div>
@@ -219,7 +219,7 @@ RCS ──② POST /rcsPickPlacePermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(�
   <tr><th>场景</th><th>code</th><th>msg</th></tr>
   <tr><td>成功</td><td>0</td><td>success</td></tr>
   <tr><td>batchNumber 对应的步骤不存在</td><td>1</td><td>未找到对应步骤: xxx</td></tr>
-  <tr><td>仓位编码为空</td><td>2</td><td>PICK/PLACE 仓位为空</td></tr>
+  <tr><td>仓位编码为空</td><td>2</td><td>LOAD/UNLOAD 仓位为空</td></tr>
   <tr><td>仓位不存在</td><td>3</td><td>仓位不存在: xxx</td></tr>
 </table>
 
@@ -310,13 +310,13 @@ RCS ──② POST /rcsPickPlacePermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(�
 <h3 id="s4-2">4.2 取卸货权限申请</h3>
 
 <div class="api-block">
-<h3><span class="method-post">POST</span><span class="path">/rcsPickPlacePermission</span></h3>
-<p>AGV 行驶至距取货点/卸货点一定距离后，RCS 调用此接口向 WCS 申请是否允许执行取货（PICK）或卸货（PLACE）动作。</p>
+<h3><span class="method-post">POST</span><span class="path">/rcsLoadUnLoadPermission</span></h3>
+<p>AGV 行驶至距取货点/卸货点一定距离后，RCS 调用此接口向 WCS 申请是否允许执行取货（LOAD）或卸货（UNLOAD）动作。</p>
 
 <p>WCS 根据步骤定义的<strong>期望仓位状态</strong>与<strong>实际仓位状态</strong>进行比对：</p>
 <ul>
-  <li><strong>PICK（取货）</strong>：比对源仓位（fromPosition）实际状态 == 步骤的 expectFromState</li>
-  <li><strong>PLACE（卸货）</strong>：比对目标仓位（toPosition）实际状态 == 步骤的 expectToState</li>
+  <li><strong>LOAD（取货）</strong>：比对源仓位（fromPosition）实际状态 == 步骤的 expectFromState</li>
+  <li><strong>UNLOAD（卸货）</strong>：比对目标仓位（toPosition）实际状态 == 步骤的 expectToState</li>
 </ul>
 <p>一致则允许，不一致则拒绝。RCS 被拒绝后应<strong>持续轮询</strong>直至允许。</p>
 
@@ -324,20 +324,20 @@ RCS ──② POST /rcsPickPlacePermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(�
 <table>
   <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
   <tr><td>batchNumber</td><td>String</td><td>是</td><td>批次号，对应当前步骤的 <code>stepId</code></td></tr>
-  <tr><td>taskType</td><td>String</td><td>是</td><td>操作类型，仅允许 <code>PICK</code>（取货）或 <code>PLACE</code>（卸货）</td></tr>
+  <tr><td>taskType</td><td>String</td><td>是</td><td>操作类型，仅允许 <code>LOAD</code>（取货）或 <code>UNLOAD</code>（卸货）</td></tr>
 </table>
 
 <h4>请求示例</h4>
 <p><strong>取货权限申请：</strong></p>
 <div class="code-block">{
   "batchNumber": "STEP_a1b2c3d4e5f67890",
-  "taskType": "PICK"
+  "taskType": "LOAD"
 }</div>
 
 <p><strong>卸货权限申请：</strong></p>
 <div class="code-block">{
   "batchNumber": "STEP_a1b2c3d4e5f67890",
-  "taskType": "PLACE"
+  "taskType": "UNLOAD"
 }</div>
 
 <h4>响应参数</h4>
@@ -423,10 +423,10 @@ RCS ──② POST /rcsPickPlacePermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(�
 <h3>5.4 取卸货权限校验逻辑</h3>
 <table>
   <tr><th>步骤类型</th><th>taskType</th><th>校验仓位</th><th>校验值</th><th>典型期望</th></tr>
-  <tr><td>LATENT</td><td>PICK</td><td>fromPosition（源位）</td><td>expectFromState</td><td>HAS_RACK_GOODS 或 HAS_RACK</td></tr>
-  <tr><td>LATENT</td><td>PLACE</td><td>toPosition（目标位）</td><td>expectToState</td><td>FREE 或 HAS_RACK</td></tr>
-  <tr><td>CARRY</td><td>PICK</td><td>fromPosition（源位）</td><td>expectFromState</td><td>HAS_RACK_GOODS</td></tr>
-  <tr><td>CARRY</td><td>PLACE</td><td>toPosition（目标位）</td><td>expectToState</td><td>null（存储区不校验）或 HAS_RACK</td></tr>
+  <tr><td>LATENT</td><td>LOAD</td><td>fromPosition（源位）</td><td>expectFromState</td><td>HAS_RACK_GOODS 或 HAS_RACK</td></tr>
+  <tr><td>LATENT</td><td>UNLOAD</td><td>toPosition（目标位）</td><td>expectToState</td><td>FREE 或 HAS_RACK</td></tr>
+  <tr><td>CARRY</td><td>LOAD</td><td>fromPosition（源位）</td><td>expectFromState</td><td>HAS_RACK_GOODS</td></tr>
+  <tr><td>CARRY</td><td>UNLOAD</td><td>toPosition（目标位）</td><td>expectToState</td><td>null（存储区不校验）或 HAS_RACK</td></tr>
 </table>
 
 <!-- ================ 典型交互流程 ================ -->
@@ -441,11 +441,11 @@ WCS ──POST /external/order/add──▶ RCS &nbsp;&nbsp;&nbsp;&nbsp;{batchNu
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=0}<br>
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=1}<br>
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=2}<br>
-RCS ──POST /rcsPickPlacePermission─▶ WCS {batchNumber=STEP_xxx, taskType=PICK}<br>
+RCS ──POST /rcsLoadUnLoadPermission─▶ WCS {batchNumber=STEP_xxx, taskType=LOAD}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 BUFFER_03 状态 == HAS_RACK_GOODS → 允许<br>
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=3, pickupCompleted=true}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 提前释放 BUFFER_03 状态 HAS_RACK_GOODS→FREE<br>
-RCS ──POST /rcsPickPlacePermission─▶ WCS {batchNumber=STEP_xxx, taskType=PLACE}<br>
+RCS ──POST /rcsLoadUnLoadPermission─▶ WCS {batchNumber=STEP_xxx, taskType=UNLOAD}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 DOCK_01 状态 == FREE → 允许<br>
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=4}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 更新 DOCK_01→HAS_RACK_GOODS，步骤完成，推进 Step 2<br>
@@ -464,12 +464,12 @@ WCS ──POST /external/order/add──▶ RCS<br>
 <div class="seq-box">
 <strong>场景：目标仓位被锁定</strong><br>
 <br>
-RCS ──POST /rcsPickPlacePermission─▶ WCS &nbsp;&nbsp;{taskType=PLACE}<br>
+RCS ──POST /rcsLoadUnLoadPermission─▶ WCS &nbsp;&nbsp;{taskType=UNLOAD}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── {"allowed":false,"reason":"仓位 DOCK_01 期望状态=FREE，实际状态=LOCKED"}<br>
 <br>
 （等待 1s，仓位锁由上一个步骤完成后释放）<br>
 <br>
-RCS ──POST /rcsPickPlacePermission─▶ WCS &nbsp;&nbsp;{taskType=PLACE}<br>
+RCS ──POST /rcsLoadUnLoadPermission─▶ WCS &nbsp;&nbsp;{taskType=UNLOAD}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── {"allowed":true,"positionCode":"DOCK_01"}<br>
 <br>
 RCS ──▶ AGV 执行卸货操作

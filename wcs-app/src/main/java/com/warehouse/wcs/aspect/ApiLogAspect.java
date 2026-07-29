@@ -47,7 +47,7 @@ public class ApiLogAspect {
         DESC_MAP.put("cancelTask",  "取消任务");
         // RCS 接口
         DESC_MAP.put("rcsTaskResultBack",      "RCS指令任务回传");
-        DESC_MAP.put("rcsPickPlacePermission",  "取卸货权限申请");
+        DESC_MAP.put("rcsLoadUnLoadPermission",  "取卸货权限申请");
     }
 
     @Around("execution(* com.warehouse.wcs.controller.WmsController.*(..))" +
