@@ -238,7 +238,7 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
   <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
   <tr><td>batchNumber</td><td>String</td><td>是</td><td>批次号，对应当前步骤的 <code>stepId</code>（WCS 下发时传入），不可为空</td></tr>
   <tr><td>status</td><td>Integer</td><td>是</td><td>AGV 任务状态，枚举值见下表</td></tr>
-  <tr><td>pickupCompleted</td><td>Boolean</td><td>否</td><td>是否已完成取货。仅在 <code>status=3</code>（任务中）时有效。为 <code>true</code> 时 WCS 会提前释放源仓位锁并推进状态</td></tr>
+  <tr><td>loadCompleted</td><td>Integer</td><td>否</td><td>是否已完成取货。仅在 <code>status=3</code>（任务中）时有效。值为 <code>3</code> 时 WCS 会提前释放源仓位锁并推进状态</td></tr>
 </table>
 
 <h4>status 枚举值</h4>
@@ -247,7 +247,7 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
   <tr><td>0</td><td>init <span class="badge badge-green">初始</span></td><td>RCS 接收到任务后首次回传</td><td>仅记录状态，继续等待</td></tr>
   <tr><td>1</td><td>已分解 <span class="badge badge-blue">分解中</span></td><td>任务已被分解为底层指令</td><td>仅记录状态，继续等待</td></tr>
   <tr><td>2</td><td>已派发 <span class="badge badge-blue">派发中</span></td><td>指令已派发至 AGV</td><td>仅记录状态，继续等待</td></tr>
-  <tr><td>3</td><td>任务中 <span class="badge badge-orange">执行中</span></td><td>AGV 正在执行移动/取货/卸货</td><td>若有 <code>pickupCompleted=true</code> 则提前释放源位；否则仅记录，继续等待</td></tr>
+  <tr><td>3</td><td>任务中 <span class="badge badge-orange">执行中</span></td><td>AGV 正在执行移动/取货/卸货</td><td>若有 <code>loadCompleted=3</code> 则提前释放源位；否则仅记录，继续等待</td></tr>
   <tr><td>4</td><td>已完成 <span class="badge badge-green">完成</span></td><td>AGV 完成指定任务（到达目标位）</td><td>更新仓位状态，推进下一步骤</td></tr>
   <tr><td>5</td><td>已取消 <span class="badge badge-red">取消</span></td><td>任务被取消</td><td>步骤标记为 FAILED</td></tr>
   <tr><td>6</td><td>异常 <span class="badge badge-red">异常</span></td><td>执行过程中发生异常</td><td>步骤标记为 FAILED，需人工排查</td></tr>
@@ -264,7 +264,7 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
 <div class="code-block">{
   "batchNumber": "STEP_a1b2c3d4e5f67890",
   "status": 3,
-  "pickupCompleted": true
+  "loadCompleted": 3
 }</div>
 
 <p><strong>场景 C — 异常回传：</strong></p>
@@ -293,7 +293,7 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
     <li>接收 WCS 下发的任务后，立即回传 <code>status=0</code>；</li>
     <li>分解后回传 <code>status=1</code>；</li>
     <li>派发后回传 <code>status=2</code>，然后进入等待取卸货权限阶段；</li>
-    <li>AGV 开始执行后回传 <code>status=3</code>，取货完成时一并携带 <code>pickupCompleted=true</code>；</li>
+    <li>AGV 开始执行后回传 <code>status=3</code>，取货完成时一并携带 <code>loadCompleted=3</code>；</li>
     <li>任务完全完成后回传 <code>status=4</code>。</li>
   </ul>
 </div>
@@ -301,8 +301,8 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
 <div class="warn">
   <strong>重要：</strong>WCS 不会等待所有中间状态（0~3），只关心最终的 4/5/6。但是：<br>
   ① 中间状态（0~3）会持久化到数据库，建议 RCS 在状态变化时及时回传，保证数据一致性；<br>
-  ② 若回传 <code>pickupCompleted=true</code>（取货完成），WCS 会提前释放源仓位，让后续步骤可以尽早开始，提升整体吞吐；<br>
-  ③ 若 <code>status=4</code> 时未传 <code>pickupCompleted</code>，WCS 会自动补做取货完成逻辑，保证步骤完整性。
+  ② 若回传 <code>loadCompleted=3</code>（取货完成），WCS 会提前释放源仓位，让后续步骤可以尽早开始，提升整体吞吐；<br>
+  ③ 若 <code>status=4</code> 时未传 <code>loadCompleted</code>，WCS 会自动补做取货完成逻辑，保证步骤完整性。
 </div>
 </div>
 
@@ -398,7 +398,7 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
   <tr><td>init</td><td>0</td><td>初始化</td><td>记录，继续等待</td></tr>
   <tr><td>已分解</td><td>1</td><td>任务已分解为底层指令</td><td>记录，继续等待</td></tr>
   <tr><td>已派发</td><td>2</td><td>指令已派发至 AGV</td><td>记录，继续等待</td></tr>
-  <tr><td>任务中</td><td>3</td><td>AGV 正在执行</td><td>若有 pickupCompleted 则释放源位；否则记录并等待</td></tr>
+  <tr><td>任务中</td><td>3</td><td>AGV 正在执行</td><td>若有 loadCompleted 则释放源位；否则记录并等待</td></tr>
   <tr><td>已完成</td><td>4</td><td>AGV 执行完成</td><td>更新仓位、推进下一步骤、回调 WMS</td></tr>
   <tr><td>已取消</td><td>5</td><td>任务被取消</td><td>步骤标记 FAILED</td></tr>
   <tr><td>异常</td><td>6</td><td>执行异常</td><td>步骤标记 FAILED</td></tr>
@@ -443,7 +443,7 @@ RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=2}<br>
 RCS ──POST /rcsLoadUnLoadPermission─▶ WCS {batchNumber=STEP_xxx, taskType=LOAD}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 BUFFER_03 状态 == HAS_RACK_GOODS → 允许<br>
-RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=3, pickupCompleted=true}<br>
+RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=3, loadCompleted=3}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 提前释放 BUFFER_03 状态 HAS_RACK_GOODS→FREE<br>
 RCS ──POST /rcsLoadUnLoadPermission─▶ WCS {batchNumber=STEP_xxx, taskType=UNLOAD}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 DOCK_01 状态 == FREE → 允许<br>
