@@ -144,19 +144,17 @@ const taskTrendOption = computed(() => {
 });
 
 // ===== 各区域库位状态分布 =====
-const ZONE_ORDER = ["OUTBOUND_RACK_BUFFER", "OUTBOUND_BUFFER", "INBOUND_BUFFER", "DOCK"] as const;
-const ZONE_LABEL: Record<string, string> = {
+const BASE_ZONES = ["OUTBOUND_RACK_BUFFER", "OUTBOUND_BUFFER", "INBOUND_BUFFER"] as const;
+const BASE_LABELS: Record<string, string> = {
   INBOUND_BUFFER: "入库缓存区",
   OUTBOUND_BUFFER: "出库缓存区",
   OUTBOUND_RACK_BUFFER: "出库空架缓存区",
-  DOCK: "接驳区",
-  STORAGE: "存储区",
 };
 
 const zoneAlerts = computed(() => {
   const alerts: { zone: string; message: string }[] = [];
   const map: Record<string, Record<string, number>> = {};
-  for (const z of ZONE_ORDER) {
+  for (const z of BASE_ZONES) {
     map[z] = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
   }
   for (const p of positions.value) {
@@ -177,14 +175,43 @@ const zoneAlerts = computed(() => {
 
 const zoneStackOption = computed(() => {
   const map: Record<string, Record<string, number>> = {};
-  for (const z of ZONE_ORDER) {
+  // Initialize base (non-DOCK) zone counters
+  for (const z of BASE_ZONES) {
     map[z] = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
   }
+
+  // Collect DOCK positions grouped by aisle
+  const dockAisles = new Set<string>();
+  const dockMap: Record<string, Record<string, number>> = {};
+  const VALID_STATES = new Set(["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"]);
+
   for (const p of positions.value) {
     if (p.zone in map && p.state in map[p.zone]) {
       map[p.zone][p.state]++;
+    } else if (p.zone === "DOCK" && VALID_STATES.has(p.state)) {
+      const aisle = p.aisle || "其他";
+      if (!dockMap[aisle]) dockMap[aisle] = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
+      dockMap[aisle][p.state]++;
+      dockAisles.add(aisle);
     }
   }
+
+  // Build sorted DOCK zone keys
+  const sortedDockAisles = [...dockAisles].sort();
+  const dockZoneKeys = sortedDockAisles.map((a) => `DOCK:${a}`);
+  const zoneOrder = [...BASE_ZONES, ...dockZoneKeys];
+
+  // Merge dock maps
+  for (const aisle of sortedDockAisles) {
+    map[`DOCK:${aisle}`] = dockMap[aisle];
+  }
+
+  // Build dynamic labels
+  const zoneLabels: Record<string, string> = { ...BASE_LABELS };
+  for (const aisle of sortedDockAisles) {
+    zoneLabels[`DOCK:${aisle}`] = `接驳区-${aisle}`;
+  }
+
   const STATES = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"] as const;
   const stateLabels = ["空闲", "空架", "有货", "锁定"];
   const stateColors = ["#94a3b8", "#3b82f6", "#22c55e", "#f59e0b"];
@@ -195,7 +222,7 @@ const zoneStackOption = computed(() => {
   const txtMuted = c("--text-muted") || "#94a3b8";
   const danger = c("--danger") || "#ef4444";
 
-  const zones = ZONE_ORDER.map((z) => ZONE_LABEL[z] || z);
+  const zones = zoneOrder.map((z) => zoneLabels[z] || z);
   const seriesData = STATES.map((s, si) => ({
     name: stateLabels[si],
     type: "bar" as const,
@@ -210,7 +237,7 @@ const zoneStackOption = computed(() => {
       color: "#fff",
       formatter: (p: any) => (p.value > 0 ? p.value : ""),
     },
-    data: ZONE_ORDER.map((z) => map[z][s]),
+    data: zoneOrder.map((z) => map[z]?.[s] ?? 0),
   }));
 
   return {
@@ -241,7 +268,7 @@ const zoneStackOption = computed(() => {
       itemHeight: 12,
       itemGap: 16,
     },
-    grid: { top: 10, right: 40, bottom: 36, left: 110 },
+    grid: { top: 10, right: 40, bottom: 36, left: 120 },
     xAxis: {
       type: "value" as const,
       show: false,
@@ -255,7 +282,7 @@ const zoneStackOption = computed(() => {
         color: txt,
         fontWeight: 500,
         formatter: (v: string) => {
-          const zKey = ZONE_ORDER.find((z) => (ZONE_LABEL[z] || z) === v);
+          const zKey = zoneOrder.find((z) => (zoneLabels[z] || z) === v);
           return alertZones.has(zKey!) ? `{alert|⚠ ${v}}` : v;
         },
         rich: { alert: { color: danger, fontWeight: "bold", fontSize: 12 } },
@@ -554,12 +581,19 @@ onUnmounted(() => {
 }
 .chart-card-alert {
   border-color: var(--danger, #ef4444) !important;
+  background: rgba(239, 68, 68, 0.04);
   box-shadow: 0 0 14px rgba(239, 68, 68, 0.35), var(--shadow-sm);
-  animation: alert-pulse 2s ease-in-out infinite;
+  animation: alert-pulse 1.4s ease-in-out infinite;
 }
 @keyframes alert-pulse {
-  0%, 100% { box-shadow: 0 0 14px rgba(239, 68, 68, 0.35), var(--shadow-sm); }
-  50% { box-shadow: 0 0 24px rgba(239, 68, 68, 0.55), var(--shadow-sm); }
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.35), var(--shadow-sm);
+    background: rgba(239, 68, 68, 0.03);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(239, 68, 68, 0.65), var(--shadow-sm);
+    background: rgba(239, 68, 68, 0.08);
+  }
 }
 .alert-banner {
   display: flex;

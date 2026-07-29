@@ -61,9 +61,15 @@ const form = reactive<LocationForm>({
 });
 const eMsg = ref({ text: "", ok: false });
 
-const availableStates = computed(() =>
-  form.zone === "STORAGE" ? stateOrder.filter((s) => s !== "HAS_RACK") : stateOrder,
-);
+const availableStates = computed(() => {
+  let states = stateOrder;
+  if (form.zone === "STORAGE") {
+    states = states.filter((s) => s !== "HAS_RACK");
+  } else if (form.zone === "OUTBOUND_RACK_BUFFER") {
+    states = states.filter((s) => s !== "FREE");
+  }
+  return states;
+});
 
 function openEdit() {
   if (!selected.value) return;
