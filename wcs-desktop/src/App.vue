@@ -171,13 +171,18 @@ function toggleFullscreen() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const target = (document.activeElement?.tagName || "").toLowerCase();
   const isInput = target === "input" || target === "textarea" || target === "select";
   if (e.key === "Escape") {
     if (isFullscreen.value) isFullscreen.value = false;
     return;
   }
+  if (e.key === "F11") {
+    e.preventDefault();
+    isFullscreen.value = !isFullscreen.value;
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key in pageShortcuts && !isInput) {
     navigateTo(pageShortcuts[e.key]);
   }
@@ -408,7 +413,7 @@ onUnmounted(() => {
           <button class="split-toggle" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
             <Columns2 :size="17" />
           </button>
-          <button class="fullscreen-toggle" @click="toggleFullscreen" :title="isFullscreen ? '退出全屏' : '全屏模式'">
+          <button class="fullscreen-toggle" @click="toggleFullscreen" :title="isFullscreen ? '退出全屏 (F11)' : '全屏模式 (F11)'">
             <Minimize v-if="isFullscreen" :size="17" />
             <Maximize v-else :size="17" />
           </button>
