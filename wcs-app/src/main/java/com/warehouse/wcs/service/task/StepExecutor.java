@@ -205,12 +205,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
 
         // ====== Phase 3: 下发 AGV 指令（真实 RCS） ======
         // 首次执行：构建指令并通过 HTTP 下发到真实 RCS
-        step.setStatus(StepStatus.EXECUTING);
-        String cmdId = step.getStepId();
-        step.setAgvCommandId(cmdId);
-        step.setAgvStatus(0);  // init，下发成功后状态为0
-
-        taskPlanStore.onStepExecuting(step);  // 持久化：步骤→执行中
 
         // 通过 HTTP 下发任务到真实 RCS
         String requestData = step.getRequestData();
@@ -219,8 +213,17 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             return;
         }
 
-        // 多AGV模式：注入 robotId 到请求体
+        // 多AGV模式：注入 robotId 到请求体，并更新到 step 中持久化
         String finalRequestData = injectRobotId(requestData, step.getAssignedAgvId());
+        step.setRequestData(finalRequestData);
+
+        step.setStatus(StepStatus.EXECUTING);
+        String cmdId = step.getStepId();
+        step.setAgvCommandId(cmdId);
+        step.setAgvStatus(0);  // init，下发成功后状态为0
+
+        taskPlanStore.onStepExecuting(step);  // 持久化：步骤→执行中（含 robotId）
+
         log.info("Phase 3 下发AGV指令到RCS: cmdId={}, agv={}, request={}", cmdId, step.getAssignedAgvId(), finalRequestData);
 
         boolean rcsEnabled = rcsApiConfig.getEnabled() != null && rcsApiConfig.getEnabled();
