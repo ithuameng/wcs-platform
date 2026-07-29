@@ -296,13 +296,13 @@ const zoneStackOption = computed(() => {
 
 // ===== 每小时吞吐率（入库 / 出库 / 移库） =====
 const throughputOption = computed(() => {
-  const hourBuckets: { start: Date; key: string; inbound: number; outbound: number; move: number }[] = [];
+  const hourBuckets: { start: Date; key: string; inbound: number; outbound: number; move: number; replenish: number }[] = [];
   const now = new Date();
   for (let i = 11; i >= 0; i--) {
     const d = new Date(now);
     d.setHours(d.getHours() - i, 0, 0, 0);
     const key = `${d.getHours().toString().padStart(2, "0")}:00`;
-    hourBuckets.push({ start: d, key, inbound: 0, outbound: 0, move: 0 });
+    hourBuckets.push({ start: d, key, inbound: 0, outbound: 0, move: 0, replenish: 0 });
   }
   const hours = hourBuckets.map((b) => b.key);
 
@@ -316,10 +316,11 @@ const throughputOption = computed(() => {
     if (t.startsWith("入库") || t.includes("入库") || t.includes("回库")) bucket.inbound++;
     else if (t.startsWith("出库")) bucket.outbound++;
     else if (t.startsWith("移库") || t.includes("移库")) bucket.move++;
+    else if (t.includes("补")) bucket.replenish++;
   }
   return {
     tooltip: { trigger: "axis" },
-    legend: { data: ["入库", "出库", "移库"], bottom: 0, textStyle: { fontSize: 11 } },
+    legend: { data: ["入库", "出库", "移库", "补货"], bottom: 0, textStyle: { fontSize: 11 } },
     grid: { top: 10, right: 12, bottom: 48, left: 42 },
     xAxis: { type: "category", data: hours, axisLabel: { fontSize: 11 } },
     yAxis: { type: "value", minInterval: 1, name: "单/时", nameTextStyle: { fontSize: 11 }, axisLabel: { fontSize: 11 } },
@@ -327,7 +328,7 @@ const throughputOption = computed(() => {
       {
         name: "入库",
         type: "bar",
-        barWidth: 10,
+        barWidth: 8,
         barGap: "20%",
         itemStyle: { color: c("--primary"), borderRadius: [3, 3, 0, 0] },
         data: hours.map((k) => hourBuckets.find((b) => b.key === k)?.inbound ?? 0),
@@ -335,16 +336,23 @@ const throughputOption = computed(() => {
       {
         name: "出库",
         type: "bar",
-        barWidth: 10,
+        barWidth: 8,
         itemStyle: { color: c("--warning"), borderRadius: [3, 3, 0, 0] },
         data: hours.map((k) => hourBuckets.find((b) => b.key === k)?.outbound ?? 0),
       },
       {
         name: "移库",
         type: "bar",
-        barWidth: 10,
-        itemStyle: { color: c("--success"), borderRadius: [3, 3, 0, 0] },
+        barWidth: 8,
+        itemStyle: { color: c("--info"), borderRadius: [3, 3, 0, 0] },
         data: hours.map((k) => hourBuckets.find((b) => b.key === k)?.move ?? 0),
+      },
+      {
+        name: "补货",
+        type: "bar",
+        barWidth: 8,
+        itemStyle: { color: c("--accent"), borderRadius: [3, 3, 0, 0] },
+        data: hours.map((k) => hourBuckets.find((b) => b.key === k)?.replenish ?? 0),
       },
     ],
   };
