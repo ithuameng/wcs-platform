@@ -159,8 +159,8 @@ const availableStates = computed(() => {
 });
 watch(
   () => form.zone,
-  (zone) => {
-    if (!availableStates.value.includes(form.state)) {
+  () => {
+    if (!availableStates.value.includes(form.state as PositionState)) {
       form.state = availableStates.value[0];
     }
   },
