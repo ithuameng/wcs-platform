@@ -132,8 +132,8 @@ rcs:
   enabled: false
   ip: 192.168.1.112
   port: 18888
-  rcs-add-order-url: /external/order/add?token=z247 # 创建搬运/移动任务
-  rcs-cancel-order-url: /external/order/cancel?token=z247 # 取消任务
+  rcs-add-order-url: /external/order/add?token=z001 # 创建搬运/移动任务
+  rcs-cancel-order-url: /external/order/cancel?token=z001 # 取消任务
   timeOut: 3000
 
 

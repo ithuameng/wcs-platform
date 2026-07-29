@@ -61,14 +61,15 @@ public final class StepBuilder {
      * 构建 AGV 下发请求参数（JSON）。
      * 根据步骤的基本信息拼装请求体，供下游 RCS 系统使用。
      * maxHeight 非空时（入库任务最后一步）写入货架高度上限 shelfHeightUpperLimit。
+     * robotTags 根据步骤类型区分：LATENT→"1"（潜伏），CARRY→"2"（搬运）。
      */
     public static String buildRequestData(String stepId, StepType type, String from, String to, Integer maxHeight) {
-        // TODO 根据type下发不同的请求体
         RcsTaskDto rcsTaskDto = new RcsTaskDto();
         rcsTaskDto.setBatchNumber(stepId);
         rcsTaskDto.setType(CommonConst.RCS_TYPE.TRANSPORT);
         rcsTaskDto.setSourceCode(from);
         rcsTaskDto.setTargetCode(to);
+        rcsTaskDto.setRobotTags(type == StepType.LATENT ? CommonConst.ROBOT_TAG.LATENT : CommonConst.ROBOT_TAG.CARRY);
         if (maxHeight != null) {
             rcsTaskDto.setShelfHeightUpperLimit(maxHeight);
         }

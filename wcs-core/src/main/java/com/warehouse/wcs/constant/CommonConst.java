@@ -27,4 +27,16 @@ public interface CommonConst {
          */
         String MOVE = "MOVE";
     }
+
+    /**
+     * AGV 机器人标签（下发给 RCS 区分 AGV 类型）
+     */
+    interface ROBOT_TAG {
+
+        /** 潜伏 AGV */
+        String LATENT = "1";
+
+        /** 搬运 AGV */
+        String CARRY = "2";
+    }
 }

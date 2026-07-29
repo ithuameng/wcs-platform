@@ -51,4 +51,9 @@ public class RcsTaskDto implements Serializable {
      * 仓位高度上限
      */
     private Integer shelfHeightUpperLimit;
+
+    /**
+     * 机器⼈标签
+     */
+    private String robotTags;
 }
