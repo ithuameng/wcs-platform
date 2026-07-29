@@ -112,8 +112,16 @@ function isTaskActive(t: TaskPlan): boolean {
   return !allDone && !anyCancelled;
 }
 
-/** 活跃任务（排除已完成/已取消） */
-const activeTasks = computed(() => tasks.value.filter(isTaskActive));
+/** 活跃任务：正在执行的优先，其余按 taskNo 升序（代理创建时间） */
+const activeTasks = computed(() =>
+  [...tasks.value.filter(isTaskActive)].sort((a, b) => {
+    const aExec = hasExecuting(a);
+    const bExec = hasExecuting(b);
+    if (aExec && !bExec) return -1;
+    if (!aExec && bExec) return 1;
+    return a.taskNo.localeCompare(b.taskNo);
+  })
+);
 
 /* ================= 统计 ================= */
 const stats = computed(() => {
@@ -138,6 +146,56 @@ const latentAgvs = computed(() =>
 const carryAgvs = computed(() =>
   agvs.value.filter((a) => !a.type?.includes("潜伏"))
 );
+
+/* ================= AGV 详情弹窗 ================= */
+const selectedAgv = ref<AgvStatus | null>(null);
+
+interface AgvTaskInfo {
+  task: TaskPlan;
+  steps: TaskStep[];
+}
+const agvDetail = computed(() => {
+  if (!selectedAgv.value) return null;
+  const aid = selectedAgv.value.agvId;
+
+  // 查找该 AGV 涉及的所有活跃任务及其步骤
+  const tasksWithSteps: AgvTaskInfo[] = activeTasks.value
+    .map((t) => {
+      const matching = t.steps.filter((s) => s.assignedAgvId === aid);
+      return matching.length > 0 ? { task: t, steps: matching } : null;
+    })
+    .filter(Boolean) as AgvTaskInfo[];
+
+  // 当前正在执行的步骤
+  const executingStep = tasksWithSteps
+    .flatMap((t) => t.steps)
+    .find((s) => s.status === "EXECUTING");
+
+  // 待执行的步骤
+  const pendingSteps = tasksWithSteps
+    .flatMap((t) => t.steps)
+    .filter((s) => s.status === "PENDING");
+
+  // 失败的步骤
+  const failedSteps = tasksWithSteps
+    .flatMap((t) => t.steps)
+    .filter((s) => s.status === "FAILED");
+
+  return {
+    agv: selectedAgv.value,
+    tasksWithSteps,
+    executingStep,
+    pendingSteps,
+    failedSteps,
+  };
+});
+
+function openAgvDetail(a: AgvStatus) {
+  selectedAgv.value = a;
+}
+function closeAgvDetail() {
+  selectedAgv.value = null;
+}
 
 /* ================= 折叠 ================= */
 const collapsed = ref<Set<string>>(new Set());
@@ -669,6 +727,7 @@ function mockAgvs(): AgvStatus[] {
             :key="a.agvId"
             class="a-row"
             :class="{ busy: a.busy }"
+            @click="openAgvDetail(a)"
           >
             <span class="a-light" />
             <span class="a-id mono">{{ a.agvId }}</span>
@@ -683,6 +742,7 @@ function mockAgvs(): AgvStatus[] {
             :key="a.agvId"
             class="a-row"
             :class="{ busy: a.busy }"
+            @click="openAgvDetail(a)"
           >
             <span class="a-light" />
             <span class="a-id mono">{{ a.agvId }}</span>
@@ -707,6 +767,130 @@ function mockAgvs(): AgvStatus[] {
       @confirm="onOk"
       @cancel="onCancel"
     />
+
+    <!-- AGV 详情弹窗 -->
+    <Teleport to="body">
+      <Transition name="modal-fade">
+        <div v-if="agvDetail" class="agv-overlay" @click.self="closeAgvDetail">
+          <div class="agv-modal">
+            <div class="agv-modal-head">
+              <div class="agv-modal-title">
+                <Bot :size="20" />
+                <span class="mono">{{ agvDetail.agv.agvId }}</span>
+                <span class="badge" :class="agvDetail.agv.busy ? 'badge-warning' : 'badge-success'">
+                  {{ agvDetail.agv.busy ? "忙碌" : "空闲" }}
+                </span>
+                <span class="badge badge-muted">{{ agvDetail.agv.type }}</span>
+              </div>
+              <button class="agv-modal-close" @click="closeAgvDetail">
+                <XCircle :size="18" />
+              </button>
+            </div>
+
+            <div class="agv-modal-body">
+              <!-- 统计概览 -->
+              <div class="agv-stats">
+                <div class="agv-stat">
+                  <span class="agv-stat-num mono">{{ agvDetail.agv.queueSize }}</span>
+                  <span class="agv-stat-lbl">队列任务</span>
+                </div>
+                <div class="agv-stat">
+                  <span class="agv-stat-num mono">{{ agvDetail.tasksWithSteps.length }}</span>
+                  <span class="agv-stat-lbl">关联任务</span>
+                </div>
+                <div class="agv-stat has-fail" v-if="agvDetail.failedSteps.length">
+                  <span class="agv-stat-num mono">{{ agvDetail.failedSteps.length }}</span>
+                  <span class="agv-stat-lbl">失败步骤</span>
+                </div>
+              </div>
+
+              <!-- 当前执行 -->
+              <div v-if="agvDetail.executingStep" class="agv-section">
+                <div class="agv-section-title">
+                  <CircleDot :size="14" /> 当前执行
+                </div>
+                <div class="agv-step-card executing">
+                  <div class="asc-line">
+                    <span class="mono asc-task-no">{{
+                      tasks.find(t => t.steps.some(s => s.stepId === agvDetail.executingStep!.stepId))?.taskNo
+                    }}</span>
+                    <span class="badge badge-primary">{{ agvDetail.executingStep.stepTypeDesc || agvDetail.executingStep.stepType }}</span>
+                  </div>
+                  <div class="asc-route mono">
+                    {{ agvDetail.executingStep.from || "-" }}
+                    <ArrowRight :size="12" />
+                    {{ agvDetail.executingStep.to || "-" }}
+                  </div>
+                  <div class="asc-meta">
+                    <span v-if="agvDetail.executingStep.palletCode">托盘 {{ agvDetail.executingStep.palletCode }}</span>
+                    <span v-if="agvDetail.executingStep.pickupCompleted" class="meta-tag">已取货</span>
+                    <span v-else class="meta-tag pending">待取货</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 待执行队列 -->
+              <div v-if="agvDetail.pendingSteps.length" class="agv-section">
+                <div class="agv-section-title">
+                  <Inbox :size="14" /> 待执行队列 ({{ agvDetail.pendingSteps.length }})
+                </div>
+                <div
+                  v-for="s in agvDetail.pendingSteps"
+                  :key="s.stepId"
+                  class="agv-step-card"
+                >
+                  <div class="asc-line">
+                    <span class="mono asc-task-no">{{
+                      tasks.find(t => t.steps.some(ss => ss.stepId === s.stepId))?.taskNo
+                    }}</span>
+                    <span class="badge" :class="s.stepType === 'LATENT' ? 'badge-info' : 'badge-primary'">{{ s.stepTypeDesc || s.stepType }}</span>
+                    <span class="badge badge-muted">步骤 {{ s.stepNo }}</span>
+                  </div>
+                  <div class="asc-route mono">
+                    {{ s.from || "-" }}
+                    <ArrowRight :size="12" />
+                    {{ s.to || "-" }}
+                  </div>
+                  <div class="asc-meta" v-if="s.palletCode">
+                    <span>托盘 {{ s.palletCode }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 失败步骤 -->
+              <div v-if="agvDetail.failedSteps.length" class="agv-section">
+                <div class="agv-section-title fail">
+                  <AlertTriangle :size="14" /> 失败步骤 ({{ agvDetail.failedSteps.length }})
+                </div>
+                <div
+                  v-for="s in agvDetail.failedSteps"
+                  :key="s.stepId"
+                  class="agv-step-card failed"
+                >
+                  <div class="asc-line">
+                    <span class="mono asc-task-no">{{
+                      tasks.find(t => t.steps.some(ss => ss.stepId === s.stepId))?.taskNo
+                    }}</span>
+                    <span class="badge badge-danger">{{ statusText(s.status) }}</span>
+                  </div>
+                  <div class="asc-route mono">
+                    {{ s.from || "-" }}
+                    <ArrowRight :size="12" />
+                    {{ s.to || "-" }}
+                  </div>
+                  <div v-if="s.failReason" class="asc-fail">{{ s.failReason }}</div>
+                </div>
+              </div>
+
+              <!-- 无任务 -->
+              <div v-if="!agvDetail.executingStep && !agvDetail.pendingSteps.length && !agvDetail.failedSteps.length" class="agv-empty">
+                当前无关联活跃任务
+              </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
 
     <!-- Toast -->
     <Teleport to="body">
@@ -1197,6 +1381,8 @@ function mockAgvs(): AgvStatus[] {
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.12s;
 }
 .a-row:hover {
   background: var(--surface-2);
@@ -1269,5 +1455,206 @@ function mockAgvs(): AgvStatus[] {
 .toast.error {
   color: var(--danger);
   border-color: var(--danger-soft);
+}
+
+/* ===== AGV 详情弹窗 ===== */
+.modal-fade-enter-active,
+.modal-fade-leave-active {
+  transition: all 0.2s ease;
+}
+.modal-fade-enter-from,
+.modal-fade-leave-to {
+  opacity: 0;
+}
+.modal-fade-enter-from .agv-modal,
+.modal-fade-leave-to .agv-modal {
+  transform: scale(0.95) translateY(8px);
+}
+
+.agv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.agv-modal {
+  width: 520px;
+  max-height: 72vh;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: transform 0.2s ease;
+}
+.agv-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.agv-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+.agv-modal-close {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  transition: all 0.14s;
+}
+.agv-modal-close:hover {
+  color: var(--danger);
+  background: var(--surface-2);
+}
+
+.agv-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.agv-stats {
+  display: flex;
+  gap: 10px;
+}
+.agv-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.agv-stat.has-fail {
+  border-color: var(--danger-soft);
+  background: var(--danger-soft);
+}
+.agv-stat-num {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+}
+.agv-stat.has-fail .agv-stat-num {
+  color: var(--danger);
+}
+.agv-stat-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.agv-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.agv-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.agv-section-title.fail {
+  color: var(--danger);
+}
+
+.agv-step-card {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.agv-step-card.executing {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.agv-step-card.failed {
+  border-color: var(--danger-soft);
+}
+
+.asc-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.asc-task-no {
+  font-size: 13px;
+  font-weight: 600;
+}
+.asc-route {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.asc-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.meta-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-weight: 500;
+}
+.meta-tag.pending {
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+.asc-fail {
+  font-size: 12px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  line-height: 1.4;
+}
+.agv-empty {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: 20px 0;
+}
+
+.badge-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border: 1px solid color-mix(in srgb, var(--warning) 25%, transparent);
+}
+.badge-success {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 25%, transparent);
 }
 </style>
