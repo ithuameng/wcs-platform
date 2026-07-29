@@ -149,17 +149,21 @@ const drawerMode = ref<"create" | "edit">("create");
 const editingCode = ref("");
 const form = reactive<LocationForm>(blankForm());
 const availableStates = computed(() => {
-  if (form.zone === "STORAGE") return stateOrder.filter((s) => s !== "HAS_RACK");
-  return stateOrder;
+  let states = stateOrder;
+  if (form.zone === "STORAGE") {
+    states = states.filter((s) => s !== "HAS_RACK");
+  } else if (form.zone === "OUTBOUND_RACK_BUFFER") {
+    states = states.filter((s) => s !== "FREE");
+  }
+  return states;
 });
 watch(
   () => form.zone,
   (zone) => {
-    // 存储区不允许设为"有空架无货"
-    if (zone === "STORAGE" && form.state === "HAS_RACK") {
-      form.state = "FREE";
+    if (!availableStates.value.includes(form.state)) {
+      form.state = availableStates.value[0];
     }
-  }
+  },
 );
 function blankForm(): LocationForm {
   return {
