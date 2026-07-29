@@ -140,6 +140,61 @@ async function askUnlock() {
   }
 }
 
+// ===== 右键快速切换库位状态 =====
+const ctxMenu = ref<{
+  show: boolean;
+  x: number;
+  y: number;
+  position: Position | null;
+}>({ show: false, x: 0, y: 0, position: null });
+
+const ctxStates = computed(() => {
+  const pos = ctxMenu.value.position;
+  if (!pos) return [];
+  let states: Position["state"][] = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"];
+  if (pos.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
+  if (pos.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
+  return states.filter((s) => s !== pos.state);
+});
+
+const ctxMenuStyle = computed(() => ({
+  left: Math.min(ctxMenu.value.x, window.innerWidth - 200) + "px",
+  top: Math.min(ctxMenu.value.y, window.innerHeight - ctxStates.value.length * 36 - 40) + "px",
+}));
+
+function onCellContextMenu(e: MouseEvent, p: Position) {
+  if (creatingTask.value || p._empty) return;
+  e.preventDefault();
+  ctxMenu.value = { show: true, x: e.clientX, y: e.clientY, position: p };
+}
+
+function closeCtxMenu() {
+  ctxMenu.value.show = false;
+}
+
+async function ctxUpdateState(state: Position["state"]) {
+  const p = ctxMenu.value.position;
+  if (!p) return;
+  closeCtxMenu();
+  try {
+    const res = await updateLocation(p.code, {
+      code: p.code,
+      zone: p.zone,
+      aisle: p.aisle || "",
+      row: p.row ?? null,
+      col: p.col ?? null,
+      layer: p.level ?? null,
+      state,
+      pallet: p.trayCode || "",
+    });
+    if (res.success) {
+      load();
+    }
+  } catch {
+    // silent
+  }
+}
+
 // ===== 任务创建模式 =====
 const creatingTask = ref(false);
 const taskType = ref<TaskCreateRequest["taskType"]>("INBOUND");
@@ -789,6 +844,10 @@ function genMock(): Position[] {
                 !cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty &&
                   handleCellClick(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)))
               "
+              @contextmenu.prevent="
+                !cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty &&
+                  onCellContextMenu($event, cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)))
+              "
             ></div>
           </template>
         </div>
@@ -810,6 +869,7 @@ function genMock(): Position[] {
             :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
             :title="p.code + ' · ' + (p.zoneDesc || p.zone)"
             @click="handleCellClick(p)"
+            @contextmenu.prevent="onCellContextMenu($event, p)"
           >
             <span class="chip-code">{{ p.code }}</span>
             <span class="chip-state">{{ p.statusText }}</span>
@@ -920,6 +980,26 @@ function genMock(): Position[] {
       @confirm="onOk"
       @cancel="onCancel"
     />
+
+    <!-- 右键切换状态菜单 -->
+    <div v-if="ctxMenu.show" class="ctx-backdrop" @click="closeCtxMenu" @click.right.prevent="closeCtxMenu" />
+    <div
+      v-if="ctxMenu.show"
+      class="ctx-menu"
+      :style="ctxMenuStyle"
+      @click.stop
+    >
+      <div class="ctx-menu-title">{{ ctxMenu.position?.code }} 切换为</div>
+      <button
+        v-for="s in ctxStates"
+        :key="s"
+        class="ctx-menu-item"
+        @click="ctxUpdateState(s)"
+      >
+        <i class="sw" :class="s" />
+        {{ POSITION_STATE_TEXT[s] }}
+      </button>
+    </div>
   </div>
 </template>
 
@@ -1376,6 +1456,52 @@ function genMock(): Position[] {
 .sw.LOCKED {
   background: #fdba74;
   border-color: #ea580c;
+}
+/* 右键菜单 */
+.ctx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+}
+.ctx-menu {
+  position: fixed;
+  z-index: 601;
+  min-width: 170px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.14);
+  padding: 4px;
+  animation: ctx-in .15s ease;
+}
+@keyframes ctx-in {
+  from { opacity: 0; transform: scale(.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+.ctx-menu-title {
+  padding: 6px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.ctx-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  gap: 8px;
+}
+.ctx-menu-item:hover {
+  background: var(--surface-2);
+}
+.ctx-menu-item .sw {
+  flex-shrink: 0;
 }
 
 /* 网格 */
