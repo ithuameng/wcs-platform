@@ -1276,12 +1276,11 @@ function mockAgvs(): AgvStatus[] {
   font-size: 12px;
   color: var(--danger);
   background: var(--danger-soft);
-  padding: 1px 8px;
-  border-radius: 999px;
-  max-width: 420px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.4;
 }
 .s-raw-toggle {
   display: inline-flex;
