@@ -59,7 +59,7 @@ class RcsControllerTest {
     void pickPermission_stepNotFound() {
         when(taskPlanStore.findStepByStepId("X")).thenReturn(null);
 
-        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("X", "PICK"));
+        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("X", "LOAD"));
 
         assertThat(resp.getCode()).isEqualTo(1);
         assertThat(resp.getMsg()).contains("未找到");
@@ -70,7 +70,7 @@ class RcsControllerTest {
     void pickPermission_fromNull() {
         when(taskPlanStore.findStepByStepId("S1")).thenReturn(step(null, "TO", PositionState.HAS_RACK_GOODS, null));
 
-        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "PICK"));
+        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "LOAD"));
 
         assertThat(resp.getCode()).isEqualTo(2);
     }
@@ -80,7 +80,7 @@ class RcsControllerTest {
     void pickPermission_placeNoExpectedState() {
         when(taskPlanStore.findStepByStepId("S1")).thenReturn(step("FROM", "TO", PositionState.HAS_RACK_GOODS, null));
 
-        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "PLACE"));
+        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "UNLOAD"));
 
         assertThat(resp.getAllowed()).isTrue();
         assertThat(resp.getPositionCode()).isEqualTo("TO");
@@ -93,7 +93,7 @@ class RcsControllerTest {
         when(positionService.getPosition("FROM")).thenReturn(
                 new Position("FROM", ZoneType.INBOUND_BUFFER, PositionState.HAS_RACK_GOODS, "A", 1, 1, 1));
 
-        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "PICK"));
+        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "LOAD"));
 
         assertThat(resp.getAllowed()).isTrue();
         assertThat(resp.getPositionCode()).isEqualTo("FROM");
@@ -106,7 +106,7 @@ class RcsControllerTest {
         when(positionService.getPosition("FROM")).thenReturn(
                 new Position("FROM", ZoneType.INBOUND_BUFFER, PositionState.FREE, "A", 1, 1, 1));
 
-        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "PICK"));
+        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "LOAD"));
 
         assertThat(resp.getAllowed()).isFalse();
         assertThat(resp.getReason()).contains("期望状态");
@@ -118,7 +118,7 @@ class RcsControllerTest {
         when(taskPlanStore.findStepByStepId("S1")).thenReturn(step("FROM", "TO", null, PositionState.FREE));
         when(positionService.getPosition("TO")).thenReturn(null);
 
-        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "PLACE"));
+        RcsPickPermissionResponse resp = controller.rcsPickPlacePermission(pickDto("S1", "UNLOAD"));
 
         assertThat(resp.getCode()).isEqualTo(3);
         assertThat(resp.getMsg()).contains("仓位不存在");

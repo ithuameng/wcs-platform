@@ -67,12 +67,12 @@ public class RcsController {
      * AGV 行驶至距取货点/卸货点一定距离后，RCS 调用此接口向 WCS 申请是否允许执行取/卸货动作。
      * WCS 根据步骤定义的期望状态（expectFromState / expectToState）与仓位实际状态进行比对：
      * <ul>
-     *   <li>PICK（取货）：比对 fromPosition 实际状态 == expectFromState</li>
-     *   <li>PLACE（卸货）：比对 toPosition 实际状态 == expectToState</li>
+     *   <li>LOAD（取货）：比对 fromPosition 实际状态 == expectFromState</li>
+     *   <li>UNLOAD（卸货）：比对 toPosition 实际状态 == expectToState</li>
      * </ul>
      * 一致则允许，不一致则拒绝，RCS 应持续轮询直至允许。
      *
-     * @param dto batchNumber=步骤ID, taskType=PICK|PLACE
+     * @param dto batchNumber=步骤ID, taskType=LOAD|UNLOAD
      * @return allowed=true/false，拒绝时附带 reason 和 positionCode
      */
     @PostMapping("/rcsPickPlacePermission")
@@ -92,11 +92,11 @@ public class RcsController {
         String positionCode;
         PositionState expectedState;
 
-        if ("PICK".equals(taskType)) {
+        if ("LOAD".equals(taskType)) {
             positionCode = step.getFromPosition();
             expectedState = step.getExpectFromState();
         } else {
-            // PLACE
+            // UNLOAD
             positionCode = step.getToPosition();
             expectedState = step.getExpectToState();
         }
