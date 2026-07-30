@@ -123,7 +123,9 @@ public class SceneConfigService implements SceneConfigProvider {
         }
 
         // 同步所有场景配置到运行时组件
-        syncAllToRuntime();
+        // 注意：不在 @PostConstruct 阶段同步，因为此时依赖 SceneConfigService 的 Bean
+        // （如 SceneRouter → TaskOrchestrator → AutoReplenishScheduler）尚未创建完毕，
+        // 会导致循环依赖异常。同步由 ApplicationReadyEvent 保证在所有 Bean 就绪后执行。
     }
 
     /**
