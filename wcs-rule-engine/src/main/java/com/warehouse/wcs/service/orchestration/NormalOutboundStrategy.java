@@ -4,6 +4,8 @@ import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.config.spi.AisleDockProvider;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -16,6 +18,11 @@ import org.springframework.stereotype.Component;
  * Step1 搬运AGV: STORE(HAS_RACK_GOODS → FREE) → DOCK(HAS_RACK → HAS_RACK_GOODS)
  * Step2 潜伏AGV: DOCK(HAS_RACK_GOODS → FREE) → OUTBOUND_BUFFER(FREE → HAS_RACK_GOODS)
  */
+@StrategyMetadata(
+        displayName = "标准出库",
+        description = "搬运AGV运至接驳位，潜伏AGV转运至出库缓存区",
+        group = "builtin"
+)
 @Component
 public class NormalOutboundStrategy implements OrchestrationStrategy {
 
@@ -28,8 +35,8 @@ public class NormalOutboundStrategy implements OrchestrationStrategy {
     }
 
     @Override
-    public StrategyChainFactory.StrategyCapability getCapability() {
-        return new StrategyChainFactory.StrategyCapability("NormalOutboundStrategy", true, true, true, 2, "OUTBOUND");
+    public StrategyCapability getCapability() {
+        return new StrategyCapability("NormalOutboundStrategy", true, true, true, 2, "OUTBOUND");
     }
 
     @Override

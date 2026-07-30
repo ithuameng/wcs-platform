@@ -3,6 +3,8 @@ package com.warehouse.wcs.service.orchestration;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -18,14 +20,19 @@ import org.springframework.stereotype.Component;
  * 注意：潜伏AGV原本只能"顶空架"（源位HAS_RACK），但纯潜伏场景下扩展了能力，
  *       允许潜伏AGV直接顶升货架+货物到存储位。
  */
+@StrategyMetadata(
+        displayName = "纯潜伏入库",
+        description = "仅潜伏AGV直接入库，无需搬运AGV和接驳位",
+        group = "builtin"
+)
 @Component
 public class LatentOnlyInboundStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(LatentOnlyInboundStrategy.class);
 
     @Override
-    public StrategyChainFactory.StrategyCapability getCapability() {
-        return new StrategyChainFactory.StrategyCapability("LatentOnlyInboundStrategy", true, false, false, 1, "INBOUND");
+    public StrategyCapability getCapability() {
+        return new StrategyCapability("LatentOnlyInboundStrategy", true, false, false, 1, "INBOUND");
     }
 
     @Override

@@ -1,6 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
-import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
 
 /**
  * 编排策略接口
@@ -13,6 +13,9 @@ import com.warehouse.wcs.service.orchestration.TaskPlan;
  *   2. 前置校验 + 预锁源/目标位
  *   3. 选择合适的策略执行
  *   4. 失败时回滚预锁 + 释放许可
+ *
+ * <p>第三方策略开发：实现此接口并添加 {@link com.warehouse.wcs.strategy.sdk.StrategyMetadata} 注解，
+ * 将 Jar 放入 plugins/ 目录即可被 {@link com.warehouse.wcs.strategy.sdk.StrategyPackRegistrar} 自动发现。
  */
 public interface OrchestrationStrategy {
 
@@ -33,7 +36,7 @@ public interface OrchestrationStrategy {
      * 实现类应重写此方法来声明自身能力，以便 StrategyChainFactory 动态发现，
      * 无需维护硬编码的 BUILTIN_CAPABILITIES 静态表。
      */
-    default StrategyChainFactory.StrategyCapability getCapability() {
+    default StrategyCapability getCapability() {
         return null;
     }
 }

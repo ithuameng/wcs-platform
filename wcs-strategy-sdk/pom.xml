@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>com.warehouse</groupId>
+        <artifactId>wcs-platform</artifactId>
+        <version>3.0.0-SNAPSHOT</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>wcs-strategy-sdk</artifactId>
+    <name>WCS Strategy SDK</name>
+    <description>策略开发扩展包，包含策略接口、元数据注解、Jar 插件加载器。第三方只需引入此 SDK 即可开发自定义策略。</description>
+
+    <dependencies>
+        <!-- 域模型：Position / ZoneType / PositionState 等 -->
+        <dependency>
+            <groupId>com.warehouse</groupId>
+            <artifactId>wcs-core</artifactId>
+        </dependency>
+
+        <!-- 库位服务：PositionService（CAS 锁 + 内存缓存混合） -->
+        <dependency>
+            <groupId>com.warehouse</groupId>
+            <artifactId>wcs-resource-lock</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+
+        <!-- 仅用于 @PostConstruct -->
+        <dependency>
+            <groupId>jakarta.annotation</groupId>
+            <artifactId>jakarta.annotation-api</artifactId>
+        </dependency>
+
+        <!-- 测试 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

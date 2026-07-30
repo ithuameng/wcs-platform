@@ -4,6 +4,8 @@ import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.config.spi.AisleDockProvider;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -27,6 +29,11 @@ import java.util.Set;
  * Step2(出库)   搬运AGV: STORE(HAS_RACK_GOODS → FREE) → DOCK(HAS_RACK → HAS_RACK_GOODS)
  * Step3(回收)   潜伏AGV: DOCK(HAS_RACK_GOODS → FREE) → OUTBOUND_BUFFER(FREE → HAS_RACK_GOODS)
  */
+@StrategyMetadata(
+        displayName = "出库(含补空架)",
+        description = "接驳位无空架时自动补齐后再出库",
+        group = "builtin"
+)
 @Component
 public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
 
@@ -39,8 +46,8 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
     }
 
     @Override
-    public StrategyChainFactory.StrategyCapability getCapability() {
-        return new StrategyChainFactory.StrategyCapability("OutboundWithReplenishStrategy", true, true, true, 3, "OUTBOUND");
+    public StrategyCapability getCapability() {
+        return new StrategyCapability("OutboundWithReplenishStrategy", true, true, true, 3, "OUTBOUND");
     }
 
     @Override

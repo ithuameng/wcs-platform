@@ -7,6 +7,7 @@ import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.service.config.CustomStrategyService;
 import com.warehouse.wcs.service.config.SceneConfigService;
 import com.warehouse.wcs.service.orchestration.StrategyChainFactory;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -254,7 +255,7 @@ public class SceneConfigController {
             }
 
             // 补充策略能力信息（AGV 需求等）
-            StrategyChainFactory.StrategyCapability cap = strategyChainFactory.getStrategyCapability(name);
+            StrategyCapability cap = strategyChainFactory.getStrategyCapability(name);
             if (cap != null) {
                 meta.putIfAbsent("taskType", cap.taskType);
                 meta.putIfAbsent("stepCount", cap.stepCount);
@@ -411,7 +412,7 @@ public class SceneConfigController {
         if (!isSkip && !isNoDock) return; // NORMAL 模式不额外校验
 
         for (String name : chain) {
-            StrategyChainFactory.StrategyCapability cap = strategyChainFactory.getStrategyCapability(name);
+            StrategyCapability cap = strategyChainFactory.getStrategyCapability(name);
             if (cap == null) continue;
             
             if (isNoDock && cap.needsDock) {

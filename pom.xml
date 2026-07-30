@@ -41,6 +41,7 @@
         <module>wcs-accumulation-pool</module>
         <module>wcs-resource-lock</module>
         <module>wcs-rule-engine</module>
+        <module>wcs-strategy-sdk</module>
         <module>wcs-plc-starter</module>
         <module>wcs-app</module>
     </modules>
@@ -82,6 +83,11 @@
             <dependency>
                 <groupId>com.warehouse</groupId>
                 <artifactId>wcs-rule-engine</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-strategy-sdk</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

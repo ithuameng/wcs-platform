@@ -3,10 +3,14 @@ package com.warehouse.wcs.service.orchestration;
 import com.warehouse.wcs.model.CustomStrategy;
 import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.service.config.spi.CustomStrategyProvider;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
+import com.warehouse.wcs.strategy.sdk.StrategyPackRegistrar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.PostConstruct;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -31,30 +35,73 @@ public class StrategyChainFactory {
     /** 自定义策略注册表（懒加载缓存） */
     private final Map<String, DynamicCustomStrategy> customStrategyCache = new ConcurrentHashMap<>();
 
+    /** 插件策略注册表（由 StrategyPackRegistrar 加载的外部 Jar） */
+    private final Map<String, OrchestrationStrategy> pluginStrategyRegistry = new LinkedHashMap<>();
+
     /** 内置策略的能力清单（从策略实例自声明动态构建，不再硬编码） */
     private final Map<String, StrategyCapability> builtinCapabilities;
+
+    /** Jar 级插件加载器 */
+    private final StrategyPackRegistrar packRegistrar = new StrategyPackRegistrar();
 
     private CustomStrategyProvider customStrategyService;
 
     /**
-     * Spring 自动注入所有 OrchestrationStrategy 实现类
+     * Spring 自动注入所有 OrchestrationStrategy 实现类。
+     *
+     * 策略名优先取 {@code @StrategyMetadata.name()}，
+     * 未标注时回退到类的 simpleName。
      */
     public StrategyChainFactory(List<OrchestrationStrategy> strategies) {
         Map<String, StrategyCapability> caps = new LinkedHashMap<>();
         for (OrchestrationStrategy strategy : strategies) {
             // 跳过 DynamicCustomStrategy，它是由 CustomStrategyService 动态创建的实例，不应注册为内置策略
             if (strategy instanceof DynamicCustomStrategy) continue;
-            String name = strategy.getClass().getSimpleName();
+
+            // 优先取 @StrategyMetadata.name()，回退到 getSimpleName()
+            String name = resolveStrategyName(strategy.getClass());
             strategyRegistry.put(name, strategy);
+
             // 从策略自声明获取能力
             StrategyCapability cap = strategy.getCapability();
             if (cap != null) {
                 caps.put(name, cap);
             }
-            log.info("注册编排策略: {}", name);
+            log.info("注册编排策略: {} (class={})", name, strategy.getClass().getSimpleName());
         }
         this.builtinCapabilities = Collections.unmodifiableMap(caps);
         log.info("策略链工厂初始化完成，共注册 {} 个内置策略，{} 个有自声明能力", strategyRegistry.size(), caps.size());
+    }
+
+    /**
+     * 解析策略名称：@StrategyMetadata.name() > getSimpleName()
+     */
+    private String resolveStrategyName(Class<?> clazz) {
+        StrategyMetadata meta = clazz.getAnnotation(StrategyMetadata.class);
+        if (meta != null && !meta.name().isEmpty()) {
+            return meta.name();
+        }
+        return clazz.getSimpleName();
+    }
+
+    /**
+     * 启动后扫描 plugins/ 目录，加载第三方策略 Jar。
+     */
+    @PostConstruct
+    public void loadPluginStrategies() {
+        try {
+            List<OrchestrationStrategy> plugins = packRegistrar.scanAndLoad(null);
+            for (OrchestrationStrategy plugin : plugins) {
+                String name = resolveStrategyName(plugin.getClass());
+                pluginStrategyRegistry.put(name, plugin);
+                log.info("加载插件策略: {} (plugins/ 目录)", name);
+            }
+            if (!plugins.isEmpty()) {
+                log.info("从插件目录加载了 {} 个策略", plugins.size());
+            }
+        } catch (Exception e) {
+            log.warn("扫描 plugins/ 目录失败（无 plugins/ 目录时可忽略）: {}", e.getMessage());
+        }
     }
 
     /**
@@ -95,6 +142,12 @@ public class StrategyChainFactory {
         for (String name : strategyNames) {
             // 优先从内置策略查找
             OrchestrationStrategy strategy = strategyRegistry.get(name);
+            if (strategy != null) {
+                chain.add(strategy);
+                continue;
+            }
+            // 从插件策略查找
+            strategy = pluginStrategyRegistry.get(name);
             if (strategy != null) {
                 chain.add(strategy);
                 continue;
@@ -153,6 +206,7 @@ public class StrategyChainFactory {
      */
     public Set<String> getRegisteredStrategyNames() {
         Set<String> all = new LinkedHashSet<>(strategyRegistry.keySet());
+        all.addAll(pluginStrategyRegistry.keySet());
         all.addAll(customStrategyCache.keySet());
         if (customStrategyService != null) {
             try {
@@ -171,47 +225,12 @@ public class StrategyChainFactory {
     public OrchestrationStrategy getStrategy(String name) {
         OrchestrationStrategy s = strategyRegistry.get(name);
         if (s != null) return s;
+        s = pluginStrategyRegistry.get(name);
+        if (s != null) return s;
         return customStrategyCache.get(name);
     }
 
     // ==================== 策略兼容性校验 ====================
-
-    /**
-     * 策略 AGV 需求描述（用于兼容性校验和前端展示）
-     * 内置策略根据类名推断，自定义策略从步骤中提取
-     */
-    public static class StrategyCapability {
-        public final String name;
-        public final boolean needsLatent;
-        public final boolean needsCarry;
-        public final boolean needsDock;
-        public final int stepCount;
-        public final String taskType; // INBOUND/OUTBOUND/REPLENISH/MOVE/UNIVERSAL
-
-        public StrategyCapability(String name, boolean needsLatent, boolean needsCarry,
-                                   boolean needsDock, int stepCount, String taskType) {
-            this.name = name;
-            this.needsLatent = needsLatent;
-            this.needsCarry = needsCarry;
-            this.needsDock = needsDock;
-            this.stepCount = stepCount;
-            this.taskType = taskType;
-        }
-
-        /** 判断该策略在当前场景配置下是否兼容 */
-        public boolean isCompatible(boolean sceneHasLatent, boolean sceneHasCarry) {
-            if (needsLatent && !sceneHasLatent) return false;
-            if (needsCarry && !sceneHasCarry) return false;
-            return true;
-        }
-
-        /** 获取不兼容原因描述 */
-        public String getIncompatibilityReason(boolean sceneHasLatent, boolean sceneHasCarry) {
-            if (needsLatent && !sceneHasLatent) return "需要潜伏AGV，但场景未启用";
-            if (needsCarry && !sceneHasCarry) return "需要搬运AGV，但场景未启用";
-            return null;
-        }
-    }
 
     /**
      * 获取策略能力信息（内置策略从自声明获取，自定义策略从 DynamicCustomStrategy 推断）

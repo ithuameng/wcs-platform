@@ -3,6 +3,8 @@ package com.warehouse.wcs.service.orchestration;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.position.PositionService;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -16,14 +18,19 @@ import org.springframework.stereotype.Component;
  * 入库: 搬运AGV: BUFFER(HAS_RACK_GOODS → HAS_RACK) → STORE(FREE → HAS_RACK_GOODS)
  * 出库: 搬运AGV: STORE(HAS_RACK_GOODS → FREE) → OUTBOUND_BUFFER(HAS_RACK → HAS_RACK_GOODS)
  */
+@StrategyMetadata(
+        displayName = "直运",
+        description = "搬运AGV单步直达，无需接驳位和潜伏AGV",
+        group = "builtin"
+)
 @Component
 public class DirectCarryStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(DirectCarryStrategy.class);
 
     @Override
-    public StrategyChainFactory.StrategyCapability getCapability() {
-        return new StrategyChainFactory.StrategyCapability("DirectCarryStrategy", false, true, false, 1, "UNIVERSAL");
+    public StrategyCapability getCapability() {
+        return new StrategyCapability("DirectCarryStrategy", false, true, false, 1, "UNIVERSAL");
     }
 
     @Override

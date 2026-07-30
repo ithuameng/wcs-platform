@@ -3,6 +3,8 @@ package com.warehouse.wcs.service.orchestration;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -14,14 +16,19 @@ import org.springframework.stereotype.Component;
  *
  * Step1 潜伏AGV: DOCK(HAS_RACK → FREE) → INBOUND_BUFFER(FREE → HAS_RACK)
  */
+@StrategyMetadata(
+        displayName = "跨区补空架",
+        description = "潜伏AGV从接驳区搬运空架到入库缓存区",
+        group = "builtin"
+)
 @Component
 public class CrossAreaReplenishStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(CrossAreaReplenishStrategy.class);
 
     @Override
-    public StrategyChainFactory.StrategyCapability getCapability() {
-        return new StrategyChainFactory.StrategyCapability("CrossAreaReplenishStrategy", true, false, false, 1, "REPLENISH");
+    public StrategyCapability getCapability() {
+        return new StrategyCapability("CrossAreaReplenishStrategy", true, false, false, 1, "REPLENISH");
     }
 
     @Override

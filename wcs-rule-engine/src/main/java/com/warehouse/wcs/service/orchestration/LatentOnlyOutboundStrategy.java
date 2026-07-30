@@ -3,6 +3,8 @@ package com.warehouse.wcs.service.orchestration;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -15,14 +17,19 @@ import org.springframework.stereotype.Component;
  *
  * Step1 潜伏AGV: STORAGE(HAS_RACK_GOODS → FREE) → OUTBOUND_BUFFER(FREE → HAS_RACK_GOODS)
  */
+@StrategyMetadata(
+        displayName = "纯潜伏出库",
+        description = "仅潜伏AGV直接出库，无需搬运AGV和接驳位",
+        group = "builtin"
+)
 @Component
 public class LatentOnlyOutboundStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(LatentOnlyOutboundStrategy.class);
 
     @Override
-    public StrategyChainFactory.StrategyCapability getCapability() {
-        return new StrategyChainFactory.StrategyCapability("LatentOnlyOutboundStrategy", true, false, false, 1, "OUTBOUND");
+    public StrategyCapability getCapability() {
+        return new StrategyCapability("LatentOnlyOutboundStrategy", true, false, false, 1, "OUTBOUND");
     }
 
     @Override

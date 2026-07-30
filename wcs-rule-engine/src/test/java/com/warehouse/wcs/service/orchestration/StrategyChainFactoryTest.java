@@ -2,7 +2,7 @@ package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
-import com.warehouse.wcs.service.orchestration.StrategyChainFactory.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

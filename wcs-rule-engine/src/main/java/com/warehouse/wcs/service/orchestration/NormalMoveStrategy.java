@@ -5,6 +5,8 @@ import com.warehouse.wcs.model.StrategyDecisionTrace;
 import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.model.ZoneType;
+import com.warehouse.wcs.strategy.sdk.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -18,14 +20,19 @@ import java.util.List;
  * 存储区 A（HAS_RACK_GOODS） → 存储区 B（FREE）
  * 单步 CARRY，无需潜伏AGV和接驳位。
  */
+@StrategyMetadata(
+        displayName = "标准移库",
+        description = "搬运AGV在存储区内单步移库",
+        group = "builtin"
+)
 @Component
 public class NormalMoveStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(NormalMoveStrategy.class);
 
     @Override
-    public StrategyChainFactory.StrategyCapability getCapability() {
-        return new StrategyChainFactory.StrategyCapability("NormalMoveStrategy", false, true, false, 1, "MOVE");
+    public StrategyCapability getCapability() {
+        return new StrategyCapability("NormalMoveStrategy", false, true, false, 1, "MOVE");
     }
 
     @Override

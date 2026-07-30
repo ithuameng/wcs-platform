@@ -62,6 +62,7 @@ class TaskOrchestratorFallbackTest {
     private PositionService positionService;
     private SceneRouter sceneRouter;
     private StrategyChainFactory factory;
+    private OrchestrationTraceStore traceStore;
     private TaskOrchestrator orchestrator;
 
     private ProgrammableStrategy normalInbound;
@@ -73,6 +74,7 @@ class TaskOrchestratorFallbackTest {
     void setUp() throws Exception {
         positionService = mock(PositionService.class);
         sceneRouter = mock(SceneRouter.class);
+        traceStore = mock(OrchestrationTraceStore.class);
 
         // 工厂本体（构造时不注入任何真实策略，随后用反射塞入可编程假策略）
         factory = new StrategyChainFactory(Collections.emptyList());
@@ -90,7 +92,7 @@ class TaskOrchestratorFallbackTest {
         registry.put("DirectCarryStrategy", directCarry);
         registry.put("DirectCarryNoRackStrategy", directCarryNoRack);
 
-        orchestrator = new TaskOrchestrator(positionService, sceneRouter, factory);
+        orchestrator = new TaskOrchestrator(positionService, sceneRouter, factory, traceStore);
     }
 
     /** 让区域校验 + 预锁全部通过的通用桩 */
