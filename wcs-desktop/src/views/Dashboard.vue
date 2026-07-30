@@ -852,6 +852,26 @@ onUnmounted(() => {
   gap: 8px;
   transition: all 0.18s ease;
   position: relative;
+  /* 交错入场：每次数据刷新不重播，仅在首次挂载时动画 */
+  animation: zone-card-in 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.zone-card:nth-child(1) { animation-delay: 0.05s; }
+.zone-card:nth-child(2) { animation-delay: 0.12s; }
+.zone-card:nth-child(3) { animation-delay: 0.19s; }
+.zone-card:nth-child(4) { animation-delay: 0.26s; }
+.zone-card:nth-child(5) { animation-delay: 0.33s; }
+.zone-card:nth-child(6) { animation-delay: 0.40s; }
+.zone-card:nth-child(7) { animation-delay: 0.47s; }
+.zone-card:nth-child(8) { animation-delay: 0.54s; }
+@keyframes zone-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 .zone-card:hover {
   border-color: var(--border-strong);
