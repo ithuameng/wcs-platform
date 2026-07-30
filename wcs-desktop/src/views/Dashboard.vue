@@ -211,31 +211,42 @@ const zoneStats = computed(() => {
     map[`DOCK:${aisle}`] = dockMap[aisle];
   }
 
-  // 分区元信息（标签 + 图标 + 类型）
+  // 分区元信息（标签 + 图标 + 类型 + 常态状态）
+  // defaultState 表示该分区的正常/默认状态，不计入"占用"
+  // 例如：出库空架缓存区的常态就是 HAS_RACK，所以有架不算占用
   const zoneMeta: Record<
     string,
-    { label: string; icon: any; type: "inbound" | "outbound" | "rack" | "dock" }
+    {
+      label: string;
+      icon: any;
+      type: "inbound" | "outbound" | "rack" | "dock";
+      defaultState: "FREE" | "HAS_RACK" | "HAS_RACK_GOODS" | "LOCKED";
+    }
   > = {
-    INBOUND_BUFFER: { label: "入库缓存区", icon: ArrowDownToLine, type: "inbound" },
-    OUTBOUND_BUFFER: { label: "出库缓存区", icon: ArrowUpFromLine, type: "outbound" },
-    OUTBOUND_RACK_BUFFER: { label: "出库空架缓存区", icon: Layers, type: "rack" },
+    INBOUND_BUFFER: { label: "入库缓存区", icon: ArrowDownToLine, type: "inbound", defaultState: "FREE" },
+    OUTBOUND_BUFFER: { label: "出库缓存区", icon: ArrowUpFromLine, type: "outbound", defaultState: "FREE" },
+    OUTBOUND_RACK_BUFFER: { label: "出库空架缓存区", icon: Layers, type: "rack", defaultState: "HAS_RACK" },
   };
   for (const aisle of sortedDockAisles) {
-    zoneMeta[`DOCK:${aisle}`] = { label: `接驳区-${aisle}`, icon: Plug, type: "dock" };
+    zoneMeta[`DOCK:${aisle}`] = { label: `接驳区-${aisle}`, icon: Plug, type: "dock", defaultState: "FREE" };
   }
 
   const alertZones = new Set(zoneAlerts.value.map((a) => a.zone));
 
   return zoneOrder.map((z) => {
+    const meta = zoneMeta[z];
     const counts = map[z];
     const total = counts.FREE + counts.HAS_RACK + counts.HAS_RACK_GOODS + counts.LOCKED;
-    const occupied = counts.HAS_RACK + counts.HAS_RACK_GOODS + counts.LOCKED;
+    // 占用 = 总位 - 常态状态数（常态分区有架不算占）
+    const defaultState = meta?.defaultState || "FREE";
+    const occupied = total - (counts[defaultState] || 0);
     const usageRate = total > 0 ? Math.round((occupied / total) * 100) : 0;
     return {
       key: z,
-      label: zoneMeta[z]?.label || z,
-      icon: zoneMeta[z]?.icon || Plug,
-      type: zoneMeta[z]?.type || "dock",
+      label: meta?.label || z,
+      icon: meta?.icon || Plug,
+      type: meta?.type || "dock",
+      defaultState,
       counts,
       total,
       occupied,
