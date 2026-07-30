@@ -1,12 +1,16 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.model.PositionState;
+import com.warehouse.wcs.model.StrategyDecisionTrace;
 import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.model.ZoneType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 移库策略 — 搬运AGV单步直达
@@ -26,11 +30,17 @@ public class NormalMoveStrategy implements OrchestrationStrategy {
 
     @Override
     public TaskPlan build(OrchestrationContext ctx) {
+        StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
+
         // 源位必须是 STORAGE + HAS_RACK_GOODS
         // 目标位必须是 STORAGE + FREE
         if (ctx.getSourceZoneType() != null && ctx.getSourceZoneType() != ZoneType.STORAGE) {
             log.debug("[NormalMoveStrategy] 源位非存储区，跳过");
             ctx.addFailureReason("NormalMoveStrategy", "源位非存储区(当前=" + ctx.getSourceZoneType() + ")，仅支持STORAGE→STORAGE移库");
+            if (trace != null) {
+                trace.setFailureReason("源位非存储区");
+                trace.setFailureDetail("期望=STORAGE, 实际=" + ctx.getSourceZoneType());
+            }
             return null;
         }
 
@@ -50,6 +60,15 @@ public class NormalMoveStrategy implements OrchestrationStrategy {
                 StepBuilder.buildRequestData(stepId, StepType.CARRY,
                         ctx.getSourceCode(), ctx.getTargetCode()),
                 aisle));
+
+        // 追踪
+        if (trace != null) {
+            trace.setSearchScope("移库直达（源=" + ctx.getSourceCode() + ", 目标=" + ctx.getTargetCode() + ", 巷道=" + aisle + "）");
+            List<StrategyDecisionTrace.StepSummary> steps = new ArrayList<>();
+            steps.add(new StrategyDecisionTrace.StepSummary(1, "CARRY", ctx.getSourceCode(), ctx.getTargetCode(),
+                    "HAS_RACK_GOODS→FREE", "FREE→HAS_RACK_GOODS"));
+            ctx.traceSuccess(steps);
+        }
 
         log.info("[NormalMoveStrategy] 移库编排成功: {} → {} (1步，搬运AGV直达)",
                 ctx.getSourceCode(), ctx.getTargetCode());

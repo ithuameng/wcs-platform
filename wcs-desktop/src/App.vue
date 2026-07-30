@@ -22,6 +22,7 @@ import {
   Maximize,
   Minimize,
   FlaskConical,
+  BarChart3,
 } from "lucide-vue-next";
 import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -34,6 +35,7 @@ import ControlPanel from "@/views/ControlPanel.vue";
 import CallbackRecord from "@/views/CallbackRecord.vue";
 import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
+import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
 
 
 const BACKEND_URL = `http://${window.location.hostname}:12000`;
@@ -49,7 +51,8 @@ type PageKey =
   | "apilog"
   | "callback"
   | "aisleDock"
-  | "lab";
+  | "lab"
+  | "trace";
 
 const navGroups: {
   title: string;
@@ -99,6 +102,7 @@ const navGroups: {
       { key: "history", label: "任务历史", icon: History },
       { key: "apilog", label: "接口日志", icon: ScrollText },
       { key: "callback", label: "回调记录", icon: Webhook },
+      { key: "trace", label: "编排追踪", icon: BarChart3 },
     ],
   },
 ];
@@ -115,6 +119,7 @@ const pages: Record<PageKey, any> = {
   callback: CallbackRecord,
   aisleDock: AisleDockConfig,
   lab: SimulationLab,
+  trace: StrategyTraceViewer,
 };
 
 const active = ref<PageKey>("dashboard");

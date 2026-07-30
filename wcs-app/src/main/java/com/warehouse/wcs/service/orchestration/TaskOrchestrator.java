@@ -31,6 +31,7 @@ public class TaskOrchestrator {
     private final PositionService positionService;
     private final SceneRouter sceneRouter;
     private final StrategyChainFactory strategyChainFactory;
+    private final OrchestrationTraceStore traceStore;
 
     /** 最近一次编排的失败原因（供外部查询，如 JavaFX GUI） */
     private volatile List<String> lastFailureReasons = Collections.emptyList();
@@ -41,10 +42,12 @@ public class TaskOrchestrator {
     @org.springframework.beans.factory.annotation.Autowired
     public TaskOrchestrator(PositionService positionService,
                             SceneRouter sceneRouter,
-                            StrategyChainFactory strategyChainFactory) {
+                            StrategyChainFactory strategyChainFactory,
+                            OrchestrationTraceStore traceStore) {
         this.positionService = positionService;
         this.sceneRouter = sceneRouter;
         this.strategyChainFactory = strategyChainFactory;
+        this.traceStore = traceStore;
         log.info("TaskOrchestrator 初始化完成 (多场景配置化模式)");
     }
 
@@ -481,25 +484,59 @@ public class TaskOrchestrator {
                                           String taskTypeLabel, String storageAisleCode, Integer storageRowNo,
                                           String taskDirection,
                                           OrchestrationStrategy... strategies) {
+
+        // ====== 创建追踪记录 ======
+        OrchestrationTraceRecord trace = new OrchestrationTraceRecord(taskNo, taskTypeLabel, taskDirection);
+        trace.setSourceCode(sourceCode);
+        trace.setSourceExpect(sourceExpect);
+        trace.setSourceZone(sourceZone);
+        trace.setTargetCode(targetCode);
+        trace.setTargetExpect(targetExpect);
+        trace.setTargetZone(targetZone);
+        trace.setStorageAisleCode(storageAisleCode);
+        trace.setStorageRowNo(storageRowNo);
+
+        PhaseTiming timing = new PhaseTiming();
+        long totalStart = System.nanoTime();
+
         try {
-            // 1. 库位区域类型校验（防止越界操作）
+            // ====== Phase 1: 区间校验 ======
+            long phase1Start = System.nanoTime();
             if (!validateTaskZone(taskNo, sourceCode, sourceZone, targetCode, targetZone, taskTypeLabel)) {
+                timing.setValidationNanos(System.nanoTime() - phase1Start);
+                timing.setTotalNanos(System.nanoTime() - totalStart);
+                trace.setPhaseTiming(timing);
+                trace.setSuccess(false);
+                trace.addFailureReason("区间校验失败: " + sourceCode + "→" + targetCode + " 与任务类型 " + taskTypeLabel + " 不匹配");
+                trace.convertTimingToMs();
+                traceStore.store(trace);
                 List<String> reasons = Collections.singletonList(
                         "区间校验失败: " + sourceCode + "→" + targetCode + " 与任务类型 " + taskTypeLabel + " 不匹配");
                 return OrchestrationResult.failure(reasons);
             }
+            timing.setValidationNanos(System.nanoTime() - phase1Start);
 
             // 1.5 记录目标位是否已被本任务预锁（蓄单池预分配场景，避免编排失败时误释放）
             boolean targetWasPreLocked = targetCode != null && isPreLockedByThisTask(targetCode, taskNo);
 
-            // 2. 前置校验 + 预锁
+            // ====== Phase 2: CAS预锁 ======
+            long phase2Start = System.nanoTime();
             if (!tryLockSourceTarget(taskNo, sourceCode, sourceExpect, targetCode, targetExpect)) {
+                timing.setPreLockNanos(System.nanoTime() - phase2Start);
+                timing.setTotalNanos(System.nanoTime() - totalStart);
+                trace.setPhaseTiming(timing);
+                trace.setSuccess(false);
+                trace.addFailureReason("源位/目标位预锁失败: 源=" + sourceCode + "(期望" + sourceExpect + "), 目标=" + targetCode + "(期望" + targetExpect + ")");
+                trace.convertTimingToMs();
+                traceStore.store(trace);
                 List<String> reasons = Collections.singletonList(
                         "源位/目标位预锁失败: 源=" + sourceCode + "(期望" + sourceExpect + "), 目标=" + targetCode + "(期望" + targetExpect + ")");
                 return OrchestrationResult.failure(reasons);
             }
+            timing.setPreLockNanos(System.nanoTime() - phase2Start);
 
-            // 3. 构建上下文（含 taskDirection 和 taskTypeLabel，策略可读取）
+            // ====== Phase 3: 构建上下文 ======
+            long phase3Start = System.nanoTime();
             String sourceZoneCode = sourceZone != null ? sourceZone.getCode() : null;
             OrchestrationContext ctx = new OrchestrationContext(
                     positionService, taskNo,
@@ -511,21 +548,50 @@ public class TaskOrchestrator {
                     taskTypeLabel,
                     storageAisleCode,
                     storageRowNo);
+            timing.setContextBuildNanos(System.nanoTime() - phase3Start);
 
-            // 4. 依次尝试策略
-            for (OrchestrationStrategy strategy : strategies) {
+            // ====== Phase 4: 依次尝试策略 ======
+            for (int i = 0; i < strategies.length; i++) {
+                OrchestrationStrategy strategy = strategies[i];
+                String strategyName = strategy.getClass().getSimpleName();
+
+                // 初始化策略追踪
+                ctx.initStrategyTrace(i, strategyName);
+                long strategyStart = System.nanoTime();
+
                 TaskPlan plan = strategy.build(ctx);
+
+                long strategyTime = System.nanoTime() - strategyStart;
+                timing.addStrategyBuildNanos(strategyTime);
+
+                // 将策略追踪加入记录
+                StrategyDecisionTrace st = ctx.getCurrentStrategyTrace();
+                if (st != null) {
+                    st.setBuildTimeNanos(strategyTime);
+                    // 安全兜底：策略未自报 trace 时自动填充，避免追踪链出现"空记录"
+                    autoFillStrategyTrace(st, strategyName, plan);
+                    trace.addStrategyTrace(st);
+                }
+
                 if (plan != null) {
+                    // 策略成功
+                    timing.setTotalNanos(System.nanoTime() - totalStart);
+                    trace.setPhaseTiming(timing);
+                    trace.setSuccess(true);
+                    trace.setFinalStrategy(strategyName);
+                    trace.convertTimingToMs();
+                    traceStore.store(trace);
                     return OrchestrationResult.success(plan);
                 }
+
                 // 策略返回 null，记录失败原因（由策略自身写入 ctx）
                 if (!ctx.hasFailureReasons()) {
-                    String strategyName = strategy.getClass().getSimpleName();
                     ctx.addFailureReason(strategyName, "资源不满足（无可用的接驳位/缓存区位置）");
                 }
             }
 
-            // 所有策略均失败 — 汇总原因
+            // ====== Phase 5: 所有策略均失败 ======
+            timing.setTotalNanos(System.nanoTime() - totalStart);
             log.error("{} 编排失败: 所有策略均无法执行", taskTypeLabel);
             List<String> reasons = new ArrayList<>(ctx.getFailureReasons());
             if (ctx.hasFailureReasons()) {
@@ -533,6 +599,7 @@ public class TaskOrchestrator {
                     log.warn("  └─ 失败原因: {}", reason);
                 }
             }
+
             // 目标位若是蓄单池预分配的（已由本任务预锁），不释放，保留给下一轮重试
             if (targetWasPreLocked && targetCode != null && sourceExpect != null) {
                 positionService.unlockPosition(sourceCode, sourceExpect, taskNo);
@@ -541,15 +608,58 @@ public class TaskOrchestrator {
             } else {
                 rollbackSourceTargetLock(taskNo, sourceCode, sourceExpect, targetCode, targetExpect);
             }
+
+            // 完成追踪记录
+            trace.setPhaseTiming(timing);
+            trace.setSuccess(false);
+            trace.setFailureReasons(reasons);
+            trace.convertTimingToMs();
+            traceStore.store(trace);
+
             return OrchestrationResult.failure(reasons);
 
         } catch (Exception e) {
+            timing.setTotalNanos(System.nanoTime() - totalStart);
+            trace.setPhaseTiming(timing);
+            trace.setSuccess(false);
+            trace.addFailureReason("异常: " + e.getMessage());
+            trace.convertTimingToMs();
+            traceStore.store(trace);
             rollbackSourceTargetLock(taskNo, sourceCode, sourceExpect, targetCode, targetExpect);
             throw e;
         }
     }
 
-    // ==================== 失败原因查询 ====================
+    // ==================== 追踪安全兜底 ====================
+
+    /**
+     * 策略追踪自动补齐。
+     *
+     * 当某个策略实现未调用 ctx.currentStrategyTrace 的自报方法时，
+     * 依然能保留一条有意义的基本追踪记录，防止"空记录"出现在前端。
+     * 如果策略已完成自报（success=true 或 failureReason 非空），本方法不覆盖。
+     */
+    private void autoFillStrategyTrace(StrategyDecisionTrace st, String strategyName, TaskPlan plan) {
+        // 策略已自报，跳过
+        if (st.isSuccess() || st.getFailureReason() != null) {
+            return;
+        }
+        if (plan != null) {
+            // 返回了 plan 但未调 traceSuccess → 自动标记成功
+            st.setSuccess(true);
+            if (st.getSearchScope() == null || st.getSearchScope().isEmpty()) {
+                st.setSearchScope(strategyName + " (未自报追踪)");
+            }
+        } else {
+            // 返回 null 但未调 traceFailure → 自动标记失败
+            st.setSuccess(false);
+            st.setFailureReason("未命中");
+            st.setFailureDetail("策略 " + strategyName + " 未实现深度追踪。"
+                    + "若需详细信息，请在策略 build() 中调用 ctx.getCurrentStrategyTrace() 并执行 traceSuccess/traceFailure。");
+        }
+    }
+
+    // ==================== 失败原因查询 ===================="
 
     /**
      * 获取最近一次编排的失败原因列表（供 JavaFX GUI / WMS 接口查询）。

@@ -39,25 +39,62 @@ public class NormalOutboundStrategy implements OrchestrationStrategy {
         String storageCode = ctx.getSourceCode();
         String targetBufferCode = ctx.getTargetCode();
         String storageAisle = ctx.getStorageAisleCode();
+        StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
 
         // 检查是否配置了出库指定接驳位
         AisleDockConfig aisleConfig = aisleDockConfigService.getByAisle(storageAisle);
         Position dock;
         if (aisleConfig.isOutboundActive()) {
             // 只从指定接驳位中查找 HAS_RACK 状态（空架）
+            java.util.Set<String> designatedCodes = aisleConfig.getOutboundDockCodes();
+            if (trace != null) {
+                trace.setSearchScope("指定接驳位: " + designatedCodes + ", 巷道=" + storageAisle + ", 期望状态=HAS_RACK");
+            }
             dock = ps.findAndLockInDesignatedCodes(ZoneType.DOCK, PositionState.HAS_RACK,
-                    taskNo, aisleConfig.getOutboundDockCodes());
+                    taskNo, designatedCodes);
             if (dock == null) {
+                if (trace != null) {
+                    for (String code : designatedCodes) {
+                        Position p = ps.getPosition(code);
+                        if (p != null) {
+                            trace.addCandidate(StrategyDecisionTrace.CandidatePosition.rejected(
+                                    code, p.getAisleCode(), p.getRowNo(),
+                                    "DOCK", p.getState().name(),
+                                    "状态≠HAS_RACK(当前=" + p.getState().getDesc() + ")", "指定列表"));
+                        }
+                    }
+                    trace.setFailureReason("指定接驳位无HAS_RACK空架");
+                    trace.setFailureDetail(designatedCodes.toString());
+                }
                 ctx.addFailureReason("NormalOutboundStrategy",
-                        "巷道 " + storageAisle + " 指定出库接驳位 " + aisleConfig.getOutboundDockCodes() + " 无 HAS_RACK 空架接驳位可用");
+                        "巷道 " + storageAisle + " 指定出库接驳位 " + designatedCodes + " 无 HAS_RACK 空架接驳位可用");
                 return null;
+            }
+            if (trace != null) {
+                trace.addCandidate(StrategyDecisionTrace.CandidatePosition.selected(
+                        dock.getPositionCode(), dock.getAisleCode(), dock.getRowNo(),
+                        "DOCK", "HAS_RACK", "指定列表"));
             }
         } else {
             // 未配置指定接驳位：按排优先级查找锁定目标巷道内的 HAS_RACK 接驳位（空架）：优先同排，再找其他排
+            if (trace != null) {
+                trace.setSearchScope("巷道=" + storageAisle + ", 优先同排" + ctx.getStorageRowNo() + ", 降级其他排, 期望状态=HAS_RACK");
+            }
             dock = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.HAS_RACK, taskNo, storageAisle, ctx.getStorageRowNo());
             if (dock == null) {
+                if (trace != null) {
+                    trace.setFailureReason("接驳位无HAS_RACK空架");
+                    trace.setFailureDetail("巷道=" + storageAisle + ", 已尝试: 同排→其他排");
+                }
                 ctx.addFailureReason("NormalOutboundStrategy", "目标巷道 " + storageAisle + " 无 HAS_RACK 空架接驳位可用");
                 return null;
+            }
+            if (trace != null) {
+                trace.addCandidate(StrategyDecisionTrace.CandidatePosition.selected(
+                        dock.getPositionCode(), dock.getAisleCode(), dock.getRowNo(),
+                        "DOCK", "HAS_RACK",
+                        dock.getRowNo() != null && dock.getRowNo().equals(ctx.getStorageRowNo())
+                                ? "第1轮:同排" : "第2轮:其他排"));
             }
         }
 
@@ -88,6 +125,15 @@ public class NormalOutboundStrategy implements OrchestrationStrategy {
                 StepBuilder.buildRequestData(stepId2, StepType.LATENT,
                         dock.getPositionCode(), targetBufferCode),
                 storageAisle));
+
+        if (trace != null) {
+            java.util.List<StrategyDecisionTrace.StepSummary> steps = new java.util.ArrayList<>();
+            steps.add(new StrategyDecisionTrace.StepSummary(1, "CARRY", storageCode, dock.getPositionCode(),
+                    "HAS_RACK_GOODS→FREE", "HAS_RACK→HAS_RACK_GOODS"));
+            steps.add(new StrategyDecisionTrace.StepSummary(2, "LATENT", dock.getPositionCode(), targetBufferCode,
+                    "HAS_RACK_GOODS→FREE", "FREE→HAS_RACK_GOODS"));
+            ctx.traceSuccess(steps);
+        }
 
         return plan;
     }

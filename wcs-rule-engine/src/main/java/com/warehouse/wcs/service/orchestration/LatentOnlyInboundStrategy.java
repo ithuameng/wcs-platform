@@ -35,6 +35,7 @@ public class LatentOnlyInboundStrategy implements OrchestrationStrategy {
         String bufferCode = ctx.getSourceCode();
         String storageCode = ctx.getTargetCode();
         String storageAisle = ctx.getStorageAisleCode();
+        StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
 
         log.info("[纯潜伏-入库] {} → {} (潜伏AGV直达存储区)", bufferCode, storageCode);
 
@@ -52,6 +53,15 @@ public class LatentOnlyInboundStrategy implements OrchestrationStrategy {
                 PositionState.FREE, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(stepId, StepType.LATENT, bufferCode, storageCode),
                 storageAisle));
+
+        // 追踪
+        if (trace != null) {
+            trace.setSearchScope("纯潜伏直达（源=" + bufferCode + ", 目标=" + storageCode + "(STORAGE,FREE), 巷道=" + storageAisle + "）");
+            java.util.List<StrategyDecisionTrace.StepSummary> steps = new java.util.ArrayList<>();
+            steps.add(new StrategyDecisionTrace.StepSummary(1, "LATENT", bufferCode, storageCode,
+                    "HAS_RACK_GOODS→FREE", "FREE→HAS_RACK_GOODS"));
+            ctx.traceSuccess(steps);
+        }
 
         return plan;
     }

@@ -1,6 +1,7 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.model.PositionState;
+import com.warehouse.wcs.model.StrategyDecisionTrace;
 import com.warehouse.wcs.model.ZoneType;
 import com.warehouse.wcs.service.position.PositionService;
 
@@ -57,6 +58,12 @@ public class OrchestrationContext {
 
     /** 策略失败原因列表（各策略返回 null 前写入），供编排器汇总日志 */
     private final List<String> failureReasons = new ArrayList<>();
+
+    /**
+     * 当前策略的决策追踪记录。
+     * 由 TaskOrchestrator 在每次策略尝试前设置，策略在 build() 期间写入候选位和决策依据。
+     */
+    private StrategyDecisionTrace currentStrategyTrace;
 
     public OrchestrationContext(PositionService positionService,
                                 String taskNo,
@@ -144,5 +151,53 @@ public class OrchestrationContext {
      */
     public boolean hasFailureReasons() {
         return !failureReasons.isEmpty();
+    }
+
+    // ==================== 策略决策追踪 ====================
+
+    /**
+     * 初始化当前策略的追踪记录（由 TaskOrchestrator 在策略尝试前调用）
+     */
+    public void initStrategyTrace(int index, String strategyName) {
+        this.currentStrategyTrace = new StrategyDecisionTrace(index, strategyName);
+    }
+
+    /**
+     * 获取当前策略的追踪记录（策略 build() 期间读写）
+     */
+    public StrategyDecisionTrace getCurrentStrategyTrace() {
+        return currentStrategyTrace;
+    }
+
+    /**
+     * 添加候选位置到当前策略追踪
+     */
+    public void traceCandidate(StrategyDecisionTrace.CandidatePosition candidate) {
+        if (currentStrategyTrace != null) {
+            currentStrategyTrace.addCandidate(candidate);
+        }
+    }
+
+    /**
+     * 标记策略成功并记录步骤摘要
+     */
+    public void traceSuccess(List<StrategyDecisionTrace.StepSummary> steps) {
+        if (currentStrategyTrace != null) {
+            currentStrategyTrace.setSuccess(true);
+            if (steps != null) {
+                currentStrategyTrace.setSteps(steps);
+            }
+        }
+    }
+
+    /**
+     * 标记策略失败并记录原因
+     */
+    public void traceFailure(String reason, String detail) {
+        if (currentStrategyTrace != null) {
+            currentStrategyTrace.setSuccess(false);
+            currentStrategyTrace.setFailureReason(reason);
+            currentStrategyTrace.setFailureDetail(detail);
+        }
     }
 }

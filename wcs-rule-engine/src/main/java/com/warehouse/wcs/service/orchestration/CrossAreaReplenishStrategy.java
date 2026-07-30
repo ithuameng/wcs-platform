@@ -30,6 +30,7 @@ public class CrossAreaReplenishStrategy implements OrchestrationStrategy {
         String taskNo = ctx.getTaskNo();
         String fromDock = ctx.getSourceCode();
         String toInboundBuffer = ctx.getTargetCode();
+        StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
 
         log.info("{} → {}", fromDock, toInboundBuffer);
 
@@ -47,6 +48,15 @@ public class CrossAreaReplenishStrategy implements OrchestrationStrategy {
                 StepBuilder.buildRequestData(stepId, StepType.LATENT,
                         fromDock, toInboundBuffer),
                 null));
+
+        // 追踪
+        if (trace != null) {
+            trace.setSearchScope("跨区补空架直达（源=" + fromDock + "(DOCK,HAS_RACK), 目标=" + toInboundBuffer + "(INBOUND_BUFFER,FREE)）");
+            java.util.List<StrategyDecisionTrace.StepSummary> steps = new java.util.ArrayList<>();
+            steps.add(new StrategyDecisionTrace.StepSummary(1, "LATENT", fromDock, toInboundBuffer,
+                    "HAS_RACK→FREE", "FREE→HAS_RACK"));
+            ctx.traceSuccess(steps);
+        }
 
         return plan;
     }

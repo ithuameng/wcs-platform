@@ -37,10 +37,21 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
 
     @Override
     public TaskPlan build(OrchestrationContext ctx) {
+        StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
+
         if (stepDefs == null || stepDefs.isEmpty()) {
             log.warn("[{}] 自定义策略步骤定义为空", strategyName);
             ctx.addFailureReason(strategyName, "自定义策略步骤定义为空");
+            if (trace != null) {
+                trace.setFailureReason("步骤定义为空");
+                trace.setFailureDetail(strategyName);
+            }
             return null;
+        }
+
+        if (trace != null) {
+            trace.setSearchScope("自定义" + stepDefs.size() + "步策略: " + strategyName + ", 巷道=" + ctx.getStorageAisleCode()
+                    + ", 源=" + ctx.getSourceCode() + ", 目标=" + ctx.getTargetCode());
         }
 
         TaskPlan plan = new TaskPlan(ctx.getTaskNo());
@@ -57,6 +68,9 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
         plan.setTaskType(taskTypeLabel);
         plan.setFromCode(sourceCode);
         plan.setToCode(targetCode);
+
+        java.util.List<StrategyDecisionTrace.StepSummary> traceSteps = new java.util.ArrayList<>();
+        java.util.List<StrategyDecisionTrace.CandidatePosition> traceCandidates = new java.util.ArrayList<>();
 
         try {
             // 记录上一步的目标位，用于步骤间位置传递
@@ -88,11 +102,15 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
                     ZoneType sourceZoneType = ctx.getSourceZoneType();
                     if (stepFromZone != null && sourceZoneType != null && stepFromZone != sourceZoneType) {
                         // 腾位/非标准场景：从配置的 fromZone 动态查找源位
-                        fromPos = resolveFromWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions);
+                        fromPos = resolveFromWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions, traceCandidates);
                         if (fromPos == null) {
                             log.error("[{}] 步骤 #1 源位解析失败: fromZone={}", strategyName, stepFromZone);
                             ctx.addFailureReason(strategyName, "步骤 #1 源位解析失败: fromZone=" + stepFromZone);
                             unlockAll(ps, lockedPositions, taskNo);
+                            if (trace != null) {
+                                trace.setFailureReason("步骤#1源位解析失败");
+                                trace.setFailureDetail("fromZone=" + stepFromZone + " 无可用位");
+                            }
                             return null;
                         }
                     } else {
@@ -102,7 +120,7 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
                     // 否则使用编排器传入的目标位（如直运策略的目标存储区）
                     ZoneType stepToZone = parseZone(def.getToZone());
                     if (stepToZone != null && stepToZone != ZoneType.STORAGE) {
-                        toPos = resolveToWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions);
+                        toPos = resolveToWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions, traceCandidates);
                         if (toPos == null) {
                             log.error("[{}] 步骤 #1 目标位解析失败: toZone={}", strategyName, stepToZone);
                             ctx.addFailureReason(strategyName, "步骤 #1 目标位解析失败: toZone=" + stepToZone);
@@ -135,7 +153,7 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
                     if (i == stepDefs.size() - 1 && stepToZone == ZoneType.STORAGE) {
                         toPos = targetCode;
                     } else {
-                        toPos = resolveToWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions);
+                        toPos = resolveToWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions, traceCandidates);
                     }
                 } else if (def.isUsePrevToAsFrom()) {
                     // 步骤串联：通常使用上一步的目标位作为本步骤的源位。
@@ -172,15 +190,15 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
                     if (i == stepDefs.size() - 1 && stepToZone2 == ZoneType.STORAGE) {
                         toPos = targetCode;
                     } else {
-                        toPos = resolveToWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions);
+                        toPos = resolveToWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions, traceCandidates);
                     }
                     // 串联步骤的 fromAfter：根据源位区域和步骤类型推断
                     // （CARRY 取走货物留空架=LOCKED/HAS_RACK，LATENT 搬走整个货架=FREE）
                     afterFrom = resolveChainFromAfter(ps, fromPos, stepType);
                 } else {
                     // 独立步骤
-                    fromPos = resolveFromWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions);
-                    toPos = resolveToWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions);
+                    fromPos = resolveFromWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions, traceCandidates);
+                    toPos = resolveToWithAisleLock(ps, def, taskNo, storageAisle, storageRowNo, lockedPositions, traceCandidates);
                 }
 
                 if (fromPos == null || toPos == null) {
@@ -211,6 +229,20 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
 
                 plan.addStep(step);
                 log.debug("[{}] 自定义步骤 #{}: {} {} → {}", strategyName, i + 1, stepType, fromPos, toPos);
+
+                // 追踪：记录步骤摘要
+                traceSteps.add(new StrategyDecisionTrace.StepSummary(
+                        i + 1, stepType.name(), fromPos, toPos,
+                        expectFrom != null ? expectFrom.name() : "-",
+                        afterTo != null ? afterTo.name() : "-"));
+            }
+
+            // 追踪：记录成功（含候选位列表）
+            if (trace != null) {
+                if (!traceCandidates.isEmpty()) {
+                    trace.setCandidates(traceCandidates);
+                }
+                ctx.traceSuccess(traceSteps);
             }
 
             log.info("[{}] 自定义策略编排完成，共 {} 步", strategyName, plan.getTotalSteps());
@@ -219,6 +251,10 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
         } catch (Exception e) {
             log.error("[{}] 自定义策略编排异常: {}", strategyName, e.getMessage(), e);
             ctx.addFailureReason(strategyName, "编排异常: " + e.getMessage());
+            if (trace != null) {
+                trace.setFailureReason("编排异常");
+                trace.setFailureDetail(e.getMessage());
+            }
             return null;
         }
     }
@@ -228,7 +264,8 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      */
     private String resolveToWithAisleLock(PositionService ps, CustomStrategy.StepDef def,
                                            String taskNo, String storageAisle, Integer storageRowNo,
-                                           java.util.ArrayList<Position> lockedPositions) {
+                                           java.util.ArrayList<Position> lockedPositions,
+                                           List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
         ZoneType toZone = parseZone(def.getToZone());
         PositionState expectTo = parseState(def.getToExpect());
         Set<String> excludes = parseExcludes(def.getExcludeCodes());
@@ -236,11 +273,11 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
         if (toZone == null) return null;
 
         // 主查找（使用 primaryScope 覆盖默认策略）
-        String result = resolvePrimary(ps, toZone, expectTo, taskNo, storageAisle, storageRowNo, excludes, lockedPositions, def.getPrimaryScope());
+        String result = resolvePrimary(ps, toZone, expectTo, taskNo, storageAisle, storageRowNo, excludes, lockedPositions, def.getPrimaryScope(), traceCandidates);
         if (result != null) return result;
 
         // 降级链：按 fallbackSources 逐级尝试
-        return resolveFallbackChain(ps, def.getFallbackSources(), taskNo, storageAisle, storageRowNo, lockedPositions, "目标位");
+        return resolveFallbackChain(ps, def.getFallbackSources(), taskNo, storageAisle, storageRowNo, lockedPositions, "目标位", traceCandidates);
     }
 
     /**
@@ -248,7 +285,8 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      */
     private String resolveFromWithAisleLock(PositionService ps, CustomStrategy.StepDef def,
                                              String taskNo, String storageAisle, Integer storageRowNo,
-                                             java.util.ArrayList<Position> lockedPositions) {
+                                             java.util.ArrayList<Position> lockedPositions,
+                                             List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
         ZoneType fromZone = parseZone(def.getFromZone());
         PositionState expectFrom = parseState(def.getFromExpect());
         Set<String> excludes = parseExcludes(def.getExcludeCodes());
@@ -256,11 +294,11 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
         if (fromZone == null) return null;
 
         // 主查找（使用 primaryScope 覆盖默认策略）
-        String result = resolvePrimary(ps, fromZone, expectFrom, taskNo, storageAisle, storageRowNo, excludes, lockedPositions, def.getPrimaryScope());
+        String result = resolvePrimary(ps, fromZone, expectFrom, taskNo, storageAisle, storageRowNo, excludes, lockedPositions, def.getPrimaryScope(), traceCandidates);
         if (result != null) return result;
 
         // 降级链：按 fallbackSources 逐级尝试
-        return resolveFallbackChain(ps, def.getFallbackSources(), taskNo, storageAisle, storageRowNo, lockedPositions, "源位");
+        return resolveFallbackChain(ps, def.getFallbackSources(), taskNo, storageAisle, storageRowNo, lockedPositions, "源位", traceCandidates);
     }
 
     /**
@@ -274,15 +312,19 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
     private String resolvePrimary(PositionService ps, ZoneType zone, PositionState expectState,
                                    String taskNo, String storageAisle, Integer storageRowNo,
                                    Set<String> excludes, java.util.ArrayList<Position> lockedPositions,
-                                   String primaryScope) {
+                                   String primaryScope,
+                                   List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
         // 如果配置了 primaryScope，直接按指定策略查找（跳过区域默认逻辑）
         if (primaryScope != null && !primaryScope.isEmpty()) {
             log.info("[{}] 主查找使用指定策略: zone={}, scope={}", strategyName, zone, primaryScope);
             Position pos = resolveByScope(ps, zone, expectState, taskNo, storageAisle, storageRowNo, excludes, primaryScope);
             if (pos != null) {
                 lockedPositions.add(pos);
+                traceCandidate(traceCandidates, pos, zone, expectState, "主查找:" + primaryScope, true, null);
                 return pos.getPositionCode();
             }
+            traceCandidate(traceCandidates, null, zone, expectState, "主查找:" + primaryScope, false,
+                    zone + " 区域 " + primaryScope + " 无可用位(期望状态=" + expectState + ")");
             return null;
         }
 
@@ -292,15 +334,20 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
             Position dock = ps.findAndLockByAisleAndRow(zone, expectState, taskNo, storageAisle, storageRowNo);
             if (dock != null) {
                 lockedPositions.add(dock);
+                traceCandidate(traceCandidates, dock, zone, expectState, "主查找:DOCK同巷道",
+                        true, null);
                 return dock.getPositionCode();
             }
             // 降级：检查本任务已锁定的同巷道 DOCK（腾位场景中上一步锁定的 DOCK 即将变为 FREE）
             dock = findLockedByTaskInAisle(lockedPositions, ZoneType.DOCK, storageAisle);
             if (dock != null) {
                 log.info("[{}] 复用本任务已锁定的接驳位: {} (巷道={})", strategyName, dock.getPositionCode(), storageAisle);
+                traceCandidate(traceCandidates, dock, zone, expectState, "主查找:DOCK已锁定复用",
+                        true, null);
                 return dock.getPositionCode();
             }
-            log.warn("[{}] 同巷道{}无可用接驳位(期望状态={})", strategyName, storageAisle, expectState);
+            traceCandidate(traceCandidates, null, zone, expectState, "主查找:DOCK同巷道",
+                    false, "同巷道" + storageAisle + "无可用接驳位(期望状态=" + expectState + ")");
             return null;
         }
 
@@ -308,38 +355,54 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
             Position pos = ps.findAndLockByCodeAscending(zone, expectState, taskNo, excludes);
             if (pos != null) {
                 lockedPositions.add(pos);
+                traceCandidate(traceCandidates, pos, zone, expectState, "主查找:CODE_ASC",
+                        true, null);
                 return pos.getPositionCode();
             }
+            traceCandidate(traceCandidates, null, zone, expectState, "主查找:CODE_ASC",
+                    false, zone + " 编码升序无可用位(期望状态=" + expectState + ")");
             // 降级：缓存区无可用位，尝试最近巷道兜底
             if (storageAisle != null) {
                 log.warn("[{}] {}无可用位(期望状态={})，降级到最近巷道查找", strategyName, zone, expectState);
                 pos = ps.findAndLockInNearestAisle(zone, expectState, storageAisle, taskNo, excludes);
                 if (pos != null) {
                     lockedPositions.add(pos);
+                    traceCandidate(traceCandidates, pos, zone, expectState, "主查找降级:NEAREST_AISLE",
+                            true, null);
                     return pos.getPositionCode();
                 }
+                traceCandidate(traceCandidates, null, zone, expectState, "主查找降级:NEAREST_AISLE",
+                        false, "最近巷道扩散无可用位");
             }
             return null;
         }
 
         // 存储区或其他（如 STORAGE / OUTBOUND_RACK_BUFFER）：回退到带锁查找，
         // 与缓存区一致（编码升序 + 最近巷道兜底）。
-        // 注意：原实现调用 resolvePositionByZone 仅返回编码而不预锁，并发下会被重复占用，属缺陷。
         Position pos = ps.findAndLockByCodeAscending(zone, expectState, taskNo, excludes);
         if (pos != null) {
             lockedPositions.add(pos);
+            traceCandidate(traceCandidates, pos, zone, expectState, "主查找:CODE_ASC",
+                    true, null);
             return pos.getPositionCode();
         }
+        traceCandidate(traceCandidates, null, zone, expectState, "主查找:CODE_ASC",
+                false, zone + " 无可用位(期望状态=" + expectState + ")");
         // 降级：同巷道无可用位，向最近巷道扩散兜底
         if (storageAisle != null) {
             log.warn("[{}] {}无可用位(期望状态={})，降级到最近巷道查找", strategyName, zone, expectState);
             pos = ps.findAndLockInNearestAisle(zone, expectState, storageAisle, taskNo, excludes);
             if (pos != null) {
                 lockedPositions.add(pos);
+                traceCandidate(traceCandidates, pos, zone, expectState, "主查找降级:NEAREST_AISLE",
+                        true, null);
                 return pos.getPositionCode();
             }
+            traceCandidate(traceCandidates, null, zone, expectState, "主查找降级:NEAREST_AISLE",
+                    false, "最近巷道扩散无可用位");
         }
-        log.warn("[{}] {}无可用位(期望状态={})", strategyName, zone, expectState);
+        traceCandidate(traceCandidates, null, zone, expectState, "主查找:全部失败",
+                false, zone + " 无可用位(期望状态=" + expectState + ")");
         return null;
     }
 
@@ -351,7 +414,8 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
                                          List<CustomStrategy.FallbackSource> fallbackSources,
                                          String taskNo, String storageAisle, Integer storageRowNo,
                                          java.util.ArrayList<Position> lockedPositions,
-                                         String positionLabel) {
+                                         String positionLabel,
+                                         List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
         if (fallbackSources == null || fallbackSources.isEmpty()) return null;
 
         for (int i = 0; i < fallbackSources.size(); i++) {
@@ -363,10 +427,13 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
 
             if (zone == null) {
                 log.warn("[{}] 降级源 #{} zone 为空，跳过", strategyName, i + 1);
+                traceCandidate(traceCandidates, null, null, null, "降级#" + (i + 1) + ":跳过(zone为空)",
+                        false, "zone 配置为空");
                 continue;
             }
 
-            log.info("[{}] {}降级查找 #{}/{}: zone={}, state={}, scope={}",
+            String searchRound = positionLabel + "降级#" + (i + 1) + "/" + fallbackSources.size() + ":" + scope;
+            log.info("[{}] {}查找 #{}/{}: zone={}, state={}, scope={}",
                     strategyName, positionLabel, i + 1, fallbackSources.size(), zone, expectState, scope);
 
             Position pos = resolveByScope(ps, zone, expectState, taskNo, storageAisle, storageRowNo, excludes, scope);
@@ -374,8 +441,11 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
                 lockedPositions.add(pos);
                 log.info("[{}] {}降级查找命中 #{}: {} (zone={}, scope={})",
                         strategyName, positionLabel, i + 1, pos.getPositionCode(), zone, scope);
+                traceCandidate(traceCandidates, pos, zone, expectState, searchRound, true, null);
                 return pos.getPositionCode();
             }
+            traceCandidate(traceCandidates, null, zone, expectState, searchRound, false,
+                    zone + "(" + scope + ") 无可用位(期望状态=" + expectState + ")");
         }
 
         log.warn("[{}] {}所有降级源（共{}级）均未命中", strategyName, positionLabel, fallbackSources.size());
@@ -539,5 +609,40 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
             if (!trimmed.isEmpty()) set.add(trimmed);
         }
         return set.isEmpty() ? null : set;
+    }
+
+    /**
+     * 记录候选位追踪信息。
+     *
+     * @param candidates  候选位列表
+     * @param pos         找到的库位（null 表示未找到）
+     * @param zone        搜索区域
+     * @param expectState 期望状态
+     * @param searchRound 搜索轮次描述
+     * @param selected    是否命中
+     * @param rejectReason 排除原因（selected=false 时）
+     */
+    private void traceCandidate(List<StrategyDecisionTrace.CandidatePosition> candidates,
+                                 Position pos, ZoneType zone, PositionState expectState,
+                                 String searchRound, boolean selected, String rejectReason) {
+        if (candidates == null) return;
+        if (selected && pos != null) {
+            candidates.add(StrategyDecisionTrace.CandidatePosition.selected(
+                    pos.getPositionCode(),
+                    pos.getAisleCode(),
+                    pos.getRowNo(),
+                    zone != null ? zone.name() : "-",
+                    pos.getState() != null ? pos.getState().name() : "-",
+                    searchRound));
+        } else if (!selected) {
+            candidates.add(StrategyDecisionTrace.CandidatePosition.rejected(
+                    "-",
+                    null,
+                    null,
+                    zone != null ? zone.name() : "-",
+                    expectState != null ? expectState.name() : "-",
+                    rejectReason != null ? rejectReason : "无可用位",
+                    searchRound));
+        }
     }
 }
