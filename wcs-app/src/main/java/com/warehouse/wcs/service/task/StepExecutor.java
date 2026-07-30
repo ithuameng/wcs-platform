@@ -2,12 +2,11 @@ package com.warehouse.wcs.service.task;
 
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
-import com.warehouse.wcs.config.RcsApiConfig;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.position.PositionService;
-import com.warehouse.wcs.utils.HttpClientUtils;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.spi.AgvDriver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -32,7 +31,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
     private final PositionService positionService;
     private final AgvTaskQueue agvTaskQueue;
     private final TaskPlanStore taskPlanStore;
-    private final RcsApiConfig rcsApiConfig;
+    private final AgvDriver agvDriver;
 
     /**
      * 等待 RCS 回调的步骤（key=stepId/batchNumber）
@@ -50,11 +49,11 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
     public StepExecutor(PositionService positionService,
                         AgvTaskQueue agvTaskQueue,
                         TaskPlanStore taskPlanStore,
-                        RcsApiConfig rcsApiConfig) {
+                        AgvDriver agvDriver) {
         this.positionService = positionService;
         this.agvTaskQueue = agvTaskQueue;
         this.taskPlanStore = taskPlanStore;
-        this.rcsApiConfig = rcsApiConfig;
+        this.agvDriver = agvDriver;
     }
 
     /**
@@ -224,25 +223,22 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
 
         taskPlanStore.onStepExecuting(step);  // 持久化：步骤→执行中（含 robotId）
 
-        log.info("Phase 3 下发AGV指令到RCS: cmdId={}, agv={}, request={}", cmdId, step.getAssignedAgvId(), finalRequestData);
+        log.info("Phase 3 下发AGV指令: cmdId={}, agv={}, request={}", cmdId, step.getAssignedAgvId(), finalRequestData);
 
-        boolean rcsEnabled = rcsApiConfig.getEnabled() != null && rcsApiConfig.getEnabled();
-        if (rcsEnabled) {
-            // ====== RCS 已启用：真实 HTTP 下发 ======
+        if (agvDriver.isEnabled()) {
+            // ====== RCS/AGV 驱动已启用：通过 AgvDriver 下发 ======
             try {
-                String result = HttpClientUtils.sendPost(
-                        rcsApiConfig.getIp(), rcsApiConfig.getPort(),
-                        rcsApiConfig.getRcsAddOrderUrl(), finalRequestData, rcsApiConfig.getTimeOut());
-                log.info("RCS响应: {}", result);
+                String result = agvDriver.dispatchTask(finalRequestData);
+                log.info("AgvDriver响应: {}", result);
                 step.setResponseData(result);
             } catch (Exception e) {
-                failStep(step, "RCS下发失败: " + e.getMessage());
+                failStep(step, "AGV下发失败: " + e.getMessage());
                 return;
             }
         } else {
-            // ====== RCS 未启用：跳过 HTTP 调用，默认下发成功 ======
-            log.info("RCS未启用(enabled=false)，跳过HTTP下发，默认成功");
-            step.setResponseData("{\"rcsEnabled\":false,\"result\":\"skipped\"}");
+            // ====== AGV 驱动未启用：跳过下发，默认成功 ======
+            log.info("AgvDriver未启用(isEnabled=false)，跳过下发，默认成功");
+            step.setResponseData("{\"driverEnabled\":false,\"result\":\"skipped\"}");
         }
 
         // 注册到待回调映射，等待 RCS 异步回调
@@ -666,28 +662,24 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             log.info("取消RCS执行中步骤: batchNumber={}, stepNo=#{}, agvId={}",
                     batchNumber, step.getStepNo(), pendingAgvIds.get(batchNumber));
 
-            // 向 RCS 发送取消请求
-            if (rcsApiConfig.getEnabled() != null && rcsApiConfig.getEnabled()
-                    && step.getAgvCommandId() != null) {
-                String cancelResult;
+            // 向 AGV Driver 发送取消请求
+            if (agvDriver.isEnabled() && step.getAgvCommandId() != null) {
+                boolean cancelResult;
                 try {
-                    String cancelBody = String.format("{\"batchNumber\":\"%s\"}", batchNumber);
-                    cancelResult = HttpClientUtils.sendPost(
-                            rcsApiConfig.getIp(), rcsApiConfig.getPort(),
-                            rcsApiConfig.getRcsCancelOrderUrl(), cancelBody, rcsApiConfig.getTimeOut());
-                    log.info("RCS取消响应: batchNumber={}, result={}", batchNumber, cancelResult);
+                    cancelResult = agvDriver.cancelTask(batchNumber);
+                    log.info("AgvDriver取消响应: batchNumber={}, result={}", batchNumber, cancelResult);
                 } catch (Exception e) {
-                    log.error("RCS取消请求失败 batchNumber={}, 拒绝取消: {}", batchNumber, e.getMessage());
+                    log.error("AGV取消请求失败 batchNumber={}, 拒绝取消: {}", batchNumber, e.getMessage());
                     return "rejected";
                 }
 
-                // 仅当 RCS 明确返回 true 时才接受取消
-                if (cancelResult == null || !cancelResult.trim().equalsIgnoreCase("true")) {
-                    log.warn("RCS拒绝取消: batchNumber={}, response={}", batchNumber, cancelResult);
+                // 仅当 Driver 明确返回 true 时才接受取消
+                if (!cancelResult) {
+                    log.warn("AgvDriver拒绝取消: batchNumber={}", batchNumber);
                     return "rejected";
                 }
             } else {
-                log.info("RCS未启用或无cmdId，跳过HTTP取消请求: batchNumber={}", batchNumber);
+                log.info("AgvDriver未启用或无cmdId，跳过取消: batchNumber={}", batchNumber);
             }
 
             // RCS 已接受（或无需通知RCS），清理本地映射

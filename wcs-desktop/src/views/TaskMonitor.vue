@@ -812,7 +812,7 @@ function mockAgvs(): AgvStatus[] {
                 <div class="agv-step-card executing">
                   <div class="asc-line">
                     <span class="mono asc-task-no">{{
-                      tasks.find(t => t.steps.some(s => s.stepId === agvDetail.executingStep!.stepId))?.taskNo
+                      tasks.find(t => t.steps.some(s => s.stepId === agvDetail!.executingStep!.stepId))?.taskNo ?? ""
                     }}</span>
                     <span class="badge badge-primary">{{ agvDetail.executingStep.stepTypeDesc || agvDetail.executingStep.stepType }}</span>
                   </div>

@@ -21,6 +21,7 @@ import {
   Columns2,
   Maximize,
   Minimize,
+  FlaskConical,
 } from "lucide-vue-next";
 import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -32,6 +33,7 @@ import ApiLog from "@/views/ApiLog.vue";
 import ControlPanel from "@/views/ControlPanel.vue";
 import CallbackRecord from "@/views/CallbackRecord.vue";
 import AisleDockConfig from "@/views/AisleDockConfig.vue";
+import SimulationLab from "@/views/SimulationLab.vue";
 
 
 const BACKEND_URL = `http://${window.location.hostname}:12000`;
@@ -46,7 +48,8 @@ type PageKey =
   | "history"
   | "apilog"
   | "callback"
-  | "aisleDock";
+  | "aisleDock"
+  | "lab";
 
 const navGroups: {
   title: string;
@@ -79,6 +82,12 @@ const navGroups: {
     ],
   },
   {
+    title: "仿真",
+    items: [
+      { key: "lab", label: "仿真实验室", icon: FlaskConical },
+    ],
+  },
+  {
     title: "配置",
     items: [
       { key: "aisleDock", label: "接驳位配置", icon: ArrowRightLeft },
@@ -105,6 +114,7 @@ const pages: Record<PageKey, any> = {
   apilog: ApiLog,
   callback: CallbackRecord,
   aisleDock: AisleDockConfig,
+  lab: SimulationLab,
 };
 
 const active = ref<PageKey>("dashboard");
@@ -126,6 +136,7 @@ const pageShortcuts: Record<string, PageKey> = {
   "8": "history",
   "9": "apilog",
   "0": "callback",
+  "l": "lab",
 };
 function navigateTo(key: PageKey) {
   if (splitMode.value) {

@@ -1,9 +1,9 @@
 package com.warehouse.wcs.service.task;
 
-import com.warehouse.wcs.config.RcsApiConfig;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.position.PositionService;
+import com.warehouse.wcs.spi.AgvDriver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -20,7 +20,7 @@ import static org.mockito.Mockito.*;
  *   - RCS 回调异常（status=5/6 → 步骤 FAILED）
  *   - 状态一致性补偿（FROM 释放成功但 TO 释放失败时回锁 FROM）
  *
- * 通过 executeStep（rcsApiConfig.enabled=false 跳过真实 HTTP）将步骤送入 EXECUTING，
+ * 通过 executeStep（agvDriver.isEnabled()=false 跳过真实 RCS 下发）将步骤送入 EXECUTING，
  * 再驱动 handleRcsCallback 验证运行期状态转换。
  */
 class StepExecutorRuntimeTest {
@@ -34,12 +34,14 @@ class StepExecutorRuntimeTest {
 
     private StepExecutor executor;
 
+    private AgvDriver agvDriver;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        RcsApiConfig rcs = new RcsApiConfig();
-        rcs.setEnabled(false); // 关闭真实 HTTP 下发
-        executor = new StepExecutor(ps, queue, store, rcs);
+        agvDriver = mock(AgvDriver.class);
+        when(agvDriver.isEnabled()).thenReturn(false); // 关闭真实 RCS 下发
+        executor = new StepExecutor(ps, queue, store, agvDriver);
     }
 
     private Position pos(String code, ZoneType zone, PositionState state) {

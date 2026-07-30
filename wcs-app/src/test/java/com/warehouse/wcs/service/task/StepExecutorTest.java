@@ -1,6 +1,5 @@
 package com.warehouse.wcs.service.task;
 
-import com.warehouse.wcs.config.RcsApiConfig;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepStatus;
@@ -9,6 +8,7 @@ import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.model.ZoneType;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.position.PositionService;
+import com.warehouse.wcs.spi.AgvDriver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +29,7 @@ class StepExecutorTest {
     private PositionService positionService;
     private AgvTaskQueue agvTaskQueue;
     private TaskPlanStore taskPlanStore;
-    private RcsApiConfig rcsApiConfig;
+    private AgvDriver agvDriver;
 
     private StepExecutor executor;
 
@@ -41,10 +41,10 @@ class StepExecutorTest {
         positionService = mock(PositionService.class);
         agvTaskQueue = mock(AgvTaskQueue.class);
         taskPlanStore = mock(TaskPlanStore.class);
-        rcsApiConfig = mock(RcsApiConfig.class);
-        when(rcsApiConfig.getEnabled()).thenReturn(false); // 关闭真实 HTTP 下发
+        agvDriver = mock(AgvDriver.class);
+        when(agvDriver.isEnabled()).thenReturn(false); // 关闭真实 RCS 下发
 
-        executor = new StepExecutor(positionService, agvTaskQueue, taskPlanStore, rcsApiConfig);
+        executor = new StepExecutor(positionService, agvTaskQueue, taskPlanStore, agvDriver);
     }
 
     private TaskStep step() {

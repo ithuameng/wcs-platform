@@ -229,6 +229,38 @@ export function reloadDockConfig(): Promise<OpResult> {
   return http.post("/aisle-dock-config/reload").then((r) => r.data);
 }
 
+// ===== 仿真实验室（仅倍速 + 故障注入 + 状态） =====
+export interface SimulationStatus {
+  simulationEnabled: boolean;
+  speedMultiplier: number;
+  activeAgvCount: number;
+  completedTaskCount: number;
+  pendingTaskCount: number;
+  faultInjectEnabled: boolean;
+  plcDeviceValues: number;
+  timestamp: string;
+}
+
+export function getSimulationStatus(): Promise<SimulationStatus> {
+  return http.get("/simulation/status").then((r) => r.data);
+}
+
+export function setSpeed(speed: number): Promise<OpResult> {
+  return http.post(`/simulation/speed/${speed}`).then((r) => r.data);
+}
+
+export function toggleFaultInject(enable: boolean): Promise<OpResult> {
+  return http.post(`/simulation/fault-inject/${enable}`).then((r) => r.data);
+}
+
+export function injectFault(type: string): Promise<OpResult> {
+  return http.post("/simulation/fault-inject", { type }).then((r) => r.data);
+}
+
+export function resetSimulation(): Promise<OpResult> {
+  return http.post("/simulation/reset").then((r) => r.data);
+}
+
 // ===== 系统控制 =====
 export function getControlStatus(): Promise<ControlStatus> {
   return http.get("/ops/control").then(unwrap);

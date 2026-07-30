@@ -1,0 +1,26 @@
+# ===================================================================
+# WCS Simulator 仿真模式配置
+# 启动方式: java -jar wcs-app.jar --spring.profiles.active=embedded,simulator
+# 或: java -jar wcs-app.jar --spring.profiles.active=simulator
+# ===================================================================
+
+wcs:
+  simulation:
+    enabled: true
+    # 默认倍速：1.0=正常速度，8.0=8倍速，64.0=极速
+    speed-multiplier: 1.0
+    # 模拟 AGV 数量
+    agv-count: 5
+    # 模拟库位数量
+    position-count: 200
+    # 是否启用故障注入
+    fault-inject: false
+
+  plc:
+    simulation:
+      enabled: true
+
+spring:
+  autoconfigure:
+    exclude:
+      # 仿真模式下排除某些可能干扰的自动配置
