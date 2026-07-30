@@ -23,6 +23,7 @@ import {
   Minimize,
   FlaskConical,
   BarChart3,
+  Loader2,
 } from "lucide-vue-next";
 import Dashboard from "@/views/Dashboard.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -36,6 +37,8 @@ import CallbackRecord from "@/views/CallbackRecord.vue";
 import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
+import SetupWizard from "@/views/SetupWizard.vue";
+import { getSetupStatus } from "@/api/setup";
 
 
 const BACKEND_URL = `http://${window.location.hostname}:12000`;
@@ -168,6 +171,10 @@ const sidebarCollapsed = ref(false);
 const connected = ref(false);
 const checkingHealth = ref(true);
 
+// ===== 初始化向导 =====
+const setupCheckDone = ref(false);
+const needsSetup = ref(false);
+
 // ===== 分屏模式 =====
 const splitMode = ref(false);
 const leftActive = ref<PageKey>("grid");
@@ -287,6 +294,22 @@ async function checkHealth() {
   checkingHealth.value = false;
 }
 
+/** 检测系统是否已完成初始化，若未完成则展示 SetupWizard */
+async function checkSetup() {
+  try {
+    const status = await getSetupStatus();
+    needsSetup.value = !status.initialized;
+  } catch {
+    // 后端未启动时不做判断，正常展示主界面
+    needsSetup.value = false;
+  }
+  setupCheckDone.value = true;
+}
+
+function onSetupDone() {
+  needsSetup.value = false;
+}
+
 let healthTimer: ReturnType<typeof setInterval> | null = null;
 
 function openBackend() {
@@ -332,6 +355,8 @@ onMounted(() => {
   healthTimer = setInterval(checkHealth, 10000);
   // 键盘事件
   document.addEventListener("keydown", onKeydown);
+  // 初始化向导检测
+  checkSetup();
 });
 
 // 页面记忆：保存变化
@@ -358,7 +383,15 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="layout" :class="{ fullscreen: isFullscreen }">
+  <!-- 初始化向导 -->
+  <SetupWizard v-if="setupCheckDone && needsSetup" @done="onSetupDone" />
+  <!-- 加载中 -->
+  <div v-else-if="!setupCheckDone" class="loading-splash">
+    <Loader2 :size="32" class="spin" />
+    <span>正在连接系统...</span>
+  </div>
+  <!-- 正常布局 -->
+  <div v-else class="layout" :class="{ fullscreen: isFullscreen }">
     <aside class="sidebar" :class="{ collapsed: sidebarCollapsed, 'fullscreen-hide': isFullscreen }">
       <div class="brand">
         <div class="logo"><Boxes :size="20" /></div>
@@ -935,5 +968,26 @@ onUnmounted(() => {
   opacity: 1;
   color: var(--primary);
   border-color: var(--primary);
+}
+
+/* ===== 初始化加载屏 ===== */
+.loading-splash {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: var(--background);
+  color: var(--text-muted);
+  font-size: 15px;
+}
+.spin {
+  animation: spin 1s linear infinite;
+  color: var(--primary);
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 </style>

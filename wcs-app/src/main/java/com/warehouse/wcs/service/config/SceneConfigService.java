@@ -109,17 +109,9 @@ public class SceneConfigService implements SceneConfigProvider {
             activeSceneRef.set(toModel(activeEntity));
             log.info("当前激活场景: {} ({})", activeEntity.getSceneCode(), activeEntity.getSceneName());
         } else {
-            // 无激活场景，激活第一个
-            List<SceneConfigEntity> all = sceneConfigMapper.selectList(null);
-            if (all != null && !all.isEmpty()) {
-                SceneConfigEntity first = all.get(0);
-                sceneConfigMapper.activateById(first.getId());
-                activeSceneRef.set(toModel(first));
-                log.info("自动激活首个场景: {} ({})", first.getSceneCode(), first.getSceneName());
-            } else {
-                log.warn("无场景配置可用，使用默认标准仓库");
-                activeSceneRef.set(SceneConfig.createStandard());
-            }
+            // 无激活场景，使用默认标准仓库作为运行时降级
+            log.info("暂无激活场景，等待初始化向导完成首次激活");
+            activeSceneRef.set(SceneConfig.createStandard());
         }
 
         // 同步所有场景配置到运行时组件
@@ -162,12 +154,11 @@ public class SceneConfigService implements SceneConfigProvider {
     private void initBuiltinScenes() {
         for (SceneConfig scene : builtinScenes) {
             SceneConfigEntity entity = toEntity(scene);
-            if (SceneConfig.createStandard().getSceneCode().equals(scene.getSceneCode())) {
-                entity.setActive(true); // 标准仓库默认激活
-            }
+            // 不自动激活任何场景，由初始化向导完成首次激活
+            entity.setActive(false);
             sceneConfigMapper.insert(entity);
         }
-        log.info("已初始化 {} 个内置场景", builtinScenes.size());
+        log.info("已初始化 {} 个内置场景（均未激活，等待初始化向导）", builtinScenes.size());
     }
 
     /**
