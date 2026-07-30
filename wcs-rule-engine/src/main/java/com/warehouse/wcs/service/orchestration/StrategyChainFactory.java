@@ -230,6 +230,22 @@ public class StrategyChainFactory {
         return customStrategyCache.get(name);
     }
 
+    /**
+     * 获取插件策略的 @StrategyMetadata 元信息（名称、描述、分组等）。
+     * 内置策略的元信息也可通过此方法获取。
+     */
+    public StrategyMetadata getStrategyMetadata(String name) {
+        // 内置策略
+        OrchestrationStrategy s = strategyRegistry.get(name);
+        if (s != null) return s.getClass().getAnnotation(StrategyMetadata.class);
+
+        // 插件策略
+        s = pluginStrategyRegistry.get(name);
+        if (s != null) return s.getClass().getAnnotation(StrategyMetadata.class);
+
+        return null;
+    }
+
     // ==================== 策略兼容性校验 ====================
 
     /**
@@ -238,6 +254,13 @@ public class StrategyChainFactory {
     public StrategyCapability getStrategyCapability(String name) {
         StrategyCapability cap = builtinCapabilities.get(name);
         if (cap != null) return cap;
+
+        // 从插件策略获取（插件策略实现了 getCapability()）
+        OrchestrationStrategy plugin = pluginStrategyRegistry.get(name);
+        if (plugin != null) {
+            cap = plugin.getCapability();
+            if (cap != null) return cap;
+        }
 
         // 从自定义策略推断
         DynamicCustomStrategy dcs = customStrategyCache.get(name);

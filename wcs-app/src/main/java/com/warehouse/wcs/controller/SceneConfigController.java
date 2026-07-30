@@ -8,6 +8,7 @@ import com.warehouse.wcs.service.config.CustomStrategyService;
 import com.warehouse.wcs.service.config.SceneConfigService;
 import com.warehouse.wcs.service.orchestration.StrategyChainFactory;
 import com.warehouse.wcs.strategy.sdk.StrategyCapability;
+import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -237,13 +238,23 @@ public class SceneConfigController {
             meta.put("name", name);
             meta.put("isBuiltin", !name.startsWith("My") && !name.startsWith("Custom"));
 
+            // 尝试从插件策略注解获取元信息
+            StrategyMetadata pluginMeta = strategyChainFactory.getStrategyMetadata(name);
+            if (pluginMeta != null) {
+                meta.put("displayName", pluginMeta.displayName());
+                meta.put("description", pluginMeta.description());
+                meta.put("group", pluginMeta.group());
+                meta.put("isPlugin", true);
+                meta.put("isBuiltin", "builtin".equals(pluginMeta.group()));
+            }
+
             // 尝试从自定义策略表获取元信息
             if (customStrategyService != null) {
                 try {
                     CustomStrategy cs = customStrategyService.getByName(name);
                     if (cs != null) {
-                        meta.put("displayName", cs.getDisplayName());
-                        meta.put("description", cs.getDescription());
+                        meta.putIfAbsent("displayName", cs.getDisplayName());
+                        meta.putIfAbsent("description", cs.getDescription());
                         meta.put("taskType", cs.getTaskType());
                         meta.put("stepCount", cs.getSteps() != null ? cs.getSteps().size() : 0);
                         // 推断 AGV 类型
