@@ -1,8 +1,8 @@
 package com.warehouse.wcs.service.replenish;
 
-import com.warehouse.wcs.mapper.CommonMapper;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
+import com.warehouse.wcs.service.SequenceService;
 import com.warehouse.wcs.service.orchestration.TaskOrchestrator;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.position.PositionService;
@@ -38,7 +38,7 @@ class AutoReplenishSchedulerTest {
     private TaskOrchestrator taskOrchestrator;
     private TaskPlanStore taskPlanStore;
     private AgvTaskQueue agvTaskQueue;
-    private CommonMapper commonMapper;
+    private SequenceService sequenceService;
 
     private AutoReplenishScheduler scheduler;
 
@@ -49,10 +49,10 @@ class AutoReplenishSchedulerTest {
         taskOrchestrator = mock(TaskOrchestrator.class);
         taskPlanStore = mock(TaskPlanStore.class);
         agvTaskQueue = mock(AgvTaskQueue.class);
-        commonMapper = mock(CommonMapper.class);
+        sequenceService = mock(SequenceService.class);
         scheduler = new AutoReplenishScheduler(
                 positionService, taskOrchestrator, taskPlanStore,
-                agvTaskQueue, commonMapper, 2, 30, false);
+                agvTaskQueue, sequenceService, 2, 30, false);
     }
 
     // ==================== 阈值判断 ====================
@@ -98,7 +98,7 @@ class AutoReplenishSchedulerTest {
         when(positionService.findAndLockByCodeAscending(
                 eq(ZoneType.INBOUND_BUFFER), eq(PositionState.FREE), anyString(), any()))
                 .thenReturn(target);
-        when(commonMapper.getSeqAutoNumNext()).thenReturn(7);
+        when(sequenceService.nextSeqAutoNum()).thenReturn(7L);
 
         TaskPlan plan = buildPlan("AUTO-260713000007");
         when(taskOrchestrator.buildReplenishPlan(anyString(), anyString(), anyString())).thenReturn(plan);
@@ -126,7 +126,7 @@ class AutoReplenishSchedulerTest {
         when(positionService.findAndLockByCodeAscending(
                 eq(ZoneType.INBOUND_BUFFER), eq(PositionState.FREE), anyString(), any()))
                 .thenReturn(target);
-        when(commonMapper.getSeqAutoNumNext()).thenReturn(1);
+        when(sequenceService.nextSeqAutoNum()).thenReturn(1L);
 
         TaskPlan plan = buildPlan("AUTO-260713000001");
         when(taskOrchestrator.buildReplenishPlan(anyString(), anyString(), anyString())).thenReturn(plan);

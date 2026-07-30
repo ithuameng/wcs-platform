@@ -1,0 +1,42 @@
+# ===================== WCS Platform 嵌入式模式 (SQLite) =====================
+# 使用方式：java -jar wcs-app.jar --spring.profiles.active=embedded
+# 或设置环境变量：SPRING_PROFILES_ACTIVE=embedded
+#
+# 数据文件默认位置：./data/wcs.db，如需修改请调整 spring.datasource.url
+
+# -------------------- 数据源 --------------------
+spring:
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    url: jdbc:sqlite:./data/wcs.db
+    # SQLite 无需连接池认证
+    username:
+    password:
+
+# -------------------- MyBatis-Plus --------------------
+mybatis-plus:
+  configuration:
+    # SQLite 无日志实现，关闭控制台打印避免报错
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+      # SQLite 不支持 table-prefix 功能限制，保持与 MySQL 一致
+      table-underline: true
+
+# -------------------- 嵌入式模式专属 --------------------
+wcs:
+  storage:
+    mode: embedded
+  # 嵌入模式下默认关闭 PLC 和 JavaFX
+  plc:
+    enabled: false
+  javafx:
+    enabled: false
+
+# -------------------- 日志 --------------------
+logging:
+  level:
+    root: INFO
+    com.warehouse.wcs: DEBUG

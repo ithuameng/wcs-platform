@@ -1,8 +1,8 @@
 package com.warehouse.wcs.service.replenish;
 
 import com.warehouse.wcs.constant.TaskSource;
-import com.warehouse.wcs.mapper.CommonMapper;
 import com.warehouse.wcs.model.*;
+import com.warehouse.wcs.service.SequenceService;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.orchestration.TaskOrchestrator;
 import com.warehouse.wcs.service.position.PositionService;
@@ -47,7 +47,7 @@ public class AutoReplenishScheduler {
     private final TaskOrchestrator taskOrchestrator;
     private final TaskPlanStore taskPlanStore;
     private final AgvTaskQueue agvTaskQueue;
-    private final CommonMapper commonMapper;
+    private final SequenceService sequenceService;
 
     private volatile int threshold;
     private volatile int intervalSec;
@@ -60,7 +60,7 @@ public class AutoReplenishScheduler {
                                   TaskOrchestrator taskOrchestrator,
                                   TaskPlanStore taskPlanStore,
                                   AgvTaskQueue agvTaskQueue,
-                                  CommonMapper commonMapper,
+                                  SequenceService sequenceService,
                                   @Value("${wcs.replenish-threshold:2}") int threshold,
                                   @Value("${wcs.replenish-interval-sec:30}") int intervalSec,
                                   @Value("${wcs.replenish-auto-start:false}") boolean autoStart) {
@@ -68,7 +68,7 @@ public class AutoReplenishScheduler {
         this.taskOrchestrator = taskOrchestrator;
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
-        this.commonMapper = commonMapper;
+        this.sequenceService = sequenceService;
         this.threshold = threshold;
         this.intervalSec = intervalSec;
         this.autoStart = autoStart;
@@ -199,7 +199,7 @@ public class AutoReplenishScheduler {
             }
 
             // 3. 生成任务单号: AUTO-REPLEN-yyMMdd + DB自增序号(6位)
-            int seq = commonMapper.getSeqAutoNumNext();
+            int seq = (int) sequenceService.nextSeqAutoNum();
             String dateStr = new SimpleDateFormat("yyMMdd").format(new Date());
             String taskNo = "AUTO-" + dateStr + StringUtils.leftPad(String.valueOf(seq), 6, '0');
 
