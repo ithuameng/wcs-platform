@@ -15,6 +15,10 @@ import {
   CheckCircle2,
   Truck,
   MapPin,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Layers,
+  Plug,
 } from "lucide-vue-next";
 import {
   getPositions,
@@ -173,124 +177,110 @@ const zoneAlerts = computed(() => {
   return alerts;
 });
 
-const zoneStackOption = computed(() => {
+const zoneStats = computed(() => {
+  const STATES = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"] as const;
+  const VALID_STATES = new Set<string>(STATES);
+
+  // 初始化基础分区
   const map: Record<string, Record<string, number>> = {};
-  // Initialize base (non-DOCK) zone counters
   for (const z of BASE_ZONES) {
     map[z] = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
   }
 
-  // Collect DOCK positions grouped by aisle
+  // 接驳位按巷道聚合
   const dockAisles = new Set<string>();
   const dockMap: Record<string, Record<string, number>> = {};
-  const VALID_STATES = new Set(["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"]);
-
   for (const p of positions.value) {
-    if (p.zone in map && p.state in map[p.zone]) {
+    if (p.zone in map && VALID_STATES.has(p.state)) {
       map[p.zone][p.state]++;
     } else if (p.zone === "DOCK" && VALID_STATES.has(p.state)) {
       const aisle = p.aisle || "其他";
-      if (!dockMap[aisle]) dockMap[aisle] = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
+      if (!dockMap[aisle]) {
+        dockMap[aisle] = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
+      }
       dockMap[aisle][p.state]++;
       dockAisles.add(aisle);
     }
   }
 
-  // Build sorted DOCK zone keys
   const sortedDockAisles = [...dockAisles].sort();
   const dockZoneKeys = sortedDockAisles.map((a) => `DOCK:${a}`);
   const zoneOrder = [...BASE_ZONES, ...dockZoneKeys];
 
-  // Merge dock maps
   for (const aisle of sortedDockAisles) {
     map[`DOCK:${aisle}`] = dockMap[aisle];
   }
 
-  // Build dynamic labels
-  const zoneLabels: Record<string, string> = { ...BASE_LABELS };
+  // 分区元信息（标签 + 图标 + 类型）
+  const zoneMeta: Record<
+    string,
+    { label: string; icon: any; type: "inbound" | "outbound" | "rack" | "dock" }
+  > = {
+    INBOUND_BUFFER: { label: "入库缓存区", icon: ArrowDownToLine, type: "inbound" },
+    OUTBOUND_BUFFER: { label: "出库缓存区", icon: ArrowUpFromLine, type: "outbound" },
+    OUTBOUND_RACK_BUFFER: { label: "出库空架缓存区", icon: Layers, type: "rack" },
+  };
   for (const aisle of sortedDockAisles) {
-    zoneLabels[`DOCK:${aisle}`] = `接驳区-${aisle}`;
+    zoneMeta[`DOCK:${aisle}`] = { label: `接驳区-${aisle}`, icon: Plug, type: "dock" };
   }
 
-  const STATES = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"] as const;
-  const stateLabels = ["空闲", "空架", "有货", "锁定"];
-  const stateColors = ["#94a3b8", "#3b82f6", "#22c55e", "#f59e0b"];
   const alertZones = new Set(zoneAlerts.value.map((a) => a.zone));
 
-  const bg = c("--surface") || "#fff";
-  const txt = c("--text") || "#1e293b";
-  const txtMuted = c("--text-muted") || "#94a3b8";
-  const danger = c("--danger") || "#ef4444";
+  return zoneOrder.map((z) => {
+    const counts = map[z];
+    const total = counts.FREE + counts.HAS_RACK + counts.HAS_RACK_GOODS + counts.LOCKED;
+    const occupied = counts.HAS_RACK + counts.HAS_RACK_GOODS + counts.LOCKED;
+    const usageRate = total > 0 ? Math.round((occupied / total) * 100) : 0;
+    return {
+      key: z,
+      label: zoneMeta[z]?.label || z,
+      icon: zoneMeta[z]?.icon || Plug,
+      type: zoneMeta[z]?.type || "dock",
+      counts,
+      total,
+      occupied,
+      usageRate,
+      isAlert: alertZones.has(z),
+    };
+  });
+});
 
-  const zones = zoneOrder.map((z) => zoneLabels[z] || z);
-  const seriesData = STATES.map((s, si) => ({
-    name: stateLabels[si],
-    type: "bar" as const,
-    stack: "total",
-    barWidth: 22,
-    itemStyle: { color: stateColors[si], borderRadius: si === STATES.length - 1 ? [0, 4, 4, 0] : 0 },
-    label: {
-      show: true,
-      position: "inside" as const,
-      fontSize: 11,
-      fontWeight: 600,
-      color: "#fff",
-      formatter: (p: any) => (p.value > 0 ? p.value : ""),
-    },
-    data: zoneOrder.map((z) => map[z]?.[s] ?? 0),
-  }));
+// 接驳区聚合后，从列表中移除个体卡片
+const displayZones = computed(() => {
+  if (!dockSummary.value) return zoneStats.value;
+  return zoneStats.value.filter((z) => z.type !== "dock");
+});
 
+// ===== 接驳区聚合（≥2 个巷道时合并为一张汇总卡） =====
+const dockSummary = computed(() => {
+  const dockZones = zoneStats.value.filter((z) => z.type === "dock");
+  if (dockZones.length < 2) return null; // 1 个或 0 个时不聚合
+  const sumCounts = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
+  let total = 0, occupied = 0, alerts = 0;
+  for (const z of dockZones) {
+    sumCounts.FREE += z.counts.FREE;
+    sumCounts.HAS_RACK += z.counts.HAS_RACK;
+    sumCounts.HAS_RACK_GOODS += z.counts.HAS_RACK_GOODS;
+    sumCounts.LOCKED += z.counts.LOCKED;
+    total += z.total;
+    occupied += z.occupied;
+    if (z.isAlert) alerts++;
+  }
+  const usageRate = total > 0 ? Math.round((occupied / total) * 100) : 0;
   return {
-    tooltip: {
-      trigger: "axis" as const,
-      axisPointer: { type: "shadow" as const },
-      backgroundColor: bg,
-      borderColor: c("--border") || "#e2e8f0",
-      textStyle: { color: txt, fontSize: 13 },
-      formatter: (params: any[]) => {
-        const zone = params[0]?.axisValue || "";
-        let total = 0;
-        let html = `<b>${zone}</b><br/>`;
-        for (const item of params) {
-          const v = item.value || 0;
-          total += v;
-          html += `${item.marker} ${item.seriesName}：<b>${v}</b><br/>`;
-        }
-        html += `<span style="color:${txtMuted}">合计：${total}</span>`;
-        return html;
-      },
-    },
-    legend: {
-      data: stateLabels,
-      bottom: 0,
-      textStyle: { fontSize: 11, color: txtMuted },
-      itemWidth: 12,
-      itemHeight: 12,
-      itemGap: 16,
-    },
-    grid: { top: 10, right: 40, bottom: 36, left: 120 },
-    xAxis: {
-      type: "value" as const,
-      show: false,
-    },
-    yAxis: {
-      type: "category" as const,
-      data: zones,
-      inverse: true,
-      axisLabel: {
-        fontSize: 12,
-        color: txt,
-        fontWeight: 500,
-        formatter: (v: string) => {
-          const zKey = zoneOrder.find((z) => (zoneLabels[z] || z) === v);
-          return alertZones.has(zKey!) ? `{alert|⚠ ${v}}` : v;
-        },
-        rich: { alert: { color: danger, fontWeight: "bold", fontSize: 12 } },
-      },
-      axisTick: { show: false },
-      axisLine: { show: false },
-    },
-    series: seriesData,
+    counts: sumCounts,
+    total,
+    occupied,
+    usageRate,
+    isAlert: alerts > 0,
+    aisles: dockZones.map((z) => ({
+      key: z.key,
+      label: z.label.replace("接驳区-", ""),
+      total: z.total,
+      occupied: z.occupied,
+      usageRate: z.usageRate,
+      isAlert: z.isAlert,
+    })),
   };
 });
 
@@ -478,11 +468,179 @@ onUnmounted(() => {
       <div class="chart-card" :class="{ 'chart-card-alert': zoneAlerts.length }">
         <div class="chart-title-row">
           <div class="chart-title">各区域库位状态</div>
+          <div class="zone-legend">
+            <span class="zone-legend-item"><i style="background: #94a3b8"></i>空闲</span>
+            <span class="zone-legend-item"><i style="background: var(--primary)"></i>空架</span>
+            <span class="zone-legend-item"><i style="background: var(--success)"></i>有货</span>
+            <span class="zone-legend-item"><i style="background: var(--warning)"></i>锁定</span>
+          </div>
         </div>
         <div v-if="zoneAlerts.length" class="alert-banner">
           <span v-for="a in zoneAlerts" :key="a.zone" class="alert-text">{{ a.message }}</span>
         </div>
-        <v-chart :option="zoneStackOption" :autoresize="true" style="height: 260px" />
+        <div class="zone-grid">
+          <div
+            v-for="z in displayZones"
+            :key="z.key"
+            class="zone-card"
+            :class="[`zone-card-${z.type}`, { 'zone-card-alert': z.isAlert }]"
+          >
+            <div class="zone-card-head">
+              <component :is="z.icon" :size="14" class="zone-card-icon" />
+              <span class="zone-card-name">{{ z.label }}</span>
+              <span v-if="z.isAlert" class="zone-card-alert-tag">⚠</span>
+              <span
+                class="zone-card-usage"
+                :class="{ 'zone-card-usage-high': z.usageRate >= 80, 'zone-card-usage-warn': z.usageRate >= 50 && z.usageRate < 80 }"
+                v-if="z.total > 0"
+              >
+                {{ z.usageRate }}%
+              </span>
+            </div>
+            <div class="zone-card-total" v-if="z.total > 0">
+              <span class="zone-card-total-value">{{ z.total }}</span>
+              <span class="zone-card-total-label">总位 · 占 {{ z.occupied }}</span>
+            </div>
+            <div class="zone-card-total zone-card-total-empty" v-else>
+              <span class="zone-card-total-value zone-card-total-empty-value">—</span>
+              <span class="zone-card-total-label">暂无库位</span>
+            </div>
+            <div class="zone-card-bar" v-if="z.total > 0">
+              <div
+                v-if="z.counts.FREE > 0"
+                class="zone-card-seg zone-card-seg-free"
+                :style="{ flex: z.counts.FREE }"
+                :title="`空闲 ${z.counts.FREE}`"
+              ></div>
+              <div
+                v-if="z.counts.HAS_RACK > 0"
+                class="zone-card-seg zone-card-seg-rack"
+                :style="{ flex: z.counts.HAS_RACK }"
+                :title="`空架 ${z.counts.HAS_RACK}`"
+              ></div>
+              <div
+                v-if="z.counts.HAS_RACK_GOODS > 0"
+                class="zone-card-seg zone-card-seg-goods"
+                :style="{ flex: z.counts.HAS_RACK_GOODS }"
+                :title="`有货 ${z.counts.HAS_RACK_GOODS}`"
+              ></div>
+              <div
+                v-if="z.counts.LOCKED > 0"
+                class="zone-card-seg zone-card-seg-locked"
+                :style="{ flex: z.counts.LOCKED }"
+                :title="`锁定 ${z.counts.LOCKED}`"
+              ></div>
+            </div>
+            <div class="zone-card-bar zone-card-bar-empty" v-else>
+              <div class="zone-card-bar-empty-text">—</div>
+            </div>
+            <div class="zone-card-chips">
+              <span class="zone-chip zone-chip-free" :class="{ 'zone-chip-zero': z.counts.FREE === 0 }">
+                空闲 <b>{{ z.counts.FREE }}</b>
+              </span>
+              <span class="zone-chip zone-chip-rack" :class="{ 'zone-chip-zero': z.counts.HAS_RACK === 0 }">
+                空架 <b>{{ z.counts.HAS_RACK }}</b>
+              </span>
+              <span class="zone-chip zone-chip-goods" :class="{ 'zone-chip-zero': z.counts.HAS_RACK_GOODS === 0 }">
+                有货 <b>{{ z.counts.HAS_RACK_GOODS }}</b>
+              </span>
+              <span class="zone-chip zone-chip-locked" :class="{ 'zone-chip-zero': z.counts.LOCKED === 0 }">
+                锁定 <b>{{ z.counts.LOCKED }}</b>
+              </span>
+            </div>
+          </div>
+
+          <!-- 接驳区汇总卡（≥2 个巷道时聚合） -->
+          <div
+            v-if="dockSummary"
+            class="zone-card zone-card-dock zone-card-aggregated"
+            :class="{ 'zone-card-alert': dockSummary.isAlert }"
+          >
+            <div class="zone-card-head">
+              <Plug :size="14" class="zone-card-icon" />
+              <span class="zone-card-name">接驳区汇总</span>
+              <span v-if="dockSummary.isAlert" class="zone-card-alert-tag">⚠</span>
+              <span
+                class="zone-card-usage"
+                :class="{
+                  'zone-card-usage-high': dockSummary.usageRate >= 80,
+                  'zone-card-usage-warn': dockSummary.usageRate >= 50 && dockSummary.usageRate < 80
+                }"
+                v-if="dockSummary.total > 0"
+              >
+                {{ dockSummary.usageRate }}%
+              </span>
+            </div>
+            <div class="zone-card-total" v-if="dockSummary.total > 0">
+              <span class="zone-card-total-value">{{ dockSummary.total }}</span>
+              <span class="zone-card-total-label">总位 · 占 {{ dockSummary.occupied }} · {{ dockSummary.aisles.length }} 个巷道</span>
+            </div>
+            <div class="zone-card-total zone-card-total-empty" v-else>
+              <span class="zone-card-total-value zone-card-total-empty-value">—</span>
+              <span class="zone-card-total-label">暂无库位</span>
+            </div>
+            <div class="zone-card-bar" v-if="dockSummary.total > 0">
+              <div
+                v-if="dockSummary.counts.FREE > 0"
+                class="zone-card-seg zone-card-seg-free"
+                :style="{ flex: dockSummary.counts.FREE }"
+                :title="`空闲 ${dockSummary.counts.FREE}`"
+              ></div>
+              <div
+                v-if="dockSummary.counts.HAS_RACK > 0"
+                class="zone-card-seg zone-card-seg-rack"
+                :style="{ flex: dockSummary.counts.HAS_RACK }"
+                :title="`空架 ${dockSummary.counts.HAS_RACK}`"
+              ></div>
+              <div
+                v-if="dockSummary.counts.HAS_RACK_GOODS > 0"
+                class="zone-card-seg zone-card-seg-goods"
+                :style="{ flex: dockSummary.counts.HAS_RACK_GOODS }"
+                :title="`有货 ${dockSummary.counts.HAS_RACK_GOODS}`"
+              ></div>
+              <div
+                v-if="dockSummary.counts.LOCKED > 0"
+                class="zone-card-seg zone-card-seg-locked"
+                :style="{ flex: dockSummary.counts.LOCKED }"
+                :title="`锁定 ${dockSummary.counts.LOCKED}`"
+              ></div>
+            </div>
+            <div class="zone-card-bar zone-card-bar-empty" v-else>
+              <div class="zone-card-bar-empty-text">—</div>
+            </div>
+            <div class="zone-card-chips">
+              <span class="zone-chip zone-chip-free" :class="{ 'zone-chip-zero': dockSummary.counts.FREE === 0 }">
+                空闲 <b>{{ dockSummary.counts.FREE }}</b>
+              </span>
+              <span class="zone-chip zone-chip-rack" :class="{ 'zone-chip-zero': dockSummary.counts.HAS_RACK === 0 }">
+                空架 <b>{{ dockSummary.counts.HAS_RACK }}</b>
+              </span>
+              <span class="zone-chip zone-chip-goods" :class="{ 'zone-chip-zero': dockSummary.counts.HAS_RACK_GOODS === 0 }">
+                有货 <b>{{ dockSummary.counts.HAS_RACK_GOODS }}</b>
+              </span>
+              <span class="zone-chip zone-chip-locked" :class="{ 'zone-chip-zero': dockSummary.counts.LOCKED === 0 }">
+                锁定 <b>{{ dockSummary.counts.LOCKED }}</b>
+              </span>
+            </div>
+            <!-- 巷道细分 -->
+            <div class="dock-aisles">
+              <span
+                v-for="a in dockSummary.aisles"
+                :key="a.key"
+                class="dock-aisle-chip"
+                :class="{
+                  'dock-aisle-chip-alert': a.isAlert,
+                  'dock-aisle-chip-warn': a.usageRate >= 50 && a.usageRate < 80 && !a.isAlert,
+                  'dock-aisle-chip-high': a.usageRate >= 80 && !a.isAlert,
+                }"
+                :title="`${a.label} · ${a.total} 总位 · ${a.occupied} 占用 · ${a.usageRate}%`"
+              >
+                <b>{{ a.label }}</b>
+                <span class="dock-aisle-chip-num">{{ a.occupied }}/{{ a.total }}</span>
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -654,5 +812,244 @@ onUnmounted(() => {
   .chart-row.two {
     grid-template-columns: 1fr;
   }
+  .zone-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ===== 各区域库位状态（卡片网格） ===== */
+.zone-legend {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.zone-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.zone-legend-item i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.zone-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.zone-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: all 0.18s ease;
+  position: relative;
+}
+.zone-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+.zone-card-inbound { border-left: 3px solid var(--success); }
+.zone-card-outbound { border-left: 3px solid var(--warning); }
+.zone-card-rack { border-left: 3px solid var(--accent); }
+.zone-card-dock { border-left: 3px solid var(--primary); }
+.zone-card-alert {
+  border-color: var(--danger) !important;
+  background: rgba(239, 68, 68, 0.05);
+}
+
+.zone-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.zone-card-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.zone-card-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zone-card-alert-tag {
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 700;
+  animation: alert-blink 1.2s ease-in-out infinite;
+}
+@keyframes alert-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.zone-card-usage {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  line-height: 1.3;
+}
+.zone-card-usage-warn {
+  background: rgba(217, 119, 6, 0.12);
+  color: var(--warning);
+}
+.zone-card-usage-high {
+  background: rgba(220, 38, 38, 0.14);
+  color: var(--danger);
+}
+
+.zone-card-total {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.zone-card-total-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+}
+.zone-card-total-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.zone-card-total-empty-value {
+  font-size: 20px;
+  color: var(--text-muted);
+}
+
+.zone-card-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface-3);
+  gap: 2px;
+}
+.zone-card-bar-empty {
+  background: var(--surface-3);
+  justify-content: center;
+  align-items: center;
+}
+.zone-card-bar-empty-text {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.zone-card-seg {
+  height: 100%;
+  border-radius: 2px;
+  transition: flex 0.35s ease;
+  min-width: 0;
+}
+.zone-card-seg-free { background: #94a3b8; }
+.zone-card-seg-rack { background: var(--primary); }
+.zone-card-seg-goods { background: var(--success); }
+.zone-card-seg-locked { background: var(--warning); }
+
+.zone-card-chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.zone-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 3px 0;
+  font-size: 10px;
+  color: var(--text-2);
+  border-radius: 4px;
+  background: var(--surface-3);
+  border: 1px solid transparent;
+  line-height: 1.2;
+}
+.zone-chip b {
+  color: var(--text);
+  font-weight: 700;
+}
+.zone-chip-free { border-color: rgba(148, 163, 184, 0.3); }
+.zone-chip-rack { border-color: rgba(37, 99, 235, 0.3); }
+.zone-chip-goods { border-color: rgba(34, 197, 94, 0.3); }
+.zone-chip-locked { border-color: rgba(245, 158, 11, 0.3); }
+.zone-chip-zero {
+  opacity: 0.35;
+}
+.zone-chip-zero b {
+  color: var(--text-muted);
+}
+
+/* ===== 接驳区汇总卡（聚合） ===== */
+.zone-card-aggregated {
+  /* 与其他卡同占 1 列宽，与入库缓存区并列 */
+  padding: 10px 12px;
+  gap: 6px;
+}
+.dock-aisles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border);
+  margin-top: 0;
+}
+.dock-aisle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  line-height: 1.4;
+  transition: all 0.15s ease;
+}
+.dock-aisle-chip b {
+  color: var(--text);
+  font-weight: 700;
+}
+.dock-aisle-chip-num {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.dock-aisle-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+.dock-aisle-chip-warn {
+  border-color: rgba(217, 119, 6, 0.5);
+  background: rgba(217, 119, 6, 0.08);
+}
+.dock-aisle-chip-high {
+  border-color: rgba(220, 38, 38, 0.55);
+  background: rgba(220, 38, 38, 0.1);
+}
+.dock-aisle-chip-alert {
+  border-color: var(--danger);
+  background: rgba(239, 68, 68, 0.15);
+  animation: dock-aisle-pulse 1.4s ease-in-out infinite;
+}
+@keyframes dock-aisle-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+  50% { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0); }
 }
 </style>
