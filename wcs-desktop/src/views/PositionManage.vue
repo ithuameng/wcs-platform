@@ -8,6 +8,7 @@ import {
   forceUnlockLocation,
   initializeLocations,
   batchGenerateLocations,
+  getZoneTypes,
 } from "@/api/ops";
 import {
   Position,
@@ -16,6 +17,7 @@ import {
   ZONE_OPTIONS,
   LocationForm,
   BatchGenerateForm,
+  type ZoneTypeRecord,
 } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -35,6 +37,26 @@ const offline = ref(false);
 const errorMsg = ref("");
 const positions = ref<Position[]>([]);
 const lastUpdate = ref(0);
+
+// ============ 库区类型（动态，避免新增后不显示） ============
+const zoneTypes = ref<ZoneTypeRecord[]>([]);
+async function loadZoneTypes() {
+  try {
+    const res = await getZoneTypes();
+    if (res.success && res.data) zoneTypes.value = res.data;
+  } catch {
+    // 接口失败时仍保留静态兜底
+  }
+}
+const zoneTypeOptions = computed(() => {
+  const arr = zoneTypes.value.length
+    ? zoneTypes.value.map((z) => ({ code: z.zoneCode, label: z.zoneName }))
+    : ZONE_OPTIONS;
+  return arr;
+});
+function zoneDesc(code: string) {
+  return zoneTypeOptions.value.find((z) => z.code === code)?.label || code;
+}
 
 // ============ 状态统计 ============
 const stateOrder: PositionState[] = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"];
@@ -148,13 +170,22 @@ const drawerOpen = ref(false);
 const drawerMode = ref<"create" | "edit">("create");
 const editingCode = ref("");
 const form = reactive<LocationForm>(blankForm());
+function normalizeStates(raw: unknown): PositionState[] {
+  if (!raw) return [];
+  if (typeof raw === "string") return raw.split(",").filter(Boolean) as PositionState[];
+  return (raw as PositionState[]).filter(Boolean);
+}
+
 const availableStates = computed(() => {
-  let states = stateOrder;
-  if (form.zone === "STORAGE") {
-    states = states.filter((s) => s !== "HAS_RACK");
-  } else if (form.zone === "OUTBOUND_RACK_BUFFER") {
-    states = states.filter((s) => s !== "FREE");
+  const zt = zoneTypes.value.find((z) => z.zoneCode === form.zone);
+  if (zt && zt.allowedStates) {
+    const allowed = normalizeStates(zt.allowedStates);
+    return stateOrder.filter((s) => allowed.includes(s));
   }
+  // 兼容旧硬编码兜底
+  let states = stateOrder;
+  if (form.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
+  else if (form.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
   return states;
 });
 watch(
@@ -337,8 +368,7 @@ function mk(
   return {
     code,
     zone,
-    zoneDesc:
-      ZONE_OPTIONS.find((z) => z.code === zone)?.label || zone,
+      zoneDesc: zoneDesc(zone),
     aisle,
     row,
     col,
@@ -353,6 +383,7 @@ function mk(
 }
 
 onMounted(() => {
+  loadZoneTypes();
   refresh();
 });
 </script>
@@ -364,7 +395,7 @@ onMounted(() => {
       <div class="filters">
         <select v-model="filterZone" class="select" @change="onFilterChange">
           <option value="">全部区域</option>
-          <option v-for="z in ZONE_OPTIONS" :key="z.code" :value="z.code">
+          <option v-for="z in zoneTypeOptions" :key="z.code" :value="z.code">
             {{ z.label }}
           </option>
         </select>
@@ -493,7 +524,7 @@ onMounted(() => {
         <label class="fld">
           <span>区域</span>
           <select v-model="form.zone" class="select">
-            <option v-for="z in ZONE_OPTIONS" :key="z.code" :value="z.code">{{ z.label }}</option>
+            <option v-for="z in zoneTypeOptions" :key="z.code" :value="z.code">{{ z.label }}</option>
           </select>
         </label>
         <div class="row2">

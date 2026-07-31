@@ -92,7 +92,7 @@ public class PositionTablePanel {
         // 区域列
         TableColumn<Position, String> colZone = new TableColumn<>("区域");
         colZone.setCellValueFactory(data -> new javafx.beans.property.SimpleStringProperty(
-                data.getValue().getZoneType().getDesc()));
+                data.getValue().getZoneType() != null ? data.getValue().getZoneType().getDesc() : data.getValue().getZoneCode()));
         colZone.setPrefWidth(90);
 
         // 巷道列

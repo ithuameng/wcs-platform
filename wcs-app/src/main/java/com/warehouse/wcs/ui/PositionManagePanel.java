@@ -717,7 +717,7 @@ public class PositionManagePanel {
             if (!positionService.updateZoneType(code, newZone)) {
                 showAlert("区域更新失败（可能当前状态在新区域不合法）"); return;
             }
-            logMsg.append(" zone: ").append(p.getZoneType().getCode())
+            logMsg.append(" zone: ").append(p.getZoneCode())
                    .append(" → ").append(newZone.getCode());
             changed = true;
         }
@@ -762,7 +762,7 @@ public class PositionManagePanel {
                 pane.getScene().getWindow(),
                 "确认删除",
                 "确定要删除库位 \"" + code + "\" 吗？\n"
-                + "区域: " + p.getZoneType().getDesc()
+                + "区域: " + (p.getZoneType() != null ? p.getZoneType().getDesc() : p.getZoneCode())
                 + "  |  状态: " + p.getState().getDesc()
                 + "\n此操作不可撤销。");
         if (ok) {
@@ -875,7 +875,7 @@ public class PositionManagePanel {
             showAlert("库位 " + code + " 被锁定，请先强制解锁"); return;
         }
         if (!PositionState.isValidForZone(newState, latest.getZoneType())) {
-            showAlert(latest.getZoneType().getDesc() + " 区域不允许状态 " + newState.getDesc()); return;
+            showAlert((latest.getZoneType() != null ? latest.getZoneType().getDesc() : latest.getZoneCode()) + " 区域不允许状态 " + newState.getDesc()); return;
         }
         positionService.updateState(code, newState);
         System.out.println("[GUI→右键] " + code + " → " + newState.getDesc());

@@ -256,7 +256,7 @@ public class WmsTaskService {
                 && fromPos.getZoneType() != ZoneType.OUTBOUND_BUFFER
                 && fromPos.getZoneType() != ZoneType.OUTBOUND_RACK_BUFFER)
             throw new RuntimeException(String.format("入库源位置区域错误: %s (所属区域=%s, 期望=%s / %s / %s)",
-                    fromCode, fromPos.getZoneType().getCode(), ZoneType.INBOUND_BUFFER.getCode(),
+                    fromCode, fromPos.getZoneCode(), ZoneType.INBOUND_BUFFER.getCode(),
                     ZoneType.OUTBOUND_BUFFER.getCode(), ZoneType.OUTBOUND_RACK_BUFFER.getCode()));
         if (fromPos.getState() != PositionState.HAS_RACK_GOODS)
             throw new RuntimeException(String.format("入库源位置状态不满足: %s (当前=%s, 期望=%s)",
@@ -266,7 +266,7 @@ public class WmsTaskService {
         if (toPos == null) throw new RuntimeException("入库目标位置不存在: " + toCode);
         if (toPos.getZoneType() != ZoneType.STORAGE)
             throw new RuntimeException(String.format("入库目标位置区域错误: %s (所属区域=%s, 期望=%s)",
-                    toCode, toPos.getZoneType().getCode(), ZoneType.STORAGE.getCode()));
+                    toCode, toPos.getZoneCode(), ZoneType.STORAGE.getCode()));
         if (toPos.getState() != PositionState.FREE)
             throw new RuntimeException(String.format("入库目标位置状态不满足: %s (当前=%s, 期望=%s)",
                     toCode, toPos.getState().getDesc(), PositionState.FREE.getDesc()));
@@ -299,7 +299,7 @@ public class WmsTaskService {
         if (fromPos == null) throw new RuntimeException("出库源位置不存在: " + fromCode);
         if (fromPos.getZoneType() != ZoneType.STORAGE)
             throw new RuntimeException(String.format("出库源位置区域错误: %s (所属区域=%s, 期望=%s)",
-                    fromCode, fromPos.getZoneType().getCode(), ZoneType.STORAGE.getCode()));
+                    fromCode, fromPos.getZoneCode(), ZoneType.STORAGE.getCode()));
         if (fromPos.getState() != PositionState.HAS_RACK_GOODS)
             throw new RuntimeException(String.format("出库源位置状态不满足: %s (当前=%s, 期望=%s)",
                     fromCode, fromPos.getState().getDesc(), PositionState.HAS_RACK_GOODS.getDesc()));

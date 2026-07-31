@@ -12,7 +12,7 @@ import java.util.*;
  * 库位区域类型管理 REST API
  *
  * 提供区域类型的查询、新增、修改、删除功能。
- * 新增区域后调用 /reload 使配置生效。
+ * 保存/删除操作后会自动刷新内存缓存。
  * 路径前缀：/api/zone-type
  */
 @RestController
@@ -111,6 +111,8 @@ public class ZoneTypeController {
             } else {
                 zoneTypeMapper.insert(entity);
             }
+            // 保存后自动刷新内存缓存，无需手动 reload
+            zoneTypeConfigService.reload();
             result.put("success", true);
             result.put("message", "区域类型已保存: " + entity.getZoneName());
             result.put("data", entity);
@@ -133,6 +135,8 @@ public class ZoneTypeController {
             result.put("message", "区域类型不存在: " + id);
         } else {
             zoneTypeMapper.deleteById(id);
+            // 删除后自动刷新内存缓存
+            zoneTypeConfigService.reload();
             result.put("success", true);
             result.put("message", "已删除区域类型: " + entity.getZoneName());
         }

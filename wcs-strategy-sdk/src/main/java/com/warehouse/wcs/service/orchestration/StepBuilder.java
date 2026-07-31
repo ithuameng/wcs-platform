@@ -86,7 +86,7 @@ public final class StepBuilder {
         if (pos != null && !PositionState.isValidForZone(state, pos.getZoneType())) {
             throw new IllegalStateException(String.format(
                     "编排错误: %s(%s) 区域不允许 %s=%s (步骤 #%d)",
-                    code, pos.getZoneType().getCode(), field, state.getDesc(), stepNo));
+                    code, pos.getZoneCode(), field, state.getDesc(), stepNo));
         }
     }
 }

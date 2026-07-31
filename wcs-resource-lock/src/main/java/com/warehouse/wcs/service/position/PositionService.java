@@ -61,7 +61,7 @@ public class PositionService implements PositionRollback {
         }
         for (LocationEntity e : entities) {
             try {
-                ZoneType zone = ZoneType.fromCode(e.getZoneType());
+                String zoneCode = e.getZoneType();
                 PositionState state = PositionState.valueOf(e.getState());
 
                 // 应用重启后，清除已失效的残留锁。
@@ -91,7 +91,7 @@ public class PositionService implements PositionRollback {
                     }
                 }
 
-                Position pos = new Position(e.getLocationCode(), zone, state, e.getAisleCode(), e.getRowNo(), e.getColumnNo(), e.getLayerNo());
+                Position pos = new Position(e.getLocationCode(), zoneCode, state, e.getAisleCode(), e.getRowNo(), e.getColumnNo(), e.getLayerNo());
 
                 // 加载托盘编码
                 if (e.getPalletCode() != null) {
@@ -132,7 +132,7 @@ public class PositionService implements PositionRollback {
 
         LocationEntity entity = new LocationEntity();
         entity.setLocationCode(pos.getPositionCode());
-        entity.setZoneType(pos.getZoneType().getCode());
+        entity.setZoneType(pos.getZoneCode());
         entity.setAisleCode(pos.getAisleCode());
         entity.setRowNo(pos.getRowNo());
         entity.setColumnNo(pos.getColumnNo());
@@ -162,7 +162,7 @@ public class PositionService implements PositionRollback {
         positionMap.put(code, newPos);
 
         LocationEntity entity = new LocationEntity();
-        entity.setZoneType(newPos.getZoneType().getCode());
+        entity.setZoneType(newPos.getZoneCode());
         entity.setAisleCode(newPos.getAisleCode());
         entity.setRowNo(newPos.getRowNo());
         entity.setColumnNo(newPos.getColumnNo());
@@ -579,6 +579,25 @@ public class PositionService implements PositionRollback {
         }
     }
 
+    /** 更新库位区域类型（String 版本，支持自定义库区如 test2） */
+    public boolean updateZoneType(String code, String newZoneCode) {
+        if (code == null || newZoneCode == null) return false;
+        Position pos = positionMap.get(code);
+        if (pos == null) return false;
+        if (pos.getState() == PositionState.LOCKED) return false;
+        // 枚举存在且不允许当前状态时拒绝
+        ZoneType newZone = ZoneType.tryFromCode(newZoneCode);
+        if (newZone != null && !newZone.isValidState(pos.getState())) {
+            log.warn("更新区域失败: {} 新区域 {} 不允许当前状态 {}",
+                    code, newZoneCode, pos.getState().getDesc());
+            return false;
+        }
+        pos.setZoneType(newZoneCode);
+        syncStateToDb(pos);
+        log.info("库位区域已更新: {} → {}", code, newZoneCode);
+        return true;
+    }
+
     /** 更新库位区域类型（人工编辑用，LOCKED 状态下禁止） */
     public boolean updateZoneType(String code, ZoneType newZone) {
         if (code == null || newZone == null) return false;
@@ -899,7 +918,7 @@ public class PositionService implements PositionRollback {
             try {
                 LocationEntity entity = new LocationEntity();
                 entity.setState(pos.getState().name());
-                entity.setZoneType(pos.getZoneType().getCode());
+                entity.setZoneType(pos.getZoneCode());
                 entity.setLockedByTask(pos.getLockedByTask());
                 entity.setLockedAt(pos.getLockedAt());
                 entity.setPreLockState(pos.getPreLockState() != null ? pos.getPreLockState().name() : null);

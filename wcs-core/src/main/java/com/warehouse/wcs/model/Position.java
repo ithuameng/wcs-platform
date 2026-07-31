@@ -25,7 +25,8 @@ import org.slf4j.LoggerFactory;
 public class Position {
 
     private final String positionCode;   // 位置编码，如 "BUFFER_01", "DOCK_01"
-    private ZoneType zoneType;            // 所属区域：BUFFER / DOCK / STORAGE（允许人工修改）
+    private ZoneType zoneType;            // 所属区域枚举（自定义库区时为 null，请用 zoneCode 判断）
+    private String zoneCode;              // 库区原始编码（标准枚举码或自定义码如 "test2"，始终非空）
     private final String aisleCode;       // 巷道编号，如 "A"~"P"
     private final Integer rowNo;          // 排号（沿巷道纵深序号，1-based；缓存区等无排概念的为 null）
     private final Integer columnNo;       // 列号（1=左侧, 2=右侧；缓存区等为 null）
@@ -53,10 +54,33 @@ public class Position {
                 this.positionCode, taskId, preLockState != null ? preLockState.getDesc() : "null");
     }
 
+    /**
+     * 创建库位（旧构造器：ZoneType 枚举版本，保持向后兼容）。
+     * zoneCode 自动从枚举提取。
+     */
     public Position(String positionCode, ZoneType zoneType, PositionState state,
                     String aisleCode, Integer rowNo, Integer columnNo, Integer layerNo) {
         this.positionCode = positionCode;
         this.zoneType = zoneType;
+        this.zoneCode = zoneType != null ? zoneType.getCode() : null;
+        this.state = state;
+        this.aisleCode = aisleCode;
+        this.rowNo = rowNo;
+        this.columnNo = columnNo;
+        this.layerNo = layerNo;
+        this.lockedByTask = null;
+        this.preLockState = null;
+    }
+
+    /**
+     * 创建库位（新构造器：String zoneCode 版本，支持自定义库区如 "test2"）。
+     * 内部尝试匹配标准枚举，匹配不到时 zoneType 置为 null，zoneCode 保留原始值。
+     */
+    public Position(String positionCode, String zoneCode, PositionState state,
+                    String aisleCode, Integer rowNo, Integer columnNo, Integer layerNo) {
+        this.positionCode = positionCode;
+        this.zoneType = ZoneType.tryFromCode(zoneCode);
+        this.zoneCode = zoneCode;
         this.state = state;
         this.aisleCode = aisleCode;
         this.rowNo = rowNo;
@@ -115,8 +139,8 @@ public class Position {
             logWarn("解锁失败: newState 不能为 null");
             return false;
         }
-        if (!zoneType.isValidState(newState)) {
-            logWarn("解锁失败: {} 区域不允许状态 {}", zoneType.getCode(), newState.getDesc());
+        if (zoneType != null && !zoneType.isValidState(newState)) {
+            logWarn("解锁失败: {} 区域不允许状态 {}", zoneCode, newState.getDesc());
             return false;
         }
         if (this.lockedByTask != null && this.lockedByTask.equals(expectedTaskId)) {
@@ -154,9 +178,9 @@ public class Position {
             logWarn("updatePreLockState失败: newPreLockState 不能为 null");
             return false;
         }
-        if (!zoneType.isValidState(newPreLockState)) {
+        if (zoneType != null && !zoneType.isValidState(newPreLockState)) {
             logWarn("updatePreLockState失败: {} 区域不允许状态 {}",
-                    zoneType.getCode(), newPreLockState.getDesc());
+                    zoneCode, newPreLockState.getDesc());
             return false;
         }
         logDebug("更新preLockState: {} → {} (token={})",
@@ -176,9 +200,9 @@ public class Position {
             logWarn("更新状态失败: newState 不能为 null，保持原状态 {}", state.getDesc());
             return;
         }
-        if (!zoneType.isValidState(newState)) {
+        if (zoneType != null && !zoneType.isValidState(newState)) {
             logWarn("更新状态失败: {} 区域不允许状态 {}，保持原状态 {}",
-                    zoneType.getCode(), newState.getDesc(), state.getDesc());
+                    zoneCode, newState.getDesc(), state.getDesc());
             return;
         }
         logDebug("直接更新状态: {} → {}", state.getDesc(), newState.getDesc());
@@ -191,8 +215,20 @@ public class Position {
     // ---------- Getter ----------
 
     public String getPositionCode() { return positionCode; }
+    /** @return 标准枚举库区（自定义库区时可能为 null） */
     public ZoneType getZoneType() { return zoneType; }
-    public void setZoneType(ZoneType zoneType) { this.zoneType = zoneType; }
+    /** @deprecated 推荐使用 {@link #setZoneType(String)} 以支持自定义库区 */
+    public void setZoneType(ZoneType zoneType) {
+        this.zoneType = zoneType;
+        if (zoneType != null) this.zoneCode = zoneType.getCode();
+    }
+    /** 设置库区（支持自定义编码），内部会尝试匹配枚举 */
+    public void setZoneType(String zoneCode) {
+        this.zoneCode = zoneCode;
+        this.zoneType = ZoneType.tryFromCode(zoneCode);
+    }
+    /** 获取库区原始编码（始终非空，自定义库区如 "test2" 也能直接取到） */
+    public String getZoneCode() { return zoneCode; }
     public PositionState getState() { return state; }
     public String getAisleCode() { return aisleCode; }
     public Integer getRowNo() { return rowNo; }
@@ -232,6 +268,6 @@ public class Position {
     @Override
     public String toString() {
         return String.format("Position{code=%s, area=%s, aisle=%s, row=%s, state=%s, lockedBy=%s, lockedAt=%d}",
-                positionCode, zoneType.getDesc(), aisleCode, rowNo, state.getDesc(), lockedByTask, lockedAt);
+                positionCode, zoneCode, aisleCode, rowNo, state.getDesc(), lockedByTask, lockedAt);
     }
 }

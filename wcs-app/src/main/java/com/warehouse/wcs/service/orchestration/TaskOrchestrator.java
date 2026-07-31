@@ -780,7 +780,7 @@ public class TaskOrchestrator {
                 log.error("[{}] 源位区间越界! {} 期望区域={} 实际区域={}",
                         taskTypeLabel, sourceCode,
                         expectedSourceZone.getDesc(),
-                        sourcePos.getZoneType().getDesc());
+                        sourcePos.getZoneCode());
                 return false;
             }
         }
@@ -796,7 +796,7 @@ public class TaskOrchestrator {
                 log.error("[{}] 目标位区间越界! {} 期望区域={} 实际区域={}",
                         taskTypeLabel, targetCode,
                         expectedTargetZone.getDesc(),
-                        targetPos.getZoneType().getDesc());
+                        targetPos.getZoneCode());
                 return false;
             }
         }
@@ -1002,12 +1002,8 @@ public class TaskOrchestrator {
     /** 安全获取 ZoneType，兜底到默认值 */
     private ZoneType getZoneType(String code, ZoneType defaultZone) {
         if (code == null) return defaultZone;
-        try {
-            return ZoneType.fromCode(code);
-        } catch (IllegalArgumentException e) {
-            log.warn("未知区域编码: {}，使用默认值 {}", code, defaultZone.getCode());
-            return defaultZone;
-        }
+        ZoneType zt = ZoneType.tryFromCode(code);
+        return zt != null ? zt : defaultZone;
     }
 
     /** 安全解析 PositionState */

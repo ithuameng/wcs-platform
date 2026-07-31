@@ -538,7 +538,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         if (step.getAfterFromState() != null
                 && !PositionState.isValidForZone(step.getAfterFromState(), fromPos.getZoneType())) {
             log.error("zone校验失败: FROM位 {}({}) 不允许 afterState={}",
-                    step.getFromPosition(), fromPos.getZoneType().getCode(),
+                    step.getFromPosition(), fromPos.getZoneCode(),
                     step.getAfterFromState().getDesc());
             return false;
         }
@@ -547,7 +547,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         if (step.getAfterToState() != null
                 && !PositionState.isValidForZone(step.getAfterToState(), toPos.getZoneType())) {
             log.error("zone校验失败: TO位 {}({}) 不允许 afterState={}",
-                    step.getToPosition(), toPos.getZoneType().getCode(),
+                    step.getToPosition(), toPos.getZoneCode(),
                     step.getAfterToState().getDesc());
             return false;
         }

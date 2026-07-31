@@ -1,6 +1,7 @@
 package com.warehouse.wcs.service.position;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.warehouse.wcs.service.config.ZoneTypeConfigService;
 import com.warehouse.wcs.mapper.LocationMapper;
 import com.warehouse.wcs.entity.LocationEntity;
 import com.warehouse.wcs.model.Position;
@@ -28,10 +29,14 @@ public class LocationManageService {
 
     private final PositionService positionService;
     private final LocationMapper locationMapper;
+    private final ZoneTypeConfigService zoneTypeConfigService;
 
-    public LocationManageService(PositionService positionService, LocationMapper locationMapper) {
+    public LocationManageService(PositionService positionService,
+                                 LocationMapper locationMapper,
+                                 ZoneTypeConfigService zoneTypeConfigService) {
         this.positionService = positionService;
         this.locationMapper = locationMapper;
+        this.zoneTypeConfigService = zoneTypeConfigService;
     }
 
     // ============ 批量生成 ============
@@ -98,11 +103,18 @@ public class LocationManageService {
 
     // ============ 新增单条 ============
 
+    /** 校验库区编码合法（数据库动态注册 OR 标准枚举均可） */
+    private boolean isValidZoneCode(String zoneCode) {
+        return zoneTypeConfigService.isValidZone(zoneCode) || ZoneType.tryFromCode(zoneCode) != null;
+    }
+
     public Map<String, Object> createLocation(Map<String, Object> body) {
         String code = str(body.get("locationCode"), "").trim();
         if (code.isEmpty()) return fail("库位编码不能为空");
-        ZoneType zone = ZoneType.fromCode(str(body.get("zoneType"), "STORAGE"));
-        if (zone == null) zone = ZoneType.STORAGE;
+        String zoneCode = str(body.get("zoneType"), "STORAGE");
+        if (!isValidZoneCode(zoneCode)) {
+            return fail("未知区域编码: " + zoneCode);
+        }
         PositionState state = parseState(str(body.get("state"), "FREE"));
         String aisleCode = str(body.get("aisleCode"), "").trim();
         int row = intOf(body.get("rowNo"), 1);
@@ -113,7 +125,7 @@ public class LocationManageService {
         if (positionService.getPosition(code) != null) {
             return fail("库位编码已存在: " + code);
         }
-        positionService.addPosition(new Position(code, zone, state, aisleCode, row, col, layer));
+        positionService.addPosition(new Position(code, zoneCode, state, aisleCode, row, col, layer));
         return ok("已新增库位 " + code);
     }
 
@@ -126,10 +138,13 @@ public class LocationManageService {
             return fail("库位处于锁定状态，禁止修改: " + code);
         }
 
-        ZoneType zone = body.containsKey("zoneType")
-                ? ZoneType.fromCode(str(body.get("zoneType"), existing.getZoneType().getCode()))
-                : existing.getZoneType();
-        if (zone == null) zone = existing.getZoneType();
+        String zoneCode = body.containsKey("zoneType")
+                ? str(body.get("zoneType"), existing.getZoneCode())
+                : existing.getZoneCode();
+        // 校验库区编码（支持数据库动态注册的自定义库区 + 标准枚举兜底）
+        if (!isValidZoneCode(zoneCode)) {
+            return fail("未知区域编码: " + zoneCode);
+        }
         PositionState state = body.containsKey("state")
                 ? parseState(str(body.get("state"), existing.getState().name()))
                 : existing.getState();
@@ -139,7 +154,7 @@ public class LocationManageService {
         int col = body.containsKey("columnNo") ? intOf(body.get("columnNo"), existing.getColumnNo()) : existing.getColumnNo();
         int layer = body.containsKey("layerNo") ? intOf(body.get("layerNo"), existing.getLayerNo()) : existing.getLayerNo();
 
-        positionService.replacePosition(code, new Position(code, zone, state, aisleCode, row, col, layer));
+        positionService.replacePosition(code, new Position(code, zoneCode, state, aisleCode, row, col, layer));
         return ok("已更新库位 " + code);
     }
 

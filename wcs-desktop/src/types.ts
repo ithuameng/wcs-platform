@@ -49,6 +49,23 @@ export const ZONE_OPTIONS: { code: string; label: string }[] = [
   { code: "STORAGE", label: "存储区" },
 ];
 
+// ===== 库区类型（管理页） =====
+export interface ZoneTypeRecord {
+  id?: number;
+  zoneCode: string;
+  zoneName: string;
+  zoneCategory: string;
+  allowedStates: string;
+  sortOrder: number;
+  enabled: boolean;
+  createTime?: string;
+  updateTime?: string;
+}
+
+export const POSITION_STATE_OPTIONS: PositionState[] = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"];
+
+export const ZONE_CATEGORY_OPTIONS = ["BUFFER", "DOCK", "STORAGE"];
+
 /** 新增/编辑库位表单（提交时映射到后端字段名） */
 export interface LocationForm {
   code: string; // 新增用 locationCode

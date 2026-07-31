@@ -16,6 +16,7 @@ import type {
   AvailableDocksResponse,
   AisleDockListResponse,
   TaskCreateRequest,
+  ZoneTypeRecord,
 } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
 
@@ -271,4 +272,31 @@ export function toggleReplenish(enable: boolean): Promise<OpResult> {
   return http
     .post("/ops/replenish", null, { params: { enable } })
     .then((r) => r.data);
+}
+
+// ===== 库区类型 =====
+
+/** 获取区域类型列表（从内存快照，只含启用的） */
+export function getZoneTypes(): Promise<{ success: boolean; data: ZoneTypeRecord[] }> {
+  return http.get("/zone-type/list").then((r) => r.data);
+}
+
+/** 获取区域类型列表（从 DB 全量，含禁用项） */
+export function getZoneTypesFromDb(): Promise<{ success: boolean; data: ZoneTypeRecord[] }> {
+  return http.get("/zone-type/db-list").then((r) => r.data);
+}
+
+/** 新增或更新区域类型 */
+export function saveZoneType(entity: ZoneTypeRecord): Promise<{ success: boolean; message?: string; data?: ZoneTypeRecord }> {
+  return http.post("/zone-type/save", entity).then((r) => r.data);
+}
+
+/** 删除区域类型 */
+export function deleteZoneType(id: number): Promise<{ success: boolean; message?: string }> {
+  return http.post(`/zone-type/delete/${id}`).then((r) => r.data);
+}
+
+/** 从 DB 重新加载区域类型到内存缓存 */
+export function reloadZoneTypes(): Promise<{ success: boolean; message?: string }> {
+  return http.post("/zone-type/reload").then((r) => r.data);
 }

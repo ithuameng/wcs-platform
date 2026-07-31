@@ -16,8 +16,8 @@ import {
   Unlock,
   Check,
 } from "lucide-vue-next";
-import { getPositions, createTask, updateLocation, forceUnlockLocation } from "@/api/ops";
-import type { Position, TaskCreateRequest, LocationForm, PositionState } from "@/types";
+import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes } from "@/api/ops";
+import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord } from "@/types";
 import { POSITION_STATE_TEXT, ZONE_OPTIONS } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
@@ -53,6 +53,27 @@ const crossTotalInGrid = computed(() => {
   return n;
 });
 
+// ============ 库区类型（动态加载） ============
+const zoneTypes = ref<ZoneTypeRecord[]>([]);
+async function loadZoneTypes() {
+  try {
+    const res = await getZoneTypes();
+    if (res.success && res.data) zoneTypes.value = res.data;
+  } catch { /* 用静态 ZONES 兜底 */ }
+}
+const ZONES = computed(() => {
+  const list = zoneTypes.value.length
+    ? zoneTypes.value.map((z) => ({ code: z.zoneCode, label: z.zoneName }))
+    : [
+        { code: "INBOUND_BUFFER", label: "入库缓存区" },
+        { code: "OUTBOUND_BUFFER", label: "出库缓存区" },
+        { code: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
+        { code: "DOCK", label: "接驳区" },
+        { code: "STORAGE", label: "存储区" },
+      ];
+  return [{ code: "", label: "全部区域" }, ...list];
+});
+
 // ===== 抽屉编辑模式 =====
 const editingMode = ref(false);
 const eSubmitting = ref(false);
@@ -61,13 +82,21 @@ const form = reactive<LocationForm>({
 });
 const eMsg = ref({ text: "", ok: false });
 
+function normalizeStates(raw: unknown): PositionState[] {
+  if (!raw) return [];
+  if (typeof raw === "string") return raw.split(",").filter(Boolean) as PositionState[];
+  return (raw as PositionState[]).filter(Boolean);
+}
+
 const availableStates = computed(() => {
-  let states = stateOrder;
-  if (form.zone === "STORAGE") {
-    states = states.filter((s) => s !== "HAS_RACK");
-  } else if (form.zone === "OUTBOUND_RACK_BUFFER") {
-    states = states.filter((s) => s !== "FREE");
+  const zt = zoneTypes.value.find((z) => z.zoneCode === form.zone);
+  if (zt && zt.allowedStates) {
+    const allowed = normalizeStates(zt.allowedStates);
+    return stateOrder.filter((s) => allowed.includes(s));
   }
+  let states = stateOrder;
+  if (form.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
+  else if (form.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
   return states;
 });
 
@@ -320,14 +349,6 @@ const drawerOpen = computed({
 });
 let timer: number | undefined;
 
-const ZONES = [
-  { code: "", label: "全部区域" },
-  { code: "INBOUND_BUFFER", label: "入库缓存区" },
-  { code: "OUTBOUND_BUFFER", label: "出库缓存区" },
-  { code: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
-  { code: "DOCK", label: "接驳区" },
-  { code: "STORAGE", label: "存储区" },
-];
 const selectedZone = ref("");
 
 // 非存储区边框配色（存储区不动）
@@ -337,9 +358,14 @@ const ZONE_BORDER: Record<string, string> = {
   OUTBOUND_RACK_BUFFER: "var(--info)",
   DOCK: "var(--accent)",
 };
+const ZONE_BORDER_COLORS = ["var(--success)", "var(--warning)", "var(--info)", "var(--accent)", "#ec4899", "#14b8a6"];
 function zoneBorder(p: Position): string | undefined {
   if (p._empty || !p.zone || p.zone === "STORAGE") return undefined;
-  return ZONE_BORDER[p.zone];
+  if (ZONE_BORDER[p.zone]) return ZONE_BORDER[p.zone];
+  // 动态区域用 hash 取色
+  let hash = 0;
+  for (let i = 0; i < p.zone.length; i++) hash = (hash * 31 + p.zone.charCodeAt(i)) | 0;
+  return ZONE_BORDER_COLORS[Math.abs(hash) % ZONE_BORDER_COLORS.length];
 }
 
 const stateOrder: Position["state"][] = [
@@ -400,7 +426,7 @@ const layers = computed(() => {
 
 const zoneCounts = computed(() => {
   const map: Record<string, number> = {};
-  for (const z of ZONES) map[z.code] = 0;
+  for (const z of ZONES.value) map[z.code] = 0;
   for (const p of positions.value) {
     if (map[p.zone] != null) map[p.zone]++;
   }
@@ -485,6 +511,7 @@ function stopTimer() {
 }
 
 onMounted(() => {
+  loadZoneTypes();
   load();
   if (autoRefresh.value) startTimer();
 });
@@ -856,7 +883,7 @@ function genMock(): Position[] {
         <label class="fld">
           <span>区域</span>
           <select v-model="form.zone" class="inp select">
-            <option v-for="z in ZONE_OPTIONS" :key="z.code" :value="z.code">{{ z.label }}</option>
+            <option v-for="z in ZONES.filter((z) => z.code)" :key="z.code" :value="z.code">{{ z.label }}</option>
           </select>
         </label>
         <label class="fld">

@@ -35,6 +35,7 @@ import ApiLog from "@/views/ApiLog.vue";
 import ControlPanel from "@/views/ControlPanel.vue";
 import CallbackRecord from "@/views/CallbackRecord.vue";
 import AisleDockConfig from "@/views/AisleDockConfig.vue";
+import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
 import SetupWizard from "@/views/SetupWizard.vue";
@@ -54,6 +55,7 @@ type PageKey =
   | "apilog"
   | "callback"
   | "aisleDock"
+  | "zoneType"
   | "lab"
   | "trace";
 
@@ -97,6 +99,7 @@ const navGroups: {
     title: "配置",
     items: [
       { key: "aisleDock", label: "接驳位配置", icon: ArrowRightLeft },
+      { key: "zoneType", label: "库区类型", icon: Boxes },
     ],
   },
   {
@@ -121,6 +124,7 @@ const pages: Record<PageKey, any> = {
   apilog: ApiLog,
   callback: CallbackRecord,
   aisleDock: AisleDockConfig,
+  zoneType: ZoneTypeManage,
   lab: SimulationLab,
   trace: StrategyTraceViewer,
 };

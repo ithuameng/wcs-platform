@@ -211,7 +211,7 @@ public class DashboardController {
     private List<Map<String, Object>> buildLocationList(String zone, String state, String aisle, String keyword) {
         List<Map<String, Object>> all = new ArrayList<>();
         for (Position p : positionService.getAllPositions().values()) {
-            if (zone != null && !zone.isEmpty() && !zone.equals(p.getZoneType().getCode())) continue;
+            if (zone != null && !zone.isEmpty() && !zone.equals(p.getZoneCode())) continue;
             if (state != null && !state.isEmpty() && !state.equals(p.getState().name())) continue;
             if (aisle != null && !aisle.isEmpty() && !aisle.equals(p.getAisleCode())) continue;
             if (keyword != null && !keyword.isEmpty()
@@ -220,8 +220,8 @@ public class DashboardController {
 
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("code", p.getPositionCode());
-            m.put("zone", p.getZoneType().getCode());
-            m.put("zoneDesc", p.getZoneType().getDesc());
+            m.put("zone", p.getZoneCode());
+            m.put("zoneDesc", p.getZoneType() != null ? p.getZoneType().getDesc() : p.getZoneCode());
             m.put("aisle", p.getAisleCode());
             m.put("row", p.getRowNo());
             m.put("column", p.getColumnNo());

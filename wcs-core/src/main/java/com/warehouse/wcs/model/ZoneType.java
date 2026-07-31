@@ -83,4 +83,20 @@ public enum ZoneType {
         }
         throw new IllegalArgumentException("未知区域编码: " + code);
     }
+
+    /**
+     * 安全反查枚举，未知编码返回 null 而非抛异常。
+     * <p>用于支持数据库动态库区类型（如用户自定义的 test2 等）——这些编码
+     * 在枚举中不存在，但 t_zone_type 表中已配置，不应粗暴拒绝。</p>
+     *
+     * @param code 区域编码
+     * @return 匹配的枚举值，或 null（自定义库区）
+     */
+    public static ZoneType tryFromCode(String code) {
+        if (code == null) return null;
+        for (ZoneType zt : values()) {
+            if (zt.code.equals(code)) return zt;
+        }
+        return null;
+    }
 }

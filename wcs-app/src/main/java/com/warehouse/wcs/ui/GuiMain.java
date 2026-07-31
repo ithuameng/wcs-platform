@@ -500,7 +500,7 @@ public class GuiMain extends Application {
                         && fromPos.getZoneType() != ZoneType.OUTBOUND_RACK_BUFFER) {
                     throw new RuntimeException(String.format(
                             "入库源位置区域错误: %s (所属区域=%s, 期望=%s / %s / %s)",
-                            fromCode, fromPos.getZoneType().getCode(),
+                            fromCode, fromPos.getZoneCode(),
                             ZoneType.INBOUND_BUFFER.getCode(), ZoneType.OUTBOUND_BUFFER.getCode(),
                             ZoneType.OUTBOUND_RACK_BUFFER.getCode()));
                 }
@@ -517,7 +517,7 @@ public class GuiMain extends Application {
                 if (toPos.getZoneType() != ZoneType.STORAGE) {
                     throw new RuntimeException(String.format(
                             "入库目标位置区域错误: %s (所属区域=%s, 期望=%s)",
-                            toCode, toPos.getZoneType().getCode(), ZoneType.STORAGE.getCode()));
+                            toCode, toPos.getZoneCode(), ZoneType.STORAGE.getCode()));
                 }
                 if (toPos.getState() != PositionState.FREE) {
                     throw new RuntimeException(String.format(
@@ -529,7 +529,7 @@ public class GuiMain extends Application {
                 if (fromPos.getZoneType() != ZoneType.STORAGE) {
                     throw new RuntimeException(String.format(
                             "出库源位置区域错误: %s (所属区域=%s, 期望=%s)",
-                            fromCode, fromPos.getZoneType().getCode(), ZoneType.STORAGE.getCode()));
+                            fromCode, fromPos.getZoneCode(), ZoneType.STORAGE.getCode()));
                 }
                 if (fromPos.getState() != PositionState.HAS_RACK_GOODS) {
                     throw new RuntimeException(String.format(
@@ -541,7 +541,7 @@ public class GuiMain extends Application {
                 if (fromPos.getZoneType() != ZoneType.STORAGE) {
                     throw new RuntimeException(String.format(
                             "移库源位置区域错误: %s (所属区域=%s, 期望=%s)",
-                            fromCode, fromPos.getZoneType().getCode(), ZoneType.STORAGE.getCode()));
+                            fromCode, fromPos.getZoneCode(), ZoneType.STORAGE.getCode()));
                 }
                 if (fromPos.getState() != PositionState.HAS_RACK_GOODS) {
                     throw new RuntimeException(String.format(
@@ -555,7 +555,7 @@ public class GuiMain extends Application {
                 if (toPosMove.getZoneType() != ZoneType.STORAGE) {
                     throw new RuntimeException(String.format(
                             "移库目标位置区域错误: %s (所属区域=%s, 期望=%s)",
-                            toCode, toPosMove.getZoneType().getCode(), ZoneType.STORAGE.getCode()));
+                            toCode, toPosMove.getZoneCode(), ZoneType.STORAGE.getCode()));
                 }
                 if (toPosMove.getState() != PositionState.FREE) {
                     throw new RuntimeException(String.format(
