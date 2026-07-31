@@ -167,7 +167,10 @@ function handleClick(it: { key: string; label: string; icon: any; url?: string }
   navigateTo(it.key as PageKey);
 }
 
-const clock = ref(new Date().toLocaleTimeString());
+const clockDate = ref('');
+const clockH = ref('00');
+const clockM = ref('00');
+const clockS = ref('00');
 let timer: ReturnType<typeof setInterval>;
 
 const isDark = ref(false);
@@ -352,7 +355,10 @@ onMounted(() => {
   timer = setInterval(() => {
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
-    clock.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    clockDate.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    clockH.value = pad(d.getHours());
+    clockM.value = pad(d.getMinutes());
+    clockS.value = pad(d.getSeconds());
   }, 1000);
   // 健康检查
   checkHealth();
@@ -473,7 +479,12 @@ onUnmounted(() => {
             <Minimize v-if="isFullscreen" :size="17" />
             <Maximize v-else :size="17" />
           </button>
-          <span class="clock mono">{{ clock }}</span>
+          <span class="clock mono">
+            <span class="clock-date">{{ clockDate }}</span>
+            <span class="clock-time">
+              <span class="clock-seg">{{ clockH }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockM }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockS }}</span>
+            </span>
+          </span>
         </div>
       </header>
 
@@ -789,6 +800,34 @@ onUnmounted(() => {
   background: var(--surface-3);
   padding: 4px 10px;
   border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.clock-date {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.clock-time {
+  display: flex;
+  align-items: center;
+  gap: 0;
+}
+.clock-seg {
+  display: inline-block;
+  min-width: 1.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+  color: var(--text);
+}
+.clock-colon {
+  color: var(--text-muted);
+  animation: colon-blink 2s step-end infinite;
+}
+@keyframes colon-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
 }
 .content {
   flex: 1;

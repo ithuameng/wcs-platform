@@ -1185,7 +1185,14 @@ function mockAgvs(): AgvStatus[] {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: var(--border);
+  background: repeating-linear-gradient(
+    0deg,
+    var(--border) 0px,
+    var(--border) 4px,
+    transparent 4px,
+    transparent 7px
+  );
+  opacity: 0.6;
 }
 .step:first-child .s-rail::before {
   top: 10px;
@@ -1199,12 +1206,16 @@ function mockAgvs(): AgvStatus[] {
   width: 14px;
   height: 14px;
   margin-top: 4px;
-  border-radius: 50%;
+  border-radius: 2px;
   background: var(--surface);
   border: 2px solid var(--border-strong);
   display: grid;
   place-items: center;
   color: #fff;
+  transform: rotate(45deg);
+}
+.s-dot > * {
+  transform: rotate(-45deg);
 }
 .s-dot.DONE {
   background: var(--success);
@@ -1214,6 +1225,7 @@ function mockAgvs(): AgvStatus[] {
   background: var(--primary);
   border-color: var(--primary);
   animation: pulse 1.4s ease-in-out infinite;
+  box-shadow: 0 0 6px rgba(37, 99, 235, 0.4);
 }
 .s-dot.FAILED {
   background: var(--danger);

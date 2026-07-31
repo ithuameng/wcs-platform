@@ -698,6 +698,43 @@ onUnmounted(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
+}
+/* 工业面板四角括号 */
+.kpi-card::before {
+  content: '';
+  position: absolute;
+  top: 6px; left: 7px;
+  width: 10px; height: 10px;
+  border-top: 2px solid var(--border-strong);
+  border-left: 2px solid var(--border-strong);
+  border-radius: 1px 0 0 0;
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+.kpi-card::after {
+  content: '';
+  position: absolute;
+  bottom: 6px; right: 7px;
+  width: 10px; height: 10px;
+  border-bottom: 2px solid var(--border-strong);
+  border-right: 2px solid var(--border-strong);
+  border-radius: 0 0 1px 0;
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+.kpi-card:hover::before,
+.kpi-card:hover::after {
+  opacity: 0.9;
+}
+/* hover 扫描光 */
+.kpi-card::before {
+  box-shadow: 0 0 0 0 transparent;
+  transition: opacity 0.2s, box-shadow 0.2s;
+}
+.kpi-card:hover {
+  border-color: var(--border-strong);
 }
 .kpi-icon {
   width: 46px;
@@ -710,6 +747,9 @@ onUnmounted(() => {
 .kpi-body {
   display: flex;
   flex-direction: column;
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+  position: relative;
 }
 .kpi-value {
   font-size: 26px;

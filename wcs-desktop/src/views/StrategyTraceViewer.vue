@@ -197,13 +197,23 @@
                   </span>
                 </div>
                 <div class="record-path">
-                  <MapPin :size="12" />
-                  <span>{{ rec.fromCode || '-' }}</span>
-                  <ArrowRight :size="12" />
-                  <span>{{ rec.toCode || '-' }}</span>
-                  <span v-if="rec.finalStrategy" class="strategy-pill">
-                    {{ rec.finalStrategy }}
-                  </span>
+                  <div class="path-station">
+                    <span class="station-dot origin"></span>
+                    <MapPin :size="11" />
+                    <span class="station-code">{{ rec.sourceCode || '-' }}</span>
+                  </div>
+                  <div class="path-track">
+                    <ArrowRight :size="12" />
+                  </div>
+                  <div class="path-station">
+                    <span class="station-dot destination"></span>
+                    <MapPin :size="11" />
+                    <span class="station-code">{{ rec.targetCode || '-' }}</span>
+                  </div>
+                  <div v-if="rec.finalStrategy" class="path-strategy">
+                    <Target :size="10" />
+                    <span>{{ rec.finalStrategy }}</span>
+                  </div>
                 </div>
 
                 <!-- Inline mini phase bars -->
@@ -371,8 +381,8 @@ interface TraceRecord {
   retryCount: number;
   createdAtStr: string;
   lastAttemptAtStr: string;
-  fromCode?: string;
-  toCode?: string;
+  sourceCode?: string;
+  targetCode?: string;
   finalStrategy?: string;
   totalTimeMs: number;
   phaseTimingMs?: Record<string, number>;
@@ -1208,23 +1218,92 @@ onUnmounted(() => {
 .record-path {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 12px;
   color: var(--text-muted);
   margin-bottom: 10px;
+  flex-wrap: wrap;
 }
 
-.record-path svg {
+.path-station {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  position: relative;
+  transition: border-color 0.2s ease;
+}
+
+.path-station:hover {
+  border-color: var(--border-strong);
+}
+
+.station-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.station-dot.origin {
+  background: var(--primary);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+
+.station-dot.destination {
+  background: var(--success);
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.2);
+}
+
+.station-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.path-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  position: relative;
   color: var(--text-muted);
 }
 
-.strategy-pill {
+.path-track::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--border), var(--border-strong), var(--border));
+  transform: translateY(-50%);
+}
+
+.path-track svg {
+  position: relative;
+  z-index: 1;
+  background: var(--background);
+  padding: 0 3px;
+  color: var(--text-2);
+}
+
+.path-strategy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-left: 6px;
-  padding: 1px 8px;
+  padding: 4px 10px;
   border-radius: 8px;
-  background: var(--surface-card);
-  color: var(--text-muted);
-  font-size: 10px;
+  background: rgba(59, 130, 246, 0.08);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .record-phase-mini {
