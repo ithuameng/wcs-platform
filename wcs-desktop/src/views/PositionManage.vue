@@ -339,6 +339,47 @@ function toast(text: string, type: "ok" | "err" | "info" = "info") {
   }, 3200);
 }
 
+// ============ CSV 导出 ============
+function escapeCsv(val: string | number | null | undefined): string {
+  const s = val == null ? "" : String(val);
+  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+function downloadCSV() {
+  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "状态", "锁定任务", "托盘码"];
+  const rows = filtered.value.map((p) => [
+    p.code,
+    p.zoneDesc || "",
+    p.aisle || "",
+    p.row ?? "",
+    p.col ?? "",
+    p.level ?? "",
+    p.statusText || "",
+    p.lockTask || "",
+    p.trayCode || "",
+  ]);
+
+  const BOM = "\uFEFF";
+  const csv = BOM + [headers, ...rows].map((r) => r.map(escapeCsv).join(",")).join("\n");
+
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(
+    now.getHours()
+  )}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  a.download = `库位管理_${stamp}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast(`已导出 ${rows.length} 条记录`, "ok");
+}
+
 // ============ 演示数据（离线降级） ============
 const DEMO_POSITIONS: Position[] = [
   mk("IN-A01-01-1", "INBOUND_BUFFER", "A", 1, 1, 1, "FREE"),
@@ -422,6 +463,7 @@ onMounted(() => {
         <button class="btn-mini" @click="openGen()">批量生成</button>
         <button class="btn-mini danger" @click="askInit()">初始化</button>
         <span class="sep" />
+        <button class="btn-mini" @click="downloadCSV()">导出</button>
         <button class="btn-mini" @click="refresh()">刷新</button>
       </div>
     </div>

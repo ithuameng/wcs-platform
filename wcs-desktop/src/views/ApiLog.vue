@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from "vue";
+import CopyCode from "@/components/CopyCode.vue";
 import {
   Search,
   RotateCcw,
@@ -470,6 +471,14 @@ if (typeof window !== "undefined") {
         >错误信息</button>
       </div>
 
+      <div v-if="detailTab === 'request' || detailTab === 'response'" class="code-header">
+        <CopyCode
+          :text="detailTab === 'request' ? (detail!.requestBody!) : (detail!.responseBody!)"
+          :hoverOnly="false"
+        >
+          <span class="copy-btn-text">复制全部</span>
+        </CopyCode>
+      </div>
       <pre v-if="detailTab === 'request'" class="code">{{ formatJson(detail!.requestBody!) }}</pre>
       <pre v-else-if="detailTab === 'response'" class="code">{{ formatJson(detail!.responseBody!) }}</pre>
       <pre v-else class="code code-err">{{ detail?.errorMessage }}</pre>
@@ -852,6 +861,16 @@ if (typeof window !== "undefined") {
 }
 
 /* ====== 代码块 ====== */
+.code-header {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 12px 0;
+}
+.copy-btn-text {
+  font-size: 11px;
+  color: var(--text-muted);
+  user-select: none;
+}
 .code {
   margin: 0;
   font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;

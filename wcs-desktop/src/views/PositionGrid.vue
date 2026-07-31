@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch, reactive } from "vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
+import CopyCode from "@/components/CopyCode.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import {
   RefreshCw,
@@ -15,6 +16,7 @@ import {
   Pencil,
   Unlock,
   Check,
+  Copy,
 } from "lucide-vue-next";
 import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes } from "@/api/ops";
 import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord } from "@/types";
@@ -222,6 +224,29 @@ async function ctxUpdateState(state: Position["state"]) {
   } catch {
     // silent
   }
+}
+
+async function ctxCopyCode() {
+  const p = ctxMenu.value.position;
+  if (!p) return;
+  closeCtxMenu();
+  try {
+    await navigator.clipboard.writeText(p.code);
+    showToast(`已复制库位编码 ${p.code}`, "ok");
+  } catch {
+    showToast("复制失败", "err");
+  }
+}
+
+// ===== Toast =====
+const toasts = ref<{ id: number; text: string; type: string }[]>([]);
+let toastId = 0;
+function showToast(text: string, type: "ok" | "err" | "info" = "info") {
+  const id = ++toastId;
+  toasts.value.push({ id, text, type });
+  setTimeout(() => {
+    toasts.value = toasts.value.filter((t) => t.id !== id);
+  }, 3200);
 }
 
 // ===== 任务创建模式 =====
@@ -861,7 +886,7 @@ function genMock(): Position[] {
             @click="handleCellClick(p)"
             @contextmenu.prevent="onCellContextMenu($event, p)"
           >
-            <span class="chip-code">{{ p.code }}</span>
+            <CopyCode :text="p.code" class="chip-code" />
             <span class="chip-state">{{ p.statusText }}</span>
           </div>
         </div>
@@ -875,7 +900,9 @@ function genMock(): Position[] {
     <!-- 详情抽屉 -->
     <Drawer v-model:open="drawerOpen" @close="editingMode = false">
       <template #title>
-        <span class="drawer-code mono">{{ selected?.code }}</span>
+        <CopyCode :text="selected?.code || ''" class="drawer-code mono">
+          {{ selected?.code }}
+        </CopyCode>
       </template>
 
       <!-- 编辑模式 -->
@@ -979,7 +1006,12 @@ function genMock(): Position[] {
       :style="ctxMenuStyle"
       @click.stop
     >
-      <div class="ctx-menu-title">{{ ctxMenu.position?.code }} 切换为</div>
+      <div class="ctx-menu-title">{{ ctxMenu.position?.code }}</div>
+      <button class="ctx-menu-item" @click="ctxCopyCode">
+        <Copy :size="14" />
+        复制库位编码
+      </button>
+      <div class="ctx-menu-sep" />
       <button
         v-for="s in ctxStates"
         :key="s"
@@ -990,6 +1022,12 @@ function genMock(): Position[] {
         {{ POSITION_STATE_TEXT[s] }}
       </button>
     </div>
+  </div>
+  <!-- Toast -->
+  <div class="toasts">
+    <transition-group name="toast">
+      <div v-for="t in toasts" :key="t.id" class="toast" :class="t.type">{{ t.text }}</div>
+    </transition-group>
   </div>
 </template>
 
@@ -1493,6 +1531,11 @@ function genMock(): Position[] {
 .ctx-menu-item .sw {
   flex-shrink: 0;
 }
+.ctx-menu-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 10px;
+}
 
 /* 网格 */
 .aisles {
@@ -1608,6 +1651,11 @@ function genMock(): Position[] {
   color: var(--text);
   font-family: var(--mono);
 }
+/* CopyCode 在 chip 中的图标缩小 */
+.chip-code .copy-icon {
+  width: 14px;
+  height: 14px;
+}
 .chip-state {
   font-size: 10px;
   color: var(--text-2);
@@ -1665,6 +1713,11 @@ function genMock(): Position[] {
   font-size: 16px;
   font-weight: 700;
   color: var(--text);
+}
+.drawer-code .copy-icon {
+  width: 20px;
+  height: 20px;
+  margin-left: 6px;
 }
 .kv {
   display: flex;
@@ -1734,4 +1787,30 @@ function genMock(): Position[] {
   z-index: 5;
   animation: cross-pulse 1.5s ease-in-out infinite;
 }
+
+/* Toast */
+.toasts {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 99;
+}
+.toast {
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  min-width: 160px;
+}
+.toast.ok { background: #16a34a; }
+.toast.err { background: #dc2626; }
+.toast.info { background: #2563eb; }
+.toast-enter-active,
+.toast-leave-active { transition: 0.25s; }
+.toast-enter-from,
+.toast-leave-to { opacity: 0; transform: translateX(20px); }
 </style>

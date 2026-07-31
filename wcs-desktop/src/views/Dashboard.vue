@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from "vue";
+import { useCountUp } from "@/composables/useCountUp";
 import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { LineChart, BarChart } from "echarts/charts";
@@ -94,6 +95,16 @@ const kpis = computed(() => {
     occupiedPositions: occupied,
   };
 });
+
+// ===== KPI 数字滚动动画 =====
+const animActiveTasks = useCountUp(() => kpis.value.activeTasks);
+const animSuccessRate = useCountUp(() => {
+  const v = kpis.value.successRate;
+  return v === "--" ? 0 : Number(v);
+});
+const animAgvBusy = useCountUp(() => kpis.value.agvBusy);
+const animAgvRate = useCountUp(() => kpis.value.agvRate);
+const animUsageRate = useCountUp(() => kpis.value.usageRate);
 
 function parseTime(raw: any): Date | null {
   if (!raw) return null;
@@ -437,7 +448,7 @@ onUnmounted(() => {
           <Activity :size="22" />
         </div>
         <div class="kpi-body">
-          <span class="kpi-value">{{ kpis.activeTasks }}</span>
+          <span class="kpi-value">{{ animActiveTasks }}</span>
           <span class="kpi-label">活跃任务</span>
         </div>
       </div>
@@ -446,7 +457,7 @@ onUnmounted(() => {
           <CheckCircle2 :size="22" />
         </div>
         <div class="kpi-body">
-          <span class="kpi-value">{{ kpis.successRate }}%</span>
+          <span class="kpi-value">{{ kpis.successRate === '--' ? '--' : animSuccessRate }}%</span>
           <span class="kpi-label">任务成功率</span>
         </div>
       </div>
@@ -455,8 +466,8 @@ onUnmounted(() => {
           <Truck :size="22" />
         </div>
         <div class="kpi-body">
-          <span class="kpi-value">{{ kpis.agvBusy }}<small>/{{ kpis.agvTotal }}</small></span>
-          <span class="kpi-label">AGV 利用率 {{ kpis.agvRate }}%</span>
+          <span class="kpi-value">{{ animAgvBusy }}<small>/{{ kpis.agvTotal }}</small></span>
+          <span class="kpi-label">AGV 利用率 {{ animAgvRate }}%</span>
         </div>
       </div>
       <div class="kpi-card">
@@ -464,7 +475,7 @@ onUnmounted(() => {
           <MapPin :size="22" />
         </div>
         <div class="kpi-body">
-          <span class="kpi-value">{{ kpis.usageRate }}%</span>
+          <span class="kpi-value">{{ animUsageRate }}%</span>
           <span class="kpi-label">库位使用率 ({{ kpis.occupiedPositions }}/{{ kpis.totalPositions }})</span>
         </div>
       </div>

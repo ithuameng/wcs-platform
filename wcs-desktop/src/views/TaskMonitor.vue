@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import CopyCode from "@/components/CopyCode.vue";
 import {
   RefreshCw,
   Pause,
@@ -575,7 +576,7 @@ function mockAgvs(): AgvStatus[] {
                   }"
                 />
               </button>
-              <span class="tno mono">{{ t.taskNo }}</span>
+              <CopyCode :text="t.taskNo" class="tno mono" />
               <span
                 class="badge"
                 :style="{
@@ -1088,6 +1089,11 @@ function mockAgvs(): AgvStatus[] {
 .tno {
   font-size: 15px;
   font-weight: 700;
+}
+.tno .copy-icon {
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
 }
 .t-actions {
   display: flex;
