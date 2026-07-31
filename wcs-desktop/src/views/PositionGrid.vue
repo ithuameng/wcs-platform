@@ -204,29 +204,6 @@ const taskMaxHeight = ref<number | null>(null);
 const taskSubmitting = ref(false);
 const taskMsg = ref({ text: "", ok: false });
 
-// 入库合法起点区域
-const INBOUND_START_ZONES = new Set(["INBOUND_BUFFER", "OUTBOUND_BUFFER", "OUTBOUND_RACK_BUFFER"]);
-// 存储区（入库终点 / 出库起点 / 移库起终点）
-const STORAGE_ZONE = "STORAGE";
-
-function isValidTaskStart(p: Position, type: string): boolean {
-  if (p._empty || p.locked) return false;
-  switch (type) {
-    case "INBOUND":
-      return INBOUND_START_ZONES.has(p.zone);
-    case "OUTBOUND":
-    case "MOVE":
-      return p.zone === STORAGE_ZONE;
-    default:
-      return false;
-  }
-}
-
-function isValidTaskEnd(p: Position): boolean {
-  if (p._empty || p.locked) return false;
-  return p.zone === STORAGE_ZONE;
-}
-
 function isTaskSelected(p: Position): "start" | "end" | null {
   if (taskStart.value?.code === p.code) return "start";
   if (taskEnd.value?.code === p.code) return "end";
@@ -257,10 +234,6 @@ function handleCellClick(p: Position) {
 
   // 选择起点
   if (!taskStart.value) {
-    if (!isValidTaskStart(p, taskType.value)) {
-      taskMsg.value = { text: `该位置不可作为 ${taskTypeLabel(taskType.value)} 起点`, ok: false };
-      return;
-    }
     taskStart.value = p;
     taskEnd.value = null;
     taskMsg.value = { text: `已选起点: ${p.code}，请点击终点`, ok: true };
@@ -270,10 +243,6 @@ function handleCellClick(p: Position) {
   // 选择终点
   if (!taskEnd.value) {
     if (taskType.value === "OUTBOUND") return; // 出库不需要终点
-    if (!isValidTaskEnd(p)) {
-      taskMsg.value = { text: "该位置不可作为终点（需要存储区 FREE/占用状态）", ok: false };
-      return;
-    }
     if (p.code === taskStart.value.code) {
       taskMsg.value = { text: "起点和终点不能相同", ok: false };
       return;
@@ -282,10 +251,6 @@ function handleCellClick(p: Position) {
     taskMsg.value = { text: `已选: ${taskStart.value.code} → ${p.code}，可提交`, ok: true };
     return;
   }
-}
-
-function taskTypeLabel(t: string) {
-  return { INBOUND: "入库", OUTBOUND: "出库", MOVE: "移库" }[t] ?? t;
 }
 
 function resetTaskForm(clearMsg = false) {
@@ -827,7 +792,6 @@ function genMock(): Position[] {
                 zoneBorder(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) ? 'zone-bd' : '',
                 isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) === 'start' ? 'task-start' : '',
                 isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) === 'end' ? 'task-end' : '',
-                creatingTask && !isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) && cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?.locked ? 'task-invalid' : '',
                 crossCodes.has(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?.code) ? 'cross-hl' : '',
               ]"
               :style="{
@@ -863,7 +827,6 @@ function genMock(): Position[] {
               !creatingTask && selected?.code === p.code ? 'sel' : '',
               isTaskSelected(p) === 'start' ? 'task-start' : '',
               isTaskSelected(p) === 'end' ? 'task-end' : '',
-              creatingTask && !isTaskSelected(p) && p.locked ? 'task-invalid' : '',
               crossCodes.has(p.code) ? 'cross-hl' : '',
             ]"
             :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
