@@ -1,6 +1,7 @@
 package com.warehouse.wcs.ui;
 
 import com.warehouse.wcs.config.SpringContextHolder;
+import com.warehouse.wcs.constant.ApiDescMap;
 import com.warehouse.wcs.entity.ApiLogEntity;
 import com.warehouse.wcs.service.wms.ApiLogService;
 import javafx.application.Platform;
@@ -18,7 +19,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -67,23 +67,6 @@ public class ApiLogPanel {
             "-fx-text-fill: #38bdf8; -fx-font-size: 9px; -fx-font-family: 'Consolas', monospace;";
 
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
-
-    /** API描述映射（用于下拉框选项） */
-    private static final Map<String, String> DESC_MAP = new LinkedHashMap<>();
-    static {
-        // WMS 接口
-        DESC_MAP.put("bindRack",    "空架绑定仓位");
-        DESC_MAP.put("bindPallet",  "托盘绑定仓位");
-        DESC_MAP.put("unbindRack",  "空架解绑仓位");
-        DESC_MAP.put("unbindPallet","托盘解绑仓位");
-        DESC_MAP.put("inboundTask", "接收入库任务");
-        DESC_MAP.put("outboundTask","接收出库任务");
-        DESC_MAP.put("moveTask",    "接收移库任务");
-        DESC_MAP.put("cancelTask",  "取消任务");
-        // RCS 接口
-        DESC_MAP.put("rcsTaskResultBack",      "RCS指令任务回传");
-        DESC_MAP.put("rcsLoadUnLoadPermission",  "取卸货权限申请");
-    }
 
     public ApiLogPanel() {
         // —— 主容器 ——
@@ -198,7 +181,7 @@ public class ApiLogPanel {
         Label lApi = filterLabel("接口:");
         apiDescCombo = new ComboBox<>();
         apiDescCombo.getItems().add("全部");
-        DESC_MAP.values().forEach(apiDescCombo.getItems()::add);
+        ApiDescMap.entries().values().forEach(apiDescCombo.getItems()::add);
         apiDescCombo.getSelectionModel().selectFirst();
         styleCombo(apiDescCombo, 120);
 

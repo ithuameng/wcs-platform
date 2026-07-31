@@ -1,6 +1,7 @@
 package com.warehouse.wcs.aspect;
 
 import cn.hutool.json.JSONUtil;
+import com.warehouse.wcs.constant.ApiDescMap;
 import com.warehouse.wcs.entity.ApiLogEntity;
 import com.warehouse.wcs.service.wms.ApiLogService;
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -33,23 +34,6 @@ public class ApiLogAspect {
         this.apiLogService = apiLogService;
     }
 
-    /** API描述映射 */
-    private static final java.util.Map<String, String> DESC_MAP = new java.util.HashMap<>();
-    static {
-        // WMS 接口
-        DESC_MAP.put("bindRack",    "空架绑定仓位");
-        DESC_MAP.put("bindPallet",  "托盘绑定仓位");
-        DESC_MAP.put("unbindRack",  "空架解绑仓位");
-        DESC_MAP.put("unbindPallet","托盘解绑仓位");
-        DESC_MAP.put("inboundTask", "接收入库任务");
-        DESC_MAP.put("outboundTask","接收出库任务");
-        DESC_MAP.put("moveTask",    "接收移库任务");
-        DESC_MAP.put("cancelTask",  "取消任务");
-        // RCS 接口
-        DESC_MAP.put("rcsTaskResultBack",      "RCS指令任务回传");
-        DESC_MAP.put("rcsLoadUnLoadPermission",  "取卸货权限申请");
-    }
-
     @Around("execution(* com.warehouse.wcs.controller.WmsController.*(..))" +
             " || execution(* com.warehouse.wcs.controller.RcsController.*(..))")
     public Object logAround(ProceedingJoinPoint joinPoint) throws Throwable {
@@ -61,7 +45,7 @@ public class ApiLogAspect {
 
         // 提取 @RequestMapping + @PostMapping 路径
         String apiPath = buildApiPath(joinPoint);
-        String apiDesc = DESC_MAP.getOrDefault(methodName, methodName);
+        String apiDesc = ApiDescMap.getDesc(methodName);
 
         // 提取请求体
         String requestBody = extractRequestBody(joinPoint.getArgs());

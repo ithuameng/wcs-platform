@@ -6,6 +6,7 @@ import com.warehouse.wcs.model.DockStrategy;
 import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.service.config.CustomStrategyService;
 import com.warehouse.wcs.service.config.SceneConfigService;
+import com.warehouse.wcs.service.config.SceneSeedLoader;
 import com.warehouse.wcs.service.orchestration.StrategyChainFactory;
 import com.warehouse.wcs.strategy.sdk.StrategyCapability;
 import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
@@ -59,8 +60,8 @@ public class SceneConfigController {
             Map<String, Object> map = toMap(tpl);
             // 附加模板元信息
             map.put("templateType", tpl.getSceneCode()); // 模板类型标识
-            map.put("icon", getTemplateIcon(tpl.getSceneCode()));
-            map.put("tag", getTemplateTag(tpl.getSceneCode()));
+            map.put("icon", SceneSeedLoader.getTemplateIcon(tpl.getSceneCode()));
+            map.put("tag", SceneSeedLoader.getTemplateTag(tpl.getSceneCode()));
             map.put("chips", getTemplateChips(tpl));
             list.add(map);
         }
@@ -79,30 +80,6 @@ public class SceneConfigController {
         result.put("success", true);
         result.put("data", list);
         return result;
-    }
-
-    private String getTemplateIcon(String code) {
-        switch (code) {
-            case "STANDARD": return "🏭";
-            case "LATENT_ONLY": return "🤖";
-            case "INBOUND_ONLY": return "📥";
-            case "OUTBOUND_ONLY": return "📤";
-            case "GLOBAL_DIRECT": return "🚛";
-            case "DIRECT_CARRY_NO_RACK": return "🏗️";
-            default: return "📦";
-        }
-    }
-
-    private String getTemplateTag(String code) {
-        switch (code) {
-            case "STANDARD": return "推荐默认";
-            case "LATENT_ONLY": return "纯潜伏";
-            case "INBOUND_ONLY": return "纯入库";
-            case "OUTBOUND_ONLY": return "纯出库";
-            case "GLOBAL_DIRECT": return "直运";
-            case "DIRECT_CARRY_NO_RACK": return "无空架";
-            default: return "";
-        }
     }
 
     private List<String> getTemplateChips(SceneConfig tpl) {

@@ -14,7 +14,9 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 场景 seed 加载器 — 从 classpath 的 scene-config-seed.json 读取内置场景定义。
@@ -27,6 +29,9 @@ public final class SceneSeedLoader {
     private static final Logger log = LoggerFactory.getLogger(SceneSeedLoader.class);
 
     private static final String SEED_RESOURCE = "scene-config-seed.json";
+
+    /** 模板元数据缓存：sceneCode → { "icon": "...", "tag": "..." } */
+    private static final Map<String, Map<String, String>> templateMetaCache = new HashMap<>();
 
     private SceneSeedLoader() {
     }
@@ -44,11 +49,19 @@ public final class SceneSeedLoader {
             if (scenes == null) {
                 return Collections.emptyList();
             }
+            templateMetaCache.clear();
             List<SceneConfig> result = new ArrayList<>();
             for (Object o : scenes) {
                 JSONObject s = (JSONObject) o;
+                String sceneCode = s.getStr("sceneCode");
+                // 缓存模板元数据
+                Map<String, String> meta = new HashMap<>();
+                meta.put("icon", s.getStr("icon", "📦"));
+                meta.put("tag", s.getStr("tag", ""));
+                templateMetaCache.put(sceneCode, meta);
+
                 SceneConfig scene = SceneConfig.builder()
-                        .sceneCode(s.getStr("sceneCode"))
+                        .sceneCode(sceneCode)
                         .sceneName(s.getStr("sceneName"))
                         .description(s.getStr("description", ""))
                         .latentEnabled(s.getBool("latentEnabled", false))
@@ -103,6 +116,50 @@ public final class SceneSeedLoader {
             log.warn("读取默认流向规则失败: {}", e.getMessage());
             return "{}";
         }
+    }
+
+    /**
+     * 读取 seed 中的 defaultInboundTaskLabels（默认入库标签映射的唯一真相源）。
+     *
+     * @return 默认入库标签 JSON 字符串；资源缺失/损坏时返回 "{}"
+     */
+    public static String getDefaultInboundTaskLabels() {
+        try (InputStream in = SceneSeedLoader.class.getClassLoader().getResourceAsStream(SEED_RESOURCE)) {
+            if (in == null) {
+                log.warn("未找到 classpath 资源: {}，使用空默认入库标签", SEED_RESOURCE);
+                return "{}";
+            }
+            String json = IoUtil.read(in, StandardCharsets.UTF_8);
+            JSONObject root = JSONUtil.parseObj(json);
+            return root.getStr("defaultInboundTaskLabels", "{}");
+        } catch (IOException e) {
+            log.warn("读取默认入库标签失败: {}", e.getMessage());
+            return "{}";
+        }
+    }
+
+    /**
+     * 获取模板的 icon。
+     * 需先调用 {@link #load()} 初始化缓存。
+     *
+     * @param sceneCode 场景编码
+     * @return icon 字符；无缓存时返回 "📦"
+     */
+    public static String getTemplateIcon(String sceneCode) {
+        Map<String, String> meta = templateMetaCache.get(sceneCode);
+        return meta != null ? meta.getOrDefault("icon", "📦") : "📦";
+    }
+
+    /**
+     * 获取模板的标签。
+     * 需先调用 {@link #load()} 初始化缓存。
+     *
+     * @param sceneCode 场景编码
+     * @return 标签字符串；无缓存时返回 ""
+     */
+    public static String getTemplateTag(String sceneCode) {
+        Map<String, String> meta = templateMetaCache.get(sceneCode);
+        return meta != null ? meta.getOrDefault("tag", "") : "";
     }
 
     private static List<String> toList(JSONObject s, String key) {

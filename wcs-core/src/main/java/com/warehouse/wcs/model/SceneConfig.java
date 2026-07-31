@@ -1,5 +1,6 @@
 package com.warehouse.wcs.model;
 
+import com.warehouse.wcs.service.config.SceneSeedLoader;
 import lombok.Builder;
 import lombok.Value;
 
@@ -158,26 +159,6 @@ public class SceneConfig {
     @Builder.Default
     String inboundTaskLabels = "{}";
 
-    // ==================== 默认常量 ====================
-
-    /** 6种内置场景共享的默认任务流向规则 */
-    public static final String DEFAULT_TASK_FLOW_RULES = "{" +
-            "\"INBOUND\":{\"sourceZones\":[\"INBOUND_BUFFER\",\"OUTBOUND_BUFFER\",\"OUTBOUND_RACK_BUFFER\"],\"targetZone\":\"STORAGE\"," +
-            "\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\"," +
-            "\"taskLabels\":{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\",\"OUTBOUND_RACK_BUFFER\":\"余料回库\"}}," +
-            "\"OUTBOUND\":{\"sourceZones\":[\"STORAGE\"],\"targetZone\":\"OUTBOUND_BUFFER\"," +
-            "\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\"," +
-            "\"taskLabels\":{\"STORAGE\":\"出库\"}}," +
-            "\"REPLENISH\":{\"sourceZones\":[\"DOCK\",\"OUTBOUND_BUFFER\"],\"targetZone\":\"INBOUND_BUFFER\"," +
-            "\"sourceExpect\":\"HAS_RACK\",\"targetExpect\":\"FREE\"," +
-            "\"taskLabels\":{\"DOCK\":\"跨区补空架\",\"OUTBOUND_BUFFER\":\"跨区补空架\"}}," +
-            "\"MOVE\":{\"sourceZones\":[\"STORAGE\"],\"targetZone\":\"STORAGE\"," +
-            "\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\"," +
-            "\"taskLabels\":{\"STORAGE\":\"移库\"}}}";
-
-    /** 6种内置场景共享的默认入库任务标签映射 */
-    public static final String DEFAULT_INBOUND_TASK_LABELS = "{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\",\"OUTBOUND_RACK_BUFFER\":\"余料回库\"}";
-
     // ==================== 便捷判断方法（Lombok @Value 自动生成 isXxx()，这里仅提供复合判断） ====================
 
     /** 是否仅使用潜伏AGV */
@@ -244,8 +225,8 @@ public class SceneConfig {
                 .maxActiveChannels(1)
                 .aislePriorityEnabled(false)
                 .aislePriorityMaxWaitMs(600000L)
-                .taskFlowRules(DEFAULT_TASK_FLOW_RULES)
-                .inboundTaskLabels(DEFAULT_INBOUND_TASK_LABELS)
+                .taskFlowRules(SceneSeedLoader.getDefaultTaskFlowRules())
+                .inboundTaskLabels(SceneSeedLoader.getDefaultInboundTaskLabels())
                 .build();
     }
 

@@ -5,6 +5,8 @@
     {
       "sceneCode": "STANDARD",
       "sceneName": "标准仓库",
+      "icon": "🏭",
+      "tag": "推荐默认",
       "description": "标准AGV仓库：潜伏AGV+搬运AGV协作，接驳位两段式调度",
       "latentEnabled": true,
       "carryEnabled": true,
@@ -31,6 +33,8 @@
     {
       "sceneCode": "LATENT_ONLY",
       "sceneName": "纯潜伏仓库",
+      "icon": "🤖",
+      "tag": "纯潜伏",
       "description": "仅使用潜伏AGV顶升搬运，无搬运AGV，适合小型仓库",
       "latentEnabled": true,
       "carryEnabled": false,
@@ -57,6 +61,8 @@
     {
       "sceneCode": "INBOUND_ONLY",
       "sceneName": "纯入库仓库",
+      "icon": "📥",
+      "tag": "纯入库",
       "description": "仅支持入库操作，出库和移库被禁用，适合进货旺季",
       "latentEnabled": true,
       "carryEnabled": true,
@@ -83,6 +89,8 @@
     {
       "sceneCode": "DIRECT_CARRY_NO_RACK",
       "sceneName": "直接搬运仓库（无空架）",
+      "icon": "🏗️",
+      "tag": "无空架",
       "description": "无空架仓库：搬运AGV直达，源位搬走后不留空架，只有FREE/HAS_RACK_GOODS/LOCKED三种状态",
       "latentEnabled": false,
       "carryEnabled": true,
@@ -109,6 +117,8 @@
     {
       "sceneCode": "GLOBAL_DIRECT",
       "sceneName": "全域直运仓库",
+      "icon": "🚛",
+      "tag": "直运",
       "description": "所有巷道均为直运模式，搬运AGV直达，无需潜伏AGV和接驳位",
       "latentEnabled": false,
       "carryEnabled": true,
@@ -135,6 +145,8 @@
     {
       "sceneCode": "OUTBOUND_ONLY",
       "sceneName": "纯出库仓库",
+      "icon": "📤",
+      "tag": "纯出库",
       "description": "仅支持出库操作，入库和移库被禁用，适合发货旺季、退货仓",
       "latentEnabled": true,
       "carryEnabled": true,
