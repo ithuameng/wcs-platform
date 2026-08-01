@@ -259,8 +259,9 @@ const taskSubmitting = ref(false);
 const taskMsg = ref({ text: "", ok: false });
 
 function isTaskSelected(p: Position): "start" | "end" | null {
-  if (taskStart.value?.code === p.code) return "start";
-  if (taskEnd.value?.code === p.code) return "end";
+  if (p._empty) return null;
+  if (taskStart.value && taskStart.value.code === p.code) return "start";
+  if (taskEnd.value && taskEnd.value.code === p.code) return "end";
   return null;
 }
 
@@ -393,6 +394,12 @@ function zoneBorder(p: Position): string | undefined {
   return ZONE_BORDER_COLORS[Math.abs(hash) % ZONE_BORDER_COLORS.length];
 }
 
+function zoneText(zone?: string): string {
+  if (!zone) return "";
+  const opt = ZONE_OPTIONS.find((z) => z.code === zone);
+  return opt ? opt.label : zone;
+}
+
 const stateOrder: Position["state"][] = [
   "FREE",
   "HAS_RACK",
@@ -521,6 +528,52 @@ const aisleLayouts = computed(() => {
 function cellAt(aisle: string, idx: number): Position {
   return aisleLayouts.value[aisle]?.cells[idx] as Position;
 }
+
+// ===== 统一网格布局（真实工厂：排→巷道→排 连续排列，列头只在最上方）=====
+const globalMaxCol = computed(() => {
+  let m = 1;
+  for (const a of aisles.value) {
+    const layout = aisleLayouts.value[a];
+    if (layout?.hasCoords && layout.maxCol > m) m = layout.maxCol;
+  }
+  return m;
+});
+
+interface GridRow {
+  type: "row" | "sep";
+  aisle: string;
+  row?: number;
+  cells?: Position[];
+}
+
+const gridRows = computed((): GridRow[] => {
+  const rows: GridRow[] = [];
+  for (const a of aisles.value) {
+    const layout = aisleLayouts.value[a];
+    if (!layout?.hasCoords) continue;
+    for (let r = 1; r <= layout.maxRow; r++) {
+      const cells: Position[] = [];
+      for (let c = 1; c <= globalMaxCol.value; c++) {
+        if (c > layout.maxCol) {
+          cells.push({ _empty: true } as Position);
+        } else {
+          const idx = (r - 1) * layout.maxCol + (c - 1);
+          cells.push(layout.cells[idx] as Position);
+        }
+      }
+      rows.push({ type: "row", aisle: a, row: r, cells });
+      if (r === 1 && layout.maxRow > 1) {
+        rows.push({ type: "sep", aisle: a });
+      }
+    }
+  }
+  return rows;
+});
+
+// 无坐标的平铺巷道
+const flatAisles = computed(() =>
+  aisles.value.filter((a) => !aisleLayouts.value[a]?.hasCoords)
+);
 
 function toggleAuto() {
   autoRefresh.value = !autoRefresh.value;
@@ -798,96 +851,96 @@ function genMock(): Position[] {
       </span>
     </div>
 
-    <!-- 网格区 -->
+    <!-- 统一网格 - 真实工厂布局：列头只标一次，所有巷道排穿插排列 -->
     <div class="aisles">
-      <div v-for="a in aisles" :key="a" class="aisle-card">
-        <div class="aisle-head">
-          <Boxes :size="15" />
-          <span class="aisle-code">{{ a }}</span>
-          <span class="aisle-sub">巷道</span>
+      <!-- 有坐标的统一矩阵 -->
+      <div
+        v-if="gridRows.length > 0"
+        class="matrix unified"
+        :style="{
+          gridTemplateColumns: `var(--row-header-width) repeat(${globalMaxCol}, var(--cell-size))`,
+        }"
+      >
+        <!-- 列头（仅顶部一行） -->
+        <div class="corner"></div>
+        <div
+          v-for="c in globalMaxCol"
+          :key="'h' + c"
+          class="col-h"
+          :class="{ major: c % 5 === 0 }"
+        >
+          {{ c % 5 === 0 ? c : "" }}
         </div>
 
-        <!-- 有坐标的矩阵 -->
-        <div
-          v-if="aisleLayouts[a]?.hasCoords"
-          class="matrix"
-          :style="{
-            gridTemplateColumns: `var(--row-header-width) repeat(${aisleLayouts[a].maxCol}, var(--cell-size))`,
-          }"
-        >
-          <div class="corner"></div>
-          <div
-            v-for="c in aisleLayouts[a].maxCol"
-            :key="'h' + c"
-            class="col-h"
-            :class="{ major: c % 5 === 0 }"
-          >
-            {{ c % 5 === 0 ? c : "" }}
-          </div>
-
-          <template v-for="r in aisleLayouts[a].maxRow" :key="'r' + r">
-            <div class="row-h">排{{ r }}</div>
+        <!-- 行数据（排 → 巷道分隔 → 排 → ...） -->
+        <template v-for="(gr, gi) in gridRows" :key="gi">
+          <template v-if="gr.type === 'sep'">
+            <div class="aisle-sep">
+              <span class="aisle-sep-line"></span>
+              <Boxes :size="13" />
+              <span class="aisle-sep-code">{{ gr.aisle }}</span>
+              <span class="aisle-sep-label">巷道</span>
+              <span class="aisle-sep-line"></span>
+            </div>
+          </template>
+          <template v-else>
+            <div class="row-h">
+              <span class="row-num">排{{ gr.row }}</span>
+              <span class="row-aisle-tag">{{ gr.aisle }}</span>
+            </div>
             <div
-              v-for="c in aisleLayouts[a].maxCol"
-              :key="r + '-' + c"
+              v-for="(cell, ci) in gr.cells!"
+              :key="ci"
               class="cell"
               :class="[
-                cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty
-                  ? 'blank'
-                  : cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)).state,
-                !creatingTask &&
-                selected &&
-                selected.code ===
-                  cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?.code
-                  ? 'sel'
-                  : '',
-                zoneBorder(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) ? 'zone-bd' : '',
-                isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) === 'start' ? 'task-start' : '',
-                isTaskSelected(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))) === 'end' ? 'task-end' : '',
-                crossCodes.has(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?.code) ? 'cross-hl' : '',
+                cell._empty ? 'blank' : cell.state,
+                !creatingTask && selected && selected.code === cell.code ? 'sel' : '',
+                zoneBorder(cell) ? 'zone-bd' : '',
+                isTaskSelected(cell) === 'start' ? 'task-start' : '',
+                isTaskSelected(cell) === 'end' ? 'task-end' : '',
+                crossCodes.has(cell.code) ? 'cross-hl' : '',
               ]"
-              :style="{
-                borderColor: zoneBorder(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))),
-              }"
-              :title="
-                cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty
-                  ? ''
-                  : cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)).code +
-                    ' · ' +
-                    (cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)).zoneDesc || cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)).zone)
-              "
-              @click="
-                !cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty &&
-                  handleCellClick(cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)))
-              "
-              @contextmenu.prevent="
-                !cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1))?._empty &&
-                  onCellContextMenu($event, cellAt(a, (r - 1) * aisleLayouts[a].maxCol + (c - 1)))
-              "
+              :style="{ borderColor: zoneBorder(cell) }"
+              :title="cell._empty ? '' : cell.code + ' · ' + (cell.zoneDesc || cell.zone)"
+              @click="!cell._empty && handleCellClick(cell)"
+              @contextmenu.prevent="!cell._empty && onCellContextMenu($event, cell)"
             ></div>
           </template>
-        </div>
+        </template>
+      </div>
 
-        <!-- 无坐标的平铺（缓存/接驳区） -->
-        <div v-else class="matrix flat">
-          <div
-            v-for="(p, idx) in aisleLayouts[a]?.cells"
-            :key="idx"
-            class="cell chip"
-            :class="[
-              p.state,
-              !creatingTask && selected?.code === p.code ? 'sel' : '',
-              isTaskSelected(p) === 'start' ? 'task-start' : '',
-              isTaskSelected(p) === 'end' ? 'task-end' : '',
-              crossCodes.has(p.code) ? 'cross-hl' : '',
-            ]"
-            :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
-            :title="p.code + ' · ' + (p.zoneDesc || p.zone)"
-            @click="handleCellClick(p)"
-            @contextmenu.prevent="onCellContextMenu($event, p)"
-          >
-            <CopyCode :text="p.code" class="chip-code" />
-            <span class="chip-state">{{ p.statusText }}</span>
+      <!-- 无坐标的平铺区（缓存/接驳位） -->
+      <div v-if="flatAisles.length > 0" class="flat-section">
+        <div
+          v-for="a in flatAisles"
+          :key="a"
+          class="flat-card"
+        >
+          <div class="flat-card-head">
+            <Boxes :size="13" />
+            <span class="flat-aisle-code">{{ a }}</span>
+            <span class="flat-aisle-label">{{ zoneText(aisleLayouts[a]?.cells[0]?.zone) }}</span>
+          </div>
+          <div class="matrix flat">
+            <div
+              v-for="(p, idx) in aisleLayouts[a]?.cells"
+              :key="idx"
+              class="cell chip"
+              :class="[
+                p.state,
+                !creatingTask && selected?.code === p.code ? 'sel' : '',
+                isTaskSelected(p) === 'start' ? 'task-start' : '',
+                isTaskSelected(p) === 'end' ? 'task-end' : '',
+                crossCodes.has(p.code) ? 'cross-hl' : '',
+              ]"
+              :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
+              :title="p.code + ' · ' + (p.zoneDesc || p.zone)"
+              @click="handleCellClick(p)"
+              @contextmenu.prevent="onCellContextMenu($event, p)"
+            >
+              <CopyCode :text="p.code" class="chip-code" />
+              <span class="chip-state">{{ p.statusText }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -1033,11 +1086,11 @@ function genMock(): Position[] {
 
 <style scoped>
 .grid-view {
-  --cell-size: 18px;
-  --row-header-width: 26px;
+  --cell-size: 24px;
+  --row-header-width: 34px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   height: 100%;
 }
 
@@ -1544,7 +1597,12 @@ function genMock(): Position[] {
   gap: 16px;
   padding-bottom: 8px;
 }
-.aisle-card {
+
+/* 统一网格容器 */
+.matrix.unified {
+  display: grid;
+  gap: 3px;
+  min-width: max-content;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1552,25 +1610,41 @@ function genMock(): Position[] {
   box-shadow: var(--shadow-sm);
   width: fit-content;
 }
-.matrix {
-  width: fit-content;
-}
-.aisle-head {
+/* 巷道分隔线 - 真实工厂布局，位于两排之间 */
+.aisle-sep {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-bottom: 10px;
-  color: var(--text-2);
+  justify-content: center;
+  gap: 8px;
+  height: 24px;
+  margin: 2px 0;
+  color: #a78bfa;
+  font-size: 11px;
+  font-weight: 500;
 }
-.aisle-code {
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--text);
+.aisle-sep-line {
+  flex: 1;
+  height: 1px;
+  max-width: 60px;
+  background: #a78bfa;
+  opacity: 0.4;
+}
+.aisle-sep-line:last-child {
+  background: #a78bfa;
+  opacity: 0.4;
+}
+.aisle-sep-code {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12px;
+  color: #a78bfa;
   letter-spacing: 0.5px;
 }
-.aisle-sub {
-  font-size: 11px;
-  color: var(--text-muted);
+.aisle-sep-label {
+  font-size: 10px;
+  color: rgba(167, 139, 250, 0.6);
+  font-weight: 400;
 }
 
 .matrix {
@@ -1581,27 +1655,76 @@ function genMock(): Position[] {
 .matrix.flat {
   grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
 }
+
+/* 无坐标平铺区 */
+.flat-section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.flat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px 12px;
+  box-shadow: var(--shadow-sm);
+  width: fit-content;
+}
+.flat-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+.flat-aisle-code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text);
+  letter-spacing: 0.5px;
+}
+.flat-aisle-label {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
 .corner {
   background: transparent;
 }
 .col-h {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-muted);
   text-align: center;
-  line-height: 16px;
-  height: 16px;
+  line-height: 20px;
+  height: 20px;
 }
 .col-h.major {
   color: var(--text-2);
   font-weight: 600;
 }
 .row-h {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-2);
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.row-num {
+  font-weight: 700;
+}
+.row-aisle-tag {
+  font-size: 9px;
+  font-weight: 400;
+  color: var(--text-muted);
+  background: var(--bg-2);
+  padding: 0 3px;
+  border-radius: 3px;
+  display: none;
 }
 .cell {
   box-sizing: border-box;
@@ -1631,7 +1754,7 @@ function genMock(): Position[] {
 .cell.blank {
   background: transparent;
   border-color: transparent;
-  cursor: default;
+  pointer-events: none;
 }
 .cell.chip {
   box-sizing: border-box;
