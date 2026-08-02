@@ -12,11 +12,13 @@ import {
   LayoutGrid,
   Plus,
   X,
-  Send,
   Pencil,
   Unlock,
   Check,
   Copy,
+  ArrowUpRight,
+  ArrowDownLeft,
+  ArrowRightLeft,
 } from "lucide-vue-next";
 import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes } from "@/api/ops";
 import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord } from "@/types";
@@ -238,6 +240,69 @@ async function ctxCopyCode() {
   }
 }
 
+// ===== 右键快捷创建任务 =====
+function ctxQuickCreateTask(type: TaskCreateRequest["taskType"]) {
+  const p = ctxMenu.value.position;
+  if (!p) return;
+  closeCtxMenu();
+
+  if (type === "OUTBOUND") {
+    // 出库：以右击位置为起点，直接提交
+    quickSubmitTask(type, p, null);
+  } else {
+    // 入库：右击位置 = 目标库位(toCode)；移库：右击位置 = 起点(fromCode)
+    enterQuickCreateMode(type, p);
+  }
+}
+
+async function quickSubmitTask(type: TaskCreateRequest["taskType"], start: Position, end: Position | null) {
+  const ok = await confirm({
+    title: type === "OUTBOUND" ? "创建出库任务" : "创建任务",
+    message: type === "OUTBOUND"
+      ? `将从 ${start.code} 发起出库任务，确认？`
+      : `将从 ${start.code} 移库至 ${end?.code}，确认？`,
+  });
+  if (!ok) return;
+
+  taskSubmitting.value = true;
+  taskMsg.value = { text: "正在创建任务...", ok: true };
+  try {
+    const req: TaskCreateRequest = { taskType: type, fromCode: start.code };
+    if (end) req.toCode = end.code;
+    const res = await createTask(req);
+    if (res.success) {
+      showToast(`任务创建成功: ${res.taskNo || ""}`, "ok");
+      load();
+    } else {
+      showToast(res.message || "创建失败", "err");
+    }
+  } catch (e: any) {
+    showToast(e?.response?.data?.message || e?.message || "请求失败", "err");
+  } finally {
+    taskSubmitting.value = false;
+    taskMsg.value = { text: "", ok: false };
+  }
+}
+
+function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position) {
+  creatingTask.value = true;
+  taskType.value = type;
+  taskEnd.value = null;
+  taskStart.value = null;
+  taskMaxHeight.value = null;
+  taskMsg.value = { text: "", ok: false };
+
+  if (type === "INBOUND") {
+    // 入库：右击位置 = 起点(fromCode)，还需选终点
+    taskStart.value = pos;
+    taskMsg.value = { text: `已选起点: ${pos.code}，请点击目标库位`, ok: true };
+  } else if (type === "MOVE") {
+    // 移库：右击位置 = 起点(fromCode)，还需选终点
+    taskStart.value = pos;
+    taskMsg.value = { text: `已选起点: ${pos.code}，请点击目标库位`, ok: true };
+  }
+}
+
 // ===== Toast =====
 const toasts = ref<{ id: number; text: string; type: string }[]>([]);
 let toastId = 0;
@@ -290,8 +355,12 @@ function handleCellClick(p: Position) {
   // 选择起点
   if (!taskStart.value) {
     taskStart.value = p;
-    taskEnd.value = null;
-    taskMsg.value = { text: `已选起点: ${p.code}，请点击终点`, ok: true };
+    // 如果是入库到此模式（终点已预选），保留终点
+    if (taskEnd.value) {
+      taskMsg.value = { text: `已选: ${p.code} → ${taskEnd.value.code}，可提交`, ok: true };
+    } else {
+      taskMsg.value = { text: `已选起点: ${p.code}，请点击终点`, ok: true };
+    }
     return;
   }
 
@@ -1060,11 +1129,35 @@ function genMock(): Position[] {
       @click.stop
     >
       <div class="ctx-menu-title">{{ ctxMenu.position?.code }}</div>
-      <button class="ctx-menu-item" @click="ctxCopyCode">
+      <button class="ctx-menu-item ctx-menu-copy" @click="ctxCopyCode">
         <Copy :size="14" />
         复制库位编码
       </button>
       <div class="ctx-menu-sep" />
+      <div class="ctx-menu-section">快捷创建</div>
+      <button class="ctx-menu-item ctx-task out" @click="ctxQuickCreateTask('OUTBOUND')">
+        <span class="ctx-task-icon"><ArrowUpRight :size="16" /></span>
+        <div class="ctx-task-body">
+          <span class="ctx-task-label">出库任务</span>
+          <span class="ctx-task-desc">从该库位直接出库</span>
+        </div>
+      </button>
+      <button class="ctx-menu-item ctx-task in" @click="ctxQuickCreateTask('INBOUND')">
+        <span class="ctx-task-icon"><ArrowDownLeft :size="16" /></span>
+        <div class="ctx-task-body">
+          <span class="ctx-task-label">入库任务</span>
+          <span class="ctx-task-desc">从该库位入库到目标位</span>
+        </div>
+      </button>
+      <button class="ctx-menu-item ctx-task move" @click="ctxQuickCreateTask('MOVE')">
+        <span class="ctx-task-icon"><ArrowRightLeft :size="16" /></span>
+        <div class="ctx-task-body">
+          <span class="ctx-task-label">移库任务</span>
+          <span class="ctx-task-desc">从该库位移到另一库位</span>
+        </div>
+      </button>
+      <div class="ctx-menu-sep" />
+      <div class="ctx-menu-section">状态修改</div>
       <button
         v-for="s in ctxStates"
         :key="s"
@@ -1565,6 +1658,13 @@ function genMock(): Position[] {
   font-weight: 600;
   color: var(--text-2);
 }
+.ctx-menu-copy {
+  color: var(--primary);
+  font-weight: 500;
+}
+.ctx-menu-copy:hover {
+  background: rgba(96, 165, 250, 0.1);
+}
 .ctx-menu-item {
   display: flex;
   align-items: center;
@@ -1588,6 +1688,83 @@ function genMock(): Position[] {
   height: 1px;
   background: var(--border);
   margin: 4px 10px;
+}
+
+/* 右键任务创建快捷入口 */
+.ctx-menu-section {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-dim);
+  padding: 6px 14px 4px;
+  font-weight: 600;
+}
+
+.ctx-menu-item.ctx-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  margin: 2px 8px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  border: 1px solid transparent;
+}
+.ctx-menu-item.ctx-task:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.ctx-menu-item.ctx-task.out:hover {
+  border-color: rgba(245, 158, 11, 0.25);
+  background: rgba(245, 158, 11, 0.06);
+}
+.ctx-menu-item.ctx-task.in:hover {
+  border-color: rgba(16, 185, 129, 0.25);
+  background: rgba(16, 185, 129, 0.06);
+}
+.ctx-menu-item.ctx-task.move:hover {
+  border-color: rgba(59, 130, 246, 0.25);
+  background: rgba(59, 130, 246, 0.06);
+}
+
+.ctx-task-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ctx-task.out .ctx-task-icon {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+}
+.ctx-task.in .ctx-task-icon {
+  background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+}
+.ctx-task.move .ctx-task-icon {
+  background: rgba(59, 130, 246, 0.12);
+  color: #93c5fd;
+}
+
+.ctx-task-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+.ctx-task-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+
+.ctx-task-desc {
+  font-size: 11px;
+  color: var(--text-dim);
 }
 
 /* 网格 */
