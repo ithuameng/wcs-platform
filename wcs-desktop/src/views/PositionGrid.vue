@@ -491,27 +491,32 @@ async function load() {
 }
 
 // ===== 派生数据 =====
-const filteredPositions = computed(() => {
-  const kw = search.value.trim().toUpperCase();
+// 仅按层过滤（层是"楼层"概念，仍做排除式过滤）
+const layerFilteredPositions = computed(() => {
   return positions.value.filter((p) => {
-    if (selectedZone.value && p.zone !== selectedZone.value) return false;
-    // 有层号的按当前层过滤；缓存/接驳区通常没有层号，直接展示
     if (p.level != null && p.level !== layer.value) return false;
-    if (
-      kw &&
-      !p.code.toUpperCase().includes(kw) &&
-      !(p.trayCode ?? "").toUpperCase().includes(kw)
-    )
-      return false;
     return true;
   });
+});
+
+// 区域 + 搜索命中集合（高亮模式：不排除数据，只标记命中）
+const matchCodes = computed<Set<string> | null>(() => {
+  const kw = search.value.trim().toUpperCase();
+  if (!selectedZone.value && !kw) return null;
+  const set = new Set<string>();
+  for (const p of layerFilteredPositions.value) {
+    if (selectedZone.value && p.zone !== selectedZone.value) continue;
+    if (kw && !p.code.toUpperCase().includes(kw) && !(p.trayCode ?? "").toUpperCase().includes(kw)) continue;
+    set.add(p.code);
+  }
+  return set;
 });
 
 // 当前视图中可见的高亮库位数
 const crossVisibleCount = computed(() => {
   const codes = crossCodes.value;
   if (codes.size === 0) return 0;
-  const visible = new Set(filteredPositions.value.map((p) => p.code));
+  const visible = new Set(layerFilteredPositions.value.map((p) => p.code));
   let n = 0;
   for (const c of codes) if (visible.has(c)) n++;
   return n;
@@ -538,7 +543,7 @@ const zoneCounts = computed(() => {
 const stats = computed(() => {
   const c: Record<string, number> = { total: 0 };
   for (const s of stateOrder) c[s] = 0;
-  for (const p of filteredPositions.value) {
+  for (const p of layerFilteredPositions.value) {
     c.total++;
     if (c[p.state] != null) c[p.state]++;
   }
@@ -547,7 +552,7 @@ const stats = computed(() => {
 
 const aisles = computed(() => {
   const s = new Set(
-    filteredPositions.value.map((p) => p.aisle).filter(Boolean) as string[]
+    layerFilteredPositions.value.map((p) => p.aisle).filter(Boolean) as string[]
   );
   return [...s].sort();
 });
@@ -564,7 +569,7 @@ const aisleLayouts = computed(() => {
     }
   > = {};
   for (const a of aisles.value) {
-    const list = filteredPositions.value.filter((p) => p.aisle === a);
+    const list = layerFilteredPositions.value.filter((p) => p.aisle === a);
     const withCoord = list.filter(
       (p) => p.row != null && p.col != null && p.row > 0 && p.col > 0
     );
@@ -946,9 +951,7 @@ function genMock(): Position[] {
           <template v-if="gr.type === 'sep'">
             <div class="aisle-sep">
               <span class="aisle-sep-line"></span>
-              <Boxes :size="13" />
-              <span class="aisle-sep-code">{{ gr.aisle }}</span>
-              <span class="aisle-sep-label">巷道</span>
+              <span class="aisle-sep-text">{{ gr.aisle }} · 巷道</span>
               <span class="aisle-sep-line"></span>
             </div>
           </template>
@@ -968,6 +971,8 @@ function genMock(): Position[] {
                 isTaskSelected(cell) === 'start' ? 'task-start' : '',
                 isTaskSelected(cell) === 'end' ? 'task-end' : '',
                 crossCodes.has(cell.code) ? 'cross-hl' : '',
+                matchCodes && matchCodes.has(cell.code) ? 'hl' : '',
+                matchCodes && !matchCodes.has(cell.code) ? 'dim' : '',
               ]"
               :style="{ borderColor: zoneBorder(cell) }"
               :title="cell._empty ? '' : cell.code + ' · ' + (cell.zoneDesc || cell.zone)"
@@ -1001,6 +1006,8 @@ function genMock(): Position[] {
                 isTaskSelected(p) === 'start' ? 'task-start' : '',
                 isTaskSelected(p) === 'end' ? 'task-end' : '',
                 crossCodes.has(p.code) ? 'cross-hl' : '',
+                matchCodes && matchCodes.has(p.code) ? 'hl' : '',
+                matchCodes && !matchCodes.has(p.code) ? 'dim' : '',
               ]"
               :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
               :title="p.code + ' · ' + (p.zoneDesc || p.zone)"
@@ -1014,8 +1021,8 @@ function genMock(): Position[] {
         </div>
       </div>
 
-      <div v-if="aisles.length === 0" class="empty-state">
-        当前筛选条件下暂无库位数据
+      <div v-if="positions.length === 0" class="empty-state">
+        暂无库位数据，请先导入库位信息
       </div>
     </div>
 
@@ -1787,41 +1794,35 @@ function genMock(): Position[] {
   box-shadow: var(--shadow-sm);
   width: fit-content;
 }
-/* 巷道分隔线 - 真实工厂布局，位于两排之间 */
+/* 巷道分隔 - 细线 + 居中文字 */
 .aisle-sep {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 24px;
-  margin: 2px 0;
+  gap: 10px;
+  height: 22px;
+  padding: 0 20px;
   color: #a78bfa;
-  font-size: 11px;
-  font-weight: 500;
+  opacity: 0.55;
 }
 .aisle-sep-line {
   flex: 1;
-  height: 1px;
-  max-width: 60px;
-  background: #a78bfa;
-  opacity: 0.4;
+  height: 0;
+  border-bottom: 1px dashed rgba(167, 139, 250, .35);
 }
-.aisle-sep-line:last-child {
-  background: #a78bfa;
-  opacity: 0.4;
-}
-.aisle-sep-code {
+.aisle-sep-text {
   font-family: var(--font-mono);
+  font-size: 11px;
   font-weight: 600;
-  font-size: 12px;
-  color: #a78bfa;
-  letter-spacing: 0.5px;
+  letter-spacing: 1.5px;
+  white-space: nowrap;
 }
-.aisle-sep-label {
-  font-size: 10px;
-  color: rgba(167, 139, 250, 0.6);
-  font-weight: 400;
+/* 白天模式：紫色加深 */
+[data-theme="light"] .aisle-sep {
+  color: #7c3aed;
+}
+[data-theme="light"] .aisle-sep-line {
+  border-color: rgba(124, 58, 237, .35);
 }
 
 .matrix {
@@ -1916,6 +1917,7 @@ function genMock(): Position[] {
 .cell.FREE {
   background: var(--surface-3);
   border-color: var(--border-strong);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.04);
 }
 .cell.HAS_RACK {
   background: #93c5fd;
@@ -1962,6 +1964,26 @@ function genMock(): Position[] {
   background: transparent;
   border-color: transparent;
   pointer-events: none;
+}
+/* 过滤/搜索未命中 → 低透明度弱化 */
+.cell.dim {
+  opacity: 0.2;
+  filter: grayscale(0.7);
+  transition: opacity 0.2s, filter 0.2s;
+}
+.cell.dim:hover {
+  opacity: 0.55;
+  filter: grayscale(0.3);
+}
+/* 过滤/搜索命中 → 橙色呼吸高亮 */
+@keyframes breathe {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(234,88,12,.6), 0 0 6px rgba(234,88,12,.3); }
+  50%      { box-shadow: 0 0 0 3px rgba(234,88,12,1), 0 0 14px rgba(234,88,12,.6); }
+}
+.cell.hl {
+  animation: breathe 1.6s ease-in-out infinite;
+  z-index: 1;
+  position: relative;
 }
 .cell.chip {
   box-sizing: border-box;
