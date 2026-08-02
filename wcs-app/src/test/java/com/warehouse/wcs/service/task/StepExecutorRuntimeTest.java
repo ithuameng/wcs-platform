@@ -3,6 +3,9 @@ package com.warehouse.wcs.service.task;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.position.PositionService;
+import com.warehouse.wcs.service.task.step.DispatchHandler;
+import com.warehouse.wcs.service.task.step.LockHandler;
+import com.warehouse.wcs.service.task.step.ValidateHandler;
 import com.warehouse.wcs.spi.AgvDriver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +44,13 @@ class StepExecutorRuntimeTest {
         MockitoAnnotations.openMocks(this);
         agvDriver = mock(AgvDriver.class);
         when(agvDriver.isEnabled()).thenReturn(false); // 关闭真实 RCS 下发
-        executor = new StepExecutor(ps, queue, store, agvDriver);
+
+        ValidateHandler validateHandler = new ValidateHandler(ps, store);
+        LockHandler lockHandler = new LockHandler(ps, store);
+        DispatchHandler dispatchHandler = new DispatchHandler(agvDriver, store);
+
+        executor = new StepExecutor(ps, queue, store, agvDriver,
+                validateHandler, lockHandler, dispatchHandler);
     }
 
     private Position pos(String code, ZoneType zone, PositionState state) {

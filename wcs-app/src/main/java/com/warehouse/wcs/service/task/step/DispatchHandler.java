@@ -1,0 +1,104 @@
+package com.warehouse.wcs.service.task.step;
+
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
+import com.warehouse.wcs.model.StepStatus;
+import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.task.TaskPlanStore;
+import com.warehouse.wcs.spi.AgvDriver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+/**
+ * Phase 3：下发 AGV 指令（通过 RCS/AGV HTTP 接口）。
+ *
+ * <p>流程：</p>
+ * <ol>
+ *   <li>检查 requestData 是否为空</li>
+ *   <li>多 AGV 模式：注入 robotId 到请求体</li>
+ *   <li>标记步骤为 EXECUTING，持久化</li>
+ *   <li>通过 AgvDriver.dispatchTask() 下发到真实 RCS</li>
+ *   <li>若 AgvDriver 未启用，跳过下发，记为成功</li>
+ * </ol>
+ *
+ * <p>成功后调用方需将步骤注册到 pendingSteps 等待 RCS 异步回调。</p>
+ */
+@Component
+public class DispatchHandler implements StepHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(DispatchHandler.class);
+
+    private final AgvDriver agvDriver;
+    private final TaskPlanStore taskPlanStore;
+
+    public DispatchHandler(AgvDriver agvDriver, TaskPlanStore taskPlanStore) {
+        this.agvDriver = agvDriver;
+        this.taskPlanStore = taskPlanStore;
+    }
+
+    @Override
+    public boolean execute(TaskStep step) {
+        // 恢复路径：AGV 指令已存在，跳过下发
+        if (ValidateHandler.isResume(step)) {
+            return true;
+        }
+
+        // 1. 检查 requestData
+        String requestData = step.getRequestData();
+        if (requestData == null || requestData.isEmpty()) {
+            fail(step, "requestData为空，无法下发AGV指令");
+            return false;
+        }
+
+        // 2. 多 AGV 模式：注入 robotId
+        String finalRequestData = injectRobotId(requestData, step.getAssignedAgvId());
+        step.setRequestData(finalRequestData);
+
+        // 3. 标记执行中 + 持久化
+        step.setStatus(StepStatus.EXECUTING);
+        String cmdId = step.getStepId();
+        step.setAgvCommandId(cmdId);
+        step.setAgvStatus(0);
+        taskPlanStore.onStepExecuting(step);
+
+        log.info("Phase 3 下发AGV指令: cmdId={}, agv={}, request={}", cmdId, step.getAssignedAgvId(), finalRequestData);
+
+        // 4. 通过 AgvDriver 下发
+        if (agvDriver.isEnabled()) {
+            try {
+                String result = agvDriver.dispatchTask(finalRequestData);
+                log.info("AgvDriver响应: {}", result);
+                step.setResponseData(result);
+            } catch (Exception e) {
+                fail(step, "AGV下发失败: " + e.getMessage());
+                return false;
+            }
+        } else {
+            log.info("AgvDriver未启用(isEnabled=false)，跳过下发，默认成功");
+            step.setResponseData("{\"driverEnabled\":false,\"result\":\"skipped\"}");
+        }
+
+        log.info("Phase 3 下发AGV指令完成 ✓");
+        return true;
+    }
+
+    private String injectRobotId(String requestData, String agvId) {
+        if (agvId == null || agvId.isEmpty()) return requestData;
+        try {
+            JSONObject obj = JSONUtil.parseObj(requestData);
+            obj.set("robotId", agvId);
+            return obj.toString();
+        } catch (Exception e) {
+            log.warn("injectRobotId 解析 requestData 失败，保持原文: {}", e.getMessage());
+            return requestData;
+        }
+    }
+
+    private void fail(TaskStep step, String reason) {
+        log.error("步骤失败: {} (AGV={})", reason, step.getAssignedAgvId());
+        step.setStatus(StepStatus.FAILED);
+        step.setFailReason(reason);
+        taskPlanStore.onStepFailed(step);
+    }
+}

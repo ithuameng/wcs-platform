@@ -8,6 +8,9 @@ import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.model.ZoneType;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.position.PositionService;
+import com.warehouse.wcs.service.task.step.DispatchHandler;
+import com.warehouse.wcs.service.task.step.LockHandler;
+import com.warehouse.wcs.service.task.step.ValidateHandler;
 import com.warehouse.wcs.spi.AgvDriver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +47,13 @@ class StepExecutorTest {
         agvDriver = mock(AgvDriver.class);
         when(agvDriver.isEnabled()).thenReturn(false); // 关闭真实 RCS 下发
 
-        executor = new StepExecutor(positionService, agvTaskQueue, taskPlanStore, agvDriver);
+        // 传真实 Handler 实例（非 mock），保证测试覆盖 Handler 内部逻辑
+        ValidateHandler validateHandler = new ValidateHandler(positionService, taskPlanStore);
+        LockHandler lockHandler = new LockHandler(positionService, taskPlanStore);
+        DispatchHandler dispatchHandler = new DispatchHandler(agvDriver, taskPlanStore);
+
+        executor = new StepExecutor(positionService, agvTaskQueue, taskPlanStore, agvDriver,
+                validateHandler, lockHandler, dispatchHandler);
     }
 
     private TaskStep step() {
