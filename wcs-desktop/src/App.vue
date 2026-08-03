@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
+import ParticleBackground from "@/components/ParticleBackground.vue";
 import {
   LayoutGrid,
   Table2,
@@ -393,6 +394,8 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <!-- 粒子背景 -->
+  <ParticleBackground />
   <!-- 初始化向导 -->
   <SetupWizard v-if="setupCheckDone && needsSetup" @done="onSetupDone" />
   <!-- 加载中 -->
@@ -525,6 +528,8 @@ onUnmounted(() => {
 
 <style scoped>
 .layout {
+  position: relative;
+  z-index: 1;
   display: flex;
   height: 100%;
   overflow: hidden;
