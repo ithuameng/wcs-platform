@@ -8,6 +8,25 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>WCS 智能仓储控制中心</title>
+    <script>
+      // 在页面渲染前立即应用暗色主题，避免 loading 页闪烁白屏
+      (function () {
+        var saved = localStorage.getItem("wcs-theme");
+        if (saved === "dark") {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+      })();
+    </script>
+    <style>
+      /* 暗色主题内联兜底：在外部 style.css 加载前生效，消除白屏闪烁 */
+      html, body, #app { background: #eef1f6; }
+      [data-theme="dark"] html,
+      [data-theme="dark"] body,
+      [data-theme="dark"] #app {
+        background: #0b0f1a;
+        color: #e2e8f0;
+      }
+    </style>
   </head>
   <body>
     <div id="app"></div>

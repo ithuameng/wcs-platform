@@ -12,7 +12,7 @@ import {
   Webhook,
   Boxes,
   ArrowRightLeft,
-  LayoutDashboard,
+  Home,
   Sun,
   Moon,
   Settings,
@@ -25,7 +25,7 @@ import {
   BarChart3,
   Loader2,
 } from "lucide-vue-next";
-import Dashboard from "@/views/Dashboard.vue";
+import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
 import PositionManage from "@/views/PositionManage.vue";
 import TaskMonitor from "@/views/TaskMonitor.vue";
@@ -45,7 +45,7 @@ import { getSetupStatus } from "@/api/setup";
 const BACKEND_URL = `http://${window.location.hostname}:12000`;
 
 type PageKey =
-  | "dashboard"
+  | "home"
   | "grid"
   | "table"
   | "monitor"
@@ -66,7 +66,7 @@ const navGroups: {
   {
     title: "总览",
     items: [
-      { key: "dashboard", label: "数据看板", icon: LayoutDashboard },
+      { key: "home", label: "首页", icon: Home },
     ],
   },
   {
@@ -114,7 +114,7 @@ const navGroups: {
 ];
 
 const pages: Record<PageKey, any> = {
-  dashboard: Dashboard,
+  home: HomePage,
   grid: PositionGrid,
   table: PositionManage,
   monitor: TaskMonitor,
@@ -129,7 +129,7 @@ const pages: Record<PageKey, any> = {
   trace: StrategyTraceViewer,
 };
 
-const active = ref<PageKey>("dashboard");
+const active = ref<PageKey>("home");
 const activeLabel = computed(() => {
   for (const g of navGroups)
     for (const it of g.items) if (it.key === active.value) return it.label;
@@ -138,7 +138,7 @@ const activeLabel = computed(() => {
 
 // 导航快捷键
 const pageShortcuts: Record<string, PageKey> = {
-  "1": "dashboard",
+  "1": "home",
   "2": "grid",
   "3": "table",
   "4": "monitor",
