@@ -70,7 +70,7 @@ const flowSteps = [
     <!-- 核心能力卡片 -->
     <h2 class="section-title">核心能力</h2>
     <div class="feature-grid">
-      <div v-for="f in features" :key="f.title" class="feature-card">
+      <div v-for="f in features" :key="f.title" class="feature-card" v-tilt>
         <div class="feature-icon">
           <component :is="f.icon" :size="22" />
         </div>
@@ -82,7 +82,7 @@ const flowSteps = [
     <!-- 模块架构 -->
     <h2 class="section-title">系统模块</h2>
     <div class="module-list">
-      <div v-for="m in modules" :key="m.name" class="module-item">
+      <div v-for="m in modules" :key="m.name" class="module-item" v-tilt>
         <code class="module-name">{{ m.name }}</code>
         <span class="module-desc">{{ m.desc }}</span>
       </div>
@@ -93,7 +93,7 @@ const flowSteps = [
     <div class="flow-section">
       <div class="flow-chain">
         <template v-for="(step, idx) in flowSteps" :key="step.label">
-          <div class="flow-node">
+          <div class="flow-node" v-tilt>
             <div class="flow-node-index">{{ idx + 1 }}</div>
             <div class="flow-node-label">{{ step.label }}</div>
             <div class="flow-node-detail">{{ step.detail }}</div>

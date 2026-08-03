@@ -2,6 +2,8 @@
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
 import ParticleBackground from "@/components/ParticleBackground.vue";
+import GridFloorBackground from "@/components/GridFloorBackground.vue";
+
 import {
   LayoutGrid,
   Table2,
@@ -396,6 +398,8 @@ onUnmounted(() => {
 <template>
   <!-- 粒子背景 -->
   <ParticleBackground />
+  <!-- 网格地板 -->
+  <GridFloorBackground />
   <!-- 初始化向导 -->
   <SetupWizard v-if="setupCheckDone && needsSetup" @done="onSetupDone" />
   <!-- 加载中 -->
@@ -406,6 +410,7 @@ onUnmounted(() => {
   <!-- 正常布局 -->
   <div v-else class="layout" :class="{ fullscreen: isFullscreen }">
     <aside class="sidebar" :class="{ collapsed: sidebarCollapsed, 'fullscreen-hide': isFullscreen }">
+
       <div class="brand">
         <div class="logo"><Boxes :size="20" /></div>
         <div class="brand-txt">
