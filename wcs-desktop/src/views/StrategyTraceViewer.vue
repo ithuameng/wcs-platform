@@ -362,7 +362,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import {
   Search, RotateCw, Trash2, ChevronDown,
   CheckCircle, XCircle, Clock, Loader,

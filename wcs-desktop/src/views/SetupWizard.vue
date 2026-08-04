@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import {
   Boxes, Check, ChevronRight, ChevronLeft,
-  LayoutGrid, Zap, Loader2, ArrowRight,
+  Zap, Loader2, ArrowRight,
   Sparkles, MapPin, Wrench,
 } from "lucide-vue-next";
 import { getSceneTemplates, completeSetup } from "@/api/setup";

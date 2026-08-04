@@ -599,10 +599,6 @@ const aisleLayouts = computed(() => {
   return out;
 });
 
-function cellAt(aisle: string, idx: number): Position {
-  return aisleLayouts.value[aisle]?.cells[idx] as Position;
-}
-
 // ===== 统一网格布局（真实工厂：排→巷道→排 连续排列，列头只在最上方）=====
 const globalMaxCol = computed(() => {
   let m = 1;

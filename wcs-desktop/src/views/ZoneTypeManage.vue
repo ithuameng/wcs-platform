@@ -139,11 +139,6 @@ async function handleReload() {
   finally { reloading.value = false; }
 }
 
-// 展示
-function labelStates(states?: string) {
-  if (!states) return "-";
-  return states.split(",").map((s) => POSITION_STATE_TEXT[s as keyof typeof POSITION_STATE_TEXT] || s).join("、");
-}
 function tagStates(states?: string): string[] { return states ? states.split(",").filter(Boolean) : []; }
 function stTagClass(st: string) {
   return { FREE: "st-free", HAS_RACK: "st-rack", HAS_RACK_GOODS: "st-goods", LOCKED: "st-locked" }[st] || "";
