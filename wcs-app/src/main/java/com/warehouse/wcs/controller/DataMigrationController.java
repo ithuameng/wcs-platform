@@ -33,21 +33,10 @@ public class DataMigrationController {
 
     private final String sqliteUrl;
 
-    /** 需要迁移的核心表（按依赖顺序） */
-    private static final String[] TABLES = {
-            "sequence",
-            "t_location",
-            "t_scene_config",
-            "t_custom_strategy",
-            "t_aisle_dock_config",
-            "t_task_plan",
-            "t_task_step",
-            "t_pooled_order",
-            "t_wms_callback_retry",
-            "t_api_log",
-            "t_audit_log",
-            "t_auto_replenish_log"
-    };
+    /** 排除的系统表（不参与迁移） */
+    private static final Set<String> EXCLUDE_TABLES = new HashSet<>(Arrays.asList(
+            "flyway_schema_history"
+    ));
 
     public DataMigrationController(@org.springframework.beans.factory.annotation.Value("${spring.datasource.url}") String sqliteUrl) {
         this.sqliteUrl = sqliteUrl;
@@ -72,8 +61,14 @@ public class DataMigrationController {
 
             sqliteConn.setAutoCommit(false);
 
-            for (String table : TABLES) {
+            // 动态发现 MySQL 中全部用户表
+            List<String> tables = getTableNames(mysqlConn);
+            log.info("[数据迁移] 发现 {} 张表待迁移", tables.size());
+
+            for (String table : tables) {
                 try {
+                    // 自动在 SQLite 中建表（如果尚不存在）
+                    ensureSqliteTable(mysqlConn, sqliteConn, table);
                     int count = copyTable(mysqlConn, sqliteConn, table);
                     tableCounts.put(table, count);
                     log.info("[数据迁移] {} → {} 条记录", table, count);
@@ -107,7 +102,8 @@ public class DataMigrationController {
         Map<String, List<Map<String, Object>>> allData = new LinkedHashMap<>();
 
         try (Connection conn = DriverManager.getConnection(sqliteUrl)) {
-            for (String table : TABLES) {
+            List<String> tables = getTableNames(conn);
+            for (String table : tables) {
                 try {
                     List<Map<String, Object>> rows = queryAll(conn, table);
                     allData.put(table, rows);
@@ -134,7 +130,8 @@ public class DataMigrationController {
         Map<String, Object> stats = new LinkedHashMap<>();
 
         try (Connection conn = DriverManager.getConnection(sqliteUrl)) {
-            for (String table : TABLES) {
+            List<String> tables = getTableNames(conn);
+            for (String table : tables) {
                 try (Statement stmt = conn.createStatement();
                      ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM " + table)) {
                     if (rs.next()) {
@@ -236,5 +233,72 @@ public class DataMigrationController {
             }
         }
         return rows;
+    }
+
+    /** 动态获取数据库中全部用户表名（排除系统表） */
+    private List<String> getTableNames(Connection conn) throws SQLException {
+        List<String> names = new ArrayList<>();
+        DatabaseMetaData meta = conn.getMetaData();
+        String catalog = conn.getCatalog();
+        String schema = conn.getSchema();
+        try (ResultSet rs = meta.getTables(catalog, schema, null, new String[]{"TABLE"})) {
+            while (rs.next()) {
+                String name = rs.getString("TABLE_NAME");
+                if (!name.startsWith("sqlite_") && !EXCLUDE_TABLES.contains(name)) {
+                    names.add(name);
+                }
+            }
+        }
+        return names;
+    }
+
+    /** 检查 SQLite 中表是否存在 */
+    private boolean sqliteTableExists(Connection conn, String table) throws SQLException {
+        try (ResultSet rs = conn.getMetaData().getTables(null, null, table, null)) {
+            return rs.next();
+        }
+    }
+
+    /** 在 SQLite 中自动建表（根据 MySQL 源表结构） */
+    private void ensureSqliteTable(Connection mysqlConn, Connection sqliteConn, String table) throws SQLException {
+        if (sqliteTableExists(sqliteConn, table)) {
+            return;
+        }
+
+        List<String> colDefs = new ArrayList<>();
+        DatabaseMetaData meta = mysqlConn.getMetaData();
+        String catalog = mysqlConn.getCatalog();
+        try (ResultSet rs = meta.getColumns(catalog, null, table, null)) {
+            while (rs.next()) {
+                String colName = rs.getString("COLUMN_NAME");
+                String mysqlType = rs.getString("TYPE_NAME").toUpperCase();
+                String sqliteType = mapMysqlTypeToSqlite(mysqlType);
+                colDefs.add(colName + " " + sqliteType);
+            }
+        }
+        if (colDefs.isEmpty()) {
+            throw new SQLException("无法读取表 " + table + " 的结构");
+        }
+
+        String ddl = "CREATE TABLE " + table + " (" + String.join(", ", colDefs) + ")";
+        try (Statement stmt = sqliteConn.createStatement()) {
+            stmt.execute(ddl);
+        }
+        log.info("[数据迁移] SQLite 自动建表: {}", table);
+    }
+
+    /** MySQL 类型 → SQLite 类型映射 */
+    private String mapMysqlTypeToSqlite(String mysqlType) {
+        if (mysqlType.contains("INT") || mysqlType.contains("BIT") || mysqlType.equals("BOOLEAN")) {
+            return "INTEGER";
+        }
+        if (mysqlType.contains("FLOAT") || mysqlType.contains("DOUBLE") || mysqlType.contains("DECIMAL") || mysqlType.contains("NUMERIC")) {
+            return "REAL";
+        }
+        if (mysqlType.contains("BLOB") || mysqlType.contains("BINARY")) {
+            return "BLOB";
+        }
+        // VARCHAR, CHAR, TEXT, DATETIME, TIMESTAMP, DATE, ENUM, JSON 等 → TEXT
+        return "TEXT";
     }
 }
