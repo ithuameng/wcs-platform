@@ -78,23 +78,32 @@ export interface LocationForm {
   pallet: string; // 托盘码（编辑用 palletCode）
 }
 
-/** 批量生成库位表单 */
-export interface BatchGenerateForm {
+export interface BatchGenSegment {
+  enabled: boolean;
   prefix: string;
+  pad: number;
+}
+
+export interface BatchGenerateForm {
+  globalPrefix: string;
   separator: string;
-  aislePrefix: string;
-  aislePad: number;
-  rowPad: number;
-  colPad: number;
-  layerPad: number;
-  aisleMin: number;
-  aisleMax: number;
-  rowMin: number;
-  rowMax: number;
-  colMin: number;
-  colMax: number;
-  layerMin: number;
-  layerMax: number;
+  globalSuffix: string;
+  segments: {
+    aisle: BatchGenSegment;
+    row: BatchGenSegment;
+    col: BatchGenSegment;
+    layer: BatchGenSegment;
+  };
+  range: {
+    aisleMin: number;
+    aisleMax: number;
+    rowMin: number;
+    rowMax: number;
+    colMin: number;
+    colMax: number;
+    layerMin: number;
+    layerMax: number;
+  };
 }
 
 // ===== 任务 =====

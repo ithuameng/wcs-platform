@@ -25,9 +25,9 @@ const selectedScene = ref("");
 // Step 2: 库区地图
 const useSampleData = ref(true);
 const gridParams = ref<PositionGridParams>({
-  prefix: "ST",
-  separator: "-",
-  aislePrefix: "A",
+  prefix: "",
+  separator: "",
+  aislePrefix: "",
   aislePad: 2,
   rowPad: 2,
   colPad: 2,

@@ -118,22 +118,29 @@ public class SetupService {
         if (grid == null) {
             grid = createDefaultGrid();
         }
+        // 新格式：分段模板
         Map<String, Object> req = new LinkedHashMap<>();
-        req.put("prefix", grid.getPrefix());
+        req.put("globalPrefix", grid.getPrefix());
         req.put("separator", grid.getSeparator());
-        req.put("aislePrefix", grid.getAislePrefix());
-        req.put("aislePad", grid.getAislePad());
-        req.put("rowPad", grid.getRowPad());
-        req.put("colPad", grid.getColPad());
-        req.put("layerPad", grid.getLayerPad());
-        req.put("aisleMin", grid.getAisleMin());
-        req.put("aisleMax", grid.getAisleMax());
-        req.put("rowMin", grid.getRowMin());
-        req.put("rowMax", grid.getRowMax());
-        req.put("colMin", grid.getColMin());
-        req.put("colMax", grid.getColMax());
-        req.put("layerMin", grid.getLayerMin());
-        req.put("layerMax", grid.getLayerMax());
+        req.put("globalSuffix", "");
+
+        Map<String, Object> segments = new LinkedHashMap<>();
+        segments.put("aisle",  segMap(grid.isAisleEnabled(), grid.getAislePrefix(), grid.getAislePad()));
+        segments.put("row",    segMap(grid.isRowEnabled(), grid.getRowPrefix(), grid.getRowPad()));
+        segments.put("col",    segMap(grid.isColEnabled(), grid.getColPrefix(), grid.getColPad()));
+        segments.put("layer",  segMap(grid.isLayerEnabled(), grid.getLayerPrefix(), grid.getLayerPad()));
+        req.put("segments", segments);
+
+        Map<String, Object> range = new LinkedHashMap<>();
+        range.put("aisleMin", grid.getAisleMin());
+        range.put("aisleMax", grid.getAisleMax());
+        range.put("rowMin", grid.getRowMin());
+        range.put("rowMax", grid.getRowMax());
+        range.put("colMin", grid.getColMin());
+        range.put("colMax", grid.getColMax());
+        range.put("layerMin", grid.getLayerMin());
+        range.put("layerMax", grid.getLayerMax());
+        req.put("range", range);
 
         Map<String, Object> genResult = locationManageService.batchGenerate(req);
         int generated = intOf(genResult.get("generated"), 0);
@@ -141,16 +148,29 @@ public class SetupService {
         steps.add(String.format("库位网格已生成: 新增 %d 条，跳过 %d 条", generated, skipped));
     }
 
+    private Map<String, Object> segMap(boolean enabled, String prefix, int pad) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("enabled", enabled);
+        m.put("prefix", prefix);
+        m.put("pad", pad);
+        return m;
+    }
+
     // ==================== 工具方法 ====================
 
     private PositionGridParams createDefaultGrid() {
         PositionGridParams grid = new PositionGridParams();
-        grid.setPrefix("ST");
-        grid.setSeparator("-");
-        grid.setAislePrefix("A");
+        grid.setAisleEnabled(true);
+        grid.setAislePrefix(""); // Java 字段默认值不会穿过 Lombok 全参构造，显式设一遍
         grid.setAislePad(2);
+        grid.setRowEnabled(true);
+        grid.setRowPrefix("");
         grid.setRowPad(2);
+        grid.setColEnabled(true);
+        grid.setColPrefix("");
         grid.setColPad(2);
+        grid.setLayerEnabled(true);
+        grid.setLayerPrefix("");
         grid.setLayerPad(1);
         grid.setAisleMin(1);
         grid.setAisleMax(4);
@@ -188,16 +208,29 @@ public class SetupService {
     }
 
     /**
-     * 库位网格生成参数
+     * 库位网格生成参数（新版：分段模板）
      */
     public static class PositionGridParams {
-        private String prefix = "ST";
-        private String separator = "-";
-        private String aislePrefix = "A";
+        private String globalPrefix = "";
+        private String separator = "";
+        private String globalSuffix = "";
+
+        private boolean aisleEnabled = true;
+        private String aislePrefix = "";
         private int aislePad = 2;
+
+        private boolean rowEnabled = true;
+        private String rowPrefix = "";
         private int rowPad = 2;
+
+        private boolean colEnabled = true;
+        private String colPrefix = "";
         private int colPad = 2;
+
+        private boolean layerEnabled = true;
+        private String layerPrefix = "";
         private int layerPad = 1;
+
         private int aisleMin = 1;
         private int aisleMax = 4;
         private int rowMin = 1;
@@ -207,8 +240,9 @@ public class SetupService {
         private int layerMin = 1;
         private int layerMax = 3;
 
-        public String getPrefix() { return prefix; }
-        public void setPrefix(String prefix) { this.prefix = prefix; }
+        // backward compat
+        public String getPrefix() { return globalPrefix; }
+        public void setPrefix(String prefix) { this.globalPrefix = prefix; }
         public String getSeparator() { return separator; }
         public void setSeparator(String separator) { this.separator = separator; }
         public String getAislePrefix() { return aislePrefix; }
@@ -237,5 +271,25 @@ public class SetupService {
         public void setLayerMin(int layerMin) { this.layerMin = layerMin; }
         public int getLayerMax() { return layerMax; }
         public void setLayerMax(int layerMax) { this.layerMax = layerMax; }
+
+        // new fields
+        public String getGlobalPrefix() { return globalPrefix; }
+        public void setGlobalPrefix(String globalPrefix) { this.globalPrefix = globalPrefix; }
+        public String getGlobalSuffix() { return globalSuffix; }
+        public void setGlobalSuffix(String globalSuffix) { this.globalSuffix = globalSuffix; }
+        public boolean isAisleEnabled() { return aisleEnabled; }
+        public void setAisleEnabled(boolean aisleEnabled) { this.aisleEnabled = aisleEnabled; }
+        public boolean isRowEnabled() { return rowEnabled; }
+        public void setRowEnabled(boolean rowEnabled) { this.rowEnabled = rowEnabled; }
+        public boolean isColEnabled() { return colEnabled; }
+        public void setColEnabled(boolean colEnabled) { this.colEnabled = colEnabled; }
+        public boolean isLayerEnabled() { return layerEnabled; }
+        public void setLayerEnabled(boolean layerEnabled) { this.layerEnabled = layerEnabled; }
+        public String getRowPrefix() { return rowPrefix; }
+        public void setRowPrefix(String rowPrefix) { this.rowPrefix = rowPrefix; }
+        public String getColPrefix() { return colPrefix; }
+        public void setColPrefix(String colPrefix) { this.colPrefix = colPrefix; }
+        public String getLayerPrefix() { return layerPrefix; }
+        public void setLayerPrefix(String layerPrefix) { this.layerPrefix = layerPrefix; }
     }
 }

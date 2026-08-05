@@ -251,6 +251,15 @@ public class DashboardController {
         }
     }
 
+    @PostMapping("/locations/batch-generate-preview")
+    public Map<String, Object> previewGenerateLocations(@RequestBody Map<String, Object> body) {
+        try {
+            return locationManageService.previewGenerate(body);
+        } catch (Exception e) {
+            return err("预览失败: " + e.getMessage());
+        }
+    }
+
     @PostMapping("/locations")
     public Map<String, Object> createLocation(@RequestBody Map<String, Object> body) {
         try {

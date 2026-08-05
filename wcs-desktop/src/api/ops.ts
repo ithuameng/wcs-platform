@@ -108,6 +108,11 @@ export function batchGenerateLocations(form: BatchGenerateForm): Promise<OpResul
   return http.post("/ops/locations/batch-generate", { ...form }).then((r) => r.data);
 }
 
+/** 批量生成库位（实时预览） */
+export function previewGenerateLocations(form: BatchGenerateForm): Promise<OpResult & { preview?: string; count?: number }> {
+  return http.post("/ops/locations/batch-generate-preview", { ...form }).then((r) => r.data);
+}
+
 // ===== 任务 =====
 export function getTasks(): Promise<TasksResponse> {
   return http.get("/ops/tasks").then(unwrap);

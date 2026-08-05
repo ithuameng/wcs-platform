@@ -39,47 +39,25 @@ public class LocationManageService {
         this.zoneTypeConfigService = zoneTypeConfigService;
     }
 
-    // ============ 批量生成 ============
+    // ============ 批量生成（新版：分段模板 + 可省略任意维度） ============
 
     public Map<String, Object> batchGenerate(Map<String, Object> body) {
-        String prefix = str(body.get("prefix"), "ST");
-        String separator = str(body.get("separator"), "-");
-        String aislePrefix = str(body.get("aislePrefix"), "A");
-        int aislePad = intOf(body.get("aislePad"), 2);
-        int rowPad = intOf(body.get("rowPad"), 2);
-        int colPad = intOf(body.get("colPad"), 2);
-        int layerPad = intOf(body.get("layerPad"), 0);
+        GenParams gp = parseGenParams(body);
+        if (!gp.valid) return gp.error;
 
-        int aisleMin = intOf(body.get("aisleMin"), 5);
-        int aisleMax = intOf(body.get("aisleMax"), 6);
-        int rowMin = intOf(body.get("rowMin"), 1);
-        int rowMax = intOf(body.get("rowMax"), 2);
-        int colMin = intOf(body.get("colMin"), 1);
-        int colMax = intOf(body.get("colMax"), 15);
-        int layerMin = intOf(body.get("layerMin"), 1);
-        int layerMax = intOf(body.get("layerMax"), 4);
-
-        if (aisleMin > aisleMax || rowMin > rowMax || colMin > colMax || layerMin > layerMax) {
-            return fail("范围不合法：起始值必须 ≤ 结束值");
-        }
-        long total = (long) (aisleMax - aisleMin + 1) * (rowMax - rowMin + 1)
-                * (colMax - colMin + 1) * (layerMax - layerMin + 1);
-        if (total > MAX_GENERATE) {
-            return fail("生成数量过大（" + total + "），已超过上限 " + MAX_GENERATE + "，请缩小范围");
-        }
+        // disabled 的维度只取最小值遍历一次，避免编码重复
+        int aStart = gp.aisleMin, aEnd = gp.aisleSeg.enabled ? gp.aisleMax : gp.aisleMin;
+        int rStart = gp.rowMin, rEnd = gp.rowSeg.enabled ? gp.rowMax : gp.rowMin;
+        int cStart = gp.colMin, cEnd = gp.colSeg.enabled ? gp.colMax : gp.colMin;
+        int lStart = gp.layerMin, lEnd = gp.layerSeg.enabled ? gp.layerMax : gp.layerMin;
 
         int generated = 0, skipped = 0;
-        for (int a = aisleMin; a <= aisleMax; a++) {
-            String aisleCode = aislePrefix + pad(a, aislePad);
-            for (int r = rowMin; r <= rowMax; r++) {
-                for (int c = colMin; c <= colMax; c++) {
-                    for (int l = layerMin; l <= layerMax; l++) {
-                        String code = prefix + separator
-                                + pad(a, aislePad) + separator
-                                + pad(r, rowPad) + separator
-                                + pad(c, colPad) + separator
-                                + pad(l, layerPad);
-
+        for (int a = aStart; a <= aEnd; a++) {
+            String aisleCode = gp.aisleSeg.prefix + pad(a, gp.aisleSeg.pad);
+            for (int r = rStart; r <= rEnd; r++) {
+                for (int c = cStart; c <= cEnd; c++) {
+                    for (int l = lStart; l <= lEnd; l++) {
+                        String code = buildCode(gp, a, r, c, l);
                         if (positionService.getPosition(code) != null) {
                             skipped++;
                             continue;
@@ -99,6 +77,115 @@ public class LocationManageService {
         res.put("total", generated + skipped);
         res.put("message", "成功生成 " + generated + " 条，跳过已存在 " + skipped + " 条");
         return res;
+    }
+
+    /** 预览：只返回第一个生成的编码，不写入数据库 */
+    public Map<String, Object> previewGenerate(Map<String, Object> body) {
+        GenParams gp = parseGenParams(body);
+        if (!gp.valid) return gp.error;
+        String preview = buildCode(gp, gp.aisleMin, gp.rowMin, gp.colMin, gp.layerMin);
+        Map<String, Object> res = ok();
+        res.put("preview", preview);
+        res.put("count", gp.count);
+        res.put("message", "预计生成 " + gp.count + " 条");
+        return res;
+    }
+
+    // ============ 生成参数解析与辅助 ============
+
+    private static class GenSegment {
+        boolean enabled = true;
+        String prefix = "";
+        int pad = 2;
+    }
+
+    private static class GenParams {
+        boolean valid = true;
+        Map<String, Object> error;
+        String globalPrefix = "";
+        String separator = "";
+        String globalSuffix = "";
+        GenSegment aisleSeg = new GenSegment();
+        GenSegment rowSeg = new GenSegment();
+        GenSegment colSeg = new GenSegment();
+        GenSegment layerSeg = new GenSegment();
+        int aisleMin = 1, aisleMax = 1;
+        int rowMin = 1, rowMax = 1;
+        int colMin = 1, colMax = 1;
+        int layerMin = 1, layerMax = 1;
+        long count = 0;
+    }
+
+    @SuppressWarnings("unchecked")
+    private GenParams parseGenParams(Map<String, Object> body) {
+        GenParams gp = new GenParams();
+        gp.globalPrefix = str(body.get("globalPrefix"), "");
+        gp.separator = str(body.get("separator"), "");
+        gp.globalSuffix = str(body.get("globalSuffix"), "");
+
+        Map<String, Object> segments = (Map<String, Object>) body.get("segments");
+        if (segments != null) {
+            parseSegment(segments.get("aisle"), gp.aisleSeg, true, "", 2);
+            parseSegment(segments.get("row"), gp.rowSeg, true, "", 2);
+            parseSegment(segments.get("col"), gp.colSeg, true, "", 2);
+            parseSegment(segments.get("layer"), gp.layerSeg, true, "", 1);
+        }
+
+        Map<String, Object> range = (Map<String, Object>) body.get("range");
+        if (range != null) {
+            gp.aisleMin = intOf(range.get("aisleMin"), 1);
+            gp.aisleMax = intOf(range.get("aisleMax"), 1);
+            gp.rowMin = intOf(range.get("rowMin"), 1);
+            gp.rowMax = intOf(range.get("rowMax"), 1);
+            gp.colMin = intOf(range.get("colMin"), 1);
+            gp.colMax = intOf(range.get("colMax"), 1);
+            gp.layerMin = intOf(range.get("layerMin"), 1);
+            gp.layerMax = intOf(range.get("layerMax"), 1);
+        }
+
+        if (gp.aisleMin > gp.aisleMax || gp.rowMin > gp.rowMax
+                || gp.colMin > gp.colMax || gp.layerMin > gp.layerMax) {
+            gp.valid = false;
+            gp.error = fail("范围不合法：起始值必须 ≤ 结束值");
+            return gp;
+        }
+        long aisleCnt = gp.aisleSeg.enabled ? (gp.aisleMax - gp.aisleMin + 1L) : 1L;
+        long rowCnt   = gp.rowSeg.enabled   ? (gp.rowMax - gp.rowMin + 1L)     : 1L;
+        long colCnt   = gp.colSeg.enabled   ? (gp.colMax - gp.colMin + 1L)     : 1L;
+        long layerCnt = gp.layerSeg.enabled ? (gp.layerMax - gp.layerMin + 1L) : 1L;
+        gp.count = aisleCnt * rowCnt * colCnt * layerCnt;
+        if (gp.count > MAX_GENERATE) {
+            gp.valid = false;
+            gp.error = fail("生成数量过大（" + gp.count + "），已超过上限 " + MAX_GENERATE + "，请缩小范围");
+            return gp;
+        }
+        return gp;
+    }
+
+    private void parseSegment(Object segObj, GenSegment seg, boolean defEnabled, String defPrefix, int defPad) {
+        if (segObj instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> m = (Map<String, Object>) segObj;
+            seg.enabled = bool(m.get("enabled"), defEnabled);
+            seg.prefix = str(m.get("prefix"), defPrefix);
+            seg.pad = intOf(m.get("pad"), defPad);
+        }
+    }
+
+    private String buildCode(GenParams gp, int a, int r, int c, int l) {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        if (gp.aisleSeg.enabled) parts.add(gp.aisleSeg.prefix + pad(a, gp.aisleSeg.pad));
+        if (gp.rowSeg.enabled) parts.add(gp.rowSeg.prefix + pad(r, gp.rowSeg.pad));
+        if (gp.colSeg.enabled) parts.add(gp.colSeg.prefix + pad(c, gp.colSeg.pad));
+        if (gp.layerSeg.enabled) parts.add(gp.layerSeg.prefix + pad(l, gp.layerSeg.pad));
+        String joined = String.join(gp.separator, parts);
+        return gp.globalPrefix + joined + gp.globalSuffix;
+    }
+
+    private static boolean bool(Object v, boolean def) {
+        if (v == null) return def;
+        if (v instanceof Boolean) return (Boolean) v;
+        return Boolean.parseBoolean(String.valueOf(v));
     }
 
     // ============ 新增单条 ============

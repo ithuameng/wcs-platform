@@ -8,6 +8,7 @@ import {
   forceUnlockLocation,
   initializeLocations,
   batchGenerateLocations,
+  previewGenerateLocations,
   getZoneTypes,
 } from "@/api/ops";
 import {
@@ -251,30 +252,45 @@ async function submitForm() {
 
 // ============ 批量生成 ============
 const genOpen = ref(false);
+const genPreview = ref("");
+const genCount = ref(0);
 const genForm = reactive<BatchGenerateForm>(blankGen());
+
 function blankGen(): BatchGenerateForm {
   return {
-    prefix: "",
-    separator: "-",
-    aislePrefix: "A",
-    aislePad: 2,
-    rowPad: 2,
-    colPad: 2,
-    layerPad: 1,
-    aisleMin: 1,
-    aisleMax: 2,
-    rowMin: 1,
-    rowMax: 10,
-    colMin: 1,
-    colMax: 2,
-    layerMin: 1,
-    layerMax: 3,
+    globalPrefix: "",
+    separator: "",
+    globalSuffix: "",
+    segments: {
+      aisle: { enabled: true, prefix: "", pad: 2 },
+      row: { enabled: true, prefix: "", pad: 2 },
+      col: { enabled: true, prefix: "", pad: 2 },
+      layer: { enabled: true, prefix: "", pad: 1 },
+    },
+    range: {
+      aisleMin: 1, aisleMax: 2,
+      rowMin: 1, rowMax: 10,
+      colMin: 1, colMax: 2,
+      layerMin: 1, layerMax: 3,
+    },
   };
 }
+
 function openGen() {
   Object.assign(genForm, blankGen());
+  genPreview.value = "";
+  genCount.value = 0;
   genOpen.value = true;
 }
+
+async function refreshPreview() {
+  const res = await previewGenerateLocations({ ...genForm });
+  if (res.success) {
+    genPreview.value = res.preview || "";
+    genCount.value = res.count || 0;
+  }
+}
+
 async function submitGen() {
   const res = await batchGenerateLocations({ ...genForm });
   if (res.success) {
@@ -602,34 +618,57 @@ onMounted(() => {
     <!-- 批量生成抽屉 -->
     <Drawer v-model:open="genOpen" title="批量生成库位">
       <div class="form">
-        <div class="row2">
-          <label class="fld"><span>编码前缀</span><input v-model="genForm.prefix" class="inp" placeholder="如 ST" /></label>
-          <label class="fld"><span>分隔符</span><input v-model="genForm.separator" class="inp" placeholder="-" /></label>
+        <!-- 全局设置 -->
+        <div class="row3">
+          <label class="fld"><span>编码前缀</span><input v-model="genForm.globalPrefix" class="inp" placeholder="如 ST" @blur="refreshPreview" /></label>
+          <label class="fld"><span>分隔符</span><input v-model="genForm.separator" class="inp" placeholder="留空则无分隔" @blur="refreshPreview" /></label>
+          <label class="fld"><span>编码后缀</span><input v-model="genForm.globalSuffix" class="inp" placeholder="可选" @blur="refreshPreview" /></label>
         </div>
-        <div class="row2">
-          <label class="fld"><span>巷道前缀</span><input v-model="genForm.aislePrefix" class="inp" placeholder="A" /></label>
-          <label class="fld"><span>巷道补零</span><input v-model.number="genForm.aislePad" class="inp" type="number" /></label>
+
+        <!-- 分段设置 -->
+        <div class="seg-group">
+          <div class="seg-head"><span>分段开关</span><span>前缀</span><span>补零</span></div>
+          <div v-for="s in ([
+            ['巷道', 'aisle'], ['排', 'row'], ['列', 'col'], ['层', 'layer'],
+          ] as [string, keyof typeof genForm.segments][])
+          " :key="s[1]" class="seg-row">
+            <label class="seg-check">
+              <input type="checkbox" v-model="genForm.segments[s[1]].enabled" @change="refreshPreview" />
+              <span>{{ s[0] }}</span>
+            </label>
+            <input v-model="genForm.segments[s[1]].prefix" class="inp" placeholder="前缀" :disabled="!genForm.segments[s[1]].enabled" @blur="refreshPreview" />
+            <input v-model.number="genForm.segments[s[1]].pad" class="inp xs" type="number" min="0" :disabled="!genForm.segments[s[1]].enabled" @change="refreshPreview" />
+          </div>
         </div>
-        <div class="row2">
-          <label class="fld"><span>排 补零</span><input v-model.number="genForm.rowPad" class="inp" type="number" /></label>
-          <label class="fld"><span>列 补零</span><input v-model.number="genForm.colPad" class="inp" type="number" /></label>
-        </div>
-        <label class="fld"><span>层 补零</span><input v-model.number="genForm.layerPad" class="inp" type="number" /></label>
+
+        <!-- 范围 -->
         <div class="ranges">
           <div class="rng" v-for="r in ([
             ['巷道', 'aisle'], ['排', 'row'], ['列', 'col'], ['层', 'layer'],
-          ] as [string, string][])" :key="r[1]">
+          ] as [string, string][])
+          " :key="r[1]">
             <span class="rng-title">{{ r[0] }}</span>
             <div class="rng-inputs">
-              <input v-model.number="genForm[(r[1] + 'Min') as keyof BatchGenerateForm]" class="inp xs" type="number" />
+              <input v-model.number="genForm.range[(r[1] + 'Min') as keyof typeof genForm.range]" class="inp xs" type="number" @change="refreshPreview" />
               <span>~</span>
-              <input v-model.number="genForm[(r[1] + 'Max') as keyof BatchGenerateForm]" class="inp xs" type="number" />
+              <input v-model.number="genForm.range[(r[1] + 'Max') as keyof typeof genForm.range]" class="inp xs" type="number" @change="refreshPreview" />
             </div>
           </div>
+        </div>
+
+        <!-- 实时预览 -->
+        <div class="preview-box" v-if="genPreview">
+          <div class="preview-label">实时预览</div>
+          <code class="preview-code">{{ genPreview }}</code>
+          <div class="preview-meta">预计生成 {{ genCount }} 条</div>
+        </div>
+        <div class="preview-box" v-else>
+          <div class="preview-hint">点击「刷新预览」查看首条编码</div>
         </div>
       </div>
       <template #footer>
         <button class="btn-mini ghost" @click="genOpen = false">取消</button>
+        <button class="btn-mini ghost" @click="refreshPreview">刷新预览</button>
         <button class="btn-mini primary" @click="submitGen()">生成</button>
       </template>
     </Drawer>
@@ -988,6 +1027,80 @@ onMounted(() => {
 }
 .rng-inputs .inp.xs {
   width: 100%;
+}
+/* 分段设置 */
+.seg-group {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.seg-head {
+  display: grid;
+  grid-template-columns: 1fr 80px 60px;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+  padding: 0 4px;
+}
+.seg-row {
+  display: grid;
+  grid-template-columns: 1fr 80px 60px;
+  gap: 8px;
+  align-items: center;
+}
+.seg-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+.seg-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+.seg-row .inp {
+  font-size: 13px;
+  color: var(--text);
+}
+.seg-row .inp:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+/* 预览 */
+.preview-box {
+  background: rgba(47, 110, 245, 0.06);
+  border: 1px dashed var(--primary);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.preview-label {
+  font-size: 11px;
+  color: var(--primary);
+  font-weight: 600;
+}
+.preview-code {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  word-break: break-all;
+}
+.preview-meta {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.preview-hint {
+  font-size: 12px;
+  color: var(--text-dim);
+  text-align: center;
 }
 /* Toast */
 .toasts {
