@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -210,6 +211,7 @@ public class TaskPlanStore {
      * 否则新 WMS 任务会在恢复期间抢占许可，导致一台 AGV 同时收到两条指令。
      * 补空架任务不限流，不预占许可。
      */
+    @Order(0)
     @EventListener(ApplicationReadyEvent.class)
     public void resumeExecution() {
         // ===== Phase 2a: 先提交 EXECUTING 任务（已有 AGV 指令，抢占忙闲标记） =====
@@ -506,6 +508,20 @@ public class TaskPlanStore {
         }
     }
 
+    /** 持久化取货完成标记到 DB（用于重启后恢复 fromReleasedSteps） */
+    public void persistPickupCompleted(TaskStep step) {
+        try {
+            TaskStepEntity entity = new TaskStepEntity();
+            entity.setPickupCompleted(1);
+            taskStepMapper.update(entity,
+                    new LambdaUpdateWrapper<TaskStepEntity>()
+                            .eq(TaskStepEntity::getStepId, step.getStepId()));
+            log.debug("取货完成标记持久化: stepId={}", step.getStepId());
+        } catch (Exception e) {
+            log.error("取货完成标记持久化失败: stepId={}", step.getStepId(), e);
+        }
+    }
+
     // ==================== 统计 ====================
 
     /** 统计当前活跃任务数（非 DONE 的任务计划） */
@@ -633,6 +649,10 @@ public class TaskPlanStore {
         step.setAssignedAgvId(se.getAssignedAgvId());
         step.setPalletCode(se.getPalletCode());
         step.setMaxHeight(se.getMaxHeight());
+        // 恢复取货完成标记
+        if (se.getPickupCompleted() != null && se.getPickupCompleted() == 1) {
+            step.setPickupCompleted(true);
+        }
 
         return step;
     }
@@ -670,6 +690,7 @@ public class TaskPlanStore {
         entity.setAssignedAgvId(step.getAssignedAgvId());
         entity.setAgvStatus(step.getAgvStatus());
         entity.setPalletCode(step.getPalletCode());
+        entity.setPickupCompleted(step.isPickupCompleted() ? 1 : 0);
         entity.setStorageAisleCode(step.getStorageAisleCode());
         entity.setMaxHeight(step.getMaxHeight());
         return entity;

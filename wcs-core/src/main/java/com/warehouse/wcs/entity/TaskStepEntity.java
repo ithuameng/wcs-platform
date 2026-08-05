@@ -73,6 +73,9 @@ public class TaskStepEntity {
     /** 当前 AGV 状态：0=init 1=已分解 2=已派发 3=任务中 4=已完成 5=已取消 6=异常 */
     private Integer agvStatus;
 
+    /** 取货是否已完成：0=未完成 1=已完成 */
+    private Integer pickupCompleted;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 
@@ -140,6 +143,9 @@ public class TaskStepEntity {
 
     public String getPalletCode() { return palletCode; }
     public void setPalletCode(String palletCode) { this.palletCode = palletCode; }
+
+    public Integer getPickupCompleted() { return pickupCompleted; }
+    public void setPickupCompleted(Integer pickupCompleted) { this.pickupCompleted = pickupCompleted; }
 
     public String getStorageAisleCode() { return storageAisleCode; }
     public void setStorageAisleCode(String storageAisleCode) { this.storageAisleCode = storageAisleCode; }

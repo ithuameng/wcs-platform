@@ -15,10 +15,14 @@ import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 
 /**
  * 步骤执行器——薄编排层。
@@ -72,6 +76,32 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
     @PostConstruct
     public void init() {
         this.agvTaskQueue.setExecutor(this);
+    }
+
+    /**
+     * 恢复取货完成标记：从 TaskPlanStore 已恢复的 planMap 中读取持久化的 pickupCompleted 标记，
+     * 重建内存中的 fromReleasedSteps 映射。
+     * 必须在 TaskPlanStore Phase 1 (recoverFromDb) 和 Phase 2 (resumeExecution) 之后执行，
+     * 使用 @Order(1) 保证在 resumeExecution 的 @Order(0) 之后触发。
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    @org.springframework.core.annotation.Order(1)
+    public void rebuildFromReleasedSteps() {
+        Collection<TaskPlan> allPlans = taskPlanStore.getAllPlans();
+        int recovered = 0;
+        for (TaskPlan plan : allPlans) {
+            for (TaskStep step : plan.getAllSteps()) {
+                if (step.isPickupCompleted() && step.getStatus() == StepStatus.EXECUTING) {
+                    fromReleasedSteps.put(step.getStepId(), true);
+                    recovered++;
+                    log.info("恢复取货完成标记: stepId={}, taskNo={}, stepNo=#{}",
+                            step.getStepId(), step.getTaskNo(), step.getStepNo());
+                }
+            }
+        }
+        if (recovered > 0) {
+            log.info("取货完成标记恢复完成: {} 个步骤", recovered);
+        }
     }
 
     // ==================== Phase 1-3：同步责任链 ====================
@@ -207,6 +237,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         }
 
         fromReleasedSteps.put(step.getStepId(), true);
+        step.setPickupCompleted(true);
+        taskPlanStore.persistPickupCompleted(step);
     }
 
     public boolean isPickupCompleted(String stepId) {

@@ -32,6 +32,7 @@ public class TaskStep {
     private volatile String palletCode;            // 搬运的托盘码（取货完成时从 FROM 位暂存，最终完成时转移到 TO 位）
     private volatile String responseData;          // 返回参数（JSON，AGV 回调时填写）
     private volatile Integer agvStatus;            // 当前 AGV 状态: 0=init 1=已分解 2=已派发 3=任务中 4=已完成 5=已取消 6=异常
+    private volatile boolean pickupCompleted;      // 取货是否已完成（持久化标记，重启后恢复）
     private final String storageAisleCode;         // 仓储位所在巷道（入库=目标存储位，出库=源存储位，补空架=null）
     private volatile long enqueuedAt;              // 入队时间戳（ms），供巷道优先调度防饥饿使用
     private volatile String assignedAgvId;         // 执行此步骤的 AGV 实例 ID（多AGV模式）
@@ -112,6 +113,8 @@ public class TaskStep {
     public void setResponseData(String responseData) { this.responseData = responseData; }
     public Integer getAgvStatus() { return agvStatus; }
     public void setAgvStatus(Integer agvStatus) { this.agvStatus = agvStatus; }
+    public boolean isPickupCompleted() { return pickupCompleted; }
+    public void setPickupCompleted(boolean pickupCompleted) { this.pickupCompleted = pickupCompleted; }
     public String getPalletCode() { return palletCode; }
     public void setPalletCode(String palletCode) { this.palletCode = palletCode; }
     public String getStorageAisleCode() { return storageAisleCode; }
