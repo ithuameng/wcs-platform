@@ -61,7 +61,7 @@ function normalizePosition(p: PositionRaw): Position {
 // ===== 库位管理（增删改 / 解锁 / 初始化 / 批量生成） =====
 /** 新增库位 */
 export function createLocation(form: LocationForm): Promise<OpResult> {
-  const body = {
+  const body: Record<string, unknown> = {
     locationCode: form.code,
     zoneType: form.zone,
     state: form.state,
@@ -70,12 +70,15 @@ export function createLocation(form: LocationForm): Promise<OpResult> {
     columnNo: form.col,
     layerNo: form.layer,
   };
+  if (form.pallet !== undefined && form.pallet !== null && form.pallet !== "") {
+    body.palletCode = form.pallet;
+  }
   return http.post("/ops/locations", body).then((r) => r.data);
 }
 
 /** 修改库位 */
 export function updateLocation(code: string, form: LocationForm): Promise<OpResult> {
-  const body = {
+  const body: Record<string, unknown> = {
     zoneType: form.zone,
     state: form.state,
     aisleCode: form.aisle,
@@ -83,6 +86,9 @@ export function updateLocation(code: string, form: LocationForm): Promise<OpResu
     columnNo: form.col,
     layerNo: form.layer,
   };
+  if (form.pallet !== undefined && form.pallet !== null) {
+    body.palletCode = form.pallet;
+  }
   return http.put(`/ops/locations/${encodeURIComponent(code)}`, body).then((r) => r.data);
 }
 

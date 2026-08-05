@@ -213,6 +213,13 @@ public class LocationManageService {
             return fail("库位编码已存在: " + code);
         }
         positionService.addPosition(new Position(code, zoneCode, state, aisleCode, row, col, layer));
+
+        if (body.containsKey("palletCode")) {
+            String pallet = str(body.get("palletCode"), "").trim();
+            if (!pallet.isEmpty()) {
+                positionService.setPalletCode(code, pallet);
+            }
+        }
         return ok("已新增库位 " + code);
     }
 
@@ -242,6 +249,13 @@ public class LocationManageService {
         int layer = body.containsKey("layerNo") ? intOf(body.get("layerNo"), existing.getLayerNo()) : existing.getLayerNo();
 
         positionService.replacePosition(code, new Position(code, zoneCode, state, aisleCode, row, col, layer));
+
+        // 托盘码：明确传了 palletCode 字段才更新（允许清空）
+        if (body.containsKey("palletCode")) {
+            String pallet = str(body.get("palletCode"), "").trim();
+            positionService.setPalletCode(code, pallet.isEmpty() ? null : pallet);
+        }
+
         return ok("已更新库位 " + code);
     }
 
