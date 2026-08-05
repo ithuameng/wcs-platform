@@ -27,6 +27,7 @@ import {
   FlaskConical,
   BarChart3,
   Loader2,
+  Box,
 } from "lucide-vue-next";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -41,6 +42,7 @@ import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
+import DigitalTwin3D from "@/views/DigitalTwin3D.vue";
 import SetupWizard from "@/views/SetupWizard.vue";
 import { getSetupStatus } from "@/api/setup";
 
@@ -60,7 +62,8 @@ type PageKey =
   | "aisleDock"
   | "zoneType"
   | "lab"
-  | "trace";
+  | "trace"
+  | "twin";
 
 const navGroups: {
   title: string;
@@ -70,6 +73,7 @@ const navGroups: {
     title: "总览",
     items: [
       { key: "home", label: "首页", icon: Home },
+      { key: "twin", label: "3D 数字孪生", icon: Box },
     ],
   },
   {
@@ -130,6 +134,7 @@ const pages: Record<PageKey, any> = {
   zoneType: ZoneTypeManage,
   lab: SimulationLab,
   trace: StrategyTraceViewer,
+  twin: DigitalTwin3D,
 };
 
 const active = ref<PageKey>("home");
@@ -152,6 +157,7 @@ const pageShortcuts: Record<string, PageKey> = {
   "9": "apilog",
   "0": "callback",
   "l": "lab",
+  "t": "twin",
 };
 function navigateTo(key: PageKey) {
   if (splitMode.value) {
