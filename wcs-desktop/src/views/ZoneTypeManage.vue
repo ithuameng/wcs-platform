@@ -374,7 +374,7 @@ onMounted(fetchList);
         <div class="form-section">
           <span class="section-label">允许状态</span>
           <div class="chk-group">
-            <label v-for="st in POSITION_STATE_OPTIONS" :key="st" class="chk-card" :class="{ checked: (edit.allowedStates || '').split(',').includes(st), ['st-' + st.toLowerCase()]: (edit.allowedStates || '').split(',').includes(st) }">
+            <label v-for="st in POSITION_STATE_OPTIONS" :key="st" class="chk-card" :class="{ checked: (edit.allowedStates || '').split(',').includes(st), [stTagClass(st)]: (edit.allowedStates || '').split(',').includes(st) }">
               <input type="checkbox" :value="st" :checked="(edit.allowedStates || '').split(',').includes(st)" @change="(e: Event) => toggleState(st, (e.target as HTMLInputElement).checked)" />
               <span class="chk-card-label">{{ POSITION_STATE_TEXT[st] }}</span>
             </label>
@@ -618,7 +618,7 @@ onMounted(fetchList);
 .data-tbl tbody tr {
   transition: background .15s;
 }
-.data-tbl tbody tr:hover { background: #f8fafd; }
+.data-tbl tbody tr:hover { background: var(--surface-2); }
 .data-tbl tbody tr.off { opacity: .38; }
 .data-tbl tbody tr.off:hover { opacity: .55; }
 
@@ -924,14 +924,24 @@ onMounted(fetchList);
 .chk-card:hover { border-color: #a5b4fc; }
 .chk-card.checked { border-color: var(--primary); }
 .chk-card.checked .chk-card-label { color: var(--primary); }
-.chk-card.st-free.checked       { border-color: #6b7280; background: #f9fafb; }
+.chk-card.st-free.checked       { border-color: #6b7280; background: rgba(107,114,128,0.15); }
 .chk-card.st-free.checked .chk-card-label       { color: #4b5563; }
-.chk-card.st-rack.checked       { border-color: #2563eb; background: #e0ebff; }
+.chk-card.st-rack.checked       { border-color: #2563eb; background: rgba(37,99,235,0.15); }
 .chk-card.st-rack.checked .chk-card-label       { color: #1d4ed8; }
-.chk-card.st-goods.checked      { border-color: #16a34a; background: #dcfce7; }
+.chk-card.st-goods.checked      { border-color: #16a34a; background: rgba(22,163,74,0.15); }
 .chk-card.st-goods.checked .chk-card-label      { color: #15803d; }
-.chk-card.st-locked.checked     { border-color: #ea580c; background: #fff7ed; }
+.chk-card.st-locked.checked     { border-color: #ea580c; background: rgba(234,88,12,0.15); }
 .chk-card.st-locked.checked .chk-card-label     { color: #c2410c; }
+
+/* 暗色主题覆盖 */
+[data-theme="dark"] .chk-card.st-free.checked       { background: rgba(148,163,184,0.20); border-color: #94a3b8; }
+[data-theme="dark"] .chk-card.st-free.checked .chk-card-label       { color: #94a3b8; }
+[data-theme="dark"] .chk-card.st-rack.checked       { background: rgba(96,165,250,0.20); border-color: #60a5fa; }
+[data-theme="dark"] .chk-card.st-rack.checked .chk-card-label       { color: #60a5fa; }
+[data-theme="dark"] .chk-card.st-goods.checked      { background: rgba(74,222,128,0.20); border-color: #4ade80; }
+[data-theme="dark"] .chk-card.st-goods.checked .chk-card-label      { color: #4ade80; }
+[data-theme="dark"] .chk-card.st-locked.checked     { background: rgba(251,146,60,0.20); border-color: #fb923c; }
+[data-theme="dark"] .chk-card.st-locked.checked .chk-card-label     { color: #fb923c; }
 
 /* 开关 */
 .tgl { position: relative; display: inline-block; width: 44px; height: 24px; cursor: pointer; }
