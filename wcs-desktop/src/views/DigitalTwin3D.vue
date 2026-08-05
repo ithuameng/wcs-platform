@@ -23,6 +23,16 @@
           <Play v-if="!autoRefresh" :size="14" /><Pause v-else :size="14" />自动刷新
         </button>
       </div>
+      <div class="flt-group filter-group">
+        <button
+          v-for="f in filters"
+          :key="f.key"
+          class="tool-btn filter-btn"
+          :class="{ active: filter === f.key }"
+          @click="setFilter(f.key)"
+        ><i class="dot" :class="'st-' + f.key.toLowerCase()" />{{ f.label }}</button>
+        <button class="tool-btn" :class="{ active: filter === 'ALL' }" @click="setFilter('ALL')">全部</button>
+      </div>
     </div>
 
     <div class="twin-body">
@@ -42,7 +52,11 @@
       <aside class="info-panel" :class="{ empty: !selected }">
         <template v-if="selected">
           <div class="panel-head">
-            <div class="slot-code">{{ selected.code }}</div>
+            <div class="slot-code-row">
+              <div class="slot-code" :title="selected.code">{{ selected.code }}</div>
+              <button class="icon-btn" title="复制库位码" @click="copyCode(selected.code)"><Copy :size="14" /></button>
+              <button class="icon-btn" title="聚焦该库位" @click="focusOn(selected, cachedMaxCol)"><Crosshair :size="14" /></button>
+            </div>
             <span class="state-badge" :class="`st-${selected.state.toLowerCase()}`">{{ selected.statusText }}</span>
           </div>
           <div class="field-row"><span>库区</span><b>{{ selected.zoneDesc || selected.zone || "-" }}</b></div>
@@ -59,6 +73,9 @@
         </template>
       </aside>
     </div>
+    <Transition name="fade">
+      <div v-if="copyTip" class="copy-toast">已复制库位码</div>
+    </Transition>
   </div>
 </template>
 
@@ -67,7 +84,7 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { Loader2, Maximize, RotateCw, Pause, Play, MousePointerClick, Orbit } from "lucide-vue-next";
+import { Loader2, Maximize, RotateCw, Pause, Play, MousePointerClick, Orbit, Copy, Crosshair } from "lucide-vue-next";
 import { getPositions } from "@/api/ops";
 import type { Position } from "@/types";
 
@@ -76,6 +93,7 @@ const COLOR_PALLET = 0xc2cbd6;
 const COLOR_BOX = 0xd2a86e;
 const COLOR_BOX_LID = 0xc2935f;
 const COLOR_LOCKED = 0xef4444;
+const COLOR_STEEL = 0x5b6b82;     // 货架钢（立柱/横梁统一冷灰）
 const ZONE_COLOR: Record<string, number> = {
   INBOUND_BUFFER: 0x22d3ee,
   OUTBOUND_BUFFER: 0xf97316,
@@ -92,18 +110,75 @@ const COL_GAP = 0.1;
 const LAYER_GAP = 0.08;
 const AISLE_W = 2.6;
 const AISLE_PITCH = 5.0;
-const POST_W = 0.16;
-const PALLET_W = SLOT_W * 0.85;
-const PALLET_D = SLOT_D * 0.85;
-const DECK_H = 0.09;
-const LEG_H = 0.26;
-const LEG_W = 0.16;
-const LEG_D = 0.22;
+const POST_W = 0.14;
+const PALLET_W = SLOT_W * 0.86;
+const PALLET_D = SLOT_D * 0.86;
+const DECK_H = 0.07;               // 托盘面板
+const LEG_H = 0.12;                // 托盘脚高度
 const PALLET_H = LEG_H + DECK_H;
 const BOX_W = SLOT_W * 0.72;
 const BOX_H = SLOT_H * 0.62;
 const BOX_D = SLOT_D * 0.72;
 const POP_DURATION = 1200;
+
+// ===== 程序化贴图 =====
+function makePalletTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext("2d")!;
+  // 木纹底
+  ctx.fillStyle = "#caa472";
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 60; i++) {
+    const y = Math.random() * 256;
+    ctx.strokeStyle = `rgba(${120 + Math.random() * 40},${90 + Math.random() * 30},${50 + Math.random() * 20},0.35)`;
+    ctx.lineWidth = 0.5 + Math.random();
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(64, y + (Math.random() - 0.5) * 8, 192, y + (Math.random() - 0.5) * 8, 256, y);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeBoxTexture(seed: number): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext("2d")!;
+  const base = ["#d2a86e", "#c9a06a", "#dcb987", "#c79c6f"][seed % 4];
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+  // 瓦楞横纹
+  ctx.strokeStyle = "rgba(120,90,55,0.25)";
+  ctx.lineWidth = 1;
+  for (let y = 0; y < 256; y += 6) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+  }
+  // 封箱胶带（横向）
+  ctx.fillStyle = "rgba(210,200,170,0.8)";
+  ctx.fillRect(0, 116, 256, 24);
+  // 物流标签
+  ctx.fillStyle = "#f5f5f0";
+  ctx.fillRect(150, 30, 96, 60);
+  ctx.fillStyle = "#222";
+  ctx.fillRect(156, 36, 84, 4);
+  ctx.fillRect(156, 46, 60, 4);
+  // 模拟条码
+  let bx = 156;
+  for (let i = 0; i < 28; i++) {
+    const w = 1 + Math.floor(Math.random() * 3);
+    if (i % 2 === 0) { ctx.fillStyle = "#111"; ctx.fillRect(bx, 56, w, 26); }
+    bx += w + 1;
+  }
+  ctx.fillStyle = "#222";
+  ctx.font = "9px monospace";
+  ctx.fillText("WCS-" + (10000 + seed * 137 % 89999), 156, 88);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 const canvasWrap = ref<HTMLElement | null>(null);
 const positions = ref<Position[]>([]);
@@ -114,12 +189,23 @@ const autoRefresh = ref(true);
 const autoOrbit = ref(false);
 const selected = ref<Position | null>(null);
 const tooltip = ref({ show: false, x: 0, y: 0, text: "" });
+const filter = ref<"ALL" | "FREE" | "HAS_RACK" | "HAS_RACK_GOODS" | "LOCKED">("ALL");
+const filters = [
+  { key: "FREE" as const, label: "空闲" },
+  { key: "HAS_RACK" as const, label: "空架" },
+  { key: "HAS_RACK_GOODS" as const, label: "有货" },
+  { key: "LOCKED" as const, label: "锁定" },
+];
 
 const stats = computed(() => {
   const s = { FREE: 0, HAS_RACK: 0, HAS_RACK_GOODS: 0, LOCKED: 0 };
   for (const p of positions.value) s[p.state] = (s[p.state] ?? 0) + 1;
   return s;
 });
+
+// 相机飞向目标
+let camFly: { fromPos: THREE.Vector3; toPos: THREE.Vector3; fromTgt: THREE.Vector3; toTgt: THREE.Vector3; start: number; dur: number } | null = null;
+let cachedMaxCol = 1;
 
 // ===== three.js 场景 =====
 let renderer: THREE.WebGLRenderer | null = null;
@@ -155,6 +241,7 @@ interface PickTarget {
 
 let pickMeshes: THREE.InstancedMesh[] = [];
 let pickTargets: PickTarget[] = [];
+let lockedGlowMat: THREE.MeshBasicMaterial | null = null;
 let targetMap = new Map<string, number>();
 let popMeshes: MeshSet[] = [];
 let hoverCode: string | null = null;
@@ -166,6 +253,9 @@ let popStart = 0;
 function easeOutCubic(k: number): number {
   return 1 - Math.pow(1 - k, 3);
 }
+function easeInOutCubic(k: number): number {
+  return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+}
 
 function makeFloorTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -173,14 +263,15 @@ function makeFloorTexture(): THREE.CanvasTexture {
   c.height = 512;
   const ctx = c.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "#141d30";
+    ctx.fillStyle = "#2a3242";
     ctx.fillRect(0, 0, 1024, 512);
-    for (let i = 0; i < 6000; i++) {
-      const v = 14 + Math.random() * 24;
-      ctx.fillStyle = `rgba(${v},${v},${v + 8},0.5)`;
+    for (let i = 0; i < 8000; i++) {
+      const v = 26 + Math.random() * 30;
+      ctx.fillStyle = `rgba(${v},${v},${v + 10},0.45)`;
       ctx.fillRect(Math.random() * 1024, Math.random() * 512, 2, 2);
     }
-    ctx.strokeStyle = "rgba(8,12,24,0.6)";
+    // 环氧地坪分区缝
+    ctx.strokeStyle = "rgba(10,14,26,0.55)";
     ctx.lineWidth = 2;
     for (let x = 0; x <= 1024; x += 128) {
       ctx.beginPath();
@@ -196,9 +287,10 @@ function makeFloorTexture(): THREE.CanvasTexture {
     }
   }
   const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 4);
+  tex.repeat.set(8, 6);
   return tex;
 }
 
@@ -230,31 +322,27 @@ function initScene() {
   scene.add(new THREE.AmbientLight(0xffffff, 0.35));
 
   const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(240, 160),
+    new THREE.PlaneGeometry(260, 180),
     new THREE.MeshStandardMaterial({
       map: makeFloorTexture(),
       color: 0xffffff,
-      metalness: 0.5,
-      roughness: 0.5,
-      envMapIntensity: 0.45,
+      metalness: 0.35,
+      roughness: 0.65,
+      envMapIntensity: 0.4,
     })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -0.03;
   scene.add(floor);
 
-  const grid = new THREE.GridHelper(200, 40, 0x2b4a6f, 0x1a2b47);
-  grid.position.y = -0.02;
-  scene.add(grid);
-
   sceneRoot = new THREE.Group();
   scene.add(sceneRoot);
 
   camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 800);
-  camera.position.set(48, 58, 96);
+  camera.position.copy(DEFAULT_CAM);
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 4, 13);
+  controls.target.copy(DEFAULT_TGT);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 5;
@@ -270,9 +358,11 @@ function initScene() {
   renderer.setAnimationLoop(() => {
     if (controls) {
       controls.autoRotate = autoOrbit.value;
+      updateCamFly();
       controls.update();
     }
     updatePop();
+    updateGlow();
     if (renderer && scene && camera) renderer.render(scene, camera);
   });
 
@@ -370,10 +460,13 @@ function buildMeshes(list: Position[], maxCol: number) {
     depthWrite: false,
   });
 
-  // 空架（HAS_RACK，任意区域）：四脚顶升托盘
+  // 空架（HAS_RACK，任意区域）：潜伏AGV顶升托盘（蓝色塑料川字托盘——整板 + 3条粗壮纵向贯通脚，中间开放供AGV潜入）
   const pallets = [...hasRack, ...goodsNonStorage];
   if (pallets.length) {
-    const palletMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.85, roughness: 0.3, envMapIntensity: 1.0 });
+    const palletMat = new THREE.MeshStandardMaterial({
+      color: 0x2f6fb0, metalness: 0.12, roughness: 0.5, envMapIntensity: 0.6,
+    });
+    // 面板（顶部整板，略悬出脚）
     const deckGeo = new THREE.BoxGeometry(PALLET_W, DECK_H, PALLET_D);
     addMeshSet(deckGeo, palletMat, pallets, (it) => {
       const c = cellPos(it.p, maxCol);
@@ -381,46 +474,60 @@ function buildMeshes(list: Position[], maxCol: number) {
       return c;
     }, () => COLOR_PALLET, { pop: true });
 
-    const legItems: CellItem[] = [];
+    // 川字脚（3条粗壮纵向贯通脚，首尾留边，中间大面积开放——潜伏AGV从侧边潜入顶升）
+    const FOOT_W = 0.28;
+    const footItems: CellItem[] = [];
     for (const it of pallets) {
-      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-        legItems.push({ p: it.p, index: it.index, sx, sz });
+      for (const sx of [-1, 0, 1]) {
+        footItems.push({ p: it.p, index: it.index, sx });
       }
     }
-    const legGeo = new THREE.BoxGeometry(LEG_W, LEG_H, LEG_D);
-    addMeshSet(legGeo, palletMat, legItems, (it) => {
+    const footGeo = new THREE.BoxGeometry(FOOT_W, LEG_H, PALLET_D * 0.92);
+    addMeshSet(footGeo, palletMat, footItems, (it) => {
       const c = cellPos(it.p, maxCol);
-      c.x += ((PALLET_W - LEG_W) / 2) * (it.sx ?? 1);
-      c.z += ((PALLET_D - LEG_D) / 2) * (it.sz ?? 1);
+      c.x += ((PALLET_W - FOOT_W) / 2) * (it.sx ?? 0);
       c.y = cellBottomY(it.p) + LEG_H / 2;
       return c;
-    }, () => COLOR_PALLET, { pop: true });
+    }, () => COLOR_PALLET, { pop: true, pick: false });
   }
 
-  // 纸箱：存储区 HAS_RACK_GOODS 只画纸箱；非存储区在托盘上放纸箱
+  // 纸箱：瓦楞纸箱（带物流标签/封箱胶带贴图）
   const boxItems = [...goodsNonStorage, ...goodsStorage];
   if (boxItems.length) {
     const onPallet = (it: CellItem) => it.p.state === "HAS_RACK_GOODS" && !isStorage(it.p);
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0, roughness: 0.95, envMapIntensity: 0.25 });
-    const boxGeo = new THREE.BoxGeometry(BOX_W, BOX_H, BOX_D);
-    addMeshSet(boxGeo, boxMat, boxItems, (it) => {
-      const c = cellPos(it.p, maxCol);
-      c.y = cellBottomY(it.p) + (onPallet(it) ? PALLET_H : 0) + BOX_H / 2;
-      return c;
-    }, () => COLOR_BOX, { pop: true });
-
-    const lidGeo = new THREE.BoxGeometry(BOX_W * 1.04, 0.05, BOX_D * 1.04);
-    addMeshSet(lidGeo, boxMat, boxItems, (it) => {
-      const c = cellPos(it.p, maxCol);
-      c.y = cellBottomY(it.p) + (onPallet(it) ? PALLET_H : 0) + BOX_H / 2 + BOX_H / 2 + 0.025;
-      return c;
-    }, () => COLOR_BOX_LID, { pop: true, pick: false });
+    // 每个纸箱用不同的标签贴图（按库位索引取模，避免大量贴图开销：复用 6 种）
+    for (let seed = 0; seed < 6; seed++) {
+      const subset = boxItems.filter((_, i) => i % 6 === seed);
+      if (!subset.length) continue;
+      const boxMat = new THREE.MeshStandardMaterial({
+        map: makeBoxTexture(seed), color: 0xffffff, metalness: 0, roughness: 0.9, envMapIntensity: 0.2,
+      });
+      const boxGeo = new THREE.BoxGeometry(BOX_W, BOX_H, BOX_D);
+      addMeshSet(boxGeo, boxMat, subset, (it) => {
+        const c = cellPos(it.p, maxCol);
+        c.y = cellBottomY(it.p) + (onPallet(it) ? PALLET_H : 0) + BOX_H / 2;
+        return c;
+      }, () => COLOR_BOX, { pop: true });
+    }
   }
 
-  // 空闲：空位线框（不填充、不显示架子）
+  // 空闲：半透明玻璃占位（空货位质感）
   if (frees.length) {
-    const fGeo = new THREE.BoxGeometry(SLOT_W, SLOT_H, SLOT_D);
-    addMeshSet(fGeo, wireMat, frees, (it) => cellPos(it.p, maxCol), () => COLOR_FREE, {});
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: COLOR_FREE,
+      metalness: 0.1,
+      roughness: 0.15,
+      transparent: true,
+      opacity: 0.22,
+      envMapIntensity: 1.0,
+      depthWrite: false,
+    });
+    const fGeo = new THREE.BoxGeometry(SLOT_W * 0.97, SLOT_H * 0.97, SLOT_D * 0.97);
+    addMeshSet(fGeo, glassMat, frees, (it) => cellPos(it.p, maxCol), () => COLOR_FREE, {});
+    const edgeMat = new THREE.MeshBasicMaterial({
+      color: COLOR_FREE, wireframe: true, transparent: true, opacity: 0.4, depthWrite: false,
+    });
+    addMeshSet(fGeo, edgeMat, frees, (it) => cellPos(it.p, maxCol), () => COLOR_FREE, { pick: false });
   }
 
   // 锁定：红色线框 + 红色发光
@@ -436,6 +543,7 @@ function buildMeshes(list: Position[], maxCol: number) {
       depthWrite: false,
       toneMapped: false,
     });
+    lockedGlowMat = lgMat;
     addMeshSet(lgGeo, lgMat, locks, (it) => cellPos(it.p, maxCol), () => COLOR_LOCKED, { pop: true, pick: false });
   }
 }
@@ -495,22 +603,33 @@ function buildRackStructure(list: Position[], maxCol: number) {
 
   const unit = SLOT_H + LAYER_GAP;
   const steel = new THREE.MeshStandardMaterial({
-    color: 0x66748a,
-    metalness: 0.7,
-    roughness: 0.32,
-    envMapIntensity: 0.85,
+    color: COLOR_STEEL,
+    metalness: 0.55,
+    roughness: 0.42,
+    envMapIntensity: 0.8,
   });
   const beamMat = new THREE.MeshStandardMaterial({
-    color: 0x4a5a72,
-    metalness: 0.65,
-    roughness: 0.35,
-    envMapIntensity: 0.75,
+    color: COLOR_STEEL,
+    metalness: 0.55,
+    roughness: 0.42,
+    envMapIntensity: 0.8,
   });
+  const deckMat = new THREE.MeshStandardMaterial({
+    color: 0x8a939f,
+    metalness: 0.4,
+    roughness: 0.6,
+    envMapIntensity: 0.6,
+  });
+  // C型立柱（带倒角，比方柱更真实）
   const postGeo = new THREE.BoxGeometry(POST_W, 1, POST_W);
-  const beamGeo = new THREE.BoxGeometry(SLOT_W, 0.08, 0.08);
+  // 横梁（仓储橙，略高截面）
+  const beamGeo = new THREE.BoxGeometry(SLOT_W + 0.06, 0.11, 0.09);
+  // 层板（钢制栅板，略薄）
+  const deckGeo = new THREE.BoxGeometry(SLOT_W + 0.02, 0.025, SLOT_D + 0.02);
 
   const posts: { x: number; z: number; h: number }[] = [];
   const beams: { x: number; z: number; y: number }[] = [];
+  const decks: { x: number; z: number; y: number }[] = [];
 
   for (const [a, rows] of grid) {
     const zc = (a - 1) * AISLE_PITCH;
@@ -540,14 +659,17 @@ function buildRackStructure(list: Position[], maxCol: number) {
         }
         const height = hMax * unit - LAYER_GAP;
         const x = xForColIndex(bIdx, maxCol);
-        for (const z of zs) posts.push({ x, z, h: height });
+        for (const z of zs) posts.push({ x, z, h: height + 0.06 });
       }
 
       for (const [c, lvSet] of colsMap) {
         const x = xForColIndex(c, maxCol);
         for (const lv of Array.from(lvSet).sort((a, b) => a - b)) {
           const y = (lv - 1) * unit + 0.04;
-          for (const z of zs) beams.push({ x, z, y });
+          for (const z of zs) {
+            beams.push({ x, z, y });
+            decks.push({ x, z, y: y - 0.05 });
+          }
         }
       }
     }
@@ -560,7 +682,7 @@ function buildRackStructure(list: Position[], maxCol: number) {
     const sc = new THREE.Vector3(1, 1, 1);
     posts.forEach((it, i) => {
       sc.set(1, it.h, 1);
-      m.compose(new THREE.Vector3(it.x, it.h / 2 - 0.03, it.z), q, sc);
+      m.compose(new THREE.Vector3(it.x, it.h / 2 - 0.06, it.z), q, sc);
       postMesh.setMatrixAt(i, m);
     });
     postMesh.instanceMatrix.needsUpdate = true;
@@ -579,22 +701,83 @@ function buildRackStructure(list: Position[], maxCol: number) {
     beamMesh.instanceMatrix.needsUpdate = true;
     sceneRoot!.add(beamMesh);
   }
+
+  if (decks.length) {
+    const deckMesh = new THREE.InstancedMesh(deckGeo, deckMat, decks.length);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const sc = new THREE.Vector3(1, 1, 1);
+    decks.forEach((it, i) => {
+      m.compose(new THREE.Vector3(it.x, it.y, it.z), q, sc);
+      deckMesh.setMatrixAt(i, m);
+    });
+    deckMesh.instanceMatrix.needsUpdate = true;
+    sceneRoot!.add(deckMesh);
+  }
+}
+
+/** 巷道编号地贴：地面黄色通道上的巷道标识 */
+function buildAisleLabels(list: Position[], maxCol: number) {
+  const seen = new Map<number, string>();
+  for (const p of list) {
+    const a = aisleNumOf(p.aisle);
+    if (a <= 0) continue;
+    if (!seen.has(a)) seen.set(a, String(p.aisle ?? `A${a}`));
+  }
+  if (!seen.size) return;
+
+  const zcOf = (a: number) => (a - 1) * AISLE_PITCH;
+  for (const [a, label] of seen) {
+    const z = zcOf(a) + SLOT_D + AISLE_W / 2;
+    const x = xForColIndex(maxCol, maxCol) + (SLOT_W + COL_GAP) * 0.5;
+    const tex = makeLabelTexture("巷道 " + label);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+    const geo = new THREE.PlaneGeometry(2.4, 0.7);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.02, z);
+    sceneRoot!.add(mesh);
+  }
+}
+
+function makeLabelTexture(text: string): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 72;
+  const ctx = c.getContext("2d")!;
+  ctx.clearRect(0, 0, 256, 72);
+  ctx.fillStyle = "rgba(20,28,46,0.85)";
+  ctx.fillRect(0, 0, 256, 72);
+  ctx.strokeStyle = "rgba(230,190,40,0.9)";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(3, 3, 250, 66);
+  ctx.fillStyle = "#ffd84d";
+  ctx.font = "bold 34px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 128, 38);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function rebuild(animate: boolean) {
   if (!sceneRoot) return;
   clearRoot();
+  lockedGlowMat = null;
   const list = positions.value;
   let maxCol = 1;
   for (const p of positions.value) maxCol = Math.max(maxCol, p.col ?? 1);
+  cachedMaxCol = maxCol;
   if (!list.length) {
     selected.value = null;
     return;
   }
 
-  buildMeshes(list, maxCol);
-  buildZonePlates(list, maxCol);
+  const flt = filter.value === "ALL" ? list : list.filter((p) => p.state === filter.value);
+  buildMeshes(flt, maxCol);
+  buildZonePlates(flt, maxCol);
   buildRackStructure(list, maxCol);
+  buildAisleLabels(list, maxCol);
 
   const keepCode = selected.value?.code ?? "";
   selCode = pickTargets.some((t) => t.p.code === keepCode) ? keepCode : null;
@@ -706,6 +889,7 @@ function onPointerClick(e: MouseEvent) {
     } else {
       selected.value = p;
       selCode = p.code;
+      focusOn(p, cachedMaxCol);
     }
   } else {
     selected.value = null;
@@ -714,11 +898,71 @@ function onPointerClick(e: MouseEvent) {
   repaint();
 }
 
+const DEFAULT_CAM = new THREE.Vector3(37, 29, 66);
+const DEFAULT_TGT = new THREE.Vector3(5, 4, 13);
+
 function resetView() {
   if (!camera || !controls) return;
-  camera.position.set(48, 58, 96);
-  controls.target.set(0, 4, 13);
-  controls.update();
+  flyTo(DEFAULT_CAM.clone(), DEFAULT_TGT.clone(), 900);
+}
+
+function setFilter(key: typeof filter.value) {
+  filter.value = key;
+  rebuild(false);
+}
+
+const copyTip = ref(false);
+async function copyCode(code: string) {
+  try {
+    await navigator.clipboard.writeText(code);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = code;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+  copyTip.value = true;
+  setTimeout(() => (copyTip.value = false), 1200);
+}
+
+/** 相机平滑飞向目标点 */
+function flyTo(toPos: THREE.Vector3, toTgt: THREE.Vector3, dur = 700) {
+  if (!camera || !controls) return;
+  camFly = {
+    fromPos: camera.position.clone(),
+    toPos,
+    fromTgt: controls.target.clone(),
+    toTgt,
+    start: performance.now(),
+    dur,
+  };
+}
+
+function focusOn(p: Position, maxCol: number) {
+  if (!camera || !controls) return;
+  const pos = cellPos(p, maxCol);
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  const dist = Math.max(14, Math.min(40, camera.position.distanceTo(controls.target) * 0.6));
+  const toPos = pos.clone().add(dir.multiplyScalar(dist));
+  toPos.y = Math.max(toPos.y, pos.y + 6);
+  flyTo(toPos, pos.clone(), 750);
+}
+
+function updateCamFly() {
+  if (!camFly || !camera || !controls) return;
+  const t = Math.min(1, (performance.now() - camFly.start) / camFly.dur);
+  const k = easeInOutCubic(t);
+  camera.position.lerpVectors(camFly.fromPos, camFly.toPos, k);
+  controls.target.lerpVectors(camFly.fromTgt, camFly.toTgt, k);
+  if (t >= 1) camFly = null;
+}
+
+function updateGlow() {
+  if (!lockedGlowMat) return;
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.004);
+  lockedGlowMat.opacity = 0.3 + 0.6 * pulse;
 }
 
 async function loadData() {
@@ -746,10 +990,16 @@ function onResize() {
   renderer.setSize(w, h);
 }
 
+let resizeObserver: ResizeObserver | null = null;
+
 onMounted(() => {
   initScene();
   loadData();
   window.addEventListener("resize", onResize);
+  if (canvasWrap.value && typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(() => onResize());
+    resizeObserver.observe(canvasWrap.value);
+  }
   autoTimer = setInterval(() => {
     if (autoRefresh.value) loadData();
   }, 5000);
@@ -758,6 +1008,10 @@ onMounted(() => {
 onUnmounted(() => {
   if (autoTimer) clearInterval(autoTimer);
   window.removeEventListener("resize", onResize);
+  if (resizeObserver) {
+    resizeObserver.disconnect();
+    resizeObserver = null;
+  }
   if (renderer) {
     renderer.setAnimationLoop(null);
     renderer.domElement.removeEventListener("pointermove", onPointerMove);
@@ -895,9 +1149,60 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 .st-free { background: #64748b; }
-.st-rack { background: #c2cbd6; }
+.st-rack { background: #2f6fb0; }
 .st-goods { background: #d2a86e; }
 .st-locked { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.7); }
+
+/* 筛选按钮 */
+.filter-group { margin-left: auto; flex-wrap: wrap; }
+.filter-btn { display: inline-flex; align-items: center; gap: 6px; }
+.filter-btn .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.filter-btn .dot.st-free { background: #64748b; }
+.filter-btn .dot.st-has_rack { background: #2f6fb0; }
+.filter-btn .dot.st-has_rack_goods { background: #d2a86e; }
+.filter-btn .dot.st-locked { background: #ef4444; }
+
+/* 详情面板操作按钮 */
+.slot-code-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.slot-code { font-family: var(--font-mono); font-size: 15px; font-weight: 600; color: var(--text); word-break: break-all; }
+.icon-btn {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.icon-btn:hover { color: var(--accent); border-color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+
+/* 复制提示 toast */
+.copy-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  z-index: 6;
+  font-size: 12px;
+  color: #e2e8f0;
+  background: rgba(8, 15, 35, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  border-radius: 6px;
+  padding: 6px 14px;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+}
+.fade-enter-active, .fade-leave-active { transition: opacity 0.25s ease; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
 
 .hint {
   position: absolute;
@@ -980,7 +1285,7 @@ onUnmounted(() => {
   font-weight: 600;
 }
 .state-badge.st-free { background: #64748b; }
-.state-badge.st-has_rack { background: #f59e0b; }
+.state-badge.st-has_rack { background: #2f6fb0; color: #fff; }
 .state-badge.st-has_rack_goods { background: #d2a86e; }
 .state-badge.st-locked { background: #ef4444; color: #fff; }
 .field-row {
