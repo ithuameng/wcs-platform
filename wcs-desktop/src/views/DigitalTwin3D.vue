@@ -17,6 +17,7 @@
     <div class="twin-toolbar">
       <div class="flt-group">
         <button class="tool-btn" @click="resetView"><Maximize :size="14" />重置视角</button>
+        <button class="tool-btn" :class="{ active: explodeFactor > 0.5 }" @click="toggleExplode"><Layers :size="14" />爆炸视图</button>
         <button class="tool-btn" :class="{ active: autoOrbit }" @click="autoOrbit = !autoOrbit"><Orbit :size="14" />环绕</button>
         <button class="tool-btn" @click="loadData" :disabled="loading"><RotateCw :size="14" :class="{ spin: loading }" />刷新</button>
         <button class="tool-btn" :class="{ active: autoRefresh }" @click="autoRefresh = !autoRefresh">
@@ -84,7 +85,7 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { Loader2, Maximize, RotateCw, Pause, Play, MousePointerClick, Orbit, Copy, Crosshair } from "lucide-vue-next";
+import { Loader2, Maximize, RotateCw, Pause, Play, MousePointerClick, Orbit, Copy, Crosshair, Layers } from "lucide-vue-next";
 import { getPositions } from "@/api/ops";
 import type { Position } from "@/types";
 
@@ -363,6 +364,7 @@ function initScene() {
     }
     updatePop();
     updateGlow();
+    updateExplode();
     if (renderer && scene && camera) renderer.render(scene, camera);
   });
 
@@ -391,6 +393,7 @@ function zonePlateColor(p: Position): number | null {
 
 function clearRoot() {
   if (!sceneRoot) return;
+  clearLayerGroups();
   for (const c of [...sceneRoot.children]) {
     const anyC = c as any;
     anyC.geometry?.dispose?.();
@@ -407,6 +410,7 @@ function clearRoot() {
 }
 
 function addMeshSet(
+  group: THREE.Group,
   geo: THREE.BufferGeometry,
   mat: THREE.Material,
   items: CellItem[],
@@ -428,7 +432,7 @@ function addMeshSet(
   });
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  sceneRoot!.add(mesh);
+  group.add(mesh);
 
   const set: MeshSet = { mesh, recs, posFn };
   if (opts.pop) popMeshes.push(set);
@@ -445,6 +449,7 @@ function addMeshSet(
 function buildMeshes(list: Position[], maxCol: number) {
   const items: CellItem[] = list.map((p, index) => ({ p, index }));
   const isStorage = (p: Position) => (p.zone || "").toUpperCase() === "STORAGE";
+  const lvl = (it: CellItem) => it.p.level ?? 1;
 
   const hasRack = items.filter(({ p }) => p.state === "HAS_RACK");
   const goodsNonStorage = items.filter(({ p }) => p.state === "HAS_RACK_GOODS" && !isStorage(p));
@@ -460,42 +465,51 @@ function buildMeshes(list: Position[], maxCol: number) {
     depthWrite: false,
   });
 
-  // 空架（HAS_RACK，任意区域）：潜伏AGV顶升托盘（蓝色塑料川字托盘——整板 + 3条粗壮纵向贯通脚，中间开放供AGV潜入）
+  // 按层分组：每个 addMeshSet 放入对应层的 Group，爆炸时整层一起移动
+  const byLevel = <T extends { p: Position }>(arr: T[]): Map<number, T[]> => {
+    const m = new Map<number, T[]>();
+    for (const it of arr) {
+      const lv = it.p.level ?? 1;
+      if (!m.has(lv)) m.set(lv, []);
+      m.get(lv)!.push(it);
+    }
+    return m;
+  };
+
+  // 空架（HAS_RACK，任意区域）：潜伏AGV顶升托盘（蓝色塑料川字托盘——整板 + 3条粗壮纵向贯通脚）
   const pallets = [...hasRack, ...goodsNonStorage];
   if (pallets.length) {
     const palletMat = new THREE.MeshStandardMaterial({
       color: 0x2f6fb0, metalness: 0.12, roughness: 0.5, envMapIntensity: 0.6,
     });
-    // 面板（顶部整板，略悬出脚）
     const deckGeo = new THREE.BoxGeometry(PALLET_W, DECK_H, PALLET_D);
-    addMeshSet(deckGeo, palletMat, pallets, (it) => {
-      const c = cellPos(it.p, maxCol);
-      c.y = cellBottomY(it.p) + LEG_H + DECK_H / 2;
-      return c;
-    }, () => COLOR_PALLET, { pop: true });
-
-    // 川字脚（3条粗壮纵向贯通脚，首尾留边，中间大面积开放——潜伏AGV从侧边潜入顶升）
     const FOOT_W = 0.28;
-    const footItems: CellItem[] = [];
-    for (const it of pallets) {
-      for (const sx of [-1, 0, 1]) {
-        footItems.push({ p: it.p, index: it.index, sx });
-      }
-    }
     const footGeo = new THREE.BoxGeometry(FOOT_W, LEG_H, PALLET_D * 0.92);
-    addMeshSet(footGeo, palletMat, footItems, (it) => {
-      const c = cellPos(it.p, maxCol);
-      c.x += ((PALLET_W - FOOT_W) / 2) * (it.sx ?? 0);
-      c.y = cellBottomY(it.p) + LEG_H / 2;
-      return c;
-    }, () => COLOR_PALLET, { pop: true, pick: false });
+    for (const [lv, subset] of byLevel(pallets)) {
+      addMeshSet(getLayerGroup(lv), deckGeo, palletMat, subset, (it) => {
+        const c = cellPos(it.p, maxCol);
+        c.y = cellBottomY(it.p) + LEG_H + DECK_H / 2;
+        return c;
+      }, () => COLOR_PALLET, { pop: true });
+
+      const footItems: CellItem[] = [];
+      for (const it of subset) {
+        for (const sx of [-1, 0, 1]) footItems.push({ p: it.p, index: it.index, sx });
+      }
+      if (footItems.length)
+        addMeshSet(getLayerGroup(lv), footGeo, palletMat, footItems, (it) => {
+          const c = cellPos(it.p, maxCol);
+          c.x += ((PALLET_W - FOOT_W) / 2) * (it.sx ?? 0);
+          c.y = cellBottomY(it.p) + LEG_H / 2;
+          return c;
+        }, () => COLOR_PALLET, { pop: true, pick: false });
+    }
   }
 
   // 纸箱：瓦楞纸箱（带物流标签/封箱胶带贴图）
   const boxItems = [...goodsNonStorage, ...goodsStorage];
   if (boxItems.length) {
     const onPallet = (it: CellItem) => it.p.state === "HAS_RACK_GOODS" && !isStorage(it.p);
-    // 每个纸箱用不同的标签贴图（按库位索引取模，避免大量贴图开销：复用 6 种）
     for (let seed = 0; seed < 6; seed++) {
       const subset = boxItems.filter((_, i) => i % 6 === seed);
       if (!subset.length) continue;
@@ -503,11 +517,13 @@ function buildMeshes(list: Position[], maxCol: number) {
         map: makeBoxTexture(seed), color: 0xffffff, metalness: 0, roughness: 0.9, envMapIntensity: 0.2,
       });
       const boxGeo = new THREE.BoxGeometry(BOX_W, BOX_H, BOX_D);
-      addMeshSet(boxGeo, boxMat, subset, (it) => {
-        const c = cellPos(it.p, maxCol);
-        c.y = cellBottomY(it.p) + (onPallet(it) ? PALLET_H : 0) + BOX_H / 2;
-        return c;
-      }, () => COLOR_BOX, { pop: true });
+      for (const [lv, part] of byLevel(subset)) {
+        addMeshSet(getLayerGroup(lv), boxGeo, boxMat, part, (it) => {
+          const c = cellPos(it.p, maxCol);
+          c.y = cellBottomY(it.p) + (onPallet(it) ? PALLET_H : 0) + BOX_H / 2;
+          return c;
+        }, () => COLOR_BOX, { pop: true });
+      }
     }
   }
 
@@ -523,17 +539,18 @@ function buildMeshes(list: Position[], maxCol: number) {
       depthWrite: false,
     });
     const fGeo = new THREE.BoxGeometry(SLOT_W * 0.97, SLOT_H * 0.97, SLOT_D * 0.97);
-    addMeshSet(fGeo, glassMat, frees, (it) => cellPos(it.p, maxCol), () => COLOR_FREE, {});
     const edgeMat = new THREE.MeshBasicMaterial({
       color: COLOR_FREE, wireframe: true, transparent: true, opacity: 0.4, depthWrite: false,
     });
-    addMeshSet(fGeo, edgeMat, frees, (it) => cellPos(it.p, maxCol), () => COLOR_FREE, { pick: false });
+    for (const [lv, part] of byLevel(frees)) {
+      addMeshSet(getLayerGroup(lv), fGeo, glassMat, part, (it) => cellPos(it.p, maxCol), () => COLOR_FREE, {});
+      addMeshSet(getLayerGroup(lv), fGeo, edgeMat, part, (it) => cellPos(it.p, maxCol), () => COLOR_FREE, { pick: false });
+    }
   }
 
   // 锁定：红色线框 + 红色发光
   if (locks.length) {
     const lGeo = new THREE.BoxGeometry(SLOT_W, SLOT_H, SLOT_D);
-    addMeshSet(lGeo, wireMat, locks, (it) => cellPos(it.p, maxCol), () => COLOR_LOCKED, {});
     const lgGeo = new THREE.BoxGeometry(SLOT_W * 0.7, SLOT_H * 0.72, SLOT_D * 0.7);
     const lgMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -544,7 +561,10 @@ function buildMeshes(list: Position[], maxCol: number) {
       toneMapped: false,
     });
     lockedGlowMat = lgMat;
-    addMeshSet(lgGeo, lgMat, locks, (it) => cellPos(it.p, maxCol), () => COLOR_LOCKED, { pop: true, pick: false });
+    for (const [lv, part] of byLevel(locks)) {
+      addMeshSet(getLayerGroup(lv), lGeo, wireMat, part, (it) => cellPos(it.p, maxCol), () => COLOR_LOCKED, {});
+      addMeshSet(getLayerGroup(lv), lgGeo, lgMat, part, (it) => cellPos(it.p, maxCol), () => COLOR_LOCKED, { pop: true, pick: false });
+    }
   }
 }
 
@@ -560,20 +580,29 @@ function buildZonePlates(list: Position[], maxCol: number) {
     emissiveIntensity: 0.55,
     envMapIntensity: 0.6,
   });
-  const plateMesh = new THREE.InstancedMesh(pGeo, pMat, plates.length);
+  // 按层分组，随爆炸一起移动
+  const byLv = new Map<number, Position[]>();
+  for (const p of plates) {
+    const lv = p.level ?? 1;
+    if (!byLv.has(lv)) byLv.set(lv, []);
+    byLv.get(lv)!.push(p);
+  }
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const sc = new THREE.Vector3(1, 1, 1);
-  plates.forEach((p, j) => {
-    const pos = cellPos(p, maxCol);
-    pos.y = (p.level ?? 1) * (SLOT_H + LAYER_GAP) - LAYER_GAP + 0.05;
-    m.compose(pos, q, sc);
-    plateMesh.setMatrixAt(j, m);
-    plateMesh.setColorAt(j, new THREE.Color(zonePlateColor(p)!));
-  });
-  plateMesh.instanceMatrix.needsUpdate = true;
-  if (plateMesh.instanceColor) plateMesh.instanceColor.needsUpdate = true;
-  sceneRoot!.add(plateMesh);
+  for (const [lv, part] of byLv) {
+    const plateMesh = new THREE.InstancedMesh(pGeo, pMat, part.length);
+    part.forEach((p, j) => {
+      const pos = cellPos(p, maxCol);
+      pos.y = (p.level ?? 1) * (SLOT_H + LAYER_GAP) - LAYER_GAP + 0.05;
+      m.compose(pos, q, sc);
+      plateMesh.setMatrixAt(j, m);
+      plateMesh.setColorAt(j, new THREE.Color(zonePlateColor(p)!));
+    });
+    plateMesh.instanceMatrix.needsUpdate = true;
+    if (plateMesh.instanceColor) plateMesh.instanceColor.needsUpdate = true;
+    getLayerGroup(lv).add(plateMesh);
+  }
 }
 
 function aisleNumOf(aisle?: string): number {
@@ -627,9 +656,10 @@ function buildRackStructure(list: Position[], maxCol: number) {
   // 层板（钢制栅板，略薄）
   const deckGeo = new THREE.BoxGeometry(SLOT_W + 0.02, 0.025, SLOT_D + 0.02);
 
-  const posts: { x: number; z: number; h: number }[] = [];
-  const beams: { x: number; z: number; y: number }[] = [];
-  const decks: { x: number; z: number; y: number }[] = [];
+  // 立柱改为按层分段（每段属于其层Group，爆炸时随层分离）
+  const postSegs: { x: number; z: number; lv: number }[] = [];
+  const beams: { x: number; z: number; y: number; lv: number }[] = [];
+  const decks: { x: number; z: number; y: number; lv: number }[] = [];
 
   for (const [a, rows] of grid) {
     const zc = (a - 1) * AISLE_PITCH;
@@ -646,20 +676,21 @@ function buildRackStructure(list: Position[], maxCol: number) {
         const left = i === 0 ? null : cols[i - 1];
         const right = i === cols.length ? null : cols[i];
         let bIdx: number;
-        let hMax: number;
+        let lvSet: Set<number>;
         if (left === null) {
           bIdx = right! - 0.5;
-          hMax = Math.max(...colsMap.get(right!)!);
+          lvSet = colsMap.get(right!)!;
         } else if (right === null) {
           bIdx = left + 0.5;
-          hMax = Math.max(...colsMap.get(left)!);
+          lvSet = colsMap.get(left)!;
         } else {
           bIdx = (left + right) / 2;
-          hMax = Math.max(...colsMap.get(left)!, ...colsMap.get(right)!);
+          lvSet = new Set([...colsMap.get(left)!, ...colsMap.get(right)!]);
         }
-        const height = hMax * unit - LAYER_GAP;
         const x = xForColIndex(bIdx, maxCol);
-        for (const z of zs) posts.push({ x, z, h: height + 0.06 });
+        for (const lv of Array.from(lvSet).sort((a, b) => a - b)) {
+          for (const z of zs) postSegs.push({ x, z, lv });
+        }
       }
 
       for (const [c, lvSet] of colsMap) {
@@ -667,53 +698,62 @@ function buildRackStructure(list: Position[], maxCol: number) {
         for (const lv of Array.from(lvSet).sort((a, b) => a - b)) {
           const y = (lv - 1) * unit + 0.04;
           for (const z of zs) {
-            beams.push({ x, z, y });
-            decks.push({ x, z, y: y - 0.05 });
+            beams.push({ x, z, y, lv });
+            decks.push({ x, z, y: y - 0.05, lv });
           }
         }
       }
     }
   }
 
-  if (posts.length) {
-    const postMesh = new THREE.InstancedMesh(postGeo, steel, posts.length);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const sc = new THREE.Vector3(1, 1, 1);
-    posts.forEach((it, i) => {
-      sc.set(1, it.h, 1);
-      m.compose(new THREE.Vector3(it.x, it.h / 2 - 0.06, it.z), q, sc);
-      postMesh.setMatrixAt(i, m);
-    });
-    postMesh.instanceMatrix.needsUpdate = true;
-    sceneRoot!.add(postMesh);
+  // 立柱：每段高度=unit，放入对应层Group
+  if (postSegs.length) {
+    const byLv = new Map<number, typeof postSegs>();
+    for (const s of postSegs) {
+      if (!byLv.has(s.lv)) byLv.set(s.lv, []);
+      byLv.get(s.lv)!.push(s);
+    }
+    for (const [lv, segs] of byLv) {
+      const postMesh = new THREE.InstancedMesh(postGeo, steel, segs.length);
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const sc = new THREE.Vector3(1, unit, 1);
+      segs.forEach((it, i) => {
+        m.compose(new THREE.Vector3(it.x, (lv - 1) * unit + unit / 2 - 0.06, it.z), q, sc);
+        postMesh.setMatrixAt(i, m);
+      });
+      postMesh.instanceMatrix.needsUpdate = true;
+      getLayerGroup(lv).add(postMesh);
+    }
   }
 
-  if (beams.length) {
-    const beamMesh = new THREE.InstancedMesh(beamGeo, beamMat, beams.length);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const sc = new THREE.Vector3(1, 1, 1);
-    beams.forEach((it, i) => {
-      m.compose(new THREE.Vector3(it.x, it.y, it.z), q, sc);
-      beamMesh.setMatrixAt(i, m);
-    });
-    beamMesh.instanceMatrix.needsUpdate = true;
-    sceneRoot!.add(beamMesh);
-  }
-
-  if (decks.length) {
-    const deckMesh = new THREE.InstancedMesh(deckGeo, deckMat, decks.length);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const sc = new THREE.Vector3(1, 1, 1);
-    decks.forEach((it, i) => {
-      m.compose(new THREE.Vector3(it.x, it.y, it.z), q, sc);
-      deckMesh.setMatrixAt(i, m);
-    });
-    deckMesh.instanceMatrix.needsUpdate = true;
-    sceneRoot!.add(deckMesh);
-  }
+  // 横梁 + 层板：放入对应层Group
+  const emitByLv = (
+    arr: { x: number; z: number; y: number; lv: number }[],
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material
+  ) => {
+    if (!arr.length) return;
+    const byLv = new Map<number, typeof arr>();
+    for (const s of arr) {
+      if (!byLv.has(s.lv)) byLv.set(s.lv, []);
+      byLv.get(s.lv)!.push(s);
+    }
+    for (const [lv, part] of byLv) {
+      const mesh = new THREE.InstancedMesh(geo, mat, part.length);
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const sc = new THREE.Vector3(1, 1, 1);
+      part.forEach((it, i) => {
+        m.compose(new THREE.Vector3(it.x, it.y, it.z), q, sc);
+        mesh.setMatrixAt(i, m);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      getLayerGroup(lv).add(mesh);
+    }
+  };
+  emitByLv(beams, beamGeo, beamMat);
+  emitByLv(decks, deckGeo, deckMat);
 }
 
 /** 巷道编号地贴：地面黄色通道上的巷道标识 */
@@ -901,6 +941,60 @@ function onPointerClick(e: MouseEvent) {
 const DEFAULT_CAM = new THREE.Vector3(37, 29, 66);
 const DEFAULT_TGT = new THREE.Vector3(5, 4, 13);
 
+// —— 爆炸视图：每层一个 Group，展开时拉开层间距 ——
+const UNIT_H = SLOT_H + LAYER_GAP;
+const EXPLODE_GAP = 2.8; // 每层展开额外间距(米)
+const explodeFactor = ref(0); // 0 收起 / 1 展开
+let explodeTween: { from: number; to: number; start: number; dur: number } | null = null;
+const layerGroups = new Map<number, THREE.Group>();
+
+function getLayerGroup(lv: number): THREE.Group {
+  if (!sceneRoot) return new THREE.Group();
+  let g = layerGroups.get(lv);
+  if (!g) {
+    g = new THREE.Group();
+    g.position.y = (lv - 1) * EXPLODE_GAP * explodeFactor.value;
+    layerGroups.set(lv, g);
+    sceneRoot.add(g);
+  }
+  return g;
+}
+
+function clearLayerGroups() {
+  if (!sceneRoot) return;
+  for (const g of layerGroups.values()) {
+    for (const c of [...g.children]) {
+      const mesh = c as THREE.Mesh;
+      mesh.geometry?.dispose?.();
+      const m = mesh.material;
+      if (Array.isArray(m)) m.forEach((x) => x.dispose());
+      else m?.dispose?.();
+      g.remove(c);
+    }
+    sceneRoot.remove(g);
+  }
+  layerGroups.clear();
+}
+
+function updateExplode() {
+  if (explodeTween) {
+    const t = Math.min(1, (performance.now() - explodeTween.start) / explodeTween.dur);
+    const k = easeInOutCubic(t);
+    explodeFactor.value = explodeTween.from + (explodeTween.to - explodeTween.from) * k;
+    if (t >= 1) explodeTween = null;
+  }
+  for (const [lv, g] of layerGroups) g.position.y = (lv - 1) * EXPLODE_GAP * explodeFactor.value;
+}
+
+function toggleExplode() {
+  explodeTween = {
+    from: explodeFactor.value,
+    to: explodeFactor.value > 0.5 ? 0 : 1,
+    start: performance.now(),
+    dur: 750,
+  };
+}
+
 function resetView() {
   if (!camera || !controls) return;
   flyTo(DEFAULT_CAM.clone(), DEFAULT_TGT.clone(), 900);
@@ -943,6 +1037,8 @@ function flyTo(toPos: THREE.Vector3, toTgt: THREE.Vector3, dur = 700) {
 function focusOn(p: Position, maxCol: number) {
   if (!camera || !controls) return;
   const pos = cellPos(p, maxCol);
+  const lv = p.level ?? 1;
+  pos.y += (lv - 1) * EXPLODE_GAP * explodeFactor.value; // 补层Group爆炸偏移得世界坐标
   const dir = camera.position.clone().sub(controls.target).normalize();
   const dist = Math.max(14, Math.min(40, camera.position.distanceTo(controls.target) * 0.6));
   const toPos = pos.clone().add(dir.multiplyScalar(dist));
