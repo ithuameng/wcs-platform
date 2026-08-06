@@ -92,7 +92,6 @@ import type { Position } from "@/types";
 const COLOR_FREE = 0x64748b;
 const COLOR_PALLET = 0xc2cbd6;
 const COLOR_BOX = 0xd2a86e;
-const COLOR_BOX_LID = 0xc2935f;
 const COLOR_LOCKED = 0xef4444;
 const COLOR_STEEL = 0x5b6b82;     // 货架钢（立柱/横梁统一冷灰）
 const ZONE_COLOR: Record<string, number> = {
@@ -123,27 +122,6 @@ const BOX_D = SLOT_D * 0.72;
 const POP_DURATION = 1200;
 
 // ===== 程序化贴图 =====
-function makePalletTexture(): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = 256; c.height = 256;
-  const ctx = c.getContext("2d")!;
-  // 木纹底
-  ctx.fillStyle = "#caa472";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 60; i++) {
-    const y = Math.random() * 256;
-    ctx.strokeStyle = `rgba(${120 + Math.random() * 40},${90 + Math.random() * 30},${50 + Math.random() * 20},0.35)`;
-    ctx.lineWidth = 0.5 + Math.random();
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(64, y + (Math.random() - 0.5) * 8, 192, y + (Math.random() - 0.5) * 8, 256, y);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 function makeBoxTexture(seed: number): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = 256; c.height = 256;
@@ -449,7 +427,6 @@ function addMeshSet(
 function buildMeshes(list: Position[], maxCol: number) {
   const items: CellItem[] = list.map((p, index) => ({ p, index }));
   const isStorage = (p: Position) => (p.zone || "").toUpperCase() === "STORAGE";
-  const lvl = (it: CellItem) => it.p.level ?? 1;
 
   const hasRack = items.filter(({ p }) => p.state === "HAS_RACK");
   const goodsNonStorage = items.filter(({ p }) => p.state === "HAS_RACK_GOODS" && !isStorage(p));
@@ -942,7 +919,6 @@ const DEFAULT_CAM = new THREE.Vector3(37, 29, 66);
 const DEFAULT_TGT = new THREE.Vector3(5, 4, 13);
 
 // —— 爆炸视图：每层一个 Group，展开时拉开层间距 ——
-const UNIT_H = SLOT_H + LAYER_GAP;
 const EXPLODE_GAP = 2.8; // 每层展开额外间距(米)
 const explodeFactor = ref(0); // 0 收起 / 1 展开
 let explodeTween: { from: number; to: number; start: number; dur: number } | null = null;

@@ -251,6 +251,8 @@ async function submitForm() {
 }
 
 // ============ 批量生成 ============
+type SegmentKey = "aisle" | "row" | "col" | "layer";
+type RangeField = "aisleMin" | "aisleMax" | "rowMin" | "rowMax" | "colMin" | "colMax" | "layerMin" | "layerMax";
 const genOpen = ref(false);
 const genPreview = ref("");
 const genCount = ref(0);
@@ -630,7 +632,7 @@ onMounted(() => {
           <div class="seg-head"><span>分段开关</span><span>前缀</span><span>补零</span></div>
           <div v-for="s in ([
             ['巷道', 'aisle'], ['排', 'row'], ['列', 'col'], ['层', 'layer'],
-          ] as [string, keyof typeof genForm.segments][])
+          ] as [string, SegmentKey][])
           " :key="s[1]" class="seg-row">
             <label class="seg-check">
               <input type="checkbox" v-model="genForm.segments[s[1]].enabled" @change="refreshPreview" />
@@ -645,13 +647,13 @@ onMounted(() => {
         <div class="ranges">
           <div class="rng" v-for="r in ([
             ['巷道', 'aisle'], ['排', 'row'], ['列', 'col'], ['层', 'layer'],
-          ] as [string, string][])
+          ] as [string, SegmentKey][])
           " :key="r[1]">
             <span class="rng-title">{{ r[0] }}</span>
             <div class="rng-inputs">
-              <input v-model.number="genForm.range[(r[1] + 'Min') as keyof typeof genForm.range]" class="inp xs" type="number" @change="refreshPreview" />
+              <input v-model.number="genForm.range[(r[1] + 'Min') as RangeField]" class="inp xs" type="number" @change="refreshPreview" />
               <span>~</span>
-              <input v-model.number="genForm.range[(r[1] + 'Max') as keyof typeof genForm.range]" class="inp xs" type="number" @change="refreshPreview" />
+              <input v-model.number="genForm.range[(r[1] + 'Max') as RangeField]" class="inp xs" type="number" @change="refreshPreview" />
             </div>
           </div>
         </div>
