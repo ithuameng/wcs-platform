@@ -205,20 +205,25 @@ const poolPhase = computed<"off" | "idle" | "counting" | "orchestrating" | "retr
   const s = snapshot.value;
   if (!s) return "idle";
   if (s.poolEnabled === false) return "off";
-  if (s.orchestrating) {
-    // 池内是否有 FAILED 订单 → 重试中（旋转动画）
-    const hasFailed = s.statusCounts?.FAILED && s.statusCounts.FAILED > 0;
-    return hasFailed ? "retrying" : "orchestrating";
-  }
+
+  // 判断当前编排巷道是否有 FAILED 订单（仅当前巷道的FAILED才算"重试中"，
+  // 避免编排器已切到新巷道但旧巷道残留FAILED导致状态显示错误）
+  const curAisle = s.currentAisle;
+  const curAisleHasFailed = curAisle && (s.orders ?? []).some(
+    (o) => o.aisle === curAisle && o.status === "FAILED"
+  );
+
+  if (curAisleHasFailed) return "retrying";
+  if (s.orchestrating) return "orchestrating";
   // 编排器未在编排中：如果当前巷道有执行中任务，说明在等 AGV 回调，也是"编排中"
-  if (s.currentAisle && (s.currentAisleActiveTasks ?? 0) > 0) {
+  if (curAisle && (s.currentAisleActiveTasks ?? 0) > 0) {
     return "orchestrating";
   }
   if (s.counting) return "counting";
   return "idle";
 });
 
-// 池内是否存在 FAILED 订单
+// 池内是否存在 FAILED 订单（全局，用于其他展示）
 const hasFailedOrders = computed(() => {
   const fc = snapshot.value?.statusCounts?.FAILED;
   return !!fc && fc > 0;
