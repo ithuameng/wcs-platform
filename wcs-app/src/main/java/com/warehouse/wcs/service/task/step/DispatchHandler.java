@@ -70,6 +70,15 @@ public class DispatchHandler implements StepHandler {
                 String result = agvDriver.dispatchTask(finalRequestData);
                 log.info("AgvDriver响应: {}", result);
                 step.setResponseData(result);
+
+                // 检查响应 code 是否为非 0
+                JSONObject resp = JSONUtil.parseObj(result);
+                Integer code = resp.getInt("code");
+                if (code != null && code != 0) {
+                    String msg = resp.getStr("msg", "AGV返回异常");
+                    fail(step, msg);
+                    return false;
+                }
             } catch (Exception e) {
                 fail(step, "AGV下发失败: " + e.getMessage());
                 return false;
