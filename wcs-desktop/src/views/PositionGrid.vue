@@ -1487,14 +1487,14 @@ function genMock(): Position[] {
   border: 1px solid var(--success);
 }
 
-/* 任务模式下的 cell 标识 */
+/* 任务模式下的 cell 标识（!important 压过 .cell.FREE 等状态类的 box-shadow） */
 .cell.task-start {
-  box-shadow: 0 0 0 2px var(--primary), 0 0 8px rgba(0,102,255,.35);
+  box-shadow: 0 0 0 2px var(--primary), 0 0 8px rgba(0,102,255,.35) !important;
   z-index: 2;
   position: relative;
 }
 .cell.task-end {
-  box-shadow: 0 0 0 2px var(--success), 0 0 8px rgba(34,197,94,.35);
+  box-shadow: 0 0 0 2px var(--success), 0 0 8px rgba(34,197,94,.35) !important;
   z-index: 2;
   position: relative;
 }
