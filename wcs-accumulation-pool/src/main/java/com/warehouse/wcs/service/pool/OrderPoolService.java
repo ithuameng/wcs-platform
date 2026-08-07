@@ -7,6 +7,7 @@ import com.warehouse.wcs.mapper.LocationMapper;
 import com.warehouse.wcs.mapper.PooledOrderMapper;
 import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.model.PooledOrder.OrderStatus;
+import com.warehouse.wcs.spi.OrderAddedListener;
 import com.warehouse.wcs.spi.PositionRollback;
 
 import org.slf4j.Logger;
@@ -42,6 +43,7 @@ public class OrderPoolService {
     private LocationMapper locationMapper;
     private AccumulationTimer accumulationTimer;
     private PositionRollback positionRollback;
+    private OrderAddedListener orderAddedListener;
 
     /** 蓄单池：key=taskNo, value=PooledOrder */
     private final Map<String, PooledOrder> orderMap = new ConcurrentHashMap<>();
@@ -81,6 +83,12 @@ public class OrderPoolService {
         this.positionRollback = positionRollback;
     }
 
+    @Autowired(required = false)
+    @org.springframework.context.annotation.Lazy
+    public void setOrderAddedListener(OrderAddedListener listener) {
+        this.orderAddedListener = listener;
+    }
+
     // ==================== 启动恢复 ====================
 
     /**
@@ -91,7 +99,7 @@ public class OrderPoolService {
         if (locationMapper != null) {
             try {
                 cachedAllAisleCodes = locationMapper.selectDistinctAisleCodes();
-                log.info("[蓄单池] 已缓存全巷道编码 {} 条: {}", 
+                log.info("[蓄单池] 已缓存全巷道编码 {} 条: {}",
                         cachedAllAisleCodes != null ? cachedAllAisleCodes.size() : 0,
                         cachedAllAisleCodes);
             } catch (Exception e) {
@@ -211,6 +219,15 @@ public class OrderPoolService {
         totalPooledCount++;
         log.info("[蓄单池] 订单入池 ✓ taskNo={}, aisle={}, priority={}, 池内总数={}",
                 order.getTaskNo(), order.getStorageAisleCode(), order.getPriority(), orderMap.size());
+
+        // 通知编排器：有新订单入池（如果属于当前处理巷道则触发继续编排）
+        if (orderAddedListener != null) {
+            try {
+                orderAddedListener.onOrderAdded(order);
+            } catch (Exception ex) {
+                log.warn("[蓄单池] 订单入池通知异常: taskNo={}", order.getTaskNo(), ex);
+            }
+        }
         return true;
     }
 
@@ -311,8 +328,9 @@ public class OrderPoolService {
 
         indexLock.writeLock().lock();
         try {
+            // 失败回滚的订单追加到列表末尾，不参与 sortAisleList 重排，
+            // 确保同巷道的其他 POOLING 订单优先被编排，避免失败订单"饿死"后续订单
             aisleIndex.computeIfAbsent(order.getStorageAisleCode(), k -> new ArrayList<>()).add(order);
-            sortAisleList(order.getStorageAisleCode());
         } finally {
             indexLock.writeLock().unlock();
         }

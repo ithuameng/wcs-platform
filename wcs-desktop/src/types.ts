@@ -88,22 +88,10 @@ export interface BatchGenerateForm {
   globalPrefix: string;
   separator: string;
   globalSuffix: string;
-  segments: {
-    aisle: BatchGenSegment;
-    row: BatchGenSegment;
-    col: BatchGenSegment;
-    layer: BatchGenSegment;
-  };
-  range: {
-    aisleMin: number;
-    aisleMax: number;
-    rowMin: number;
-    rowMax: number;
-    colMin: number;
-    colMax: number;
-    layerMin: number;
-    layerMax: number;
-  };
+  /** 未勾选巷道分段时，直接指定巷道编码写入 aisle_code */
+  aisleCode: string;
+  segments: Record<string, BatchGenSegment>;
+  range: Record<string, number>;
 }
 
 // ===== 任务 =====
@@ -228,11 +216,11 @@ export interface HistoryResponse {
 
 // ===== 蓄单池 =====
 export type OrderStatus =
-  | 'POOLING'
-  | 'ORCHESTRATING'
-  | 'ORCHESTRATED'
-  | 'FAILED'
-  | 'CANCELLED';
+    | 'POOLING'
+    | 'ORCHESTRATING'
+    | 'ORCHESTRATED'
+    | 'FAILED'
+    | 'CANCELLED';
 
 export const ORDER_STATUS_TEXT: Record<OrderStatus, string> = {
   POOLING: '蓄单中',
@@ -266,6 +254,15 @@ export interface PooledOrder {
 export interface AisleCount {
   aisle: string;
   count: number;
+  activeTasks?: number;
+}
+
+export interface OrchestrateStats {
+  totalCount: number;
+  successCount: number;
+  failCount: number;
+  remainingCount: number;
+  durationMs: number;
 }
 
 export interface OrderPoolSnapshot {
@@ -279,6 +276,11 @@ export interface OrderPoolSnapshot {
   maxActiveChannels: number;
   activeChannels: string[];
   silentChannels: string[];
+  poolEnabled?: boolean;
+  orchestrating?: boolean;
+  currentAisle?: string | null;
+  currentAisleActiveTasks?: number;
+  lastStats?: OrchestrateStats;
   statusCounts: Record<string, number>;
   aisles: AisleCount[];
   orders: PooledOrder[];
@@ -376,6 +378,12 @@ export interface AisleDockConfig {
   outboundDockCodes: string[];
   inboundActive?: boolean;
   outboundActive?: boolean;
+  /** 是否启用了排级配置（排级与巷道级互斥） */
+  hasRowLevelConfig?: boolean;
+  /** 排级入库接驳位：rowNo → 接驳位编码列表 */
+  inboundDockCodesByRow?: Record<string, string[]>;
+  /** 排级出库接驳位：rowNo → 接驳位编码列表 */
+  outboundDockCodesByRow?: Record<string, string[]>;
   createTime?: any;
   updateTime?: any;
 }

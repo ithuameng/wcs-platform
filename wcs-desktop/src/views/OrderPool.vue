@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { RefreshCw, Search, Trash2, Zap, X, AlertTriangle, Filter } from "lucide-vue-next";
+import { RefreshCw, Search, Trash2, Zap, X, AlertTriangle, Filter, ArrowUp, ArrowDown, CheckSquare, Square } from "lucide-vue-next";
 import { getOrderPool, cancelPoolOrder, forceOrchestrate, clearPool } from "@/api/ops";
 import type { OrderPoolSnapshot, PooledOrder, OrderStatus } from "@/types";
 import { ORDER_STATUS_TEXT, ORDER_STATUS_ORDER } from "@/types";
@@ -17,6 +17,15 @@ const lastUpdate = ref<number | null>(null);
 const statusFilter = ref<OrderStatus | "ALL">("ALL");
 const aisleFilter = ref<string | null>(null);
 const keyword = ref("");
+
+// ===== 排序 =====
+type SortKey = "priority" | "createTime" | "aisle" | null;
+type SortDir = "asc" | "desc";
+const sortKey = ref<SortKey>(null);
+const sortDir = ref<SortDir>("asc");
+
+// ===== 多选 =====
+const selected = ref<Set<string>>(new Set());
 
 // ===== Toast =====
 const toasts = ref<{ id: number; type: "success" | "error" | "info"; text: string }[]>([]);
@@ -77,6 +86,11 @@ async function load() {
     offline.value = false;
     lastError.value = null;
     lastUpdate.value = Date.now();
+    // 清理已不在池中的选中项
+    const currentTaskNos = new Set(r.orders.map((o) => o.taskNo));
+    for (const tno of [...selected.value]) {
+      if (!currentTaskNos.has(tno)) selected.value.delete(tno);
+    }
   } catch (e: any) {
     offline.value = true;
     lastError.value = e?.message ?? "加载失败";
@@ -126,7 +140,7 @@ const hasFilter = computed(
 
 const filtered = computed<PooledOrder[]>(() => {
   const kw = keyword.value.trim().toLowerCase();
-  return orders.value.filter((o) => {
+  let list = orders.value.filter((o) => {
     if (statusFilter.value !== "ALL" && o.status !== statusFilter.value) return false;
     if (aisleFilter.value && o.aisle !== aisleFilter.value) return false;
     if (kw) {
@@ -135,6 +149,28 @@ const filtered = computed<PooledOrder[]>(() => {
     }
     return true;
   });
+  // 排序
+  if (sortKey.value) {
+    const key = sortKey.value;
+    const dir = sortDir.value === "asc" ? 1 : -1;
+    list = [...list].sort((a, b) => {
+      let va: any, vb: any;
+      if (key === "priority") {
+        va = a.priority;
+        vb = b.priority;
+      } else if (key === "aisle") {
+        va = a.aisle ?? "";
+        vb = b.aisle ?? "";
+      } else if (key === "createTime") {
+        va = toTimestamp(a.createTime);
+        vb = toTimestamp(b.createTime);
+      }
+      if (va < vb) return -1 * dir;
+      if (va > vb) return 1 * dir;
+      return 0;
+    });
+  }
+  return list;
 });
 
 // 通道分布（按订单数降序），用于侧栏条形图
@@ -161,6 +197,35 @@ const ringPct = computed(() => {
   return Math.max(0, Math.min(100, (displayRemaining.value / s.accumulationSeconds) * 100));
 });
 const ringOffset = computed(() => C * (1 - ringPct.value / 100));
+
+// 编排器综合状态
+// 区分"重试中"(失败订单反复重试) 和 "执行中"(编排成功后等 AGV 回调)
+// 判断依据：orchestrating=true 且 池内存在 FAILED 订单 → 重试中
+const poolPhase = computed<"off" | "idle" | "counting" | "orchestrating" | "retrying">(() => {
+  const s = snapshot.value;
+  if (!s) return "idle";
+  if (s.poolEnabled === false) return "off";
+  if (s.orchestrating) {
+    // 池内是否有 FAILED 订单 → 重试中（旋转动画）
+    const hasFailed = s.statusCounts?.FAILED && s.statusCounts.FAILED > 0;
+    return hasFailed ? "retrying" : "orchestrating";
+  }
+  // 编排器未在编排中：如果当前巷道有执行中任务，说明在等 AGV 回调，也是"编排中"
+  if (s.currentAisle && (s.currentAisleActiveTasks ?? 0) > 0) {
+    return "orchestrating";
+  }
+  if (s.counting) return "counting";
+  return "idle";
+});
+
+// 池内是否存在 FAILED 订单
+const hasFailedOrders = computed(() => {
+  const fc = snapshot.value?.statusCounts?.FAILED;
+  return !!fc && fc > 0;
+});
+
+// 上一轮编排统计
+const lastStats = computed(() => snapshot.value?.lastStats ?? null);
 
 // ===== 渲染辅助 =====
 function typeText(t: string): string {
@@ -212,7 +277,21 @@ function rowClass(st: string): string {
   }
 }
 function canCancel(o: PooledOrder): boolean {
-  return o.status === "POOLING" || o.status === "FAILED";
+  // 后端支持取消 POOLING/FAILED/ORCHESTRATING(暂存区)
+  return o.status === "POOLING" || o.status === "FAILED" || o.status === "ORCHESTRATING";
+}
+function toTimestamp(v: any): number {
+  if (v == null) return 0;
+  if (typeof v === "number") return v;
+  if (typeof v === "string") {
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? 0 : d.getTime();
+  }
+  if (Array.isArray(v)) {
+    const [y, M, d, h = 0, m = 0, s = 0] = v as number[];
+    return new Date(y, (M || 1) - 1, d || 1, h, m, s).getTime();
+  }
+  return 0;
 }
 function fmtTime(v: any): string {
   if (v == null) return "--";
@@ -253,6 +332,12 @@ function relTime(v: any): string {
 function fmtNow(ts: number | null): string {
   return ts ? fmtDate(new Date(ts)) : "--";
 }
+function fmtDuration(ms: number): string {
+  if (!ms || ms < 0) return "--";
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  return `${Math.floor(ms / 60000)}m${Math.floor((ms % 60000) / 1000)}s`;
+}
 
 // ===== 交互 =====
 function toggleStatus(s: OrderStatus | "ALL") {
@@ -266,6 +351,44 @@ function resetFilter() {
   aisleFilter.value = null;
   keyword.value = "";
 }
+function toggleSort(key: NonNullable<SortKey>) {
+  if (sortKey.value === key) {
+    sortDir.value = sortDir.value === "asc" ? "desc" : "asc";
+  } else {
+    sortKey.value = key;
+    sortDir.value = "asc";
+  }
+}
+function sortIcon(key: NonNullable<SortKey>): string {
+  if (sortKey.value !== key) return "";
+  return sortDir.value === "asc" ? "asc" : "desc";
+}
+
+// ===== 多选 =====
+function toggleSelect(taskNo: string) {
+  if (selected.value.has(taskNo)) selected.value.delete(taskNo);
+  else selected.value.add(taskNo);
+  // 触发响应式
+  selected.value = new Set(selected.value);
+}
+function toggleSelectAll() {
+  const cancellable = filtered.value.filter(canCancel);
+  const allSelected = cancellable.every((o) => selected.value.has(o.taskNo));
+  if (allSelected) {
+    cancellable.forEach((o) => selected.value.delete(o.taskNo));
+  } else {
+    cancellable.forEach((o) => selected.value.add(o.taskNo));
+  }
+  selected.value = new Set(selected.value);
+}
+const allFilteredSelected = computed(() => {
+  const cancellable = filtered.value.filter(canCancel);
+  return cancellable.length > 0 && cancellable.every((o) => selected.value.has(o.taskNo));
+});
+const someFilteredSelected = computed(() => {
+  return filtered.value.some((o) => selected.value.has(o.taskNo));
+});
+
 async function runOp(fn: () => Promise<any>, okText: string) {
   try {
     const r = await fn();
@@ -284,6 +407,31 @@ function onCancel(o: PooledOrder) {
     danger: true,
     onOk: async () => {
       await runOp(() => cancelPoolOrder(o.taskNo), "已取消");
+    },
+  });
+}
+function onBatchCancel() {
+  const taskNos = [...selected.value];
+  if (taskNos.length === 0) return;
+  askConfirm({
+    title: "批量取消",
+    message: `确认取消选中的 ${taskNos.length} 个订单吗？`,
+    danger: true,
+    onOk: async () => {
+      let ok = 0;
+      let fail = 0;
+      for (const tno of taskNos) {
+        try {
+          const r = await cancelPoolOrder(tno);
+          if (r?.success) ok++;
+          else fail++;
+        } catch {
+          fail++;
+        }
+      }
+      selected.value = new Set();
+      toast(ok > 0 ? "success" : "error", `批量取消完成：成功 ${ok}，失败 ${fail}`);
+      load();
     },
   });
 }
@@ -328,18 +476,23 @@ function demoData(): OrderPoolSnapshot {
   for (const o of orders) statusCounts[o.status] = (statusCounts[o.status] ?? 0) + 1;
   const aisleMap: Record<string, number> = {};
   for (const o of orders) if (o.aisle) aisleMap[o.aisle] = (aisleMap[o.aisle] ?? 0) + 1;
-  const aisles = Object.entries(aisleMap).map(([aisle, count]) => ({ aisle, count }));
+  const aisles = Object.entries(aisleMap).map(([aisle, count]) => ({ aisle, count, activeTasks: aisle === "A-01" ? 2 : 0 }));
   return {
     currentSize: orders.length,
     totalPooledCount: 38,
     aisleCount: aisles.length,
-    counting: true,
-    remainingSeconds: 8,
+    counting: false,
+    remainingSeconds: 0,
     accumulationSeconds: 15,
     timerEnabled: true,
     maxActiveChannels: 4,
     activeChannels: ["A-01", "A-02"],
     silentChannels: ["A-03", "A-04"],
+    poolEnabled: true,
+    orchestrating: true,
+    currentAisle: "A-01",
+    currentAisleActiveTasks: 2,
+    lastStats: { totalCount: 8, successCount: 6, failCount: 1, remainingCount: 1, durationMs: 3200 },
     statusCounts,
     aisles,
     orders,
@@ -354,6 +507,12 @@ function demoData(): OrderPoolSnapshot {
     <div v-if="offline" class="offline-bar">
       <AlertTriangle :size="15" />
       <span>后端服务不可用，当前展示的是演示数据。恢复后将自动刷新。</span>
+    </div>
+
+    <!-- 蓄单池关闭提示 -->
+    <div v-if="snapshot && snapshot.poolEnabled === false" class="offline-bar" style="background: var(--surface-3); color: var(--text-muted); border-color: var(--border)">
+      <AlertTriangle :size="15" />
+      <span>蓄单池功能未启用，订单走即时编排路径。池内数据仅供查看。</span>
     </div>
 
     <div class="layout">
@@ -373,13 +532,17 @@ function demoData(): OrderPoolSnapshot {
             <div class="kpi-num">{{ snapshot?.aisleCount ?? 0 }}</div>
             <div class="kpi-label">巷道数</div>
           </div>
-          <div class="kpi">
-            <div class="kpi-num ok">{{ snapshot?.activeChannels?.length ?? 0 }}</div>
-            <div class="kpi-label">活跃通道</div>
+          <div class="kpi kpi-current">
+            <div class="kpi-num mono" :class="{ ok: snapshot?.currentAisle, warn: snapshot?.orchestrating && !snapshot?.currentAisle }">
+              {{ snapshot?.currentAisle ?? (snapshot?.orchestrating ? "选巷中" : "—") }}
+            </div>
+            <div class="kpi-label">{{ snapshot?.orchestrating && !snapshot?.currentAisle ? "编排巷道（选巷中）" : "编排巷道" }}</div>
           </div>
           <div class="kpi">
-            <div class="kpi-num muted">{{ snapshot?.silentChannels?.length ?? 0 }}</div>
-            <div class="kpi-label">静默通道</div>
+            <div class="kpi-num" :class="{ ok: (snapshot?.currentAisleActiveTasks ?? 0) > 0 }">
+              {{ snapshot?.currentAisleActiveTasks ?? 0 }}
+            </div>
+            <div class="kpi-label">执行中任务</div>
           </div>
         </div>
 
@@ -403,6 +566,9 @@ function demoData(): OrderPoolSnapshot {
               <Search :size="14" class="search-ic" />
               <input v-model="keyword" placeholder="搜索任务号/巷道/路径…" />
             </div>
+            <button v-if="selected.size > 0" class="btn-mini danger" @click="onBatchCancel">
+              <Trash2 :size="13" /> 批量取消({{ selected.size }})
+            </button>
             <button v-if="hasFilter" class="btn-mini" @click="resetFilter">
               <Filter :size="13" /> 重置
             </button>
@@ -436,26 +602,53 @@ function demoData(): OrderPoolSnapshot {
             <table class="tbl" v-if="filtered.length">
               <thead>
                 <tr>
+                  <th style="width: 36px" class="th-check">
+                    <button class="check-btn" :class="{ checked: allFilteredSelected, indeterminate: someFilteredSelected && !allFilteredSelected }" @click="toggleSelectAll" title="全选可取消订单">
+                      <CheckSquare v-if="allFilteredSelected" :size="14" />
+                      <Square v-else :size="14" />
+                    </button>
+                  </th>
                   <th style="width: 96px">状态</th>
                   <th>任务单号</th>
                   <th style="width: 76px">类型</th>
-                  <th style="width: 70px">巷道</th>
+                  <th style="width: 70px" class="th-sortable" @click="toggleSort('aisle')">
+                    巷道
+                    <ArrowUp v-if="sortIcon('aisle') === 'asc'" :size="11" class="sort-ic" />
+                    <ArrowDown v-if="sortIcon('aisle') === 'desc'" :size="11" class="sort-ic" />
+                  </th>
                   <th>路径</th>
-                  <th style="width: 56px">优先级</th>
-                  <th style="width: 150px">入池时间</th>
-                  <th style="width: 72px">操作</th>
+                  <th style="width: 56px" class="th-sortable" @click="toggleSort('priority')">
+                    优先级
+                    <ArrowUp v-if="sortIcon('priority') === 'asc'" :size="11" class="sort-ic" />
+                    <ArrowDown v-if="sortIcon('priority') === 'desc'" :size="11" class="sort-ic" />
+                  </th>
+                  <th style="width: 150px" class="th-sortable" @click="toggleSort('createTime')">
+                    入池时间
+                    <ArrowUp v-if="sortIcon('createTime') === 'asc'" :size="11" class="sort-ic" />
+                    <ArrowDown v-if="sortIcon('createTime') === 'desc'" :size="11" class="sort-ic" />
+                  </th>
+                  <th style="width: 110px">操作</th>
                 </tr>
               </thead>
               <tbody>
                 <template v-for="o in filtered" :key="o.taskNo">
                   <tr class="order-row" :class="rowClass(o.status)">
+                    <td class="td-check">
+                      <button v-if="canCancel(o)" class="check-btn" :class="{ checked: selected.has(o.taskNo) }" @click="toggleSelect(o.taskNo)">
+                        <CheckSquare v-if="selected.has(o.taskNo)" :size="14" />
+                        <Square v-else :size="14" />
+                      </button>
+                    </td>
                     <td>
                       <span class="s-dot" :class="statusDotClass(o.status)"></span
                       >{{ ORDER_STATUS_TEXT[o.status as OrderStatus] ?? o.status }}
                     </td>
                     <td class="mono" :class="{ danger: o.status === 'FAILED' }">{{ o.taskNo }}</td>
                     <td><span class="tag" :class="typeClass(o.taskType)">{{ typeText(o.taskType) }}</span></td>
-                    <td class="mono">{{ o.aisle ?? "--" }}</td>
+                    <td class="mono">
+                      {{ o.aisle ?? "--" }}
+                      <span v-if="o.aisle === snapshot?.currentAisle" class="cur-tag">编排中</span>
+                    </td>
                     <td class="path">
                       <span class="mono">{{ o.from ?? "--" }}</span>
                       <span class="arrow">→</span>
@@ -474,7 +667,7 @@ function demoData(): OrderPoolSnapshot {
                     </td>
                   </tr>
                   <tr v-if="o.status === 'FAILED' && o.failReason" class="reason-row">
-                    <td colspan="8">
+                    <td colspan="9">
                       <span class="reason-label">失败原因</span>{{ o.failReason }}
                     </td>
                   </tr>
@@ -496,10 +689,14 @@ function demoData(): OrderPoolSnapshot {
       <aside class="side">
         <!-- 倒计时环 -->
         <div class="card ring-card">
-          <div class="ring-wrap" :class="{ counting: snapshot?.counting }">
+          <div
+            class="ring-wrap"
+            :class="{ counting: poolPhase === 'counting', orchestrating: poolPhase === 'orchestrating', retrying: poolPhase === 'retrying', off: poolPhase === 'off' }"
+          >
             <svg viewBox="0 0 120 120" class="ring">
               <circle class="ring-bg" cx="60" cy="60" :r="R" />
               <circle
+                v-if="poolPhase === 'counting'"
                 class="ring-fg"
                 cx="60"
                 cy="60"
@@ -507,17 +704,49 @@ function demoData(): OrderPoolSnapshot {
                 :stroke-dasharray="C"
                 :stroke-dashoffset="ringOffset"
               />
+              <circle
+                v-if="poolPhase === 'orchestrating' || poolPhase === 'retrying'"
+                class="ring-fg"
+                :class="{ 'ring-retrying': poolPhase === 'retrying', 'ring-orchestrating': poolPhase === 'orchestrating' }"
+                cx="60"
+                cy="60"
+                :r="R"
+                :stroke-dasharray="C"
+                stroke-dashoffset="0"
+              />
             </svg>
             <div class="ring-center">
-              <div class="ring-num">{{ displayRemaining }}<span class="ring-unit">s</span></div>
-              <div class="ring-label">{{ snapshot?.counting ? "蓄单倒计时" : "待命" }}</div>
+              <template v-if="poolPhase === 'retrying'">
+                <div class="ring-icon-spin">
+                  <RefreshCw :size="28" />
+                </div>
+                <div class="ring-label">重试中</div>
+              </template>
+              <template v-else-if="poolPhase === 'orchestrating'">
+                <div class="ring-icon-static">
+                  <RefreshCw :size="28" />
+                </div>
+                <div class="ring-label">编排中</div>
+              </template>
+              <template v-else-if="poolPhase === 'counting'">
+                <div class="ring-num">{{ displayRemaining }}<span class="ring-unit">s</span></div>
+                <div class="ring-label">蓄单倒计时</div>
+              </template>
+              <template v-else-if="poolPhase === 'off'">
+                <div class="ring-num muted">关</div>
+                <div class="ring-label">蓄单池未启用</div>
+              </template>
+              <template v-else>
+                <div class="ring-num muted">0<span class="ring-unit">s</span></div>
+                <div class="ring-label">待命</div>
+              </template>
             </div>
           </div>
           <div class="ring-meta">
             <div class="rm-row">
               <span>状态</span>
-              <b :class="snapshot?.counting ? 'ok' : 'muted'">{{
-                snapshot?.counting ? "蓄单中" : "就绪"
+              <b :class="poolPhase === 'retrying' ? 'warn' : poolPhase === 'orchestrating' ? 'ok' : poolPhase === 'counting' ? 'ok' : 'muted'">{{
+                poolPhase === 'retrying' ? '重试中' : poolPhase === 'orchestrating' ? '编排中' : poolPhase === 'counting' ? '蓄单中' : poolPhase === 'off' ? '已关闭' : '就绪'
               }}</b>
             </div>
             <div class="rm-row">
@@ -528,11 +757,31 @@ function demoData(): OrderPoolSnapshot {
               <span>蓄单时长</span>
               <b>{{ snapshot?.accumulationSeconds ?? 0 }}s</b>
             </div>
-            <div class="rm-row">
-              <span>最大活跃通道</span>
-              <b>{{ snapshot?.maxActiveChannels ?? 0 }}</b>
+          </div>
+        </div>
+
+        <!-- 上一轮编排统计 -->
+        <div v-if="lastStats && lastStats.totalCount > 0" class="card stats-card">
+          <div class="side-title">上一轮编排</div>
+          <div class="stats-grid">
+            <div class="stat-item">
+              <div class="stat-val">{{ lastStats.totalCount }}</div>
+              <div class="stat-label">总数</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-val ok">{{ lastStats.successCount }}</div>
+              <div class="stat-label">成功</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-val" :class="{ danger: lastStats.failCount > 0 }">{{ lastStats.failCount }}</div>
+              <div class="stat-label">失败</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-val muted">{{ lastStats.remainingCount }}</div>
+              <div class="stat-label">剩余</div>
             </div>
           </div>
+          <div class="stat-duration">耗时 {{ fmtDuration(lastStats.durationMs) }}</div>
         </div>
 
         <!-- 通道分布 -->
@@ -543,18 +792,22 @@ function demoData(): OrderPoolSnapshot {
               v-for="a in aisleBars"
               :key="a.aisle"
               class="aisle-bar"
-              :class="{ active: aisleFilter === a.aisle, hot: snapshot?.activeChannels?.includes(a.aisle) }"
+              :class="{ active: aisleFilter === a.aisle, current: snapshot?.currentAisle === a.aisle }"
               @click="toggleAisle(a.aisle)"
             >
               <span class="aisle-name mono">{{ a.aisle }}</span>
-              <span class="aisle-track"><span class="aisle-fill" :style="{ width: a.pct + '%' }"></span></span>
+              <span class="aisle-track">
+                <span class="aisle-fill" :style="{ width: a.pct + '%' }"></span>
+              </span>
               <span class="aisle-count">{{ a.count }}</span>
+              <span v-if="a.activeTasks && a.activeTasks > 0" class="aisle-tasks" :title="`${a.activeTasks} 个任务执行中`">{{ a.activeTasks }}</span>
+              <span v-if="snapshot?.currentAisle === a.aisle" class="aisle-cur-tag">编排中</span>
             </div>
           </div>
           <div v-else class="side-empty">暂无通道数据</div>
           <div class="chan-legend">
-            <span><i class="lg hot"></i>活跃通道 {{ snapshot?.activeChannels?.length ?? 0 }}</span>
-            <span><i class="lg silent"></i>静默 {{ snapshot?.silentChannels?.length ?? 0 }}</span>
+            <span><i class="lg current"></i>编排中</span>
+            <span><i class="lg pending"></i>待编排</span>
           </div>
         </div>
 
@@ -635,6 +888,7 @@ function demoData(): OrderPoolSnapshot {
   flex-direction: column;
   gap: 12px;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .card {
@@ -656,7 +910,7 @@ function demoData(): OrderPoolSnapshot {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
-  padding: 12px 14px;
+  padding: 12px 10px;
   text-align: center;
 }
 .kpi.clickable {
@@ -665,8 +919,12 @@ function demoData(): OrderPoolSnapshot {
 .kpi.clickable:hover {
   border-color: var(--primary);
 }
+.kpi-current {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
 .kpi-num {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--text-1);
   font-family: var(--mono);
@@ -677,8 +935,17 @@ function demoData(): OrderPoolSnapshot {
 .kpi-num.muted {
   color: var(--text-muted);
 }
+.kpi-num.warn {
+  color: var(--warning);
+  font-size: 18px;
+  animation: kpiWarnPulse 1.5s ease-in-out infinite;
+}
+@keyframes kpiWarnPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
 .kpi-label {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-muted);
   margin-top: 2px;
 }
@@ -834,12 +1101,49 @@ function demoData(): OrderPoolSnapshot {
   z-index: 1;
   white-space: nowrap;
 }
+.th-sortable {
+  cursor: pointer;
+  user-select: none;
+}
+.th-sortable:hover {
+  color: var(--primary);
+}
+.sort-ic {
+  vertical-align: middle;
+  margin-left: 2px;
+}
+.th-check {
+  padding: 9px 6px !important;
+}
 .tbl td {
   text-align: center;
   vertical-align: middle;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   color: var(--text-1);
+}
+.td-check {
+  padding: 8px 6px !important;
+}
+.check-btn {
+  display: inline-flex;
+  align-items: center;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 2px;
+  border-radius: 4px;
+  transition: all 0.12s;
+}
+.check-btn:hover {
+  color: var(--primary);
+}
+.check-btn.checked {
+  color: var(--primary);
+}
+.check-btn.indeterminate {
+  color: var(--primary);
 }
 .order-row:hover {
   background: var(--surface-2);
@@ -894,6 +1198,9 @@ function demoData(): OrderPoolSnapshot {
 .ops-cell {
   white-space: nowrap;
 }
+.ops-cell .btn-mini {
+  margin-left: 4px;
+}
 .st-failed.order-row {
   background: var(--danger-soft);
 }
@@ -907,6 +1214,16 @@ function demoData(): OrderPoolSnapshot {
 .reason-label {
   font-weight: 600;
   margin-right: 8px;
+}
+.cur-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  margin-left: 4px;
+  font-family: var(--mono);
 }
 
 /* 空状态 */
@@ -950,6 +1267,25 @@ function demoData(): OrderPoolSnapshot {
   border: 2px solid var(--primary);
   animation: ringPulse 1.6s ease-out infinite;
 }
+.ring-wrap.orchestrating::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--success);
+  animation: ringPulse 1.6s ease-out infinite;
+}
+.ring-wrap.retrying::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid var(--warning);
+  animation: ringPulse 1.2s ease-out infinite;
+}
+.ring-wrap.off {
+  opacity: 0.5;
+}
 @keyframes ringPulse {
   0% {
     opacity: 0.55;
@@ -977,6 +1313,22 @@ function demoData(): OrderPoolSnapshot {
   stroke-linecap: round;
   transition: stroke-dashoffset 0.9s linear;
 }
+.ring-orchestrating {
+  stroke: var(--success);
+}
+.ring-retrying {
+  stroke: var(--warning);
+  animation: ringSpin 2s linear infinite;
+  transform-origin: center;
+}
+@keyframes ringSpin {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -327;
+  }
+}
 .ring-center {
   position: absolute;
   inset: 0;
@@ -992,6 +1344,9 @@ function demoData(): OrderPoolSnapshot {
   font-family: var(--mono);
   line-height: 1;
 }
+.ring-num.muted {
+  color: var(--text-muted);
+}
 .ring-unit {
   font-size: 14px;
   color: var(--text-muted);
@@ -1001,6 +1356,18 @@ function demoData(): OrderPoolSnapshot {
   font-size: 11px;
   color: var(--text-muted);
   margin-top: 4px;
+}
+.ring-icon-spin {
+  color: var(--warning);
+  animation: iconSpin 1.5s linear infinite;
+}
+.ring-icon-static {
+  color: var(--success);
+}
+@keyframes iconSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .ring-meta {
   flex: 1;
@@ -1021,8 +1388,51 @@ function demoData(): OrderPoolSnapshot {
 .rm-row b.ok {
   color: var(--success);
 }
+.rm-row b.warn {
+  color: var(--warning);
+}
 .rm-row b.muted {
   color: var(--text-muted);
+}
+
+/* 编排统计 */
+.stats-card {
+  padding: 10px 14px;
+}
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.stat-item {
+  text-align: center;
+}
+.stat-val {
+  font-size: 18px;
+  font-weight: 700;
+  font-family: var(--mono);
+  color: var(--text-1);
+}
+.stat-val.ok {
+  color: var(--success);
+}
+.stat-val.danger {
+  color: var(--danger);
+}
+.stat-val.muted {
+  color: var(--text-muted);
+}
+.stat-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.stat-duration {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 8px;
+  font-family: var(--mono);
 }
 
 /* 通道分布 */
@@ -1039,6 +1449,7 @@ function demoData(): OrderPoolSnapshot {
   border-radius: 8px;
   cursor: pointer;
   transition: background 0.12s;
+  position: relative;
 }
 .aisle-bar:hover {
   background: var(--surface-2);
@@ -1046,9 +1457,24 @@ function demoData(): OrderPoolSnapshot {
 .aisle-bar.active {
   background: var(--primary-soft);
 }
+.aisle-bar.current {
+  background: var(--warning-soft);
+  border: 1px solid var(--warning);
+  box-shadow: 0 0 0 2px rgba(var(--warning-rgb, 245, 158, 11), 0.15);
+  animation: aisleCurrentPulse 2s ease-in-out infinite;
+}
+@keyframes aisleCurrentPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.15);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25);
+  }
+}
 .aisle-name {
-  width: 50px;
+  width: 44px;
   font-size: 12px;
+  flex-shrink: 0;
 }
 .aisle-track {
   flex: 1;
@@ -1064,15 +1490,47 @@ function demoData(): OrderPoolSnapshot {
   border-radius: 4px;
   transition: width 0.5s;
 }
-.aisle-bar.hot .aisle-fill {
-  background: var(--success);
+.aisle-bar.current .aisle-fill {
+  background: var(--warning);
 }
 .aisle-count {
-  width: 26px;
+  width: 22px;
   text-align: right;
   font-size: 12px;
   color: var(--text-2);
   font-family: var(--mono);
+  flex-shrink: 0;
+}
+.aisle-tasks {
+  display: inline-block;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-family: var(--mono);
+  flex-shrink: 0;
+  min-width: 16px;
+  text-align: center;
+}
+.aisle-cur-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--warning);
+  color: #fff;
+  font-weight: 600;
+  flex-shrink: 0;
+  animation: aisleTagPulse 1.5s ease-in-out infinite;
+}
+@keyframes aisleTagPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
 }
 .side-empty {
   font-size: 12px;
@@ -1081,10 +1539,11 @@ function demoData(): OrderPoolSnapshot {
 }
 .chan-legend {
   display: flex;
-  gap: 14px;
+  gap: 12px;
   margin-top: 10px;
   font-size: 11px;
   color: var(--text-muted);
+  flex-wrap: wrap;
 }
 .chan-legend span {
   display: inline-flex;
@@ -1097,11 +1556,12 @@ function demoData(): OrderPoolSnapshot {
   border-radius: 50%;
   display: inline-block;
 }
-.lg.hot {
-  background: var(--success);
+.lg.current {
+  background: var(--warning);
 }
-.lg.silent {
-  background: var(--text-muted);
+.lg.pending {
+  background: var(--primary);
+  opacity: 0.4;
 }
 
 /* 操作 */

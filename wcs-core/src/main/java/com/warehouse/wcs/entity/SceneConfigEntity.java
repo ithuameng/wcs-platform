@@ -119,6 +119,15 @@ public class SceneConfigEntity {
 
     private Integer maxActiveChannels;
 
+    /** 单巷道最大等待时间（分钟），超时强制切换 */
+    private Integer maxWaitMinutes;
+
+    /** 编排失败重试间隔（毫秒） */
+    private Long retryIntervalMs;
+
+    /** 超时检查间隔（毫秒） */
+    private Long timeoutCheckIntervalMs;
+
     // ==================== 巷道优先调度 ====================
 
     private Boolean aislePriorityEnabled;

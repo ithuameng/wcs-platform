@@ -350,7 +350,7 @@ public class SceneConfigController {
     }
 
     private void addChainIssues(List<Map<String, String>> allIssues, String chainLabel,
-                                 List<String> chain, boolean latentEnabled, boolean carryEnabled) {
+                                List<String> chain, boolean latentEnabled, boolean carryEnabled) {
         if (chain == null || chain.isEmpty()) return;
         List<Map<String, String>> issues = strategyChainFactory.validateChainCompatibility(
                 chain, latentEnabled, carryEnabled);
@@ -370,7 +370,7 @@ public class SceneConfigController {
     }
 
     private void validateStrategyNames(List<Map<String, String>> allIssues, String label,
-                                        List<String> chain, Set<String> validNames) {
+                                       List<String> chain, Set<String> validNames) {
         if (chain == null || chain.isEmpty()) return;
         for (String name : chain) {
             if (!validNames.contains(name)) {
@@ -391,10 +391,10 @@ public class SceneConfigController {
      * SKIP    - 策略链中不应有依赖接驳位的策略(NormalInbound, Outbound 等), 因为 SKIP 跳过接驳位
      * NO_DOCK - 策略链中不应有依赖接驳位的策略, 且不应有搬运AGV策略(纯潜伏场景)
      */
-    private void validateDockStrategyCompatibility(List<Map<String, String>> allIssues, 
-                                                     DockStrategy dockStrategy, List<String> chain, String chainLabel) {
+    private void validateDockStrategyCompatibility(List<Map<String, String>> allIssues,
+                                                   DockStrategy dockStrategy, List<String> chain, String chainLabel) {
         if (chain == null || chain.isEmpty()) return;
-        
+
         boolean isSkip = dockStrategy.isSkipDock();
         boolean isNoDock = dockStrategy.isNoDock();
         if (!isSkip && !isNoDock) return; // NORMAL 模式不额外校验
@@ -402,13 +402,13 @@ public class SceneConfigController {
         for (String name : chain) {
             StrategyCapability cap = strategyChainFactory.getStrategyCapability(name);
             if (cap == null) continue;
-            
+
             if (isNoDock && cap.needsDock) {
                 addIssue(allIssues, name, "[" + chainLabel + "] 策略 '" + name + "' 需要接驳位，但 dockStrategy=NO_DOCK（无接驳位仓库）", "error");
             } else if (isSkip && cap.needsDock) {
                 addIssue(allIssues, name, "[" + chainLabel + "] 策略 '" + name + "' 需要接驳位，但 dockStrategy=SKIP（跳过接驳位）", "error");
             }
-            
+
             if (isNoDock && cap.needsCarry) {
                 addIssue(allIssues, name, "[" + chainLabel + "] 策略 '" + name + "' 需要搬运AGV，但 dockStrategy=NO_DOCK 仅支持潜伏AGV", "warning");
             }
@@ -471,6 +471,9 @@ public class SceneConfigController {
         map.put("orderPoolEnabled", scene.isOrderPoolEnabled());
         map.put("accumulationSeconds", scene.getAccumulationSeconds());
         map.put("maxActiveChannels", scene.getMaxActiveChannels());
+        map.put("maxWaitMinutes", scene.getMaxWaitMinutes());
+        map.put("retryIntervalMs", scene.getRetryIntervalMs());
+        map.put("timeoutCheckIntervalMs", scene.getTimeoutCheckIntervalMs());
         map.put("aislePriorityEnabled", scene.isAislePriorityEnabled());
         map.put("aislePriorityMaxWaitMs", scene.getAislePriorityMaxWaitMs());
         map.put("hotAisleEnabled", scene.isHotAisleEnabled());
@@ -506,6 +509,9 @@ public class SceneConfigController {
                 .orderPoolEnabled(getBool(body, "orderPoolEnabled", true))
                 .accumulationSeconds(getInt(body, "accumulationSeconds", 300))
                 .maxActiveChannels(getInt(body, "maxActiveChannels", 1))
+                .maxWaitMinutes(getInt(body, "maxWaitMinutes", 30))
+                .retryIntervalMs(getLong(body, "retryIntervalMs", 3000L))
+                .timeoutCheckIntervalMs(getLong(body, "timeoutCheckIntervalMs", 30000L))
                 .aislePriorityEnabled(getBool(body, "aislePriorityEnabled", false))
                 .aislePriorityMaxWaitMs(getLong(body, "aislePriorityMaxWaitMs", 600000L))
                 .hotAisleEnabled(getBool(body, "hotAisleEnabled", false))

@@ -172,11 +172,11 @@ public class DashboardController {
 
     @GetMapping("/locations")
     public Map<String, Object> locations(@RequestParam(value = "zone", required = false) String zone,
-                                          @RequestParam(value = "state", required = false) String state,
-                                          @RequestParam(value = "aisle", required = false) String aisle,
-                                          @RequestParam(value = "keyword", required = false) String keyword,
-                                          @RequestParam(value = "page", defaultValue = "1") int page,
-                                          @RequestParam(value = "size", defaultValue = "300") int size) {
+                                         @RequestParam(value = "state", required = false) String state,
+                                         @RequestParam(value = "aisle", required = false) String aisle,
+                                         @RequestParam(value = "keyword", required = false) String keyword,
+                                         @RequestParam(value = "page", defaultValue = "1") int page,
+                                         @RequestParam(value = "size", defaultValue = "300") int size) {
         List<Map<String, Object>> all = buildLocationList(zone, state, aisle, keyword);
         int total = all.size();
         int from = Math.max(0, (page - 1) * size);
@@ -314,6 +314,25 @@ public class DashboardController {
         resp.put("activeChannels", activeChannelManager.getActiveChannels());
         resp.put("silentChannels", activeChannelManager.getSilentChannels());
 
+        // 编排器状态
+        resp.put("poolEnabled", orderPoolOrchestrator.isEnabled());
+        resp.put("orchestrating", orderPoolOrchestrator.isOrchestrating());
+        resp.put("currentAisle", orderPoolOrchestrator.getCurrentAisle());
+
+        // 当前巷道活跃任务数（正在执行的 AGV 任务）
+        String curAisle = orderPoolOrchestrator.getCurrentAisle();
+        resp.put("currentAisleActiveTasks", curAisle != null ? orderPoolOrchestrator.getActiveTaskCount(curAisle) : 0);
+
+        // 上一轮编排统计
+        OrderPoolOrchestrator.OrchestrateStats stats = orderPoolOrchestrator.getLastStats();
+        Map<String, Object> lastStats = new LinkedHashMap<>();
+        lastStats.put("totalCount", stats.totalCount);
+        lastStats.put("successCount", stats.successCount);
+        lastStats.put("failCount", stats.failCount);
+        lastStats.put("remainingCount", stats.remainingCount);
+        lastStats.put("durationMs", stats.durationMs);
+        resp.put("lastStats", lastStats);
+
         Map<String, Integer> statusCounts = new LinkedHashMap<>();
         for (Map.Entry<PooledOrder.OrderStatus, Integer> e : orderPoolService.getStatusCounts().entrySet()) {
             statusCounts.put(e.getKey().name(), e.getValue());
@@ -325,6 +344,8 @@ public class DashboardController {
             Map<String, Object> am = new LinkedHashMap<>();
             am.put("aisle", e.getKey());
             am.put("count", e.getValue());
+            // 该巷道当前活跃任务数
+            am.put("activeTasks", orderPoolOrchestrator.getActiveTaskCount(e.getKey()));
             aisles.add(am);
         }
         resp.put("aisles", aisles);

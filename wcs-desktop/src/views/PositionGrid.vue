@@ -289,7 +289,7 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
   taskType.value = type;
   taskEnd.value = null;
   taskStart.value = null;
-  taskMaxHeight.value = null;
+  taskMaxHeight.value = 1;
   taskMsg.value = { text: "", ok: false };
 
   if (type === "INBOUND") {
@@ -319,7 +319,7 @@ const creatingTask = ref(false);
 const taskType = ref<TaskCreateRequest["taskType"]>("INBOUND");
 const taskStart = ref<Position | null>(null);
 const taskEnd = ref<Position | null>(null);
-const taskMaxHeight = ref<number | null>(null);
+const taskMaxHeight = ref<number | null>(1);
 const taskSubmitting = ref(false);
 const taskMsg = ref({ text: "", ok: false });
 
@@ -380,7 +380,7 @@ function handleCellClick(p: Position) {
 function resetTaskForm(clearMsg = false) {
   taskStart.value = null;
   taskEnd.value = null;
-  taskMaxHeight.value = null;
+  taskMaxHeight.value = 1;
   if (clearMsg) taskMsg.value = { text: "", ok: false };
 }
 

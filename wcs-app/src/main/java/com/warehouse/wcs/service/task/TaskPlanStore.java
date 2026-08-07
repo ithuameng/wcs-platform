@@ -11,9 +11,12 @@ import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.wms.WmsCallbackService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.spi.AisleTaskCompletionCallback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -47,6 +50,9 @@ public class TaskPlanStore {
     private final AgvTaskQueue agvTaskQueue;
     private final WmsCallbackService wmsCallbackService;
 
+    /** 巷道任务完成回调（可选依赖，蓄单池启用时由 OrderPoolOrchestrator 注入） */
+    private AisleTaskCompletionCallback aisleTaskCompletionCallback;
+
     // 内存存储：key=taskNo, value=TaskPlan
     // 使用 ConcurrentHashMap 保证多线程（AGV 回调 + 监控 + 主线程）下的并发安全
     private final Map<String, TaskPlan> planMap = new ConcurrentHashMap<>();
@@ -59,6 +65,12 @@ public class TaskPlanStore {
         this.taskStepMapper = taskStepMapper;
         this.agvTaskQueue = agvTaskQueue;
         this.wmsCallbackService = wmsCallbackService;
+    }
+
+    @Autowired(required = false)
+    @Lazy
+    public void setAisleTaskCompletionCallback(AisleTaskCompletionCallback callback) {
+        this.aisleTaskCompletionCallback = callback;
     }
 
     // ==================== 启动恢复 ====================
@@ -382,6 +394,20 @@ public class TaskPlanStore {
 
             // 通知 WMS：任务已取消
             wmsCallbackService.notifyStatus(plan, "CANCELLED");
+
+            // 通知蓄单池编排器：该任务已取消（不算成功完成）
+            if (aisleTaskCompletionCallback != null) {
+                String aisleCode = null;
+                if (plan.getAllSteps() != null && !plan.getAllSteps().isEmpty()) {
+                    aisleCode = plan.getAllSteps().get(0).getStorageAisleCode();
+                }
+                try {
+                    final String ac = aisleCode;
+                    aisleTaskCompletionCallback.onTaskFinished(taskNo, ac, false);
+                } catch (Exception ex) {
+                    log.warn("巷道任务取消回调异常: taskNo={}", taskNo, ex);
+                }
+            }
         } catch (Exception e) {
             log.error("取消任务持久化失败: taskNo={}，回滚内存", taskNo, e);
             planMap.put(taskNo, plan);  // DB 失败回滚内存
@@ -427,6 +453,15 @@ public class TaskPlanStore {
                 updatePlanStatusInDb(step.getTaskNo(), "DONE");
                 // 通知 WMS：任务已完成
                 wmsCallbackService.notifyStatus(plan, "DONE");
+                // 通知蓄单池编排器：该巷道的一个任务全部完成
+                if (aisleTaskCompletionCallback != null) {
+                    try {
+                        aisleTaskCompletionCallback.onTaskFinished(
+                                step.getTaskNo(), step.getStorageAisleCode(), true);
+                    } catch (Exception ex) {
+                        log.warn("巷道任务完成回调异常: taskNo={}", step.getTaskNo(), ex);
+                    }
+                }
             }
             log.debug("步骤持久化(DONE): stepId={}", step.getStepId());
         } catch (Exception e) {

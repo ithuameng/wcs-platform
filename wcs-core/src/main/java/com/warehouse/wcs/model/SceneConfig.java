@@ -94,6 +94,15 @@ public class SceneConfig {
     int accumulationSeconds = 300;
     @Builder.Default
     int maxActiveChannels = 1;
+    /** 单巷道最大等待时间（分钟），超时强制切换 */
+    @Builder.Default
+    int maxWaitMinutes = 30;
+    /** 编排失败重试间隔（毫秒） */
+    @Builder.Default
+    long retryIntervalMs = 3000L;
+    /** 超时检查间隔（毫秒） */
+    @Builder.Default
+    long timeoutCheckIntervalMs = 30000L;
 
     // ==================== 巷道优先调度 ====================
 
@@ -223,6 +232,9 @@ public class SceneConfig {
                 .orderPoolEnabled(false)
                 .accumulationSeconds(300)
                 .maxActiveChannels(1)
+                .maxWaitMinutes(30)
+                .retryIntervalMs(3000L)
+                .timeoutCheckIntervalMs(30000L)
                 .aislePriorityEnabled(false)
                 .aislePriorityMaxWaitMs(600000L)
                 .taskFlowRules(SceneSeedLoader.getDefaultTaskFlowRules())

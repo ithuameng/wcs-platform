@@ -451,6 +451,7 @@ public class SceneConfigService implements SceneConfigProvider {
         syncOrderPoolEnabled(active);
         syncAccumulationSeconds(active);
         syncMaxActiveChannels(active);
+        syncOrderPoolParams(active);
         syncReplenishConfig(active);
         syncAislePriority(active);
 
@@ -496,6 +497,29 @@ public class SceneConfigService implements SceneConfigProvider {
             if (sceneVal != mgr.getMaxActiveChannels()) {
                 mgr.setMaxActiveChannels(sceneVal);
                 log.info("最大活跃通道数已同步: {} (来自场景 {})", sceneVal, scene.getSceneCode());
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void syncOrderPoolParams(SceneConfig scene) {
+        try {
+            OrderPoolOrchestrator orchestrator = ctx.getBean(OrderPoolOrchestrator.class);
+            int sceneMaxWait = scene.getMaxWaitMinutes();
+            long sceneRetryMs = scene.getRetryIntervalMs();
+            long sceneTimeoutMs = scene.getTimeoutCheckIntervalMs();
+
+            if (sceneMaxWait != orchestrator.getMaxWaitMinutes()) {
+                orchestrator.setMaxWaitMinutes(sceneMaxWait);
+                log.info("单巷道最大等待时间已同步: {} 分钟 (来自场景 {})", sceneMaxWait, scene.getSceneCode());
+            }
+            if (sceneRetryMs != orchestrator.getRetryIntervalMs()) {
+                orchestrator.setRetryIntervalMs(sceneRetryMs);
+                log.info("编排失败重试间隔已同步: {} ms (来自场景 {})", sceneRetryMs, scene.getSceneCode());
+            }
+            if (sceneTimeoutMs != orchestrator.getTimeoutCheckIntervalMs()) {
+                orchestrator.setTimeoutCheckIntervalMs(sceneTimeoutMs);
+                log.info("超时检查间隔已同步: {} ms (来自场景 {})", sceneTimeoutMs, scene.getSceneCode());
             }
         } catch (Exception ignored) {
         }
@@ -566,6 +590,9 @@ public class SceneConfigService implements SceneConfigProvider {
                 .orderPoolEnabled(Boolean.TRUE.equals(entity.getOrderPoolEnabled()))
                 .accumulationSeconds(entity.getAccumulationSeconds() != null ? entity.getAccumulationSeconds() : 300)
                 .maxActiveChannels(entity.getMaxActiveChannels() != null ? entity.getMaxActiveChannels() : 1)
+                .maxWaitMinutes(entity.getMaxWaitMinutes() != null ? entity.getMaxWaitMinutes() : 30)
+                .retryIntervalMs(entity.getRetryIntervalMs() != null ? entity.getRetryIntervalMs() : 3000L)
+                .timeoutCheckIntervalMs(entity.getTimeoutCheckIntervalMs() != null ? entity.getTimeoutCheckIntervalMs() : 30000L)
                 .aislePriorityEnabled(Boolean.TRUE.equals(entity.getAislePriorityEnabled()))
                 .aislePriorityMaxWaitMs(entity.getAislePriorityMaxWaitMs() != null ? entity.getAislePriorityMaxWaitMs() : 600000L)
                 .hotAisleEnabled(Boolean.TRUE.equals(entity.getHotAisleEnabled()))
@@ -600,6 +627,9 @@ public class SceneConfigService implements SceneConfigProvider {
         entity.setOrderPoolEnabled(scene.isOrderPoolEnabled());
         entity.setAccumulationSeconds(scene.getAccumulationSeconds());
         entity.setMaxActiveChannels(scene.getMaxActiveChannels());
+        entity.setMaxWaitMinutes(scene.getMaxWaitMinutes());
+        entity.setRetryIntervalMs(scene.getRetryIntervalMs());
+        entity.setTimeoutCheckIntervalMs(scene.getTimeoutCheckIntervalMs());
         entity.setAislePriorityEnabled(scene.isAislePriorityEnabled());
         entity.setAislePriorityMaxWaitMs(scene.getAislePriorityMaxWaitMs());
         entity.setHotAisleEnabled(scene.isHotAisleEnabled());
