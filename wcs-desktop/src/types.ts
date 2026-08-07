@@ -280,6 +280,7 @@ export interface OrderPoolSnapshot {
   orchestrating?: boolean;
   currentAisle?: string | null;
   currentAisleActiveTasks?: number;
+  retryIntervalMs?: number;
   lastStats?: OrchestrateStats;
   statusCounts: Record<string, number>;
   aisles: AisleCount[];

@@ -229,6 +229,14 @@ const hasFailedOrders = computed(() => {
   return !!fc && fc > 0;
 });
 
+// 重试动画时长：等于 retryIntervalMs，每转一圈对应一次后端重试节奏
+// 仅设下限防止太快眩晕，不设上限以如实反映重试间隔
+const retrySpinDuration = computed(() => {
+  const ms = snapshot.value?.retryIntervalMs ?? 3000;
+  const sec = ms / 1000;
+  return Math.max(0.6, sec);
+});
+
 // 上一轮编排统计
 const lastStats = computed(() => snapshot.value?.lastStats ?? null);
 
@@ -497,6 +505,7 @@ function demoData(): OrderPoolSnapshot {
     orchestrating: true,
     currentAisle: "A-01",
     currentAisleActiveTasks: 2,
+    retryIntervalMs: 3000,
     lastStats: { totalCount: 8, successCount: 6, failCount: 1, remainingCount: 1, durationMs: 3200 },
     statusCounts,
     aisles,
@@ -697,6 +706,7 @@ function demoData(): OrderPoolSnapshot {
           <div
             class="ring-wrap"
             :class="{ counting: poolPhase === 'counting', orchestrating: poolPhase === 'orchestrating', retrying: poolPhase === 'retrying', off: poolPhase === 'off' }"
+            :style="poolPhase === 'retrying' ? { '--retry-duration': retrySpinDuration + 's' } : {}"
           >
             <svg viewBox="0 0 120 120" class="ring">
               <circle class="ring-bg" cx="60" cy="60" :r="R" />
@@ -713,6 +723,7 @@ function demoData(): OrderPoolSnapshot {
                 v-if="poolPhase === 'orchestrating' || poolPhase === 'retrying'"
                 class="ring-fg"
                 :class="{ 'ring-retrying': poolPhase === 'retrying', 'ring-orchestrating': poolPhase === 'orchestrating' }"
+                :style="poolPhase === 'retrying' ? { animationDuration: retrySpinDuration + 's' } : {}"
                 cx="60"
                 cy="60"
                 :r="R"
@@ -722,7 +733,7 @@ function demoData(): OrderPoolSnapshot {
             </svg>
             <div class="ring-center">
               <template v-if="poolPhase === 'retrying'">
-                <div class="ring-icon-spin">
+                <div class="ring-icon-spin" :style="{ animationDuration: retrySpinDuration + 's' }">
                   <RefreshCw :size="28" />
                 </div>
                 <div class="ring-label">重试中</div>
@@ -1286,7 +1297,7 @@ function demoData(): OrderPoolSnapshot {
   inset: -6px;
   border-radius: 50%;
   border: 2px solid var(--warning);
-  animation: ringPulse 1.2s ease-out infinite;
+  animation: ringPulse var(--retry-duration, 1.2s) ease-out infinite;
 }
 .ring-wrap.off {
   opacity: 0.5;
@@ -1323,7 +1334,7 @@ function demoData(): OrderPoolSnapshot {
 }
 .ring-retrying {
   stroke: var(--warning);
-  animation: ringSpin 2s linear infinite;
+  animation: ringSpin var(--retry-duration, 2s) linear infinite;
   transform-origin: center;
 }
 @keyframes ringSpin {
@@ -1364,7 +1375,7 @@ function demoData(): OrderPoolSnapshot {
 }
 .ring-icon-spin {
   color: var(--warning);
-  animation: iconSpin 1.5s linear infinite;
+  animation: iconSpin var(--retry-duration, 1.5s) linear infinite;
 }
 .ring-icon-static {
   color: var(--success);

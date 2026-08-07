@@ -318,6 +318,7 @@ public class DashboardController {
         resp.put("poolEnabled", orderPoolOrchestrator.isEnabled());
         resp.put("orchestrating", orderPoolOrchestrator.isOrchestrating());
         resp.put("currentAisle", orderPoolOrchestrator.getCurrentAisle());
+        resp.put("retryIntervalMs", orderPoolOrchestrator.getRetryIntervalMs());
 
         // 当前巷道活跃任务数（正在执行的 AGV 任务）
         String curAisle = orderPoolOrchestrator.getCurrentAisle();
