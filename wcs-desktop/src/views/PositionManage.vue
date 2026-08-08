@@ -251,8 +251,6 @@ async function submitForm() {
 }
 
 // ============ 批量生成 ============
-type SegmentKey = "aisle" | "row" | "col" | "layer";
-type RangeField = "aisleMin" | "aisleMax" | "rowMin" | "rowMax" | "colMin" | "colMax" | "layerMin" | "layerMax";
 const genOpen = ref(false);
 const genPreview = ref("");
 const genCount = ref(0);
@@ -263,11 +261,12 @@ function blankGen(): BatchGenerateForm {
     globalPrefix: "",
     separator: "",
     globalSuffix: "",
+    aisleCode: "",
     segments: {
       aisle: { enabled: true, prefix: "", pad: 2 },
       row: { enabled: true, prefix: "", pad: 2 },
       col: { enabled: true, prefix: "", pad: 2 },
-      layer: { enabled: true, prefix: "", pad: 1 },
+      layer: { enabled: true, prefix: "", pad: 2 },
     },
     range: {
       aisleMin: 1, aisleMax: 2,
@@ -630,30 +629,39 @@ onMounted(() => {
         <!-- 分段设置 -->
         <div class="seg-group">
           <div class="seg-head"><span>分段开关</span><span>前缀</span><span>补零</span></div>
-          <div v-for="s in ([
+          <template v-for="s in [
             ['巷道', 'aisle'], ['排', 'row'], ['列', 'col'], ['层', 'layer'],
-          ] as [string, SegmentKey][])
-          " :key="s[1]" class="seg-row">
-            <label class="seg-check">
-              <input type="checkbox" v-model="genForm.segments[s[1]].enabled" @change="refreshPreview" />
-              <span>{{ s[0] }}</span>
-            </label>
-            <input v-model="genForm.segments[s[1]].prefix" class="inp" placeholder="前缀" :disabled="!genForm.segments[s[1]].enabled" @blur="refreshPreview" />
-            <input v-model.number="genForm.segments[s[1]].pad" class="inp xs" type="number" min="0" :disabled="!genForm.segments[s[1]].enabled" @change="refreshPreview" />
-          </div>
+          ]" :key="s[1]">
+            <!-- 巷道未勾选时：显示独立的巷道编码输入 -->
+            <div v-if="s[1] === 'aisle' && !genForm.segments.aisle.enabled" class="seg-row">
+              <label class="seg-check">
+                <input type="checkbox" v-model="genForm.segments.aisle.enabled" @change="refreshPreview" />
+                <span>巷道</span>
+              </label>
+              <input v-model="genForm.aisleCode" class="inp" placeholder="巷道编码（如 A01）" @blur="refreshPreview" />
+            </div>
+            <!-- 正常分段行（巷道已勾选 或 非巷道） -->
+            <div v-else class="seg-row">
+              <label class="seg-check">
+                <input type="checkbox" v-model="genForm.segments[s[1]].enabled" @change="refreshPreview" />
+                <span>{{ s[0] }}</span>
+              </label>
+              <input v-model="genForm.segments[s[1]].prefix" class="inp" placeholder="前缀" :disabled="!genForm.segments[s[1]].enabled" @blur="refreshPreview" />
+              <input v-model.number="genForm.segments[s[1]].pad" class="inp xs" type="number" min="0" :disabled="!genForm.segments[s[1]].enabled" @change="refreshPreview" />
+            </div>
+          </template>
         </div>
 
         <!-- 范围 -->
         <div class="ranges">
-          <div class="rng" v-for="r in ([
+          <div class="rng" v-for="r in [
             ['巷道', 'aisle'], ['排', 'row'], ['列', 'col'], ['层', 'layer'],
-          ] as [string, SegmentKey][])
-          " :key="r[1]">
+          ]" :key="r[1]">
             <span class="rng-title">{{ r[0] }}</span>
             <div class="rng-inputs">
-              <input v-model.number="genForm.range[(r[1] + 'Min') as RangeField]" class="inp xs" type="number" @change="refreshPreview" />
+              <input v-model.number="genForm.range[r[1] + 'Min']" class="inp xs" type="number" @change="refreshPreview" />
               <span>~</span>
-              <input v-model.number="genForm.range[(r[1] + 'Max') as RangeField]" class="inp xs" type="number" @change="refreshPreview" />
+              <input v-model.number="genForm.range[r[1] + 'Max']" class="inp xs" type="number" @change="refreshPreview" />
             </div>
           </div>
         </div>
