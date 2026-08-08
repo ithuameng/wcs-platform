@@ -263,9 +263,9 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      * 解析目标位，使用可配置的主查找策略 + 降级链。
      */
     private String resolveToWithAisleLock(PositionService ps, CustomStrategy.StepDef def,
-                                           String taskNo, String storageAisle, Integer storageRowNo,
-                                           java.util.ArrayList<Position> lockedPositions,
-                                           List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
+                                          String taskNo, String storageAisle, Integer storageRowNo,
+                                          java.util.ArrayList<Position> lockedPositions,
+                                          List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
         ZoneType toZone = parseZone(def.getToZone());
         PositionState expectTo = parseState(def.getToExpect());
         Set<String> excludes = parseExcludes(def.getExcludeCodes());
@@ -284,9 +284,9 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      * 解析源位，使用可配置的主查找策略 + 降级链。
      */
     private String resolveFromWithAisleLock(PositionService ps, CustomStrategy.StepDef def,
-                                             String taskNo, String storageAisle, Integer storageRowNo,
-                                             java.util.ArrayList<Position> lockedPositions,
-                                             List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
+                                            String taskNo, String storageAisle, Integer storageRowNo,
+                                            java.util.ArrayList<Position> lockedPositions,
+                                            List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
         ZoneType fromZone = parseZone(def.getFromZone());
         PositionState expectFrom = parseState(def.getFromExpect());
         Set<String> excludes = parseExcludes(def.getExcludeCodes());
@@ -310,10 +310,10 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      *   - 其他 → 简单查找
      */
     private String resolvePrimary(PositionService ps, ZoneType zone, PositionState expectState,
-                                   String taskNo, String storageAisle, Integer storageRowNo,
-                                   Set<String> excludes, java.util.ArrayList<Position> lockedPositions,
-                                   String primaryScope,
-                                   List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
+                                  String taskNo, String storageAisle, Integer storageRowNo,
+                                  Set<String> excludes, java.util.ArrayList<Position> lockedPositions,
+                                  String primaryScope,
+                                  List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
         // 如果配置了 primaryScope，直接按指定策略查找（跳过区域默认逻辑）
         if (primaryScope != null && !primaryScope.isEmpty()) {
             log.info("[{}] 主查找使用指定策略: zone={}, scope={}", strategyName, zone, primaryScope);
@@ -411,11 +411,11 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      * 每级根据 scope 调用不同的 PositionService 方法。
      */
     private String resolveFallbackChain(PositionService ps,
-                                         List<CustomStrategy.FallbackSource> fallbackSources,
-                                         String taskNo, String storageAisle, Integer storageRowNo,
-                                         java.util.ArrayList<Position> lockedPositions,
-                                         String positionLabel,
-                                         List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
+                                        List<CustomStrategy.FallbackSource> fallbackSources,
+                                        String taskNo, String storageAisle, Integer storageRowNo,
+                                        java.util.ArrayList<Position> lockedPositions,
+                                        String positionLabel,
+                                        List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
         if (fallbackSources == null || fallbackSources.isEmpty()) return null;
 
         for (int i = 0; i < fallbackSources.size(); i++) {
@@ -456,13 +456,13 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      * 根据 scope 执行不同的查找策略。
      */
     private Position resolveByScope(PositionService ps, ZoneType zone, PositionState expectState,
-                                     String taskNo, String storageAisle, Integer storageRowNo,
-                                     Set<String> excludes, String scope) {
+                                    String taskNo, String storageAisle, Integer storageRowNo,
+                                    Set<String> excludes, String scope) {
         switch (scope) {
             case "SAME_AISLE":
-                // 同巷道查找（DOCK 专用）
+                // 同巷道查找（不限排）：优先在同巷道任意排找可用位，减少跨巷道移动
                 if (storageAisle != null) {
-                    return ps.findAndLockByAisleAndRow(zone, expectState, taskNo, storageAisle, storageRowNo, excludes);
+                    return ps.findAndLock(zone, expectState, taskNo, storageAisle);
                 }
                 return ps.findAndLockByCodeAscending(zone, expectState, taskNo, excludes);
 
@@ -506,7 +506,7 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      * 用于腾位场景中，后续步骤复用前序步骤锁定的库位。
      */
     private Position findLockedByTaskInAisle(java.util.ArrayList<Position> lockedPositions,
-                                              ZoneType zone, String aisleCode) {
+                                             ZoneType zone, String aisleCode) {
         if (lockedPositions == null || zone == null) return null;
         for (Position p : lockedPositions) {
             if (p.getZoneType() == zone
@@ -623,8 +623,8 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      * @param rejectReason 排除原因（selected=false 时）
      */
     private void traceCandidate(List<StrategyDecisionTrace.CandidatePosition> candidates,
-                                 Position pos, ZoneType zone, PositionState expectState,
-                                 String searchRound, boolean selected, String rejectReason) {
+                                Position pos, ZoneType zone, PositionState expectState,
+                                String searchRound, boolean selected, String rejectReason) {
         if (candidates == null) return;
         if (selected && pos != null) {
             candidates.add(StrategyDecisionTrace.CandidatePosition.selected(

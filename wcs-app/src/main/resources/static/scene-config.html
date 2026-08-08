@@ -1785,8 +1785,11 @@
   freeBuffer = <span class="fn">findFreeInboundBuffer</span>(excludes={source})
              <span class="cm">// 入库缓存区按编码升序找 FREE 位</span>
   <span class="kw">if</span> (freeBuffer == <span class="kw">null</span>)
+    freeBuffer = <span class="fn">findFreeDockSameAisle</span>(storageAisle)
+               <span class="cm">// 降级1：同巷道 DOCK(FREE) 不限排</span>
+  <span class="kw">if</span> (freeBuffer == <span class="kw">null</span>)
     freeBuffer = <span class="fn">findFreeInNearestAisle</span>(storageAisle)
-               <span class="cm">// 降级：从最近巷道找入库缓存区 FREE 位</span>
+               <span class="cm">// 降级2：跨巷道最近扩散找 DOCK(FREE)</span>
 
   <span class="kw">if</span> (freeBuffer == <span class="kw">null</span>) {
     <span class="fn">unlock</span>(dockWithRack)
@@ -1846,8 +1849,11 @@
   rackSrc = <span class="fn">findHAS_RACK_InOutboundBuffer</span>(excludes={target})
           <span class="cm">// 优先从出库缓存区找 HAS_RACK 空架</span>
   <span class="kw">if</span> (rackSrc == <span class="kw">null</span>)
+    rackSrc = <span class="fn">findHAS_RACK_DockSameAisle</span>(storageAisle)
+            <span class="cm">// 降级1：同巷道 DOCK(HAS_RACK) 不限排</span>
+  <span class="kw">if</span> (rackSrc == <span class="kw">null</span>)
     rackSrc = <span class="fn">findHAS_RACK_InNearestAisle</span>(storageAisle)
-            <span class="cm">// 降级：从附近巷道找 DOCK(HAS_RACK) 空架</span>
+            <span class="cm">// 降级2：跨巷道最近扩散找 DOCK(HAS_RACK)</span>
 
   <span class="kw">if</span> (rackSrc == <span class="kw">null</span>) {
     <span class="fn">unlock</span>(freeDock)
