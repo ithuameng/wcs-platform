@@ -74,3 +74,17 @@ export async function deletePluginJar(jarName: string): Promise<unknown> {
     .post(`/plugin/delete/${encodeURIComponent(jarName)}`)
     .then(unwrap);
 }
+
+/** 下载策略开发模板源码（zip） */
+export async function downloadTemplate(): Promise<void> {
+  const res = await http.get("/plugin/template", { responseType: "blob" });
+  const blob = new Blob([res.data], { type: "application/zip" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "wcs-strategy-template.zip";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

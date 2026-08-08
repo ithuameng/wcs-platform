@@ -24,6 +24,9 @@
     <div class="toolbar">
       <span class="toolbar-tip">上传策略 Jar 后立即热加载，无需重启应用</span>
       <div class="toolbar-right">
+        <button class="btn btn-primary" @click="downloadCode" :disabled="downloading">
+          <Download :size="14" :class="{ spinning: downloading }" /> 下载模板
+        </button>
         <button class="btn btn-ghost" @click="loadData" :disabled="loading">
           <RefreshCw :size="14" :class="{ spinning: loading }" /> 刷新
         </button>
@@ -135,13 +138,14 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from "vue";
-import { RefreshCw, RotateCcw, Trash2, Boxes, PackagePlus, Loader2 } from "lucide-vue-next";
+import { RefreshCw, RotateCcw, Trash2, Boxes, PackagePlus, Loader2, Download } from "lucide-vue-next";
 import {
   getPluginList,
   uploadPlugin,
   reloadAllPlugins,
   reloadPluginJar,
   deletePluginJar,
+  downloadTemplate,
 } from "@/api/plugin";
 import type { PluginJarInfo } from "@/api/plugin";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -151,6 +155,7 @@ import { useConfirm } from "@/composables/useConfirm";
 const loading = ref(false);
 const reloading = ref(false);
 const uploading = ref(false);
+const downloading = ref(false);
 const uploadingFile = ref("");
 const dragging = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -241,6 +246,18 @@ async function doUpload(file: File) {
 }
 
 // ==================== 操作 ====================
+async function downloadCode() {
+  downloading.value = true;
+  try {
+    await downloadTemplate();
+    notify("已开始下载策略开发模板");
+  } catch (e: any) {
+    notify("下载模板失败: " + (e?.message || "请检查后端服务"), "err");
+  } finally {
+    downloading.value = false;
+  }
+}
+
 async function doReloadAll() {
   reloading.value = true;
   try {
