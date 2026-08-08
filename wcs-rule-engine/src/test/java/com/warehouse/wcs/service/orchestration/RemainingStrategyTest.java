@@ -70,7 +70,7 @@ class RemainingStrategyTest {
     @Test
     void inboundWithClear_withoutDesignatedDock_buildsThreeSteps() {
         when(aisleDockConfigService.getByAisle(AISLE)).thenReturn(noDockConfig());
-        when(ps.findAndLockByAisleAndRow(eq(ZoneType.DOCK), eq(PositionState.HAS_RACK), anyString(), eq(AISLE), eq(1)))
+        when(ps.findAndLockExactRow(eq(ZoneType.DOCK), eq(PositionState.HAS_RACK), anyString(), eq(AISLE), eq(1)))
                 .thenReturn(pos("D1", ZoneType.DOCK, PositionState.HAS_RACK));
         when(ps.findAndLockByCodeAscending(eq(ZoneType.INBOUND_BUFFER), eq(PositionState.FREE), anyString(), any()))
                 .thenReturn(pos("IB1", ZoneType.INBOUND_BUFFER, PositionState.FREE));
@@ -117,7 +117,7 @@ class RemainingStrategyTest {
         // 指定接驳位路径找不到 HAS_RACK 空架：直接返回 null（仅打 error 日志，不登记失败原因）
         when(aisleDockConfigService.getByAisle(AISLE)).thenReturn(inboundConfig(Collections.singleton("D1")));
         when(ps.findAndLockInDesignatedCodes(any(), any(), anyString(), any())).thenReturn(null);
-        when(ps.findAndLockByAisleAndRow(any(), any(), anyString(), any(), any())).thenReturn(null);
+        when(ps.findAndLockExactRow(any(), any(), anyString(), any(), any())).thenReturn(null);
 
         OrchestrationContext ctx = new OrchestrationContext(ps, "T-IN-C",
                 "B1", PositionState.HAS_RACK_GOODS, "ST1", PositionState.FREE,
@@ -133,7 +133,7 @@ class RemainingStrategyTest {
     void inboundWithClear_noFreeBuffer_returnsNullWithReason() {
         // 已找到接驳位，但所有入缓存区均无 FREE 位：解锁接驳位并登记失败原因
         when(aisleDockConfigService.getByAisle(AISLE)).thenReturn(noDockConfig());
-        when(ps.findAndLockByAisleAndRow(eq(ZoneType.DOCK), eq(PositionState.HAS_RACK), anyString(), eq(AISLE), eq(1)))
+        when(ps.findAndLockExactRow(eq(ZoneType.DOCK), eq(PositionState.HAS_RACK), anyString(), eq(AISLE), eq(1)))
                 .thenReturn(pos("D1", ZoneType.DOCK, PositionState.HAS_RACK));
         when(ps.findAndLockByCodeAscending(eq(ZoneType.INBOUND_BUFFER), eq(PositionState.FREE), anyString(), any()))
                 .thenReturn(null);
@@ -155,7 +155,7 @@ class RemainingStrategyTest {
     @Test
     void outboundWithReplenish_buildsThreeSteps() {
         when(aisleDockConfigService.getByAisle(AISLE)).thenReturn(noDockConfig());
-        when(ps.findAndLockByAisleAndRow(eq(ZoneType.DOCK), eq(PositionState.FREE), anyString(), eq(AISLE), eq(1)))
+        when(ps.findAndLockExactRow(eq(ZoneType.DOCK), eq(PositionState.FREE), anyString(), eq(AISLE), eq(1)))
                 .thenReturn(pos("D1", ZoneType.DOCK, PositionState.FREE));
         when(ps.findAndLockByCodeAscending(eq(ZoneType.OUTBOUND_BUFFER), eq(PositionState.HAS_RACK), anyString(), any()))
                 .thenReturn(pos("OB1", ZoneType.OUTBOUND_BUFFER, PositionState.HAS_RACK));
@@ -183,7 +183,7 @@ class RemainingStrategyTest {
     @Test
     void outboundWithReplenish_noFreeDock_returnsNullWithReason() {
         when(aisleDockConfigService.getByAisle(AISLE)).thenReturn(noDockConfig());
-        when(ps.findAndLockByAisleAndRow(any(), any(), anyString(), any(), any())).thenReturn(null);
+        when(ps.findAndLockExactRow(any(), any(), anyString(), any(), any())).thenReturn(null);
 
         OrchestrationContext ctx = new OrchestrationContext(ps, "T-OUT-C",
                 "ST1", PositionState.HAS_RACK_GOODS, "OB2", PositionState.FREE,

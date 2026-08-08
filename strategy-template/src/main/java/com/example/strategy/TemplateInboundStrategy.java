@@ -14,6 +14,7 @@ import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.strategy.sdk.StrategyCapability;
 import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -29,8 +30,7 @@ import java.util.Set;
  *   <li>继承此模板，修改 build() 方法实现你的业务逻辑</li>
  *   <li>修改 {@code @StrategyMetadata} 中的名称、描述和分组</li>
  *   <li>{@code mvn package} 生成 Jar</li>
- *   <li>将 Jar 放入 WCS 平台运行目录下的 {@code plugins/} 目录</li>
- *   <li>下次扫描时自动加载（或重启后生效）</li>
+ *   <li>在 WCS 前端「策略插件」页面上传 Jar，立即热加载；或放入运行目录 {@code plugins/} 后调用重载</li>
  * </ol>
  *
  * <p>能力声明：需要潜伏AGV + 搬运AGV + 接驳位，共3步入库。
@@ -78,9 +78,12 @@ public class TemplateInboundStrategy implements OrchestrationStrategy {
                     "巷道 " + storageAisleCode + " 无可用接驳位");
             return null;
         }
-        trace.addCandidate(new StrategyDecisionTrace.CandidatePosition(
-                "接驳位", dock.getCode(), dock.getRow(),
-                dock.getCode().contains(storageAisleCode) ? "同巷道" : "降级", null));
+        if (trace != null) {
+            trace.addCandidate(StrategyDecisionTrace.CandidatePosition.selected(
+                    dock.getPositionCode(), dock.getAisleCode(), dock.getRowNo(),
+                    "DOCK", "FREE",
+                    dock.getPositionCode().contains(storageAisleCode) ? "同巷道" : "降级"));
+        }
 
         // Step 2: 接驳位 → 存储位（搬运AGV）
         Position target = ps.getPosition(ctx.getTargetCode());
@@ -91,29 +94,35 @@ public class TemplateInboundStrategy implements OrchestrationStrategy {
 
         String step1Id = StepBuilder.generateStepId();
         TaskStep step1 = StepBuilder.buildStep(ps, step1Id, taskNo, 1,
-                StepType.LATENT, sourcePos.getCode(), dock.getCode(),
+                StepType.LATENT, sourcePos.getPositionCode(), dock.getPositionCode(),
                 PositionState.HAS_RACK_GOODS, PositionState.FREE,
                 PositionState.FREE, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(step1Id, StepType.LATENT,
-                        sourcePos.getCode(), dock.getCode()),
+                        sourcePos.getPositionCode(), dock.getPositionCode()),
                 storageAisleCode);
         plan.addStep(step1);
 
         String step2Id = StepBuilder.generateStepId();
         TaskStep step2 = StepBuilder.buildStep(ps, step2Id, taskNo, 2,
-                StepType.CARRY, dock.getCode(), target.getCode(),
+                StepType.CARRY, dock.getPositionCode(), target.getPositionCode(),
                 PositionState.HAS_RACK_GOODS, PositionState.FREE,
                 PositionState.HAS_RACK, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(step2Id, StepType.CARRY,
-                        dock.getCode(), target.getCode()),
+                        dock.getPositionCode(), target.getPositionCode()),
                 storageAisleCode);
         plan.addStep(step2);
 
         // 记录成功追踪
-        List<StrategyDecisionTrace.StepSummary> summaries = List.of(
-                new StrategyDecisionTrace.StepSummary("Step1", "潜伏搬运", sourcePos.getCode(), dock.getCode()),
-                new StrategyDecisionTrace.StepSummary("Step2", "搬运转运", dock.getCode(), target.getCode()));
-        ctx.traceSuccess(summaries);
+        if (trace != null) {
+            List<StrategyDecisionTrace.StepSummary> summaries = Arrays.asList(
+                    new StrategyDecisionTrace.StepSummary(1, "LATENT",
+                            sourcePos.getPositionCode(), dock.getPositionCode(),
+                            "HAS_RACK_GOODS→FREE", "FREE→HAS_RACK_GOODS"),
+                    new StrategyDecisionTrace.StepSummary(2, "CARRY",
+                            dock.getPositionCode(), target.getPositionCode(),
+                            "HAS_RACK_GOODS→HAS_RACK", "FREE→HAS_RACK_GOODS"));
+            ctx.traceSuccess(summaries);
+        }
 
         return plan;
     }

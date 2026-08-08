@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -34,7 +35,10 @@ public class StrategyPackRegistrar {
     private static final Logger log = LoggerFactory.getLogger(StrategyPackRegistrar.class);
 
     /** 已加载的 Jar → ClassLoader 映射，用于后续热卸载 */
-    private final Map<String, URLClassLoader> loadedPackClassLoaders = new LinkedHashMap<>();
+    private final Map<String, URLClassLoader> loadedPackClassLoaders = new ConcurrentHashMap<>();
+
+    /** Jar 绝对路径 → 该 Jar 中加载出的策略名，用于按 Jar 精准卸载 */
+    private final Map<String, List<String>> jarStrategyNames = new ConcurrentHashMap<>();
 
     /**
      * 扫描指定目录下的所有 .jar 文件，加载其中的 {@link OrchestrationStrategy} 实现。
@@ -44,7 +48,7 @@ public class StrategyPackRegistrar {
      */
     public List<OrchestrationStrategy> scanAndLoad(String pluginDir) {
         if (pluginDir == null || pluginDir.trim().isEmpty()) {
-            pluginDir = resolveDefaultPluginDir();
+            pluginDir = resolvePluginDir();
         }
 
         Path dir = Paths.get(pluginDir);
@@ -77,18 +81,26 @@ public class StrategyPackRegistrar {
 
     /**
      * 从单个 Jar 文件中加载策略类。
+     * 若该 Jar 已被加载过，会先卸载旧 ClassLoader（支持热替换，避免 Windows 上 Jar 文件被占用）。
+     *
+     * @return 加载出的策略实例列表（可能为空，表示 Jar 中没有合法策略类）
      */
-    private List<OrchestrationStrategy> loadFromJar(File jarFile) {
+    public List<OrchestrationStrategy> loadFromJar(File jarFile) {
         List<OrchestrationStrategy> strategies = new ArrayList<>();
         String jarPath = jarFile.getAbsolutePath();
 
+        // 若已加载过同名 Jar，先卸载旧 ClassLoader，释放文件句柄
+        unload(jarPath);
+
+        URLClassLoader classLoader = null;
         try {
-            URLClassLoader classLoader = new URLClassLoader(
+            classLoader = new URLClassLoader(
                     new URL[]{jarFile.toURI().toURL()},
                     OrchestrationStrategy.class.getClassLoader()
             );
             loadedPackClassLoaders.put(jarPath, classLoader);
 
+            List<String> jarStrategyNamesOfThisJar = new ArrayList<>();
             List<String> candidateClasses = scanJarForStrategyClasses(jarFile);
             for (String className : candidateClasses) {
                 try {
@@ -109,9 +121,10 @@ public class StrategyPackRegistrar {
 
                     OrchestrationStrategy instance = (OrchestrationStrategy) clazz.getDeclaredConstructor().newInstance();
                     String strategyName = getStrategyName(clazz, metadata);
+                    jarStrategyNamesOfThisJar.add(strategyName);
+                    strategies.add(instance);
                     log.info("从插件 Jar 加载策略: {} (类={}, jar={})",
                             strategyName, className, jarFile.getName());
-                    strategies.add(instance);
 
                 } catch (NoSuchMethodException e) {
                     log.error("策略类 {} 缺少无参构造器，跳过加载", className, e);
@@ -119,11 +132,42 @@ public class StrategyPackRegistrar {
                     log.error("加载策略类 {} 失败", className, e);
                 }
             }
+            jarStrategyNames.put(jarPath, jarStrategyNamesOfThisJar);
         } catch (Exception e) {
             log.error("从 Jar {} 加载策略失败", jarFile.getName(), e);
         }
 
+        if (strategies.isEmpty() && classLoader != null) {
+            // Jar 中没有任何合法策略，主动卸载避免句柄占用
+            unload(jarPath);
+        }
+
         return strategies;
+    }
+
+    /**
+     * 获取某个 Jar 中已加载出的策略名列表。
+     */
+    public List<String> getStrategiesByJar(String jarPath) {
+        List<String> names = jarStrategyNames.get(jarPath);
+        return names != null ? Collections.unmodifiableList(names) : Collections.emptyList();
+    }
+
+    /**
+     * 获取当前已加载的所有 Jar 绝对路径。
+     */
+    public Set<String> listLoadedJars() {
+        return Collections.unmodifiableSet(loadedPackClassLoaders.keySet());
+    }
+
+    /**
+     * 卸载全部插件 ClassLoader，清空加载记录。
+     */
+    public void unloadAll() {
+        List<String> paths = new ArrayList<>(loadedPackClassLoaders.keySet());
+        for (String path : paths) {
+            unload(path);
+        }
     }
 
     /**
@@ -162,7 +206,7 @@ public class StrategyPackRegistrar {
     /**
      * 解析默认插件目录：优先取系统属性 "wcs.plugins.dir"，否则取 classpath 下的 "plugins/"。
      */
-    private String resolveDefaultPluginDir() {
+    public String resolvePluginDir() {
         String sysProp = System.getProperty("wcs.plugins.dir");
         if (sysProp != null && !sysProp.trim().isEmpty()) {
             return sysProp;
@@ -175,6 +219,7 @@ public class StrategyPackRegistrar {
      * 卸载指定 Jar 的 ClassLoader，释放资源。
      */
     public void unload(String jarPath) {
+        jarStrategyNames.remove(jarPath);
         URLClassLoader cl = loadedPackClassLoaders.remove(jarPath);
         if (cl != null) {
             try {

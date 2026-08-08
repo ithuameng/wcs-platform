@@ -9,6 +9,12 @@ spring:
   application:
     name: wcs-platform
 
+  # 文件上传（策略插件 Jar）
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
   # ==========================================
   # MySQL 数据源配置
   # ==========================================

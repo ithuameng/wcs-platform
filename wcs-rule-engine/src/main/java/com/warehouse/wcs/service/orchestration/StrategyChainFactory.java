@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
+import java.io.File;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -35,8 +36,8 @@ public class StrategyChainFactory {
     /** 自定义策略注册表（懒加载缓存） */
     private final Map<String, DynamicCustomStrategy> customStrategyCache = new ConcurrentHashMap<>();
 
-    /** 插件策略注册表（由 StrategyPackRegistrar 加载的外部 Jar） */
-    private final Map<String, OrchestrationStrategy> pluginStrategyRegistry = new LinkedHashMap<>();
+    /** 插件策略注册表（由 StrategyPackRegistrar 加载的外部 Jar，ConcurrentHashMap 支持与热重载并发读写） */
+    private final Map<String, OrchestrationStrategy> pluginStrategyRegistry = new ConcurrentHashMap<>();
 
     /** 内置策略的能力清单（从策略实例自声明动态构建，不再硬编码） */
     private final Map<String, StrategyCapability> builtinCapabilities;
@@ -102,6 +103,87 @@ public class StrategyChainFactory {
         } catch (Exception e) {
             log.warn("扫描 plugins/ 目录失败（无 plugins/ 目录时可忽略）: {}", e.getMessage());
         }
+    }
+
+    /**
+     * 热重载全部插件策略：卸载所有插件 ClassLoader，重新扫描 plugins/ 目录。
+     * 供前端上传/重载 API 调用，无需重启应用。
+     *
+     * @return 本次加载出的策略名列表
+     */
+    public synchronized List<String> reloadPlugins() {
+        packRegistrar.unloadAll();
+        pluginStrategyRegistry.clear();
+        List<String> names = new ArrayList<>();
+        try {
+            List<OrchestrationStrategy> plugins = packRegistrar.scanAndLoad(null);
+            for (OrchestrationStrategy plugin : plugins) {
+                String name = resolveStrategyName(plugin.getClass());
+                if (pluginStrategyRegistry.containsKey(name)) {
+                    log.warn("插件策略名称冲突，已覆盖: {}", name);
+                }
+                pluginStrategyRegistry.put(name, plugin);
+                names.add(name);
+                log.info("热重载加载插件策略: {} (plugins/ 目录)", name);
+            }
+            log.info("插件策略热重载完成，共加载 {} 个策略", names.size());
+        } catch (Exception e) {
+            log.warn("热重载插件策略失败: {}", e.getMessage());
+        }
+        return names;
+    }
+
+    /**
+     * 安装/加载单个插件 Jar（上传后调用），并注册其中的策略。
+     * 若该 Jar 之前已加载，会先卸载旧 ClassLoader 与旧策略，实现热替换。
+     *
+     * @param jarFile 已落盘到 plugins/ 目录的 Jar 文件
+     * @return 本次加载出的策略名列表（空表示 Jar 中没有合法策略）
+     */
+    public synchronized List<String> installPlugin(File jarFile) {
+        uninstallPlugin(jarFile);
+        List<String> names = new ArrayList<>();
+        try {
+            List<OrchestrationStrategy> loaded = packRegistrar.loadFromJar(jarFile);
+            for (OrchestrationStrategy plugin : loaded) {
+                String name = resolveStrategyName(plugin.getClass());
+                if (pluginStrategyRegistry.containsKey(name)) {
+                    log.warn("插件策略名称冲突，已覆盖: {} (jar={})", name, jarFile.getName());
+                }
+                pluginStrategyRegistry.put(name, plugin);
+                names.add(name);
+                log.info("安装插件策略: {} (jar={})", name, jarFile.getName());
+            }
+        } catch (Exception e) {
+            log.warn("安装插件 {} 失败: {}", jarFile.getName(), e.getMessage());
+        }
+        return names;
+    }
+
+    /**
+     * 卸载单个插件 Jar：移除其注册的策略并关闭对应 ClassLoader。
+     */
+    public synchronized void uninstallPlugin(File jarFile) {
+        String jarPath = jarFile.getAbsolutePath();
+        for (String name : packRegistrar.getStrategiesByJar(jarPath)) {
+            pluginStrategyRegistry.remove(name);
+            log.info("卸载插件策略: {} (jar={})", name, jarFile.getName());
+        }
+        packRegistrar.unload(jarPath);
+    }
+
+    /**
+     * 获取当前插件的加载器，供 Controller 管理插件目录使用。
+     */
+    public StrategyPackRegistrar getPackRegistrar() {
+        return packRegistrar;
+    }
+
+    /**
+     * 获取插件存放目录（上传的 Jar 落盘位置，与扫描目录一致）。
+     */
+    public String getPluginDir() {
+        return packRegistrar.resolvePluginDir();
     }
 
     /**

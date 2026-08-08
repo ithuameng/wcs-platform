@@ -28,6 +28,7 @@ import {
   BarChart3,
   Loader2,
   Box,
+  Package,
 } from "lucide-vue-next";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -42,6 +43,7 @@ import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
+import StrategyPlugin from "@/views/StrategyPlugin.vue";
 import DigitalTwin3D from "@/views/DigitalTwin3D.vue";
 import SetupWizard from "@/views/SetupWizard.vue";
 import { getSetupStatus } from "@/api/setup";
@@ -61,6 +63,7 @@ type PageKey =
   | "callback"
   | "aisleDock"
   | "zoneType"
+  | "plugin"
   | "lab"
   | "trace"
   | "twin";
@@ -107,6 +110,7 @@ const navGroups: {
     items: [
       { key: "aisleDock", label: "接驳位配置", icon: ArrowRightLeft },
       { key: "zoneType", label: "库区类型", icon: Boxes },
+      { key: "plugin", label: "策略插件", icon: Package },
     ],
   },
   {
@@ -132,6 +136,7 @@ const pages: Record<PageKey, any> = {
   callback: CallbackRecord,
   aisleDock: AisleDockConfig,
   zoneType: ZoneTypeManage,
+  plugin: StrategyPlugin,
   lab: SimulationLab,
   trace: StrategyTraceViewer,
   twin: DigitalTwin3D,

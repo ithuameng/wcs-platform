@@ -21,6 +21,7 @@
     <description>WCS任务编排调度系统 — 连接WMS与AGV的核心编排层（多模块父工程）</description>
 
     <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.version>1.8</java.version>
         <javafx.version>17.0.6</javafx.version>
         <s7.version>2.1</s7.version>

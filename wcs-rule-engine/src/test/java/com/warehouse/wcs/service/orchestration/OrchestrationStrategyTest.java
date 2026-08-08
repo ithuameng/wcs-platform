@@ -138,7 +138,7 @@ class OrchestrationStrategyTest {
         when(ps.getPosition("ST1")).thenReturn(pos("ST1", ZoneType.STORAGE, PositionState.FREE));
         when(ps.getPosition("D1")).thenReturn(pos("D1", ZoneType.DOCK, PositionState.FREE));
         when(aisleDockConfigService.getByAisle(AISLE)).thenReturn(noDockConfig()); // 未配置指定接驳位
-        when(ps.findAndLockByAisleAndRow(eq(ZoneType.DOCK), eq(PositionState.FREE), anyString(), eq(AISLE), eq(1)))
+        when(ps.findAndLockExactRow(eq(ZoneType.DOCK), eq(PositionState.FREE), anyString(), eq(AISLE), eq(1)))
                 .thenReturn(pos("D1", ZoneType.DOCK, PositionState.FREE));
 
         OrchestrationContext ctx = new OrchestrationContext(ps, "T-IN",
@@ -149,7 +149,7 @@ class OrchestrationStrategyTest {
 
         assertThat(plan).isNotNull();
         assertThat(plan.getTotalSteps()).isEqualTo(2);
-        verify(ps).findAndLockByAisleAndRow(eq(ZoneType.DOCK), eq(PositionState.FREE), anyString(), eq(AISLE), eq(1));
+        verify(ps).findAndLockExactRow(eq(ZoneType.DOCK), eq(PositionState.FREE), anyString(), eq(AISLE), eq(1));
     }
 
     @Test
