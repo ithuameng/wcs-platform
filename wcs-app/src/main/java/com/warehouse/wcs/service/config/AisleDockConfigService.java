@@ -1,6 +1,9 @@
 package com.warehouse.wcs.service.config;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.warehouse.wcs.entity.AisleDockConfigEntity;
 import com.warehouse.wcs.mapper.AisleDockConfigMapper;
 import com.warehouse.wcs.model.AisleDockConfig;
@@ -28,6 +31,11 @@ import java.util.stream.Collectors;
 public class AisleDockConfigService implements AisleDockProvider {
 
     private static final Logger log = LoggerFactory.getLogger(AisleDockConfigService.class);
+
+    private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    private static final TypeReference<Map<Integer, Set<String>>> MAP_INT_STR_SET_TYPE =
+            new TypeReference<Map<Integer, Set<String>>>() {};
 
     private final AisleDockConfigMapper mapper;
 
@@ -90,6 +98,8 @@ public class AisleDockConfigService implements AisleDockProvider {
         entity.setInboundDockCodes(setToCsv(config.getInboundDockCodes()));
         entity.setOutboundEnabled(config.isOutboundEnabled());
         entity.setOutboundDockCodes(setToCsv(config.getOutboundDockCodes()));
+        entity.setInboundDockCodesByRow(serializeRowConfig(config.getInboundDockCodesByRow()));
+        entity.setOutboundDockCodesByRow(serializeRowConfig(config.getOutboundDockCodesByRow()));
 
         if (existing != null) {
             mapper.update(entity, wrapper);
@@ -155,6 +165,8 @@ public class AisleDockConfigService implements AisleDockProvider {
                 .inboundDockCodes(csvToSet(entity.getInboundDockCodes()))
                 .outboundEnabled(Boolean.TRUE.equals(entity.getOutboundEnabled()))
                 .outboundDockCodes(csvToSet(entity.getOutboundDockCodes()))
+                .inboundDockCodesByRow(deserializeRowConfig(entity.getInboundDockCodesByRow()))
+                .outboundDockCodesByRow(deserializeRowConfig(entity.getOutboundDockCodesByRow()))
                 .build();
     }
 
@@ -179,5 +191,37 @@ public class AisleDockConfigService implements AisleDockProvider {
             return "";
         }
         return String.join(",", set);
+    }
+
+    // ==================== 排级 JSON 序列化 ====================
+
+    /**
+     * Map(Integer→Set(String)) → JSON 字符串
+     */
+    private String serializeRowConfig(Map<Integer, Set<String>> map) {
+        if (map == null || map.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(map);
+        } catch (JsonProcessingException e) {
+            log.error("排级接驳位配置序列化失败", e);
+            return null;
+        }
+    }
+
+    /**
+     * JSON 字符串 → Map(Integer→Set(String))
+     */
+    private Map<Integer, Set<String>> deserializeRowConfig(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            return Collections.emptyMap();
+        }
+        try {
+            return objectMapper.readValue(json, MAP_INT_STR_SET_TYPE);
+        } catch (JsonProcessingException e) {
+            log.error("排级接驳位配置反序列化失败: {}", json, e);
+            return Collections.emptyMap();
+        }
     }
 }

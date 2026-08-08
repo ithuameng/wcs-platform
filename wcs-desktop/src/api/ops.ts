@@ -229,6 +229,8 @@ export function saveDockConfig(payload: {
   outboundEnabled: boolean;
   inboundDockCodes: string[];
   outboundDockCodes: string[];
+  inboundDockCodesByRow?: Record<string, string[]>;
+  outboundDockCodesByRow?: Record<string, string[]>;
 }): Promise<OpResult> {
   return http.post("/aisle-dock-config/save", payload).then((r) => r.data);
 }

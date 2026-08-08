@@ -3,7 +3,6 @@ package com.warehouse.wcs.service.orchestration;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.config.spi.AisleDockProvider;
 import com.warehouse.wcs.service.position.PositionService;
-import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.strategy.sdk.StrategyCapability;
 import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
@@ -60,10 +59,41 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
         StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
 
         // 1. 查找 FREE 接驳位（补空架目标）
-        //    若配置了出库指定接驳位，则只在指定列表中查找；否则按排优先级查找
         AisleDockConfig aisleConfig = aisleDockConfigService.getByAisle(storageAisle);
+        Integer storageRowNo = ctx.getStorageRowNo();
         Position freeDock;
-        if (aisleConfig.isOutboundActive()) {
+
+        if (aisleConfig.hasRowLevelConfig()) {
+            // ========== 排级模式：仅从源存储位所在排查找 FREE 接驳位（不可跨排） ==========
+            java.util.Set<String> designatedCodes = aisleConfig.getOutboundDockCodesForRow(storageRowNo);
+            if (designatedCodes != null && !designatedCodes.isEmpty()) {
+                if (trace != null) {
+                    trace.setSearchScope("补空架模式(排级): 排=" + storageRowNo
+                            + " 指定接驳位=" + designatedCodes + ", 巷道=" + storageAisle + ", 期望状态=FREE");
+                }
+                freeDock = ps.findAndLockInDesignatedCodes(ZoneType.DOCK, PositionState.FREE,
+                        taskNo, designatedCodes);
+                if (freeDock == null && trace != null) {
+                    for (String code : designatedCodes) {
+                        Position p = ps.getPosition(code);
+                        if (p != null) {
+                            trace.addCandidate(StrategyDecisionTrace.CandidatePosition.rejected(
+                                    code, p.getAisleCode(), p.getRowNo(),
+                                    "DOCK", p.getState().name(),
+                                    "状态≠FREE(当前=" + p.getState().getDesc() + ")", "排级指定列表"));
+                        }
+                    }
+                }
+            } else {
+                if (trace != null) {
+                    trace.setSearchScope("补空架模式(排级): 巷道=" + storageAisle + ", 仅同排=" + storageRowNo
+                            + ", 不可跨排, 期望状态=FREE");
+                }
+                freeDock = ps.findAndLockExactRow(ZoneType.DOCK, PositionState.FREE,
+                        taskNo, storageAisle, storageRowNo);
+            }
+        } else if (aisleConfig.isOutboundActive()) {
+            // ========== 巷道级模式：原有逻辑（巷道级指定接驳位） ==========
             java.util.Set<String> designatedCodes = aisleConfig.getOutboundDockCodes();
             if (trace != null) {
                 trace.setSearchScope("补空架模式: 指定接驳位=" + designatedCodes + ", 巷道=" + storageAisle + ", 期望状态=FREE");
@@ -82,15 +112,22 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
                 }
             }
         } else {
+            // ========== 无任何配置：仅同排查找，不可跨排 ==========
             if (trace != null) {
-                trace.setSearchScope("补空架模式: 巷道=" + storageAisle + ", 优先同排" + ctx.getStorageRowNo() + ", 降级其他排, 期望状态=FREE");
+                trace.setSearchScope("补空架模式: 巷道=" + storageAisle + ", 仅同排=" + storageRowNo
+                        + ", 不可跨排, 期望状态=FREE");
             }
-            freeDock = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.FREE, taskNo, storageAisle, ctx.getStorageRowNo());
+            freeDock = ps.findAndLockExactRow(ZoneType.DOCK, PositionState.FREE, taskNo, storageAisle, storageRowNo);
         }
         if (freeDock == null) {
-            String reason = aisleConfig.isOutboundActive()
-                    ? "巷道 " + storageAisle + " 指定出库接驳位 " + aisleConfig.getOutboundDockCodes() + " 无 FREE 位可做补空架目标"
-                    : "巷道 " + storageAisle + " 接驳位无 FREE 位可做补空架目标";
+            String reason;
+            if (aisleConfig.hasRowLevelConfig()) {
+                reason = "巷道 " + storageAisle + " 排 " + storageRowNo + " 接驳位无 FREE 位可做补空架目标（排级模式：不可跨排）";
+            } else if (aisleConfig.isOutboundActive()) {
+                reason = "巷道 " + storageAisle + " 指定出库接驳位 " + aisleConfig.getOutboundDockCodes() + " 无 FREE 位可做补空架目标";
+            } else {
+                reason = "巷道 " + storageAisle + " 排 " + storageRowNo + " 接驳位无 FREE 位可做补空架目标（不可跨排）";
+            }
             if (trace != null) {
                 trace.setFailureReason("接驳位无FREE");
                 trace.setFailureDetail(reason);
@@ -117,10 +154,18 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
                 ZoneType.OUTBOUND_BUFFER, PositionState.HAS_RACK, taskNo, excludes);
 
         if (rackBuffer == null) {
-            // 降级：出库缓存区无空架，从附近巷道找 DOCK(HAS_RACK)
-            log.info("出库缓存区无 HAS_RACK 空架，降级到附近巷道查找");
+            // 降级1：出库缓存区无空架，先找同巷道 DOCK(HAS_RACK) 不限排
+            log.info("出库缓存区无 HAS_RACK 空架，优先同巷道 DOCK 查找 (巷道={})", storageAisle);
             if (trace != null) {
-                trace.setSearchScope(trace.getSearchScope() + " → 降级: findAndLockInNearestAisle(DOCK, HAS_RACK, " + storageAisle + ")");
+                trace.setSearchScope(trace.getSearchScope() + " → 降级1: 同巷道DOCK(HAS_RACK), 不限排");
+            }
+            rackBuffer = ps.findAndLock(ZoneType.DOCK, PositionState.HAS_RACK, taskNo, storageAisle);
+        }
+        if (rackBuffer == null) {
+            // 降级2：同巷道无空架，从附近巷道找 DOCK(HAS_RACK)
+            log.info("同巷道无 DOCK(HAS_RACK) 空架，降级到附近巷道查找");
+            if (trace != null) {
+                trace.setSearchScope(trace.getSearchScope() + " → 降级2: findAndLockInNearestAisle(DOCK, HAS_RACK, " + storageAisle + ")");
             }
             rackBuffer = ps.findAndLockInNearestAisle(
                     ZoneType.DOCK, PositionState.HAS_RACK, storageAisle, taskNo, null);
@@ -134,7 +179,7 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
                         "OUTBOUND_BUFFER|DOCK", "HAS_RACK",
                         "所有巷道均无HAS_RACK空架可用", "降级兜底"));
                 trace.setFailureReason("所有巷道均无HAS_RACK空架可用");
-                trace.setFailureDetail("搜索范围: OUTBOUND_BUFFER升序→DOCK最近巷道");
+                trace.setFailureDetail("搜索范围: OUTBOUND_BUFFER升序→同巷道DOCK不限排→DOCK最近巷道");
             }
             log.error("异常：所有巷道均无 HAS_RACK 空架可用");
             ctx.addFailureReason("OutboundWithReplenishStrategy", "所有巷道均无 HAS_RACK 空架可用");

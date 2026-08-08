@@ -287,8 +287,8 @@ public class PositionService implements PositionRollback {
      * @return 找到并锁定的库位，或 null
      */
     public Position findAndLockByAisleAndRow(ZoneType zone, PositionState state,
-                                              String taskId, String aisleCode,
-                                              Integer rowNo, Set<String> excludes) {
+                                             String taskId, String aisleCode,
+                                             Integer rowNo, Set<String> excludes) {
         if (zone == null || state == null) return null;
 
         // 第一轮：找同巷道 + 同排
@@ -328,8 +328,51 @@ public class PositionService implements PositionRollback {
      * 同巷道按排优先级查找并锁定（无排除列表的便捷重载）。
      */
     public Position findAndLockByAisleAndRow(ZoneType zone, PositionState state,
-                                              String taskId, String aisleCode, Integer rowNo) {
+                                             String taskId, String aisleCode, Integer rowNo) {
         return findAndLockByAisleAndRow(zone, state, taskId, aisleCode, rowNo, null);
+    }
+
+    /**
+     * 在指定巷道、指定排中查找并锁定（仅限该排，不做跨排降级）。
+     *
+     * 与 {@link #findAndLockByAisleAndRow} 不同，此方法仅验证同排行这一轮，
+     * 找不到直接返回 null，不尝试搜索同巷道的其他排。
+     * 适用于排级接驳位配置模式下，找不到同排接驳位则直接降级策略的场景。
+     *
+     * @param zone      目标区域
+     * @param state     期望状态
+     * @param taskId    锁定者 token
+     * @param aisleCode 必须匹配的巷道（null 则不限制巷道）
+     * @param rowNo     必须匹配的排号（null 则不按排过滤）
+     * @param excludes  排除的库位编码（可为 null）
+     * @return 找到并锁定的库位，或 null
+     */
+    public Position findAndLockExactRow(ZoneType zone, PositionState state,
+                                        String taskId, String aisleCode,
+                                        Integer rowNo, Set<String> excludes) {
+        if (zone == null || state == null) return null;
+
+        for (Position pos : positionMap.values()) {
+            if (pos.getZoneType() != zone) continue;
+            if (aisleCode != null && !aisleCode.equals(pos.getAisleCode())) continue;
+            if (rowNo != null && !rowNo.equals(pos.getRowNo())) continue;
+            if (excludes != null && excludes.contains(pos.getPositionCode())) continue;
+            if (pos.getLockedByTask() != null && pos.getLockedByTask().equals(taskId)
+                    && pos.getState() == PositionState.LOCKED) continue;
+            if (pos.casLock(state, taskId)) {
+                syncStateToDb(pos);
+                return pos;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 在指定巷道、指定排中查找并锁定（无排除列表的便捷重载）。
+     */
+    public Position findAndLockExactRow(ZoneType zone, PositionState state,
+                                        String taskId, String aisleCode, Integer rowNo) {
+        return findAndLockExactRow(zone, state, taskId, aisleCode, rowNo, null);
     }
 
     /**
@@ -345,7 +388,7 @@ public class PositionService implements PositionRollback {
      * @return 找到并锁定的库位，或 null
      */
     public Position findAndLockInDesignatedCodes(ZoneType zone, PositionState state,
-                                                  String taskId, Set<String> designatedCodes) {
+                                                 String taskId, Set<String> designatedCodes) {
         if (zone == null || state == null || designatedCodes == null || designatedCodes.isEmpty()) {
             return null;
         }

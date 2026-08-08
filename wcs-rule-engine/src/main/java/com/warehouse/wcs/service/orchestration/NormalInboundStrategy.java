@@ -3,7 +3,6 @@ package com.warehouse.wcs.service.orchestration;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.config.spi.AisleDockProvider;
 import com.warehouse.wcs.service.position.PositionService;
-import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.strategy.sdk.StrategyCapability;
 import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
@@ -50,9 +49,69 @@ public class NormalInboundStrategy implements OrchestrationStrategy {
 
         // 检查是否配置了入库指定接驳位
         AisleDockConfig aisleConfig = aisleDockConfigService.getByAisle(storageAisle);
+        Integer storageRowNo = ctx.getStorageRowNo();
         Position dock;
-        if (aisleConfig.isInboundActive()) {
-            // 只从指定接驳位中查找 FREE 状态
+
+        if (aisleConfig.hasRowLevelConfig()) {
+            // ========== 排级模式：只看目标存储位所在排的接驳位（不可跨排） ==========
+            java.util.Set<String> designatedCodes = aisleConfig.getInboundDockCodesForRow(storageRowNo);
+            if (designatedCodes != null && !designatedCodes.isEmpty()) {
+                // 该排配置了指定接驳位，仅在指定编码中查找
+                if (trace != null) {
+                    trace.setSearchScope("排级指定接驳位(排=" + storageRowNo + "): " + designatedCodes
+                            + ", 巷道=" + storageAisle + ", 期望状态=FREE");
+                }
+                dock = ps.findAndLockInDesignatedCodes(ZoneType.DOCK, PositionState.FREE,
+                        taskNo, designatedCodes);
+                if (dock == null) {
+                    if (trace != null) {
+                        for (String code : designatedCodes) {
+                            Position p = ps.getPosition(code);
+                            if (p != null) {
+                                trace.addCandidate(StrategyDecisionTrace.CandidatePosition.rejected(
+                                        code, p.getAisleCode(), p.getRowNo(),
+                                        "DOCK", p.getState().name(),
+                                        "状态≠FREE(当前=" + p.getState().getDesc() + ")", "排级指定列表"));
+                            }
+                        }
+                        trace.setFailureReason("排级指定接驳位无FREE");
+                        trace.setFailureDetail("排=" + storageRowNo + " " + designatedCodes);
+                    }
+                    ctx.addFailureReason("NormalInboundStrategy",
+                            "巷道 " + storageAisle + " 排 " + storageRowNo
+                                    + " 指定入库接驳位 " + designatedCodes + " 无 FREE 接驳位可用");
+                    return null;
+                }
+                if (trace != null) {
+                    trace.addCandidate(StrategyDecisionTrace.CandidatePosition.selected(
+                            dock.getPositionCode(), dock.getAisleCode(), dock.getRowNo(),
+                            "DOCK", "FREE", "排级指定列表(排=" + storageRowNo + ")"));
+                }
+            } else {
+                // 该排未配置指定接驳位，仅从同排查找（不可跨排）
+                if (trace != null) {
+                    trace.setSearchScope("排级模式: 巷道=" + storageAisle + ", 仅同排=" + storageRowNo
+                            + ", 不可跨排, 期望状态=FREE");
+                }
+                dock = ps.findAndLockExactRow(ZoneType.DOCK, PositionState.FREE,
+                        taskNo, storageAisle, storageRowNo);
+                if (dock == null) {
+                    if (trace != null) {
+                        trace.setFailureReason("同排无FREE接驳位");
+                        trace.setFailureDetail("巷道=" + storageAisle + ", 仅搜索排=" + storageRowNo + ", 不跨排降级");
+                    }
+                    ctx.addFailureReason("NormalInboundStrategy",
+                            "巷道 " + storageAisle + " 排 " + storageRowNo + " 无 FREE 接驳位可用（排级模式：不可跨排）");
+                    return null;
+                }
+                if (trace != null) {
+                    trace.addCandidate(StrategyDecisionTrace.CandidatePosition.selected(
+                            dock.getPositionCode(), dock.getAisleCode(), dock.getRowNo(),
+                            "DOCK", "FREE", "同排=" + storageRowNo));
+                }
+            }
+        } else if (aisleConfig.isInboundActive()) {
+            // ========== 巷道级模式：原有逻辑（巷道级指定接驳位） ==========
             java.util.Set<String> designatedCodes = aisleConfig.getInboundDockCodes();
             if (trace != null) {
                 trace.setSearchScope("指定接驳位: " + designatedCodes + ", 巷道=" + storageAisle + ", 期望状态=FREE");
@@ -60,7 +119,6 @@ public class NormalInboundStrategy implements OrchestrationStrategy {
             dock = ps.findAndLockInDesignatedCodes(ZoneType.DOCK, PositionState.FREE,
                     taskNo, designatedCodes);
             if (dock == null) {
-                // 追踪：记录所有指定接驳位均不可用
                 if (trace != null) {
                     for (String code : designatedCodes) {
                         Position p = ps.getPosition(code);
@@ -78,33 +136,31 @@ public class NormalInboundStrategy implements OrchestrationStrategy {
                         "巷道 " + storageAisle + " 指定入库接驳位 " + designatedCodes + " 无 FREE 接驳位可用");
                 return null;
             }
-            // 追踪：记录选中
             if (trace != null) {
                 trace.addCandidate(StrategyDecisionTrace.CandidatePosition.selected(
                         dock.getPositionCode(), dock.getAisleCode(), dock.getRowNo(),
                         "DOCK", "FREE", "指定列表"));
             }
         } else {
-            // 未配置指定接驳位：按排优先级查找锁定目标巷道内的 FREE 接驳位：优先同排，再找其他排
+            // ========== 无任何配置：仅同排查找，不可跨排 → 找不到则降级腾位 ==========
             if (trace != null) {
-                trace.setSearchScope("巷道=" + storageAisle + ", 优先同排" + ctx.getStorageRowNo() + ", 降级其他排, 期望状态=FREE");
+                trace.setSearchScope("巷道=" + storageAisle + ", 仅同排=" + storageRowNo
+                        + ", 不可跨排, 期望状态=FREE");
             }
-            dock = ps.findAndLockByAisleAndRow(ZoneType.DOCK, PositionState.FREE, taskNo, storageAisle, ctx.getStorageRowNo());
+            dock = ps.findAndLockExactRow(ZoneType.DOCK, PositionState.FREE, taskNo, storageAisle, storageRowNo);
             if (dock == null) {
                 if (trace != null) {
-                    trace.setFailureReason("接驳位无FREE");
-                    trace.setFailureDetail("巷道=" + storageAisle + ", 已尝试: 同排→其他排");
+                    trace.setFailureReason("同排无FREE接驳位");
+                    trace.setFailureDetail("巷道=" + storageAisle + ", 仅搜索排=" + storageRowNo + ", 不跨排降级");
                 }
-                ctx.addFailureReason("NormalInboundStrategy", "目标巷道 " + storageAisle + " 无 FREE 接驳位可用");
+                ctx.addFailureReason("NormalInboundStrategy",
+                        "巷道 " + storageAisle + " 排 " + storageRowNo + " 无 FREE 接驳位可用（不可跨排）");
                 return null;
             }
-            // 追踪：记录搜索范围和结果
             if (trace != null) {
                 trace.addCandidate(StrategyDecisionTrace.CandidatePosition.selected(
                         dock.getPositionCode(), dock.getAisleCode(), dock.getRowNo(),
-                        "DOCK", "FREE",
-                        dock.getRowNo() != null && dock.getRowNo().equals(ctx.getStorageRowNo())
-                                ? "第1轮:同排" : "第2轮:其他排"));
+                        "DOCK", "FREE", "同排=" + storageRowNo));
             }
         }
 

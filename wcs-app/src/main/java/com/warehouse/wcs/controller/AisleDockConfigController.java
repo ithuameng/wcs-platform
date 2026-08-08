@@ -113,12 +113,24 @@ public class AisleDockConfigController {
         @SuppressWarnings("unchecked")
         List<String> outboundCodes = (List<String>) body.get("outboundDockCodes");
 
+        // 排级配置：{ "1": ["DOCK_A01_1", "DOCK_A01_2"], "2": ["DOCK_A01_3"] }
+        @SuppressWarnings("unchecked")
+        Map<String, List<String>> inboundByRowRaw = (Map<String, List<String>>) body.get("inboundDockCodesByRow");
+        @SuppressWarnings("unchecked")
+        Map<String, List<String>> outboundByRowRaw = (Map<String, List<String>>) body.get("outboundDockCodesByRow");
+
+        // 转换为 Map<Integer, Set<String>>
+        Map<Integer, Set<String>> inboundByRow = parseRowConfig(inboundByRowRaw);
+        Map<Integer, Set<String>> outboundByRow = parseRowConfig(outboundByRowRaw);
+
         AisleDockConfig config = AisleDockConfig.builder()
                 .aisleCode(aisleCode)
                 .inboundEnabled(Boolean.TRUE.equals(inboundEnabled))
                 .inboundDockCodes(inboundCodes != null ? new LinkedHashSet<>(inboundCodes) : Collections.emptySet())
                 .outboundEnabled(Boolean.TRUE.equals(outboundEnabled))
                 .outboundDockCodes(outboundCodes != null ? new LinkedHashSet<>(outboundCodes) : Collections.emptySet())
+                .inboundDockCodesByRow(inboundByRow)
+                .outboundDockCodesByRow(outboundByRow)
                 .build();
 
         AisleDockConfig saved = service.save(config);
@@ -164,6 +176,40 @@ public class AisleDockConfigController {
         map.put("outboundEnabled", config.isOutboundEnabled());
         map.put("outboundDockCodes", new ArrayList<>(config.getOutboundDockCodes()));
         map.put("outboundActive", config.isOutboundActive());
+        // 排级配置
+        map.put("hasRowLevelConfig", config.hasRowLevelConfig());
+        map.put("inboundDockCodesByRow", convertRowConfigForApi(config.getInboundDockCodesByRow()));
+        map.put("outboundDockCodesByRow", convertRowConfigForApi(config.getOutboundDockCodesByRow()));
         return map;
+    }
+
+    /**
+     * Map<Integer, Set<String>> → JSON 兼容格式 Map<String, List<String>>
+     */
+    private Map<String, List<String>> convertRowConfigForApi(Map<Integer, Set<String>> rowConfig) {
+        if (rowConfig == null || rowConfig.isEmpty()) return Collections.emptyMap();
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        for (Map.Entry<Integer, Set<String>> entry : rowConfig.entrySet()) {
+            result.put(String.valueOf(entry.getKey()), new ArrayList<>(entry.getValue()));
+        }
+        return result;
+    }
+
+    /**
+     * 前端传的 { "1": [...] } → Map<Integer, Set<String>>
+     */
+    private Map<Integer, Set<String>> parseRowConfig(Map<String, List<String>> raw) {
+        if (raw == null || raw.isEmpty()) return Collections.emptyMap();
+        Map<Integer, Set<String>> result = new LinkedHashMap<>();
+        for (Map.Entry<String, List<String>> entry : raw.entrySet()) {
+            try {
+                Integer rowNo = Integer.parseInt(entry.getKey());
+                List<String> codes = entry.getValue();
+                result.put(rowNo, codes != null ? new LinkedHashSet<>(codes) : Collections.emptySet());
+            } catch (NumberFormatException ignored) {
+                // ignore invalid keys
+            }
+        }
+        return result;
     }
 }
