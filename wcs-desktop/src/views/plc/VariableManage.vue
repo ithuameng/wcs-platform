@@ -1,0 +1,644 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import {
+  Plus,
+  RefreshCw,
+  Search,
+  Pencil,
+  Trash2,
+  Download,
+  Upload,
+  FileSpreadsheet,
+  TerminalSquare,
+  Zap,
+} from "lucide-vue-next";
+import type { PlcVariable, PlcDevice } from "@/types/plc";
+import { PLC_DATA_TYPES, PLC_RW_OPTIONS, PLC_RW_TEXT } from "@/types/plc";
+import {
+  getVariables,
+  getDevices,
+  saveVariable,
+  togglePoll,
+  deleteVariable,
+  downloadVariablesExcel,
+  downloadVariableTemplate,
+  importVariables,
+  readVar,
+  writeVar,
+} from "@/api/plc";
+import Drawer from "@/components/Drawer.vue";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { useConfirm, confirm } from "@/composables/useConfirm";
+import { toast } from "@/composables/useToast";
+
+const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
+
+// ==================== 数据 ====================
+const devices = ref<PlcDevice[]>([]);
+const variables = ref<PlcVariable[]>([]);
+const loading = ref(false);
+const lastUpdate = ref("--");
+const deviceFilter = ref("");
+
+async function loadDevices() {
+  try {
+    devices.value = await getDevices();
+  } catch { /* 忽略 */ }
+}
+
+async function fetchData() {
+  loading.value = true;
+  try {
+    variables.value = await getVariables(deviceFilter.value || undefined);
+    lastUpdate.value = new Date().toLocaleTimeString();
+  } catch (e: any) {
+    toast("error", e?.message || "加载点表失败");
+  } finally {
+    loading.value = false;
+  }
+}
+
+const polling = ref<number>(0);
+let timer: any = null;
+function startPoll() {
+  stopPoll();
+  if (polling.value <= 0) return;
+  timer = setInterval(fetchData, polling.value * 1000);
+}
+function stopPoll() {
+  if (timer) { clearInterval(timer); timer = null; }
+}
+onMounted(() => { loadDevices(); fetchData(); startPoll(); });
+onBeforeUnmount(stopPoll);
+watch(polling, () => startPoll());
+watch(deviceFilter, () => { fetchData(); });
+
+// ==================== 统计 ====================
+const stats = computed(() => ({
+  total: variables.value.length,
+  polling: variables.value.filter((v) => v.pollEnable).length,
+}));
+
+// ==================== 筛选 ====================
+const keyword = ref("");
+const filterType = ref("");
+const filtered = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  return variables.value.filter((v) => {
+    if (filterType.value && v.dataType !== filterType.value) return false;
+    if (kw && !`${v.varName} ${v.varAddress} ${v.remark || ""}`.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+});
+
+function deviceName(code: string) {
+  return devices.value.find((d) => d.deviceCode === code)?.deviceName || code;
+}
+
+// ==================== 启停轮询 ====================
+const toggling = ref<Set<number>>(new Set());
+async function onTogglePoll(v: PlcVariable) {
+  if (toggling.value.has(v.id)) return;
+  toggling.value = new Set(toggling.value).add(v.id);
+  try {
+    await togglePoll(v.id, !v.pollEnable);
+    await fetchData();
+  } catch (e: any) {
+    toast("error", e?.message || "操作失败");
+  } finally {
+    const s = new Set(toggling.value);
+    s.delete(v.id);
+    toggling.value = s;
+  }
+}
+
+// ==================== 增删改 ====================
+const drawerOpen = ref(false);
+const saving = ref(false);
+const editing = ref<PlcVariable | null>(null);
+const form = ref<Record<string, any>>({});
+
+function blankForm() {
+  return {
+    deviceCode: deviceFilter.value || devices.value[0]?.deviceCode || "",
+    varName: "",
+    varAddress: "",
+    dataType: "BOOL",
+    readWrite: "READ_WRITE",
+    writeVerify: false,
+    pollEnable: true,
+    pollInterval: 1000,
+    strLength: 0,
+    remark: "",
+  };
+}
+function openCreate() {
+  editing.value = null;
+  form.value = blankForm();
+  drawerOpen.value = true;
+}
+function openEdit(v: PlcVariable) {
+  editing.value = v;
+  form.value = {
+    id: v.id,
+    deviceCode: v.deviceCode,
+    varName: v.varName,
+    varAddress: v.varAddress,
+    dataType: v.dataType,
+    readWrite: v.readWrite,
+    writeVerify: v.writeVerify ?? false,
+    pollEnable: v.pollEnable ?? true,
+    pollInterval: v.pollInterval ?? 1000,
+    strLength: v.strLength ?? 0,
+    remark: v.remark ?? "",
+  };
+  drawerOpen.value = true;
+}
+
+async function saveForm() {
+  if (!form.value.deviceCode) return toast("error", "请选择设备");
+  if (!form.value.varName?.trim()) return toast("error", "变量名不能为空");
+  if (!form.value.varAddress?.trim()) return toast("error", "PLC 地址不能为空");
+  saving.value = true;
+  try {
+    await saveVariable(form.value);
+    toast("success", editing.value ? "变量已更新" : "变量已创建");
+    drawerOpen.value = false;
+    await fetchData();
+  } catch (e: any) {
+    toast("error", e?.message || "保存失败");
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function onDelete(v: PlcVariable) {
+  const ok = await confirm({
+    title: "删除变量",
+    message: `确定删除变量 ${v.varName}（${v.varAddress}）？`,
+    danger: true,
+    confirmText: "确认删除",
+  });
+  if (!ok) return;
+  try {
+    const r = await deleteVariable(v.id);
+    if (r?.success === false) toast("error", r.message || "删除失败");
+    else { toast("success", "已删除"); await fetchData(); }
+  } catch (e: any) {
+    toast("error", e?.message || "删除失败");
+  }
+}
+
+// ==================== Excel 导入导出 ====================
+const importing = ref(false);
+async function onExport() {
+  if (!deviceFilter.value) return toast("info", "请先选择具体设备再导出");
+  try {
+    await downloadVariablesExcel(deviceFilter.value);
+    toast("success", "已开始下载点表 Excel");
+  } catch (e: any) {
+    toast("error", e?.message || "导出失败");
+  }
+}
+async function onTemplate() {
+  try {
+    await downloadVariableTemplate();
+    toast("success", "已下载导入模板");
+  } catch (e: any) {
+    toast("error", e?.message || "下载模板失败");
+  }
+}
+function onPickFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (!deviceFilter.value) return toast("info", "请先选择导入目标设备");
+  importing.value = true;
+  importVariables(deviceFilter.value, file)
+    .then((r) => {
+      if (r.failCount > 0) {
+        toast("info", `导入完成：成功 ${r.successCount}，失败 ${r.failCount}`);
+      } else {
+        toast("success", `导入成功：${r.successCount} 个点`);
+      }
+      fetchData();
+    })
+    .catch((e: any) => toast("error", e?.message || "导入失败"))
+    .finally(() => (importing.value = false));
+}
+
+// ==================== 手动读写 ====================
+const rwOpen = ref(false);
+const rwDevice = ref("");
+const rwVarName = ref("");
+const rwValue = ref("");
+const rwResult = ref<any>(null);
+const rwBusy = ref(false);
+
+const rwVarOptions = computed(() =>
+  variables.value.filter((v) => !rwDevice.value || v.deviceCode === rwDevice.value)
+);
+
+function openRw() {
+  rwDevice.value = deviceFilter.value || devices.value[0]?.deviceCode || "";
+  rwVarName.value = "";
+  rwValue.value = "";
+  rwResult.value = null;
+  rwOpen.value = true;
+}
+
+async function doRead() {
+  if (!rwDevice.value) return toast("error", "请选择设备");
+  if (!rwVarName.value) return toast("error", "请选择变量");
+  rwBusy.value = true;
+  try {
+    const val = await readVar(rwDevice.value, rwVarName.value);
+    rwResult.value = { ok: true, value: val, at: new Date().toLocaleTimeString() };
+  } catch (e: any) {
+    rwResult.value = { ok: false, value: e?.message || "读取失败", at: new Date().toLocaleTimeString() };
+  } finally {
+    rwBusy.value = false;
+  }
+}
+
+async function doWrite() {
+  if (!rwDevice.value) return toast("error", "请选择设备");
+  if (!rwVarName.value) return toast("error", "请选择变量");
+  const v = rwVarOptions.value.find((x) => x.varName === rwVarName.value);
+  let parsed: any = rwValue.value;
+  if (v?.dataType === "BOOL") {
+    parsed = ["true", "1", "yes", "on"].includes(String(rwValue.value).toLowerCase());
+  } else if (v?.dataType && v.dataType !== "STRING") {
+    const n = Number(rwValue.value);
+    if (rwValue.value.trim() !== "" && Number.isFinite(n)) parsed = n;
+  }
+  rwBusy.value = true;
+  try {
+    const r = await writeVar(rwDevice.value, rwVarName.value, parsed);
+    if (r?.success === false) toast("error", r.message || "写入失败");
+    else {
+      toast("success", "写入成功");
+      rwResult.value = { ok: true, value: `已写入 ${JSON.stringify(parsed)}`, at: new Date().toLocaleTimeString() };
+    }
+  } catch (e: any) {
+    toast("error", e?.message || "写入失败");
+  } finally {
+    rwBusy.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="page">
+    <!-- 顶部 -->
+    <div class="head card">
+      <div class="stats">
+        <div class="stat"><span class="num">{{ stats.total }}</span><span class="lbl">变量总数</span></div>
+        <div class="stat s-poll"><span class="num">{{ stats.polling }}</span><span class="lbl">轮询中</span></div>
+        <div class="stat"><span class="num">{{ devices.length }}</span><span class="lbl">设备数</span></div>
+      </div>
+
+      <div class="filters">
+        <select v-model="deviceFilter" class="input dev-sel">
+          <option value="">全部设备</option>
+          <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }} · {{ d.deviceName }}</option>
+        </select>
+        <div class="search">
+          <Search :size="15" />
+          <input v-model="keyword" class="input" placeholder="变量名 / 地址 / 备注" />
+        </div>
+        <select v-model="filterType" class="input">
+          <option value="">全部类型</option>
+          <option v-for="t in PLC_DATA_TYPES" :key="t" :value="t">{{ t }}</option>
+        </select>
+        <select v-model.number="polling" class="input sel-sm">
+          <option :value="0">不自动刷新</option>
+          <option :value="3">3s 刷新</option>
+          <option :value="5">5s 刷新</option>
+        </select>
+        <button class="btn" :disabled="loading" @click="fetchData">
+          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
+        </button>
+        <span class="upd mono">{{ lastUpdate }}</span>
+      </div>
+
+      <div class="actions">
+        <button class="btn" @click="openRw"><TerminalSquare :size="15" /> 手动读写</button>
+        <button class="btn" @click="onTemplate" title="下载 Excel 导入模板"><FileSpreadsheet :size="15" /> 模板</button>
+        <label class="btn file-btn" :class="{ busy: importing }">
+          <Upload :size="15" /> {{ importing ? "导入中…" : "导入 Excel" }}
+          <input type="file" accept=".xlsx,.xls" hidden @change="onPickFile" />
+        </label>
+        <button class="btn" @click="onExport"><Download :size="15" /> 导出点表</button>
+        <button class="btn btn-primary" @click="openCreate"><Plus :size="15" /> 新增变量</button>
+      </div>
+    </div>
+
+    <!-- 表格 -->
+    <div class="card table-wrap">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>变量名</th>
+            <th>设备</th>
+            <th>PLC 地址</th>
+            <th>类型</th>
+            <th>方向</th>
+            <th>回读校验</th>
+            <th>轮询</th>
+            <th>间隔(ms)</th>
+            <th>备注</th>
+            <th class="th-ops">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="v in filtered" :key="v.id">
+            <td class="mono code">{{ v.varName }}</td>
+            <td class="muted">{{ deviceName(v.deviceCode) }}</td>
+            <td class="mono">{{ v.varAddress }}</td>
+            <td><span class="badge badge-muted">{{ v.dataType }}</span></td>
+            <td>
+              <span class="rw" :class="v.readWrite">
+                <span class="dot" />{{ PLC_RW_TEXT[v.readWrite] || v.readWrite }}
+              </span>
+            </td>
+            <td>
+              <span v-if="v.writeVerify" class="badge badge-success">校验</span>
+              <span v-else class="muted">-</span>
+            </td>
+            <td>
+              <button
+                class="switch"
+                :class="{ on: v.pollEnable }"
+                :disabled="toggling.has(v.id)"
+                @click="onTogglePoll(v)"
+              >
+                <span class="knob" />
+              </button>
+            </td>
+            <td class="mono">{{ v.pollInterval ?? "-" }}</td>
+            <td class="muted ellipsis" :title="v.remark || ''">{{ v.remark || "-" }}</td>
+            <td class="th-ops">
+              <div class="row-ops">
+                <button class="op" title="编辑" @click="openEdit(v)"><Pencil :size="14" /></button>
+                <button class="op op-danger" title="删除" @click="onDelete(v)"><Trash2 :size="14" /></button>
+              </div>
+            </td>
+          </tr>
+          <tr v-if="!filtered.length">
+            <td colspan="10" class="empty">
+              <Zap :size="30" />
+              {{ variables.length ? "没有符合筛选条件的变量" : "暂无变量点表，可导入 Excel 或手动新增" }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 新增/编辑抽屉 -->
+    <Drawer v-model:open="drawerOpen" :title="editing ? '编辑变量' : '新增变量'" :width="540">
+      <div class="form-grid">
+        <label class="field full">
+          <span class="field-lbl">所属设备 *</span>
+          <select v-model="form.deviceCode" class="input" :disabled="!!editing">
+            <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }} · {{ d.deviceName }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">变量名 *</span>
+          <input v-model="form.varName" class="input" placeholder="如 agvArrived" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">PLC 地址 *</span>
+          <input v-model="form.varAddress" class="input" placeholder="如 DB1.DBX0.0 / 4x100" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">数据类型</span>
+          <select v-model="form.dataType" class="input">
+            <option v-for="t in PLC_DATA_TYPES" :key="t" :value="t">{{ t }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">读写方向</span>
+          <select v-model="form.readWrite" class="input">
+            <option v-for="r in PLC_RW_OPTIONS" :key="r" :value="r">{{ PLC_RW_TEXT[r] }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">轮询间隔 (ms)</span>
+          <input v-model.number="form.pollInterval" type="number" class="input" />
+        </label>
+        <label class="field" v-if="form.dataType === 'STRING'">
+          <span class="field-lbl">字符串长度</span>
+          <input v-model.number="form.strLength" type="number" class="input" placeholder="0=自动解析" />
+        </label>
+        <label class="switch-row full">
+          <input v-model="form.pollEnable" type="checkbox" />
+          <span>启用轮询</span>
+        </label>
+        <label class="switch-row full">
+          <input v-model="form.writeVerify" type="checkbox" />
+          <span>写后回读校验</span>
+        </label>
+        <label class="field full">
+          <span class="field-lbl">备注</span>
+          <input v-model="form.remark" class="input" />
+        </label>
+      </div>
+      <template #footer>
+        <button class="btn" @click="drawerOpen = false">取消</button>
+        <button class="btn btn-primary" :disabled="saving" @click="saveForm">
+          {{ saving ? "保存中…" : "保存" }}
+        </button>
+      </template>
+    </Drawer>
+
+    <!-- 手动读写抽屉 -->
+    <Drawer v-model:open="rwOpen" title="手动读写（调试）" :width="480">
+      <div class="form-grid">
+        <label class="field full">
+          <span class="field-lbl">设备</span>
+          <select v-model="rwDevice" class="input">
+            <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }} · {{ d.deviceName }}</option>
+          </select>
+        </label>
+        <label class="field full">
+          <span class="field-lbl">变量</span>
+          <select v-model="rwVarName" class="input">
+            <option value="">请选择变量</option>
+            <option v-for="v in rwVarOptions" :key="v.id" :value="v.varName">
+              {{ v.varName }} ({{ v.varAddress }} · {{ v.dataType }})
+            </option>
+          </select>
+        </label>
+        <label class="field full">
+          <span class="field-lbl">写入值</span>
+          <input v-model="rwValue" class="input mono" placeholder="如 true / 1 / 3.14" />
+        </label>
+      </div>
+
+      <div class="rw-actions">
+        <button class="btn" :disabled="rwBusy" @click="doRead"><RefreshCw :size="15" /> 读取</button>
+        <button class="btn btn-primary" :disabled="rwBusy" @click="doWrite"><Zap :size="15" /> 写入</button>
+      </div>
+
+      <div v-if="rwResult" class="rw-result" :class="{ ok: rwResult.ok, err: !rwResult.ok }">
+        <div class="rw-result-head">
+          <span>{{ rwResult.ok ? "读取/操作结果" : "失败" }}</span>
+          <span class="mono muted">{{ rwResult.at }}</span>
+        </div>
+        <div class="rw-result-val mono">{{ rwResult.value }}</div>
+      </div>
+      <p class="hint">
+        提示：BOOL 写入时 1/true 视为 true；数值类型自动转数字；写入会记录到审计日志。
+      </p>
+      <template #footer>
+        <button class="btn" @click="rwOpen = false">关闭</button>
+      </template>
+    </Drawer>
+
+    <!-- 确认弹窗 -->
+    <ConfirmModal
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :danger="confirmDanger"
+      :confirm-text="confirmOkText"
+      :cancel-text="confirmCancelText"
+      :busy="confirmBusy"
+      @update:open="confirmOpen = $event"
+      @confirm="onOk"
+      @cancel="onCancel"
+    />
+    <ToastHost />
+  </div>
+</template>
+
+<style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.head {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stats { display: flex; gap: 10px; }
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 92px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+.stat.s-poll .num { color: var(--primary); }
+.stat .lbl { font-size: 12px; color: var(--text-2); }
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search { position: relative; display: flex; align-items: center; }
+.search svg { position: absolute; left: 10px; color: var(--text-muted); pointer-events: none; }
+.search .input { padding-left: 32px; width: 200px; }
+.dev-sel { min-width: 220px; }
+.sel-sm { width: 120px; }
+.upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.spin { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border);
+}
+.file-btn { position: relative; cursor: pointer; }
+.file-btn.busy { opacity: 0.6; cursor: wait; }
+
+.table-wrap { overflow: auto; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th {
+  text-align: left; padding: 10px 12px; background: var(--surface-2);
+  border-bottom: 1px solid var(--border); color: var(--text-2);
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.tbl td { padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.tbl tbody tr:hover { background: var(--surface-2); }
+.code { font-weight: 600; }
+.muted { color: var(--text-muted); }
+.ellipsis { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.th-ops { text-align: right; }
+.row-ops { display: flex; justify-content: flex-end; gap: 4px; }
+.op {
+  width: 28px; height: 28px; display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text-2); cursor: pointer; transition: all 0.15s;
+}
+.op:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.op-danger:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+
+.rw { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.rw .dot { width: 7px; height: 7px; border-radius: 50%; }
+.rw.READ { color: var(--info); }
+.rw.READ .dot { background: var(--info); }
+.rw.WRITE { color: var(--warning); }
+.rw.WRITE .dot { background: var(--warning); }
+.rw.READ_WRITE { color: var(--success); }
+.rw.READ_WRITE .dot { background: var(--success); }
+
+.switch {
+  width: 34px; height: 18px; border-radius: 999px; border: 1px solid var(--border-strong);
+  background: var(--surface-3); position: relative; cursor: pointer; transition: all 0.2s; padding: 0;
+}
+.switch .knob {
+  position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-muted); transition: all 0.2s;
+}
+.switch.on { background: var(--success); border-color: var(--success); }
+.switch.on .knob { left: 18px; background: #fff; }
+.switch:disabled { opacity: 0.5; cursor: wait; }
+
+.empty {
+  text-align: center; padding: 44px 0; color: var(--text-muted);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field.full { grid-column: 1 / -1; }
+.field-lbl { font-size: 12px; color: var(--text-2); font-weight: 500; }
+.hint { font-size: 12px; color: var(--text-muted); line-height: 1.6; }
+.switch-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.switch-row.full { grid-column: 1 / -1; }
+.switch-row input { accent-color: var(--primary); }
+
+.rw-actions { display: flex; gap: 10px; margin: 14px 0; }
+.rw-result {
+  padding: 10px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface-2);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.rw-result.ok { border-color: var(--success-soft); background: var(--success-soft); }
+.rw-result.err { border-color: var(--danger-soft); background: var(--danger-soft); }
+.rw-result-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-2); }
+.rw-result.ok .rw-result-head { color: var(--success); }
+.rw-result.err .rw-result-head { color: var(--danger); }
+.rw-result-val {
+  font-size: 15px; font-weight: 600; word-break: break-all;
+  padding: 6px 8px; background: var(--surface); border-radius: 6px;
+}
+.rw-result.err .rw-result-val { color: var(--danger); }
+</style>

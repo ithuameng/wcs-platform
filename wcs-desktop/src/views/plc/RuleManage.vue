@@ -1,0 +1,824 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import {
+  Plus,
+  RefreshCw,
+  Pencil,
+  Trash2,
+  Save,
+  Zap,
+  GitCompareArrows,
+  CornerDownRight,
+  ListChecks,
+  ToggleLeft,
+  ToggleRight,
+} from "lucide-vue-next";
+import type { PlcRule, PlcRuleCondition, PlcRuleWrite, PlcDevice, RuleEvalResult } from "@/types/plc";
+import {
+  RULE_TRIGGER_MODES,
+  RULE_TRIGGER_TEXT,
+  RULE_OPERATORS,
+  RULE_OPERATOR_TEXT,
+  PLC_DATA_TYPES,
+  RULE_ERROR_POLICIES,
+} from "@/types/plc";
+import {
+  getRules,
+  saveRule,
+  deleteRule,
+  getConditions,
+  saveCondition,
+  deleteCondition,
+  getWrites,
+  saveWrite,
+  deleteWrite,
+  evaluateRule,
+  getDevices,
+} from "@/api/plc";
+import Drawer from "@/components/Drawer.vue";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { useConfirm, confirm } from "@/composables/useConfirm";
+import { toast } from "@/composables/useToast";
+
+const RULE_ACTION_TYPES = ["WEBHOOK", "EVENT", "WRITE"];
+const RULE_ACTION_TEXT: Record<string, string> = { WEBHOOK: "Webhook", EVENT: "事件", WRITE: "写回 PLC" };
+
+const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
+
+const rules = ref<PlcRule[]>([]);
+const devices = ref<PlcDevice[]>([]);
+const selected = ref<PlcRule | null>(null);
+const loading = ref(false);
+const lastUpdate = ref("--");
+const keyword = ref("");
+
+async function fetchData() {
+  loading.value = true;
+  try {
+    rules.value = await getRules();
+    devices.value = await getDevices();
+    lastUpdate.value = new Date().toLocaleTimeString();
+    if (selected.value) {
+      const keep = rules.value.find((r) => r.id === selected.value!.id);
+      selected.value = keep ?? null;
+      if (!keep) { conditions.value = []; writes.value = []; }
+    }
+  } catch (e: any) {
+    toast("error", e?.message || "加载规则失败");
+  } finally {
+    loading.value = false;
+  }
+}
+
+const filteredRules = computed(() => {
+  const k = keyword.value.trim().toLowerCase();
+  if (!k) return rules.value;
+  return rules.value.filter(
+    (r) => r.ruleCode.toLowerCase().includes(k) || (r.ruleName?.toLowerCase().includes(k) ?? false)
+  );
+});
+
+const enabledCount = computed(() => rules.value.filter((r) => r.enabled).length);
+const conditionTotal = computed(() => rules.value.reduce((s, r) => s + (r.conditionCount ?? 0), 0));
+
+onMounted(() => fetchData());
+onBeforeUnmount(() => {});
+
+// ==================== 规则 CRUD ====================
+const drawerOpen = ref(false);
+const saving = ref(false);
+const editing = ref<PlcRule | null>(null);
+const form = ref<Record<string, any>>({});
+
+function blankForm() {
+  return {
+    ruleCode: "",
+    ruleName: "",
+    enabled: true,
+    triggerMode: "EDGE",
+    debounceMs: 0,
+    logicExpr: "",
+    holdMs: 0,
+    cooldownMs: 0,
+    errorPolicy: "SKIP",
+    actionType: ["WRITE"],
+    actionConfig: "",
+    payloadTemplate: "",
+    description: "",
+  };
+}
+function openCreate() {
+  editing.value = null;
+  form.value = blankForm();
+  drawerOpen.value = true;
+}
+function openEdit(r: PlcRule) {
+  editing.value = r;
+  form.value = {
+    ruleCode: r.ruleCode,
+    ruleName: r.ruleName,
+    enabled: r.enabled,
+    triggerMode: r.triggerMode,
+    debounceMs: r.debounceMs ?? 0,
+    logicExpr: r.logicExpr ?? "",
+    holdMs: r.holdMs ?? 0,
+    cooldownMs: r.cooldownMs ?? 0,
+    errorPolicy: r.errorPolicy ?? "SKIP",
+    actionType: r.actionType ? r.actionType.split(",").filter(Boolean) : ["WRITE"],
+    actionConfig: r.actionConfig ?? "",
+    payloadTemplate: r.payloadTemplate ?? "",
+    description: r.description ?? "",
+  };
+  drawerOpen.value = true;
+}
+
+async function saveForm() {
+  if (!form.value.ruleCode?.trim()) return toast("error", "规则编码不能为空");
+  if (!form.value.ruleName?.trim()) return toast("error", "规则名称不能为空");
+  if (!form.value.actionType?.length) return toast("error", "请至少选择一种动作类型");
+  saving.value = true;
+  try {
+    const body = { ...form.value, actionType: form.value.actionType.join(",") };
+    await saveRule(body);
+    toast("success", editing.value ? "规则已更新" : "规则已创建");
+    drawerOpen.value = false;
+    await fetchData();
+  } catch (e: any) {
+    toast("error", e?.message || "保存失败");
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function onDeleteRule(r: PlcRule) {
+  const ok = await confirm({
+    title: "删除规则",
+    message: `删除规则 ${r.ruleCode} 将同时删除其条件和写回动作，确定？`,
+    danger: true,
+    confirmText: "确认删除",
+  });
+  if (!ok) return;
+  try {
+    await deleteRule(r.id!);
+    toast("success", "规则已删除");
+    if (selected.value?.id === r.id) { selected.value = null; conditions.value = []; writes.value = []; }
+    await fetchData();
+  } catch (e: any) {
+    toast("error", e?.message || "删除失败");
+  }
+}
+
+async function toggleEnabled(r: PlcRule) {
+  try {
+    await saveRule({ ...r, enabled: !r.enabled });
+    await fetchData();
+    toast("success", r.enabled ? "规则已停用" : "规则已启用");
+  } catch (e: any) {
+    toast("error", e?.message || "操作失败");
+  }
+}
+
+// ==================== 条件 ====================
+const conditions = ref<PlcRuleCondition[]>([]);
+const condLoading = ref(false);
+
+async function selectRule(r: PlcRule) {
+  selected.value = r;
+  await Promise.all([loadConditions(r.id!), loadWrites(r.id!)]);
+}
+async function loadConditions(ruleId: number) {
+  condLoading.value = true;
+  try {
+    conditions.value = await getConditions(ruleId);
+  } catch (e: any) {
+    toast("error", e?.message || "加载条件失败");
+  } finally {
+    condLoading.value = false;
+  }
+}
+
+const condDrawer = ref(false);
+const condSaving = ref(false);
+const condEditing = ref<PlcRuleCondition | null>(null);
+const condForm = ref<Record<string, any>>({});
+
+function openCondCreate() {
+  if (!selected.value) return;
+  condEditing.value = null;
+  condForm.value = { ruleId: selected.value.id, deviceCode: devices.value[0]?.deviceCode ?? "", varName: "", varAddress: "", dataType: "BOOL", operator: "EQ", expectedValue: "true", alias: "", bitIndex: 0, seq: conditions.value.length + 1, description: "" };
+  condDrawer.value = true;
+}
+function openCondEdit(c: PlcRuleCondition) {
+  condEditing.value = c;
+  condForm.value = { ...c };
+  condDrawer.value = true;
+}
+async function saveCond() {
+  if (!condForm.value.deviceCode) return toast("error", "请选择设备");
+  if (!condForm.value.varName && !condForm.value.varAddress) return toast("error", "请填写变量名或地址");
+  condSaving.value = true;
+  try {
+    await saveCondition(condForm.value);
+    toast("success", "条件已保存");
+    condDrawer.value = false;
+    await loadConditions(selected.value!.id!);
+    await fetchData();
+  } catch (e: any) {
+    toast("error", e?.message || "保存失败");
+  } finally {
+    condSaving.value = false;
+  }
+}
+async function onDeleteCond(c: PlcRuleCondition) {
+  const ok = await confirm({ title: "删除条件", message: "确定删除该条件？", danger: true, confirmText: "确认删除" });
+  if (!ok) return;
+  try {
+    await deleteCondition(c.id!);
+    toast("success", "条件已删除");
+    await loadConditions(selected.value!.id!);
+    await fetchData();
+  } catch (e: any) {
+    toast("error", e?.message || "删除失败");
+  }
+}
+
+// ==================== 写回动作 ====================
+const writes = ref<PlcRuleWrite[]>([]);
+const writeLoading = ref(false);
+async function loadWrites(ruleId: number) {
+  writeLoading.value = true;
+  try {
+    writes.value = await getWrites(ruleId);
+  } catch (e: any) {
+    toast("error", e?.message || "加载写回动作失败");
+  } finally {
+    writeLoading.value = false;
+  }
+}
+
+const writeDrawer = ref(false);
+const writeSaving = ref(false);
+const writeEditing = ref<PlcRuleWrite | null>(null);
+const writeForm = ref<Record<string, any>>({});
+
+function openWriteCreate() {
+  if (!selected.value) return;
+  writeEditing.value = null;
+  writeForm.value = { ruleId: selected.value.id, deviceCode: devices.value[0]?.deviceCode ?? "", varName: "", varAddress: "", dataType: "BOOL", writeValue: "true", seq: writes.value.length + 1, description: "" };
+  writeDrawer.value = true;
+}
+function openWriteEdit(w: PlcRuleWrite) {
+  writeEditing.value = w;
+  writeForm.value = { ...w };
+  writeDrawer.value = true;
+}
+async function saveWriteFn() {
+  if (!writeForm.value.deviceCode) return toast("error", "请选择设备");
+  if (!writeForm.value.varName && !writeForm.value.varAddress) return toast("error", "请填写变量名或地址");
+  writeSaving.value = true;
+  try {
+    await saveWrite(writeForm.value);
+    toast("success", "写回动作已保存");
+    writeDrawer.value = false;
+    await loadWrites(selected.value!.id!);
+  } catch (e: any) {
+    toast("error", e?.message || "保存失败");
+  } finally {
+    writeSaving.value = false;
+  }
+}
+async function onDeleteWrite(w: PlcRuleWrite) {
+  const ok = await confirm({ title: "删除写回动作", message: "确定删除该写回动作？", danger: true, confirmText: "确认删除" });
+  if (!ok) return;
+  try {
+    await deleteWrite(w.id!);
+    toast("success", "写回动作已删除");
+    await loadWrites(selected.value!.id!);
+  } catch (e: any) {
+    toast("error", e?.message || "删除失败");
+  }
+}
+
+// ==================== 手动评估 ====================
+const evalOpen = ref(false);
+const evalLoading = ref(false);
+const evalResult = ref<RuleEvalResult | null>(null);
+async function runEvaluate() {
+  if (!selected.value) return;
+  evalLoading.value = true;
+  try {
+    evalResult.value = await evaluateRule(selected.value.ruleCode);
+    evalOpen.value = true;
+  } catch (e: any) {
+    toast("error", e?.message || "评估失败");
+  } finally {
+    evalLoading.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="page">
+    <!-- 顶部 -->
+    <div class="head card">
+      <div class="stats">
+        <div class="stat"><span class="num">{{ rules.length }}</span><span class="lbl">规则总数</span></div>
+        <div class="stat s-on"><span class="num">{{ enabledCount }}</span><span class="lbl">启用中</span></div>
+        <div class="stat s-cond"><span class="num">{{ conditionTotal }}</span><span class="lbl">条件总数</span></div>
+      </div>
+      <div class="filters">
+        <input v-model="keyword" class="input in-search" placeholder="搜索规则编码 / 名称" />
+        <button class="btn" :disabled="loading" @click="fetchData">
+          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
+        </button>
+        <span class="upd mono">{{ lastUpdate }}</span>
+        <button class="btn btn-primary" @click="openCreate"><Plus :size="15" /> 新增规则</button>
+      </div>
+    </div>
+
+    <div class="body">
+      <!-- 左：规则列表 -->
+      <div class="side card">
+        <div class="panel-head"><GitCompareArrows :size="16" /><span>规则列表</span></div>
+        <div class="rule-list">
+          <div
+            v-for="r in filteredRules"
+            :key="r.id"
+            class="rule"
+            :class="{ active: selected?.id === r.id }"
+            @click="selectRule(r)"
+          >
+            <div class="rule-main">
+              <div class="rule-top">
+                <span class="mono code">{{ r.ruleCode }}</span>
+                <span class="trigger" :class="r.enabled ? '' : 'off'">{{ RULE_TRIGGER_TEXT[r.triggerMode] || r.triggerMode }}</span>
+              </div>
+              <div class="rule-name">{{ r.ruleName }}</div>
+              <div class="rule-tags">
+                <span class="badge badge-muted">{{ r.conditionCount ?? 0 }} 条件</span>
+                <span v-for="a in (r.actionType || '').split(',').filter(Boolean)" :key="a" class="badge badge-info">{{ RULE_ACTION_TEXT[a] || a }}</span>
+              </div>
+            </div>
+            <div class="rule-side">
+              <span class="badge" :class="r.enabled ? 'badge-success' : 'badge-muted'">{{ r.enabled ? "启用" : "停用" }}</span>
+              <div class="rule-ops">
+                <button class="op" @click.stop="toggleEnabled(r)">
+                  <ToggleLeft v-if="r.enabled" :size="13" />
+                  <ToggleRight v-else :size="13" />
+                </button>
+                <button class="op" @click.stop="openEdit(r)"><Pencil :size="13" /></button>
+                <button class="op op-danger" @click.stop="onDeleteRule(r)"><Trash2 :size="13" /></button>
+              </div>
+            </div>
+          </div>
+          <div v-if="!filteredRules.length" class="empty-mini">暂无匹配规则</div>
+        </div>
+      </div>
+
+      <!-- 右：规则详情 -->
+      <div class="main card">
+        <div class="panel-head">
+          <Zap :size="16" />
+          <span>{{ selected ? `${selected.ruleCode} · ${selected.ruleName}` : "规则详情" }}</span>
+          <div class="head-actions" v-if="selected">
+            <button class="btn btn-sm" @click="runEvaluate" :disabled="evalLoading">
+              <ListChecks :size="14" /> 手动评估
+            </button>
+          </div>
+        </div>
+
+        <template v-if="selected">
+          <div class="rule-meta">
+            <div class="meta-item"><span class="meta-lbl">触发方式</span><span class="meta-val">{{ RULE_TRIGGER_TEXT[selected.triggerMode] }}</span></div>
+            <div class="meta-item"><span class="meta-lbl">防抖 ms</span><span class="meta-val mono">{{ selected.debounceMs ?? "-" }}</span></div>
+            <div class="meta-item"><span class="meta-lbl">逻辑表达式</span><span class="meta-val mono">{{ selected.logicExpr || "-" }}</span></div>
+            <div class="meta-item"><span class="meta-lbl">保持 ms</span><span class="meta-val mono">{{ selected.holdMs ?? "-" }}</span></div>
+            <div class="meta-item"><span class="meta-lbl">冷却 ms</span><span class="meta-val mono">{{ selected.cooldownMs ?? "-" }}</span></div>
+            <div class="meta-item"><span class="meta-lbl">失败策略</span><span class="meta-val">{{ selected.errorPolicy === "FAIL" ? "FAIL（阻断）" : "SKIP（跳过）" }}</span></div>
+            <div class="meta-item span2"><span class="meta-lbl">动作</span><span class="meta-val">{{ (selected.actionType || "").split(",").filter(Boolean).map((a) => RULE_ACTION_TEXT[a] || a).join("、") }}</span></div>
+            <div class="meta-item span2" v-if="selected.payloadTemplate"><span class="meta-lbl">负载模板</span><span class="meta-val mono tpl">{{ selected.payloadTemplate }}</span></div>
+            <div class="meta-item span2" v-if="selected.description"><span class="meta-lbl">说明</span><span class="meta-val">{{ selected.description }}</span></div>
+          </div>
+
+          <div class="sec">
+            <div class="sec-head">
+              <CornerDownRight :size="15" />
+              <span>触发条件 <i v-if="conditions.length" class="mono">({{ conditions.length }})</i></span>
+              <button class="btn btn-sm" @click="openCondCreate"><Plus :size="13" /> 添加条件</button>
+            </div>
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th>#</th><th>设备</th><th>变量 / 地址</th><th>操作符</th><th>期望值</th><th>别名</th><th>说明</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="c in conditions" :key="c.id">
+                  <td class="mono">{{ c.seq ?? "-" }}</td>
+                  <td class="mono">{{ c.deviceCode }}</td>
+                  <td class="mono">{{ c.varName || c.varAddress || "-" }}</td>
+                  <td><span class="badge badge-muted">{{ RULE_OPERATOR_TEXT[c.operator] || c.operator }}</span></td>
+                  <td class="mono">{{ c.expectedValue ?? "-" }}</td>
+                  <td class="mono">{{ c.alias || "-" }}</td>
+                  <td class="muted-txt">{{ c.description || "-" }}</td>
+                  <td class="ops">
+                    <button class="op" @click="openCondEdit(c)"><Pencil :size="13" /></button>
+                    <button class="op op-danger" @click="onDeleteCond(c)"><Trash2 :size="13" /></button>
+                  </td>
+                </tr>
+                <tr v-if="!conditions.length && !condLoading"><td colspan="8" class="empty-mini">暂无条件（空条件规则恒为真）</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="sec">
+            <div class="sec-head">
+              <CornerDownRight :size="15" />
+              <span>写回动作 <i v-if="writes.length" class="mono">({{ writes.length }})</i></span>
+              <button class="btn btn-sm" @click="openWriteCreate"><Plus :size="13" /> 添加写回</button>
+            </div>
+            <table class="tbl">
+              <thead>
+                <tr><th>#</th><th>设备</th><th>变量 / 地址</th><th>类型</th><th>写回值</th><th>说明</th><th></th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="w in writes" :key="w.id">
+                  <td class="mono">{{ w.seq ?? "-" }}</td>
+                  <td class="mono">{{ w.deviceCode }}</td>
+                  <td class="mono">{{ w.varName || w.varAddress || "-" }}</td>
+                  <td>{{ w.dataType ?? "-" }}</td>
+                  <td class="mono"><span class="chip-val">{{ w.writeValue }}</span></td>
+                  <td class="muted-txt">{{ w.description || "-" }}</td>
+                  <td class="ops">
+                    <button class="op" @click="openWriteEdit(w)"><Pencil :size="13" /></button>
+                    <button class="op op-danger" @click="onDeleteWrite(w)"><Trash2 :size="13" /></button>
+                  </td>
+                </tr>
+                <tr v-if="!writes.length && !writeLoading"><td colspan="7" class="empty-mini">暂无写回动作</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+        <div v-else class="empty-mini pad">
+          <GitCompareArrows :size="34" />
+          <p>选择左侧规则查看条件与写回动作</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 规则抽屉 -->
+    <Drawer v-model:open="drawerOpen" :title="editing ? '编辑规则' : '新增规则'" :width="620">
+      <div class="form-grid">
+        <label class="field">
+          <span class="field-lbl">规则编码 *</span>
+          <input v-model="form.ruleCode" class="input mono" placeholder="如 CONV-STUCK" :disabled="!!editing" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">规则名称 *</span>
+          <input v-model="form.ruleName" class="input" placeholder="如 输送线卡阻检测" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">触发方式</span>
+          <select v-model="form.triggerMode" class="input">
+            <option v-for="m in RULE_TRIGGER_MODES" :key="m" :value="m">{{ RULE_TRIGGER_TEXT[m] }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">失败策略</span>
+          <select v-model="form.errorPolicy" class="input">
+            <option v-for="p in RULE_ERROR_POLICIES" :key="p" :value="p">{{ p === "FAIL" ? "FAIL（阻断）" : "SKIP（跳过）" }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">防抖 (ms)</span>
+          <input v-model.number="form.debounceMs" type="number" class="input" min="0" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">保持 (ms)</span>
+          <input v-model.number="form.holdMs" type="number" class="input" min="0" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">冷却 (ms)</span>
+          <input v-model.number="form.cooldownMs" type="number" class="input" min="0" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">逻辑表达式</span>
+          <input v-model="form.logicExpr" class="input mono" placeholder="如 (C1 AND C2) OR C3" />
+        </label>
+        <fieldset class="field full">
+          <span class="field-lbl">动作类型 *</span>
+          <div class="chk-row">
+            <label v-for="a in RULE_ACTION_TYPES" :key="a" class="chk">
+              <input v-model="form.actionType" type="checkbox" :value="a" />
+              <span>{{ RULE_ACTION_TEXT[a] }}</span>
+            </label>
+          </div>
+        </fieldset>
+        <label class="field full" v-if="form.actionType.includes('WEBHOOK')">
+          <span class="field-lbl">Webhook 配置</span>
+          <input v-model="form.actionConfig" class="input mono" placeholder="URL 或动作参数" />
+        </label>
+        <label class="field full">
+          <span class="field-lbl">负载模板</span>
+          <textarea v-model="form.payloadTemplate" class="input txt" rows="3" placeholder="如 {&quot;device&quot;:&quot;{{deviceCode}}&quot;,&quot;value&quot;:&quot;{{value}}&quot;}" />
+        </label>
+        <label class="field full">
+          <span class="field-lbl">说明</span>
+          <input v-model="form.description" class="input" />
+        </label>
+        <label class="switch-row full">
+          <input v-model="form.enabled" type="checkbox" />
+          <span>启用该规则</span>
+        </label>
+      </div>
+      <template #footer>
+        <button class="btn" @click="drawerOpen = false">取消</button>
+        <button class="btn btn-primary" :disabled="saving" @click="saveForm">
+          <Save :size="15" /> {{ saving ? "保存中…" : "保存" }}
+        </button>
+      </template>
+    </Drawer>
+
+    <!-- 条件抽屉 -->
+    <Drawer v-model:open="condDrawer" :title="condEditing ? '编辑条件' : '添加条件'" :width="560">
+      <div class="form-grid">
+        <label class="field full">
+          <span class="field-lbl">设备 *</span>
+          <select v-model="condForm.deviceCode" class="input">
+            <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }}（{{ d.deviceName }}）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">变量名</span>
+          <input v-model="condForm.varName" class="input mono" placeholder="优先使用变量名" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">PLC 地址</span>
+          <input v-model="condForm.varAddress" class="input mono" placeholder="如 DB1.DBD0" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">数据类型</span>
+          <select v-model="condForm.dataType" class="input">
+            <option v-for="t in PLC_DATA_TYPES" :key="t" :value="t">{{ t }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">操作符</span>
+          <select v-model="condForm.operator" class="input">
+            <option v-for="o in RULE_OPERATORS" :key="o" :value="o">{{ RULE_OPERATOR_TEXT[o] }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">期望值</span>
+          <input v-model="condForm.expectedValue" class="input mono" placeholder="如 true / 50" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">别名</span>
+          <input v-model="condForm.alias" class="input mono" placeholder="逻辑表达式中的变量名" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">位索引</span>
+          <input v-model.number="condForm.bitIndex" type="number" class="input" min="0" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">序号</span>
+          <input v-model.number="condForm.seq" type="number" class="input" min="1" />
+        </label>
+        <label class="field full">
+          <span class="field-lbl">说明</span>
+          <input v-model="condForm.description" class="input" />
+        </label>
+      </div>
+      <template #footer>
+        <button class="btn" @click="condDrawer = false">取消</button>
+        <button class="btn btn-primary" :disabled="condSaving" @click="saveCond">
+          <Save :size="15" /> {{ condSaving ? "保存中…" : "保存" }}
+        </button>
+      </template>
+    </Drawer>
+
+    <!-- 写回动作抽屉 -->
+    <Drawer v-model:open="writeDrawer" :title="writeEditing ? '编辑写回动作' : '添加写回动作'" :width="560">
+      <div class="form-grid">
+        <label class="field full">
+          <span class="field-lbl">设备 *</span>
+          <select v-model="writeForm.deviceCode" class="input">
+            <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }}（{{ d.deviceName }}）</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">变量名</span>
+          <input v-model="writeForm.varName" class="input mono" placeholder="优先使用变量名" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">PLC 地址</span>
+          <input v-model="writeForm.varAddress" class="input mono" placeholder="如 DB1.DBX0.0" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">数据类型</span>
+          <select v-model="writeForm.dataType" class="input">
+            <option v-for="t in PLC_DATA_TYPES" :key="t" :value="t">{{ t }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-lbl">写回值 *</span>
+          <input v-model="writeForm.writeValue" class="input mono" placeholder="如 true / 50 / 3.14" />
+        </label>
+        <label class="field">
+          <span class="field-lbl">序号</span>
+          <input v-model.number="writeForm.seq" type="number" class="input" min="1" />
+        </label>
+        <label class="field full">
+          <span class="field-lbl">说明</span>
+          <input v-model="writeForm.description" class="input" />
+        </label>
+      </div>
+      <template #footer>
+        <button class="btn" @click="writeDrawer = false">取消</button>
+        <button class="btn btn-primary" :disabled="writeSaving" @click="saveWriteFn">
+          <Save :size="15" /> {{ writeSaving ? "保存中…" : "保存" }}
+        </button>
+      </template>
+    </Drawer>
+
+    <!-- 评估结果 -->
+    <Drawer v-model:open="evalOpen" title="规则评估结果" :width="560">
+      <template v-if="evalResult">
+        <div class="eval-head">
+          <span class="badge" :class="evalResult.satisfied ? 'badge-success' : 'badge-muted'">
+            {{ evalResult.satisfied ? "条件满足" : "条件不满足" }}
+          </span>
+          <span class="mono code">{{ evalResult.ruleCode }}</span>
+        </div>
+        <div class="eval-captured" v-if="evalResult.captured">
+          <div class="meta-lbl">捕获值</div>
+          <pre class="pre mono">{{ JSON.stringify(evalResult.captured, null, 2) }}</pre>
+        </div>
+        <div class="sec-head"><CornerDownRight :size="15" /><span>条件明细</span></div>
+        <table class="tbl">
+          <thead>
+            <tr><th>变量/地址</th><th>操作符</th><th>期望</th><th>实测</th><th>结果</th><th>错误</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="(d, i) in evalResult.detail" :key="i">
+              <td class="mono">{{ d.alias || d.varName || d.varAddress || "-" }}</td>
+              <td><span class="badge badge-muted">{{ RULE_OPERATOR_TEXT[d.operator || ""] || d.operator || "-" }}</span></td>
+              <td class="mono">{{ d.expectedValue ?? "-" }}</td>
+              <td class="mono">{{ d.value ?? "-" }}</td>
+              <td>
+                <span v-if="d.error" class="badge badge-danger">{{ d.error }}</span>
+                <span v-else class="badge" :class="d.ok ? 'badge-success' : 'badge-danger'">{{ d.ok ? "满足" : "不满足" }}</span>
+              </td>
+              <td class="muted-txt">{{ d.error ?? "-" }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+      <template #footer>
+        <button class="btn btn-primary" @click="evalOpen = false">关闭</button>
+      </template>
+    </Drawer>
+
+    <ConfirmModal
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :danger="confirmDanger"
+      :confirm-text="confirmOkText"
+      :cancel-text="confirmCancelText"
+      :busy="confirmBusy"
+      @update:open="confirmOpen = $event"
+      @confirm="onOk"
+      @cancel="onCancel"
+    />
+    <ToastHost />
+  </div>
+</template>
+
+<style scoped>
+.page { display: flex; flex-direction: column; gap: 14px; }
+
+.head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.stats { display: flex; gap: 10px; }
+.stat {
+  display: flex; flex-direction: column; gap: 2px; min-width: 92px;
+  padding: 8px 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface-2);
+}
+.stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+.stat.s-on .num { color: var(--success); }
+.stat.s-cond .num { color: var(--info); }
+.stat .lbl { font-size: 12px; color: var(--text-2); }
+.filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.in-search { width: 220px; }
+.upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.spin { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.body {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1100px) { .body { grid-template-columns: 1fr; } }
+
+.panel-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px; border-bottom: 1px solid var(--border);
+  font-weight: 600; font-size: 14px; color: var(--text); background: var(--surface-2);
+}
+.head-actions { margin-left: auto; display: flex; gap: 8px; }
+
+.side { display: flex; flex-direction: column; overflow: hidden; }
+.rule-list { max-height: 700px; overflow-y: auto; display: flex; flex-direction: column; }
+.rule {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-bottom: 1px solid var(--border);
+  cursor: pointer; transition: background 0.12s;
+}
+.rule:hover { background: var(--surface-2); }
+.rule.active { background: var(--primary-soft); }
+.rule-main { flex: 1; min-width: 0; }
+.rule-top { display: flex; align-items: center; gap: 8px; }
+.code { font-size: 13px; font-weight: 700; color: var(--text); }
+.trigger {
+  font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+  background: var(--surface-3); color: var(--text-muted);
+}
+.trigger.off { background: var(--surface-3); color: var(--text-muted); text-decoration: line-through; }
+.rule-name { font-size: 12px; color: var(--text-muted); margin: 2px 0 4px; }
+.rule-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.rule-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.rule-ops { display: flex; gap: 3px; opacity: 0; transition: opacity 0.15s; }
+.rule:hover .rule-ops { opacity: 1; }
+.op {
+  width: 24px; height: 24px; display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text-2); cursor: pointer; transition: all 0.15s;
+}
+.op:hover { border-color: var(--primary); color: var(--primary); }
+.op-danger:hover { border-color: var(--danger); color: var(--danger); }
+
+.main { display: flex; flex-direction: column; overflow: hidden; }
+
+.rule-meta {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+  padding: 12px 14px; border-bottom: 1px solid var(--border);
+}
+@media (max-width: 1200px) { .rule-meta { grid-template-columns: repeat(2, 1fr); } }
+.meta-item { display: flex; flex-direction: column; gap: 3px; }
+.meta-item.span2 { grid-column: span 2; }
+.meta-lbl { font-size: 11px; color: var(--text-muted); }
+.meta-val { font-size: 13px; color: var(--text); }
+.tpl { font-size: 11px; background: var(--surface-2); padding: 4px 8px; border-radius: 6px; overflow-x: auto; }
+
+.sec { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.sec-head {
+  display: flex; align-items: center; gap: 7px;
+  font-weight: 600; font-size: 13.5px; color: var(--text); margin-bottom: 8px;
+}
+.sec-head i { font-style: normal; color: var(--text-muted); }
+.sec-head .btn-sm { margin-left: auto; }
+.btn-sm { padding: 4px 10px; font-size: 12.5px; }
+
+.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tbl th {
+  text-align: left; padding: 7px 10px; background: var(--surface-2);
+  border-bottom: 1px solid var(--border); color: var(--text-2);
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.tbl td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.ops { white-space: nowrap; }
+.muted-txt { color: var(--text-muted); }
+.chip-val {
+  font-size: 12px; padding: 2px 8px; border-radius: 999px;
+  background: var(--primary-soft); color: var(--primary-600);
+}
+.empty-mini {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  color: var(--text-muted); font-size: 13px; padding: 20px 0; text-align: center;
+}
+.empty-mini p { margin: 0; }
+.empty-mini.pad { padding: 60px 0; }
+
+.eval-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.eval-captured { margin-bottom: 12px; }
+.pre {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 10px; font-size: 12px; overflow-x: auto; margin: 6px 0 0;
+}
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field.full { grid-column: 1 / -1; }
+.field-lbl { font-size: 12px; color: var(--text-2); font-weight: 500; }
+.chk-row { display: flex; gap: 16px; flex-wrap: wrap; }
+.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); cursor: pointer; }
+.chk input { accent-color: var(--primary); }
+.switch-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.switch-row.full { grid-column: 1 / -1; }
+.switch-row input { accent-color: var(--primary); }
+.txt { resize: vertical; font-family: var(--mono); font-size: 12px; }
+</style>

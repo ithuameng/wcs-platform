@@ -306,7 +306,7 @@
   <li><b>联动</b>：基于规则引擎做条件判断，触发告警 / 写回 / 业务事件；</li>
   <li><b>运维</b>：设备健康统计、告警确认、操作审计。</li>
 </ul>
-<p>前端统一在 <code>device-dashboard.html</code>（设备管理中心）中通过左侧标签切换访问，后端由 6 个 REST 控制器 + 轮询/规则引擎 + 多协议驱动组成。</p>
+<p>前端统一在设备管理控制台（<code>wcs-desktop</code>，启动后访问 <code>http://localhost:5177</code>）中通过左侧导航「设备」分组访问，后端由 6 个 REST 控制器 + 轮询/规则引擎 + 多协议驱动组成。</p>
 <div class="card">
   <b>技术栈</b>：Spring Boot 3.x · MyBatis-Plus · S7 (snap7j) · Modbus (jamod/modbus4j) · Spring Event 事件总线 · Thymeleaf-free 纯静态前端。
 </div>
@@ -407,7 +407,7 @@
 
 <!-- ============ 4 ============ -->
 <h2 id="ui">4. 前端页面使用指南</h2>
-<p>入口：浏览器打开 <code>/device-dashboard.html</code>，左侧为标签导航，右上角有明暗主题切换。页面通过统一的 REST 接口与后端交互。</p>
+<p>入口：启动 <code>wcs-desktop</code> 后浏览器打开 <code>http://localhost:5177</code>，左侧「设备」分组为设备管理导航（设备总览/设备管理/变量点表/产品物模型/规则引擎/IO 监控/告警中心/监控看板），「记录」分组含审计日志。右上角有明暗主题切换，页面通过统一的 REST 接口与后端交互。</p>
 
 <h3 id="ui-products">4.1 产品管理</h3>
 <ul>
@@ -464,7 +464,7 @@
 </table>
 
 <h3 id="ui-dashboard">4.8 自定义监控看板</h3>
-<p>和设备管理在同一页面（<code>device-dashboard.html</code>）中，通过顶部<b>「自定义监控看板」</b>标签进入。可把任意设备的任意变量自由拼成个人看板，无需改代码、无需后端配置。</p>
+<p>在设备管理控制台（<code>wcs-desktop</code>）的「设备 → 监控看板」页面中。可把任意设备的任意变量自由拼成个人看板，无需改代码、无需后端配置。配置自动保存在浏览器本地，可导出/导入 JSON。</p>
 
 <h4>三种卡片类型</h4>
 <table>
@@ -640,7 +640,7 @@ public class KafkaActionExecutor implements PlcRuleActionExecutor {
   <li>执行 <code>sql/wcs-platform.sql</code> 建表，再执行 <code>sql/mock-data-plc.sql</code> 灌模拟数据。</li>
   <li>启动 ProtoForge（或任意 PLC 模拟器），在 127.0.0.1 上监听 102(S7) / 502(ModbusTCP) / 10001(ModbusIO)。</li>
   <li><b>重要</b>：在 <code>application.yml</code> 确认 <code>wcs.plc.enabled=true</code>，并按需加 <code>wcs.io-module.enabled=true</code>。</li>
-  <li>启动后端，打开 <code>/device-dashboard.html</code> → 设备管理 → <b>全部连接</b>。</li>
+  <li>启动后端，打开 <code>wcs-desktop</code>（<code>http://localhost:5177</code>）→ 设备管理 → <b>全部连接</b>。</li>
   <li>IO 监控页确认 8 路通道有数据；健康统计页设备变 ONLINE。</li>
   <li>用 ProtoForge 把 <code>DB1.DBD4</code> 写 92 → 告警管理应出现 MAJOR 告警；把 <code>DB1.DBX0.0</code> 置 1 → 规则 RULE-AGV-START 应自动写 <code>DB1.DBX1.0</code>=1。</li>
   <li>想接自己的业务：复制 <code>demo/</code> 下的示例，写一个 <code>@EventListener(PlcDataEvent.class)</code> 方法即可。</li>

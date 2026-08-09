@@ -29,6 +29,14 @@ import {
   Loader2,
   Box,
   Package,
+  Gauge,
+  Router,
+  ListTree,
+  Workflow,
+  PlugZap,
+  BellRing,
+  FileClock,
+  LayoutDashboard,
 } from "lucide-vue-next";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -46,6 +54,15 @@ import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
 import StrategyPlugin from "@/views/StrategyPlugin.vue";
 import DigitalTwin3D from "@/views/DigitalTwin3D.vue";
 import SetupWizard from "@/views/SetupWizard.vue";
+import PlcOverview from "@/views/plc/PlcOverview.vue";
+import DeviceManage from "@/views/plc/DeviceManage.vue";
+import VariableManage from "@/views/plc/VariableManage.vue";
+import ProductManage from "@/views/plc/ProductManage.vue";
+import RuleManage from "@/views/plc/RuleManage.vue";
+import IoMonitor from "@/views/plc/IoMonitor.vue";
+import AlarmCenter from "@/views/plc/AlarmCenter.vue";
+import PlcDashboard from "@/views/plc/PlcDashboard.vue";
+import AuditLog from "@/views/plc/AuditLog.vue";
 import { getSetupStatus } from "@/api/setup";
 
 
@@ -66,7 +83,16 @@ type PageKey =
   | "plugin"
   | "lab"
   | "trace"
-  | "twin";
+  | "twin"
+  | "plcOverview"
+  | "plcDevice"
+  | "plcVariable"
+  | "plcProduct"
+  | "plcRule"
+  | "plcIo"
+  | "plcAlarm"
+  | "plcDashboard"
+  | "auditLog";
 
 const navGroups: {
   title: string;
@@ -122,6 +148,20 @@ const navGroups: {
       { key: "trace", label: "编排追踪", icon: BarChart3 },
     ],
   },
+  {
+    title: "设备",
+    items: [
+      { key: "plcOverview", label: "设备总览", icon: Gauge },
+      { key: "plcDevice", label: "设备管理", icon: Router },
+      { key: "plcVariable", label: "变量点表", icon: ListTree },
+      { key: "plcProduct", label: "产品物模型", icon: Boxes },
+      { key: "plcRule", label: "规则引擎", icon: Workflow },
+      { key: "plcIo", label: "IO 监控", icon: PlugZap },
+      { key: "plcAlarm", label: "告警中心", icon: BellRing },
+      { key: "plcDashboard", label: "监控看板", icon: LayoutDashboard },
+      { key: "auditLog", label: "审计日志", icon: FileClock },
+    ],
+  },
 ];
 
 const pages: Record<PageKey, any> = {
@@ -140,6 +180,15 @@ const pages: Record<PageKey, any> = {
   lab: SimulationLab,
   trace: StrategyTraceViewer,
   twin: DigitalTwin3D,
+  plcOverview: PlcOverview,
+  plcDevice: DeviceManage,
+  plcVariable: VariableManage,
+  plcProduct: ProductManage,
+  plcRule: RuleManage,
+  plcIo: IoMonitor,
+  plcAlarm: AlarmCenter,
+  plcDashboard: PlcDashboard,
+  auditLog: AuditLog,
 };
 
 const active = ref<PageKey>("home");
@@ -163,6 +212,15 @@ const pageShortcuts: Record<string, PageKey> = {
   "0": "callback",
   "l": "lab",
   "t": "twin",
+  "o": "plcOverview",
+  "d": "plcDevice",
+  "v": "plcVariable",
+  "p": "plcProduct",
+  "r": "plcRule",
+  "i": "plcIo",
+  "a": "plcAlarm",
+  "m": "plcDashboard",
+  "n": "auditLog",
 };
 function navigateTo(key: PageKey) {
   if (splitMode.value) {
