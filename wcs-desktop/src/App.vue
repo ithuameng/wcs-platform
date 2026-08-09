@@ -145,7 +145,6 @@ const navGroups: {
     items: [
       { key: "aisleDock", label: "接驳位配置", icon: ArrowRightLeft },
       { key: "zoneType", label: "库区类型", icon: Boxes },
-      { key: "plugin", label: "策略插件", icon: Package },
     ],
   },
   {
@@ -162,6 +161,7 @@ const navGroups: {
     items: [
       { key: "sceneManage", label: "场景配置", icon: Braces },
       { key: "customStrategy", label: "自定义策略", icon: Puzzle },
+      { key: "plugin", label: "策略插件", icon: Package },
       { key: "sceneCompare", label: "场景对比", icon: Scale },
     ],
   },
@@ -218,33 +218,6 @@ const activeLabel = computed(() => {
   return "";
 });
 
-// 导航快捷键
-const pageShortcuts: Record<string, PageKey> = {
-  "1": "home",
-  "2": "grid",
-  "3": "table",
-  "4": "monitor",
-  "5": "control",
-  "6": "pool",
-  "7": "aisleDock",
-  "8": "history",
-  "9": "apilog",
-  "0": "callback",
-  "l": "lab",
-  "t": "twin",
-  "o": "plcOverview",
-  "d": "plcDevice",
-  "v": "plcVariable",
-  "p": "plcProduct",
-  "r": "plcRule",
-  "i": "plcIo",
-  "a": "plcAlarm",
-  "m": "plcDashboard",
-  "n": "auditLog",
-  "x": "sceneManage",
-  "c": "customStrategy",
-  "w": "sceneCompare",
-};
 function navigateTo(key: PageKey) {
   if (splitMode.value) {
     if (activePane.value === "left") leftActive.value = key;
@@ -299,8 +272,6 @@ function toggleFullscreen() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  const target = (document.activeElement?.tagName || "").toLowerCase();
-  const isInput = target === "input" || target === "textarea" || target === "select";
   if (e.key === "Escape") {
     if (isFullscreen.value) isFullscreen.value = false;
     return;
@@ -309,10 +280,6 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault();
     isFullscreen.value = !isFullscreen.value;
     return;
-  }
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key in pageShortcuts && !isInput) {
-    navigateTo(pageShortcuts[e.key]);
   }
 }
 
