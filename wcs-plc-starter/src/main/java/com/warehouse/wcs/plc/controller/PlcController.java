@@ -535,6 +535,12 @@ public class PlcController {
         return "MODBUS_TCP".equalsIgnoreCase(proto) || "MODBUS_IO".equalsIgnoreCase(proto);
     }
 
+    /** 判断是否为 IO 模块设备（状态取 IO 轮询引擎，而非 Modbus 连接管理器） */
+    private boolean isModbusIo(String deviceCode) {
+        PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
+        return dev != null && "MODBUS_IO".equalsIgnoreCase(dev.getProtocol());
+    }
+
     private Map<String, Object> toDeviceMap(PlcDeviceEntity d) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", d.getId());
@@ -551,9 +557,11 @@ public class PlcController {
         m.put("connectTimeout", d.getConnectTimeout());
         m.put("receiveTimeout", d.getReceiveTimeout());
         m.put("enabled", d.getEnabled());
-        m.put("connected", isModbus(d.getDeviceCode())
-                ? modbusConnectionManager.isConnected(d.getDeviceCode())
-                : connectionManager.isConnected(d.getDeviceCode()));
+        m.put("connected", isModbusIo(d.getDeviceCode())
+                ? (ioPollEngine != null && ioPollEngine.isConnected(d.getDeviceCode()))
+                : isModbus(d.getDeviceCode())
+                        ? modbusConnectionManager.isConnected(d.getDeviceCode())
+                        : connectionManager.isConnected(d.getDeviceCode()));
         m.put("remark", d.getRemark());
         return m;
     }

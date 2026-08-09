@@ -268,7 +268,7 @@ onUnmounted(() => {
           <div class="step-num">2</div>
           <div class="step-body">
             <div class="step-title">硬件驱动替换</div>
-            <div class="step-desc">VirtualAgvDriver / VirtualPlcDriver 自动接管</div>
+            <div class="step-desc">VirtualAgvDriver / 虚拟PLC服务器 自动接管</div>
           </div>
         </div>
         <div class="guide-step">

@@ -9,7 +9,6 @@ import {
   Trash2,
   Save,
   Gauge,
-  Activity,
   List,
   LayoutDashboard,
 } from "lucide-vue-next";
@@ -21,7 +20,7 @@ import ToastHost from "@/components/ToastHost.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 
-type WidgetType = "card" | "chart" | "status";
+type WidgetType = "card" | "status";
 interface Widget {
   id: string;
   type: WidgetType;
@@ -29,15 +28,6 @@ interface Widget {
 }
 
 const STORAGE_KEY = "wcs_dashboard_widgets";
-const PERIODS: { v: string; l: string }[] = [
-  { v: "1m", l: "1分" },
-  { v: "5m", l: "5分" },
-  { v: "15m", l: "15分" },
-  { v: "30m", l: "30分" },
-  { v: "1h", l: "1时" },
-  { v: "6h", l: "6时" },
-];
-const PERIOD_MS: Record<string, number> = { "1m": 60000, "5m": 300000, "15m": 900000, "30m": 1800000, "1h": 3600000, "6h": 21600000 };
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -49,7 +39,6 @@ const lastUpdate = ref("--");
 
 const buffers = ref<Record<string, { ts: number; v: any }[]>>({});
 const statusMap = ref<Record<string, Record<string, any>>>({});
-const periodStates = ref<Record<string, string>>({});
 
 // ==================== 持久化 ====================
 function loadStorage() {
@@ -57,7 +46,7 @@ function loadStorage() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) widgets.value = arr;
+      if (Array.isArray(arr)) widgets.value = arr.filter((x: any) => x && x.type !== "chart");
     }
   } catch {
     widgets.value = [];
@@ -104,12 +93,11 @@ const visibleWidgets = computed(() =>
 
 // ==================== 轮询 ====================
 let cardTimer: any = null;
-let chartTimer: any = null;
 let statusTimer: any = null;
 
 function clearTimers() {
-  [cardTimer, chartTimer, statusTimer].forEach((t) => t && clearInterval(t));
-  cardTimer = chartTimer = statusTimer = null;
+  [cardTimer, statusTimer].forEach((t) => t && clearInterval(t));
+  cardTimer = statusTimer = null;
 }
 
 async function pollCards() {
@@ -127,22 +115,6 @@ async function pollCards() {
     } catch {}
   }
   if (ws.length) lastUpdate.value = new Date().toLocaleTimeString();
-}
-
-async function pollCharts() {
-  const ws = visibleWidgets.value.filter((w) => w.type === "chart");
-  for (const w of ws) {
-    const cfg = w.config;
-    try {
-      const raw = await readVar(cfg.deviceCode, cfg.varName);
-      const val = normVal(raw);
-      const buf = buffers.value[w.id] || [];
-      buf.push({ ts: Date.now(), v: val });
-      while (buf.length > 3600) buf.shift();
-      buffers.value = { ...buffers.value, [w.id]: buf };
-      drawChart(w.id, cfg, buf);
-    } catch {}
-  }
 }
 
 async function pollStatuses() {
@@ -167,10 +139,8 @@ async function pollStatuses() {
 function startPolling() {
   clearTimers();
   cardTimer = setInterval(pollCards, 1500);
-  chartTimer = setInterval(pollCharts, 2000);
   statusTimer = setInterval(pollStatuses, 3000);
   pollCards();
-  pollCharts();
   pollStatuses();
 }
 
@@ -223,112 +193,6 @@ function sparkColor(w: Widget): string {
   return "var(--accent)";
 }
 
-// ==================== 趋势图 canvas ====================
-function cssVar(name: string, fallback: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-}
-function drawChart(wid: string, cfg: any, buf: { ts: number; v: any }[]) {
-  const canvas = document.getElementById("wchart-" + wid) as HTMLCanvasElement | null;
-  if (!canvas) return;
-  const period = periodStates.value[wid] || cfg.period || "15m";
-  const windowMs = PERIOD_MS[period] || 900000;
-  const cutoff = Date.now() - windowMs;
-  const pts = buf.filter((p) => p.ts >= cutoff && typeof p.v === "number");
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.parentElement?.getBoundingClientRect();
-  if (!rect || rect.width === 0) return;
-  const W = rect.width * dpr;
-  const H = rect.height * dpr;
-  canvas.width = W;
-  canvas.height = H;
-  canvas.style.width = rect.width + "px";
-  canvas.style.height = rect.height + "px";
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  ctx.clearRect(0, 0, W, H);
-  if (pts.length < 2) {
-    ctx.fillStyle = cssVar("--text-muted", "#999");
-    ctx.font = 14 * dpr + "px sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("等待数据...", W / 2, H / 2);
-    return;
-  }
-  const pad = { top: 8 * dpr, right: 8 * dpr, bottom: 20 * dpr, left: 45 * dpr };
-  const pw = W - pad.left - pad.right;
-  const ph = H - pad.top - pad.bottom;
-  const vals = pts.map((p) => p.v);
-  const yMin = Math.min(...vals);
-  const yMax = Math.max(...vals);
-  const yRange = yMax - yMin || 1;
-  const yPad = yRange * 0.1;
-  const y0 = yMin - yPad;
-  const y1 = yMax + yPad;
-  const t0 = cutoff;
-  const t1 = Date.now();
-  const scaleX = (t: number) => pad.left + ((t - t0) / (t1 - t0)) * pw;
-  const scaleY = (v: number) => pad.top + ph - ((v - y0) / (y1 - y0)) * ph;
-
-  ctx.fillStyle = cssVar("--card", "#1e293b");
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = cssVar("--border", "#334155");
-  ctx.lineWidth = 0.5 * dpr;
-  const gridLines = 4;
-  for (let i = 0; i <= gridLines; i++) {
-    const yy = pad.top + (i / gridLines) * ph;
-    ctx.beginPath();
-    ctx.moveTo(pad.left, yy);
-    ctx.lineTo(W - pad.right, yy);
-    ctx.stroke();
-  }
-  const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + ph);
-  grad.addColorStop(0, "rgba(37,99,235,0.2)");
-  grad.addColorStop(1, "rgba(37,99,235,0.02)");
-  ctx.beginPath();
-  ctx.moveTo(scaleX(pts[0].ts), pad.top + ph);
-  pts.forEach((p) => ctx.lineTo(scaleX(p.ts), scaleY(p.v)));
-  ctx.lineTo(scaleX(pts[pts.length - 1].ts), pad.top + ph);
-  ctx.closePath();
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.strokeStyle = "rgba(37,99,235,0.9)";
-  ctx.lineWidth = 2 * dpr;
-  ctx.lineJoin = "round";
-  pts.forEach((p, i) => {
-    const x = scaleX(p.ts);
-    const y = scaleY(p.v);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  });
-  ctx.stroke();
-  ctx.fillStyle = cssVar("--text-muted", "#94a3b8");
-  const fs = 10 * dpr;
-  ctx.font = fs + "px sans-serif";
-  ctx.textAlign = "right";
-  for (let i = 0; i <= gridLines; i++) {
-    const v = y0 + ((y1 - y0) * (gridLines - i)) / gridLines;
-    const yy = pad.top + (i / gridLines) * ph;
-    ctx.fillText(Number(v).toFixed(1), pad.left - 4 * dpr, yy + fs / 3);
-  }
-  const maxPt = pts.reduce((a, b) => (a.v > b.v ? a : b));
-  const minPt = pts.reduce((a, b) => (a.v < b.v ? a : b));
-  ctx.textAlign = "left";
-  ctx.fillStyle = "var(--success)";
-  ctx.fillText("Max " + Number(maxPt.v).toFixed(1), scaleX(maxPt.ts) + 4 * dpr, scaleY(maxPt.v) - 2 * dpr);
-  ctx.fillStyle = "var(--warning)";
-  ctx.fillText("Min " + Number(minPt.v).toFixed(1), scaleX(minPt.ts) + 4 * dpr, scaleY(minPt.v) + fs);
-  ctx.fillStyle = cssVar("--text", "#f1f5f9");
-  ctx.font = 12 * dpr + "px sans-serif";
-  ctx.textAlign = "left";
-  ctx.fillText(cfg.label || cfg.varName, pad.left, pad.top - 2 * dpr);
-}
-
-function changePeriod(wid: string, period: string) {
-  periodStates.value = { ...periodStates.value, [wid]: period };
-  const w = widgets.value.find((x) => x.id === wid);
-  if (w) drawChart(wid, w.config, buffers.value[wid] || []);
-}
-
 // ==================== 拖拽排序 ====================
 const draggedId = ref<string | null>(null);
 function onDragStart(w: Widget, e: DragEvent) {
@@ -360,7 +224,7 @@ const formVars = computed(() =>
 function openAdd() {
   editingId.value = null;
   wtype.value = "card";
-  form.value = { deviceCode: devices.value[0]?.deviceCode || "", varName: "", label: "", unit: "", decimalPlaces: 2, sparklineCount: 60, warnThreshold: null, alertThreshold: null, thresholdDir: "above", period: "15m" };
+  form.value = { deviceCode: devices.value[0]?.deviceCode || "", varName: "", label: "", unit: "", decimalPlaces: 2, sparklineCount: 60, warnThreshold: null, alertThreshold: null, thresholdDir: "above" };
   if (form.value.deviceCode) loadVars(form.value.deviceCode);
   drawerOpen.value = true;
 }
@@ -377,7 +241,6 @@ function openEdit(w: Widget) {
     warnThreshold: w.config.warnThreshold ?? null,
     alertThreshold: w.config.alertThreshold ?? null,
     thresholdDir: w.config.thresholdDir || "above",
-    period: w.config.period || "15m",
   };
   if (form.value.deviceCode) loadVars(form.value.deviceCode);
   drawerOpen.value = true;
@@ -390,7 +253,6 @@ async function onFormDeviceChange() {
 
 function blankFor(type: WidgetType): any {
   if (type === "card") return { deviceCode: devices.value[0]?.deviceCode || "", varName: "", label: "", unit: "", decimalPlaces: 2, sparklineCount: 60, warnThreshold: null, alertThreshold: null, thresholdDir: "above" };
-  if (type === "chart") return { deviceCode: devices.value[0]?.deviceCode || "", varName: "", label: "", period: "15m" };
   return { deviceCode: devices.value[0]?.deviceCode || "", label: "" };
 }
 function selectType(t: WidgetType) {
@@ -404,7 +266,7 @@ function selectType(t: WidgetType) {
 function saveWidget() {
   const type = wtype.value;
   let cfg: any = {};
-  if (type === "card" || type === "chart") {
+  if (type === "card") {
     if (!form.value.deviceCode || !form.value.varName) return toast("error", "请选择设备和变量");
   }
   if (type === "status") {
@@ -422,14 +284,6 @@ function saveWidget() {
       alertThreshold: form.value.alertThreshold !== "" && form.value.alertThreshold != null ? parseFloat(form.value.alertThreshold) : null,
       thresholdDir: form.value.thresholdDir || "above",
     };
-  } else if (type === "chart") {
-    cfg = {
-      deviceCode: form.value.deviceCode,
-      varName: form.value.varName,
-      label: form.value.label.trim(),
-      period: form.value.period || "15m",
-    };
-    periodStates.value = { ...periodStates.value, [editingId.value || "new"]: cfg.period };
   } else {
     cfg = { deviceCode: form.value.deviceCode, label: form.value.label.trim() };
   }
@@ -514,7 +368,6 @@ function statusEntries(w: Widget): [string, any][] {
       <div class="stats">
         <div class="stat"><span class="num">{{ widgets.length }}</span><span class="lbl">卡片总数</span></div>
         <div class="stat"><span class="num">{{ widgets.filter((w) => w.type === 'card').length }}</span><span class="lbl">实时变量</span></div>
-        <div class="stat"><span class="num">{{ widgets.filter((w) => w.type === 'chart').length }}</span><span class="lbl">趋势图</span></div>
         <div class="stat"><span class="num">{{ widgets.filter((w) => w.type === 'status').length }}</span><span class="lbl">设备状态</span></div>
       </div>
       <div class="filters">
@@ -543,7 +396,7 @@ function statusEntries(w: Widget): [string, any][] {
       <div v-if="!visibleWidgets.length" class="empty-box">
         <LayoutDashboard :size="40" />
         <p>点击「添加卡片」创建监控卡片</p>
-        <p class="hint">支持实时变量、趋势图和设备状态三种类型</p>
+        <p class="hint">支持实时变量和设备状态两种类型</p>
       </div>
 
       <div v-else class="dash-grid">
@@ -587,23 +440,6 @@ function statusEntries(w: Widget): [string, any][] {
             <div v-else class="spark-empty">等待数据...</div>
           </div>
 
-          <!-- 趋势图 -->
-          <div v-else-if="w.type === 'chart'" class="widget-body chart-body">
-            <div class="chart-wrap">
-              <canvas :id="'wchart-' + w.id"></canvas>
-              <div class="periods">
-                <button
-                  v-for="p in PERIODS"
-                  :key="p.v"
-                  :class="{ active: (periodStates[w.id] || w.config?.period || '15m') === p.v }"
-                  @click="changePeriod(w.id, p.v)"
-                >
-                  {{ p.l }}
-                </button>
-              </div>
-            </div>
-          </div>
-
           <!-- 设备状态 -->
           <div v-else class="widget-body status-body">
             <div v-if="statusEntries(w).length" class="status-grid">
@@ -624,11 +460,10 @@ function statusEntries(w: Widget): [string, any][] {
     <!-- 添加/编辑抽屉 -->
     <Drawer v-model:open="drawerOpen" :title="editingId ? '编辑卡片' : '添加卡片'" :width="560">
       <div class="type-row">
-        <button v-for="t in (['card', 'chart', 'status'] as WidgetType[])" :key="t" class="wtype" :class="{ active: wtype === t }" @click="selectType(t)">
+        <button v-for="t in (['card', 'status'] as WidgetType[])" :key="t" class="wtype" :class="{ active: wtype === t }" @click="selectType(t)">
           <Gauge v-if="t === 'card'" :size="17" />
-          <Activity v-else-if="t === 'chart'" :size="17" />
           <List v-else :size="17" />
-          <span>{{ t === 'card' ? '实时变量' : t === 'chart' ? '趋势图' : '设备状态' }}</span>
+          <span>{{ t === 'card' ? '实时变量' : '设备状态' }}</span>
         </button>
       </div>
 
@@ -679,12 +514,6 @@ function statusEntries(w: Widget): [string, any][] {
             </select>
           </label>
         </template>
-        <label v-if="wtype === 'chart'" class="field">
-          <span class="field-lbl">时间窗口</span>
-          <select v-model="form.period" class="input">
-            <option v-for="p in PERIODS" :key="p.v" :value="p.v">{{ p.l }}</option>
-          </select>
-        </label>
       </div>
 
       <template #footer>
@@ -794,17 +623,6 @@ function statusEntries(w: Widget): [string, any][] {
 .rt-status.alert .dot { background: var(--danger); }
 .spark { width: 100%; height: 36px; margin-top: 8px; }
 .spark-empty { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
-
-.chart-body { min-height: 280px; padding: 8px; }
-.chart-wrap { flex: 1; position: relative; display: flex; flex-direction: column; min-height: 264px; }
-.chart-wrap canvas { flex: 1; width: 100%; min-height: 220px; }
-.periods { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
-.periods button {
-  padding: 2px 9px; font-size: 11px; border: 1px solid var(--border);
-  border-radius: 6px; background: var(--surface); color: var(--text-2); cursor: pointer; transition: all 0.15s;
-}
-.periods button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
-.periods button:hover:not(.active) { border-color: var(--primary); color: var(--primary); }
 
 .status-body { padding: 10px; }
 .status-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 320px; overflow-y: auto; }

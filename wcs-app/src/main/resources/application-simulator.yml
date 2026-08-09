@@ -15,9 +15,10 @@ wcs:
     position-count: 200
     # 是否启用故障注入
     fault-inject: false
-
-  plc:
-    simulation:
+    # PLC 仿真：进程内启动 S7/Modbus 协议服务器，现有驱动栈连 127.0.0.1 即可跑通
+    # （需 wcs.plc.enabled=true，即不叠加 embedded 配置文件或调整 plc.enabled）
+    # 注意：本开关只控制"PLC 仿真"，AGV 仿真由上方 wcs.simulation.enabled 控制。
+    plc:
       enabled: true
 
 spring:

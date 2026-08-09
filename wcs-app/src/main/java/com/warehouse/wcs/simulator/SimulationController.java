@@ -1,7 +1,9 @@
 package com.warehouse.wcs.simulator;
 
+import com.warehouse.wcs.plc.sim.VirtualPlcServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,6 +17,9 @@ import java.util.Map;
  * <p>
  * 提供状态查询、倍速控制、故障注入和重置功能。
  * 仅在 wcs.simulation.enabled=true 时生效。
+ * <p>
+ * PLC 相关的仿真端点（内存 dump / 启停场景 / 断连故障注入）见
+ * {@code com.warehouse.wcs.plc.sim.PlcSimulationController}（/api/simulation/plc/*）。
  */
 @RestController
 @RequestMapping("/api/simulation")
@@ -24,12 +29,13 @@ public class SimulationController {
     private static final Logger log = LoggerFactory.getLogger(SimulationController.class);
 
     private final VirtualAgvDriver virtualAgvDriver;
-    private final VirtualPlcDriver virtualPlcDriver;
 
-    public SimulationController(VirtualAgvDriver virtualAgvDriver,
-                                VirtualPlcDriver virtualPlcDriver) {
+    /** PLC 仿真服务器（wcs.plc.enabled=false 时为 null，属正常情况） */
+    @Autowired(required = false)
+    private VirtualPlcServer virtualPlcServer;
+
+    public SimulationController(VirtualAgvDriver virtualAgvDriver) {
         this.virtualAgvDriver = virtualAgvDriver;
-        this.virtualPlcDriver = virtualPlcDriver;
         log.info("[SimulationController] 仿真API已就绪");
     }
 
@@ -44,7 +50,7 @@ public class SimulationController {
         status.put("completedTaskCount", virtualAgvDriver.getCompletedCount());
         status.put("pendingTaskCount", virtualAgvDriver.getPendingTaskCount());
         status.put("faultInjectEnabled", virtualAgvDriver.isFaultInjectEnabled());
-        status.put("plcDeviceValues", virtualPlcDriver.getDeviceValueCount());
+        status.put("plcSimulatedDevices", virtualPlcServer != null ? virtualPlcServer.listAll().size() : 0);
         status.put("timestamp", LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
         return status;
     }
@@ -90,10 +96,24 @@ public class SimulationController {
         result.put("targetId", targetId);
 
         switch (type.toUpperCase()) {
-            case "PLC_DISCONNECT":
-                virtualPlcDriver.clearAll();
-                result.put("message", "PLC设备数据已清空，模拟断连");
+            case "PLC_DISCONNECT": {
+                // PLC 断连故障注入：停止对应设备的虚拟协议服务器，驱动栈将读到连接失败
+                String deviceCode = "random".equalsIgnoreCase(targetId) ? null : targetId;
+                if (virtualPlcServer == null) {
+                    result.put("message", "PLC 仿真未启用（wcs.plc.enabled=false 或未配置模拟设备）");
+                    break;
+                }
+                if (deviceCode == null && !virtualPlcServer.listAll().isEmpty()) {
+                    deviceCode = virtualPlcServer.listAll().get(0).getDeviceCode();
+                }
+                if (deviceCode == null) {
+                    result.put("message", "无模拟 PLC 设备可注入断连故障");
+                    break;
+                }
+                virtualPlcServer.stop(deviceCode);
+                result.put("message", "PLC 断连故障已注入: " + deviceCode);
                 break;
+            }
             case "AGV_OFFLINE":
                 virtualAgvDriver.setFaultInjectEnabled(true);
                 result.put("message", "已激活AGV离线故障注入（概率5%）");
@@ -113,7 +133,9 @@ public class SimulationController {
 
     @PostMapping("/reset")
     public Map<String, Object> reset() {
-        virtualPlcDriver.clearAll();
+        if (virtualPlcServer != null) {
+            virtualPlcServer.restartAll();
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
         result.put("message", "仿真状态已重置");
