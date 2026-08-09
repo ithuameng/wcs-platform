@@ -37,6 +37,9 @@ import {
   BellRing,
   FileClock,
   LayoutDashboard,
+  Braces,
+  Puzzle,
+  Scale,
 } from "lucide-vue-next";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -63,6 +66,9 @@ import IoMonitor from "@/views/plc/IoMonitor.vue";
 import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import AuditLog from "@/views/plc/AuditLog.vue";
+import SceneManage from "@/views/scene/SceneManage.vue";
+import CustomStrategy from "@/views/scene/CustomStrategy.vue";
+import SceneCompare from "@/views/scene/SceneCompare.vue";
 import { getSetupStatus } from "@/api/setup";
 
 
@@ -92,7 +98,10 @@ type PageKey =
   | "plcIo"
   | "plcAlarm"
   | "plcDashboard"
-  | "auditLog";
+  | "auditLog"
+  | "sceneManage"
+  | "customStrategy"
+  | "sceneCompare";
 
 const navGroups: {
   title: string;
@@ -149,6 +158,14 @@ const navGroups: {
     ],
   },
   {
+    title: "场景",
+    items: [
+      { key: "sceneManage", label: "场景配置", icon: Braces },
+      { key: "customStrategy", label: "自定义策略", icon: Puzzle },
+      { key: "sceneCompare", label: "场景对比", icon: Scale },
+    ],
+  },
+  {
     title: "设备",
     items: [
       { key: "plcOverview", label: "设备总览", icon: Gauge },
@@ -189,6 +206,9 @@ const pages: Record<PageKey, any> = {
   plcAlarm: AlarmCenter,
   plcDashboard: PlcDashboard,
   auditLog: AuditLog,
+  sceneManage: SceneManage,
+  customStrategy: CustomStrategy,
+  sceneCompare: SceneCompare,
 };
 
 const active = ref<PageKey>("home");
@@ -221,6 +241,9 @@ const pageShortcuts: Record<string, PageKey> = {
   "a": "plcAlarm",
   "m": "plcDashboard",
   "n": "auditLog",
+  "x": "sceneManage",
+  "c": "customStrategy",
+  "w": "sceneCompare",
 };
 function navigateTo(key: PageKey) {
   if (splitMode.value) {

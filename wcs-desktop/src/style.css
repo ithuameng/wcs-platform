@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   /* ===== 浅色科技风设计令牌 ===== */
   --bg: #eef1f6;
   --bg-grad: radial-gradient(1200px 600px at 80% -10%, #e3ecff 0%, transparent 60%),
@@ -43,6 +44,7 @@
 
 /* ===== 暗色主题 ===== */
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0b0f1a;
   --bg-grad: radial-gradient(1200px 600px at 80% -10%, #111827 0%, transparent 60%),
     radial-gradient(1000px 500px at -10% 10%, #0c1929 0%, transparent 55%), #0b0f1a;
@@ -226,6 +228,24 @@ body {
 }
 select.input {
   cursor: pointer;
+}
+
+/* 原生 select 兜底：未加 .input/.select 类的裸下拉框也跟随主题 */
+select {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 7px 11px;
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  cursor: pointer;
+}
+select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
 /* 滚动条 */
