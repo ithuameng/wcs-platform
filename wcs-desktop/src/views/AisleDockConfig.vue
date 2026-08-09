@@ -585,16 +585,6 @@ function isDockSelectedInRow(code: string, rowNo: number | string, channel: 'inb
   return !!(target[key] && target[key].includes(code));
 }
 
-/** 获取某排的指定行入库接驳位列表（用于显示） */
-function rowInboundDocks(rowNo: number): string[] {
-  return editForm.inboundDockCodesByRow?.[String(rowNo)] || [];
-}
-
-/** 获取某排的指定行出库接驳位列表（用于显示） */
-function rowOutboundDocks(rowNo: number): string[] {
-  return editForm.outboundDockCodesByRow?.[String(rowNo)] || [];
-}
-
 /** 按排号分组接口位 */
 const docksByRow = computed(() => {
   const map: Record<number, DockDTO[]> = {};

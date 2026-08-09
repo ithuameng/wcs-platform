@@ -223,12 +223,6 @@ const poolPhase = computed<"off" | "idle" | "counting" | "orchestrating" | "retr
   return "idle";
 });
 
-// 池内是否存在 FAILED 订单（全局，用于其他展示）
-const hasFailedOrders = computed(() => {
-  const fc = snapshot.value?.statusCounts?.FAILED;
-  return !!fc && fc > 0;
-});
-
 // 重试动画时长：等于 retryIntervalMs，每转一圈对应一次后端重试节奏
 // 仅设下限防止太快眩晕，不设上限以如实反映重试间隔
 const retrySpinDuration = computed(() => {
