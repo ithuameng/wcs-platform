@@ -93,28 +93,28 @@ function defaultFlowRules(): Record<string, FlowRule> {
   return {
     INBOUND: {
       sourceZones: ["INBOUND_BUFFER", "OUTBOUND_BUFFER"],
-      targetZone: "STORAGE",
+      targetZones: ["STORAGE"],
       sourceExpect: "HAS_RACK_GOODS",
       targetExpect: "FREE",
       taskLabels: { INBOUND_BUFFER: "入库", OUTBOUND_BUFFER: "余料回库" },
     },
     OUTBOUND: {
       sourceZones: ["STORAGE"],
-      targetZone: "OUTBOUND_BUFFER",
+      targetZones: ["OUTBOUND_BUFFER"],
       sourceExpect: "HAS_RACK_GOODS",
       targetExpect: "FREE",
       taskLabels: { STORAGE: "出库" },
     },
     REPLENISH: {
       sourceZones: ["DOCK", "OUTBOUND_BUFFER"],
-      targetZone: "INBOUND_BUFFER",
+      targetZones: ["INBOUND_BUFFER"],
       sourceExpect: "HAS_RACK",
       targetExpect: "FREE",
       taskLabels: { DOCK: "跨区补空架", OUTBOUND_BUFFER: "跨区补空架" },
     },
     MOVE: {
       sourceZones: ["STORAGE"],
-      targetZone: "STORAGE",
+      targetZones: ["STORAGE"],
       sourceExpect: "HAS_RACK_GOODS",
       targetExpect: "FREE",
       taskLabels: { STORAGE: "移库" },
@@ -240,7 +240,18 @@ function parseFlowRules(taskFlowRules?: string, inboundTaskLabels?: string) {
     const parsed = JSON.parse(taskFlowRules || "{}");
     for (const k of Object.keys(flowRules)) delete flowRules[k];
     Object.assign(flowRules, defaultFlowRules());
-    for (const k of Object.keys(parsed)) flowRules[k] = parsed[k];
+    for (const k of Object.keys(parsed)) {
+      const r = parsed[k];
+      if (r && typeof r === "object") {
+        if (!Array.isArray(r.targetZones)) {
+          r.targetZones = typeof r.targetZone === "string"
+            ? r.targetZone.split(",").map((s: string) => s.trim()).filter(Boolean)
+            : [];
+        }
+        delete r.targetZone;
+      }
+      flowRules[k] = r;
+    }
   } catch {
     Object.assign(flowRules, defaultFlowRules());
   }
@@ -1095,12 +1106,12 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                     />
                   </label>
                   <label class="field">
-                    <span class="field-lbl">目标区域</span>
+                    <span class="field-lbl">目标区域 (逗号分隔)</span>
                     <input
                       class="input"
                       :disabled="!isEditing && !isNewScene"
-                      :value="flowRules[tt]?.targetZone || ''"
-                      @change="flowRules[tt].targetZone = ($event.target as HTMLInputElement).value.trim()"
+                      :value="(flowRules[tt]?.targetZones || []).join(', ')"
+                      @change="flowRules[tt].targetZones = ($event.target as HTMLInputElement).value.split(',').map(s => s.trim()).filter(Boolean)"
                     />
                   </label>
                 </div>

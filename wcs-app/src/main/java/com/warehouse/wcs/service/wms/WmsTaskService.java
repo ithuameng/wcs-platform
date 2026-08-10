@@ -252,24 +252,41 @@ public class WmsTaskService {
 
         Position fromPos = positionService.getPosition(fromCode);
         if (fromPos == null) throw new RuntimeException("入库源位置不存在: " + fromCode);
-        if (fromPos.getZoneType() != ZoneType.INBOUND_BUFFER
-                && fromPos.getZoneType() != ZoneType.OUTBOUND_BUFFER
-                && fromPos.getZoneType() != ZoneType.OUTBOUND_RACK_BUFFER)
-            throw new RuntimeException(String.format("入库源位置区域错误: %s (所属区域=%s, 期望=%s / %s / %s)",
-                    fromCode, fromPos.getZoneCode(), ZoneType.INBOUND_BUFFER.getCode(),
-                    ZoneType.OUTBOUND_BUFFER.getCode(), ZoneType.OUTBOUND_RACK_BUFFER.getCode()));
-        if (fromPos.getState() != PositionState.HAS_RACK_GOODS)
+
+        // 从任务流向规则获取入库校验参数
+        TaskFlowRules.FlowRule inboundRule = getFlowRule("INBOUND");
+
+        // 源位区域校验
+        List<String> allowedSourceZones = inboundRule != null ? inboundRule.getSourceZones() : null;
+        if (allowedSourceZones != null && !allowedSourceZones.isEmpty()
+                && !allowedSourceZones.contains(fromPos.getZoneType().name())) {
+            throw new RuntimeException(String.format("入库源位置区域错误: %s (所属区域=%s, 允许=%s)",
+                    fromCode, fromPos.getZoneCode(), String.join("/", allowedSourceZones)));
+        }
+        // 源位状态校验（空字符串跳过）
+        String srcExpect = inboundRule != null ? inboundRule.getSourceExpect() : null;
+        if (srcExpect != null && !srcExpect.isEmpty()
+                && fromPos.getState() != PositionState.valueOf(srcExpect)) {
             throw new RuntimeException(String.format("入库源位置状态不满足: %s (当前=%s, 期望=%s)",
-                    fromCode, fromPos.getState().getDesc(), PositionState.HAS_RACK_GOODS.getDesc()));
+                    fromCode, fromPos.getState().getDesc(), srcExpect));
+        }
 
         Position toPos = positionService.getPosition(toCode);
         if (toPos == null) throw new RuntimeException("入库目标位置不存在: " + toCode);
-        if (toPos.getZoneType() != ZoneType.STORAGE)
-            throw new RuntimeException(String.format("入库目标位置区域错误: %s (所属区域=%s, 期望=%s)",
-                    toCode, toPos.getZoneCode(), ZoneType.STORAGE.getCode()));
-        if (toPos.getState() != PositionState.FREE)
+        // 目标位区域校验
+        List<String> allowedTargetZones = inboundRule != null ? inboundRule.getTargetZones() : null;
+        if (allowedTargetZones != null && !allowedTargetZones.isEmpty()
+                && !allowedTargetZones.contains(toPos.getZoneType().name())) {
+            throw new RuntimeException(String.format("入库目标位置区域错误: %s (所属区域=%s, 允许=%s)",
+                    toCode, toPos.getZoneCode(), String.join("/", allowedTargetZones)));
+        }
+        // 目标位状态校验（空字符串跳过）
+        String tgtExpect = inboundRule != null ? inboundRule.getTargetExpect() : null;
+        if (tgtExpect != null && !tgtExpect.isEmpty()
+                && toPos.getState() != PositionState.valueOf(tgtExpect)) {
             throw new RuntimeException(String.format("入库目标位置状态不满足: %s (当前=%s, 期望=%s)",
-                    toCode, toPos.getState().getDesc(), PositionState.FREE.getDesc()));
+                    toCode, toPos.getState().getDesc(), tgtExpect));
+        }
 
         String aisleCode = positionService.getAisleCode(toCode);
         if (aisleCode == null) {
@@ -297,12 +314,24 @@ public class WmsTaskService {
 
         Position fromPos = positionService.getPosition(fromCode);
         if (fromPos == null) throw new RuntimeException("出库源位置不存在: " + fromCode);
-        if (fromPos.getZoneType() != ZoneType.STORAGE)
-            throw new RuntimeException(String.format("出库源位置区域错误: %s (所属区域=%s, 期望=%s)",
-                    fromCode, fromPos.getZoneCode(), ZoneType.STORAGE.getCode()));
-        if (fromPos.getState() != PositionState.HAS_RACK_GOODS)
+
+        // 从任务流向规则获取出库校验参数
+        TaskFlowRules.FlowRule outboundRule = getFlowRule("OUTBOUND");
+
+        // 源位区域校验
+        List<String> allowedSourceZones = outboundRule != null ? outboundRule.getSourceZones() : null;
+        if (allowedSourceZones != null && !allowedSourceZones.isEmpty()
+                && !allowedSourceZones.contains(fromPos.getZoneType().name())) {
+            throw new RuntimeException(String.format("出库源位置区域错误: %s (所属区域=%s, 允许=%s)",
+                    fromCode, fromPos.getZoneCode(), String.join("/", allowedSourceZones)));
+        }
+        // 源位状态校验（空字符串跳过）
+        String srcExpect = outboundRule != null ? outboundRule.getSourceExpect() : null;
+        if (srcExpect != null && !srcExpect.isEmpty()
+                && fromPos.getState() != PositionState.valueOf(srcExpect)) {
             throw new RuntimeException(String.format("出库源位置状态不满足: %s (当前=%s, 期望=%s)",
-                    fromCode, fromPos.getState().getDesc(), PositionState.HAS_RACK_GOODS.getDesc()));
+                    fromCode, fromPos.getState().getDesc(), srcExpect));
+        }
 
         String aisleCode = positionService.getAisleCode(fromCode);
         if (aisleCode == null) {
@@ -370,12 +399,16 @@ public class WmsTaskService {
 
         TaskPlan plan = taskOrchestrator.buildOutboundPlan(taskNo, fromCode, null);
         if (plan == null) {
-            // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
-            Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
-            if (vacateResult != null) {
-                return vacateResult;
-            }
             String detail = taskOrchestrator.getLastFailureSummary();
+            // 腾位兜底：仅当出库缓存区无可用位置时才生成腾位任务
+            // 源位状态/区域不匹配等其他原因不应触发腾位
+            if (detail != null && (detail.contains("自动分配出库缓存区失败")
+                    || detail.contains("自动分配目标缓存区失败"))) {
+                Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
+                if (vacateResult != null) {
+                    return vacateResult;
+                }
+            }
             throw new RuntimeException("出库任务编排失败: " + detail);
         }
         plan.setSource(source);
@@ -500,5 +533,16 @@ public class WmsTaskService {
         result.put("message", "任务不存在: " + taskNo);
         result.put("taskNo", taskNo);
         return result;
+    }
+
+    // ================= 任务流向规则辅助 =================
+
+    /**
+     * 从当前激活场景配置中获取指定任务类型的流向规则
+     */
+    private TaskFlowRules.FlowRule getFlowRule(String taskType) {
+        SceneConfig scene = sceneConfigService != null ? sceneConfigService.getActiveScene() : null;
+        TaskFlowRules rules = TaskFlowRules.parse(scene != null ? scene.getTaskFlowRules() : null);
+        return rules.getRule(taskType);
     }
 }

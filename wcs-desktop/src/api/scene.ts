@@ -13,7 +13,7 @@ async function req<T = any>(p: Promise<any>): Promise<{ success: boolean; messag
 
 export interface FlowRule {
   sourceZones?: string[];
-  targetZone?: string;
+  targetZones?: string[];
   sourceExpect?: string;
   targetExpect?: string;
   taskLabels?: Record<string, string>;

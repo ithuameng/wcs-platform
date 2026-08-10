@@ -35,16 +35,21 @@ public class TaskFlowRules {
     @Value
     @Builder
     public static class FlowRule {
-        /** 允许的源位区域列表 */
+        /** 允许的源位区域列表（ZoneType 名称） */
         List<String> sourceZones;
-        /** 目标位区域 */
-        String targetZone;
-        /** 源位期望状态 */
+        /** 允许的目标位区域列表（ZoneType 名称），支持逗号分隔配置多个 */
+        List<String> targetZones;
+        /** 源位期望状态（PositionState 名称，空字符串表示不校验） */
         String sourceExpect;
-        /** 目标位期望状态 */
+        /** 目标位期望状态（PositionState 名称，空字符串表示不校验） */
         String targetExpect;
         /** 源位区域 → 任务类型标签 映射 */
         Map<String, String> taskLabels;
+
+        /** 向后兼容：取第一个目标区域（单区域场景） */
+        public String getTargetZone() {
+            return (targetZones != null && !targetZones.isEmpty()) ? targetZones.get(0) : null;
+        }
     }
 
     /**
@@ -134,7 +139,13 @@ public class TaskFlowRules {
             List<String> sourceZones = map.containsKey("sourceZones")
                     ? (List<String>) map.get("sourceZones")
                     : (map.containsKey("sourceZone") ? Arrays.asList((String) map.get("sourceZone")) : null);
-            String targetZone = (String) map.get("targetZone");
+            // 目标区域：兼容 targetZones(数组) 和 targetZone(单字符串) 两种格式
+            List<String> targetZones = null;
+            if (map.containsKey("targetZones")) {
+                targetZones = (List<String>) map.get("targetZones");
+            } else if (map.containsKey("targetZone")) {
+                targetZones = Arrays.asList((String) map.get("targetZone"));
+            }
             String sourceExpect = (String) map.get("sourceExpect");
             String targetExpect = (String) map.get("targetExpect");
 
@@ -146,7 +157,7 @@ public class TaskFlowRules {
 
             return FlowRule.builder()
                     .sourceZones(sourceZones)
-                    .targetZone(targetZone)
+                    .targetZones(targetZones)
                     .sourceExpect(sourceExpect)
                     .targetExpect(targetExpect)
                     .taskLabels(labels)

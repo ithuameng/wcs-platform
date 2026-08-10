@@ -232,6 +232,20 @@ public class TaskOrchestrator {
         String targetZoneCode = rule != null ? rule.getTargetZone() : "OUTBOUND_BUFFER";
         ZoneType targetZone = getZoneType(targetZoneCode, ZoneType.OUTBOUND_BUFFER);
 
+        // 从规则获取源位期望状态
+        PositionState sourceExpect = parseState(rule != null ? rule.getSourceExpect() : null, PositionState.HAS_RACK_GOODS);
+
+        // 源位区域校验（与 buildInboundPlan 对称，从规则读取）
+        ZoneType sourceZoneType = storagePos != null ? storagePos.getZoneType() : null;
+        if (sourceZoneType != null && rule != null && rule.getSourceZones() != null
+                && !rule.getSourceZones().isEmpty()
+                && !rule.getSourceZones().contains(sourceZoneType.name())) {
+            lastFailureReasons = Collections.singletonList(
+                    "出库源位区域不允许: " + storageCode + " (实际=" + sourceZoneType.name()
+                            + ", 允许=" + String.join(",", rule.getSourceZones()) + ")");
+            return null;
+        }
+
         // 判断是否为无空架直运场景
         boolean isNoRackDirect = chain.stream()
                 .anyMatch(s -> s instanceof DirectCarryNoRackStrategy);
@@ -274,7 +288,7 @@ public class TaskOrchestrator {
             String label = isNoRackDirect ? "出库(直接搬运)" : "出库(直运)";
             log.info("[出库] {}巷道 {}，跳过接驳位，搬运AGV直达", isNoRackDirect ? "无空架" : "直运", storageAisle);
             OrchestrationResult result = buildWithStrategies(taskNo,
-                    storageCode, PositionState.HAS_RACK_GOODS, ZoneType.STORAGE,
+                    storageCode, sourceExpect, sourceZoneType,
                     targetBufferCode, targetState, targetZone,
                     label, storageAisle, storageRowNo,
                     "OUTBOUND",
@@ -307,7 +321,7 @@ public class TaskOrchestrator {
         }
 
         OrchestrationResult result = buildWithStrategies(taskNo,
-                storageCode, PositionState.HAS_RACK_GOODS, ZoneType.STORAGE,
+                storageCode, sourceExpect, sourceZoneType,
                 targetBufferCode, targetExpect, targetZone,
                 "出库", storageAisle, storageRowNo,
                 "OUTBOUND",
@@ -393,8 +407,8 @@ public class TaskOrchestrator {
         ZoneType zone = pos.getZoneType();
         String zoneCode = zone.getCode();
 
-        // 从配置获取允许的源位区域列表
-        List<String> allowedZones = (rule != null && rule.getSourceZones() != null)
+        // 从配置获取允许的源位区域列表（空列表视为跳过校验，使用兜底默认值）
+        List<String> allowedZones = (rule != null && rule.getSourceZones() != null && !rule.getSourceZones().isEmpty())
                 ? rule.getSourceZones()
                 : Arrays.asList("DOCK", "OUTBOUND_BUFFER"); // 兜底默认值
 
@@ -443,8 +457,22 @@ public class TaskOrchestrator {
         Position storagePos = positionService.getPosition(fromStorageCode);
         Integer storageRowNo = storagePos != null ? storagePos.getRowNo() : null;
 
-        // 从规则获取期望状态
-        ZoneType sourceZone = getZoneType(rule != null ? rule.getSourceZones() != null && !rule.getSourceZones().isEmpty() ? rule.getSourceZones().get(0) : null : null, ZoneType.STORAGE);
+        // 动态检测源位区域类型
+        Position moveSrcPos = positionService.getPosition(fromStorageCode);
+        ZoneType sourceZone = moveSrcPos != null ? moveSrcPos.getZoneType() : ZoneType.STORAGE;
+        String sourceZoneCode = sourceZone.getCode();
+
+        // 校验源位区域是否在允许列表中
+        if (rule != null && rule.getSourceZones() != null && !rule.getSourceZones().isEmpty()) {
+            if (!rule.getSourceZones().contains(sourceZoneCode)) {
+                log.error("[移库] 源位区域 {} 不在允许列表 {} 中，任务被拒绝",
+                        sourceZoneCode, rule.getSourceZones());
+                lastFailureReasons = Collections.singletonList("源位区域 " + sourceZoneCode + " 不在允许列表 " + rule.getSourceZones() + " 中");
+                return null;
+            }
+        }
+
+        // 从规则获取目标区域与期望状态
         ZoneType targetZone = getZoneType(rule != null ? rule.getTargetZone() : null, ZoneType.STORAGE);
         PositionState sourceExpect = parseState(rule != null ? rule.getSourceExpect() : null, PositionState.HAS_RACK_GOODS);
         PositionState targetExpect = parseState(rule != null ? rule.getTargetExpect() : null, PositionState.FREE);
@@ -479,11 +507,11 @@ public class TaskOrchestrator {
      * @param strategies      策略列表，按优先级从高到低依次尝试
      */
     private OrchestrationResult buildWithStrategies(String taskNo,
-                                          String sourceCode, PositionState sourceExpect, ZoneType sourceZone,
-                                          String targetCode, PositionState targetExpect, ZoneType targetZone,
-                                          String taskTypeLabel, String storageAisleCode, Integer storageRowNo,
-                                          String taskDirection,
-                                          OrchestrationStrategy... strategies) {
+                                                    String sourceCode, PositionState sourceExpect, ZoneType sourceZone,
+                                                    String targetCode, PositionState targetExpect, ZoneType targetZone,
+                                                    String taskTypeLabel, String storageAisleCode, Integer storageRowNo,
+                                                    String taskDirection,
+                                                    OrchestrationStrategy... strategies) {
 
         // ====== 创建追踪记录 ======
         OrchestrationTraceRecord trace = new OrchestrationTraceRecord(taskNo, taskTypeLabel, taskDirection);
@@ -714,8 +742,8 @@ public class TaskOrchestrator {
      * 前置校验 + CAS 预锁
      */
     private boolean tryLockSourceTarget(String taskNo,
-                                         String fromCode, PositionState expectedFrom,
-                                         String toCode, PositionState expectedTo) {
+                                        String fromCode, PositionState expectedFrom,
+                                        String toCode, PositionState expectedTo) {
         Position fromPos = positionService.getPosition(fromCode);
         Position toPos = positionService.getPosition(toCode);
 
@@ -766,9 +794,9 @@ public class TaskOrchestrator {
      * @return true=校验通过, false=区域不匹配
      */
     private boolean validateTaskZone(String taskNo,
-                                      String sourceCode, ZoneType expectedSourceZone,
-                                      String targetCode, ZoneType expectedTargetZone,
-                                      String taskTypeLabel) {
+                                     String sourceCode, ZoneType expectedSourceZone,
+                                     String targetCode, ZoneType expectedTargetZone,
+                                     String taskTypeLabel) {
         // 源位区域校验
         if (expectedSourceZone != null && sourceCode != null) {
             Position sourcePos = positionService.getPosition(sourceCode);
@@ -830,11 +858,11 @@ public class TaskOrchestrator {
         // 检查是否为无空架直运场景
         boolean isNoRack = isDirect && sceneRouter != null && strategyChainFactory != null
                 && strategyChainFactory.buildOutboundChain(scene)
-                        .stream().anyMatch(s -> s instanceof DirectCarryNoRackStrategy);
+                .stream().anyMatch(s -> s instanceof DirectCarryNoRackStrategy);
 
         PositionState targetState = isNoRack ? PositionState.FREE
                 : isDirect ? PositionState.HAS_RACK
-                : PositionState.FREE;
+                  : PositionState.FREE;
 
         // 直运出库优先用预留区 HAS_RACK，找不到则兜底普通出库区
         Position pos = null;
@@ -1006,9 +1034,9 @@ public class TaskOrchestrator {
         return zt != null ? zt : defaultZone;
     }
 
-    /** 安全解析 PositionState */
+    /** 安全解析 PositionState，空字符串返回 null 表示跳过状态校验 */
     private PositionState parseState(String stateName, PositionState defaultState) {
-        if (stateName == null) return defaultState;
+        if (stateName == null || stateName.isEmpty()) return null;
         try {
             return PositionState.valueOf(stateName);
         } catch (IllegalArgumentException e) {
