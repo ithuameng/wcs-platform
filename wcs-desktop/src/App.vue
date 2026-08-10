@@ -125,12 +125,6 @@ const navGroups: {
     title: "任务",
     items: [
       { key: "monitor", label: "任务监控", icon: Activity },
-    ],
-  },
-  {
-    title: "运营",
-    items: [
-      { key: "control", label: "控制面板", icon: SlidersHorizontal },
       { key: "pool", label: "蓄单池", icon: Layers },
     ],
   },
@@ -143,6 +137,7 @@ const navGroups: {
   {
     title: "配置",
     items: [
+      { key: "control", label: "控制面板", icon: SlidersHorizontal },
       { key: "aisleDock", label: "接驳位配置", icon: ArrowRightLeft },
       { key: "zoneType", label: "库区类型", icon: Boxes },
     ],
