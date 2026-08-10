@@ -289,26 +289,6 @@ function sceneById(code: string): SceneConfig | undefined {
 
 // ==================== 卡片列表 ====================
 
-interface Chip {
-  label: string;
-  cls: string;
-}
-
-function sceneChips(s: SceneConfig): Chip[] {
-  const chips: Chip[] = [];
-  if (s.latentEnabled) chips.push({ label: "潜伏AGV", cls: "chip-plain" });
-  if (s.carryEnabled) chips.push({ label: "搬运AGV", cls: "chip-plain" });
-  if (s.inboundEnabled) chips.push({ label: "入库", cls: "chip-plain" });
-  if (s.outboundEnabled) chips.push({ label: "出库", cls: "chip-plain" });
-  if (s.moveEnabled) chips.push({ label: "移库", cls: "chip-plain" });
-  if (s.replenishEnabled) chips.push({ label: "补空架", cls: "chip-plain" });
-  if (s.globalDirect) chips.push({ label: "全域直运", cls: "chip-highlight" });
-  if (s.orderPoolEnabled) chips.push({ label: "蓄单池", cls: "chip-highlight" });
-  if (s.hotAisleEnabled) chips.push({ label: "热力巷道", cls: "chip-highlight" });
-  if (s.aislePriorityEnabled) chips.push({ label: "巷道优先", cls: "chip-highlight" });
-  return chips;
-}
-
 function chainSummaryText(s: SceneConfig): string {
   const parts: string[] = [];
   if (s.inboundStrategyChain?.length) parts.push(`${s.inboundStrategyChain.length} 个入库策略`);
@@ -820,30 +800,53 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
           :class="{ active: s.active }"
           @click="openSceneDetail(s.sceneCode)"
         >
-          <div class="scene-card-side" :class="{ active: s.active }"></div>
+          <div class="card-accent-strip"></div>
           <div class="card-body">
             <div class="card-head">
-              <div class="card-title">
+              <div class="card-head-left">
                 <span class="card-index">{{ String(i + 1).padStart(2, '0') }}</span>
-                <div>
+                <div class="card-name-area">
                   <div class="card-name">{{ s.sceneName }}</div>
                   <div class="card-code mono">{{ s.sceneCode }}</div>
                 </div>
               </div>
-              <span v-if="s.active" class="card-active-badge">当前激活</span>
+              <span v-if="s.active" class="card-active-badge">
+                <Zap :size="11" /> 激活
+              </span>
             </div>
+
             <div class="card-desc">{{ s.description || '暂无描述' }}</div>
+
+            <div class="card-chips-section">
+              <div class="chips-label">能力</div>
+              <div class="card-chips">
+                <span v-if="s.latentEnabled" class="chip chip-cap chip-latent"><Bot :size="11" /> 潜伏</span>
+                <span v-if="s.carryEnabled" class="chip chip-cap chip-carry"><Truck :size="11" /> 搬运</span>
+                <span v-if="s.inboundEnabled" class="chip chip-cap"><PackageOpen :size="11" /> 入库</span>
+                <span v-if="s.outboundEnabled" class="chip chip-cap"><PackageCheck :size="11" /> 出库</span>
+                <span v-if="s.moveEnabled" class="chip chip-cap"><ArrowLeftRight :size="11" /> 移库</span>
+                <span v-if="s.replenishEnabled" class="chip chip-cap"><RefreshCw :size="11" /> 补架</span>
+              </div>
+            </div>
+
+            <div class="card-chips-section">
+              <div class="chips-label">策略</div>
+              <div class="card-chips">
+                <span v-if="s.globalDirect" class="chip chip-feat chip-feat-on"><Globe :size="11" /> 全域直运</span>
+                <span v-if="s.orderPoolEnabled" class="chip chip-feat chip-feat-on">蓄单池</span>
+                <span v-if="s.hotAisleEnabled" class="chip chip-feat chip-feat-on">热力巷道</span>
+                <span v-if="s.aislePriorityEnabled" class="chip chip-feat chip-feat-on">巷道优先</span>
+                <span v-if="!s.globalDirect && !s.orderPoolEnabled && !s.hotAisleEnabled && !s.aislePriorityEnabled" class="chip chip-feat chip-feat-off">无策略</span>
+              </div>
+            </div>
+
             <div class="card-footer">
-              <div class="card-meta">
+              <span class="card-summary">
                 <span>{{ chainSummaryText(s) }}</span>
                 <template v-if="paramsText(s)">
-                  <span class="dot" /><span>{{ paramsText(s) }}</span>
+                  <span class="dot-sep" /> <span>{{ paramsText(s) }}</span>
                 </template>
-              </div>
-              <div class="card-chips">
-                <span v-for="c in sceneChips(s).slice(0, 6)" :key="c.label" class="chip" :class="c.cls">{{ c.label }}</span>
-                <span v-if="sceneChips(s).length > 6" class="chip chip-plain">+{{ sceneChips(s).length - 6 }}</span>
-              </div>
+              </span>
             </div>
           </div>
         </div>
@@ -1369,94 +1372,138 @@ export default { name: "SceneManage" };
 .muted { color: var(--text-muted); font-weight: 400; }
 
 /* ===== 动画 ===== */
-@keyframes glowPulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.15), 0 2px 8px rgba(0,0,0,0.08); }
-  50% { box-shadow: 0 0 20px 2px rgba(16, 185, 129, 0.25), 0 4px 16px rgba(0,0,0,0.12); }
+@keyframes activeGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.2); }
+  50% { box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.08), 0 0 0 8px rgba(16, 185, 129, 0.03); }
 }
-@keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+@keyframes accentSlide {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
 /* ===== 场景卡片 ===== */
 .scene-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 16px;
 }
 .scene-card {
-  position: relative; overflow: hidden; cursor: pointer;
-  border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 16px;
-  background: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
-  backdrop-filter: blur(12px);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-  display: flex;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.scene-card::before {
-  content: ''; position: absolute; inset: 0; border-radius: 15px;
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0), rgba(59, 130, 246, 0));
-  transition: opacity 0.4s; opacity: 0; z-index: 0;
+  position: relative; cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
 }
 .scene-card:hover {
-  transform: translateY(-3px);
-  border-color: rgba(99, 102, 241, 0.35);
-  box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+  transform: translateY(-2px);
+  border-color: var(--primary);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.1), 0 0 0 1px var(--primary-soft);
 }
-.scene-card:hover::before { opacity: 1; }
-.scene-card:hover .scene-card-side { background: var(--primary); box-shadow: 0 0 12px rgba(99, 102, 241, 0.4); }
+
+/* 激活场景的顶部彩色条 */
+.card-accent-strip {
+  height: 3px;
+  background: var(--border);
+  transition: all 0.3s;
+}
+.scene-card:hover .card-accent-strip {
+  background: linear-gradient(90deg, var(--primary), #818cf8, var(--primary));
+  background-size: 200% 100%;
+  animation: accentSlide 2s ease infinite;
+}
 .scene-card.active {
-  border-color: rgba(16, 185, 129, 0.3);
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.06), rgba(16, 185, 129, 0.02));
-  animation: glowPulse 3s ease-in-out infinite;
+  border-color: var(--success);
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15);
+  animation: activeGlow 3s ease-in-out infinite;
 }
-.scene-card.active .scene-card-side {
-  background: var(--success);
-  box-shadow: 0 0 12px rgba(16, 185, 129, 0.5);
+.scene-card.active .card-accent-strip {
+  background: linear-gradient(90deg, var(--success), #34d399, var(--success));
+  background-size: 200% 100%;
+  animation: accentSlide 2s ease infinite;
 }
-.scene-card-side {
-  width: 4px; flex-shrink: 0;
-  background: var(--border-strong);
-  border-radius: 4px 0 0 4px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+.card-body {
+  padding: 18px 20px 14px;
+  display: flex; flex-direction: column; gap: 12px;
 }
-.scene-card-side.active { background: var(--success); }
-.card-body { padding: 20px 22px; flex: 1; display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 1; }
-.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.card-title { display: flex; align-items: flex-start; gap: 12px; }
-.card-name { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.3; }
+
+.card-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+}
+.card-head-left { display: flex; align-items: flex-start; gap: 10px; }
 .card-index {
-  font-size: 11px; color: var(--text-muted); font-weight: 700;
-  background: var(--surface-2); padding: 4px 8px; border-radius: 8px;
-  min-width: 28px; text-align: center; flex-shrink: 0;
+  font-family: var(--mono); font-size: 18px; font-weight: 800;
+  color: var(--text-muted); opacity: 0.5; line-height: 1;
+  flex-shrink: 0; min-width: 24px;
+}
+.scene-card.active .card-index { color: var(--success); opacity: 0.8; }
+.card-name-area { display: flex; flex-direction: column; gap: 2px; }
+.card-name { font-size: 15px; font-weight: 700; color: var(--text); line-height: 1.3; }
+.card-code { font-size: 11px; color: var(--text-muted); font-family: var(--mono); opacity: 0.6; }
+
+.card-active-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10.5px;
+  background: #059669;
+  color: #fff;
+  padding: 3px 10px; border-radius: 999px;
+  font-weight: 700; white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.card-desc {
+  font-size: 12.5px; color: var(--text-2); line-height: 1.55;
+  min-height: 20px;
+}
+
+/* Chips 分区 */
+.card-chips-section {
+  display: flex; flex-direction: column; gap: 6px;
+}
+.chips-label {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.8px;
+  color: var(--text-muted); text-transform: uppercase;
+}
+.card-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; padding: 3px 9px; border-radius: 5px;
+  font-weight: 500;
+}
+.chip-cap {
+  background: var(--surface-2); color: var(--text-2);
   border: 1px solid var(--border);
 }
-.card-code { font-size: 11px; color: var(--text-muted); margin-top: 4px; opacity: 0.7; }
-.card-active-badge {
-  font-size: 10px; background: var(--success-soft); color: var(--success);
-  padding: 4px 10px; border-radius: 999px; font-weight: 700; white-space: nowrap;
-  letter-spacing: 0.5px;
+.chip-latent { color: #7c3aed; background: rgba(124, 58, 237, 0.06); border-color: rgba(124, 58, 237, 0.15); }
+.chip-carry { color: #d97706; background: rgba(217, 119, 6, 0.06); border-color: rgba(217, 119, 6, 0.15); }
+
+.chip-feat {
+  background: var(--surface-2); color: var(--text-muted);
+  border: 1px solid var(--border);
 }
-.card-desc {
-  font-size: 13px; color: var(--text-2); line-height: 1.65;
-  min-height: 36px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+.chip-feat-on {
+  background: rgba(99, 102, 241, 0.06);
+  color: var(--primary);
+  border-color: rgba(99, 102, 241, 0.18);
 }
+.chip-feat-off {
+  opacity: 0.4;
+}
+
 .card-footer {
-  margin-top: auto; padding-top: 14px; border-top: 1px solid rgba(148, 163, 184, 0.12);
-  display: flex; flex-direction: column; gap: 10px;
+  margin-top: 2px; padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
-.card-meta { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-muted); flex-wrap: wrap; }
-.card-meta .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-muted); opacity: 0.4; }
-.card-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip {
-  display: inline-flex; align-items: center; gap: 3px;
-  font-size: 10.5px; padding: 3px 9px; border-radius: 999px;
-  background: var(--surface-2); color: var(--text-2);
-  border: 1px solid rgba(148, 163, 184, 0.12); font-weight: 500;
+.card-summary {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 11px; color: var(--text-muted);
+  flex-wrap: wrap;
 }
-.chip-plain { background: var(--surface-2); color: var(--text-2); border-color: rgba(148, 163, 184, 0.12); }
-.chip-highlight {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(59, 130, 246, 0.08));
-  color: var(--primary); border-color: rgba(99, 102, 241, 0.2);
-}
+.dot-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--text-muted); opacity: 0.3; }
 
 .empty-box {
   min-height: 260px; border: 2px dashed var(--border); border-radius: var(--radius-lg);
@@ -1470,13 +1517,12 @@ export default { name: "SceneManage" };
 /* ===== 向导 ===== */
 .wizard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .wizard-card {
-  border: 1px solid rgba(148, 163, 184, 0.12); border-radius: 14px;
-  background: linear-gradient(135deg, rgba(255,255,255,0.02), rgba(255,255,255,0.005));
-  backdrop-filter: blur(8px);
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface);
   padding: 24px 22px; cursor: pointer; display: flex; flex-direction: column; gap: 10px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.06); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06); transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.wizard-card:hover { transform: translateY(-3px); border-color: var(--primary); box-shadow: 0 8px 24px rgba(0,0,0,0.12); }
+.wizard-card:hover { transform: translateY(-2px); border-color: var(--primary); box-shadow: 0 6px 20px rgba(0,0,0,0.1); }
 .w-icon { font-size: 36px; opacity: 0.85; }
 .w-name { font-size: 15px; font-weight: 700; color: var(--text); }
 .w-desc { font-size: 12.5px; color: var(--text-2); line-height: 1.7; flex: 1; }
