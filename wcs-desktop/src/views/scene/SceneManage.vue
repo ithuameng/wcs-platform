@@ -12,6 +12,19 @@ import {
   Code2,
   CircleCheck,
   ChevronDown,
+  Bot,
+  Truck,
+  PackageOpen,
+  PackageCheck,
+  ArrowLeftRight,
+  RefreshCw,
+  Layers,
+  Gauge,
+  Map,
+  Workflow,
+  Globe,
+  Link2,
+  Activity,
 } from "lucide-vue-next";
 import {
   listScenes,
@@ -276,26 +289,23 @@ function sceneById(code: string): SceneConfig | undefined {
 
 // ==================== 卡片列表 ====================
 
-const ACCENTS = ["accent-1", "accent-2", "accent-3", "accent-4", "accent-5", "accent-6", "accent-7", "accent-8"];
-
 interface Chip {
   label: string;
   cls: string;
-  icon: string;
 }
 
 function sceneChips(s: SceneConfig): Chip[] {
   const chips: Chip[] = [];
-  if (s.latentEnabled) chips.push({ label: "潜伏AGV", cls: "chip-blue", icon: "🤖" });
-  if (s.carryEnabled) chips.push({ label: "搬运AGV", cls: "chip-purple", icon: "🚛" });
-  if (s.inboundEnabled) chips.push({ label: "入库", cls: "chip-green", icon: "📥" });
-  if (s.outboundEnabled) chips.push({ label: "出库", cls: "chip-orange", icon: "📤" });
-  if (s.moveEnabled) chips.push({ label: "移库", cls: "chip-cyan", icon: "↔️" });
-  if (s.replenishEnabled) chips.push({ label: "补空架", cls: "chip-pink", icon: "🔄" });
-  if (s.globalDirect) chips.push({ label: "全域直运", cls: "chip-blue", icon: "🌐" });
-  if (s.orderPoolEnabled) chips.push({ label: "蓄单池", cls: "chip-orange", icon: "📦" });
-  if (s.hotAisleEnabled) chips.push({ label: "热力巷道", cls: "chip-red", icon: "🔥" });
-  if (s.aislePriorityEnabled) chips.push({ label: "巷道优先", cls: "chip-purple", icon: "🎯" });
+  if (s.latentEnabled) chips.push({ label: "潜伏AGV", cls: "chip-plain" });
+  if (s.carryEnabled) chips.push({ label: "搬运AGV", cls: "chip-plain" });
+  if (s.inboundEnabled) chips.push({ label: "入库", cls: "chip-plain" });
+  if (s.outboundEnabled) chips.push({ label: "出库", cls: "chip-plain" });
+  if (s.moveEnabled) chips.push({ label: "移库", cls: "chip-plain" });
+  if (s.replenishEnabled) chips.push({ label: "补空架", cls: "chip-plain" });
+  if (s.globalDirect) chips.push({ label: "全域直运", cls: "chip-highlight" });
+  if (s.orderPoolEnabled) chips.push({ label: "蓄单池", cls: "chip-highlight" });
+  if (s.hotAisleEnabled) chips.push({ label: "热力巷道", cls: "chip-highlight" });
+  if (s.aislePriorityEnabled) chips.push({ label: "巷道优先", cls: "chip-highlight" });
   return chips;
 }
 
@@ -368,25 +378,25 @@ function selectWizard(type: string) {
 
 // ==================== 能力开关 ====================
 
-const CAP_CARDS: { key: string; label: string; icon: string; cls: string }[] = [
-  { key: "latentEnabled", label: "潜伏AGV", icon: "🤖", cls: "on-blue" },
-  { key: "carryEnabled", label: "搬运AGV", icon: "🚛", cls: "on-orange" },
+const CAP_CARDS: { key: string; label: string; icon: any; cls: string }[] = [
+  { key: "latentEnabled", label: "潜伏AGV", icon: Bot, cls: "on-blue" },
+  { key: "carryEnabled", label: "搬运AGV", icon: Truck, cls: "on-orange" },
 ];
 
-const TASK_CARDS: { key: string; label: string; icon: string; cls: string }[] = [
-  { key: "inboundEnabled", label: "入库", icon: "📥", cls: "on-orange" },
-  { key: "outboundEnabled", label: "出库", icon: "📤", cls: "on-cyan" },
-  { key: "moveEnabled", label: "移库", icon: "↔️", cls: "on-purple" },
-  { key: "replenishEnabled", label: "补空架", icon: "🔄", cls: "on-pink" },
+const TASK_CARDS: { key: string; label: string; icon: any; cls: string }[] = [
+  { key: "inboundEnabled", label: "入库", icon: PackageOpen, cls: "on-orange" },
+  { key: "outboundEnabled", label: "出库", icon: PackageCheck, cls: "on-cyan" },
+  { key: "moveEnabled", label: "移库", icon: ArrowLeftRight, cls: "on-purple" },
+  { key: "replenishEnabled", label: "补空架", icon: RefreshCw, cls: "on-pink" },
 ];
 
 // ==================== 策略链 ====================
 
-const CHAIN_KEYS: { key: string; label: string }[] = [
-  { key: "inboundStrategyChain", label: "📥 入库策略链" },
-  { key: "outboundStrategyChain", label: "📤 出库策略链" },
-  { key: "replenishStrategyChain", label: "🔄 补空架策略链" },
-  { key: "moveStrategyChain", label: "↔️ 移库策略链" },
+const CHAIN_KEYS: { key: string; label: string; icon: any }[] = [
+  { key: "inboundStrategyChain", label: "入库策略链", icon: PackageOpen },
+  { key: "outboundStrategyChain", label: "出库策略链", icon: PackageCheck },
+  { key: "replenishStrategyChain", label: "补空架策略链", icon: RefreshCw },
+  { key: "moveStrategyChain", label: "移库策略链", icon: ArrowLeftRight },
 ];
 
 function getStrategyDisplay(name: string): string {
@@ -795,7 +805,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
       <div class="head card">
         <div class="stats">
           <div class="stat"><span class="num">{{ scenes.length }}</span><span class="lbl">场景总数</span></div>
-          <div class="stat stat-active"><span class="num">{{ activeSceneCode ? '⚡' : '—' }}</span><span class="lbl">{{ activeSceneCode || '无激活场景' }}</span></div>
+          <div class="stat stat-active"><span class="num">{{ activeSceneCode || '—' }}</span><span class="lbl">{{ activeSceneCode ? '当前激活场景' : '无激活场景' }}</span></div>
         </div>
         <div class="filters">
           <button class="btn btn-primary" @click="openNewScene"><Plus :size="15" /> 新建场景</button>
@@ -807,31 +817,32 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
           v-for="(s, i) in scenes"
           :key="s.sceneCode"
           class="scene-card"
-          :class="[ACCENTS[i % ACCENTS.length], { active: s.active }]"
+          :class="{ active: s.active }"
           @click="openSceneDetail(s.sceneCode)"
         >
-          <div class="card-accent" :class="ACCENTS[i % ACCENTS.length]" />
+          <div class="scene-card-side" :class="{ active: s.active }"></div>
           <div class="card-body">
             <div class="card-head">
-              <div>
-                <div class="card-name"><span class="card-index">#{{ i + 1 }}</span>{{ s.sceneName }}</div>
-                <div class="card-code mono">{{ s.sceneCode }}</div>
+              <div class="card-title">
+                <span class="card-index">{{ String(i + 1).padStart(2, '0') }}</span>
+                <div>
+                  <div class="card-name">{{ s.sceneName }}</div>
+                  <div class="card-code mono">{{ s.sceneCode }}</div>
+                </div>
               </div>
-              <div class="card-head-right">
-                <span v-if="s.active" class="card-active-badge">⚡ 当前</span>
-              </div>
+              <span v-if="s.active" class="card-active-badge">当前激活</span>
             </div>
             <div class="card-desc">{{ s.description || '暂无描述' }}</div>
-            <div class="card-meta">
-              <span>🔗 {{ chainSummaryText(s) }}</span>
-              <template v-if="paramsText(s)">
-                <span class="dot" /><span>⚙ {{ paramsText(s) }}</span>
-              </template>
-            </div>
-            <div class="card-bottom">
+            <div class="card-footer">
+              <div class="card-meta">
+                <span>{{ chainSummaryText(s) }}</span>
+                <template v-if="paramsText(s)">
+                  <span class="dot" /><span>{{ paramsText(s) }}</span>
+                </template>
+              </div>
               <div class="card-chips">
-                <span v-for="c in sceneChips(s).slice(0, 6)" :key="c.label" class="chip" :class="c.cls">{{ c.icon }} {{ c.label }}</span>
-                <span v-if="sceneChips(s).length > 6" class="chip">+{{ sceneChips(s).length - 6 }}</span>
+                <span v-for="c in sceneChips(s).slice(0, 6)" :key="c.label" class="chip" :class="c.cls">{{ c.label }}</span>
+                <span v-if="sceneChips(s).length > 6" class="chip chip-plain">+{{ sceneChips(s).length - 6 }}</span>
               </div>
             </div>
           </div>
@@ -875,9 +886,9 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
       <div class="head card detail-head">
         <div class="stats">
           <button class="btn" @click="backToList()"><ArrowLeft :size="15" /> 返回</button>
-          <div class="stat"><span class="num">{{ isNewScene ? '🆕' : isEditing ? '✏️' : '👁' }}</span><span class="lbl">{{ isNewScene ? '创建新场景' : isEditing ? '编辑模式' : '查看模式' }}</span></div>
+          <div class="stat" :class="{ 'stat-editing': isEditing || isNewScene }"><span class="num">{{ isNewScene ? '+' : isEditing ? 'E' : 'R' }}</span><span class="lbl">{{ isNewScene ? '创建新场景' : isEditing ? '编辑模式' : '查看模式' }}</span></div>
           <span class="badge" :class="currentSceneCode && sceneById(currentSceneCode)?.active ? 'badge-success' : 'badge-muted'">
-            {{ currentSceneCode && sceneById(currentSceneCode)?.active ? '⚡ 当前激活' : '未激活' }}
+            {{ currentSceneCode && sceneById(currentSceneCode)?.active ? '当前激活' : '未激活' }}
           </span>
         </div>
         <div class="filters">
@@ -902,7 +913,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
         <div class="detail-main">
           <!-- 基本信息 -->
           <div class="card sec">
-            <div class="sec-head"><span class="sec-ic">📋</span> 基本信息</div>
+            <div class="sec-head"><Layers :size="16" class="sec-ic" /> 基本信息</div>
             <div class="form-row">
               <label class="field">
                 <span class="field-lbl">场景名称</span>
@@ -932,12 +943,12 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                   :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
                   @click="isEditing || isNewScene ? form[c.key] = !form[c.key] : null"
                 >
-                  <span class="cap-icon">{{ c.icon }}</span> {{ c.label }}
+              <component :is="c.icon" :size="18" class="cap-icon" /> {{ c.label }}
                 </div>
               </div>
             </div>
             <div class="card sec">
-              <div class="sec-head"><span class="sec-ic">🔀</span> 任务开关</div>
+              <div class="sec-head"><Activity :size="16" class="sec-ic" /> 任务开关</div>
               <div class="cap-grid">
                 <div
                   v-for="c in TASK_CARDS"
@@ -947,7 +958,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                   :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
                   @click="isEditing || isNewScene ? form[c.key] = !form[c.key] : null"
                 >
-                  <span class="cap-icon">{{ c.icon }}</span> {{ c.label }}
+              <component :is="c.icon" :size="18" class="cap-icon" /> {{ c.label }}
                 </div>
               </div>
             </div>
@@ -955,7 +966,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
 
           <!-- 接驳位 & 直运 -->
           <div class="card sec">
-            <div class="sec-head"><span class="sec-ic">🔗</span> 接驳位 &amp; 直运</div>
+            <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位 &amp; 直运</div>
             <div class="form-row">
               <label class="field dock-field">
                 <span class="field-lbl">接驳位策略</span>
@@ -972,7 +983,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                   :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
                   @click="isEditing || isNewScene ? form.globalDirect = !form.globalDirect : null"
                 >
-                  <span class="cap-icon">🌐</span> 全域直运
+                  <Globe :size="16" class="cap-icon" /> 全域直运
                 </div>
               </div>
             </div>
@@ -985,13 +996,13 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
           <!-- 策略链配置 -->
           <div class="card sec chain-sec">
             <div class="sec-head">
-              <span class="sec-ic">⚙</span> 策略链配置
+              <Workflow :size="16" class="sec-ic" /> 策略链配置
               <small class="muted">直运巷道自动使用 DirectCarryStrategy</small>
             </div>
             <div v-if="isEditing || isNewScene" class="chain-layout">
               <div class="chain-main">
                 <div v-for="ck in CHAIN_KEYS" :key="ck.key" class="chain-editor">
-                  <div class="chain-label">{{ ck.label }}</div>
+                  <div class="chain-label"><component :is="ck.icon" :size="14" /> {{ ck.label }}</div>
                   <div
                     class="chain-canvas"
                     :class="{ 'drag-hover': chainHover === ck.key }"
@@ -1091,7 +1102,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
 
           <!-- 任务流向规则 -->
           <div class="card sec">
-            <div class="sec-head"><span class="sec-ic">🗺</span> 任务流向规则 <small class="muted">定义各任务类型的区域映射</small></div>
+            <div class="sec-head"><Map :size="16" class="sec-ic" /> 任务流向规则 <small class="muted">定义各任务类型的区域映射</small></div>
             <div class="two-col">
               <div v-for="tt in (['INBOUND', 'OUTBOUND', 'REPLENISH', 'MOVE'] as const)" :key="tt" class="flow-rule">
                 <div class="flow-rule-title">{{ tt === 'INBOUND' ? '📥 入库' : tt === 'OUTBOUND' ? '📤 出库' : tt === 'REPLENISH' ? '🔄 补空架' : '↔️ 移库' }} 流向</div>
@@ -1154,7 +1165,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
 
           <!-- 调度参数 -->
           <div class="card sec">
-            <div class="sec-head"><span class="sec-ic">⏱</span> 调度参数</div>
+            <div class="sec-head"><Gauge :size="16" class="sec-ic" /> 调度参数</div>
             <div class="param-grid">
               <div class="param-col">
                 <div class="param-title">🔄 自动补空架</div>
@@ -1342,63 +1353,110 @@ export default { name: "SceneManage" };
 <style scoped>
 .page { display: flex; flex-direction: column; gap: 14px; }
 
-.head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.stats { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.head { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.stats { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .stat {
-  display: flex; flex-direction: column; gap: 2px; min-width: 92px;
-  padding: 8px 14px; border-radius: var(--radius-sm);
+  display: flex; flex-direction: column; gap: 4px; min-width: 100px;
+  padding: 12px 18px; border-radius: 12px;
   border: 1px solid var(--border); background: var(--surface-2);
 }
-.stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
-.stat .lbl { font-size: 12px; color: var(--text-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stat-active .num { color: var(--warning); }
+.stat .num { font-size: 22px; font-weight: 800; font-family: var(--mono); color: var(--text); letter-spacing: -0.5px; }
+.stat .lbl { font-size: 11.5px; color: var(--text-2); font-weight: 500; letter-spacing: 0.5px; text-transform: uppercase; }
+.stat-active { background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(16, 185, 129, 0.02)); border-color: var(--success-soft); }
+.stat-active .num { color: var(--success); }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .hint-text { font-size: 12px; color: var(--text-muted); }
 .muted { color: var(--text-muted); font-weight: 400; }
 
+/* ===== 动画 ===== */
+@keyframes glowPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.15), 0 2px 8px rgba(0,0,0,0.08); }
+  50% { box-shadow: 0 0 20px 2px rgba(16, 185, 129, 0.25), 0 4px 16px rgba(0,0,0,0.12); }
+}
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
 /* ===== 场景卡片 ===== */
 .scene-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 18px;
 }
 .scene-card {
   position: relative; overflow: hidden; cursor: pointer;
-  border: 1px solid var(--border); border-radius: var(--radius);
-  background: var(--surface); box-shadow: var(--shadow-sm);
-  transition: all 0.18s ease;
+  border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+  backdrop-filter: blur(12px);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  display: flex;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.scene-card:hover { transform: translateY(-2px); border-color: var(--primary); box-shadow: var(--shadow-md); }
-.scene-card.active { border-color: var(--success); }
-.card-accent { position: absolute; inset: 0 0 auto 0; height: 3px; opacity: 0.85; }
-.card-accent.accent-1 { background: linear-gradient(90deg, #3b82f6, #60a5fa); }
-.card-accent.accent-2 { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
-.card-accent.accent-3 { background: linear-gradient(90deg, #10b981, #34d399); }
-.card-accent.accent-4 { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
-.card-accent.accent-5 { background: linear-gradient(90deg, #06b6d4, #22d3ee); }
-.card-accent.accent-6 { background: linear-gradient(90deg, #ec4899, #f472b6); }
-.card-accent.accent-7 { background: linear-gradient(90deg, #ef4444, #f87171); }
-.card-accent.accent-8 { background: linear-gradient(90deg, #14b8a6, #2dd4bf); }
-.card-body { padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; }
-.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.card-name { font-size: 16px; font-weight: 700; color: var(--text); }
-.card-index { font-size: 11px; color: var(--text-muted); font-weight: 600; margin-right: 6px; }
-.card-code { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.scene-card::before {
+  content: ''; position: absolute; inset: 0; border-radius: 15px;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0), rgba(59, 130, 246, 0));
+  transition: opacity 0.4s; opacity: 0; z-index: 0;
+}
+.scene-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(99, 102, 241, 0.35);
+  box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+}
+.scene-card:hover::before { opacity: 1; }
+.scene-card:hover .scene-card-side { background: var(--primary); box-shadow: 0 0 12px rgba(99, 102, 241, 0.4); }
+.scene-card.active {
+  border-color: rgba(16, 185, 129, 0.3);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.06), rgba(16, 185, 129, 0.02));
+  animation: glowPulse 3s ease-in-out infinite;
+}
+.scene-card.active .scene-card-side {
+  background: var(--success);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.5);
+}
+.scene-card-side {
+  width: 4px; flex-shrink: 0;
+  background: var(--border-strong);
+  border-radius: 4px 0 0 4px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.scene-card-side.active { background: var(--success); }
+.card-body { padding: 20px 22px; flex: 1; display: flex; flex-direction: column; gap: 14px; position: relative; z-index: 1; }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.card-title { display: flex; align-items: flex-start; gap: 12px; }
+.card-name { font-size: 16px; font-weight: 700; color: var(--text); line-height: 1.3; }
+.card-index {
+  font-size: 11px; color: var(--text-muted); font-weight: 700;
+  background: var(--surface-2); padding: 4px 8px; border-radius: 8px;
+  min-width: 28px; text-align: center; flex-shrink: 0;
+  border: 1px solid var(--border);
+}
+.card-code { font-size: 11px; color: var(--text-muted); margin-top: 4px; opacity: 0.7; }
 .card-active-badge {
   font-size: 10px; background: var(--success-soft); color: var(--success);
-  padding: 2px 8px; border-radius: 999px; font-weight: 600; white-space: nowrap;
+  padding: 4px 10px; border-radius: 999px; font-weight: 700; white-space: nowrap;
+  letter-spacing: 0.5px;
 }
-.card-desc { font-size: 12.5px; color: var(--text-2); min-height: 34px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card-desc {
+  font-size: 13px; color: var(--text-2); line-height: 1.65;
+  min-height: 36px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card-footer {
+  margin-top: auto; padding-top: 14px; border-top: 1px solid rgba(148, 163, 184, 0.12);
+  display: flex; flex-direction: column; gap: 10px;
+}
 .card-meta { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-muted); flex-wrap: wrap; }
-.card-meta .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--text-muted); }
-.card-bottom { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.card-chips { display: flex; gap: 5px; flex-wrap: wrap; }
-.chip { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-weight: 500; }
-.chip-blue { background: var(--primary-soft); color: var(--primary); }
-.chip-purple { background: var(--info-soft); color: var(--info); }
-.chip-green { background: var(--success-soft); color: var(--success); }
-.chip-orange { background: var(--warning-soft); color: var(--warning); }
-.chip-cyan { background: var(--accent-soft); color: var(--accent); }
-.chip-pink { background: rgba(236, 72, 153, 0.12); color: #db2777; }
-.chip-red { background: var(--danger-soft); color: var(--danger); }
+.card-meta .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--text-muted); opacity: 0.4; }
+.card-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10.5px; padding: 3px 9px; border-radius: 999px;
+  background: var(--surface-2); color: var(--text-2);
+  border: 1px solid rgba(148, 163, 184, 0.12); font-weight: 500;
+}
+.chip-plain { background: var(--surface-2); color: var(--text-2); border-color: rgba(148, 163, 184, 0.12); }
+.chip-highlight {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(59, 130, 246, 0.08));
+  color: var(--primary); border-color: rgba(99, 102, 241, 0.2);
+}
 
 .empty-box {
   min-height: 260px; border: 2px dashed var(--border); border-radius: var(--radius-lg);
@@ -1410,29 +1468,35 @@ export default { name: "SceneManage" };
 .empty-icon { font-size: 40px; opacity: 0.5; }
 
 /* ===== 向导 ===== */
-.wizard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.wizard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .wizard-card {
-  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
-  padding: 20px; cursor: pointer; display: flex; flex-direction: column; gap: 8px;
-  box-shadow: var(--shadow-sm); transition: all 0.18s;
+  border: 1px solid rgba(148, 163, 184, 0.12); border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255,255,255,0.02), rgba(255,255,255,0.005));
+  backdrop-filter: blur(8px);
+  padding: 24px 22px; cursor: pointer; display: flex; flex-direction: column; gap: 10px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.wizard-card:hover { transform: translateY(-2px); border-color: var(--primary); box-shadow: var(--shadow-md); }
-.w-icon { font-size: 34px; }
+.wizard-card:hover { transform: translateY(-3px); border-color: var(--primary); box-shadow: 0 8px 24px rgba(0,0,0,0.12); }
+.w-icon { font-size: 36px; opacity: 0.85; }
 .w-name { font-size: 15px; font-weight: 700; color: var(--text); }
-.w-desc { font-size: 12px; color: var(--text-2); line-height: 1.6; flex: 1; }
+.w-desc { font-size: 12.5px; color: var(--text-2); line-height: 1.7; flex: 1; }
 .w-chips { display: flex; gap: 5px; flex-wrap: wrap; }
 .w-tag { margin-top: 4px; }
 
 /* ===== 详情 ===== */
-.detail-layout { display: flex; flex-direction: column; gap: 14px; }
-.detail-main { display: flex; flex-direction: column; gap: 14px; }
+.detail-layout { display: flex; flex-direction: column; gap: 16px; }
+.detail-main { display: flex; flex-direction: column; gap: 16px; }
 .btn-warn { color: var(--warning); border-color: var(--warning-soft); }
 .btn-warn:hover { background: var(--warning); border-color: var(--warning); color: #fff; }
 
-.sec { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.sec-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: var(--text); flex-wrap: wrap; }
-.sec-ic { font-size: 15px; }
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.sec { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.sec-head {
+  display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px;
+  color: var(--text); flex-wrap: wrap;
+  padding-bottom: 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+}
+.sec-ic { color: var(--primary); flex-shrink: 0; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .form-row { display: flex; gap: 14px; flex-wrap: wrap; }
 .field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 180px; }
 .field.full { flex-basis: 100%; }
@@ -1440,47 +1504,81 @@ export default { name: "SceneManage" };
 textarea.input { resize: vertical; font-family: inherit; }
 .dock-field { max-width: 460px; }
 
-.cap-grid { display: flex; gap: 8px; flex-wrap: wrap; }
+.cap-grid { display: flex; gap: 10px; flex-wrap: wrap; }
 .cap-grid.inline { align-self: flex-end; padding-bottom: 4px; }
 .cap-card {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 9px 14px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border); background: var(--surface-2);
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 10px 16px; border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  background: var(--surface-2);
   color: var(--text-2); font-size: 13px; font-weight: 600;
-  transition: all 0.15s; user-select: none;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); user-select: none;
 }
-.cap-card.on-blue { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
-.cap-card.on-orange { border-color: var(--warning); background: var(--warning-soft); color: var(--warning); }
-.cap-card.on-cyan { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-.cap-card.on-purple { border-color: var(--info); background: var(--info-soft); color: var(--info); }
-.cap-card.on-pink { border-color: #db2777; background: rgba(236, 72, 153, 0.12); color: #db2777; }
-.cap-card.sm { padding: 7px 12px; font-size: 12px; }
-.cap-icon { font-size: 14px; }
+.cap-card:hover { border-color: var(--primary); transform: translateY(-1px); }
+.cap-card.on-blue {
+  border-color: rgba(99, 102, 241, 0.3);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(99, 102, 241, 0.04));
+  color: var(--primary);
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.1);
+}
+.cap-card.on-orange {
+  border-color: rgba(245, 158, 11, 0.3);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.04));
+  color: var(--warning);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.08);
+}
+.cap-card.on-cyan {
+  border-color: rgba(6, 182, 212, 0.3);
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.12), rgba(6, 182, 212, 0.04));
+  color: var(--accent);
+  box-shadow: 0 0 12px rgba(6, 182, 212, 0.08);
+}
+.cap-card.on-purple {
+  border-color: rgba(139, 92, 246, 0.3);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.12), rgba(139, 92, 246, 0.04));
+  color: var(--info);
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.08);
+}
+.cap-card.on-pink {
+  border-color: rgba(236, 72, 153, 0.3);
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.12), rgba(236, 72, 153, 0.04));
+  color: #db2777;
+  box-shadow: 0 0 12px rgba(236, 72, 153, 0.08);
+}
+.cap-card.sm { padding: 8px 13px; font-size: 12px; }
+.cap-icon { flex-shrink: 0; }
 
 /* ===== 策略链 ===== */
-.chain-layout { display: grid; grid-template-columns: 1fr 280px; gap: 14px; }
+.chain-layout { display: grid; grid-template-columns: 1fr 280px; gap: 16px; }
 .chain-main { display: flex; flex-direction: column; gap: 14px; }
 .chain-main.readonly { gap: 14px; }
-.chain-editor { display: flex; flex-direction: column; gap: 6px; }
-.chain-label { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
-.chain-canvas {
-  min-height: 52px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
-  border: 1px dashed var(--border-strong); border-radius: var(--radius-sm);
-  padding: 8px 10px; background: var(--surface-2); transition: border-color 0.15s, background 0.15s;
+.chain-editor { display: flex; flex-direction: column; gap: 8px; }
+.chain-label {
+  font-size: 12.5px; font-weight: 700; color: var(--text);
+  display: flex; align-items: center; gap: 6px;
 }
-.chain-canvas.drag-hover { border-color: var(--primary); background: var(--primary-soft); }
+.chain-canvas {
+  min-height: 56px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  border: 1px dashed rgba(148, 163, 184, 0.15); border-radius: 10px;
+  padding: 10px 12px; background: var(--surface-2); transition: all 0.2s;
+}
+.chain-canvas.drag-hover {
+  border-color: var(--primary); background: rgba(99, 102, 241, 0.05);
+  box-shadow: 0 0 14px rgba(99, 102, 241, 0.1);
+}
 .chain-canvas.readonly { border-style: solid; background: var(--surface-2); }
-.chain-canvas-empty { font-size: 12px; color: var(--text-muted); }
+.chain-canvas-empty { font-size: 12px; color: var(--text-muted); opacity: 0.6; }
 .chain-hint { font-size: 11px; color: var(--text-muted); }
 .chain-node {
   display: inline-flex; align-items: center; gap: 8px;
-  border: 1px solid var(--border-strong); border-radius: 8px;
-  background: var(--surface); padding: 6px 10px;
-  cursor: grab; transition: all 0.15s; max-width: 260px;
+  border: 1px solid rgba(148, 163, 184, 0.15); border-radius: 10px;
+  background: var(--surface); padding: 7px 12px;
+  cursor: grab; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); max-width: 260px;
 }
-.chain-node:hover { border-color: var(--primary); }
-.chain-node.dragging { opacity: 0.5; }
+.chain-node:hover { border-color: var(--primary); box-shadow: 0 2px 8px rgba(0,0,0,0.08); transform: translateY(-1px); }
+.chain-node.dragging { opacity: 0.5; transform: scale(0.95); }
 .chain-node.readonly { cursor: default; }
+.chain-node.readonly:hover { transform: none; box-shadow: none; }
 .cn-step {
   width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
   border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; position: relative; flex-shrink: 0;
@@ -1509,14 +1607,14 @@ textarea.input { resize: vertical; font-family: inherit; }
 
 /* ===== 策略面板 ===== */
 .strategy-palette {
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  border: 1px solid rgba(148, 163, 184, 0.12); border-radius: 12px;
   background: var(--surface-2); overflow: hidden; align-self: flex-start;
   position: sticky; top: 12px; max-height: calc(100vh - 120px);
 }
 .palette-head {
-  display: flex; align-items: center; gap: 6px; padding: 10px 12px;
+  display: flex; align-items: center; gap: 6px; padding: 12px 14px;
   font-size: 13px; font-weight: 700; color: var(--text); cursor: pointer;
-  border-bottom: 1px solid var(--border); background: var(--surface);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.1); background: var(--surface);
 }
 .ph-count { font-size: 11px; color: var(--text-muted); font-weight: 500; margin-left: auto; }
 .ph-toggle-icon { transition: transform 0.2s; color: var(--text-muted); }
@@ -1527,10 +1625,10 @@ textarea.input { resize: vertical; font-family: inherit; }
 .palette-group { margin-bottom: 8px; }
 .palette-group-label { font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 6px 0 4px; }
 .palette-item {
-  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
-  border-radius: 6px; cursor: grab; transition: background 0.15s;
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+  border-radius: 8px; cursor: grab; transition: all 0.2s;
 }
-.palette-item:hover { background: var(--surface-3); }
+.palette-item:hover { background: var(--surface-3); transform: translateX(2px); }
 .palette-item.incompat { opacity: 0.6; }
 .palette-item.dragging { opacity: 0.4; }
 .pi-icon { font-size: 13px; }
@@ -1541,8 +1639,9 @@ textarea.input { resize: vertical; font-family: inherit; }
 
 /* ===== 任务流向 ===== */
 .flow-rule {
-  padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--surface-2); display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px; border: 1px solid rgba(148, 163, 184, 0.1);
+  border-radius: 12px; background: var(--surface-2);
+  display: flex; flex-direction: column; gap: 12px;
 }
 .flow-rule-title { font-size: 13px; font-weight: 700; color: var(--text); }
 .task-labels { display: flex; flex-direction: column; gap: 6px; }
@@ -1579,8 +1678,13 @@ textarea.input { resize: vertical; font-family: inherit; }
 .modal-search .input { flex: 1; }
 .strategy-list { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .center-pad { text-align: center; padding: 24px; }
-.strategy-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
-.s-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; font-size: 16px; background: var(--surface-3); flex-shrink: 0; }
+.strategy-item {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 1px solid rgba(148, 163, 184, 0.1); border-radius: 10px;
+  background: var(--surface-2); transition: border-color 0.2s;
+}
+.strategy-item:hover { border-color: var(--primary); }
+.s-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; font-size: 16px; background: var(--surface-3); flex-shrink: 0; }
 .s-icon.inbound { background: var(--primary-soft); }
 .s-icon.outbound { background: var(--warning-soft); }
 .s-icon.replenish { background: var(--success-soft); }
