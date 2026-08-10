@@ -39,7 +39,6 @@ import {
   LayoutDashboard,
   Braces,
   Puzzle,
-  Scale,
 } from "lucide-vue-next";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -68,7 +67,6 @@ import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import AuditLog from "@/views/plc/AuditLog.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import CustomStrategy from "@/views/scene/CustomStrategy.vue";
-import SceneCompare from "@/views/scene/SceneCompare.vue";
 import { getSetupStatus } from "@/api/setup";
 
 
@@ -100,8 +98,7 @@ type PageKey =
   | "plcDashboard"
   | "auditLog"
   | "sceneManage"
-  | "customStrategy"
-  | "sceneCompare";
+  | "customStrategy";
 
 const navGroups: {
   title: string;
@@ -126,11 +123,6 @@ const navGroups: {
     items: [
       { key: "monitor", label: "任务监控", icon: Activity },
       { key: "pool", label: "蓄单池", icon: Layers },
-    ],
-  },
-  {
-    title: "仿真",
-    items: [
       { key: "lab", label: "仿真实验室", icon: FlaskConical },
     ],
   },
@@ -149,6 +141,7 @@ const navGroups: {
       { key: "apilog", label: "接口日志", icon: ScrollText },
       { key: "callback", label: "回调记录", icon: Webhook },
       { key: "trace", label: "编排追踪", icon: BarChart3 },
+      { key: "auditLog", label: "设备审计日志", icon: FileClock },
     ],
   },
   {
@@ -157,21 +150,24 @@ const navGroups: {
       { key: "sceneManage", label: "场景配置", icon: Braces },
       { key: "customStrategy", label: "自定义策略", icon: Puzzle },
       { key: "plugin", label: "策略插件", icon: Package },
-      { key: "sceneCompare", label: "场景对比", icon: Scale },
     ],
   },
   {
-    title: "设备",
+    title: "设备管理",
     items: [
-      { key: "plcOverview", label: "设备总览", icon: Gauge },
       { key: "plcDevice", label: "设备管理", icon: Router },
       { key: "plcVariable", label: "变量点表", icon: ListTree },
       { key: "plcProduct", label: "产品物模型", icon: Boxes },
       { key: "plcRule", label: "规则引擎", icon: Workflow },
+    ],
+  },
+  {
+    title: "设备监控",
+    items: [
+      { key: "plcOverview", label: "设备总览", icon: Gauge },
       { key: "plcIo", label: "IO 监控", icon: PlugZap },
       { key: "plcAlarm", label: "告警中心", icon: BellRing },
       { key: "plcDashboard", label: "监控看板", icon: LayoutDashboard },
-      { key: "auditLog", label: "审计日志", icon: FileClock },
     ],
   },
 ];
@@ -203,7 +199,6 @@ const pages: Record<PageKey, any> = {
   auditLog: AuditLog,
   sceneManage: SceneManage,
   customStrategy: CustomStrategy,
-  sceneCompare: SceneCompare,
 };
 
 const active = ref<PageKey>("home");
