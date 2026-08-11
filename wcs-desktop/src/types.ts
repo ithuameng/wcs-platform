@@ -281,6 +281,8 @@ export interface OrderPoolSnapshot {
   currentAisle?: string | null;
   currentAisleActiveTasks?: number;
   retryIntervalMs?: number;
+  prewarmEnabled?: boolean;
+  pendingNextAisle?: string | null;
   lastStats?: OrchestrateStats;
   statusCounts: Record<string, number>;
   aisles: AisleCount[];

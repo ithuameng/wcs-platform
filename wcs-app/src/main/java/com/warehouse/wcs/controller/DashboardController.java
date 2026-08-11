@@ -320,6 +320,10 @@ public class DashboardController {
         resp.put("currentAisle", orderPoolOrchestrator.getCurrentAisle());
         resp.put("retryIntervalMs", orderPoolOrchestrator.getRetryIntervalMs());
 
+        // 巷道预热状态（GUI 展示预热目标巷道）
+        resp.put("prewarmEnabled", orderPoolOrchestrator.isPrewarmEnabled());
+        resp.put("pendingNextAisle", orderPoolOrchestrator.getPendingNextAisle());
+
         // 当前巷道活跃任务数（正在执行的 AGV 任务）
         String curAisle = orderPoolOrchestrator.getCurrentAisle();
         resp.put("currentAisleActiveTasks", curAisle != null ? orderPoolOrchestrator.getActiveTaskCount(curAisle) : 0);

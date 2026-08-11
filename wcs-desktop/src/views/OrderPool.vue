@@ -500,6 +500,8 @@ function demoData(): OrderPoolSnapshot {
     currentAisle: "A-01",
     currentAisleActiveTasks: 2,
     retryIntervalMs: 3000,
+    prewarmEnabled: true,
+    pendingNextAisle: "A-02",
     lastStats: { totalCount: 8, successCount: 6, failCount: 1, remainingCount: 1, durationMs: 3200 },
     statusCounts,
     aisles,
@@ -521,6 +523,15 @@ function demoData(): OrderPoolSnapshot {
     <div v-if="snapshot && snapshot.poolEnabled === false" class="offline-bar" style="background: var(--surface-3); color: var(--text-muted); border-color: var(--border)">
       <AlertTriangle :size="15" />
       <span>蓄单池功能未启用，订单走即时编排路径。池内数据仅供查看。</span>
+    </div>
+
+    <!-- 预热目标巷道提示 -->
+    <div v-if="snapshot?.pendingNextAisle" class="prewarm-bar">
+      <Zap :size="15" />
+      <span>
+        预热中：<b class="mono">{{ snapshot.pendingNextAisle }}</b> 巷道已开始提前编排，
+        <span v-if="snapshot.currentAisle" class="mono">{{ snapshot.currentAisle }}</span> 收尾后将自动切换
+      </span>
     </div>
 
     <div class="layout">
@@ -767,6 +778,11 @@ function demoData(): OrderPoolSnapshot {
               <span>蓄单时长</span>
               <b>{{ snapshot?.accumulationSeconds ?? 0 }}s</b>
             </div>
+            <div class="rm-row">
+              <span>预热目标</span>
+              <b v-if="snapshot?.pendingNextAisle" class="ok">{{ snapshot.pendingNextAisle }}</b>
+              <b v-else class="muted">{{ snapshot?.prewarmEnabled === false ? "已关闭" : "未激活" }}</b>
+            </div>
           </div>
         </div>
 
@@ -812,6 +828,7 @@ function demoData(): OrderPoolSnapshot {
               <span class="aisle-count">{{ a.count }}</span>
               <span v-if="a.activeTasks && a.activeTasks > 0" class="aisle-tasks" :title="`${a.activeTasks} 个任务执行中`">{{ a.activeTasks }}</span>
               <span v-if="snapshot?.currentAisle === a.aisle" class="aisle-cur-tag">编排中</span>
+              <span v-if="snapshot?.pendingNextAisle === a.aisle" class="aisle-pre-tag" title="该巷道正在预热，收尾后自动切换">预热中</span>
             </div>
           </div>
           <div v-else class="side-empty">暂无通道数据</div>
@@ -878,6 +895,23 @@ function demoData(): OrderPoolSnapshot {
   color: var(--warning);
   font-size: 13px;
   border: 1px solid var(--warning);
+}
+
+/* 预热提示 */
+.prewarm-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: 13px;
+  border: 1px solid var(--info);
+}
+.prewarm-bar b {
+  color: var(--info);
+  font-weight: 700;
 }
 
 .layout {
@@ -1529,6 +1563,17 @@ function demoData(): OrderPoolSnapshot {
   padding: 2px 6px;
   border-radius: 999px;
   background: var(--warning);
+  color: #fff;
+  font-weight: 600;
+  flex-shrink: 0;
+  animation: aisleTagPulse 1.5s ease-in-out infinite;
+}
+.aisle-pre-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--info);
   color: #fff;
   font-weight: 600;
   flex-shrink: 0;

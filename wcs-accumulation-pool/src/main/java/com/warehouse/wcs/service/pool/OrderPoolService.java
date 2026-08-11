@@ -295,6 +295,59 @@ public class OrderPoolService {
     }
 
     /**
+     * 按通道取出下一个待编排订单（FIFO + 优先级），仅返回满足匹配条件的订单
+     * <p>
+     * 语义与 {@link #pollByAisle(String)} 一致，但跳过不匹配的订单继续向后查找，
+     * 用于巷道预热等按任务类型定向取单的场景。
+     *
+     * @param aisleCode 通道编码
+     * @param matcher   匹配条件（null 时退化为 pollByAisle）
+     * @return 匹配的订单，无可用返回 null
+     */
+    public PooledOrder pollByAisleMatching(String aisleCode, java.util.function.Predicate<PooledOrder> matcher) {
+        if (matcher == null) {
+            return pollByAisle(aisleCode);
+        }
+        indexLock.writeLock().lock();
+        try {
+            List<PooledOrder> list = aisleIndex.get(aisleCode);
+            if (list == null || list.isEmpty()) {
+                if (list != null) {
+                    aisleIndex.remove(aisleCode);  // 清理空列表残留
+                }
+                return null;
+            }
+
+            // 找到第一个满足匹配条件且可编排的订单（POOLING 或 FAILED 重试）
+            Iterator<PooledOrder> it = list.iterator();
+            while (it.hasNext()) {
+                PooledOrder order = it.next();
+                if (order.getStatus() == OrderStatus.POOLING || order.getStatus() == OrderStatus.FAILED) {
+                    if (!matcher.test(order)) {
+                        continue;  // 类型不匹配，跳过继续向后查找
+                    }
+                    order.setStatus(OrderStatus.ORCHESTRATING);
+                    it.remove();
+                    orderMap.remove(order.getTaskNo());
+                    // 列表已空则清理键，避免 getAisleOrderCounts() 返回 0 订单通道
+                    if (list.isEmpty()) {
+                        aisleIndex.remove(aisleCode);
+                    }
+                    // 移入暂存区，等待编排结果确认（不删除数据库）
+                    orchestratingMap.put(order.getTaskNo(), order);
+                    log.info("[蓄单池] 订单出池(定向) → 编排 taskNo={}, aisle={}, 池内剩余={}, 暂存区={}",
+                            order.getTaskNo(), aisleCode, orderMap.size(), orchestratingMap.size());
+                    return order;
+                }
+            }
+            // 列表中没有可编排订单（异常状态），清理
+            aisleIndex.remove(aisleCode);
+            return null;
+        } finally {
+            indexLock.writeLock().unlock();
+        }
+    }
+    /**
      * 确认编排成功：从暂存区彻底移除订单
      */
     public void confirmOrchestration(String taskNo) {

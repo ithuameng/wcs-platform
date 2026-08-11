@@ -3,6 +3,7 @@ package com.warehouse.wcs.service.orchestration;
 import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.model.PooledOrder.OrderStatus;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.pool.OrderPoolService;
@@ -35,6 +36,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>等待期间若 currentAisle 有新订单入池，继续编排；其他巷道订单仅入池等待</li>
  *   <li>currentAisle 所有任务完成后，选下一个订单数最多的巷道</li>
  *   <li>超时保护：currentAisle 等待超过 maxWaitMinutes 则强制切换</li>
+ *   <li>巷道预热：currentAisle 只剩最后一个步骤且互补类型 AGV 空闲时，
+ *       提前编排下一巷道（订单数最多）的同类型订单，等待期间空闲车持续干活；
+ *       预热成功后锁定 pendingNextAisle，当前巷道新订单仅入池等待，
+ *       A 收尾后直接切换到预热的巷道，形成流水线衔接</li>
  * </ol>
  *
  * <h3>线程模型</h3>
@@ -86,6 +91,12 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     /** 当前巷道的开始处理时间（用于超时判断） */
     private volatile long currentAisleStartTime;
 
+    /** 预热锁定的下一巷道（预热成功后设置，当前巷道收尾后优先切换到该巷道） */
+    private volatile String pendingNextAisle;
+
+    /** 巷道预热功能开关（场景配置动态同步） */
+    private volatile boolean prewarmEnabled;
+
     /** 每个巷道的活跃任务集合：key=aisleCode, value=Map<taskNo, 加入时间戳> */
     private final Map<String, Map<String, Long>> activeTasksByAisle = new ConcurrentHashMap<>();
 
@@ -104,7 +115,8 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             @Value("${wcs.order-pool.enabled:false}") boolean enabled,
             @Value("${wcs.order-pool.max-wait-minutes:30}") long maxWaitMinutes,
             @Value("${wcs.order-pool.retry-interval-ms:3000}") long retryIntervalMs,
-            @Value("${wcs.order-pool.timeout-check-interval-ms:30000}") long timeoutCheckIntervalMs) {
+            @Value("${wcs.order-pool.timeout-check-interval-ms:30000}") long timeoutCheckIntervalMs,
+            @Value("${wcs.order-pool.prewarm-enabled:true}") boolean prewarmEnabled) {
         this.orderPoolService = orderPoolService;
         this.accumulationTimer = accumulationTimer;
         this.activeChannelManager = activeChannelManager;
@@ -117,6 +129,7 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         this.maxWaitMinutes = maxWaitMinutes;
         this.retryIntervalMs = retryIntervalMs;
         this.timeoutCheckIntervalMs = timeoutCheckIntervalMs;
+        this.prewarmEnabled = prewarmEnabled;
 
         this.orchestrateExecutor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "order-pool-orchestrator");
@@ -124,8 +137,8 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             return t;
         });
 
-        log.info("[蓄单编排器] 初始化完成，开关={}，单巷道最大等待={}分钟，重试间隔={}ms",
-                enabled, maxWaitMinutes, retryIntervalMs);
+        log.info("[蓄单编排器] 初始化完成，开关={}，单巷道最大等待={}分钟，重试间隔={}ms，预热={}",
+                enabled, maxWaitMinutes, retryIntervalMs, prewarmEnabled);
     }
 
     // ==================== 场景配置动态同步 ====================
@@ -160,6 +173,19 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     public long getRetryIntervalMs() { return retryIntervalMs; }
     public long getTimeoutCheckIntervalMs() { return timeoutCheckIntervalMs; }
 
+    public void setPrewarmEnabled(boolean prewarmEnabled) {
+        boolean old = this.prewarmEnabled;
+        this.prewarmEnabled = prewarmEnabled;
+        if (old != prewarmEnabled) {
+            log.info("[蓄单编排器] 巷道预热开关: {} → {}", old, prewarmEnabled);
+            if (!prewarmEnabled) {
+                pendingNextAisle = null;
+            }
+        }
+    }
+
+    public boolean isPrewarmEnabled() { return prewarmEnabled; }
+
     private void restartTimeoutChecker() {
         if (timeoutChecker != null) {
             timeoutChecker.shutdownNow();
@@ -178,6 +204,9 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     public void init() {
         // 注册倒计时回调
         accumulationTimer.setOnTimeoutCallback(this::onAccumulationTimeout);
+
+        // 注册 AGV 空闲监听器（用于巷道预热触发）
+        agvTaskQueue.setAgvIdleListener(this::onAgvIdleSignal);
 
         // 启动超时检查定时器
         restartTimeoutChecker();
@@ -245,6 +274,12 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     @Override
     public void onOrderAdded(PooledOrder order) {
         if (!enabled.get()) return;
+        // 预热承诺切换期间：当前巷道的新订单仅入池等待，不再触发继续编排（A 已接近尾声，交由下一轮处理）
+        if (pendingNextAisle != null) {
+            log.info("[蓄单编排器] 预热承诺切换至 {} 中，当前巷道 {} 新订单 {} 仅入池等待",
+                    pendingNextAisle, currentAisle, order.getTaskNo());
+            return;
+        }
         if (currentAisle != null && currentAisle.equals(order.getStorageAisleCode())) {
             log.info("[蓄单编排器] 当前巷道 {} 有新订单入池 taskNo={}，触发继续编排",
                     currentAisle, order.getTaskNo());
@@ -265,6 +300,13 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         List<Map.Entry<String, String>> failDetails = new ArrayList<>();
 
         log.info("[蓄单编排器] ========== 开始编排轮次，池内订单={} ==========", total);
+
+        // 预热承诺切换期间：不重新锁定巷道，等当前巷道收尾后切到预热的巷道
+        if (pendingNextAisle != null) {
+            log.info("[蓄单编排器] 已预热承诺切换至巷道 {}，跳过本轮巷道重选（等 {} 收尾后切换）",
+                    pendingNextAisle, currentAisle);
+            return;
+        }
 
         // 选择当前巷道
         String aisle = selectTargetAisle();
@@ -303,6 +345,10 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     private void onTaskFinishedEvent() {
         if (!enabled.get()) return;
         if (currentAisle == null) return;
+
+        // 兜底触发：任务完成时若当前巷道只剩最后一个步骤，尝试预热下一巷道
+        // （补充 AGV 空闲信号之外可能漏掉的触发时机）
+        tryPrewarmDerived();
 
         log.debug("[蓄单编排器] 任务完成事件触发，检查巷道 {} 状态", currentAisle);
         enterWaitingOrSwitch();
@@ -399,6 +445,138 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         return new int[]{successCount, failCount};
     }
 
+    // ==================== 巷道预热 ====================
+
+    /**
+     * AGV 空闲信号（由 AgvTaskQueue 在 AGV 真正空闲时回调）
+     */
+    private void onAgvIdleSignal(StepType agvType) {
+        if (!enabled.get()) return;
+        try {
+            orchestrateExecutor.submit(() -> tryPrewarm(agvType));
+        } catch (RejectedExecutionException e) {
+            // 编排器已关闭，忽略
+        }
+    }
+
+    /**
+     * 任务完成事件兜底触发：从当前巷道最后一步类型推导空闲车类型后尝试预热
+     */
+    private void tryPrewarmDerived() {
+        if (!prewarmEnabled || !enabled.get() || currentAisle == null || pendingNextAisle != null) return;
+
+        Map<String, Long> activeTasks = activeTasksByAisle.get(currentAisle);
+        if (activeTasks == null || activeTasks.size() != 1) return;
+        String taskNo = activeTasks.keySet().iterator().next();
+        TaskPlan plan = taskPlanStore.getPlan(taskNo);
+        if (plan == null || plan.getCurrentStepIndex() != plan.getTotalSteps() - 1) return;
+        TaskStep lastStep = plan.getCurrentStep();
+        if (lastStep == null) return;
+
+        // 空闲车 = 最后一步类型的互补类型
+        StepType idleType = lastStep.getStepType() == StepType.LATENT ? StepType.CARRY : StepType.LATENT;
+        tryPrewarm(idleType);
+    }
+
+    /**
+     * 尝试预热下一巷道。
+     * <p>
+     * 条件：
+     *   1. 预热开关打开、蓄单编排已启用、当前巷道已锁定、尚未承诺切换
+     *   2. 当前巷道无待编排订单
+     *   3. 当前巷道活跃任务只剩 1 个，且处于最后一步
+     *   4. 最后一步类型与空闲车类型互补（空闲车不是正在收尾的车）
+     * <p>
+     * 预热目标：订单数最多的巷道（热力优先），按实际计划首步类型匹配空闲车（而非订单类型）：
+     *   空闲潜伏车 → 首步为潜伏的任务（标准入库、入库含腾位、纯潜伏入库、出库含补空架、纯潜伏出库）
+     *   空闲搬运车 → 首步为搬运的任务（标准出库、直运）
+     */
+    private void tryPrewarm(StepType idleAgvType) {
+        if (!prewarmEnabled) return;
+        if (!enabled.get()) return;
+        if (currentAisle == null) return;
+        if (pendingNextAisle != null) return;
+
+        // 1. 当前巷道必须无待编排订单
+        List<PooledOrder> remaining = orderPoolService.getOrdersByAisle(currentAisle);
+        boolean hasPending = remaining.stream()
+                .anyMatch(o -> o.getStatus() == OrderStatus.POOLING || o.getStatus() == OrderStatus.FAILED);
+        if (hasPending) return;
+
+        // 2. 当前巷道活跃任务必须只剩最后一个步骤
+        Map<String, Long> activeTasks = activeTasksByAisle.get(currentAisle);
+        if (activeTasks == null || activeTasks.size() != 1) return;
+        String lastTaskNo = activeTasks.keySet().iterator().next();
+        TaskPlan lastPlan = taskPlanStore.getPlan(lastTaskNo);
+        if (lastPlan == null) return;
+        if (lastPlan.getCurrentStepIndex() != lastPlan.getTotalSteps() - 1) return;
+        TaskStep lastStep = lastPlan.getCurrentStep();
+        if (lastStep == null) return;
+        // 空闲车不能是正在执行最后一步的车
+        if (lastStep.getStepType() == idleAgvType) return;
+
+        // 3. 选择要预热的巷道（订单数最多，热力优先）
+        String nextAisle = selectTargetAisle();
+        if (nextAisle == null || nextAisle.equals(currentAisle)) return;
+
+        log.info("[蓄单编排器] ⚡ 预热条件满足: 当前巷道 {} 只剩最后一步(task={}, type={}), 空闲车={}, 预热目标巷道 {}",
+                currentAisle, lastTaskNo, lastStep.getStepType().getDesc(),
+                idleAgvType.getDesc(), nextAisle);
+        prewarmOrders(nextAisle, idleAgvType);
+    }
+
+    /**
+     * 预热编排指定巷道中与空闲车匹配的订单。
+     * <p>
+     * 匹配规则：不按订单类型预筛选，而是以实际编排出的计划首步类型为准 ——
+     * 首步类型 == 空闲车类型 才提交执行；不匹配则释放位置预锁、订单回池（保持 POOLING），继续尝试下一个订单。
+     * 预热成功后锁定 pendingNextAisle；预热失败（资源不足）则停止，订单回池等待正式切换后重试。
+     */
+    private void prewarmOrders(String aisle, StepType idleAgvType) {
+        // 先承诺切换，保证预热期间当前巷道的新订单不会触发继续编排
+        pendingNextAisle = aisle;
+
+        int prewarmed = 0;
+        int skippedCount = 0;
+        // 记录已跳过（首步类型不匹配）的订单，本轮不再重复取出，
+        // 避免"取出→跳过→回池队尾→再次取出"的无限循环；订单留在池中，正式切换时正常编排
+        Set<String> skippedTasks = new HashSet<>();
+        while (true) {
+            PooledOrder order = orderPoolService.pollByAisleMatching(aisle, o -> !skippedTasks.contains(o.getTaskNo()));
+            if (order == null) {
+                break;
+            }
+
+            OrchestrateResult result = orchestrateSingle(order, idleAgvType);
+            if (result.success) {
+                orderPoolService.confirmOrchestration(order.getTaskNo());
+                activeTasksByAisle
+                        .computeIfAbsent(aisle, k -> new ConcurrentHashMap<>())
+                        .put(order.getTaskNo(), System.currentTimeMillis());
+                prewarmed++;
+                log.info("[蓄单编排器] 预热成功 ✓ taskNo={}, 累计预热={}", order.getTaskNo(), prewarmed);
+            } else if (result.skipped) {
+                skippedTasks.add(order.getTaskNo());
+                orderPoolService.rollbackOrchestration(order.getTaskNo());
+                skippedCount++;
+                log.info("[蓄单编排器] 预热跳过（首步类型与空闲车不匹配）: taskNo={}, 空闲车={}, 累计跳过={}",
+                        order.getTaskNo(), idleAgvType.getDesc(), skippedCount);
+            } else {
+                orderPoolService.rollbackOrchestration(order.getTaskNo());
+                log.info("[蓄单编排器] 预热失败，停止预热（订单回池，正式切换后重试）: taskNo={}, reason={}",
+                        order.getTaskNo(), result.failReason);
+                break;
+            }
+        }
+
+        if (prewarmed == 0) {
+            pendingNextAisle = null;
+            log.info("[蓄单编排器] 巷道 {} 无匹配的预热订单，取消预热承诺", aisle);
+        } else {
+            log.info("[蓄单编排器] ⚡ 预热完成: 巷道 {} 预热 {} 个订单，锁定为下一处理巷道", aisle, prewarmed);
+        }
+    }
+
     /**
      * 进入等待阶段或切换到下一个巷道
      */
@@ -411,8 +589,9 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         boolean hasPending = remainingOrders.stream()
                 .anyMatch(o -> o.getStatus() == OrderStatus.POOLING || o.getStatus() == OrderStatus.FAILED);
 
-        if (hasPending) {
-            // 还有待编排订单，继续编排（可能是新入池的，也可能是之前失败回滚的）
+        if (hasPending && pendingNextAisle == null) {
+            // 还有待编排订单，继续编排（可能是新入池的，也可能是之前失败回滚的）。
+            // 预热承诺切换期间则不再编排当前巷道，新订单留在池中等待下一轮
             log.info("[蓄单编排器] 巷道 {} 仍有待编排订单，继续编排", currentAisle);
             int[] counts = orchestrateAisleOrders(currentAisle);
             log.info("[蓄单编排器] 继续编排完成，成功={}，失败={}", counts[0], counts[1]);
@@ -448,21 +627,29 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         // 清除活跃巷道状态
         activeChannelManager.reset();
 
-        // 检查蓄单池是否还有订单
-        if (orderPoolService.getCurrentSize() == 0) {
-            log.info("[蓄单编排器] 蓄单池已空，重置计时器，等待新订单");
-            currentAisle = null;
-            accumulationTimer.clear();
-            return;
-        }
+        String nextAisle = null;
+        if (pendingNextAisle != null) {
+            // 预热承诺的巷道优先（即使池内已无订单，也要接管其运行中的预热任务）
+            nextAisle = pendingNextAisle;
+            pendingNextAisle = null;
+            log.info("[蓄单编排器] 切换到预热承诺的巷道: {}", nextAisle);
+        } else {
+            // 检查蓄单池是否还有订单
+            if (orderPoolService.getCurrentSize() == 0) {
+                log.info("[蓄单编排器] 蓄单池已空，重置计时器，等待新订单");
+                currentAisle = null;
+                accumulationTimer.clear();
+                return;
+            }
 
-        // 选择下一个订单数最多的巷道
-        String nextAisle = selectTargetAisle();
-        if (nextAisle == null) {
-            log.info("[蓄单编排器] 无可切换巷道，重置计时器");
-            currentAisle = null;
-            accumulationTimer.clear();
-            return;
+            // 选择下一个订单数最多的巷道
+            nextAisle = selectTargetAisle();
+            if (nextAisle == null) {
+                log.info("[蓄单编排器] 无可切换巷道，重置计时器");
+                currentAisle = null;
+                accumulationTimer.clear();
+                return;
+            }
         }
 
         currentAisle = nextAisle;
@@ -527,9 +714,19 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     // ==================== 编排单个订单 ====================
 
     /**
-     * 编排单个订单
+     * 编排单个订单（正常编排，不校验首步类型）
      */
     private OrchestrateResult orchestrateSingle(PooledOrder order) {
+        return orchestrateSingle(order, null);
+    }
+
+    /**
+     * 编排单个订单
+     *
+     * @param expectedFirstStepType 非 null 表示预热场景：实际计划首步类型必须等于该类型才提交执行，
+     *                              否则释放位置预锁并返回 skipped（订单回池，等正式切换再编排）
+     */
+    private OrchestrateResult orchestrateSingle(PooledOrder order, StepType expectedFirstStepType) {
         String taskNo = order.getTaskNo();
         try {
             TaskPlan plan;
@@ -560,6 +757,18 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
                 order.setFailReason(reason);
                 order.setStatus(OrderStatus.FAILED);
                 return OrchestrateResult.fail(reason);
+            }
+
+            // 预热场景：首步类型必须与空闲车匹配，否则不提交（释放位置预锁，订单回池，正式切换后按正常流程重试）
+            if (expectedFirstStepType != null) {
+                TaskStep firstStep = plan.getAllSteps().get(0);
+                if (firstStep.getStepType() != expectedFirstStepType) {
+                    log.info("[蓄单编排器] 预热跳过（首步类型不匹配）: taskNo={}, 首步={}, 空闲车={}",
+                            taskNo, firstStep.getStepType().getDesc(), expectedFirstStepType.getDesc());
+                    positionService.rollbackPositionsByTaskNo(taskNo);
+                    order.setStatus(OrderStatus.POOLING);
+                    return OrchestrateResult.skipped();
+                }
             }
 
             plan.setSource(order.getSource());
@@ -625,6 +834,7 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         // 关闭时清理当前巷道状态，避免残留
         if (old && !enabled) {
             currentAisle = null;
+            pendingNextAisle = null;
             activeTasksByAisle.clear();
             activeChannelManager.reset();
             if (accumulationTimer != null) {
@@ -649,6 +859,11 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     /** 获取当前处理巷道 */
     public String getCurrentAisle() {
         return currentAisle;
+    }
+
+    /** 获取预热锁定的下一巷道（null=未在预热） */
+    public String getPendingNextAisle() {
+        return pendingNextAisle;
     }
 
     /** 获取指定巷道的活跃任务数 */
@@ -719,19 +934,25 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
 
     private static class OrchestrateResult {
         final boolean success;
+        final boolean skipped;
         final String failReason;
 
-        OrchestrateResult(boolean success, String failReason) {
+        OrchestrateResult(boolean success, boolean skipped, String failReason) {
             this.success = success;
+            this.skipped = skipped;
             this.failReason = failReason;
         }
 
         static OrchestrateResult success() {
-            return new OrchestrateResult(true, null);
+            return new OrchestrateResult(true, false, null);
+        }
+
+        static OrchestrateResult skipped() {
+            return new OrchestrateResult(false, true, null);
         }
 
         static OrchestrateResult fail(String reason) {
-            return new OrchestrateResult(false, reason);
+            return new OrchestrateResult(false, false, reason);
         }
     }
 

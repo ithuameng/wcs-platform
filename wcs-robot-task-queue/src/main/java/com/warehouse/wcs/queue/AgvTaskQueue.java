@@ -45,6 +45,9 @@ public class AgvTaskQueue {
     // ── 步骤执行回调 ──
     private StepExecutorCallback executor;
 
+    // ── AGV 空闲监听器（蓄单编排器预热用） ──
+    private volatile AgvIdleListener agvIdleListener;
+
     // ── 巷道优先调度配置 ──
     private volatile boolean aislePriorityEnabled;
     private volatile long maxWaitMs;
@@ -107,6 +110,14 @@ public class AgvTaskQueue {
 
     public void setExecutor(StepExecutorCallback executor) {
         this.executor = executor;
+    }
+
+    /**
+     * 注册 AGV 空闲监听器。
+     * AGV 真正进入空闲（队列空且未抢到新任务）时回调，供蓄单编排器触发巷道预热。
+     */
+    public void setAgvIdleListener(AgvIdleListener listener) {
+        this.agvIdleListener = listener;
     }
 
     // ── 核心入口：提交任务步骤 ──
@@ -212,6 +223,22 @@ public class AgvTaskQueue {
             doExecute(slot, next);
         } else {
             log.debug("{} {} 标记为空闲", slot.type.getDesc(), agvId);
+            notifyAgvIdle(slot.type);
+        }
+    }
+
+    /**
+     * 通知 AGV 空闲监听器（在 AGV 工作线程中同步调用，监听器应异步处理）
+     */
+    private void notifyAgvIdle(StepType agvType) {
+        AgvIdleListener listener = agvIdleListener;
+        if (listener == null) {
+            return;
+        }
+        try {
+            listener.onAgvIdle(agvType);
+        } catch (Exception e) {
+            log.warn("AGV空闲监听器异常: type={}", agvType, e);
         }
     }
 
@@ -413,7 +440,7 @@ public class AgvTaskQueue {
                 }
             }
             sb.append(type.getDesc()).append(": 队列=").append(q.size())
-              .append(", 忙碌=").append(busyCount).append("/").append(ids != null ? ids.size() : 0);
+                    .append(", 忙碌=").append(busyCount).append("/").append(ids != null ? ids.size() : 0);
             if (q.size() > 0) {
                 appendAisleSummary(sb, q);
             }
@@ -526,5 +553,11 @@ public class AgvTaskQueue {
 
     public interface StepExecutorCallback {
         void executeStep(TaskStep step);
+    }
+
+    // ── AGV 空闲监听接口 ──
+
+    public interface AgvIdleListener {
+        void onAgvIdle(StepType agvType);
     }
 }

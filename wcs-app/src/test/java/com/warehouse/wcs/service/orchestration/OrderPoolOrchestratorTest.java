@@ -14,6 +14,7 @@ import com.warehouse.wcs.service.task.TaskPlanStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.*;
 
@@ -35,6 +36,7 @@ import static org.mockito.Mockito.*;
  *   6. 热力巷道优先选单
  *   7. 任务完成回调驱动巷道切换
  *   8. 新订单入池回调触发继续编排
+ *   9. 巷道预热：AGV 空闲信号按类型定向预热下一巷道、匹配规则、开关与前置条件、承诺切换
  */
 class OrderPoolOrchestratorTest {
 
@@ -70,14 +72,20 @@ class OrderPoolOrchestratorTest {
                 true,   // enabled
                 30,     // maxWaitMinutes
                 100,    // retryIntervalMs（测试中用短间隔）
-                60000); // timeoutCheckIntervalMs
+                60000,  // timeoutCheckIntervalMs
+                true);  // prewarmEnabled
     }
 
-    /** 构造一个仅含一步的合法 TaskPlan */
+    /** 构造一个仅含一步的合法 TaskPlan（默认潜伏） */
     private TaskPlan singleStepPlan(String taskNo, String type) {
+        return singleStepPlan(taskNo, type, StepType.LATENT);
+    }
+
+    /** 构造一个仅含一步的合法 TaskPlan，首步类型可指定 */
+    private TaskPlan singleStepPlan(String taskNo, String type, StepType stepType) {
         TaskPlan plan = new TaskPlan(taskNo);
         plan.setTaskType(type);
-        plan.addStep(new TaskStep(taskNo, 1, StepType.LATENT,
+        plan.addStep(new TaskStep(taskNo, 1, stepType,
                 "BUF_01", "DOCK_01",
                 PositionState.HAS_RACK_GOODS, PositionState.FREE,
                 PositionState.FREE, PositionState.HAS_RACK_GOODS,
@@ -496,5 +504,471 @@ class OrderPoolOrchestratorTest {
 
         orchestrator.setEnabled(true);
         assertThat(orchestrator.isEnabled()).isTrue();
+    }
+
+    // ==================== 巷道预热 ====================
+
+    /** 初始化编排器并捕获 AGV 空闲监听器（预热触发入口） */
+    private AgvTaskQueue.AgvIdleListener prewarmListener() {
+        orchestrator.init();
+        ArgumentCaptor<AgvTaskQueue.AgvIdleListener> captor =
+                ArgumentCaptor.forClass(AgvTaskQueue.AgvIdleListener.class);
+        verify(agvTaskQueue).setAgvIdleListener(captor.capture());
+        return captor.getValue();
+    }
+
+    /** 构造两步 TaskPlan，最后一步类型可指定（预热要求当前巷道活跃任务处于最后一步） */
+    private TaskPlan twoStepPlan(String taskNo, StepType lastStepType) {
+        TaskPlan plan = new TaskPlan(taskNo);
+        plan.setTaskType("入库");
+        StepType first = lastStepType == StepType.CARRY ? StepType.LATENT : StepType.CARRY;
+        plan.addStep(new TaskStep(taskNo, 1, first, "BUF_01", "DOCK_01",
+                PositionState.HAS_RACK_GOODS, PositionState.FREE,
+                PositionState.FREE, PositionState.HAS_RACK_GOODS,
+                "{}", "A"));
+        plan.addStep(new TaskStep(taskNo, 2, lastStepType, "DOCK_01", "STORE_01",
+                PositionState.HAS_RACK_GOODS, PositionState.FREE,
+                PositionState.HAS_RACK_GOODS, PositionState.FREE,
+                "{}", "A"));
+        return plan;
+    }
+
+    private void settle(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test
+    @DisplayName("巷道预热：条件满足时编排目标巷道匹配订单并锁定预热承诺")
+    void onAgvIdleSignal_prewarmOrchestratesNextAisle() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.CARRY);
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        assertThat(orchestrator.getCurrentAisle()).isEqualTo("A");
+        assertThat(orchestrator.getActiveTaskCount("A")).isEqualTo(1);
+
+        // 推进到最后一步（CARRY），此时潜伏车空闲触发预热
+        plan.advancePastStep(1);
+
+        PooledOrder t2 = order("T2", "INBOUND");
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("B", 2)));
+        when(orderPoolService.pollByAisleMatching(eq("B"), any())).thenReturn(t2).thenReturn(null);
+        when(taskOrchestrator.buildInboundPlan(eq("T2"), anyString(), anyString()))
+                .thenReturn(singleStepPlan("T2", "入库"));
+
+        listener.onAgvIdle(StepType.LATENT);
+
+        verify(orderPoolService, timeout(3000).times(2)).pollByAisleMatching(eq("B"), any());
+        verify(taskOrchestrator, timeout(3000)).buildInboundPlan(eq("T2"), anyString(), anyString());
+        verify(orderPoolService, timeout(3000)).confirmOrchestration("T2");
+        settle(200);
+        assertThat(orchestrator.getActiveTaskCount("B")).isEqualTo(1);
+
+        // 预热承诺锁定期间：当前巷道 A 的新订单仅入池等待，不触发继续编排
+        PooledOrder t3 = order("T3", "INBOUND");
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.singletonList(t3));
+        orchestrator.onOrderAdded(t3);
+        settle(200);
+        // pollByAisle("A") 仅 doOrchestrate 编排 T1 时调用过 2 次（取单+取空），新订单事件未再次触发
+        verify(orderPoolService, times(2)).pollByAisle("A");
+        verify(taskOrchestrator, never()).buildInboundPlan(eq("T3"), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("巷道预热：首步不匹配被跳过的订单，当轮不再被重复取出（防死循环）")
+    void prewarm_skippedOrderNotRepolled() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.LATENT);
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        plan.advancePastStep(1);
+
+        // 目标巷道 B：出库(含补空架) 首步潜伏，空闲搬运车无法执行 → 被跳过
+        PooledOrder t2 = order("T2", "OUTBOUND");
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("B", 2)));
+        // 模拟真实蓄单池语义：出池移除、回池追加到队尾、matcher 不匹配则继续向后找
+        List<PooledOrder> bPool = new ArrayList<>(Collections.singletonList(t2));
+        when(orderPoolService.pollByAisleMatching(eq("B"), any())).thenAnswer(inv -> {
+            java.util.function.Predicate<PooledOrder> matcher = inv.getArgument(1);
+            for (Iterator<PooledOrder> it = bPool.iterator(); it.hasNext(); ) {
+                PooledOrder o = it.next();
+                if (matcher.test(o)) {
+                    it.remove();
+                    return o;
+                }
+            }
+            return null;
+        });
+        doAnswer(inv -> {
+            bPool.add(t2);
+            return null;
+        }).when(orderPoolService).rollbackOrchestration("T2");
+        when(taskOrchestrator.buildOutboundPlan(eq("T2"), anyString(), anyString()))
+                .thenReturn(singleStepPlan("T2", "出库(含补空架)", StepType.LATENT));
+
+        listener.onAgvIdle(StepType.CARRY);
+
+        // 若跳过订单被重复取出会死循环：poll 应恰好 2 次（第 1 次取 T2，第 2 次被 matcher 排除返回 null）
+        verify(orderPoolService, timeout(3000).times(2)).pollByAisleMatching(eq("B"), any());
+        verify(orderPoolService, timeout(3000)).rollbackOrchestration("T2");
+        verify(orderPoolService, never()).confirmOrchestration("T2");
+    }
+
+    @Test
+    @DisplayName("巷道预热：空闲潜伏车预热首步为潜伏的出库(含补空架)订单")
+    void prewarm_latentIdle_prewarmsOutboundWithReplenish() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.CARRY); // 最后一步 = 搬运 → 潜伏车空闲
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        plan.advancePastStep(1);
+
+        // 目标巷道 B：出库(含补空架) 订单，实际计划首步 = LATENT（补空架），可由空闲潜伏车执行
+        PooledOrder t2 = order("T2", "OUTBOUND");
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("B", 2)));
+        when(orderPoolService.pollByAisleMatching(eq("B"), any())).thenReturn(t2).thenReturn(null);
+        when(taskOrchestrator.buildOutboundPlan(eq("T2"), anyString(), anyString()))
+                .thenReturn(singleStepPlan("T2", "出库(含补空架)", StepType.LATENT));
+
+        listener.onAgvIdle(StepType.LATENT);
+
+        verify(orderPoolService, timeout(3000)).confirmOrchestration("T2");
+        verify(taskOrchestrator, timeout(3000)).buildOutboundPlan(eq("T2"), anyString(), anyString());
+        settle(200);
+        assertThat(orchestrator.getActiveTaskCount("B")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("巷道预热：空闲搬运车跳过首步为潜伏的出库(含补空架)，订单回池不提交")
+    void prewarm_carryIdle_skipsOutboundWithReplenish() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.LATENT); // 最后一步 = 潜伏 → 搬运车空闲
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        plan.advancePastStep(1);
+
+        // 目标巷道 B：出库(含补空架) 首步潜伏，空闲搬运车无法执行 → 跳过并回池
+        PooledOrder t2 = order("T2", "OUTBOUND");
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("B", 2)));
+        when(orderPoolService.pollByAisleMatching(eq("B"), any())).thenReturn(t2).thenReturn(null);
+        when(taskOrchestrator.buildOutboundPlan(eq("T2"), anyString(), anyString()))
+                .thenReturn(singleStepPlan("T2", "出库(含补空架)", StepType.LATENT));
+
+        listener.onAgvIdle(StepType.CARRY);
+
+        verify(taskOrchestrator, timeout(3000)).buildOutboundPlan(eq("T2"), anyString(), anyString());
+        verify(orderPoolService, timeout(3000)).rollbackOrchestration("T2");
+        verify(positionService, timeout(3000)).rollbackPositionsByTaskNo("T2");
+        verify(orderPoolService, never()).confirmOrchestration("T2");
+        settle(200);
+        assertThat(orchestrator.getPendingNextAisle()).isNull();
+    }
+
+    @Test
+    @DisplayName("巷道预热：空闲搬运车（最后一步为潜伏）预热首步为搬运的标准出库订单")
+    void onAgvIdleSignal_prewarmCarryMatchesOutbound() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.LATENT); // 最后一步 = 潜伏
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        plan.advancePastStep(1);
+
+        PooledOrder t2 = order("T2", "OUTBOUND");
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("B", 2)));
+        when(orderPoolService.pollByAisleMatching(eq("B"), any())).thenReturn(t2).thenReturn(null);
+        when(taskOrchestrator.buildOutboundPlan(eq("T2"), anyString(), anyString()))
+                .thenReturn(singleStepPlan("T2", "出库", StepType.CARRY));
+
+        listener.onAgvIdle(StepType.CARRY);
+
+        verify(orderPoolService, timeout(3000).times(2)).pollByAisleMatching(eq("B"), any());
+        verify(taskOrchestrator, timeout(3000)).buildOutboundPlan(eq("T2"), anyString(), anyString());
+        verify(orderPoolService, timeout(3000)).confirmOrchestration("T2");
+    }
+
+    @Test
+    @DisplayName("巷道预热：当前巷道仍有待编排订单时不预热")
+    void tryPrewarm_skipsWhenCurrentAisleHasPendingOrders() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.CARRY);
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        plan.advancePastStep(1);
+
+        // 当前巷道 A 出现新的待编排订单
+        PooledOrder t2 = order("T2", "INBOUND");
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.singletonList(t2));
+
+        listener.onAgvIdle(StepType.LATENT);
+
+        settle(300);
+        verify(orderPoolService, never()).pollByAisleMatching(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("巷道预热：当前巷道活跃任务未到最后一步时不预热")
+    void tryPrewarm_skipsWhenTaskNotAtLastStep() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.CARRY);
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        // 不推进到最后一步（currentStepIndex 仍为 0）
+
+        listener.onAgvIdle(StepType.LATENT);
+
+        settle(300);
+        verify(orderPoolService, never()).pollByAisleMatching(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("巷道预热：当前巷道活跃任务不止一个时不预热")
+    void tryPrewarm_skipsWhenMultipleActiveTasks() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        PooledOrder t2 = order("T2", "INBOUND");
+        when(taskOrchestrator.buildInboundPlan(anyString(), anyString(), anyString()))
+                .thenReturn(singleStepPlan("T1", "入库"), singleStepPlan("T2", "入库"));
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(2, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 2)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(t2).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        assertThat(orchestrator.getActiveTaskCount("A")).isEqualTo(2);
+
+        listener.onAgvIdle(StepType.LATENT);
+
+        settle(300);
+        verify(orderPoolService, never()).pollByAisleMatching(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("巷道预热：空闲车与收尾车同类型时不预热")
+    void tryPrewarm_skipsWhenIdleSameTypeAsLastStep() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.CARRY);
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        plan.advancePastStep(1);
+
+        // 空闲车 = 正在执行最后一步的车（CARRY）→ 不预热
+        listener.onAgvIdle(StepType.CARRY);
+
+        settle(300);
+        verify(orderPoolService, never()).pollByAisleMatching(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("巷道预热：预热开关关闭时不预热")
+    void setPrewarmEnabled_false_preventsPrewarm() {
+        orchestrator.setPrewarmEnabled(false);
+        assertThat(orchestrator.isPrewarmEnabled()).isFalse();
+
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+        listener.onAgvIdle(StepType.LATENT);
+
+        settle(300);
+        verify(orderPoolService, never()).pollByAisleMatching(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("巷道预热：目标巷道无匹配订单时取消预热承诺，新订单仍触发继续编排")
+    void prewarm_noMatchingOrders_cancelsPromise() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.CARRY);
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        plan.advancePastStep(1);
+
+        // 目标巷道 B 无匹配订单 → 预热失败，取消承诺
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("B", 2)));
+        when(orderPoolService.pollByAisleMatching(eq("B"), any())).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("B")).thenReturn(Collections.emptyList());
+
+        listener.onAgvIdle(StepType.LATENT);
+        verify(orderPoolService, timeout(3000)).pollByAisleMatching(eq("B"), any());
+        settle(200);
+        assertThat(orchestrator.getActiveTaskCount("B")).isEqualTo(0);
+
+        // 预热取消后：当前巷道 A 的新订单重新触发继续编排
+        PooledOrder t3 = order("T3", "INBOUND");
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.singletonList(t3));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t3).thenReturn(null);
+        when(taskOrchestrator.buildInboundPlan(eq("T3"), anyString(), anyString()))
+                .thenReturn(singleStepPlan("T3", "入库"));
+
+        orchestrator.onOrderAdded(t3);
+        verify(taskOrchestrator, timeout(3000)).buildInboundPlan(eq("T3"), anyString(), anyString());
+        verify(orderPoolService, timeout(3000)).confirmOrchestration("T3");
+        settle(200);
+        assertThat(orchestrator.getActiveTaskCount("A")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("巷道预热：当前巷道收尾后自动切换到预热的巷道（流水线衔接）")
+    void prewarm_switchToPrewarmedAisleAfterFinish() {
+        AgvTaskQueue.AgvIdleListener listener = prewarmListener();
+
+        PooledOrder t1 = order("T1", "INBOUND");
+        TaskPlan plan = twoStepPlan("T1", StepType.CARRY);
+        when(taskOrchestrator.buildInboundPlan(eq("T1"), anyString(), anyString())).thenReturn(plan);
+        when(taskPlanStore.savePlan(any())).thenReturn(true);
+        when(taskPlanStore.getPlan("T1")).thenReturn(plan);
+
+        when(orderPoolService.getCurrentSize()).thenReturn(1, 0, 0, 0, 0);
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("A", 1)));
+        when(orderPoolService.pollByAisle("A")).thenReturn(t1).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("A")).thenReturn(Collections.emptyList());
+        when(activeChannelManager.recalculate(any())).thenReturn(Collections.singletonList("A"));
+
+        orchestrator.doOrchestrate();
+        plan.advancePastStep(1);
+
+        // 预热巷道 B
+        PooledOrder t2 = order("T2", "INBOUND");
+        when(orderPoolService.getAisleOrderCounts())
+                .thenReturn(Collections.singletonList(new AbstractMap.SimpleEntry<>("B", 2)));
+        when(orderPoolService.pollByAisleMatching(eq("B"), any())).thenReturn(t2).thenReturn(null);
+        when(taskOrchestrator.buildInboundPlan(eq("T2"), anyString(), anyString()))
+                .thenReturn(singleStepPlan("T2", "入库"));
+
+        listener.onAgvIdle(StepType.LATENT);
+        verify(orderPoolService, timeout(3000)).confirmOrchestration("T2");
+        settle(200);
+        assertThat(orchestrator.getActiveTaskCount("B")).isEqualTo(1);
+
+        // A 收尾（T1 完成）→ 应切换到预热的巷道 B，并接管 B 的预热任务
+        when(orderPoolService.pollByAisle("B")).thenReturn(null);
+        when(orderPoolService.getOrdersByAisle("B")).thenReturn(Collections.emptyList());
+        orchestrator.onTaskFinished("T1", "A", true);
+
+        verify(orderPoolService, timeout(3000)).pollByAisle("B");
+        settle(200);
+        assertThat(orchestrator.getCurrentAisle()).isEqualTo("B");
+        assertThat(orchestrator.getActiveTaskCount("B")).isEqualTo(1);
     }
 }
