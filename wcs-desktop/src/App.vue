@@ -141,7 +141,7 @@ const navGroups: {
       { key: "apilog", label: "接口日志", icon: ScrollText },
       { key: "callback", label: "回调记录", icon: Webhook },
       { key: "trace", label: "编排追踪", icon: BarChart3 },
-      { key: "auditLog", label: "设备审计日志", icon: FileClock },
+      { key: "auditLog", label: "审计日志", icon: FileClock },
     ],
   },
   {
