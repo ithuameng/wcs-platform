@@ -156,6 +156,7 @@ class WmsTaskServiceTest {
     @DisplayName("出库：缓存区无 FREE 时触发腾位兜底，返回 OUTBOUND_BUFFER_FULL")
     void processOutbound_vacateFallback() {
         when(taskOrchestrator.buildOutboundPlan(TASK, FROM, null)).thenReturn(null);
+        when(taskOrchestrator.getLastFailureSummary()).thenReturn("自动分配出库缓存区失败");
         TaskPlan vacatePlan = new TaskPlan("VACATE-1");
         vacatePlan.setTaskType("出库缓存区腾位");
         vacatePlan.addStep(new TaskStep("VACATE-1", 1, StepType.LATENT, "OB-1", "DOCK-1",
