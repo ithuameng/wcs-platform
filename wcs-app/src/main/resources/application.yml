@@ -77,6 +77,9 @@ wcs:
   # 默认单台模式，后续改成多台只需增加列表项即可。
   # 例：潜伏加3台 → latent: [{id: "LATENT-01"}, {id: "LATENT-02"}, {id: "LATENT-03"}]
   agv:
+    # RCS 自主分配模式：true=所有步骤直通下发 RCS（不选车、不排队、不注入 robotId，RCS 凭 robotTags 自主选车）；
+    # false=旧模式（按 AGV 槽位选车 + 队列排队）。可运行时切换（重启生效）。
+    rcs-assign: true
     fleet:
       latent:
         - id: "LATENT-01"

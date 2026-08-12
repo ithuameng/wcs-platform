@@ -42,6 +42,12 @@ public class AgvTaskQueue {
     // ── 类型 → AGV ID 列表（防止每次扫描全表） ──
     private final Map<StepType, List<String>> typeToAgvIds = new ConcurrentHashMap<>();
 
+    // ── RCS 自主分配模式开关（wcs.agv.rcs-assign） ──
+    private final boolean rcsAssign;
+
+    // ── 直通下发共用线程池（RCS 自主分配模式使用，替代单台 AGV 的 worker 线程） ──
+    private final ExecutorService directExecutor;
+
     // ── 步骤执行回调 ──
     private StepExecutorCallback executor;
 
@@ -54,20 +60,29 @@ public class AgvTaskQueue {
 
     public AgvTaskQueue(AgvFleetConfig fleetConfig,
                         @Value("${wcs.aisle-priority.enabled:false}") boolean aislePriorityEnabled,
-                        @Value("${wcs.aisle-priority.max-wait-ms:30000}") long maxWaitMs) {
+                        @Value("${wcs.aisle-priority.max-wait-ms:30000}") long maxWaitMs,
+                        @Value("${wcs.agv.rcs-assign:false}") boolean rcsAssign) {
         this.aislePriorityEnabled = aislePriorityEnabled;
         this.maxWaitMs = maxWaitMs;
+        this.rcsAssign = rcsAssign;
 
         // 初始化共享队列
         sharedQueues.put(StepType.LATENT, new ConcurrentLinkedDeque<>());
         sharedQueues.put(StepType.CARRY, new ConcurrentLinkedDeque<>());
 
-        // 为每台 AGV 创建槽位
+        // 为每台 AGV 创建槽位（旧模式仍使用槽位选车）
         initSlots(fleetConfig);
 
-        log.info("AGV任务队列初始化: 潜伏={}台, 搬运={}台, 巷道优先={}, maxWaitMs={}ms",
+        // 直通下发共用线程池（RCS 自主分配模式使用，非直通模式不产生线程）
+        this.directExecutor = Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "agv-direct");
+            t.setDaemon(true);
+            return t;
+        });
+
+        log.info("AGV任务队列初始化: 潜伏={}台, 搬运={}台, 巷道优先={}, maxWaitMs={}ms, RCS自主分配={}",
                 getTypeCount(StepType.LATENT), getTypeCount(StepType.CARRY),
-                aislePriorityEnabled, maxWaitMs);
+                aislePriorityEnabled, maxWaitMs, rcsAssign);
     }
 
     private void initSlots(AgvFleetConfig fleetConfig) {
@@ -125,7 +140,10 @@ public class AgvTaskQueue {
     /**
      * 提交步骤到 AGV 队列。
      *
-     * 策略：
+     * RCS 自主分配模式（rcsAssign=true）：所有步骤直通下发，
+     * 不选车、不排队、不设 assignedAgvId，由 RCS 凭 robotTags 自主调度。
+     *
+     * 旧模式策略：
      *   1. 遍历该类型所有 AGV，找一台空闲的（CAS busyFlag）
      *   2. 找到 → 设定 assignedAgvId，立即执行
      *   3. 全忙 → 入共享队列，等任意 AGV 完成回调
@@ -133,6 +151,12 @@ public class AgvTaskQueue {
     public void submit(StepType agvType, TaskStep step) {
         if (agvType == null || step == null) {
             log.error("拒绝提交：agvType 或 step 为 null");
+            return;
+        }
+
+        // ===== RCS 自主分配模式：直通下发，不经并发控制/队列 =====
+        if (rcsAssign) {
+            submitDirect(step);
             return;
         }
 
@@ -164,6 +188,44 @@ public class AgvTaskQueue {
                 agvType.getDesc(), agvIds.size(), step.getTaskNo(), step.getStepNo(), queue.size());
     }
 
+    // ── 本改造新增：直通入口 ──
+
+    /**
+     * 直通下发：不经过并发控制与队列，立即投递执行。
+     * 仅 RCS 自主分配模式（rcsAssign=true）使用；不选车、不设 assignedAgvId。
+     */
+    public void submitDirect(TaskStep step) {
+        if (step == null) {
+            return;
+        }
+        if (executor == null) {
+            log.error("executor 未设置！无法直通下发 task={}#{}", step.getTaskNo(), step.getStepNo());
+            return;
+        }
+        log.info("直通下发: task={}#{}, type={}（不经 WCS 并发控制）",
+                step.getTaskNo(), step.getStepNo(), step.getStepType().getDesc());
+        directExecutor.execute(() -> executor.executeStep(step));
+    }
+
+    /**
+     * 重启恢复提交：RCS 自主分配模式下用直通注册（防 EXECUTING 步骤回调丢失），
+     * 旧模式退化为 submit（按槽位选车）。
+     */
+    public void submitForResume(TaskStep step) {
+        if (rcsAssign) {
+            submitDirect(step);
+        } else {
+            submit(step.getStepType(), step);
+        }
+    }
+
+    /**
+     * RCS 自主分配模式是否开启。
+     */
+    public boolean isRcsAssign() {
+        return rcsAssign;
+    }
+
     // ── 执行步骤（异步） ──
 
     private void doExecute(AgvSlot slot, TaskStep step) {
@@ -193,9 +255,21 @@ public class AgvTaskQueue {
      * @param justFinishedTaskNo 刚完成步骤所属的任务号（用于任务连续性优先）；无连续性诉求时传 null
      */
     public void onAgvIdle(String agvId, String justFinishedTaskNo) {
+        if (agvId == null) {
+            log.warn("onAgvIdle agvId 为 null");
+            return;
+        }
+
         AgvSlot slot = slots.get(agvId);
         if (slot == null) {
             log.warn("onAgvIdle 未知 agvId={}", agvId);
+            return;
+        }
+
+        // ===== RCS 自主分配模式：直通无槽位概念，仅通知空闲监听器（蓄单池预热） =====
+        if (rcsAssign) {
+            log.debug("RCS自主分配模式，忽略槽位释放: type={}", slot.type.getDesc());
+            notifyAgvIdle(slot.type);
             return;
         }
 
@@ -225,6 +299,23 @@ public class AgvTaskQueue {
             log.debug("{} {} 标记为空闲", slot.type.getDesc(), agvId);
             notifyAgvIdle(slot.type);
         }
+    }
+
+    // ── 本改造新增：类型级空闲回调（StepExecutor 在 RCS 自主分配模式调用） ──
+
+    /**
+     * 按类型通知空闲（RCS 自主分配模式下由 StepExecutor 调用）。
+     * 直通模式无槽位/队列概念，仅触发空闲监听器（蓄单池预热链路）。
+     *
+     * @param agvType            步骤类型
+     * @param justFinishedTaskNo 刚完成步骤所属任务号（旧模式连续性用，直通模式忽略）
+     */
+    public void onAgvIdle(StepType agvType, String justFinishedTaskNo) {
+        if (!rcsAssign) {
+            log.warn("onAgvIdle(type) 仅用于 RCS自主分配模式: type={}", agvType);
+            return;
+        }
+        notifyAgvIdle(agvType);
     }
 
     /**
@@ -543,6 +634,18 @@ public class AgvTaskQueue {
                 }
             } catch (InterruptedException e) {
                 slot.worker.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }
+        // RCS 自主分配模式：关闭直通下发共用线程池
+        if (directExecutor != null) {
+            directExecutor.shutdown();
+            try {
+                if (!directExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                    directExecutor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                directExecutor.shutdownNow();
                 Thread.currentThread().interrupt();
             }
         }

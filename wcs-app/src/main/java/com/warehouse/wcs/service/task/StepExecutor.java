@@ -48,7 +48,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
 
     /** 等待 RCS 回调的步骤（key=stepId/batchNumber） */
     private final Map<String, TaskStep> pendingSteps = new ConcurrentHashMap<>();
-    private final Map<String, String> pendingAgvIds = new ConcurrentHashMap<>();
 
     /** FROM 位已提前释放的步骤标记 */
     private final Map<String, Boolean> fromReleasedSteps = new ConcurrentHashMap<>();
@@ -125,7 +124,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             }
             log.info("恢复模式: AGV指令已存在(cmdId={})，跳过Phase 1/2/3，直接注册等待RCS回调", step.getAgvCommandId());
             pendingSteps.put(step.getStepId(), step);
-            pendingAgvIds.put(step.getStepId(), step.getAssignedAgvId());
             return;
         }
 
@@ -134,8 +132,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             handler.logEnter(log, step);
             boolean cont = handler.execute(step);
             if (!cont) {
-                // 步骤失败，释放 AGV
-                agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
+                // 步骤失败，释放 AGV（直通模式按类型释放，旧模式按槽位释放）
+                releaseAgv(step);
                 return;
             }
             handler.logExit(log, step);
@@ -143,7 +141,19 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
 
         // Phase 3 成功：注册到待回调映射，等待 RCS 异步回调
         pendingSteps.put(step.getStepId(), step);
-        pendingAgvIds.put(step.getStepId(), step.getAssignedAgvId());
+    }
+
+    /**
+     * 释放 AGV（直通模式按类型通知空闲，旧模式按槽位释放）。
+     * RCS 自主分配模式下 assignedAgvId 为 null，必须走类型级释放。
+     */
+    private void releaseAgv(TaskStep step) {
+        if (step == null) return;
+        if (agvTaskQueue.isRcsAssign()) {
+            agvTaskQueue.onAgvIdle(step.getStepType(), step.getTaskNo());
+        } else {
+            agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
+        }
     }
 
     // ==================== RCS 异步回调处理 ====================
@@ -157,15 +167,14 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
      */
     public void handleRcsCallback(String batchNumber, Integer status, Integer pickupCompleted) {
         TaskStep step = pendingSteps.remove(batchNumber);
-        String agvId = pendingAgvIds.remove(batchNumber);
 
         if (step == null) {
             log.warn("RCS回调未找到对应步骤: batchNumber={}, status={} (可能已被处理或超时)", batchNumber, status);
             return;
         }
 
-        log.info("收到RCS回调: batchNumber={}, status={}, pickupCompleted={}, stepNo=#{}, agvId={}",
-                batchNumber, status, pickupCompleted, step.getStepNo(), agvId);
+        log.info("收到RCS回调: batchNumber={}, status={}, pickupCompleted={}, stepNo=#{}, type={}",
+                batchNumber, status, pickupCompleted, step.getStepNo(), step.getStepType().getDesc());
 
         step.setAgvStatus(status);
 
@@ -188,7 +197,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             }
             log.info("RCS回调中间状态，继续等待: status={}, pickupCompleted={}", status, pickupCompleted);
             pendingSteps.put(batchNumber, step);
-            pendingAgvIds.put(batchNumber, agvId);
         }
     }
 
@@ -357,7 +365,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         TaskPlan plan = taskPlanStore.getPlan(step.getTaskNo());
         if (plan == null) {
             log.error("找不到任务计划: {}", step.getTaskNo());
-            agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
+            releaseAgv(step);
             return;
         }
 
@@ -375,7 +383,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             printPlanSummary(plan);
         }
 
-        agvTaskQueue.onAgvIdle(step.getAssignedAgvId(), step.getTaskNo());
+        releaseAgv(step);
     }
 
     // ==================== palletCode 转移 ====================
@@ -402,11 +410,12 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
     // ==================== 失败处理 ====================
 
     private void failStep(TaskStep step, String reason) {
-        log.error("步骤失败: {} (AGV={})", reason, step.getAssignedAgvId());
+        log.error("步骤失败: {} (type={}, AGV={})", reason,
+                step.getStepType().getDesc(), step.getAssignedAgvId());
         step.setStatus(StepStatus.FAILED);
         step.setFailReason(reason);
         taskPlanStore.onStepFailed(step);
-        agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
+        releaseAgv(step);
     }
 
     // ==================== GUI 重试 ====================
@@ -437,8 +446,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             }
 
             String batchNumber = entry.getKey();
-            log.info("取消RCS执行中步骤: batchNumber={}, stepNo=#{}, agvId={}",
-                    batchNumber, step.getStepNo(), pendingAgvIds.get(batchNumber));
+            log.info("取消RCS执行中步骤: batchNumber={}, stepNo=#{}, type={}",
+                    batchNumber, step.getStepNo(), step.getStepType().getDesc());
 
             if (agvDriver.isEnabled() && step.getAgvCommandId() != null) {
                 boolean cancelResult;
@@ -458,7 +467,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
                 log.info("AgvDriver未启用或无cmdId，跳过取消: batchNumber={}", batchNumber);
             }
 
-            String agvId = pendingAgvIds.remove(batchNumber);
             pendingSteps.remove(batchNumber);
             fromReleasedSteps.remove(batchNumber);
 
@@ -467,9 +475,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             step.setStatus(StepStatus.FAILED);
             taskPlanStore.onStepFailed(step);
 
-            if (agvId != null) {
-                agvTaskQueue.onAgvIdle(agvId);
-            }
+            releaseAgv(step);
 
             log.info("RCS执行中步骤已取消: taskNo={}, batchNumber={}", taskNo, batchNumber);
             return "accepted";

@@ -57,6 +57,10 @@ public class DashboardController {
     private final LocationManageService locationManageService;
     private final StepExecutor stepExecutor;
 
+    /** RCS 自主分配模式开关（wcs.agv.rcs-assign）：为 true 时 WCS 不负责选车，隐藏 AGV 车队状态 */
+    @org.springframework.beans.factory.annotation.Value("${wcs.agv.rcs-assign:false}")
+    private boolean rcsAssign;
+
     public DashboardController(TaskPlanStore taskPlanStore,
                                AgvTaskQueue agvTaskQueue,
                                PositionService positionService,
@@ -156,6 +160,9 @@ public class DashboardController {
     }
 
     private List<Map<String, Object>> buildAgvList() {
+        if (rcsAssign) {
+            return Collections.emptyList();
+        }
         List<Map<String, Object>> list = new ArrayList<>();
         for (AgvTaskQueue.AgvStatus s : agvTaskQueue.getFleetStatus()) {
             Map<String, Object> m = new LinkedHashMap<>();

@@ -32,6 +32,10 @@ public class DispatchHandler implements StepHandler {
     private final AgvDriver agvDriver;
     private final TaskPlanStore taskPlanStore;
 
+    /** RCS 自主分配模式开关（wcs.agv.rcs-assign）：为 true 时不注入 robotId */
+    @org.springframework.beans.factory.annotation.Value("${wcs.agv.rcs-assign:false}")
+    private boolean rcsAssign;
+
     public DispatchHandler(AgvDriver agvDriver, TaskPlanStore taskPlanStore) {
         this.agvDriver = agvDriver;
         this.taskPlanStore = taskPlanStore;
@@ -51,8 +55,13 @@ public class DispatchHandler implements StepHandler {
             return false;
         }
 
-        // 2. 多 AGV 模式：注入 robotId
-        String finalRequestData = injectRobotId(requestData, step.getAssignedAgvId());
+        // 2. RCS 自主分配模式：不注入 robotId（RCS 凭 robotTags 选车）；旧模式按 assignedAgvId 注入
+        String finalRequestData;
+        if (rcsAssign) {
+            finalRequestData = requestData;
+        } else {
+            finalRequestData = injectRobotId(requestData, step.getAssignedAgvId());
+        }
         step.setRequestData(finalRequestData);
 
         // 3. 标记执行中 + 持久化

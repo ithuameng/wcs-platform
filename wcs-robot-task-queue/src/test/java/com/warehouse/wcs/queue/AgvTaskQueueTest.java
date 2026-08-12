@@ -42,7 +42,7 @@ class AgvTaskQueueTest {
                 .thenReturn(Collections.singletonList(new AgvInfo("LATENT-01")));
         when(fleetConfig.getByType(StepType.CARRY))
                 .thenReturn(Collections.singletonList(new AgvInfo("CARRY-01")));
-        queue = new AgvTaskQueue(fleetConfig, false, 30000);
+        queue = new AgvTaskQueue(fleetConfig, false, 30000, false);
         queue.setExecutor(executed::add);
     }
 
@@ -98,7 +98,7 @@ class AgvTaskQueueTest {
     @Test
     void aislePriority_picksMajorityAisleEarliest() throws InterruptedException {
         // 开启巷道优先调度
-        queue = new AgvTaskQueue(fleetConfig, true, 30000);
+        queue = new AgvTaskQueue(fleetConfig, true, 30000, false);
         queue.setExecutor(executed::add);
         queue.submit(StepType.LATENT, step("T0", 1, StepType.LATENT, "Z")); // 占用
         waitExecuted(1);
@@ -122,7 +122,7 @@ class AgvTaskQueueTest {
     @Test
     void starvation_oldestStepForcedOutDespiteAisle() throws InterruptedException {
         // 极小 maxWaitMs（1ms）触发防饥饿
-        queue = new AgvTaskQueue(fleetConfig, true, 1);
+        queue = new AgvTaskQueue(fleetConfig, true, 1, false);
         queue.setExecutor(executed::add);
         queue.submit(StepType.LATENT, step("T0", 1, StepType.LATENT, "Z"));
         waitExecuted(1);

@@ -510,7 +510,7 @@ function mockAgvs(): AgvStatus[] {
           <span class="num">{{ stats.completed }}</span>
           <span class="lbl">已完成</span>
         </div>
-        <div class="stat plain">
+        <div v-if="agvs.length" class="stat plain">
           <span class="num">{{ stats.busy }}/{{ agvs.length }}</span>
           <span class="lbl">AGV 忙碌</span>
         </div>
@@ -719,7 +719,7 @@ function mockAgvs(): AgvStatus[] {
       </div>
 
       <!-- AGV 侧栏 -->
-      <aside class="agv-panel card">
+      <aside v-if="agvs.length" class="agv-panel card">
         <div class="a-title">AGV 车队</div>
         <div class="a-group" v-if="latentAgvs.length">
           <div class="a-group-t">潜伏 AGV</div>
@@ -751,7 +751,6 @@ function mockAgvs(): AgvStatus[] {
             <span v-if="a.queueSize" class="a-q mono">队列 {{ a.queueSize }}</span>
           </div>
         </div>
-        <div v-if="!agvs.length" class="a-empty">暂无 AGV 数据</div>
       </aside>
     </div>
 
