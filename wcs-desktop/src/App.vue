@@ -18,7 +18,6 @@ import {
   Home,
   Sun,
   Moon,
-  Settings,
   PanelLeftClose,
   PanelLeft,
   Columns2,
@@ -68,9 +67,6 @@ import AuditLog from "@/views/plc/AuditLog.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import CustomStrategy from "@/views/scene/CustomStrategy.vue";
 import { getSetupStatus } from "@/api/setup";
-
-
-const BACKEND_URL = `http://${window.location.hostname}:12000`;
 
 type PageKey =
   | "home"
@@ -371,10 +367,6 @@ function onSetupDone() {
 
 let healthTimer: ReturnType<typeof setInterval> | null = null;
 
-function openBackend() {
-  window.open(BACKEND_URL, "_blank");
-}
-
 function toggleTheme() {
   isDark.value = !isDark.value;
   document.documentElement.setAttribute("data-theme", isDark.value ? "dark" : "light");
@@ -497,9 +489,6 @@ onUnmounted(() => {
           <template v-else>服务连接异常</template>
         </span>
         <div class="foot-actions">
-          <button class="footer-btn" @click="openBackend" title="系统配置">
-            <Settings :size="15" />
-          </button>
           <button class="theme-toggle" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
           <Sun v-if="isDark" :size="15" />
           <Moon v-else :size="15" />
