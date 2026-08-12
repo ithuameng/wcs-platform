@@ -141,7 +141,6 @@ const navGroups: {
       { key: "apilog", label: "接口日志", icon: ScrollText },
       { key: "callback", label: "回调记录", icon: Webhook },
       { key: "trace", label: "编排追踪", icon: BarChart3 },
-      { key: "auditLog", label: "审计日志", icon: FileClock },
     ],
   },
   {
@@ -166,8 +165,9 @@ const navGroups: {
     items: [
       { key: "plcOverview", label: "设备总览", icon: Gauge },
       { key: "plcIo", label: "IO 监控", icon: PlugZap },
-      { key: "plcAlarm", label: "告警中心", icon: BellRing },
       { key: "plcDashboard", label: "监控看板", icon: LayoutDashboard },
+      { key: "plcAlarm", label: "告警中心", icon: BellRing },
+      { key: "auditLog", label: "审计日志", icon: FileClock },
     ],
   },
 ];
