@@ -48,21 +48,25 @@ public class LatentOnlyOutboundStrategy implements OrchestrationStrategy {
         plan.setFromCode(storageCode);
         plan.setToCode(targetBufferCode);
 
+        // 期望状态由流向规则控制（置空表示不校验）
+        PositionState sourceExpect = ctx.getSourceExpectState();
+        PositionState targetExpect = ctx.getTargetExpectState();
+
         // 单步：潜伏AGV从存储区到出库缓存区
         String stepId = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId, taskNo, 1, StepType.LATENT,
                 storageCode, targetBufferCode,
-                null, PositionState.FREE,
+                sourceExpect, targetExpect,
                 PositionState.FREE, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(stepId, StepType.LATENT, storageCode, targetBufferCode),
                 storageAisle));
 
         // 追踪
         if (trace != null) {
-            trace.setSearchScope("纯潜伏直达（源=" + storageCode + "(STORAGE,HAS_RACK_GOODS), 目标=" + targetBufferCode + "(BUFFER,FREE), 巷道=" + storageAisle + "）");
+            trace.setSearchScope("纯潜伏直达（源=" + storageCode + ", 目标=" + targetBufferCode + ", 巷道=" + storageAisle + "）");
             java.util.List<StrategyDecisionTrace.StepSummary> steps = new java.util.ArrayList<>();
             steps.add(new StrategyDecisionTrace.StepSummary(1, "LATENT", storageCode, targetBufferCode,
-                    "HAS_RACK_GOODS→FREE", "FREE→HAS_RACK_GOODS"));
+                    StepBuilder.stateLabel(sourceExpect) + "→FREE", StepBuilder.stateLabel(targetExpect) + "→HAS_RACK_GOODS"));
             ctx.traceSuccess(steps);
         }
 

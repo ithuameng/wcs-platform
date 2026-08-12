@@ -50,6 +50,13 @@ public final class StepBuilder {
     }
 
     /**
+     * 状态标签（空值显示 "-"，供追踪摘要使用）
+     */
+    public static String stateLabel(PositionState state) {
+        return state != null ? state.name() : "-";
+    }
+
+    /**
      * 构建 AGV 下发请求参数（JSON）。
      * 根据步骤的基本信息拼装请求体，供下游 RCS 系统使用。
      */

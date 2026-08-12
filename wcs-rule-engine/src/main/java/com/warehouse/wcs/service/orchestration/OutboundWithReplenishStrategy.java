@@ -204,6 +204,10 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
         plan.setFromCode(storageCode);
         plan.setToCode(targetBufferCode);
 
+        // 期望状态由流向规则控制；补空架步骤(Step1)接驳位/缓存区为策略内部逻辑，保持
+        PositionState sourceExpect = ctx.getSourceExpectState();
+        PositionState targetExpect = ctx.getTargetExpectState();
+
         // Step1(补空架): 潜伏AGV: BUFFER(HAS_RACK) → DOCK(FREE)
         String stepId1 = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId1, taskNo, 1, StepType.LATENT,
@@ -214,21 +218,21 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
                         rackBuffer.getPositionCode(), freeDock.getPositionCode()),
                 storageAisle));
 
-        // Step2(出库搬运): 搬运AGV: STORE(HAS_RACK_GOODS) → DOCK(HAS_RACK)
+        // Step2(出库搬运): 搬运AGV: STORE → DOCK(HAS_RACK)
         String stepId2 = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId2, taskNo, 2, StepType.CARRY,
                 storageCode, freeDock.getPositionCode(),
-                null, PositionState.HAS_RACK,
+                sourceExpect, PositionState.HAS_RACK,
                 PositionState.FREE, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(stepId2, StepType.CARRY,
                         storageCode, freeDock.getPositionCode()),
                 storageAisle));
 
-        // Step3(出库潜伏): 潜伏AGV: DOCK(HAS_RACK_GOODS) → BUFFER(FREE)
+        // Step3(出库潜伏): 潜伏AGV: DOCK(HAS_RACK_GOODS) → BUFFER
         String stepId3 = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId3, taskNo, 3, StepType.LATENT,
                 freeDock.getPositionCode(), targetBufferCode,
-                PositionState.HAS_RACK_GOODS, PositionState.FREE,
+                PositionState.HAS_RACK_GOODS, targetExpect,
                 PositionState.FREE, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(stepId3, StepType.LATENT,
                         freeDock.getPositionCode(), targetBufferCode),
@@ -242,10 +246,10 @@ public class OutboundWithReplenishStrategy implements OrchestrationStrategy {
                     "HAS_RACK→FREE", "FREE→HAS_RACK"));
             steps.add(new StrategyDecisionTrace.StepSummary(2, "CARRY(出库)",
                     storageCode, freeDock.getPositionCode(),
-                    "HAS_RACK_GOODS→FREE", "HAS_RACK→HAS_RACK_GOODS"));
+                    StepBuilder.stateLabel(sourceExpect) + "→FREE", "HAS_RACK→HAS_RACK_GOODS"));
             steps.add(new StrategyDecisionTrace.StepSummary(3, "LATENT(回收)",
                     freeDock.getPositionCode(), targetBufferCode,
-                    "HAS_RACK_GOODS→FREE", "FREE→HAS_RACK_GOODS"));
+                    "HAS_RACK_GOODS→FREE", StepBuilder.stateLabel(targetExpect) + "→HAS_RACK_GOODS"));
             ctx.traceSuccess(steps);
         }
 

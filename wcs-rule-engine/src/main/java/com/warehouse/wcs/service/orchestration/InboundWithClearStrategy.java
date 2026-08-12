@@ -208,6 +208,10 @@ public class InboundWithClearStrategy implements OrchestrationStrategy {
         plan.setFromCode(bufferCode);
         plan.setToCode(storageCode);
 
+        // 期望状态由流向规则控制；腾位步骤(Step1)接驳位/缓存区为策略内部逻辑，保持
+        PositionState sourceExpect = ctx.getSourceExpectState();
+        PositionState targetExpect = ctx.getTargetExpectState();
+
         // Step1(腾位): 潜伏AGV: DOCK(HAS_RACK) → BUFFER(FREE)
         String stepId1 = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId1, taskNo, 1, StepType.LATENT,
@@ -218,11 +222,11 @@ public class InboundWithClearStrategy implements OrchestrationStrategy {
                         dockWithRack.getPositionCode(), freeBuffer.getPositionCode()),
                 storageAisle));
 
-        // Step2(入库): 潜伏AGV: BUFFER(HAS_RACK_GOODS) → 刚腾出的接驳位(FREE)
+        // Step2(入库): 潜伏AGV: BUFFER → 刚腾出的接驳位(FREE)
         String stepId2 = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId2, taskNo, 2, StepType.LATENT,
                 bufferCode, dockWithRack.getPositionCode(),
-                PositionState.HAS_RACK_GOODS, PositionState.FREE,
+                sourceExpect, PositionState.FREE,
                 PositionState.FREE, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(stepId2, StepType.LATENT,
                         bufferCode, dockWithRack.getPositionCode()),
@@ -232,7 +236,7 @@ public class InboundWithClearStrategy implements OrchestrationStrategy {
         String stepId3 = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId3, taskNo, 3, StepType.CARRY,
                 dockWithRack.getPositionCode(), storageCode,
-                PositionState.HAS_RACK_GOODS, null,
+                PositionState.HAS_RACK_GOODS, targetExpect,
                 PositionState.HAS_RACK, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(stepId3, StepType.CARRY,
                         dockWithRack.getPositionCode(), storageCode),
@@ -246,10 +250,10 @@ public class InboundWithClearStrategy implements OrchestrationStrategy {
                     "HAS_RACK→FREE", "FREE→HAS_RACK"));
             steps.add(new StrategyDecisionTrace.StepSummary(2, "LATENT(入库)",
                     bufferCode, dockWithRack.getPositionCode(),
-                    "HAS_RACK_GOODS→FREE", "FREE→HAS_RACK_GOODS"));
+                    StepBuilder.stateLabel(sourceExpect) + "→FREE", "FREE→HAS_RACK_GOODS"));
             steps.add(new StrategyDecisionTrace.StepSummary(3, "CARRY(搬运)",
                     dockWithRack.getPositionCode(), storageCode,
-                    "HAS_RACK_GOODS→HAS_RACK", "FREE→HAS_RACK_GOODS"));
+                    "HAS_RACK_GOODS→HAS_RACK", StepBuilder.stateLabel(targetExpect) + "→HAS_RACK_GOODS"));
             ctx.traceSuccess(steps);
         }
 

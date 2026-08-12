@@ -39,8 +39,9 @@ public class NormalMoveStrategy implements OrchestrationStrategy {
     public TaskPlan build(OrchestrationContext ctx) {
         StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
 
-        // 源位必须是 STORAGE + HAS_RACK_GOODS
-        // 目标位必须是 STORAGE + FREE
+        // 源位必须是 STORAGE
+        // 目标位必须是 STORAGE
+        // 期望状态由流向规则(MOVE.sourceExpect/targetExpect)控制，置空表示不校验
         if (ctx.getSourceZoneType() != null && ctx.getSourceZoneType() != ZoneType.STORAGE) {
             log.debug("[NormalMoveStrategy] 源位非存储区，跳过");
             ctx.addFailureReason("NormalMoveStrategy", "源位非存储区(当前=" + ctx.getSourceZoneType() + ")，仅支持STORAGE→STORAGE移库");
@@ -54,6 +55,10 @@ public class NormalMoveStrategy implements OrchestrationStrategy {
         String stepId = StepBuilder.generateStepId();
         String aisle = ctx.getPositionService().getAisleCode(ctx.getSourceCode());
 
+        // 期望状态由流向规则控制（置空则跳过校验），完成后源位/目标位状态为策略领域逻辑
+        PositionState sourceExpect = ctx.getSourceExpectState();
+        PositionState targetExpect = ctx.getTargetExpectState();
+
         TaskPlan plan = new TaskPlan(ctx.getTaskNo());
         plan.setTaskType("移库");
         plan.setFromCode(ctx.getSourceCode());
@@ -62,7 +67,7 @@ public class NormalMoveStrategy implements OrchestrationStrategy {
         plan.addStep(StepBuilder.buildStep(ctx.getPositionService(),
                 stepId, ctx.getTaskNo(), 1, StepType.CARRY,
                 ctx.getSourceCode(), ctx.getTargetCode(),
-                PositionState.HAS_RACK_GOODS, PositionState.FREE,
+                sourceExpect, targetExpect,
                 PositionState.FREE, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(stepId, StepType.CARRY,
                         ctx.getSourceCode(), ctx.getTargetCode()),
@@ -73,7 +78,7 @@ public class NormalMoveStrategy implements OrchestrationStrategy {
             trace.setSearchScope("移库直达（源=" + ctx.getSourceCode() + ", 目标=" + ctx.getTargetCode() + ", 巷道=" + aisle + "）");
             List<StrategyDecisionTrace.StepSummary> steps = new ArrayList<>();
             steps.add(new StrategyDecisionTrace.StepSummary(1, "CARRY", ctx.getSourceCode(), ctx.getTargetCode(),
-                    "HAS_RACK_GOODS→FREE", "FREE→HAS_RACK_GOODS"));
+                    StepBuilder.stateLabel(sourceExpect) + "→FREE", StepBuilder.stateLabel(targetExpect) + "→HAS_RACK_GOODS"));
             ctx.traceSuccess(steps);
         }
 

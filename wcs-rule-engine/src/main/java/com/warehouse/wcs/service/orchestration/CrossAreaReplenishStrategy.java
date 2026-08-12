@@ -41,16 +41,20 @@ public class CrossAreaReplenishStrategy implements OrchestrationStrategy {
 
         log.info("{} → {}", fromDock, toInboundBuffer);
 
+        // 期望状态由流向规则(REPLENISH.sourceExpect/targetExpect)控制，置空表示不校验
+        PositionState sourceExpect = ctx.getSourceExpectState();
+        PositionState targetExpect = ctx.getTargetExpectState();
+
         TaskPlan plan = new TaskPlan(taskNo);
         plan.setTaskType("跨区补空架");
         plan.setFromCode(fromDock);
         plan.setToCode(toInboundBuffer);
 
-        // 单步：潜伏AGV: DOCK(HAS_RACK) → INBOUND_BUFFER(FREE)（补空架不涉及存储巷道）
+        // 单步：潜伏AGV: DOCK → INBOUND_BUFFER（补空架不涉及存储巷道）
         String stepId = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId, taskNo, 1, StepType.LATENT,
                 fromDock, toInboundBuffer,
-                PositionState.HAS_RACK, PositionState.FREE,
+                sourceExpect, targetExpect,
                 PositionState.FREE, PositionState.HAS_RACK,
                 StepBuilder.buildRequestData(stepId, StepType.LATENT,
                         fromDock, toInboundBuffer),
@@ -58,10 +62,10 @@ public class CrossAreaReplenishStrategy implements OrchestrationStrategy {
 
         // 追踪
         if (trace != null) {
-            trace.setSearchScope("跨区补空架直达（源=" + fromDock + "(DOCK,HAS_RACK), 目标=" + toInboundBuffer + "(INBOUND_BUFFER,FREE)）");
+            trace.setSearchScope("跨区补空架直达（源=" + fromDock + "(DOCK), 目标=" + toInboundBuffer + "(INBOUND_BUFFER)）");
             java.util.List<StrategyDecisionTrace.StepSummary> steps = new java.util.ArrayList<>();
             steps.add(new StrategyDecisionTrace.StepSummary(1, "LATENT", fromDock, toInboundBuffer,
-                    "HAS_RACK→FREE", "FREE→HAS_RACK"));
+                    StepBuilder.stateLabel(sourceExpect) + "→FREE", StepBuilder.stateLabel(targetExpect) + "→HAS_RACK"));
             ctx.traceSuccess(steps);
         }
 

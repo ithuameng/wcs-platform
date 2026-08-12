@@ -174,21 +174,26 @@ public class NormalInboundStrategy implements OrchestrationStrategy {
         plan.setFromCode(bufferCode);
         plan.setToCode(storageCode);
 
-        // Step1: 潜伏AGV: BUFFER(HAS_RACK_GOODS) → DOCK(FREE)
+        // 期望状态由流向规则(INBOUND.sourceExpect/targetExpect)控制，置空表示不校验
+        // DOCK 中间接驳位期望状态为策略内部逻辑
+        PositionState sourceExpect = ctx.getSourceExpectState();
+        PositionState targetExpect = ctx.getTargetExpectState();
+
+        // Step1: 潜伏AGV: BUFFER → DOCK
         String stepId1 = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId1, taskNo, 1, StepType.LATENT,
                 bufferCode, dock.getPositionCode(),
-                PositionState.HAS_RACK_GOODS, PositionState.FREE,
+                sourceExpect, PositionState.FREE,
                 PositionState.FREE, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(stepId1, StepType.LATENT,
                         bufferCode, dock.getPositionCode()),
                 storageAisle));
 
-        // Step2: 搬运AGV: DOCK(HAS_RACK_GOODS) → STORE(FREE)
+        // Step2: 搬运AGV: DOCK → STORE
         String stepId2 = StepBuilder.generateStepId();
         plan.addStep(StepBuilder.buildStep(ps, stepId2, taskNo, 2, StepType.CARRY,
                 dock.getPositionCode(), storageCode,
-                PositionState.HAS_RACK_GOODS, null,
+                PositionState.HAS_RACK_GOODS, targetExpect,
                 PositionState.HAS_RACK, PositionState.HAS_RACK_GOODS,
                 StepBuilder.buildRequestData(stepId2, StepType.CARRY,
                         dock.getPositionCode(), storageCode),
@@ -198,9 +203,9 @@ public class NormalInboundStrategy implements OrchestrationStrategy {
         if (trace != null) {
             java.util.List<StrategyDecisionTrace.StepSummary> steps = new java.util.ArrayList<>();
             steps.add(new StrategyDecisionTrace.StepSummary(1, "LATENT", bufferCode, dock.getPositionCode(),
-                    "HAS_RACK_GOODS→FREE", "FREE→HAS_RACK_GOODS"));
+                    StepBuilder.stateLabel(sourceExpect) + "→FREE", "FREE→HAS_RACK_GOODS"));
             steps.add(new StrategyDecisionTrace.StepSummary(2, "CARRY", dock.getPositionCode(), storageCode,
-                    "HAS_RACK_GOODS→HAS_RACK", "FREE→HAS_RACK_GOODS"));
+                    "HAS_RACK_GOODS→HAS_RACK", StepBuilder.stateLabel(targetExpect) + "→HAS_RACK_GOODS"));
             ctx.traceSuccess(steps);
         }
 
