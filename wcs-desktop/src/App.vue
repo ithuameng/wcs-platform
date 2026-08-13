@@ -36,6 +36,7 @@ import {
   LayoutDashboard,
   Braces,
   Puzzle,
+  Cpu,
   ChevronDown,
   ArrowRight,
   Warehouse,
@@ -103,6 +104,8 @@ interface NavItem {
   desc: string;
   icon: any;
   url?: string;
+  badge?: string;
+  section?: string;
 }
 
 interface NavGroup {
@@ -122,7 +125,7 @@ const navGroups: NavGroup[] = [
     tone2: "#38bdf8",
     toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
-      { key: "home", label: "首页", desc: "运营态势与系统总览", icon: LayoutDashboard },
+      { key: "home", label: "首页", desc: "运营态势与系统总览", icon: LayoutDashboard, badge: "常用" },
       { key: "twin", label: "3D 数字孪生", desc: "三维仓储数字孪生", icon: Box },
     ],
   },
@@ -187,30 +190,21 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: "设备管理",
-    icon: Router,
+    title: "设备",
+    icon: Cpu,
     tone: "#4f46e5",
     tone2: "#818cf8",
     toneSoft: "rgba(79, 70, 229, 0.1)",
     items: [
-      { key: "plcDevice", label: "设备管理", desc: "PLC 设备台账", icon: Router },
-      { key: "plcVariable", label: "变量点表", desc: "寄存器与点位映射", icon: ListTree },
-      { key: "plcProduct", label: "产品物模型", desc: "产品与物料模型", icon: Boxes },
-      { key: "plcRule", label: "规则引擎", desc: "告警与联动规则", icon: Workflow },
-    ],
-  },
-  {
-    title: "设备监控",
-    icon: Gauge,
-    tone: "#0d9488",
-    tone2: "#2dd4bf",
-    toneSoft: "rgba(13, 148, 136, 0.1)",
-    items: [
-      { key: "plcOverview", label: "设备总览", desc: "设备运行状态总览", icon: Gauge },
-      { key: "plcIo", label: "IO 监控", desc: "实时点位信号监控", icon: PlugZap },
-      { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard },
-      { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing },
-      { key: "auditLog", label: "审计日志", desc: "操作审计留痕", icon: FileClock },
+      { key: "plcDevice", label: "设备管理", desc: "PLC 设备台账", icon: Router, section: "管理" },
+      { key: "plcVariable", label: "变量点表", desc: "寄存器与点位映射", icon: ListTree, section: "管理" },
+      { key: "plcProduct", label: "产品物模型", desc: "产品与物料模型", icon: Boxes, section: "管理" },
+      { key: "plcRule", label: "规则引擎", desc: "告警与联动规则", icon: Workflow, section: "管理" },
+      { key: "plcOverview", label: "设备总览", desc: "设备运行状态总览", icon: Gauge, section: "运行监控" },
+      { key: "plcIo", label: "IO 监控", desc: "实时点位信号监控", icon: PlugZap, section: "运行监控" },
+      { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard, section: "运行监控" },
+      { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing, section: "运行监控" },
+      { key: "auditLog", label: "审计日志", desc: "操作审计留痕", icon: FileClock, section: "运行监控" },
     ],
   },
 ];
@@ -290,13 +284,15 @@ const activeGroup = computed(() =>
   navGroups.find(g => g.items.some(it => isNavActive(it.key))) ?? null
 );
 
-function toggleMenu(title: string, e?: MouseEvent) {
-  if (openGroup.value === title) {
-    openGroup.value = null;
-    return;
-  }
-  openGroup.value = title;
-  const btn = e?.currentTarget as HTMLElement | undefined;
+let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+let closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearMenuTimers() {
+  if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+  if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
+}
+
+function positionPanel(btn?: HTMLElement) {
   const nav = menuRef.value;
   if (btn && nav) {
     let left = btn.offsetLeft;
@@ -305,7 +301,31 @@ function toggleMenu(title: string, e?: MouseEvent) {
     panelLeft.value = left;
   }
 }
+
+function openMenu(title: string, btn?: HTMLElement) {
+  openGroup.value = title;
+  positionPanel(btn);
+}
+
+function toggleMenu(title: string, e?: MouseEvent) {
+  clearMenuTimers();
+  openMenu(title, e?.currentTarget as HTMLElement | undefined);
+}
+
+function onTriggerEnter(title: string, e: MouseEvent) {
+  clearMenuTimers();
+  if (openGroup.value === title) return;
+  const btn = e.currentTarget as HTMLElement;
+  hoverTimer = setTimeout(() => openMenu(title, btn), 90);
+}
+
+function scheduleClose() {
+  clearMenuTimers();
+  closeTimer = setTimeout(() => { openGroup.value = null; }, 180);
+}
+
 function closeMenu() {
+  clearMenuTimers();
   openGroup.value = null;
 }
 function onDocClick(e: MouseEvent) {
@@ -540,13 +560,17 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <nav ref="menuRef" class="topnav-menu">
+      <nav ref="menuRef" class="topnav-menu" @mouseenter="clearMenuTimers" @mouseleave="scheduleClose">
         <button
           v-for="g in navGroups"
           :key="g.title"
           class="menu-trigger"
           :class="{ active: activeGroup === g, open: openGroup === g.title }"
+          :style="activeGroup === g || openGroup === g.title
+            ? { '--tg': g.tone, '--tg2': g.tone2, '--tgs': g.toneSoft }
+            : {}"
           @click="toggleMenu(g.title, $event)"
+          @mouseenter="onTriggerEnter(g.title, $event)"
         >
           <component :is="g.icon" :size="16" />
           <span>{{ g.title }}</span>
@@ -573,28 +597,35 @@ onUnmounted(() => {
                 <span>{{ menuPanel.items.length }} 个功能模块</span>
               </div>
             </div>
-            <div class="menu-panel-grid">
-              <button
-                v-for="it in menuPanel.items"
-                :key="it.key"
-                class="menu-item"
-                :class="{
-                  active: isNavActive(it.key),
-                  'pane-left': splitMode && activePane === 'left' && leftActive === it.key,
-                  'pane-right': splitMode && activePane === 'right' && rightActive === it.key,
-                }"
-                @click="handleClick(it)"
-              >
-                <span class="menu-item-icon"><component :is="it.icon" :size="18" /></span>
-                <span class="menu-item-txt">
-                  <span class="menu-item-label">
-                    {{ it.label }}
-                    <span v-if="navPaneDot(it.key)" class="nav-pane-dot">{{ navPaneDot(it.key) }}</span>
+            <div class="menu-panel-grid" :class="{ 'two-col': menuPanel.items.length > 5 }">
+              <template v-for="(it, idx) in menuPanel.items" :key="it.key">
+                <div
+                  v-if="it.section && (idx === 0 || menuPanel.items[idx - 1].section !== it.section)"
+                  class="menu-item-section"
+                >
+                  {{ it.section }}
+                </div>
+                <button
+                  class="menu-item"
+                  :class="{
+                    active: isNavActive(it.key),
+                    'pane-left': splitMode && activePane === 'left' && leftActive === it.key,
+                    'pane-right': splitMode && activePane === 'right' && rightActive === it.key,
+                  }"
+                  @click="handleClick(it)"
+                >
+                  <span class="menu-item-icon"><component :is="it.icon" :size="18" /></span>
+                  <span class="menu-item-txt">
+                    <span class="menu-item-label">
+                      {{ it.label }}
+                      <span v-if="it.badge" class="menu-item-badge">{{ it.badge }}</span>
+                      <span v-if="navPaneDot(it.key)" class="nav-pane-dot">{{ navPaneDot(it.key) }}</span>
+                    </span>
+                    <span class="menu-item-desc">{{ it.desc }}</span>
                   </span>
-                  <span class="menu-item-desc">{{ it.desc }}</span>
-                </span>
-                <ArrowRight :size="14" class="menu-item-arrow" />
-              </button>
+                  <ArrowRight :size="14" class="menu-item-arrow" />
+                </button>
+              </template>
             </div>
           </div>
         </transition>
@@ -774,18 +805,18 @@ onUnmounted(() => {
   color: var(--text);
 }
 .menu-trigger.active {
-  background: linear-gradient(135deg, var(--primary-soft), var(--accent-soft));
-  color: var(--primary-600);
+  background: var(--tgs);
+  color: var(--tg);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--primary-soft);
+  box-shadow: inset 0 0 0 1px var(--tgs);
 }
 .menu-trigger.active svg {
-  color: var(--primary);
+  color: var(--tg);
 }
 .menu-trigger.open {
   background: var(--surface-3);
-  color: var(--primary);
-  border-color: var(--border);
+  color: var(--tg);
+  border-color: var(--tg);
 }
 .menu-trigger .chev {
   color: var(--text-muted);
@@ -793,7 +824,7 @@ onUnmounted(() => {
 }
 .menu-trigger.open .chev {
   transform: rotate(180deg);
-  color: var(--primary);
+  color: var(--tg);
 }
 
 /* 二级下拉面板 */
@@ -861,12 +892,25 @@ onUnmounted(() => {
 }
 
 .menu-panel-grid {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 6px;
-  max-height: min(60vh, 520px);
-  overflow-y: auto;
   padding: 2px;
+}
+.menu-panel-grid.two-col {
+  grid-template-columns: 1fr 1fr;
+}
+.menu-item-section {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  padding: 8px 8px 0;
+}
+.menu-item-section:first-child {
+  padding-top: 0;
 }
 
 .menu-item {
@@ -944,6 +988,15 @@ onUnmounted(() => {
 .menu-item-desc {
   font-size: 11.5px;
   color: var(--text-muted);
+}
+.menu-item-badge {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .menu-item-arrow {
   margin-left: auto;
