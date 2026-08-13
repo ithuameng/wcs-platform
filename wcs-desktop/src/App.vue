@@ -18,8 +18,6 @@ import {
   Home,
   Sun,
   Moon,
-  PanelLeftClose,
-  PanelLeft,
   Columns2,
   Maximize,
   Minimize,
@@ -38,6 +36,9 @@ import {
   LayoutDashboard,
   Braces,
   Puzzle,
+  ChevronDown,
+  ArrowRight,
+  Warehouse,
 } from "lucide-vue-next";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -96,74 +97,120 @@ type PageKey =
   | "sceneManage"
   | "customStrategy";
 
-const navGroups: {
+interface NavItem {
+  key: PageKey;
+  label: string;
+  desc: string;
+  icon: any;
+  url?: string;
+}
+
+interface NavGroup {
   title: string;
-  items: { key: PageKey; label: string; icon: any }[];
-}[] = [
+  icon: any;
+  tone: string;
+  tone2: string;
+  toneSoft: string;
+  items: NavItem[];
+}
+
+const navGroups: NavGroup[] = [
   {
     title: "总览",
+    icon: Home,
+    tone: "#2563eb",
+    tone2: "#38bdf8",
+    toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
-      { key: "home", label: "首页", icon: Home },
-      { key: "twin", label: "3D 数字孪生", icon: Box },
+      { key: "home", label: "首页", desc: "运营态势与系统总览", icon: LayoutDashboard },
+      { key: "twin", label: "3D 数字孪生", desc: "三维仓储数字孪生", icon: Box },
     ],
   },
   {
     title: "库位",
+    icon: LayoutGrid,
+    tone: "#0891b2",
+    tone2: "#22d3ee",
+    toneSoft: "rgba(8, 145, 178, 0.1)",
     items: [
-      { key: "grid", label: "网格视图", icon: LayoutGrid },
-      { key: "table", label: "表格管理", icon: Table2 },
+      { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
+      { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
     ],
   },
   {
     title: "任务",
+    icon: Activity,
+    tone: "#7c3aed",
+    tone2: "#a78bfa",
+    toneSoft: "rgba(124, 58, 237, 0.1)",
     items: [
-      { key: "monitor", label: "任务监控", icon: Activity },
-      { key: "pool", label: "蓄单池", icon: Layers },
-      { key: "lab", label: "仿真实验室", icon: FlaskConical },
+      { key: "monitor", label: "任务监控", desc: "实时任务执行追踪", icon: Activity },
+      { key: "pool", label: "蓄单池", desc: "订单蓄集与批量编排", icon: Layers },
+      { key: "lab", label: "仿真实验室", desc: "策略仿真与推演", icon: FlaskConical },
     ],
   },
   {
     title: "配置",
+    icon: SlidersHorizontal,
+    tone: "#d97706",
+    tone2: "#f59e0b",
+    toneSoft: "rgba(217, 119, 6, 0.1)",
     items: [
-      { key: "control", label: "控制面板", icon: SlidersHorizontal },
-      { key: "aisleDock", label: "接驳位配置", icon: ArrowRightLeft },
-      { key: "zoneType", label: "库区类型", icon: Boxes },
+      { key: "control", label: "控制面板", desc: "系统运行参数控制", icon: SlidersHorizontal },
+      { key: "aisleDock", label: "接驳位配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
+      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
   },
   {
     title: "记录",
+    icon: History,
+    tone: "#059669",
+    tone2: "#34d399",
+    toneSoft: "rgba(5, 150, 105, 0.1)",
     items: [
-      { key: "history", label: "任务历史", icon: History },
-      { key: "apilog", label: "接口日志", icon: ScrollText },
-      { key: "callback", label: "回调记录", icon: Webhook },
-      { key: "trace", label: "编排追踪", icon: BarChart3 },
+      { key: "history", label: "任务历史", desc: "历史任务查询统计", icon: History },
+      { key: "apilog", label: "接口日志", desc: "外部接口调用留痕", icon: ScrollText },
+      { key: "callback", label: "回调记录", desc: "回调投递与重试", icon: Webhook },
+      { key: "trace", label: "编排追踪", desc: "策略编排链路追踪", icon: BarChart3 },
     ],
   },
   {
     title: "场景",
+    icon: Braces,
+    tone: "#e11d48",
+    tone2: "#fb7185",
+    toneSoft: "rgba(225, 29, 72, 0.1)",
     items: [
-      { key: "sceneManage", label: "场景配置", icon: Braces },
-      { key: "customStrategy", label: "自定义策略", icon: Puzzle },
-      { key: "plugin", label: "策略插件", icon: Package },
+      { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
+      { key: "customStrategy", label: "自定义策略", desc: "策略脚本编写", icon: Puzzle },
+      { key: "plugin", label: "策略插件", desc: "插件化管理与部署", icon: Package },
     ],
   },
   {
     title: "设备管理",
+    icon: Router,
+    tone: "#4f46e5",
+    tone2: "#818cf8",
+    toneSoft: "rgba(79, 70, 229, 0.1)",
     items: [
-      { key: "plcDevice", label: "设备管理", icon: Router },
-      { key: "plcVariable", label: "变量点表", icon: ListTree },
-      { key: "plcProduct", label: "产品物模型", icon: Boxes },
-      { key: "plcRule", label: "规则引擎", icon: Workflow },
+      { key: "plcDevice", label: "设备管理", desc: "PLC 设备台账", icon: Router },
+      { key: "plcVariable", label: "变量点表", desc: "寄存器与点位映射", icon: ListTree },
+      { key: "plcProduct", label: "产品物模型", desc: "产品与物料模型", icon: Boxes },
+      { key: "plcRule", label: "规则引擎", desc: "告警与联动规则", icon: Workflow },
     ],
   },
   {
     title: "设备监控",
+    icon: Gauge,
+    tone: "#0d9488",
+    tone2: "#2dd4bf",
+    toneSoft: "rgba(13, 148, 136, 0.1)",
     items: [
-      { key: "plcOverview", label: "设备总览", icon: Gauge },
-      { key: "plcIo", label: "IO 监控", icon: PlugZap },
-      { key: "plcDashboard", label: "监控看板", icon: LayoutDashboard },
-      { key: "plcAlarm", label: "告警中心", icon: BellRing },
-      { key: "auditLog", label: "审计日志", icon: FileClock },
+      { key: "plcOverview", label: "设备总览", desc: "设备运行状态总览", icon: Gauge },
+      { key: "plcIo", label: "IO 监控", desc: "实时点位信号监控", icon: PlugZap },
+      { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard },
+      { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing },
+      { key: "auditLog", label: "审计日志", desc: "操作审计留痕", icon: FileClock },
     ],
   },
 ];
@@ -213,12 +260,13 @@ function navigateTo(key: PageKey) {
   }
 }
 
-function handleClick(it: { key: string; label: string; icon: any; url?: string }) {
+function handleClick(it: NavItem) {
+  closeMenu();
   if (it.url) {
     window.open(it.url, "_blank");
     return;
   }
-  navigateTo(it.key as PageKey);
+  navigateTo(it.key);
 }
 
 const clockDate = ref('');
@@ -228,9 +276,42 @@ const clockS = ref('00');
 let timer: ReturnType<typeof setInterval>;
 
 const isDark = ref(false);
-const sidebarCollapsed = ref(false);
 const connected = ref(false);
 const checkingHealth = ref(true);
+
+// ===== 顶部一级/二级菜单 =====
+const openGroup = ref<string | null>(null);
+const menuRef = ref<HTMLElement | null>(null);
+const panelLeft = ref(0);
+const PANEL_W = 400;
+const menuPanel = computed(() => navGroups.find(g => g.title === openGroup.value) ?? null);
+
+const activeGroup = computed(() =>
+  navGroups.find(g => g.items.some(it => isNavActive(it.key))) ?? null
+);
+
+function toggleMenu(title: string, e?: MouseEvent) {
+  if (openGroup.value === title) {
+    openGroup.value = null;
+    return;
+  }
+  openGroup.value = title;
+  const btn = e?.currentTarget as HTMLElement | undefined;
+  const nav = menuRef.value;
+  if (btn && nav) {
+    let left = btn.offsetLeft;
+    const maxLeft = nav.clientWidth - PANEL_W - 8;
+    if (left + PANEL_W > nav.clientWidth - 8) left = Math.max(8, maxLeft);
+    panelLeft.value = left;
+  }
+}
+function closeMenu() {
+  openGroup.value = null;
+}
+function onDocClick(e: MouseEvent) {
+  const el = menuRef.value;
+  if (el && !el.contains(e.target as Node)) openGroup.value = null;
+}
 
 // ===== 初始化向导 =====
 const setupCheckDone = ref(false);
@@ -248,8 +329,6 @@ const isDragging = ref(false);
 // cross-highlight: 跨页面联动（TaskMonitor → PositionGrid）
 const crossHL = provideCrossHighlight();
 
-
-
 // ===== 全屏模式 =====
 const isFullscreen = ref(false);
 
@@ -259,6 +338,7 @@ function toggleFullscreen() {
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === "Escape") {
+    if (openGroup.value) openGroup.value = null;
     if (isFullscreen.value) isFullscreen.value = false;
     return;
   }
@@ -335,10 +415,6 @@ function onDragEnd() {
   document.removeEventListener("mouseup", onDragEnd);
 }
 
-function toggleSidebar() {
-  sidebarCollapsed.value = !sidebarCollapsed.value;
-}
-
 async function checkHealth() {
   try {
     const res = await fetch("/actuator/health");
@@ -409,6 +485,8 @@ onMounted(() => {
   healthTimer = setInterval(checkHealth, 10000);
   // 键盘事件
   document.addEventListener("keydown", onKeydown);
+  // 点击外部关闭菜单
+  document.addEventListener("click", onDocClick);
   // 初始化向导检测
   checkSetup();
 });
@@ -433,6 +511,7 @@ onUnmounted(() => {
   clearInterval(timer);
   if (healthTimer) clearInterval(healthTimer);
   document.removeEventListener("keydown", onKeydown);
+  document.removeEventListener("click", onDocClick);
 });
 </script>
 
@@ -450,115 +529,149 @@ onUnmounted(() => {
   </div>
   <!-- 正常布局 -->
   <div v-else class="layout" :class="{ fullscreen: isFullscreen }">
-    <aside class="sidebar" :class="{ collapsed: sidebarCollapsed, 'fullscreen-hide': isFullscreen }">
 
+    <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
+    <header class="topnav" :class="{ 'fullscreen-hide': isFullscreen }">
       <div class="brand">
-        <div class="logo"><Boxes :size="20" /></div>
+        <div class="logo"><Warehouse :size="20" /></div>
         <div class="brand-txt">
           <strong>WCS 控制中心</strong>
           <span>Warehouse Control</span>
         </div>
       </div>
 
-      <nav class="nav">
-        <div v-for="g in navGroups" :key="g.title" class="nav-group">
-          <div class="nav-group-title">{{ g.title }}</div>
-          <button
-            v-for="it in g.items"
-            :key="it.key"
-            class="nav-item"
-            :class="{
-              active: isNavActive(it.key),
-              'pane-left': splitMode && activePane === 'left' && leftActive === it.key,
-              'pane-right': splitMode && activePane === 'right' && rightActive === it.key,
+      <nav ref="menuRef" class="topnav-menu">
+        <button
+          v-for="g in navGroups"
+          :key="g.title"
+          class="menu-trigger"
+          :class="{ active: activeGroup === g, open: openGroup === g.title }"
+          @click="toggleMenu(g.title, $event)"
+        >
+          <component :is="g.icon" :size="16" />
+          <span>{{ g.title }}</span>
+          <ChevronDown :size="14" class="chev" />
+        </button>
+
+        <transition name="menu-drop">
+          <div
+            v-if="menuPanel"
+            class="menu-panel"
+            :style="{
+              left: panelLeft + 'px',
+              '--accent': menuPanel.tone,
+              '--accent-2': menuPanel.tone2,
+              '--accent-soft': menuPanel.toneSoft,
             }"
-            @click="handleClick(it)"
           >
-            <component :is="it.icon" :size="17" />
-            <span>{{ it.label }}</span>
-            <span v-if="navPaneDot(it.key)" class="nav-pane-dot">{{ navPaneDot(it.key) }}</span>
-          </button>
-        </div>
+            <div class="menu-panel-head">
+              <div class="menu-panel-icon">
+                <component :is="menuPanel.icon" :size="18" />
+              </div>
+              <div class="menu-panel-title">
+                <strong>{{ menuPanel.title }}</strong>
+                <span>{{ menuPanel.items.length }} 个功能模块</span>
+              </div>
+            </div>
+            <div class="menu-panel-grid">
+              <button
+                v-for="it in menuPanel.items"
+                :key="it.key"
+                class="menu-item"
+                :class="{
+                  active: isNavActive(it.key),
+                  'pane-left': splitMode && activePane === 'left' && leftActive === it.key,
+                  'pane-right': splitMode && activePane === 'right' && rightActive === it.key,
+                }"
+                @click="handleClick(it)"
+              >
+                <span class="menu-item-icon"><component :is="it.icon" :size="18" /></span>
+                <span class="menu-item-txt">
+                  <span class="menu-item-label">
+                    {{ it.label }}
+                    <span v-if="navPaneDot(it.key)" class="nav-pane-dot">{{ navPaneDot(it.key) }}</span>
+                  </span>
+                  <span class="menu-item-desc">{{ it.desc }}</span>
+                </span>
+                <ArrowRight :size="14" class="menu-item-arrow" />
+              </button>
+            </div>
+          </div>
+        </transition>
       </nav>
 
-      <div class="sidebar-foot">
-        <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
-        <span class="status-text">
-          <template v-if="checkingHealth">正在检测...</template>
-          <template v-else-if="connected">服务连接正常</template>
-          <template v-else>服务连接异常</template>
-        </span>
-        <div class="foot-actions">
-          <button class="theme-toggle" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
-          <Sun v-if="isDark" :size="15" />
-          <Moon v-else :size="15" />
-        </button>
-        </div>
-      </div>
-    </aside>
-
-    <section class="main">
-      <header class="topbar" :class="{ 'fullscreen-hide': isFullscreen }">
-        <div class="crumb">
-          <button class="collapse-btn" @click="toggleSidebar" :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'">
-            <PanelLeftClose v-if="!sidebarCollapsed" :size="17" />
-            <PanelLeft v-else :size="17" />
-          </button>
-          <template v-if="!splitMode">
-            <span class="crumb-root">运营视图</span>
-            <span class="crumb-sep">/</span>
-            <span class="crumb-cur">{{ activeLabel }}</span>
-          </template>
-          <template v-else>
-            <span class="crumb-root">分屏模式</span>
-            <span class="crumb-sep">|</span>
-            <span class="crumb-cur pane-label" :class="{ 'pane-active': activePane === 'left' }" @click="switchPane('left')">L: {{ leftLabel }}</span>
-            <span class="crumb-sep">·</span>
-            <span class="crumb-cur pane-label" :class="{ 'pane-active': activePane === 'right' }" @click="switchPane('right')">R: {{ rightLabel }}</span>
-          </template>
-        </div>
-        <div class="top-actions">
-          <button class="split-toggle" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
-            <Columns2 :size="17" />
-          </button>
-          <button class="fullscreen-toggle" @click="toggleFullscreen" :title="isFullscreen ? '退出全屏 (F11)' : '全屏模式 (F11)'">
-            <Minimize v-if="isFullscreen" :size="17" />
-            <Maximize v-else :size="17" />
-          </button>
-          <span class="clock mono">
-            <span class="clock-date">{{ clockDate }}</span>
-            <span class="clock-time">
-              <span class="clock-seg">{{ clockH }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockM }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockS }}</span>
-            </span>
+      <div class="topnav-actions">
+        <span class="status-chip">
+          <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
+          <span>
+            <template v-if="checkingHealth">正在检测...</template>
+            <template v-else-if="connected">服务连接正常</template>
+            <template v-else>服务连接异常</template>
           </span>
-        </div>
-      </header>
+        </span>
+        <button class="act-btn" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
+          <Sun v-if="isDark" :size="16" />
+          <Moon v-else :size="16" />
+        </button>
+        <button class="act-btn" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
+          <Columns2 :size="16" />
+        </button>
+        <button class="act-btn" @click="toggleFullscreen" :title="isFullscreen ? '退出全屏 (F11)' : '全屏模式 (F11)'">
+          <Minimize v-if="isFullscreen" :size="16" />
+          <Maximize v-else :size="16" />
+        </button>
+        <span class="clock mono">
+          <span class="clock-date">{{ clockDate }}</span>
+          <span class="clock-time">
+            <span class="clock-seg">{{ clockH }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockM }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockS }}</span>
+          </span>
+        </span>
+      </div>
+    </header>
 
-      <div v-if="!splitMode" class="content">
-        <component :is="pages[active]" :title="activeLabel" />
+    <!-- ===== 面包屑 ===== -->
+    <div class="crumbbar" :class="{ 'fullscreen-hide': isFullscreen }">
+      <template v-if="!splitMode">
+        <span class="crumb-root">运营视图</span>
+        <span class="crumb-sep">/</span>
+        <span class="crumb-group">{{ activeGroup?.title ?? "" }}</span>
+        <span class="crumb-sep">/</span>
+        <span class="crumb-cur">{{ activeLabel }}</span>
+      </template>
+      <template v-else>
+        <span class="crumb-root">分屏模式</span>
+        <span class="crumb-sep">|</span>
+        <span class="crumb-cur pane-label" :class="{ 'pane-active': activePane === 'left' }" @click="switchPane('left')">L: {{ leftLabel }}</span>
+        <span class="crumb-sep">·</span>
+        <span class="crumb-cur pane-label" :class="{ 'pane-active': activePane === 'right' }" @click="switchPane('right')">R: {{ rightLabel }}</span>
+      </template>
+    </div>
+
+    <!-- ===== 内容区 ===== -->
+    <div v-if="!splitMode" class="content">
+      <component :is="pages[active]" :title="activeLabel" />
+    </div>
+    <div v-else class="content-split">
+      <div
+        class="split-pane"
+        :class="{ focused: activePane === 'left' }"
+        :style="{ width: splitRatio + '%' }"
+        @click="switchPane('left')"
+      >
+        <component :is="pages[leftActive]" :title="leftLabel" />
       </div>
-      <div v-else class="content-split">
-        <div
-          class="split-pane"
-          :class="{ focused: activePane === 'left' }"
-          :style="{ width: splitRatio + '%' }"
-          @click="switchPane('left')"
-        >
-          <component :is="pages[leftActive]" :title="leftLabel" />
-        </div>
-        <div class="split-divider" @mousedown="onSplitterMouseDown">
-          <div class="divider-handle" />
-        </div>
-        <div
-          class="split-pane"
-          :class="{ focused: activePane === 'right' }"
-          style="flex: 1"
-          @click="switchPane('right')"
-        >
-          <component :is="pages[rightActive]" :title="rightLabel" />
-        </div>
+      <div class="split-divider" @mousedown="onSplitterMouseDown">
+        <div class="divider-handle" />
       </div>
-    </section>
+      <div
+        class="split-pane"
+        :class="{ focused: activePane === 'right' }"
+        style="flex: 1"
+        @click="switchPane('right')"
+      >
+        <component :is="pages[rightActive]" :title="rightLabel" />
+      </div>
+    </div>
 
     <!-- 全屏浮动退出按钮 -->
     <button v-if="isFullscreen" class="fullscreen-exit" @click="isFullscreen = false" title="退出全屏 (Esc)">
@@ -574,85 +687,39 @@ onUnmounted(() => {
   position: relative;
   z-index: 1;
   display: flex;
+  flex-direction: column;
   height: 100%;
   overflow: hidden;
 }
 
-/* ===== 侧边栏 ===== */
-.sidebar {
-  width: 232px;
+/* ===== 顶部导航 ===== */
+.topnav {
+  position: relative;
+  z-index: 60;
   flex-shrink: 0;
-  background: var(--surface);
-  border-right: 1px solid var(--border);
+  height: 62px;
   display: flex;
-  flex-direction: column;
-  padding: 16px 12px;
-  transition: width 0.2s ease;
-  overflow: hidden;
-}
-.sidebar.collapsed {
-  width: 60px;
-  padding: 16px 10px;
-}
-.sidebar.collapsed .brand-txt,
-.sidebar.collapsed .nav-group-title,
-.sidebar.collapsed .nav-item span,
-.sidebar.collapsed .nav-pane-dot,
-.sidebar.collapsed .status-text,
-.sidebar.collapsed .foot-actions {
-  display: none;
-}
-.sidebar.collapsed .brand {
-  justify-content: center;
-  padding: 6px 0 16px;
-}
-.sidebar.collapsed .logo {
-  width: 36px; height: 36px;
-}
-.sidebar.collapsed .nav-item {
-  justify-content: center;
-  padding: 10px 0;
-  border-radius: 8px;
-}
-.sidebar.collapsed .sidebar-foot {
-  flex-direction: column;
-  gap: 6px;
-  justify-content: center;
   align-items: center;
-  padding: 10px 4px;
+  gap: 20px;
+  padding: 0 22px;
+  background: var(--surface);
+  opacity: 0.94;
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
 }
-.sidebar.collapsed .dot {
-  margin: auto;
-}
+
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px 16px;
-}
-.collapse-btn {
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0;
-  transition: all 0.15s;
+  gap: 11px;
+  padding-right: 20px;
+  border-right: 1px solid var(--border);
+  height: 36px;
   flex-shrink: 0;
 }
-.collapse-btn:hover {
-  color: var(--primary);
-  border-color: var(--primary);
-  background: var(--surface-2);
-}
 .logo {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   display: grid;
   place-items: center;
@@ -670,71 +737,283 @@ onUnmounted(() => {
   color: var(--text);
 }
 .brand-txt span {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-muted);
-  letter-spacing: 0.4px;
+  letter-spacing: 0.5px;
 }
 
-.nav {
+/* 一级菜单 */
+.topnav-menu {
+  position: relative;
   flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin-top: 4px;
-}
-.nav-group-title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  padding: 0 10px 6px;
-}
-.nav-item {
-  width: 100%;
+  min-width: 0;
+  height: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border: none;
-  border-radius: var(--radius-sm);
+  gap: 4px;
+}
+.menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
   color: var(--text-2);
   font-size: 13.5px;
   font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
-  transition: all 0.14s ease;
-  text-align: left;
+  transition: all 0.16s ease;
+  white-space: nowrap;
 }
-.nav-item:hover {
+.menu-trigger:hover {
   background: var(--surface-3);
   color: var(--text);
 }
-.nav-item.active {
-  background: var(--primary-soft);
+.menu-trigger.active {
+  background: linear-gradient(135deg, var(--primary-soft), var(--accent-soft));
   color: var(--primary-600);
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--primary-soft);
 }
-.nav-item.active :deep(svg) {
+.menu-trigger.active svg {
+  color: var(--primary);
+}
+.menu-trigger.open {
+  background: var(--surface-3);
+  color: var(--primary);
+  border-color: var(--border);
+}
+.menu-trigger .chev {
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+}
+.menu-trigger.open .chev {
+  transform: rotate(180deg);
   color: var(--primary);
 }
 
-.sidebar-foot {
+/* 二级下拉面板 */
+.menu-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: auto;
+  width: 400px;
+  z-index: 70;
+  padding: 6px 18px 16px;
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  cursor: default;
+  overflow: hidden;
+}
+[data-theme="dark"] .menu-panel {
+  background: rgba(21, 28, 44, 0.96);
+}
+.menu-panel::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  opacity: 0.9;
+}
+
+.menu-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 6px 12px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+.menu-panel-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 6px 16px var(--accent-soft);
+}
+.menu-panel-title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.menu-panel-title strong {
+  font-size: 15px;
+  color: var(--text);
+}
+.menu-panel-title span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.menu-panel-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.menu-item:hover {
+  background: var(--surface-3);
+  border-color: var(--border);
+  color: var(--text);
+}
+.menu-item:hover .menu-item-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: scale(1.06);
+}
+.menu-item.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.menu-item.active::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.menu-item-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  transition: all 0.18s ease;
+}
+.menu-item.active .menu-item-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.menu-item-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.menu-item-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.menu-item.active .menu-item-label {
+  color: var(--accent);
+}
+.menu-item-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.menu-item-arrow {
+  margin-left: auto;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: all 0.16s ease;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.menu-item:hover .menu-item-arrow {
+  opacity: 1;
+  transform: translateX(0);
+  color: var(--accent);
+}
+
+/* 下拉动画 */
+.menu-drop-enter-active,
+.menu-drop-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.menu-drop-enter-from,
+.menu-drop-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+/* 右侧操作区 */
+.topnav-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  font-size: 12px;
-  color: var(--text-2);
-  border-top: 1px solid var(--border);
-  margin-top: 8px;
-  line-height: 1;
+  flex-shrink: 0;
 }
-.status-text {
+.status-chip {
   display: inline-flex;
   align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
 }
+.act-btn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s;
+}
+.act-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--surface-3);
+}
+.act-btn.active {
+  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
 .dot {
   width: 8px;
   height: 8px;
@@ -761,93 +1040,14 @@ onUnmounted(() => {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
-.foot-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-}
-.footer-btn {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-3);
-  color: var(--text-2);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.footer-btn:hover {
-  color: var(--primary);
-  border-color: var(--primary);
-  background: var(--primary-soft);
-}
-.theme-toggle {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-3);
-  color: var(--text-2);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.theme-toggle:hover {
-  color: var(--primary);
-  border-color: var(--primary);
-  background: var(--primary-soft);
-}
 
-/* ===== 主区 ===== */
-.main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.topbar {
-  height: 56px;
-  flex-shrink: 0;
-  background: var(--surface);
-  opacity: 0.85;
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 22px;
-}
-.crumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-}
-.crumb-root {
-  color: var(--text-muted);
-}
-.crumb-sep {
-  color: var(--text-muted);
-}
-.crumb-cur {
-  color: var(--text);
-  font-weight: 600;
-}
-.top-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 .clock {
   font-size: 13px;
   color: var(--text-2);
-  background: var(--surface-3);
-  padding: 4px 10px;
-  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 3px 10px;
+  border-radius: 999px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -877,6 +1077,74 @@ onUnmounted(() => {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.2; }
 }
+
+/* ===== 面包屑 ===== */
+.crumbbar {
+  height: 34px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 22px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.crumb-root {
+  color: var(--text-muted);
+}
+.crumb-sep {
+  color: var(--border-strong);
+}
+.crumb-group {
+  color: var(--text-2);
+}
+.crumb-cur {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* 面包屑里的分屏窗格标签 */
+.pane-label {
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 4px;
+  transition: all 0.15s;
+  border: 1px solid transparent;
+}
+.pane-label:hover {
+  background: var(--surface-3);
+}
+.pane-label.pane-active {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* 二级菜单项上的 L/R 指示器 */
+.nav-pane-dot {
+  font-size: 10px;
+  font-weight: 700;
+  width: 20px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text-muted);
+  line-height: 1;
+}
+.menu-item.pane-left .nav-pane-dot {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.menu-item.pane-right .nav-pane-dot {
+  background: var(--accent-soft, #ecfdf5);
+  color: var(--accent, #059669);
+}
+
+/* ===== 内容区 ===== */
 .content {
   flex: 1;
   min-height: 0;
@@ -928,74 +1196,6 @@ onUnmounted(() => {
   background: #fff;
 }
 
-/* 顶栏分屏按钮 */
-.split-toggle {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0;
-  transition: all 0.15s;
-  margin-right: 8px;
-}
-.split-toggle:hover {
-  color: var(--primary);
-  border-color: var(--primary);
-  background: var(--surface-3);
-}
-.split-toggle.active {
-  color: #fff;
-  background: var(--primary);
-  border-color: var(--primary);
-}
-
-/* 面包屑里的分屏窗格标签 */
-.pane-label {
-  cursor: pointer;
-  padding: 2px 8px;
-  border-radius: 4px;
-  transition: all 0.15s;
-  border: 1px solid transparent;
-}
-.pane-label:hover {
-  background: var(--surface-3);
-}
-.pane-label.pane-active {
-  border-color: var(--primary);
-  color: var(--primary);
-  background: var(--primary-soft);
-}
-
-/* 导航项上的 L/R 指示器 */
-.nav-pane-dot {
-  margin-left: auto;
-  font-size: 10px;
-  font-weight: 700;
-  width: 20px;
-  height: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  background: var(--surface-3);
-  color: var(--text-muted);
-  line-height: 1;
-}
-.nav-item.pane-left .nav-pane-dot {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-.nav-item.pane-right .nav-pane-dot {
-  background: var(--accent-soft, #ecfdf5);
-  color: var(--accent, #059669);
-}
-
 /* ===== 全屏模式 ===== */
 .layout.fullscreen {
   position: fixed;
@@ -1003,36 +1203,12 @@ onUnmounted(() => {
   z-index: 999;
   background: var(--bg);
 }
-.layout.fullscreen .main {
-  padding: 0;
-}
 .layout.fullscreen .content,
 .layout.fullscreen .content-split {
   padding: 0;
 }
 .fullscreen-hide {
   display: none !important;
-}
-
-/* 全屏按钮 */
-.fullscreen-toggle {
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 0;
-  transition: all 0.15s;
-}
-.fullscreen-toggle:hover {
-  color: var(--primary);
-  border-color: var(--primary);
-  background: var(--surface-3);
 }
 
 /* 浮动退出按钮 */
