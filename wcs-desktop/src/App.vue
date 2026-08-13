@@ -104,7 +104,6 @@ interface NavItem {
   desc: string;
   icon: any;
   url?: string;
-  badge?: string;
   section?: string;
 }
 
@@ -125,16 +124,16 @@ const navGroups: NavGroup[] = [
     tone2: "#38bdf8",
     toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
-      { key: "home", label: "首页", desc: "运营态势与系统总览", icon: LayoutDashboard, badge: "常用" },
+      { key: "home", label: "首页", desc: "运营态势与系统总览", icon: LayoutDashboard },
       { key: "twin", label: "3D 数字孪生", desc: "三维仓储数字孪生", icon: Box },
     ],
   },
   {
     title: "库位",
     icon: LayoutGrid,
-    tone: "#0891b2",
-    tone2: "#22d3ee",
-    toneSoft: "rgba(8, 145, 178, 0.1)",
+    tone: "#2563eb",
+    tone2: "#38bdf8",
+    toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
       { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
@@ -143,9 +142,9 @@ const navGroups: NavGroup[] = [
   {
     title: "任务",
     icon: Activity,
-    tone: "#7c3aed",
-    tone2: "#a78bfa",
-    toneSoft: "rgba(124, 58, 237, 0.1)",
+    tone: "#2563eb",
+    tone2: "#38bdf8",
+    toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "monitor", label: "任务监控", desc: "实时任务执行追踪", icon: Activity },
       { key: "pool", label: "蓄单池", desc: "订单蓄集与批量编排", icon: Layers },
@@ -155,9 +154,9 @@ const navGroups: NavGroup[] = [
   {
     title: "配置",
     icon: SlidersHorizontal,
-    tone: "#d97706",
-    tone2: "#f59e0b",
-    toneSoft: "rgba(217, 119, 6, 0.1)",
+    tone: "#2563eb",
+    tone2: "#38bdf8",
+    toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "control", label: "控制面板", desc: "系统运行参数控制", icon: SlidersHorizontal },
       { key: "aisleDock", label: "接驳位配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
@@ -167,9 +166,9 @@ const navGroups: NavGroup[] = [
   {
     title: "记录",
     icon: History,
-    tone: "#059669",
-    tone2: "#34d399",
-    toneSoft: "rgba(5, 150, 105, 0.1)",
+    tone: "#2563eb",
+    tone2: "#38bdf8",
+    toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "history", label: "任务历史", desc: "历史任务查询统计", icon: History },
       { key: "apilog", label: "接口日志", desc: "外部接口调用留痕", icon: ScrollText },
@@ -180,9 +179,9 @@ const navGroups: NavGroup[] = [
   {
     title: "场景",
     icon: Braces,
-    tone: "#e11d48",
-    tone2: "#fb7185",
-    toneSoft: "rgba(225, 29, 72, 0.1)",
+    tone: "#2563eb",
+    tone2: "#38bdf8",
+    toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
       { key: "customStrategy", label: "自定义策略", desc: "策略脚本编写", icon: Puzzle },
@@ -192,9 +191,9 @@ const navGroups: NavGroup[] = [
   {
     title: "设备",
     icon: Cpu,
-    tone: "#4f46e5",
-    tone2: "#818cf8",
-    toneSoft: "rgba(79, 70, 229, 0.1)",
+    tone: "#2563eb",
+    tone2: "#38bdf8",
+    toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "plcDevice", label: "设备管理", desc: "PLC 设备台账", icon: Router, section: "管理" },
       { key: "plcVariable", label: "变量点表", desc: "寄存器与点位映射", icon: ListTree, section: "管理" },
@@ -588,15 +587,6 @@ onUnmounted(() => {
               '--accent-soft': menuPanel.toneSoft,
             }"
           >
-            <div class="menu-panel-head">
-              <div class="menu-panel-icon">
-                <component :is="menuPanel.icon" :size="18" />
-              </div>
-              <div class="menu-panel-title">
-                <strong>{{ menuPanel.title }}</strong>
-                <span>{{ menuPanel.items.length }} 个功能模块</span>
-              </div>
-            </div>
             <div class="menu-panel-grid" :class="{ 'two-col': menuPanel.items.length > 5 }">
               <template v-for="(it, idx) in menuPanel.items" :key="it.key">
                 <div
@@ -618,7 +608,6 @@ onUnmounted(() => {
                   <span class="menu-item-txt">
                     <span class="menu-item-label">
                       {{ it.label }}
-                      <span v-if="it.badge" class="menu-item-badge">{{ it.badge }}</span>
                       <span v-if="navPaneDot(it.key)" class="nav-pane-dot">{{ navPaneDot(it.key) }}</span>
                     </span>
                     <span class="menu-item-desc">{{ it.desc }}</span>
@@ -835,7 +824,7 @@ onUnmounted(() => {
   right: auto;
   width: 400px;
   z-index: 70;
-  padding: 6px 18px 16px;
+  padding: 14px 18px 16px;
   background: var(--surface);
   backdrop-filter: blur(18px);
   border: 1px solid var(--border);
@@ -857,38 +846,6 @@ onUnmounted(() => {
   border-radius: 0 0 3px 3px;
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
   opacity: 0.9;
-}
-
-.menu-panel-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 6px 12px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 14px;
-}
-.menu-panel-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  box-shadow: 0 6px 16px var(--accent-soft);
-}
-.menu-panel-title {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-.menu-panel-title strong {
-  font-size: 15px;
-  color: var(--text);
-}
-.menu-panel-title span {
-  font-size: 12px;
-  color: var(--text-muted);
 }
 
 .menu-panel-grid {
@@ -988,15 +945,6 @@ onUnmounted(() => {
 .menu-item-desc {
   font-size: 11.5px;
   color: var(--text-muted);
-}
-.menu-item-badge {
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 .menu-item-arrow {
   margin-left: auto;
