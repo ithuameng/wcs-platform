@@ -80,6 +80,17 @@ function normVal(v: any): any {
   if (v && typeof v === "object" && "value" in v) return v.value;
   return v;
 }
+function toNum(v: any): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string") {
+    const t = v.trim();
+    if (t === "") return null;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (typeof v === "boolean") return v ? 1 : 0;
+  return null;
+}
 function fmtVal(v: any, decimals?: number): string {
   const n = normVal(v);
   if (typeof n === "number") return n.toFixed(decimals ?? 2);
@@ -170,7 +181,7 @@ function cardStatus(w: Widget, v: any): { cls: string; label: string } {
 // ==================== 迷你趋势线 ====================
 function sparkPoly(w: Widget): string {
   const buf = buffers.value[w.id] || [];
-  const vals = buf.map((p) => p.v).filter((v) => typeof v === "number");
+  const vals = buf.map((p) => toNum(p.v)).filter((v): v is number => v != null);
   if (vals.length < 2) return "";
   const min = Math.min(...vals);
   const max = Math.max(...vals);
