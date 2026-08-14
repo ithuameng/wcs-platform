@@ -29,10 +29,8 @@ mybatis-plus:
 wcs:
   storage:
     mode: embedded
-  # 嵌入模式下默认关闭 PLC 和 JavaFX
+  # 嵌入模式下默认关闭 PLC
   plc:
-    enabled: false
-  javafx:
     enabled: false
 
 # -------------------- 日志 --------------------

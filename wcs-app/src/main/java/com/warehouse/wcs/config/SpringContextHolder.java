@@ -9,8 +9,8 @@ import org.springframework.stereotype.Component;
 /**
  * Spring 上下文持有者
  *
- * 用于在非 Spring 管理的类（如 JavaFX UI 组件）中获取 Spring Bean。
- * GuiMain 启动时会注入 ApplicationContext。
+ * 用于在非 Spring 管理的类中获取 Spring Bean。
+ * Spring 容器启动时自动注入 ApplicationContext。
  */
 @Component
 public class SpringContextHolder implements ApplicationContextAware {

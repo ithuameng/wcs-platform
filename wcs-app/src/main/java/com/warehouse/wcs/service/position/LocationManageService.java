@@ -17,7 +17,7 @@ import java.util.Map;
  *
  * 设计要点：
  *  - 所有写操作都经由 PositionService，保证「内存镜像 (positionMap)」与
- *    MySQL (t_location) 双向一致，前端 locations.html 与 JavaFX 网格自动同步。
+ *    MySQL (t_location) 双向一致，前端 locations.html 自动同步。
  *  - LOCKED（被任务锁定的库位）禁止删除、禁止改区域类型、禁止改状态（规则 #3）。
  *  - 批量生成仅产出 STORAGE 区域（用户后续可手动改类型）。
  *  - 编码规则完全用户自定义（前缀 / 分隔符 / 巷道前缀 / 各维度补零宽度）。

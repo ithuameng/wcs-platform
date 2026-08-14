@@ -33,7 +33,7 @@ public class TaskOrchestrator {
     private final StrategyChainFactory strategyChainFactory;
     private final OrchestrationTraceStore traceStore;
 
-    /** 最近一次编排的失败原因（供外部查询，如 JavaFX GUI） */
+    /** 最近一次编排的失败原因（供外部查询） */
     private volatile List<String> lastFailureReasons = Collections.emptyList();
 
     /**
@@ -690,7 +690,7 @@ public class TaskOrchestrator {
     // ==================== 失败原因查询 ===================="
 
     /**
-     * 获取最近一次编排的失败原因列表（供 JavaFX GUI / WMS 接口查询）。
+     * 获取最近一次编排的失败原因列表（供 WMS 接口查询）。
      * 每次调用编排方法后会更新此值。
      */
     public List<String> getLastFailureReasons() {

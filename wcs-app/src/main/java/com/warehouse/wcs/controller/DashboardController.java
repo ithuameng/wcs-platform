@@ -383,7 +383,7 @@ public class DashboardController {
 
     // ==================== 蓄单池操作 ====================
 
-    /** 取消单个订单（与 JavaFX 蓄单池右键取消一致） */
+    /** 取消单个订单 */
     @PostMapping("/order-pool/cancel")
     public Map<String, Object> cancelOrder(@RequestParam("taskNo") String taskNo) {
         try {
@@ -395,7 +395,7 @@ public class DashboardController {
         }
     }
 
-    /** 清空蓄单池（订单 + 倒计时 + 通道管理器，与 JavaFX 一致） */
+    /** 清空蓄单池（订单 + 倒计时 + 通道管理器） */
     @PostMapping("/order-pool/clear")
     public Map<String, Object> clearPool() {
         try {
@@ -408,7 +408,7 @@ public class DashboardController {
         }
     }
 
-    /** 立即编排（手动触发蓄单池编排，与 JavaFX 立即编排一致） */
+    /** 立即编排（手动触发蓄单池编排） */
     @PostMapping("/order-pool/force-orchestrate")
     public Map<String, Object> forceOrchestrate() {
         try {
@@ -533,7 +533,7 @@ public class DashboardController {
         return wmsTaskService.cancelTask(taskNo);
     }
 
-    /** 重试失败步骤（与 JavaFX 任务监控"重试"按钮一致） */
+    /** 重试失败步骤 */
     @PostMapping("/tasks/{stepId}/retry")
     public Map<String, Object> retryStep(@PathVariable("stepId") String stepId) {
         try {
@@ -549,7 +549,7 @@ public class DashboardController {
 
     // ==================== 库位维护操作 ====================
 
-    /** 强制解锁单个库位（与 JavaFX 库位管理"强制解锁"一致） */
+    /** 强制解锁单个库位 */
     @PostMapping("/locations/{code}/force-unlock")
     public Map<String, Object> forceUnlock(@PathVariable("code") String code) {
         try {
@@ -560,7 +560,7 @@ public class DashboardController {
         }
     }
 
-    /** 一键初始化全部库位（与 JavaFX 库位管理"初始化"一致，危险操作） */
+    /** 一键初始化全部库位（危险操作） */
     @PostMapping("/locations/initialize")
     public Map<String, Object> initializeAll() {
         try {
