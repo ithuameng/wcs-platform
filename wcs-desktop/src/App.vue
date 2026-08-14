@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
-import GridFloorBackground from "@/components/GridFloorBackground.vue";
 
 import {
   LayoutGrid,
@@ -534,8 +533,6 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- 网格地板 -->
-  <GridFloorBackground />
   <!-- 初始化向导 -->
   <SetupWizard v-if="setupCheckDone && needsSetup" @done="onSetupDone" />
   <!-- 加载中 -->
