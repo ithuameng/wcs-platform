@@ -30,9 +30,12 @@ const AGV_ICON: Record<string, string> = { LATENT: "🐢", CARRY: "🏗️" };
 
 const SCOPE_LABEL: Record<string, string> = {
   SAME_AISLE: "同巷道",
+  SAME_ROW: "同排精确",
+  SAME_ROW_PREFERRED: "同排优先(可跨排)",
   NEAREST_AISLE: "附近巷道",
   CODE_ASC: "编码升序",
   CODE_DESC: "编码降序",
+  DESIGNATED: "指定编码",
   ANY: "任意位置",
 };
 
@@ -129,10 +132,10 @@ const QUICK_PRESETS: QuickPreset[] = [
     ribbon: "降级链",
     steps: [
       {
-        stepType: "LATENT", fromZone: "OUTBOUND_BUFFER", fromExpect: "HAS_RACK", fromAfter: "FREE", toZone: "DOCK", toExpect: "FREE", toAfter: "HAS_RACK", label: "补空架:空架→接驳位", usePrevToAsFrom: false, dynamicSourceAfter: false, excludeCodes: "", primaryScope: "CODE_ASC",
+        stepType: "LATENT", fromZone: "OUTBOUND_BUFFER", fromExpect: "HAS_RACK", fromAfter: "FREE", toZone: "DOCK", toExpect: "FREE", toAfter: "HAS_RACK", label: "补空架:空架→接驳位", usePrevToAsFrom: false, dynamicSourceAfter: false, excludeCodes: "", designatedCodes: "", primaryScope: "SAME_ROW_PREFERRED",
         fallbackSources: [
-          { zone: "OUTBOUND_BUFFER", expectState: "HAS_RACK", scope: "CODE_ASC", excludeCodes: "" },
-          { zone: "DOCK", expectState: "HAS_RACK", scope: "NEAREST_AISLE", excludeCodes: "" },
+          { zone: "OUTBOUND_BUFFER", expectState: "HAS_RACK", scope: "CODE_ASC", excludeCodes: "", designatedCodes: "" },
+          { zone: "DOCK", expectState: "HAS_RACK", scope: "NEAREST_AISLE", excludeCodes: "", designatedCodes: "" },
         ],
       },
       { stepType: "CARRY", fromZone: "STORAGE", fromExpect: "", fromAfter: "FREE", toZone: "DOCK", toExpect: "HAS_RACK", toAfter: "HAS_RACK_GOODS", label: "出库:货物→接驳位", usePrevToAsFrom: true, dynamicSourceAfter: false, excludeCodes: "", fallbackSources: [] },
@@ -310,6 +313,7 @@ function blankStep(isAfterFirst: boolean): CustomStep {
     usePrevToAsFrom: isAfterFirst,
     dynamicSourceAfter: false,
     excludeCodes: "",
+    designatedCodes: "",
     primaryScope: "",
     fallbackSources: [],
   };
@@ -384,7 +388,7 @@ function fallbackSummary(s: CustomStep): string {
 function addFallback(idx: number) {
   const s = stepDefs.value[idx];
   if (!s.fallbackSources) s.fallbackSources = [];
-  s.fallbackSources.push({ zone: "DOCK", expectState: "HAS_RACK", scope: "NEAREST_AISLE", excludeCodes: "" });
+  s.fallbackSources.push({ zone: "DOCK", expectState: "HAS_RACK", scope: "NEAREST_AISLE", excludeCodes: "", designatedCodes: "" });
 }
 
 function removeFallback(stepIdx: number, fbIdx: number) {
@@ -440,6 +444,7 @@ function loadPreset(id: string) {
     usePrevToAsFrom: !!s.usePrevToAsFrom,
     dynamicSourceAfter: !!s.dynamicSourceAfter,
     excludeCodes: s.excludeCodes || "",
+    designatedCodes: s.designatedCodes || "",
     primaryScope: s.primaryScope || "",
     fallbackSources: s.fallbackSources || [],
   }));
@@ -514,6 +519,7 @@ function normalizeStep(st: any, i: number): CustomStep {
     usePrevToAsFrom: !!st.usePrevToAsFrom,
     dynamicSourceAfter: !!st.dynamicSourceAfter,
     excludeCodes: st.excludeCodes || "",
+    designatedCodes: st.designatedCodes || "",
     primaryScope: st.primaryScope || "",
     fallbackSources: st.fallbackSources || [],
   };
@@ -903,9 +909,12 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                       <select v-model="s.primaryScope" class="input scope-input">
                         <option value="">默认（区域自动选择）</option>
                         <option value="SAME_AISLE">同巷道</option>
+                        <option value="SAME_ROW">同排精确</option>
+                        <option value="SAME_ROW_PREFERRED">同排优先（可跨排）</option>
                         <option value="NEAREST_AISLE">附近巷道扩散</option>
                         <option value="CODE_ASC">编码升序</option>
                         <option value="CODE_DESC">编码降序</option>
+                        <option value="DESIGNATED">指定编码</option>
                         <option value="ANY">任意位置</option>
                       </select>
                     </div>
@@ -1303,6 +1312,7 @@ textarea.input { resize: vertical; font-family: inherit; }
 .fb-remove { background: none; border: none; color: var(--danger); cursor: pointer; padding: 2px; opacity: 0.6; flex-shrink: 0; display: flex; }
 .fb-remove:hover { opacity: 1; }
 .fallback-none { font-size: 11px; color: var(--text-muted); padding: 2px 0 6px; }
+.fb-designated-row { flex: 1 1 100%; display: flex; flex-direction: column; gap: 3px; }
 .btn-add-fallback { font-size: 11px; padding: 4px 12px; color: var(--warning); background: var(--warning-soft); border: 1px solid var(--warning); border-radius: var(--radius-sm); cursor: pointer; }
 .btn-add-fallback:hover { background: var(--warning); color: #fff; }
 

@@ -99,6 +99,7 @@ public class CustomStrategyService implements CustomStrategyProvider {
                                     .expectState(fbObj.getStr("expectState"))
                                     .scope(fbObj.getStr("scope", "CODE_ASC"))
                                     .excludeCodes(fbObj.getStr("excludeCodes", ""))
+                                    .designatedCodes(fbObj.getStr("designatedCodes", ""))
                                     .build());
                         }
                     }
@@ -117,6 +118,7 @@ public class CustomStrategyService implements CustomStrategyProvider {
                             .useStepToAsFrom(obj.getInt("useStepToAsFrom", 0))
                             .dynamicSourceAfter(obj.getBool("dynamicSourceAfter", false))
                             .excludeCodes(obj.getStr("excludeCodes", ""))
+                            .designatedCodes(obj.getStr("designatedCodes", ""))
                             .primaryScope(obj.getStr("primaryScope", ""))
                             .fallbackSources(fallbackSources.isEmpty() ? null : fallbackSources)
                             .build());

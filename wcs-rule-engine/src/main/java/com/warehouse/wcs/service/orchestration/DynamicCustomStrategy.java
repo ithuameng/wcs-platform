@@ -269,11 +269,12 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
         ZoneType toZone = parseZone(def.getToZone());
         PositionState expectTo = parseState(def.getToExpect());
         Set<String> excludes = parseExcludes(def.getExcludeCodes());
+        Set<String> designatedCodes = parseCodes(def.getDesignatedCodes());
 
         if (toZone == null) return null;
 
         // 主查找（使用 primaryScope 覆盖默认策略）
-        String result = resolvePrimary(ps, toZone, expectTo, taskNo, storageAisle, storageRowNo, excludes, lockedPositions, def.getPrimaryScope(), traceCandidates);
+        String result = resolvePrimary(ps, toZone, expectTo, taskNo, storageAisle, storageRowNo, excludes, designatedCodes, lockedPositions, def.getPrimaryScope(), traceCandidates);
         if (result != null) return result;
 
         // 降级链：按 fallbackSources 逐级尝试
@@ -290,11 +291,12 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
         ZoneType fromZone = parseZone(def.getFromZone());
         PositionState expectFrom = parseState(def.getFromExpect());
         Set<String> excludes = parseExcludes(def.getExcludeCodes());
+        Set<String> designatedCodes = parseCodes(def.getDesignatedCodes());
 
         if (fromZone == null) return null;
 
         // 主查找（使用 primaryScope 覆盖默认策略）
-        String result = resolvePrimary(ps, fromZone, expectFrom, taskNo, storageAisle, storageRowNo, excludes, lockedPositions, def.getPrimaryScope(), traceCandidates);
+        String result = resolvePrimary(ps, fromZone, expectFrom, taskNo, storageAisle, storageRowNo, excludes, designatedCodes, lockedPositions, def.getPrimaryScope(), traceCandidates);
         if (result != null) return result;
 
         // 降级链：按 fallbackSources 逐级尝试
@@ -311,13 +313,14 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      */
     private String resolvePrimary(PositionService ps, ZoneType zone, PositionState expectState,
                                   String taskNo, String storageAisle, Integer storageRowNo,
-                                  Set<String> excludes, java.util.ArrayList<Position> lockedPositions,
+                                  Set<String> excludes, Set<String> designatedCodes,
+                                  java.util.ArrayList<Position> lockedPositions,
                                   String primaryScope,
                                   List<StrategyDecisionTrace.CandidatePosition> traceCandidates) {
         // 如果配置了 primaryScope，直接按指定策略查找（跳过区域默认逻辑）
         if (primaryScope != null && !primaryScope.isEmpty()) {
             log.info("[{}] 主查找使用指定策略: zone={}, scope={}", strategyName, zone, primaryScope);
-            Position pos = resolveByScope(ps, zone, expectState, taskNo, storageAisle, storageRowNo, excludes, primaryScope);
+            Position pos = resolveByScope(ps, zone, expectState, taskNo, storageAisle, storageRowNo, excludes, designatedCodes, primaryScope);
             if (pos != null) {
                 lockedPositions.add(pos);
                 traceCandidate(traceCandidates, pos, zone, expectState, "主查找:" + primaryScope, true, null);
@@ -423,6 +426,7 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
             ZoneType zone = parseZone(fb.getZone());
             PositionState expectState = parseState(fb.getExpectState());
             Set<String> excludes = parseExcludes(fb.getExcludeCodes());
+            Set<String> designatedCodes = parseCodes(fb.getDesignatedCodes());
             String scope = fb.getScope() != null ? fb.getScope().toUpperCase() : "CODE_ASC";
 
             if (zone == null) {
@@ -436,7 +440,7 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
             log.info("[{}] {}查找 #{}/{}: zone={}, state={}, scope={}",
                     strategyName, positionLabel, i + 1, fallbackSources.size(), zone, expectState, scope);
 
-            Position pos = resolveByScope(ps, zone, expectState, taskNo, storageAisle, storageRowNo, excludes, scope);
+            Position pos = resolveByScope(ps, zone, expectState, taskNo, storageAisle, storageRowNo, excludes, designatedCodes, scope);
             if (pos != null) {
                 lockedPositions.add(pos);
                 log.info("[{}] {}降级查找命中 #{}: {} (zone={}, scope={})",
@@ -457,13 +461,41 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      */
     private Position resolveByScope(PositionService ps, ZoneType zone, PositionState expectState,
                                     String taskNo, String storageAisle, Integer storageRowNo,
-                                    Set<String> excludes, String scope) {
+                                    Set<String> excludes, Set<String> designatedCodes, String scope) {
         switch (scope) {
             case "SAME_AISLE":
                 // 同巷道查找（不限排）：优先在同巷道任意排找可用位，减少跨巷道移动
                 if (storageAisle != null) {
                     return ps.findAndLock(zone, expectState, taskNo, storageAisle);
                 }
+                return ps.findAndLockByCodeAscending(zone, expectState, taskNo, excludes);
+
+            case "SAME_ROW":
+                // 同巷道+同排精确：仅限目标巷道与排，不可跨排降级
+                // （复现排级接驳位配置模式：找不到同排接驳位直接降级）
+                if (storageAisle != null && storageRowNo != null) {
+                    return ps.findAndLockExactRow(zone, expectState, taskNo, storageAisle, storageRowNo, excludes);
+                }
+                log.warn("[{}] SAME_ROW 需要 storageAisle 和 storageRowNo，回退到 CODE_ASC", strategyName);
+                return ps.findAndLockByCodeAscending(zone, expectState, taskNo, excludes);
+
+            case "SAME_ROW_PREFERRED":
+                // 同巷道+同排优先：同排不足时向同巷道其他排降级
+                // （内置 DOCK 默认行为 findAndLockByAisleAndRow，现暴露为可选项）
+                if (storageAisle != null && storageRowNo != null) {
+                    return ps.findAndLockByAisleAndRow(zone, expectState, taskNo, storageAisle, storageRowNo, excludes);
+                }
+                if (storageAisle != null) {
+                    return ps.findAndLock(zone, expectState, taskNo, storageAisle);
+                }
+                return ps.findAndLockByCodeAscending(zone, expectState, taskNo, excludes);
+
+            case "DESIGNATED":
+                // 指定编码列表（排级/巷道级指定接驳位）
+                if (designatedCodes != null && !designatedCodes.isEmpty()) {
+                    return ps.findAndLockInDesignatedCodes(zone, expectState, taskNo, designatedCodes);
+                }
+                log.warn("[{}] DESIGNATED 需要 designatedCodes，回退到 CODE_ASC", strategyName);
                 return ps.findAndLockByCodeAscending(zone, expectState, taskNo, excludes);
 
             case "NEAREST_AISLE":
@@ -602,9 +634,17 @@ public class DynamicCustomStrategy implements OrchestrationStrategy {
      * 解析排除编码列表（逗号分隔），返回不可变 Set。
      */
     private Set<String> parseExcludes(String excludeCodes) {
-        if (excludeCodes == null || excludeCodes.trim().isEmpty()) return null;
+        return parseCodes(excludeCodes);
+    }
+
+    /**
+     * 解析逗号分隔的编码列表为 Set（排除列表 / 指定编码列表通用）。
+     * 空或空白输入返回 null。
+     */
+    private Set<String> parseCodes(String codes) {
+        if (codes == null || codes.trim().isEmpty()) return null;
         Set<String> set = new HashSet<>();
-        for (String code : excludeCodes.split(",")) {
+        for (String code : codes.split(",")) {
             String trimmed = code.trim();
             if (!trimmed.isEmpty()) set.add(trimmed);
         }

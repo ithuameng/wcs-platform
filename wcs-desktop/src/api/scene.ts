@@ -149,8 +149,9 @@ export interface CustomStep {
   usePrevToAsFrom?: boolean;
   dynamicSourceAfter?: boolean;
   excludeCodes?: string;
+  designatedCodes?: string;
   primaryScope?: string;
-  fallbackSources?: { zone: string; expectState: string; scope: string; excludeCodes?: string }[];
+  fallbackSources?: { zone: string; expectState: string; scope: string; excludeCodes?: string; designatedCodes?: string }[];
 }
 
 export interface CustomStrategy {

@@ -88,13 +88,23 @@ public class CustomStrategy {
         String excludeCodes;
 
         /**
+         * 指定编码列表（逗号分隔）。
+         * 当 primaryScope 或任一降级源 scope=DESIGNATED 时，仅在这些编码中查找。
+         * 用于复现内置策略的排级/巷道级指定接驳位逻辑（getInboundDockCodesForRow 等）。
+         */
+        String designatedCodes;
+
+        /**
          * 主查找策略范围，覆盖 resolvePrimary 的默认查找逻辑。
          * 支持的值同 FallbackSource.scope：
-         *   SAME_AISLE     — 同巷道（DOCK默认，接驳位必须在同一巷道）
-         *   NEAREST_AISLE  — 从源巷道向两侧扩散（补空架出库Step1主查找用）
-         *   CODE_ASC       — 编码升序（缓存区默认）
-         *   CODE_DESC      — 编码降序
-         *   ANY            — 任意位置
+         *   SAME_AISLE          — 同巷道（DOCK默认，接驳位必须在同一巷道）
+         *   SAME_ROW            — 同巷道+同排精确，不可跨排（复现排级接驳位配置模式）
+         *   SAME_ROW_PREFERRED  — 同巷道+同排优先，同排不足时向同巷道其他排降级
+         *   NEAREST_AISLE       — 从源巷道向两侧扩散（补空架出库Step1主查找用）
+         *   CODE_ASC            — 编码升序（缓存区默认）
+         *   CODE_DESC           — 编码降序
+         *   DESIGNATED          — 仅在 designatedCodes 指定编码中查找
+         *   ANY                 — 任意位置
          * 为 null 或空时使用区域默认策略。
          * 用于复现 OutboundWithReplenishStrategy Step1 的 DOCK 主查找=NEAREST_AISLE。
          */
@@ -124,15 +134,21 @@ public class CustomStrategy {
 
         /**
          * 查找范围：
-         *   SAME_AISLE     — 同巷道（仅 DOCK 区域有效）
-         *   NEAREST_AISLE  — 从源巷道向两侧扩散查找最近巷道（DOCK/缓存区）
-         *   CODE_ASC       — 按编码升序查找（缓存区）
-         *   CODE_DESC      — 按编码降序查找（缓存区，优先远巷道）
-         *   ANY            — 任意位置
+         *   SAME_AISLE          — 同巷道（仅 DOCK 区域有效）
+         *   SAME_ROW            — 同巷道+同排精确，不可跨排
+         *   SAME_ROW_PREFERRED  — 同巷道+同排优先，跨排降级
+         *   NEAREST_AISLE       — 从源巷道向两侧扩散查找最近巷道（DOCK/缓存区）
+         *   CODE_ASC            — 按编码升序查找（缓存区）
+         *   CODE_DESC           — 按编码降序查找（缓存区，优先远巷道）
+         *   DESIGNATED          — 仅在 designatedCodes 指定编码中查找
+         *   ANY                 — 任意位置
          */
         String scope;
 
         /** 需要排除的位置编码（逗号分隔），可选 */
         String excludeCodes;
+
+        /** 指定编码列表（逗号分隔），scope=DESIGNATED 时使用，可选 */
+        String designatedCodes;
     }
 }
