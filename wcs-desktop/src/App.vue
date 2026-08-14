@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
-import ParticleBackground from "@/components/ParticleBackground.vue";
 import GridFloorBackground from "@/components/GridFloorBackground.vue";
 
 import {
@@ -535,8 +534,6 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- 粒子背景 -->
-  <ParticleBackground />
   <!-- 网格地板 -->
   <GridFloorBackground />
   <!-- 初始化向导 -->
