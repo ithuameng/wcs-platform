@@ -3,8 +3,9 @@ import { ref, computed, onMounted } from "vue";
 import {
   Boxes, Check, ChevronRight, ChevronLeft,
   Zap, Loader2, ArrowRight,
-  Sparkles, MapPin, Wrench,
+  Sparkles, MapPin,
 } from "lucide-vue-next";
+import WcsLogo from "@/components/WcsLogo.vue";
 import { getSceneTemplates, completeSetup } from "@/api/setup";
 import type { SceneTemplate, PositionGridParams } from "@/api/setup";
 
@@ -133,10 +134,10 @@ const gridSummary = computed(() => {
     <!-- 顶部 -->
     <div class="setup-header">
       <div class="setup-brand">
-        <div class="setup-logo"><Wrench :size="22" /></div>
+        <div class="setup-logo"><WcsLogo :size="28" /></div>
         <div class="setup-brand-txt">
-          <strong>WCS 初始化向导</strong>
-          <span>首次使用，几步完成配置</span>
+          <strong>衡枢 HelmNex</strong>
+          <span>初始化向导 · 首次使用，几步完成配置</span>
         </div>
       </div>
       <span class="setup-version">v3.0</span>
@@ -367,8 +368,7 @@ const gridSummary = computed(() => {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, var(--primary), var(--accent));
-  color: #fff;
+  background: transparent;
   box-shadow: 0 4px 12px var(--primary-soft);
 }
 .setup-brand-txt {

@@ -14,19 +14,19 @@ const statusItems = [
     <div class="welcome">
       <div class="eyebrow">
         <span class="eyebrow-line" />
-        <span class="eyebrow-text">WAREHOUSE CONTROL SYSTEM</span>
+        <span class="eyebrow-text">HELMNEX CONTROL SYSTEM</span>
         <span class="eyebrow-line" />
       </div>
 
       <h1 class="title">
-        欢迎使用 <span class="grad">WCS</span> 仓库控制系统
+        欢迎使用 <span class="grad">衡枢</span> 智能仓储控制系统
       </h1>
 
       <div class="divider">
         <span class="divider-core" />
       </div>
 
-      <p class="subtitle mono">Warehouse Control System</p>
+      <p class="subtitle mono">HelmNex · Warehouse Control System</p>
 
       <div class="status-row">
         <div v-for="s in statusItems" :key="s.label" class="status-item">

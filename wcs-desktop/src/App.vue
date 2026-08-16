@@ -37,8 +37,8 @@ import {
   Cpu,
   ChevronDown,
   ArrowRight,
-  Warehouse,
 } from "lucide-vue-next";
+import WcsLogo from "@/components/WcsLogo.vue";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
 import PositionManage from "@/views/PositionManage.vue";
@@ -258,6 +258,16 @@ function handleClick(it: NavItem) {
     return;
   }
   navigateTo(it.key);
+}
+
+/** 点击品牌 LOGO 返回首页（分屏模式下同时退出分屏） */
+function goHome() {
+  if (splitMode.value) {
+    splitMode.value = false;
+    crossHL.clear();
+  }
+  active.value = "home";
+  closeMenu();
 }
 
 const clockDate = ref('');
@@ -535,21 +545,29 @@ onUnmounted(() => {
 <template>
   <!-- 初始化向导 -->
   <SetupWizard v-if="setupCheckDone && needsSetup" @done="onSetupDone" />
-  <!-- 加载中 -->
+  <!-- 加载中（品牌首屏） -->
   <div v-else-if="!setupCheckDone" class="loading-splash">
-    <Loader2 :size="32" class="spin" />
-    <span>正在连接系统...</span>
+    <WcsLogo :size="72" class="splash-logo" />
+    <div class="splash-brand">
+      <span class="splash-name">衡枢 HelmNex</span>
+      <span class="splash-sub">智能仓储控制系统</span>
+    </div>
+    <div class="splash-status">
+      <Loader2 :size="15" class="spin" />
+      <span>正在连接系统...</span>
+    </div>
+    <div class="splash-meta mono">v3.0 · Engine Ready</div>
   </div>
   <!-- 正常布局 -->
   <div v-else class="layout" :class="{ fullscreen: isFullscreen }">
 
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav" :class="{ 'fullscreen-hide': isFullscreen }">
-      <div class="brand">
-        <div class="logo"><Warehouse :size="20" /></div>
+      <div class="brand" @click="goHome" title="回到首页">
+        <div class="logo"><WcsLogo :size="36" /></div>
         <div class="brand-txt">
-          <strong>WCS 控制中心</strong>
-          <span>Warehouse Control</span>
+          <strong>衡枢 HelmNex</strong>
+          <span>智能仓储控制系统</span>
         </div>
       </div>
 
@@ -730,6 +748,12 @@ onUnmounted(() => {
   border-right: 1px solid var(--border);
   height: 36px;
   flex-shrink: 0;
+  cursor: pointer;
+  border-radius: 10px;
+  transition: opacity 0.15s;
+}
+.brand:hover {
+  opacity: 0.82;
 }
 .logo {
   width: 36px;
@@ -737,8 +761,7 @@ onUnmounted(() => {
   border-radius: 10px;
   display: grid;
   place-items: center;
-  color: #fff;
-  background: linear-gradient(135deg, var(--primary), var(--accent));
+  background: transparent;
   box-shadow: 0 4px 12px var(--primary-soft);
 }
 .brand-txt {
@@ -1232,8 +1255,9 @@ onUnmounted(() => {
   border-color: var(--primary);
 }
 
-/* ===== 初始化加载屏 ===== */
+/* ===== 初始化加载屏（品牌首屏） ===== */
 .loading-splash {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
@@ -1244,6 +1268,51 @@ onUnmounted(() => {
   background: var(--background);
   color: var(--text-muted);
   font-size: 15px;
+}
+.splash-logo {
+  animation: breath 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 8px 20px var(--primary-soft));
+}
+@keyframes breath {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.05); opacity: 0.92; }
+}
+.splash-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.splash-name {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--text);
+}
+.splash-sub {
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+.splash-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.splash-meta {
+  position: absolute;
+  bottom: 28px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: var(--text-muted);
+  opacity: 0.85;
 }
 .spin {
   animation: spin 1s linear infinite;
