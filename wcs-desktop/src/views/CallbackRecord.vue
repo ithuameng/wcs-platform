@@ -40,13 +40,9 @@
 
       <div class="pull-right">
         <span class="meta-tag">活跃筛选 {{ activeFilterCount }}</span>
-        <select v-model.number="pageSize" class="sel-sm" @change="page = 1">
-          <option v-for="s in pageSizes" :key="s" :value="s">{{ s === 9999 ? '全部' : s + ' 条/页' }}</option>
-        </select>
         <button class="btn btn-ghost" @click="fetchData" :disabled="loading">
           <RefreshCw :size="14" :class="{ spinning: loading }" /> 刷新
         </button>
-        <span v-if="lastUpdate" class="last-update">更新于 {{ lastUpdate }}</span>
       </div>
     </div>
 
@@ -143,10 +139,20 @@
     </div>
 
     <!-- ========== 分页 ========== -->
-    <div v-if="totalPages > 1" class="pager">
-      <button :disabled="page <= 1" @click="page--">上一页</button>
-      <span class="page-info">{{ page }} / {{ totalPages }} · 共 {{ filteredRows.length }} 条</span>
-      <button :disabled="page >= totalPages" @click="page++">下一页</button>
+    <div class="pager">
+      <span class="muted">共 {{ filteredRows.length }} 条</span>
+      <select v-model.number="pageSize" class="select xs">
+        <option :value="20">20/页</option>
+        <option :value="50">50/页</option>
+        <option :value="100">100/页</option>
+        <option :value="9999">全部</option>
+      </select>
+      <button class="btn-mini" :disabled="page <= 1" @click="page = Math.max(1, page - 1)">上一页</button>
+      <template v-for="(n, i) in pageList" :key="i">
+        <span v-if="n === '…'" class="ellipsis">…</span>
+        <button v-else class="btn-mini" :class="{ active: n === page }" @click="page = n as number">{{ n }}</button>
+      </template>
+      <button class="btn-mini" :disabled="page >= totalPages" @click="page = Math.min(totalPages, page + 1)">下一页</button>
     </div>
 
     <!-- ========== 详情抽屉 ========== -->
@@ -236,7 +242,6 @@ const dateStart = ref(today());
 const dateEnd = ref("");
 const page = ref(1);
 const pageSize = ref(20);
-const pageSizes = [10, 20, 50, 100, 9999];
 const loading = ref(false);
 const lastUpdate = ref("");
 
@@ -274,6 +279,28 @@ const pagedRows = computed(() => {
   if (pageSize.value === 9999) return filteredRows.value;
   const start = (page.value - 1) * pageSize.value;
   return filteredRows.value.slice(start, start + pageSize.value);
+});
+const pageList = computed(() => {
+  const total = totalPages.value;
+  const cur = page.value;
+  const arr: number[] = [];
+  const push = (n: number) => {
+    if (n >= 1 && n <= total && !arr.includes(n)) arr.push(n);
+  };
+  push(1);
+  push(cur - 1);
+  push(cur);
+  push(cur + 1);
+  push(total);
+  arr.sort((a, b) => a - b);
+  const out: (number | string)[] = [];
+  let prev = 0;
+  for (const n of arr) {
+    if (prev && n - prev > 1) out.push("…");
+    out.push(n);
+    prev = n;
+  }
+  return out;
 });
 
 const statusCounts = computed(() => {
@@ -440,10 +467,11 @@ function demoData(): CallbackResponse {
 <style scoped>
 /* ====== 页面壳 ====== */
 .callback-page {
-  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   color: var(--text);
   height: 100%;
-  overflow: auto;
 }
 
 /* ====== 筛选栏 ====== */
@@ -451,8 +479,7 @@ function demoData(): CallbackResponse {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 8px;
 }
 .lbl { font-size: 12px; color: var(--text-muted); }
 .inp-date {
@@ -470,8 +497,8 @@ function demoData(): CallbackResponse {
   gap: 4px;
 }
 .chip {
-  padding: 4px 12px;
-  border-radius: 14px;
+  padding: 5px 12px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   font-size: 12px;
@@ -549,37 +576,24 @@ function demoData(): CallbackResponse {
   padding: 2px 8px;
   border-radius: 10px;
 }
-.sel-sm {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 5px 8px;
-  font-size: 12px;
-  background: var(--surface);
-  color: var(--text);
-}
-.last-update {
-  font-size: 11px;
-  color: var(--text-muted);
-}
 .spinning { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ====== KPI ====== */
 .kpi-row {
   display: flex;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 10px;
 }
 .kpi-item {
   flex: 1;
-  padding: 14px;
+  padding: 12px;
   border-radius: 10px;
-  background: var(--surface-2);
+  background: var(--surface);
   border: 1px solid var(--border);
   position: relative;
   overflow: hidden;
 }
-.kpi-num { font-size: 28px; font-weight: 700; }
+.kpi-num { font-size: 24px; font-weight: 700; }
 .kpi-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 .kpi-bar {
   position: absolute;
@@ -599,9 +613,11 @@ function demoData(): CallbackResponse {
 
 /* ====== 表格 ====== */
 .table-wrap {
+  flex: 1;
+  min-height: 0;
   border: 1px solid var(--border);
   border-radius: 10px;
-  overflow: hidden;
+  overflow: auto;
   background: var(--surface);
 }
 .data-table {
@@ -611,7 +627,7 @@ function demoData(): CallbackResponse {
 }
 .data-table th {
   background: var(--surface-2);
-  padding: 10px 12px;
+  padding: 9px 12px;
   text-align: center;
   vertical-align: middle;
   font-weight: 600;
@@ -619,18 +635,21 @@ function demoData(): CallbackResponse {
   font-size: 12px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 .data-table td {
   text-align: center;
   vertical-align: middle;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border);
 }
 
 .row-fail { background: var(--danger-soft); }
 .row-fail:hover { background: var(--danger-soft); filter: brightness(0.92); }
 .row-abandoned { background: var(--surface-2); }
-.data-table tbody tr:hover { background: var(--surface-2); }
+.data-table tbody tr:hover { background: var(--surface-3); }
 
 .td-mono { font-family: monospace; font-size: 12px; }
 .td-time { white-space: nowrap; }
@@ -670,6 +689,7 @@ function demoData(): CallbackResponse {
 .op-cell {
   display: flex;
   gap: 4px;
+  justify-content: center;
 }
 .btn-icon {
   border: 1px solid var(--border);
@@ -697,21 +717,50 @@ function demoData(): CallbackResponse {
 .pager {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 16px;
-  margin-top: 14px;
-}
-.pager button {
-  padding: 6px 16px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  cursor: pointer;
+  gap: 8px;
+  flex-wrap: wrap;
   font-size: 13px;
+}
+.btn-mini {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: 0.15s;
+}
+.btn-mini:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
   color: var(--text);
 }
-.pager button:disabled { opacity: 0.4; cursor: not-allowed; }
-.page-info { font-size: 13px; color: var(--text-muted); }
+.btn-mini.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.btn-mini:disabled {
+  opacity: 0.5;
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.select.xs,
+.inp.xs {
+  padding: 4px 6px;
+  font-size: 12px;
+  width: 64px;
+}
+.muted {
+  color: var(--text-muted);
+}
+.ellipsis {
+  color: var(--text-muted);
+  padding: 0 2px;
+}
 
 .meta-grid {
   display: grid;
@@ -764,4 +813,10 @@ function demoData(): CallbackResponse {
 }
 .code-block-err { background: #7f1d1d; color: #fca5a5; }
 .empty-sm { padding: 30px 0; text-align: center; color: var(--text-muted); font-size: 13px; }
+
+.date-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 </style>

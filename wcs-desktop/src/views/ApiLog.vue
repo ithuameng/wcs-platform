@@ -4,11 +4,9 @@ import CopyCode from "@/components/CopyCode.vue";
 import {
   Search,
   RotateCcw,
-  RefreshCw,
   Copy,
   AlertCircle,
   CheckCircle2,
-  Clock,
   Zap,
 } from "lucide-vue-next";
 import { getApiLogs } from "@/api/ops";
@@ -18,9 +16,6 @@ import {
   type ApiLogItem,
   type ApiLogResponse,
 } from "@/types";
-
-// ==================== 常量 ====================
-const PAGE_SIZES = [20, 50, 100, 0] as const;
 
 // ==================== 状态 ====================
 const loading = ref(false);
@@ -349,23 +344,6 @@ if (typeof window !== "undefined") {
       <span v-if="activeFilters" class="filter-badge">{{ activeFilters }}</span>
     </div>
 
-    <!-- ====== 顶部操作栏 ====== -->
-    <div class="toolbar">
-      <div class="tool-left">
-        <select v-model="pageSize" class="select sel-sm">
-          <option v-for="s in PAGE_SIZES" :key="s" :value="s">{{ s === 0 ? "全部" : s + " 条/页" }}</option>
-        </select>
-        <span v-if="lastUpdate" class="update-time">
-          <Clock :size="12" /> {{ lastUpdate }}
-        </span>
-      </div>
-      <div class="tool-right">
-        <button class="btn-icon" title="手动刷新" @click="fetchData">
-          <RefreshCw :size="15" :class="{ spinning: loading }" />
-        </button>
-      </div>
-    </div>
-
     <!-- ====== 表格 ====== -->
     <div class="table-wrap">
       <table class="table" :class="{ dim: loading }">
@@ -419,14 +397,20 @@ if (typeof window !== "undefined") {
     </div>
 
     <!-- ====== 分页 ====== -->
-    <div v-if="pageSize > 0" class="pager">
-      <button class="pg-btn" :disabled="page <= 1" @click="goPage(page - 1)">&laquo;</button>
+    <div class="pager">
+      <span class="muted">共 {{ total }} 条</span>
+      <select v-model.number="pageSize" class="select xs">
+        <option :value="20">20/页</option>
+        <option :value="50">50/页</option>
+        <option :value="100">100/页</option>
+        <option :value="0">全部</option>
+      </select>
+      <button class="btn-mini" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
       <template v-for="(p, i) in pages" :key="i">
-        <span v-if="p === null" class="pg-dots">…</span>
-        <button v-else class="pg-btn" :class="{ 'pg-on': p === page }" @click="goPage(p)">{{ p }}</button>
+        <span v-if="p === null" class="ellipsis">…</span>
+        <button v-else class="btn-mini" :class="{ active: p === page }" @click="goPage(p)">{{ p }}</button>
       </template>
-      <button class="pg-btn" :disabled="page >= totalPages" @click="goPage(page + 1)">&raquo;</button>
-      <span class="pg-total">共 {{ total }} 条</span>
+      <button class="btn-mini" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页</button>
     </div>
 
     <!-- ====== 详情抽屉 ====== -->
@@ -660,41 +644,6 @@ if (typeof window !== "undefined") {
 .input:focus, .select:focus { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
 .sel-sm { font-size: 12.5px; padding: 4px 8px; }
 
-/* ====== 工具栏 ====== */
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.tool-left, .tool-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.update-time {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.btn-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-2);
-  cursor: pointer;
-  transition: 0.15s;
-}
-.btn-icon:hover { border-color: var(--primary); color: var(--primary); }
-.spinning { animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-
 /* ====== 表格 ====== */
 .table-wrap {
   overflow-x: auto;
@@ -787,34 +736,50 @@ if (typeof window !== "undefined") {
 .pager {
   display: flex;
   align-items: center;
-  gap: 4px;
-  justify-content: center;
-  margin-top: 4px;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
 }
-.pg-btn {
-  min-width: 32px;
-  height: 32px;
-  border-radius: 6px;
+.btn-mini {
+  background: var(--surface-2);
   border: 1px solid var(--border);
-  background: var(--surface);
   color: var(--text);
+  border-radius: 8px;
+  padding: 7px 12px;
   font-size: 13px;
   cursor: pointer;
   transition: 0.15s;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
-.pg-btn:hover:not(:disabled) { border-color: var(--primary); }
-.pg-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.pg-on {
+.btn-mini:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.btn-mini.active {
   background: var(--primary);
   border-color: var(--primary);
   color: #fff;
-  font-weight: 600;
 }
-.pg-dots { color: var(--text-muted); padding: 0 2px; }
-.pg-total { font-size: 12px; color: var(--text-muted); margin-left: 8px; }
+.btn-mini:disabled {
+  opacity: 0.5;
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.select.xs,
+.inp.xs {
+  padding: 4px 6px;
+  font-size: 12px;
+  width: 64px;
+}
+.muted {
+  color: var(--text-muted);
+}
+.ellipsis {
+  color: var(--text-muted);
+  padding: 0 2px;
+}
 
 .drawer-meta {
   display: flex;

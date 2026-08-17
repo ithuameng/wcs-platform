@@ -161,13 +161,6 @@ function fmtDuration(sec: number | null): string {
   const m = Math.floor((sec % 3600) / 60);
   return m > 0 ? `${h}h${m}m` : `${h}h`;
 }
-function relTime(ts: number): string {
-  const s = Math.floor((Date.now() - ts) / 1000);
-  if (s < 60) return `${s}秒前`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}分钟前`;
-  return `${Math.floor(m / 60)}小时前`;
-}
 
 // ============ 类型 / 状态 / 来源的颜色 ============
 const TYPE_CLASS: Record<string, string> = {
@@ -344,26 +337,6 @@ onMounted(refresh);
       ⚠ 后端不可达（{{ errorMsg }}），展示演示数据；恢复后将自动回正。
     </div>
 
-    <!-- KPI -->
-    <div class="kpis">
-      <div class="kpi">
-        <div class="kpi-num">{{ total }}</div>
-        <div class="kpi-label">历史任务</div>
-      </div>
-      <div class="kpi k-done">
-        <div class="kpi-num">{{ stats.DONE }}</div>
-        <div class="kpi-label">已完成</div>
-      </div>
-      <div class="kpi k-failed">
-        <div class="kpi-num">{{ stats.FAILED }}</div>
-        <div class="kpi-label">失败</div>
-      </div>
-      <div class="kpi k-cancelled">
-        <div class="kpi-num">{{ stats.CANCELLED }}</div>
-        <div class="kpi-label">已取消</div>
-      </div>
-    </div>
-
     <!-- 表格 -->
     <div class="table-wrap">
       <table class="table">
@@ -439,7 +412,6 @@ onMounted(refresh);
         <button v-else class="btn-mini" :class="{ active: n === page }" @click="page = n as number">{{ n }}</button>
       </template>
       <button class="btn-mini" :disabled="page >= pageCount" @click="page = Math.min(pageCount, page + 1)">下一页</button>
-      <span class="muted">最后更新：{{ relTime(lastUpdate) }}</span>
     </div>
 
     <Drawer v-model:open="detailOpen">
@@ -651,38 +623,6 @@ onMounted(refresh);
   padding: 8px 12px;
   border-radius: 8px;
   font-size: 13px;
-}
-
-.kpis {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.kpi {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 10px 16px;
-  min-width: 80px;
-}
-.k-done {
-  border-left: 3px solid var(--success);
-}
-.k-failed {
-  border-left: 3px solid var(--danger);
-}
-.k-cancelled {
-  border-left: 3px solid #a855f7;
-}
-.kpi-num {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text);
-}
-.kpi-label {
-  font-size: 12px;
-  color: var(--text-dim);
-  margin-top: 2px;
 }
 
 .table-wrap {

@@ -73,7 +73,6 @@ const stats = computed(() => {
   positions.value.forEach((p) => (m[p.state] = (m[p.state] || 0) + 1));
   return m;
 });
-const totalCount = computed(() => positions.value.length);
 
 // 前端兜底过滤（后端已按条件过滤，这里再做关键词/巷道模糊匹配）
 const filtered = computed(() => {
@@ -155,15 +154,6 @@ function onFilterChange() {
 function toggleStateChip(s: string) {
   filterState.value = filterState.value === s ? "" : s;
   onFilterChange();
-}
-function relTime(ts: number): string {
-  if (!ts) return "—";
-  const s = Math.floor((Date.now() - ts) / 1000);
-  if (s < 60) return `${s}秒前`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}分钟前`;
-  const h = Math.floor(m / 60);
-  return `${h}小时前`;
 }
 
 // ============ 库位表单（新增/编辑） ============
@@ -489,12 +479,8 @@ onMounted(() => {
       ⚠ 后端不可达（{{ errorMsg }}），当前展示离线演示数据；恢复后将自动回正。
     </div>
 
-    <!-- KPI + 状态 chips -->
+    <!-- 状态 chips -->
     <div class="kpis">
-      <div class="kpi">
-        <div class="kpi-num">{{ totalCount }}</div>
-        <div class="kpi-label">库位总数</div>
-      </div>
       <button
         v-for="s in stateOrder"
         :key="s"
@@ -569,7 +555,6 @@ onMounted(() => {
       <button class="btn-mini" :disabled="page >= pageCount" @click="page = Math.min(pageCount, page + 1)">
         下一页
       </button>
-      <span class="muted">最后更新：{{ relTime(lastUpdate) }}</span>
     </div>
 
     <!-- 新增/编辑抽屉 -->
@@ -832,23 +817,6 @@ onMounted(() => {
   gap: 10px;
   align-items: center;
   flex-wrap: wrap;
-}
-.kpi {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 10px 16px;
-  min-width: 96px;
-}
-.kpi-num {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text);
-}
-.kpi-label {
-  font-size: 12px;
-  color: var(--text-dim);
-  margin-top: 2px;
 }
 .chip {
   display: inline-flex;
