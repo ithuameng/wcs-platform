@@ -37,8 +37,10 @@ import {
   Cpu,
   ChevronDown,
   ArrowRight,
+  Keyboard,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
+import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
 import PositionManage from "@/views/PositionManage.vue";
@@ -280,6 +282,36 @@ const isDark = ref(false);
 const connected = ref(false);
 const checkingHealth = ref(true);
 
+// ===== 快捷键配置 =====
+const HOTKEY_STORAGE_KEY = "wcs-hotkey-mapping";
+const hotkeyMapping = ref<Record<string, string>>({});
+const hotkeyDrawerOpen = ref(false);
+
+const allPageItems = computed(() => {
+  const items: { key: string; label: string; desc: string; icon: any }[] = [];
+  for (const g of navGroups) {
+    for (const it of g.items) {
+      items.push({ key: it.key, label: it.label, desc: it.desc, icon: it.icon });
+    }
+  }
+  return items;
+});
+
+function loadHotkeyMapping() {
+  try {
+    const saved = localStorage.getItem(HOTKEY_STORAGE_KEY);
+    if (saved) {
+      hotkeyMapping.value = JSON.parse(saved);
+    }
+  } catch {
+    hotkeyMapping.value = {};
+  }
+}
+
+function applyHotkeyMapping(mapping: Record<string, string>) {
+  hotkeyMapping.value = { ...mapping };
+}
+
 // ===== 顶部一级/二级菜单 =====
 const openGroup = ref<string | null>(null);
 const menuRef = ref<HTMLElement | null>(null);
@@ -364,6 +396,8 @@ function toggleFullscreen() {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (hotkeyDrawerOpen.value) return;
+
   if (e.key === "Escape") {
     if (openGroup.value) openGroup.value = null;
     if (isFullscreen.value) isFullscreen.value = false;
@@ -373,6 +407,31 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault();
     isFullscreen.value = !isFullscreen.value;
     return;
+  }
+
+  const target = e.target as HTMLElement;
+  if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable) {
+    return;
+  }
+
+  const parts: string[] = [];
+  if (e.ctrlKey) parts.push("Ctrl");
+  if (e.altKey) parts.push("Alt");
+  if (e.shiftKey) parts.push("Shift");
+  if (e.metaKey) parts.push("Meta");
+
+  const ignore = ["Control", "Alt", "Shift", "Meta"];
+  if (!ignore.includes(e.key)) {
+    parts.push(e.key.length === 1 ? e.key.toUpperCase() : e.key);
+  }
+
+  if (parts.length === 0) return;
+  const combo = parts.join("+");
+
+  const pageKey = hotkeyMapping.value[combo] as PageKey | undefined;
+  if (pageKey && pages[pageKey]) {
+    e.preventDefault();
+    navigateTo(pageKey);
   }
 }
 
@@ -516,6 +575,8 @@ onMounted(() => {
   document.addEventListener("click", onDocClick);
   // 初始化向导检测
   checkSetup();
+  // 加载快捷键配置
+  loadHotkeyMapping();
 });
 
 // 页面记忆：保存变化
@@ -652,6 +713,9 @@ onUnmounted(() => {
           <Minimize v-if="isFullscreen" :size="16" />
           <Maximize v-else :size="16" />
         </button>
+        <button class="act-btn" @click="hotkeyDrawerOpen = true" title="快捷键配置">
+          <Keyboard :size="16" />
+        </button>
         <span class="clock mono">
           <span class="clock-date">{{ clockDate }}</span>
           <span class="clock-time">
@@ -710,6 +774,13 @@ onUnmounted(() => {
       <Minimize :size="18" />
       <span>退出全屏</span>
     </button>
+
+    <!-- 快捷键配置抽屉 -->
+    <HotkeyDrawer
+      v-model:open="hotkeyDrawerOpen"
+      :pages="allPageItems"
+      @apply="applyHotkeyMapping"
+    />
 
   </div>
 </template>
