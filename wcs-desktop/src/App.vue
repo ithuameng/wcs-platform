@@ -57,7 +57,6 @@ import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
 import StrategyPlugin from "@/views/StrategyPlugin.vue";
 import DigitalTwin3D from "@/views/DigitalTwin3D.vue";
 import SetupWizard from "@/views/SetupWizard.vue";
-import PlcOverview from "@/views/plc/PlcOverview.vue";
 import DeviceManage from "@/views/plc/DeviceManage.vue";
 import VariableManage from "@/views/plc/VariableManage.vue";
 import ProductManage from "@/views/plc/ProductManage.vue";
@@ -199,7 +198,6 @@ const navGroups: NavGroup[] = [
       { key: "plcVariable", label: "变量点表", desc: "寄存器与点位映射", icon: ListTree, section: "管理" },
       { key: "plcProduct", label: "产品物模型", desc: "产品与物料模型", icon: Boxes, section: "管理" },
       { key: "plcRule", label: "规则引擎", desc: "告警与联动规则", icon: Workflow, section: "管理" },
-      { key: "plcOverview", label: "设备总览", desc: "设备运行状态总览", icon: Gauge, section: "运行监控" },
       { key: "plcIo", label: "IO 监控", desc: "实时点位信号监控", icon: PlugZap, section: "运行监控" },
       { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard, section: "运行监控" },
       { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing, section: "运行监控" },
@@ -224,7 +222,6 @@ const pages: Record<PageKey, any> = {
   lab: SimulationLab,
   trace: StrategyTraceViewer,
   twin: DigitalTwin3D,
-  plcOverview: PlcOverview,
   plcDevice: DeviceManage,
   plcVariable: VariableManage,
   plcProduct: ProductManage,
