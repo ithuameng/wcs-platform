@@ -194,9 +194,9 @@ const navGroups: NavGroup[] = [
     tone2: "#38bdf8",
     toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
+      { key: "plcProduct", label: "产品物模型", desc: "产品与物料模型", icon: Boxes, section: "管理" },
       { key: "plcDevice", label: "设备管理", desc: "PLC 设备台账", icon: Router, section: "管理" },
       { key: "plcVariable", label: "变量点表", desc: "寄存器与点位映射", icon: ListTree, section: "管理" },
-      { key: "plcProduct", label: "产品物模型", desc: "产品与物料模型", icon: Boxes, section: "管理" },
       { key: "plcRule", label: "规则引擎", desc: "告警与联动规则", icon: Workflow, section: "管理" },
       { key: "plcIo", label: "IO 监控", desc: "实时点位信号监控", icon: PlugZap, section: "运行监控" },
       { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard, section: "运行监控" },
