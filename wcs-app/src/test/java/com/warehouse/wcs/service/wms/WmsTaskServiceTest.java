@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.wms;
 
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.config.SceneConfigService;
@@ -34,6 +35,7 @@ class WmsTaskServiceTest {
     private AgvTaskQueue agvTaskQueue;
     private StepExecutor stepExecutor;
     private SceneConfigService sceneConfigService;
+    private WmsCallbackService wmsCallbackService;
 
     private OrderPoolService orderPoolService;
     private AccumulationTimer accumulationTimer;
@@ -53,6 +55,7 @@ class WmsTaskServiceTest {
         agvTaskQueue = mock(AgvTaskQueue.class);
         stepExecutor = mock(StepExecutor.class);
         sceneConfigService = mock(SceneConfigService.class);
+        wmsCallbackService = mock(WmsCallbackService.class);
 
         orderPoolService = mock(OrderPoolService.class);
         accumulationTimer = mock(AccumulationTimer.class);
@@ -60,7 +63,7 @@ class WmsTaskServiceTest {
 
         // 蓄单池相关默认不注入（即关闭），需要时由 enableOrderPool() 注入
         wmsTaskService = new WmsTaskService(positionService, taskOrchestrator,
-                taskPlanStore, agvTaskQueue, stepExecutor, sceneConfigService);
+                taskPlanStore, agvTaskQueue, stepExecutor, sceneConfigService, wmsCallbackService);
 
         when(taskPlanStore.exists(anyString())).thenReturn(false);
         when(taskPlanStore.savePlan(any())).thenReturn(true);
@@ -327,5 +330,52 @@ class WmsTaskServiceTest {
         TaskPlan plan = planWithSteps(StepStatus.DONE, StepStatus.PENDING);
         assertThat(wmsTaskService.getCancelRejectReason(plan))
                 .contains("步骤1已完成取货");
+    }
+
+    // ===== 蓄单池取消回调 =====
+
+    @Test
+    @DisplayName("取消：蓄单池订单取消后回调WMS")
+    void cancelTask_pooledOrder_notifiesWms() {
+        enableOrderPool();
+        wmsTaskService.setOrderPoolService(orderPoolService);
+        wmsTaskService.setAccumulationTimer(accumulationTimer);
+        wmsTaskService.setOrderPoolOrchestrator(orderPoolOrchestrator);
+
+        when(taskPlanStore.getPlan(TASK)).thenReturn(null);
+        when(orderPoolService.cancelOrder(TASK)).thenReturn(true);
+
+        PooledOrder cancelledOrder = new PooledOrder(TASK, "OUTBOUND", "FROM-01", "TO-01",
+                "AISLE-1", 99, TaskSource.WMS);
+        when(orderPoolService.getCancelledOrder(TASK)).thenReturn(cancelledOrder);
+
+        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+
+        assertThat(result.get("success")).isEqualTo(true);
+        assertThat(result.get("source")).isEqualTo("ORDER_POOL");
+        verify(wmsCallbackService).notifyPooledOrderStatus(
+                TASK, "CANCELLED", TaskSource.WMS, "OUTBOUND", "FROM-01", "TO-01");
+    }
+
+    @Test
+    @DisplayName("取消：蓄单池WCS任务取消后不回调WMS")
+    void cancelTask_pooledSystemOrder_doesNotNotifyWms() {
+        enableOrderPool();
+        wmsTaskService.setOrderPoolService(orderPoolService);
+        wmsTaskService.setAccumulationTimer(accumulationTimer);
+        wmsTaskService.setOrderPoolOrchestrator(orderPoolOrchestrator);
+
+        when(taskPlanStore.getPlan(TASK)).thenReturn(null);
+        when(orderPoolService.cancelOrder(TASK)).thenReturn(true);
+
+        PooledOrder cancelledOrder = new PooledOrder(TASK, "OUTBOUND", "FROM-01", "TO-01",
+                "AISLE-1", 99, TaskSource.SYSTEM);
+        when(orderPoolService.getCancelledOrder(TASK)).thenReturn(cancelledOrder);
+
+        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+
+        assertThat(result.get("success")).isEqualTo(true);
+        verify(wmsCallbackService).notifyPooledOrderStatus(
+                TASK, "CANCELLED", TaskSource.SYSTEM, "OUTBOUND", "FROM-01", "TO-01");
     }
 }

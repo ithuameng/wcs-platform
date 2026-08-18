@@ -57,6 +57,9 @@ public class OrderPoolService {
     /** 已出池、正在编排中的订单暂存区（编排成功/失败后从这里移除） */
     private final Map<String, PooledOrder> orchestratingMap = new ConcurrentHashMap<>();
 
+    /** 最近取消的订单缓存（用于回调WMS时获取订单信息，获取后自动移除） */
+    private final Map<String, PooledOrder> cancelledOrderCache = new ConcurrentHashMap<>();
+
     /** 入池订单总数（累计，含已出池） */
     private volatile long totalPooledCount = 0;
 
@@ -521,6 +524,7 @@ public class OrderPoolService {
                 indexLock.writeLock().unlock();
             }
             order.setStatus(OrderStatus.CANCELLED);
+            cancelledOrderCache.put(taskNo, order);
             deleteFromDb(taskNo);
             // 仅出库任务需要释放预占的接驳位，入库任务在编排前无资源占用
             if (order.isOutbound()) {
@@ -538,6 +542,7 @@ public class OrderPoolService {
         PooledOrder orchestratingOrder = orchestratingMap.remove(taskNo);
         if (orchestratingOrder != null) {
             orchestratingOrder.setStatus(OrderStatus.CANCELLED);
+            cancelledOrderCache.put(taskNo, orchestratingOrder);
             deleteFromDb(taskNo);
             // 仅出库任务需释放预占位
             if (orchestratingOrder.isOutbound()) {
@@ -548,6 +553,16 @@ public class OrderPoolService {
         }
 
         return false;
+    }
+
+    /**
+     * 获取已取消的订单信息（用于回调WMS），获取后自动从缓存中移除。
+     *
+     * @param taskNo 任务号
+     * @return 已取消的订单，如果不存在则返回null
+     */
+    public PooledOrder getCancelledOrder(String taskNo) {
+        return cancelledOrderCache.remove(taskNo);
     }
 
     /**

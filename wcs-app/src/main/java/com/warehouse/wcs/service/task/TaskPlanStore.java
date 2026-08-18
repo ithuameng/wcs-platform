@@ -489,6 +489,20 @@ public class TaskPlanStore {
     }
 
     /**
+     * 步骤被取消时调用（仅持久化，不触发WMS回调）。
+     * 由 StepExecutor.cancelExecutingStep() 调用，
+     * 取消流程的WMS回调统一由 cancelPlan() 中的 CANCELLED 状态触发。
+     */
+    public void onStepCancelled(TaskStep step) {
+        try {
+            updateStepInDb(step);
+            log.debug("步骤持久化(CANCELLED): stepId={}", step.getStepId());
+        } catch (Exception e) {
+            log.error("步骤状态持久化失败(CANCELLED): stepId={}", step.getStepId(), e);
+        }
+    }
+
+    /**
      * 步骤重试时调用：重置为 PENDING 并持久化
      * 由 StepExecutor.retryFailedStep() 调用
      */

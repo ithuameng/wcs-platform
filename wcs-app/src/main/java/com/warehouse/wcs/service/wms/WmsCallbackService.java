@@ -44,6 +44,30 @@ public class WmsCallbackService {
         reliableCallbackService.notifyStatus(req);
     }
 
+    /**
+     * 蓄单池订单状态变更时回写 WMS（仅 WMS 下发任务）。
+     *
+     * @param taskNo   任务号
+     * @param status   状态（如 CANCELLED）
+     * @param source   任务来源
+     * @param taskType 任务类型（INBOUND/OUTBOUND）
+     * @param fromCode 源位置（可选）
+     * @param toCode   目标位置（可选）
+     */
+    public void notifyPooledOrderStatus(String taskNo, String status, TaskSource source,
+                                         String taskType, String fromCode, String toCode) {
+        if (source != TaskSource.WMS) {
+            return;
+        }
+        CallbackRequest req = new CallbackRequest();
+        req.setTaskNo(taskNo);
+        req.setStatus(status);
+        req.setTaskType(taskType);
+        req.setFromCode(fromCode);
+        req.setToCode(toCode);
+        reliableCallbackService.notifyStatus(req);
+    }
+
     public List<WmsCallbackRetryEntity> queryCallbacks(String taskNo, String retryStatus,
                                                         LocalDateTime startTime, LocalDateTime endTime, int limit) {
         return reliableCallbackService.queryCallbacks(taskNo, retryStatus, startTime, endTime, limit);

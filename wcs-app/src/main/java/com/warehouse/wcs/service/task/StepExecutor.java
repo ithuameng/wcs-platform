@@ -472,8 +472,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
 
             step.setAgvStatus(5);
             step.setFailReason("任务已取消");
-            step.setStatus(StepStatus.FAILED);
-            taskPlanStore.onStepFailed(step);
+            step.setStatus(StepStatus.CANCELLED);
+            taskPlanStore.onStepCancelled(step);
 
             releaseAgv(step);
 

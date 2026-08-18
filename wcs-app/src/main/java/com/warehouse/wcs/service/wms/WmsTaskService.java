@@ -42,6 +42,7 @@ public class WmsTaskService {
     private final AgvTaskQueue agvTaskQueue;
     private final StepExecutor stepExecutor;
     private final SceneConfigService sceneConfigService;
+    private final WmsCallbackService wmsCallbackService;
 
     // 蓄单池相关（未启用时为 null）
     private OrderPoolService orderPoolService;
@@ -68,13 +69,15 @@ public class WmsTaskService {
                           TaskPlanStore taskPlanStore,
                           AgvTaskQueue agvTaskQueue,
                           StepExecutor stepExecutor,
-                          SceneConfigService sceneConfigService) {
+                          SceneConfigService sceneConfigService,
+                          WmsCallbackService wmsCallbackService) {
         this.positionService = positionService;
         this.taskOrchestrator = taskOrchestrator;
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.stepExecutor = stepExecutor;
         this.sceneConfigService = sceneConfigService;
+        this.wmsCallbackService = wmsCallbackService;
     }
 
     // ================= 任务接收 =================
@@ -521,6 +524,13 @@ public class WmsTaskService {
     private Map<String, Object> cancelPooledOrder(String taskNo) {
         // OrderPoolService.cancelOrder 内部已处理出库订单的预占位置回滚，无需重复调用
         if (orderPoolService != null && orderPoolService.cancelOrder(taskNo)) {
+            // 回调 WMS：蓄单池订单已取消
+            PooledOrder cancelledOrder = orderPoolService.getCancelledOrder(taskNo);
+            if (cancelledOrder != null) {
+                wmsCallbackService.notifyPooledOrderStatus(
+                        taskNo, "CANCELLED", cancelledOrder.getSource(),
+                        cancelledOrder.getTaskType(), cancelledOrder.getFromCode(), cancelledOrder.getToCode());
+            }
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("success", true);
             result.put("message", "蓄单池订单已取消: " + taskNo);
