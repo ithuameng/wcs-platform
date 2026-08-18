@@ -37,7 +37,7 @@ public class WmsCallbackRetryEntity {
     /** 最近一次失败的错误信息 */
     private String lastError;
 
-    /** 重试状态: SENDING / PENDING / SUCCESS / ABANDONED */
+    /** 重试状态: SENDING / PENDING / SUCCESS / FAILED / ABANDONED */
     private String retryStatus;
 
     /** 下次重试时间 */
@@ -55,5 +55,8 @@ public class WmsCallbackRetryEntity {
     public static final String STATUS_SENDING = "SENDING";
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_SUCCESS = "SUCCESS";
+    /** WMS业务失败：发送成功但WMS返回success=false，可在页面手动重试 */
+    public static final String STATUS_FAILED = "FAILED";
+    /** 放弃：超过最大重试次数仍失败，不再重试 */
     public static final String STATUS_ABANDONED = "ABANDONED";
 }

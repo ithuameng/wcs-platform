@@ -62,6 +62,11 @@
         <div class="kpi-label">待重试</div>
         <div class="kpi-bar kpi-bar-red" :style="{ width: pct(statusCounts.PENDING) + '%' }"></div>
       </div>
+      <div class="kpi-item kpi-failed">
+        <div class="kpi-num">{{ statusCounts.FAILED || 0 }}</div>
+        <div class="kpi-label">业务失败</div>
+        <div class="kpi-bar kpi-bar-red" :style="{ width: pct(statusCounts.FAILED) + '%' }"></div>
+      </div>
       <div class="kpi-item kpi-success">
         <div class="kpi-num">{{ statusCounts.SUCCESS || 0 }}</div>
         <div class="kpi-label">成功</div>
@@ -82,7 +87,7 @@
             <th style="width:50px">#</th>
             <th style="width:160px">任务编号</th>
             <th style="width:80px">任务状态</th>
-            <th style="width:100px">回调状态</th>
+            <th style="width:120px">回调状态</th>
             <th style="width:70px">重试</th>
             <th style="width:165px">下次重试</th>
             <th>最近错误</th>
@@ -122,7 +127,7 @@
                   <FileText :size="14" />
                 </button>
                 <button
-                  v-if="row.retryStatus === 'ABANDONED' || row.retryStatus === 'PENDING'"
+                  v-if="row.retryStatus === 'ABANDONED' || row.retryStatus === 'PENDING' || row.retryStatus === 'FAILED'"
                   class="btn-icon btn-icon-primary"
                   title="立即重试"
                   @click.stop="doRetry(row)"
@@ -438,7 +443,7 @@ onMounted(fetchData);
 
 // ==================== 演示数据 ====================
 function demoData(): CallbackResponse {
-  const statuses = ["SUCCESS", "PENDING", "SENDING", "ABANDONED"];
+  const statuses = ["SUCCESS", "PENDING", "SENDING", "FAILED", "ABANDONED"];
   const tasks = [
     "TASK-20260727-0001",
     "TASK-20260727-0002",
@@ -454,7 +459,7 @@ function demoData(): CallbackResponse {
     payloadJson: JSON.stringify({ taskNo, status: i < 2 ? "DONE" : "CREATED" }),
     retryCount: i === 3 ? 3 : i === 5 ? 5 : Math.min(i, 2),
     maxRetries: 5,
-    lastError: i === 1 ? null : i === 3 ? "connect timed out" : i === 5 ? "HTTP 500" : null,
+    lastError: i === 1 ? null : i === 3 ? "不支持的status: CANCELLED" : i === 5 ? "HTTP 500" : null,
     retryStatus: statuses[i % statuses.length],
     nextRetryTime: i % 2 === 0 ? new Date(Date.now() + (i + 1) * 60000).toISOString() : null,
     createTime: new Date(Date.now() - i * 3600000).toISOString(),

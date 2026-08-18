@@ -359,6 +359,7 @@ export const CALLBACK_STATUS_MAP: Record<string, { label: string; color: string 
   SENDING: { label: "发送中", color: "#f59e0b" },
   PENDING: { label: "待重试", color: "#ef4444" },
   SUCCESS: { label: "成功", color: "#22c55e" },
+  FAILED: { label: "业务失败", color: "#ef4444" },
   ABANDONED: { label: "已放弃", color: "#6b7280" },
 };
 

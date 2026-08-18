@@ -108,7 +108,16 @@ public class ReliableCallbackService {
                 String response = HttpClientUtils.sendPost(
                         config.getUrl(), payloadJson, config.getTimeOut());
                 log.info("[可靠回调] {} -> {} 响应: {}", taskNo, req.getStatus(), response);
-                markSuccess(recordId);
+
+                // 解析WMS响应，判断业务是否成功
+                String wmsMessage = parseWmsResponse(response);
+                if (wmsMessage != null) {
+                    // WMS返回success=false，标记为FAILED（可重试）
+                    log.warn("[可靠回调] WMS业务失败: taskNo={}, status={}, message={}", taskNo, req.getStatus(), wmsMessage);
+                    markFailed(recordId, wmsMessage);
+                } else {
+                    markSuccess(recordId);
+                }
             } catch (Exception e) {
                 log.error("[可靠回调] 发送失败: taskNo={}, status={}, retryEnabled={}, error={}",
                         taskNo, req.getStatus(), retryEnabled, e.getMessage());
@@ -146,6 +155,46 @@ public class ReliableCallbackService {
         } catch (Exception ex) {
             log.error("[可靠回调] 更新成功状态失败: id={}, error={}", id, ex.getMessage());
         }
+    }
+
+    /**
+     * WMS业务失败：发送成功但WMS返回success=false。
+     * 标记为FAILED，记录失败原因，可手动重试。
+     */
+    private void markFailed(Long id, String wmsMessage) {
+        try {
+            retryMapper.update(null,
+                    new LambdaUpdateWrapper<WmsCallbackRetryEntity>()
+                            .eq(WmsCallbackRetryEntity::getId, id)
+                            .set(WmsCallbackRetryEntity::getRetryStatus,
+                                    WmsCallbackRetryEntity.STATUS_FAILED)
+                            .set(WmsCallbackRetryEntity::getLastError, truncate(wmsMessage, 500)));
+        } catch (Exception ex) {
+            log.error("[可靠回调] 更新失败状态失败: id={}, error={}", id, ex.getMessage());
+        }
+    }
+
+    /**
+     * 解析WMS响应，判断业务是否成功。
+     *
+     * @return WMS返回的失败原因（success=false时），成功返回null
+     */
+    private String parseWmsResponse(String response) {
+        if (response == null || response.isEmpty()) {
+            return null;
+        }
+        try {
+            com.fasterxml.jackson.databind.JsonNode root = objectMapper.readTree(response);
+            com.fasterxml.jackson.databind.JsonNode successNode = root.get("success");
+            if (successNode != null && !successNode.asBoolean(true)) {
+                // success=false，提取message
+                com.fasterxml.jackson.databind.JsonNode messageNode = root.get("message");
+                return messageNode != null ? messageNode.asText() : "WMS返回success=false";
+            }
+        } catch (Exception e) {
+            log.warn("[可靠回调] 解析WMS响应失败: {}, response={}", e.getMessage(), response);
+        }
+        return null;
     }
 
     private void markPendingForRetry(Long id, Exception error) {
@@ -260,6 +309,9 @@ public class ReliableCallbackService {
         long success = all.stream()
                 .filter(e -> WmsCallbackRetryEntity.STATUS_SUCCESS.equals(e.getRetryStatus()))
                 .count();
+        long failed = all.stream()
+                .filter(e -> WmsCallbackRetryEntity.STATUS_FAILED.equals(e.getRetryStatus()))
+                .count();
         long abandoned = all.stream()
                 .filter(e -> WmsCallbackRetryEntity.STATUS_ABANDONED.equals(e.getRetryStatus()))
                 .count();
@@ -267,6 +319,7 @@ public class ReliableCallbackService {
         map.put("total", (long) all.size());
         map.put("pending", pending);
         map.put("success", success);
+        map.put("failed", failed);
         map.put("abandoned", abandoned);
         return map;
     }
