@@ -1,6 +1,6 @@
 package com.warehouse.wcs.model;
 
-import java.util.UUID;
+import com.warehouse.wcs.utils.SnowflakeIdGenerator;
 
 /**
  * 任务步骤定义
@@ -43,7 +43,7 @@ public class TaskStep {
                     PositionState expectFromState, PositionState expectToState,
                     PositionState afterFromState, PositionState afterToState,
                     String requestData, String storageAisleCode) {
-        this.stepId = "STEP_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        this.stepId = SnowflakeIdGenerator.nextStepId();
         this.taskNo = taskNo;
         this.stepNo = stepNo;
         this.stepType = stepType;

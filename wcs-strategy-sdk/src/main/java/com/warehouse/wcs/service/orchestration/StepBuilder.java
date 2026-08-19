@@ -8,8 +8,7 @@ import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.position.PositionService;
-
-import java.util.UUID;
+import com.warehouse.wcs.utils.SnowflakeIdGenerator;
 
 /**
  * 步骤构建工具类
@@ -43,10 +42,12 @@ public final class StepBuilder {
     }
 
     /**
-     * 生成步骤唯一 ID，与 {@link TaskStep} 构造器内生成规则一致。
+     * 生成步骤唯一 ID，使用雪花算法保证全局唯一、时间有序。
+     *
+     * @return STEP_ + 19位雪花ID
      */
     public static String generateStepId() {
-        return "STEP_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        return SnowflakeIdGenerator.nextStepId();
     }
 
     /**
