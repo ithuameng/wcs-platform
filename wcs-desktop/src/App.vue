@@ -259,16 +259,6 @@ function handleClick(it: NavItem) {
   navigateTo(it.key);
 }
 
-/** 点击品牌 LOGO 返回首页（分屏模式下同时退出分屏） */
-function goHome() {
-  if (splitMode.value) {
-    splitMode.value = false;
-    crossHL.clear();
-  }
-  active.value = "home";
-  closeMenu();
-}
-
 const clockDate = ref('');
 const clockH = ref('00');
 const clockM = ref('00');
@@ -621,7 +611,7 @@ onUnmounted(() => {
 
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav" :class="{ 'fullscreen-hide': isFullscreen }">
-      <div class="brand" @click="goHome" title="回到首页">
+      <div class="brand">
         <div class="logo"><WcsLogo :size="36" /></div>
         <div class="brand-txt">
           <strong>衡枢 HelmNex</strong>
@@ -816,12 +806,7 @@ onUnmounted(() => {
   border-right: 1px solid var(--border);
   height: 36px;
   flex-shrink: 0;
-  cursor: pointer;
   border-radius: 10px;
-  transition: opacity 0.15s;
-}
-.brand:hover {
-  opacity: 0.82;
 }
 .logo {
   width: 36px;
