@@ -190,10 +190,14 @@ const ctxStates = computed(() => {
   return states.filter((s) => s !== pos.state);
 });
 
-const ctxMenuStyle = computed(() => ({
-  left: Math.min(ctxMenu.value.x, window.innerWidth - 200) + "px",
-  top: Math.min(ctxMenu.value.y, window.innerHeight - ctxStates.value.length * 36 - 40) + "px",
-}));
+const ctxMenuStyle = computed(() => {
+  // 菜单实际高度估算：标题 + 复制 + 分隔 + 快捷创建(3项) + 分隔 + 状态修改(5项)
+  const menuHeight = 500;
+  return {
+    left: Math.min(ctxMenu.value.x, window.innerWidth - 200) + "px",
+    top: Math.min(ctxMenu.value.y, window.innerHeight - menuHeight) + "px",
+  };
+});
 
 function onCellContextMenu(e: MouseEvent, p: Position) {
   if (creatingTask.value || p._empty) return;
