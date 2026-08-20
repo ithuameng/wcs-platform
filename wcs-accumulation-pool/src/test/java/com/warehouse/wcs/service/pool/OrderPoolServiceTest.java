@@ -182,6 +182,32 @@ class OrderPoolServiceTest {
     }
 
     @Test
+    @DisplayName("预热 matcher 排除全部订单后，巷道索引保留（防幽灵订单）")
+    void pollByAisleMatching_skippedKeepsAisleIndex() {
+        pool.addOrder(in("T1", "A", 99));
+
+        // 第一轮预热取单：matcher 全通过，订单出池
+        PooledOrder polled = pool.pollByAisleMatching("A", o -> true);
+        assertThat(polled).isNotNull();
+
+        // 模拟预热 skipped 分支：orchestrateSingle 将状态设回 POOLING 并回池
+        polled.setStatus(OrderStatus.POOLING);
+        pool.rollbackOrchestration("T1");
+        assertThat(pool.getCurrentSize()).isEqualTo(1);
+
+        // 第二轮预热：该订单已被 skippedTasks 排除（matcher 全拒绝），应返回 null
+        assertThat(pool.pollByAisleMatching("A", o -> false)).isNull();
+
+        // 回归点：订单仍在主池且巷道索引必须保留（不能被 pollByAisleMatching 清掉）
+        assertThat(pool.getCurrentSize()).isEqualTo(1);
+        assertThat(pool.getAisleOrderCounts())
+                .extracting(Map.Entry::getKey, Map.Entry::getValue)
+                .contains(org.assertj.core.groups.Tuple.tuple("A", 1));
+        // 索引未丢失：后续仍能正常出池
+        assertThat(pool.pollByAisle("A")).isNotNull();
+    }
+
+    @Test
     @DisplayName("并发入池：多线程同时加入不丢单、不重复")
     void concurrentAdd_noLoss() throws InterruptedException {
         int n = 200;

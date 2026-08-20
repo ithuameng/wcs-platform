@@ -343,13 +343,26 @@ public class OrderPoolService {
                     return order;
                 }
             }
-            // 列表中没有可编排订单（异常状态），清理
-            aisleIndex.remove(aisleCode);
+            // 列表中没有可编排订单（异常状态）时才清理键。
+            // 注意：不能仅因"没有匹配 matcher 的订单"就删除键 —— 被 matcher 跳过的订单
+            // 仍是合法的 POOLING/FAILED 待编排订单，若删键会导致订单滞留 orderMap 却不在
+            // aisleIndex（幽灵订单），selectTargetAisle/getAisleOrderCounts 将永远看不到它。
+            boolean hasEligible = false;
+            for (PooledOrder o : list) {
+                if (o.getStatus() == OrderStatus.POOLING || o.getStatus() == OrderStatus.FAILED) {
+                    hasEligible = true;
+                    break;
+                }
+            }
+            if (!hasEligible) {
+                aisleIndex.remove(aisleCode);
+            }
             return null;
         } finally {
             indexLock.writeLock().unlock();
         }
     }
+
     /**
      * 确认编排成功：从暂存区彻底移除订单
      */
