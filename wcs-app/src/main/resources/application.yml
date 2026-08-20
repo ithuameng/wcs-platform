@@ -19,9 +19,9 @@ spring:
   # MySQL 数据源配置
   # ==========================================
   datasource:
-    url: jdbc:mysql://localhost:3306/wcs-platform?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://8.130.23.105:3306/wcs-platform?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
     username: root
-    password: root
+    password: qwe123..
     driver-class-name: com.mysql.cj.jdbc.Driver
 
 # ==========================================
@@ -100,7 +100,7 @@ wcs:
   # ==========================================
   # false = 不加载任何 PLC 相关 Bean：不轮询、不连接、不监听、不暴露 API，所有 PLC 代码零执行
   plc:
-    enabled: false
+    enabled: true
 
   # ==========================================
   # IO 模块（光电传感器无线模块）后台轮询
@@ -109,7 +109,7 @@ wcs:
   # 业务侧通过 @EventListener(PlcDataEvent.class) 即可监听。
   io-module:
     # 启用后服务端定时轮询所有 protocol=MODBUS_IO 的设备（连接/IP 来自 t_plc_device，无需在此硬编码）
-    enabled: false
+    enabled: true
     poll-interval-ms: 500
     # 以下为可选默认值，仅当 t_plc_device 中缺省时使用；现代实践推荐设备信息入库
     ip: 192.168.1.105
