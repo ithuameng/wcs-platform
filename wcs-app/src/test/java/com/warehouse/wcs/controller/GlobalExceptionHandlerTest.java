@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.entry;
 
 /**
  * 全局异常处理器单元测试
@@ -73,25 +72,31 @@ class GlobalExceptionHandlerTest {
     // ==================== NoSuchElementException ====================
 
     @Test
-    void handleNotFound_returns404WithErrorBody() {
+    void handleNotFound_returns404WithStandardBody() {
         NoSuchElementException ex = new NoSuchElementException("场景不存在");
 
-        ResponseEntity<Map<String, String>> resp = handler.handleNotFound(ex);
+        ResponseEntity<Map<String, Object>> resp = handler.handleNotFound(ex);
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(resp.getBody()).containsEntry("error", "场景不存在");
+        Map<String, Object> body = resp.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body).containsEntry("success", false);
+        assertThat(body).containsEntry("message", "场景不存在");
     }
 
     // ==================== IllegalArgumentException ====================
 
     @Test
-    void handleBadRequest_returns400WithErrorBody() {
+    void handleBadRequest_returns400WithStandardBody() {
         IllegalArgumentException ex = new IllegalArgumentException("参数不合法: aisleCode 为空");
 
-        ResponseEntity<Map<String, String>> resp = handler.handleBadRequest(ex);
+        ResponseEntity<Map<String, Object>> resp = handler.handleBadRequest(ex);
 
         assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(resp.getBody()).containsEntry("error", "参数不合法: aisleCode 为空");
+        Map<String, Object> body = resp.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body).containsEntry("success", false);
+        assertThat(body).containsEntry("message", "参数不合法: aisleCode 为空");
     }
 
     // ==================== RuntimeException ====================
