@@ -1,5 +1,6 @@
 package com.warehouse.wcs;
 
+import com.warehouse.wcs.annotation.EnableWcs;
 import org.mybatis.spring.annotation.MapperScan;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +23,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @MapperScan("com.warehouse.wcs.mapper")
 @EnableScheduling
+@EnableWcs
 public class WcsApplication {
 
     private static final Logger log = LoggerFactory.getLogger(WcsApplication.class);
