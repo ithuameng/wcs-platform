@@ -483,7 +483,14 @@ public class SceneConfigService implements SceneConfigProvider {
             int sceneVal = scene.getAccumulationSeconds();
             if (sceneVal != timer.getAccumulationSeconds()) {
                 timer.setAccumulationSeconds(sceneVal);
-                log.info("蓄单倒计时已同步: {}s (来自场景 {})", sceneVal, scene.getSceneCode());
+                // 若倒计时已在运行（如重启后从数据库恢复的 POOLING 订单），
+                // 用场景配置的新时长重新开始，避免沿用 yml 默认值(60s)启动的旧倒计时
+                if (timer.isCounting()) {
+                    timer.reset();
+                    log.info("蓄单倒计时已用新时长重新开始: {}s (来自场景 {})", sceneVal, scene.getSceneCode());
+                } else {
+                    log.info("蓄单倒计时已同步: {}s (来自场景 {})", sceneVal, scene.getSceneCode());
+                }
             }
         } catch (Exception ignored) {
         }
