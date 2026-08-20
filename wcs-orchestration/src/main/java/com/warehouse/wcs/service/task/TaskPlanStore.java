@@ -9,9 +9,9 @@ import com.warehouse.wcs.mapper.TaskPlanMapper;
 import com.warehouse.wcs.mapper.TaskStepMapper;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
-import com.warehouse.wcs.service.wms.WmsCallbackService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.spi.AisleTaskCompletionCallback;
+import com.warehouse.wcs.spi.TaskStatusNotifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +48,9 @@ public class TaskPlanStore {
     private final TaskPlanMapper taskPlanMapper;
     private final TaskStepMapper taskStepMapper;
     private final AgvTaskQueue agvTaskQueue;
-    private final WmsCallbackService wmsCallbackService;
+
+    /** 任务状态通知 SPI（可选依赖，WMS 对接方注入；框架自身不依赖任何外部系统） */
+    private TaskStatusNotifier taskStatusNotifier;
 
     /** 巷道任务完成回调（可选依赖，蓄单池启用时由 OrderPoolOrchestrator 注入） */
     private AisleTaskCompletionCallback aisleTaskCompletionCallback;
@@ -59,18 +61,35 @@ public class TaskPlanStore {
 
     public TaskPlanStore(TaskPlanMapper taskPlanMapper,
                          TaskStepMapper taskStepMapper,
-                         AgvTaskQueue agvTaskQueue,
-                         WmsCallbackService wmsCallbackService) {
+                         AgvTaskQueue agvTaskQueue) {
         this.taskPlanMapper = taskPlanMapper;
         this.taskStepMapper = taskStepMapper;
         this.agvTaskQueue = agvTaskQueue;
-        this.wmsCallbackService = wmsCallbackService;
+    }
+
+    @Autowired(required = false)
+    @Lazy
+    public void setTaskStatusNotifier(TaskStatusNotifier notifier) {
+        this.taskStatusNotifier = notifier;
     }
 
     @Autowired(required = false)
     @Lazy
     public void setAisleTaskCompletionCallback(AisleTaskCompletionCallback callback) {
         this.aisleTaskCompletionCallback = callback;
+    }
+
+    /** 任务状态通知：有 SPI 实现则通知，无则跳过（框架可脱离 WMS 独立运行） */
+    private void notifyStatus(TaskPlan plan, String status) {
+        if (taskStatusNotifier == null) {
+            return;
+        }
+        try {
+            taskStatusNotifier.notifyStatus(plan, status);
+        } catch (Exception e) {
+            log.warn("任务状态通知失败: taskNo={}, status={}, error={}",
+                    plan.getTaskNo(), status, e.getMessage());
+        }
     }
 
     // ==================== 启动恢复 ====================
@@ -286,8 +305,8 @@ public class TaskPlanStore {
         // 2. 持久化到数据库（失败则回滚内存并返回 false）
         try {
             persistPlan(plan);
-            // 通知 WMS：任务已创建
-            wmsCallbackService.notifyStatus(plan, "CREATED");
+            // 通知任务状态 SPI：任务已创建
+            notifyStatus(plan, "CREATED");
             return true;
         } catch (Exception e) {
             log.error("任务计划持久化失败 taskNo={}，回滚内存", plan.getTaskNo(), e);
@@ -392,8 +411,8 @@ public class TaskPlanStore {
             log.info("任务计划已取消: taskNo={}, 类型={}, 总步骤={}",
                     taskNo, plan.getTaskType(), plan.getTotalSteps());
 
-            // 通知 WMS：任务已取消
-            wmsCallbackService.notifyStatus(plan, "CANCELLED");
+            // 通知任务状态 SPI：任务已取消
+            notifyStatus(plan, "CANCELLED");
 
             // 通知蓄单池编排器：该任务已取消（不算成功完成）
             if (aisleTaskCompletionCallback != null) {
@@ -425,10 +444,10 @@ public class TaskPlanStore {
             updateStepInDb(step);
             updatePlanStatusInDb(step.getTaskNo(), "EXECUTING");
             log.debug("步骤持久化(EXECUTING): stepId={}", step.getStepId());
-            // 通知 WMS：任务开始执行
+            // 通知任务状态 SPI：任务开始执行
             TaskPlan plan = planMap.get(step.getTaskNo());
             if (plan != null) {
-                wmsCallbackService.notifyStatus(plan, "EXECUTING");
+                notifyStatus(plan, "EXECUTING");
             }
         } catch (Exception e) {
             log.error("步骤状态持久化失败(EXECUTING): stepId={}", step.getStepId(), e);
@@ -451,8 +470,8 @@ public class TaskPlanStore {
             TaskPlan plan = planMap.get(step.getTaskNo());
             if (plan != null && step.getStepNo() >= plan.getTotalSteps()) {
                 updatePlanStatusInDb(step.getTaskNo(), "DONE");
-                // 通知 WMS：任务已完成
-                wmsCallbackService.notifyStatus(plan, "DONE");
+                // 通知任务状态 SPI：任务已完成
+                notifyStatus(plan, "DONE");
                 // 通知蓄单池编排器：该巷道的一个任务全部完成
                 if (aisleTaskCompletionCallback != null) {
                     try {
@@ -478,10 +497,10 @@ public class TaskPlanStore {
             updateStepInDb(step);
             updatePlanStatusInDb(step.getTaskNo(), "FAILED");
             log.debug("步骤持久化(FAILED): stepId={}", step.getStepId());
-            // 通知 WMS：任务执行失败
+            // 通知任务状态 SPI：任务执行失败
             TaskPlan plan = planMap.get(step.getTaskNo());
             if (plan != null) {
-                wmsCallbackService.notifyStatus(plan, "FAILED");
+                notifyStatus(plan, "FAILED");
             }
         } catch (Exception e) {
             log.error("步骤状态持久化失败(FAILED): stepId={}", step.getStepId(), e);

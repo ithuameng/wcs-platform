@@ -11,7 +11,7 @@ import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.queue.AgvTaskQueue;
-import com.warehouse.wcs.service.wms.WmsCallbackService;
+import com.warehouse.wcs.spi.TaskStatusNotifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +30,7 @@ class TaskPlanStoreTest {
     private TaskPlanMapper planMapper;
     private TaskStepMapper stepMapper;
     private AgvTaskQueue agvQueue;
-    private WmsCallbackService callback;
+    private TaskStatusNotifier notifier;
     private TaskPlanStore store;
 
     @BeforeEach
@@ -38,8 +38,9 @@ class TaskPlanStoreTest {
         planMapper = mock(TaskPlanMapper.class);
         stepMapper = mock(TaskStepMapper.class);
         agvQueue = mock(AgvTaskQueue.class);
-        callback = mock(WmsCallbackService.class);
-        store = new TaskPlanStore(planMapper, stepMapper, agvQueue, callback);
+        notifier = mock(TaskStatusNotifier.class);
+        store = new TaskPlanStore(planMapper, stepMapper, agvQueue);
+        store.setTaskStatusNotifier(notifier);
     }
 
     // ==================== 启动恢复 Phase 1: recoverFromDb ====================
