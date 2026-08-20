@@ -1,5 +1,6 @@
 package com.warehouse.wcs.spi;
 
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 
 /**
@@ -20,4 +21,20 @@ public interface TaskStatusNotifier {
      * @param status 状态码：CREATED / EXECUTING / DONE / FAILED / CANCELLED
      */
     void notifyStatus(TaskPlan plan, String status);
+
+    /**
+     * 通知蓄单池订单状态变更（无任务计划时使用，如蓄单池内订单被取消）。
+     * <p>默认空实现：宿主无需该通知时可不重写。</p>
+     *
+     * @param taskNo   任务号
+     * @param status   状态（如 CANCELLED）
+     * @param source   任务来源
+     * @param taskType 任务类型（INBOUND/OUTBOUND）
+     * @param fromCode 源位置（可选）
+     * @param toCode   目标位置（可选）
+     */
+    default void notifyPooledOrderStatus(String taskNo, String status, TaskSource source,
+                                         String taskType, String fromCode, String toCode) {
+        // 默认不处理
+    }
 }

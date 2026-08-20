@@ -1,17 +1,16 @@
-package com.warehouse.wcs.service.wms;
+package com.warehouse.wcs.service.task;
 
 import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
-import com.warehouse.wcs.service.config.SceneConfigService;
+import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
 import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.orchestration.TaskOrchestrator;
 import com.warehouse.wcs.service.pool.AccumulationTimer;
 import com.warehouse.wcs.service.pool.OrderPoolService;
 import com.warehouse.wcs.service.position.PositionService;
-import com.warehouse.wcs.service.task.StepExecutor;
-import com.warehouse.wcs.service.task.TaskPlanStore;
+import com.warehouse.wcs.spi.TaskStatusNotifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,24 +23,25 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * WmsTaskService 测试（缺口 A）：WMS 任务接收/取消/腾位兜底。
+ * TaskCommandService 测试（原 WmsTaskService 逻辑下沉后）：
+ * WMS 任务接收/取消/腾位兜底。
  * 通过 mock 全部依赖，覆盖直接编排、蓄单池入池、出库缓存区腾位、取消可行性判定。
  */
-class WmsTaskServiceTest {
+class TaskCommandServiceTest {
 
     private PositionService positionService;
     private TaskOrchestrator taskOrchestrator;
     private TaskPlanStore taskPlanStore;
     private AgvTaskQueue agvTaskQueue;
     private StepExecutor stepExecutor;
-    private SceneConfigService sceneConfigService;
-    private WmsCallbackService wmsCallbackService;
+    private SceneConfigProvider sceneConfigProvider;
+    private TaskStatusNotifier taskStatusNotifier;
 
     private OrderPoolService orderPoolService;
     private AccumulationTimer accumulationTimer;
     private OrderPoolOrchestrator orderPoolOrchestrator;
 
-    private WmsTaskService wmsTaskService;
+    private TaskCommandService taskCommandService;
 
     private static final String TASK = "WMSTASK-001";
     private static final String FROM = "INB-01";
@@ -54,16 +54,18 @@ class WmsTaskServiceTest {
         taskPlanStore = mock(TaskPlanStore.class);
         agvTaskQueue = mock(AgvTaskQueue.class);
         stepExecutor = mock(StepExecutor.class);
-        sceneConfigService = mock(SceneConfigService.class);
-        wmsCallbackService = mock(WmsCallbackService.class);
+        sceneConfigProvider = mock(SceneConfigProvider.class);
+        taskStatusNotifier = mock(TaskStatusNotifier.class);
 
         orderPoolService = mock(OrderPoolService.class);
         accumulationTimer = mock(AccumulationTimer.class);
         orderPoolOrchestrator = mock(OrderPoolOrchestrator.class);
 
         // 蓄单池相关默认不注入（即关闭），需要时由 enableOrderPool() 注入
-        wmsTaskService = new WmsTaskService(positionService, taskOrchestrator,
-                taskPlanStore, agvTaskQueue, stepExecutor, sceneConfigService, wmsCallbackService);
+        taskCommandService = new TaskCommandService(positionService, taskOrchestrator,
+                taskPlanStore, agvTaskQueue, stepExecutor);
+        taskCommandService.setSceneConfigProvider(sceneConfigProvider);
+        taskCommandService.setTaskStatusNotifier(taskStatusNotifier);
 
         when(taskPlanStore.exists(anyString())).thenReturn(false);
         when(taskPlanStore.savePlan(any())).thenReturn(true);
@@ -100,10 +102,10 @@ class WmsTaskServiceTest {
     private void enableOrderPool() {
         when(orderPoolOrchestrator.isEnabled()).thenReturn(true);
         SceneConfig scene = SceneConfig.builder().orderPoolEnabled(true).build();
-        when(sceneConfigService.getActiveScene()).thenReturn(scene);
-        wmsTaskService.setOrderPoolService(orderPoolService);
-        wmsTaskService.setAccumulationTimer(accumulationTimer);
-        wmsTaskService.setOrderPoolOrchestrator(orderPoolOrchestrator);
+        when(sceneConfigProvider.getActiveScene()).thenReturn(scene);
+        taskCommandService.setOrderPoolService(orderPoolService);
+        taskCommandService.setAccumulationTimer(accumulationTimer);
+        taskCommandService.setOrderPoolOrchestrator(orderPoolOrchestrator);
     }
 
     // ===== 入库/出库/移库 直接编排 =====
@@ -114,7 +116,7 @@ class WmsTaskServiceTest {
         TaskPlan plan = aPlan();
         when(taskOrchestrator.buildInboundPlan(TASK, FROM, TO)).thenReturn(plan);
 
-        Map<String, Object> result = wmsTaskService.processInbound(TASK, FROM, TO);
+        Map<String, Object> result = taskCommandService.processInbound(TASK, FROM, TO);
 
         assertThat(result.get("success")).isEqualTo(true);
         assertThat(result.get("taskType")).isEqualTo("入库");
@@ -127,7 +129,7 @@ class WmsTaskServiceTest {
     @DisplayName("入库：任务号重复 → 抛异常")
     void processInbound_duplicate() {
         when(taskPlanStore.exists(TASK)).thenReturn(true);
-        assertThatThrownBy(() -> wmsTaskService.processInbound(TASK, FROM, TO))
+        assertThatThrownBy(() -> taskCommandService.processInbound(TASK, FROM, TO))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("任务号重复");
     }
@@ -138,7 +140,7 @@ class WmsTaskServiceTest {
         TaskPlan plan = aPlan();
         when(taskOrchestrator.buildOutboundPlan(TASK, FROM, null)).thenReturn(plan);
 
-        Map<String, Object> result = wmsTaskService.processOutbound(TASK, FROM);
+        Map<String, Object> result = taskCommandService.processOutbound(TASK, FROM);
 
         assertThat(result.get("success")).isEqualTo(true);
         assertThat(result.get("toCode")).isEqualTo("T1");
@@ -150,7 +152,7 @@ class WmsTaskServiceTest {
         TaskPlan plan = aPlan();
         when(taskOrchestrator.buildMovePlan(TASK, FROM, TO)).thenReturn(plan);
 
-        Map<String, Object> result = wmsTaskService.processMove(TASK, FROM, TO, null);
+        Map<String, Object> result = taskCommandService.processMove(TASK, FROM, TO, null);
 
         assertThat(result.get("success")).isEqualTo(true);
     }
@@ -167,7 +169,7 @@ class WmsTaskServiceTest {
                 PositionState.FREE, PositionState.HAS_RACK, "{}", null));
         when(taskOrchestrator.tryVacateOutboundBuffer(anyString())).thenReturn(vacatePlan);
 
-        Map<String, Object> result = wmsTaskService.processOutbound(TASK, FROM);
+        Map<String, Object> result = taskCommandService.processOutbound(TASK, FROM);
 
         assertThat(result.get("success")).isEqualTo(false);
         assertThat(result.get("reason")).isEqualTo("OUTBOUND_BUFFER_FULL");
@@ -183,7 +185,7 @@ class WmsTaskServiceTest {
         when(taskOrchestrator.tryVacateOutboundBuffer(anyString())).thenReturn(null);
         when(taskOrchestrator.getLastFailureSummary()).thenReturn("无可用 OUTBOUND_BUFFER 位置");
 
-        assertThatThrownBy(() -> wmsTaskService.processOutbound(TASK, FROM))
+        assertThatThrownBy(() -> taskCommandService.processOutbound(TASK, FROM))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("出库任务编排失败");
     }
@@ -202,7 +204,7 @@ class WmsTaskServiceTest {
         when(orderPoolService.addOrder(any())).thenReturn(true);
         when(orderPoolService.getCurrentSize()).thenReturn(1);
 
-        Map<String, Object> result = wmsTaskService.processInbound(TASK, FROM, TO);
+        Map<String, Object> result = taskCommandService.processInbound(TASK, FROM, TO);
 
         assertThat(result.get("success")).isEqualTo(true);
         assertThat((String) result.get("message")).contains("入蓄单池");
@@ -220,7 +222,7 @@ class WmsTaskServiceTest {
                 new Position(TO, ZoneType.STORAGE, PositionState.FREE, "A", 1, 1, 1));
         when(positionService.getAisleCode(TO)).thenReturn("A");
 
-        assertThatThrownBy(() -> wmsTaskService.processInbound(TASK, FROM, TO))
+        assertThatThrownBy(() -> taskCommandService.processInbound(TASK, FROM, TO))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("区域错误");
     }
@@ -236,7 +238,7 @@ class WmsTaskServiceTest {
         when(orderPoolService.addOrder(any())).thenReturn(true);
         when(orderPoolService.getCurrentSize()).thenReturn(1);
 
-        Map<String, Object> result = wmsTaskService.processOutbound(TASK, FROM);
+        Map<String, Object> result = taskCommandService.processOutbound(TASK, FROM);
 
         assertThat(result.get("success")).isEqualTo(true);
         assertThat(result.get("toCode")).isEqualTo("OB-1");
@@ -249,7 +251,7 @@ class WmsTaskServiceTest {
     void cancelTask_notExists() {
         when(taskPlanStore.getPlan(TASK)).thenReturn(null);
 
-        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+        Map<String, Object> result = taskCommandService.cancelTask(TASK);
 
         assertThat(result.get("success")).isEqualTo(false);
         assertThat((String) result.get("message")).contains("任务不存在");
@@ -260,7 +262,7 @@ class WmsTaskServiceTest {
     void cancelTask_allPending_allowed() {
         when(taskPlanStore.getPlan(TASK)).thenReturn(planWithSteps(StepStatus.PENDING, StepStatus.PENDING));
 
-        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+        Map<String, Object> result = taskCommandService.cancelTask(TASK);
 
         assertThat(result.get("success")).isEqualTo(true);
         verify(taskPlanStore).cancelPlan(TASK);
@@ -272,7 +274,7 @@ class WmsTaskServiceTest {
         TaskPlan plan = planWithSteps(StepStatus.DONE, StepStatus.PENDING);
         when(taskPlanStore.getPlan(TASK)).thenReturn(plan);
 
-        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+        Map<String, Object> result = taskCommandService.cancelTask(TASK);
 
         assertThat(result.get("success")).isEqualTo(false);
         assertThat(result.get("reason")).isEqualTo("NOT_CANCELABLE");
@@ -286,7 +288,7 @@ class WmsTaskServiceTest {
         when(taskPlanStore.getPlan(TASK)).thenReturn(plan);
         when(stepExecutor.isPickupCompleted(anyString())).thenReturn(false);
 
-        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+        Map<String, Object> result = taskCommandService.cancelTask(TASK);
 
         assertThat(result.get("success")).isEqualTo(true);
     }
@@ -298,7 +300,7 @@ class WmsTaskServiceTest {
         when(taskPlanStore.getPlan(TASK)).thenReturn(plan);
         when(stepExecutor.isPickupCompleted(anyString())).thenReturn(true);
 
-        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+        Map<String, Object> result = taskCommandService.cancelTask(TASK);
 
         assertThat(result.get("success")).isEqualTo(false);
         assertThat(result.get("reason")).isEqualTo("NOT_CANCELABLE");
@@ -310,7 +312,7 @@ class WmsTaskServiceTest {
         when(taskPlanStore.getPlan(TASK)).thenReturn(planWithSteps(StepStatus.PENDING));
         when(stepExecutor.cancelExecutingStep(TASK)).thenReturn("rejected");
 
-        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+        Map<String, Object> result = taskCommandService.cancelTask(TASK);
 
         assertThat(result.get("success")).isEqualTo(false);
         assertThat(result.get("reason")).isEqualTo("RCS_REJECTED");
@@ -321,26 +323,23 @@ class WmsTaskServiceTest {
     @Test
     @DisplayName("getCancelRejectReason：空步骤 → null(允许)")
     void getCancelRejectReason_empty() {
-        assertThat(wmsTaskService.getCancelRejectReason(new TaskPlan(TASK))).isNull();
+        assertThat(taskCommandService.getCancelRejectReason(new TaskPlan(TASK))).isNull();
     }
 
     @Test
     @DisplayName("getCancelRejectReason：步骤1已完成取货 → 拒绝原因")
     void getCancelRejectReason_step1Done() {
         TaskPlan plan = planWithSteps(StepStatus.DONE, StepStatus.PENDING);
-        assertThat(wmsTaskService.getCancelRejectReason(plan))
+        assertThat(taskCommandService.getCancelRejectReason(plan))
                 .contains("步骤1已完成取货");
     }
 
     // ===== 蓄单池取消回调 =====
 
     @Test
-    @DisplayName("取消：蓄单池订单取消后回调WMS")
+    @DisplayName("取消：蓄单池订单取消后通过 TaskStatusNotifier 通知")
     void cancelTask_pooledOrder_notifiesWms() {
         enableOrderPool();
-        wmsTaskService.setOrderPoolService(orderPoolService);
-        wmsTaskService.setAccumulationTimer(accumulationTimer);
-        wmsTaskService.setOrderPoolOrchestrator(orderPoolOrchestrator);
 
         when(taskPlanStore.getPlan(TASK)).thenReturn(null);
         when(orderPoolService.cancelOrder(TASK)).thenReturn(true);
@@ -349,21 +348,18 @@ class WmsTaskServiceTest {
                 "AISLE-1", 99, TaskSource.WMS);
         when(orderPoolService.getCancelledOrder(TASK)).thenReturn(cancelledOrder);
 
-        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+        Map<String, Object> result = taskCommandService.cancelTask(TASK);
 
         assertThat(result.get("success")).isEqualTo(true);
         assertThat(result.get("source")).isEqualTo("ORDER_POOL");
-        verify(wmsCallbackService).notifyPooledOrderStatus(
+        verify(taskStatusNotifier).notifyPooledOrderStatus(
                 TASK, "CANCELLED", TaskSource.WMS, "OUTBOUND", "FROM-01", "TO-01");
     }
 
     @Test
-    @DisplayName("取消：蓄单池WCS任务取消后不回调WMS")
-    void cancelTask_pooledSystemOrder_doesNotNotifyWms() {
+    @DisplayName("取消：蓄单池 SYSTEM 来源订单取消后同样通过 TaskStatusNotifier 通知")
+    void cancelTask_pooledSystemOrder_notifies() {
         enableOrderPool();
-        wmsTaskService.setOrderPoolService(orderPoolService);
-        wmsTaskService.setAccumulationTimer(accumulationTimer);
-        wmsTaskService.setOrderPoolOrchestrator(orderPoolOrchestrator);
 
         when(taskPlanStore.getPlan(TASK)).thenReturn(null);
         when(orderPoolService.cancelOrder(TASK)).thenReturn(true);
@@ -372,10 +368,10 @@ class WmsTaskServiceTest {
                 "AISLE-1", 99, TaskSource.SYSTEM);
         when(orderPoolService.getCancelledOrder(TASK)).thenReturn(cancelledOrder);
 
-        Map<String, Object> result = wmsTaskService.cancelTask(TASK);
+        Map<String, Object> result = taskCommandService.cancelTask(TASK);
 
         assertThat(result.get("success")).isEqualTo(true);
-        verify(wmsCallbackService).notifyPooledOrderStatus(
+        verify(taskStatusNotifier).notifyPooledOrderStatus(
                 TASK, "CANCELLED", TaskSource.SYSTEM, "OUTBOUND", "FROM-01", "TO-01");
     }
 }

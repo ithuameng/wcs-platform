@@ -1,558 +1,70 @@
 package com.warehouse.wcs.service.wms;
 
 import com.warehouse.wcs.constant.TaskSource;
-import com.warehouse.wcs.model.*;
-import com.warehouse.wcs.queue.AgvTaskQueue;
-import com.warehouse.wcs.service.config.SceneConfigService;
-import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
-import com.warehouse.wcs.service.orchestration.TaskOrchestrator;
-import com.warehouse.wcs.service.pool.AccumulationTimer;
-import com.warehouse.wcs.service.pool.OrderPoolService;
-import com.warehouse.wcs.service.position.PositionService;
-import com.warehouse.wcs.service.task.StepExecutor;
-import com.warehouse.wcs.service.task.TaskPlanStore;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.service.task.TaskCommandService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.Map;
 
 /**
- * WMS 任务编排与取消的公共服务 —— 将 Controller/GUI 共享的业务逻辑集中在此。
+ * WMS 任务服务（宿主薄壳）。
  *
- * 职责：
- *   - 入库/出库/移库 的蓄单池入池 + 即时编排
- *   - 任务取消（含可行性校验）
- *   - 取消可行性判定（与 WmsController 旧私有方法、TaskMonitorPanel 旧重复方法合并）
+ * <p>业务编排/取消/腾位逻辑已下沉至框架模块 wcs-accumulation-pool 的
+ * {@link TaskCommandService}（由 wcs-orchestration 自动配置扫描注册），
+ * 本类仅保留方法签名委托，保证 Controller 调用方零改动。</p>
  */
 @Service
 public class WmsTaskService {
 
     private static final Logger log = LoggerFactory.getLogger(WmsTaskService.class);
 
-    /** 腾位任务号自增计数器 */
-    private static final AtomicLong VACATE_SEQ = new AtomicLong(System.currentTimeMillis());
+    private final TaskCommandService taskCommandService;
 
-    private final PositionService positionService;
-    private final TaskOrchestrator taskOrchestrator;
-    private final TaskPlanStore taskPlanStore;
-    private final AgvTaskQueue agvTaskQueue;
-    private final StepExecutor stepExecutor;
-    private final SceneConfigService sceneConfigService;
-    private final WmsCallbackService wmsCallbackService;
-
-    // 蓄单池相关（未启用时为 null）
-    private OrderPoolService orderPoolService;
-    private AccumulationTimer accumulationTimer;
-    private OrderPoolOrchestrator orderPoolOrchestrator;
-
-    @Autowired(required = false)
-    public void setOrderPoolService(OrderPoolService orderPoolService) {
-        this.orderPoolService = orderPoolService;
-    }
-
-    @Autowired(required = false)
-    public void setAccumulationTimer(AccumulationTimer accumulationTimer) {
-        this.accumulationTimer = accumulationTimer;
-    }
-
-    @Autowired(required = false)
-    public void setOrderPoolOrchestrator(OrderPoolOrchestrator orderPoolOrchestrator) {
-        this.orderPoolOrchestrator = orderPoolOrchestrator;
-    }
-
-    public WmsTaskService(PositionService positionService,
-                          TaskOrchestrator taskOrchestrator,
-                          TaskPlanStore taskPlanStore,
-                          AgvTaskQueue agvTaskQueue,
-                          StepExecutor stepExecutor,
-                          SceneConfigService sceneConfigService,
-                          WmsCallbackService wmsCallbackService) {
-        this.positionService = positionService;
-        this.taskOrchestrator = taskOrchestrator;
-        this.taskPlanStore = taskPlanStore;
-        this.agvTaskQueue = agvTaskQueue;
-        this.stepExecutor = stepExecutor;
-        this.sceneConfigService = sceneConfigService;
-        this.wmsCallbackService = wmsCallbackService;
+    public WmsTaskService(TaskCommandService taskCommandService) {
+        this.taskCommandService = taskCommandService;
+        log.debug("[WMS-Task] 薄壳初始化，编排逻辑委托 TaskCommandService");
     }
 
     // ================= 任务接收 =================
 
-    /**
-     * 处理入库任务：蓄单池启用时入池，否则直接编排下发。
-     */
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode) {
-        return processInbound(taskNo, fromCode, toCode, null);
+        return taskCommandService.processInbound(taskNo, fromCode, toCode);
     }
 
-    /**
-     * 处理入库任务（带最大堆高）：蓄单池启用时入池，否则直接编排下发。
-     */
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight) {
-        return processInbound(taskNo, fromCode, toCode, maxHeight, TaskSource.WMS);
+        return taskCommandService.processInbound(taskNo, fromCode, toCode, maxHeight);
     }
 
-    /**
-     * 处理入库任务（指定来源）。
-     */
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
-        if (isOrderPoolEnabled()) {
-            return inboundToPool(taskNo, fromCode, toCode, maxHeight, source);
-        }
-        return inboundDirect(taskNo, fromCode, toCode, maxHeight, source);
+        return taskCommandService.processInbound(taskNo, fromCode, toCode, maxHeight, source);
     }
 
-    /**
-     * 处理出库任务：蓄单池启用时入池，否则直接编排下发（目标仓位由系统自动分配）。
-     */
     public Map<String, Object> processOutbound(String taskNo, String fromCode) {
-        return processOutbound(taskNo, fromCode, TaskSource.WMS);
+        return taskCommandService.processOutbound(taskNo, fromCode);
     }
 
-    /**
-     * 处理出库任务（指定来源）。
-     */
     public Map<String, Object> processOutbound(String taskNo, String fromCode, TaskSource source) {
-        if (isOrderPoolEnabled()) {
-            return outboundToPool(taskNo, fromCode, source);
-        }
-        return outboundDirect(taskNo, fromCode, source);
+        return taskCommandService.processOutbound(taskNo, fromCode, source);
     }
 
-    /**
-     * 处理移库任务：直接编排下发。
-     *
-     * @param maxHeight 移库最大堆高（可选，null 表示不限制）
-     */
     public Map<String, Object> processMove(String taskNo, String fromCode, String toCode, Integer maxHeight) {
-        return processMove(taskNo, fromCode, toCode, maxHeight, TaskSource.WMS);
+        return taskCommandService.processMove(taskNo, fromCode, toCode, maxHeight);
     }
 
-    /**
-     * 处理移库任务（指定来源）。
-     */
     public Map<String, Object> processMove(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
-        return moveDirect(taskNo, fromCode, toCode, maxHeight, source);
+        return taskCommandService.processMove(taskNo, fromCode, toCode, maxHeight, source);
     }
 
     // ================= 任务取消 =================
 
-    /**
-     * 取消任务（WMS 接口 + GUI 共用）。
-     *
-     * @return result map，调用方直接返回给前端即可
-     */
     public Map<String, Object> cancelTask(String taskNo) {
-        log.info("[WMS-取消] taskNo={}", taskNo);
-
-        // 1. 查找任务
-        TaskPlan plan = taskPlanStore.getPlan(taskNo);
-        if (plan == null) {
-            return cancelPooledOrder(taskNo);
-        }
-
-        // 2. 校验取消可行性
-        String cancelRejectReason = getCancelRejectReason(plan);
-        if (cancelRejectReason != null) {
-            log.warn("[WMS-取消] 拒绝取消: {}", cancelRejectReason);
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("success", false);
-            result.put("message", "不允许取消: " + cancelRejectReason);
-            result.put("taskNo", taskNo);
-            result.put("reason", "NOT_CANCELABLE");
-            return result;
-        }
-
-        // 3. 取消 RCS 中正在执行的步骤
-        String rcsResult = stepExecutor.cancelExecutingStep(taskNo);
-        log.info("[WMS-取消] RCS取消结果: {}", rcsResult);
-        if ("rejected".equals(rcsResult)) {
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("success", false);
-            result.put("message", "RCS拒绝取消任务: " + taskNo);
-            result.put("taskNo", taskNo);
-            result.put("reason", "RCS_REJECTED");
-            return result;
-        }
-
-        // 4. 移除 AGV 队列中待执行的步骤
-        int removedSteps = agvTaskQueue.removeByTaskNo(taskNo);
-        log.info("[WMS-取消] 从AGV队列移除 {} 个待执行步骤", removedSteps);
-
-        // 5. 回滚已锁定的仓位
-        int rolledBack = positionService.rollbackPositionsByTaskNo(taskNo);
-        log.info("[WMS-取消] 回滚 {} 个已锁定仓位", rolledBack);
-
-        // 6. 标记任务为已取消
-        taskPlanStore.cancelPlan(taskNo);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "任务已取消: " + taskNo);
-        result.put("taskNo", taskNo);
-        result.put("rcsResult", rcsResult);
-        result.put("removedSteps", removedSteps);
-        result.put("rolledBackPositions", rolledBack);
-        return result;
+        return taskCommandService.cancelTask(taskNo);
     }
 
-    /**
-     * 判断任务是否允许取消（公用 — Controller 和 GUI 均调用此方法）。
-     *
-     * 规则：步骤1未取货 → 允许；所有步骤均 PENDING → 允许；
-     *       步骤1已取货 且已有步骤下发 → 拒绝。
-     *
-     * @return 拒绝原因（null = 允许取消）
-     */
     public String getCancelRejectReason(TaskPlan plan) {
-        if (plan == null || plan.getAllSteps().isEmpty()) {
-            return null;
-        }
-        List<TaskStep> steps = plan.getAllSteps();
-        TaskStep step1 = steps.get(0);
-
-        // 全部未下发 → 允许
-        boolean allPending = steps.stream()
-                .allMatch(s -> s.getStatus() == StepStatus.PENDING);
-        if (allPending) {
-            return null;
-        }
-
-        // 步骤1 是否已完成取货？
-        // 注意：步骤1完成后 fromReleasedSteps 会被清理，所以需同时判断状态是否为 DONE
-        boolean step1Picked = step1.getStatus() == StepStatus.DONE
-                || stepExecutor.isPickupCompleted(step1.getStepId());
-        if (!step1Picked) {
-            return null; // 步骤1未取货，允许取消
-        }
-        return "步骤1已完成取货且任务已下发，无法取消";
-    }
-
-    // ================= 私有方法 =================
-
-    private boolean isOrderPoolEnabled() {
-        if (orderPoolService == null
-                || accumulationTimer == null
-                || orderPoolOrchestrator == null
-                || !orderPoolOrchestrator.isEnabled()) {
-            return false;
-        }
-        // 双重保险：还需检查当前场景配置的 orderPoolEnabled
-        SceneConfig activeScene = sceneConfigService.getActiveScene();
-        return activeScene != null && activeScene.isOrderPoolEnabled();
-    }
-
-    // ── 蓄单池入池逻辑 ──
-
-    private Map<String, Object> inboundToPool(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
-        if (taskPlanStore.exists(taskNo) || (orderPoolService != null && orderPoolService.contains(taskNo))) {
-            throw new RuntimeException("任务号重复，已存在执行中/蓄单池中: " + taskNo);
-        }
-
-        Position fromPos = positionService.getPosition(fromCode);
-        if (fromPos == null) throw new RuntimeException("入库源位置不存在: " + fromCode);
-
-        // 从任务流向规则获取入库校验参数
-        TaskFlowRules.FlowRule inboundRule = getFlowRule("INBOUND");
-
-        // 源位区域校验
-        List<String> allowedSourceZones = inboundRule != null ? inboundRule.getSourceZones() : null;
-        if (allowedSourceZones != null && !allowedSourceZones.isEmpty()
-                && !allowedSourceZones.contains(fromPos.getZoneType().name())) {
-            throw new RuntimeException(String.format("入库源位置区域错误: %s (所属区域=%s, 允许=%s)",
-                    fromCode, fromPos.getZoneCode(), String.join("/", allowedSourceZones)));
-        }
-        // 源位状态校验（空字符串跳过）
-        String srcExpect = inboundRule != null ? inboundRule.getSourceExpect() : null;
-        if (srcExpect != null && !srcExpect.isEmpty()
-                && fromPos.getState() != PositionState.valueOf(srcExpect)) {
-            throw new RuntimeException(String.format("入库源位置状态不满足: %s (当前=%s, 期望=%s)",
-                    fromCode, fromPos.getState().getDesc(), srcExpect));
-        }
-
-        Position toPos = positionService.getPosition(toCode);
-        if (toPos == null) throw new RuntimeException("入库目标位置不存在: " + toCode);
-        // 目标位区域校验
-        List<String> allowedTargetZones = inboundRule != null ? inboundRule.getTargetZones() : null;
-        if (allowedTargetZones != null && !allowedTargetZones.isEmpty()
-                && !allowedTargetZones.contains(toPos.getZoneType().name())) {
-            throw new RuntimeException(String.format("入库目标位置区域错误: %s (所属区域=%s, 允许=%s)",
-                    toCode, toPos.getZoneCode(), String.join("/", allowedTargetZones)));
-        }
-        // 目标位状态校验（空字符串跳过）
-        String tgtExpect = inboundRule != null ? inboundRule.getTargetExpect() : null;
-        if (tgtExpect != null && !tgtExpect.isEmpty()
-                && toPos.getState() != PositionState.valueOf(tgtExpect)) {
-            throw new RuntimeException(String.format("入库目标位置状态不满足: %s (当前=%s, 期望=%s)",
-                    toCode, toPos.getState().getDesc(), tgtExpect));
-        }
-
-        String aisleCode = positionService.getAisleCode(toCode);
-        if (aisleCode == null) {
-            log.warn("[蓄单池-入库] 无法推断巷道，改为直接编排: taskNo={}, toCode={}", taskNo, toCode);
-            return inboundDirect(taskNo, fromCode, toCode, maxHeight, source);
-        }
-
-        PooledOrder order = new PooledOrder(taskNo, "INBOUND", fromCode, toCode, aisleCode, 99, source, maxHeight);
-        if (!orderPoolService.addOrder(order))
-            throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "入库订单已入蓄单池: " + taskNo);
-        result.put("taskNo", taskNo);
-        result.put("aisleCode", aisleCode);
-        result.put("poolSize", orderPoolService.getCurrentSize());
-        return result;
-    }
-
-    private Map<String, Object> outboundToPool(String taskNo, String fromCode, TaskSource source) {
-        if (taskPlanStore.exists(taskNo) || (orderPoolService != null && orderPoolService.contains(taskNo))) {
-            throw new RuntimeException("任务号重复，已存在执行中/蓄单池中: " + taskNo);
-        }
-
-        Position fromPos = positionService.getPosition(fromCode);
-        if (fromPos == null) throw new RuntimeException("出库源位置不存在: " + fromCode);
-
-        // 从任务流向规则获取出库校验参数
-        TaskFlowRules.FlowRule outboundRule = getFlowRule("OUTBOUND");
-
-        // 源位区域校验
-        List<String> allowedSourceZones = outboundRule != null ? outboundRule.getSourceZones() : null;
-        if (allowedSourceZones != null && !allowedSourceZones.isEmpty()
-                && !allowedSourceZones.contains(fromPos.getZoneType().name())) {
-            throw new RuntimeException(String.format("出库源位置区域错误: %s (所属区域=%s, 允许=%s)",
-                    fromCode, fromPos.getZoneCode(), String.join("/", allowedSourceZones)));
-        }
-        // 源位状态校验（空字符串跳过）
-        String srcExpect = outboundRule != null ? outboundRule.getSourceExpect() : null;
-        if (srcExpect != null && !srcExpect.isEmpty()
-                && fromPos.getState() != PositionState.valueOf(srcExpect)) {
-            throw new RuntimeException(String.format("出库源位置状态不满足: %s (当前=%s, 期望=%s)",
-                    fromCode, fromPos.getState().getDesc(), srcExpect));
-        }
-
-        String aisleCode = positionService.getAisleCode(fromCode);
-        if (aisleCode == null) {
-            log.warn("[蓄单池-出库] 无法推断巷道编码，回退到直接编排: taskNo={}, fromCode={}", taskNo, fromCode);
-            return outboundDirect(taskNo, fromCode, source);
-        }
-
-        String targetCode = taskOrchestrator.preAllocateOutboundBuffer(fromCode, taskNo);
-        if (targetCode == null) {
-            // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
-            Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
-            if (vacateResult != null) {
-                return vacateResult;
-            }
-            throw new RuntimeException("出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
-        }
-
-        PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, targetCode, aisleCode, 99, source);
-        if (!orderPoolService.addOrder(order)) {
-            positionService.rollbackPositionsByTaskNo(taskNo);
-            throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
-        }
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "出库订单已入蓄单池: " + taskNo);
-        result.put("taskNo", taskNo);
-        result.put("toCode", targetCode);
-        result.put("aisleCode", aisleCode);
-        result.put("poolSize", orderPoolService.getCurrentSize());
-        return result;
-    }
-
-    // ── 即时编排逻辑 ──
-
-    private Map<String, Object> inboundDirect(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
-        if (taskPlanStore.exists(taskNo))
-            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
-
-        TaskPlan plan = taskOrchestrator.buildInboundPlan(taskNo, fromCode, toCode);
-        if (plan == null) {
-            String detail = taskOrchestrator.getLastFailureSummary();
-            throw new RuntimeException("入库任务编排失败: " + detail);
-        }
-        plan.setSource(source);
-        plan.setMaxHeightOnLastStep(maxHeight);  // 最大堆高写入最后一步（CARRY）
-
-        if (!taskPlanStore.savePlan(plan))
-            throw new RuntimeException("入库任务持久化失败: " + taskNo);
-
-        submitFirstStep(plan, "入库", taskNo);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "入库任务已下发: " + taskNo);
-        result.put("taskNo", taskNo);
-        result.put("taskType", plan.getTaskType());
-        result.put("totalSteps", plan.getTotalSteps());
-        return result;
-    }
-
-    private Map<String, Object> outboundDirect(String taskNo, String fromCode, TaskSource source) {
-        if (taskPlanStore.exists(taskNo))
-            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
-
-        TaskPlan plan = taskOrchestrator.buildOutboundPlan(taskNo, fromCode, null);
-        if (plan == null) {
-            String detail = taskOrchestrator.getLastFailureSummary();
-            // 腾位兜底：仅当出库缓存区无可用位置时才生成腾位任务
-            // 源位状态/区域不匹配等其他原因不应触发腾位
-            if (detail != null && (detail.contains("自动分配出库缓存区失败")
-                    || detail.contains("自动分配目标缓存区失败"))) {
-                Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
-                if (vacateResult != null) {
-                    return vacateResult;
-                }
-            }
-            throw new RuntimeException("出库任务编排失败: " + detail);
-        }
-        plan.setSource(source);
-
-        if (!taskPlanStore.savePlan(plan))
-            throw new RuntimeException("出库任务持久化失败（可能任务号重复）: " + taskNo);
-
-        submitFirstStep(plan, "出库", taskNo);
-
-        TaskStep lastStep = plan.getAllSteps().get(plan.getTotalSteps() - 1);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "出库任务已下发: " + taskNo);
-        result.put("taskNo", taskNo);
-        result.put("taskType", plan.getTaskType());
-        result.put("totalSteps", plan.getTotalSteps());
-        result.put("toCode", lastStep.getToPosition());
-        return result;
-    }
-
-    private Map<String, Object> moveDirect(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
-        if (taskPlanStore.exists(taskNo))
-            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
-
-        TaskPlan plan = taskOrchestrator.buildMovePlan(taskNo, fromCode, toCode);
-        if (plan == null) {
-            String detail = taskOrchestrator.getLastFailureSummary();
-            throw new RuntimeException("移库任务编排失败: " + detail);
-        }
-        plan.setSource(source);
-
-        // 移库最大堆高（可选）写入最后一步（CARRY 搬运到存储位）
-        if (maxHeight != null) {
-            plan.setMaxHeightOnLastStep(maxHeight);
-        }
-
-        if (!taskPlanStore.savePlan(plan))
-            throw new RuntimeException("移库任务持久化失败: " + taskNo);
-
-        submitFirstStep(plan, "移库", taskNo);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "移库任务已下发: " + taskNo);
-        result.put("taskNo", taskNo);
-        result.put("taskType", plan.getTaskType());
-        result.put("totalSteps", plan.getTotalSteps());
-        return result;
-    }
-
-    private void submitFirstStep(TaskPlan plan, String taskType, String taskNo) {
-        try {
-            TaskStep firstStep = plan.getAllSteps().get(0);
-            agvTaskQueue.submit(firstStep.getStepType(), firstStep);
-        } catch (Exception e) {
-            log.error("[WMS-{}] 提交AGV队列失败，回滚任务: {}", taskType, taskNo, e);
-            taskPlanStore.cancelPlan(taskNo);
-            positionService.rollbackPositionsByTaskNo(taskNo);
-            throw new RuntimeException(taskType + "任务提交AGV队列失败: " + taskNo, e);
-        }
-    }
-
-    // ── 腾位兜底 ──
-
-    /**
-     * 出库缓存区无 FREE 时的腾位兜底：
-     * 生成独立的 MOVE 腾位任务，将 OUTBOUND_BUFFER 的 HAS_RACK 搬去 DOCK FREE。
-     * WMS 下次重试出库时 OUTBOUND_BUFFER 已有 FREE 位置。
-     *
-     * @param originalTaskNo 原出库任务号
-     * @return 成功返回结果 map；失败返回 null（让调用方走原有错误路径）
-     */
-    private Map<String, Object> tryVacateAndSubmit(String originalTaskNo) {
-        String vacateTaskNo = "VACATE-" + VACATE_SEQ.incrementAndGet();
-
-        if (taskPlanStore.exists(vacateTaskNo)) {
-            log.warn("[腾位] 任务号冲突，跳过: {}", vacateTaskNo);
-            return null;
-        }
-
-        TaskPlan plan = taskOrchestrator.tryVacateOutboundBuffer(vacateTaskNo);
-        if (plan == null) {
-            log.warn("[腾位] 腾位任务生成失败，原出库任务={}", originalTaskNo);
-            return null;
-        }
-        plan.setSource(TaskSource.SYSTEM);
-
-        if (!taskPlanStore.savePlan(plan)) {
-            log.warn("[腾位] 腾位任务持久化失败: {}", vacateTaskNo);
-            return null;
-        }
-
-        submitFirstStep(plan, "腾位", vacateTaskNo);
-
-        log.info("[腾位] 已下发腾位任务: {}, 原出库任务={}", vacateTaskNo, originalTaskNo);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", false);
-        result.put("message", "出库缓存区已满，已生成腾位任务(" + vacateTaskNo
-                + ")，WMS 可稍后重试出库任务(" + originalTaskNo + ")");
-        result.put("taskNo", vacateTaskNo);
-        result.put("originalTaskNo", originalTaskNo);
-        result.put("taskType", "MOVE");
-        result.put("reason", "OUTBOUND_BUFFER_FULL");
-        return result;
-    }
-
-    // ── 蓄单池取消 ──
-
-    private Map<String, Object> cancelPooledOrder(String taskNo) {
-        // OrderPoolService.cancelOrder 内部已处理出库订单的预占位置回滚，无需重复调用
-        if (orderPoolService != null && orderPoolService.cancelOrder(taskNo)) {
-            // 回调 WMS：蓄单池订单已取消
-            PooledOrder cancelledOrder = orderPoolService.getCancelledOrder(taskNo);
-            if (cancelledOrder != null) {
-                wmsCallbackService.notifyPooledOrderStatus(
-                        taskNo, "CANCELLED", cancelledOrder.getSource(),
-                        cancelledOrder.getTaskType(), cancelledOrder.getFromCode(), cancelledOrder.getToCode());
-            }
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("success", true);
-            result.put("message", "蓄单池订单已取消: " + taskNo);
-            result.put("taskNo", taskNo);
-            result.put("source", "ORDER_POOL");
-            return result;
-        }
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", false);
-        result.put("message", "任务不存在: " + taskNo);
-        result.put("taskNo", taskNo);
-        return result;
-    }
-
-    // ================= 任务流向规则辅助 =================
-
-    /**
-     * 从当前激活场景配置中获取指定任务类型的流向规则
-     */
-    private TaskFlowRules.FlowRule getFlowRule(String taskType) {
-        SceneConfig scene = sceneConfigService != null ? sceneConfigService.getActiveScene() : null;
-        TaskFlowRules rules = TaskFlowRules.parse(scene != null ? scene.getTaskFlowRules() : null);
-        return rules.getRule(taskType);
+        return taskCommandService.getCancelRejectReason(plan);
     }
 }
