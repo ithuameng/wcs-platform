@@ -16,7 +16,9 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(basePackages = {
         "com.warehouse.wcs.service.orchestration",
-        "com.warehouse.wcs.service.task"
+        "com.warehouse.wcs.service.task",
+        "com.warehouse.wcs.service.replenish",
+        "com.warehouse.wcs.service.setup"
 })
 public class OrchestrationAutoConfiguration {
 }

@@ -25,7 +25,8 @@ class StepBuilderTest {
         String id1 = StepBuilder.generateStepId();
         String id2 = StepBuilder.generateStepId();
         assertThat(id1).startsWith("STEP_");
-        assertThat(id1).hasSize(5 + 16);
+        // 雪花算法生成19位数字ID，加上"STEP_"前缀共24位
+        assertThat(id1).hasSize(5 + 19);
         assertThat(id1).isNotEqualTo(id2);
     }
 

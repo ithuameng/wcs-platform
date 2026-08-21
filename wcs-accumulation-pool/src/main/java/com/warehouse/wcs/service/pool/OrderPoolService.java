@@ -9,6 +9,7 @@ import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.model.PooledOrder.OrderStatus;
 import com.warehouse.wcs.spi.OrderAddedListener;
 import com.warehouse.wcs.spi.PositionRollback;
+import com.warehouse.wcs.spi.PoolStateProvider;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,7 +36,7 @@ import java.util.stream.Collectors;
  * 通道定义：storageAisleCode（仓储位所在巷道）
  */
 @Component
-public class OrderPoolService {
+public class OrderPoolService implements PoolStateProvider {
 
     private static final Logger log = LoggerFactory.getLogger(OrderPoolService.class);
 

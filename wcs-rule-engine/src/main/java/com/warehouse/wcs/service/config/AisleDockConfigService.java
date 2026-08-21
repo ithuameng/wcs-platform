@@ -1,9 +1,9 @@
 package com.warehouse.wcs.service.config;
 
+import cn.hutool.json.JSONArray;
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.warehouse.wcs.entity.AisleDockConfigEntity;
 import com.warehouse.wcs.mapper.AisleDockConfigMapper;
 import com.warehouse.wcs.model.AisleDockConfig;
@@ -31,11 +31,6 @@ import java.util.stream.Collectors;
 public class AisleDockConfigService implements AisleDockProvider {
 
     private static final Logger log = LoggerFactory.getLogger(AisleDockConfigService.class);
-
-    private static final ObjectMapper objectMapper = new ObjectMapper();
-
-    private static final TypeReference<Map<Integer, Set<String>>> MAP_INT_STR_SET_TYPE =
-            new TypeReference<Map<Integer, Set<String>>>() {};
 
     private final AisleDockConfigMapper mapper;
 
@@ -203,8 +198,14 @@ public class AisleDockConfigService implements AisleDockProvider {
             return null;
         }
         try {
-            return objectMapper.writeValueAsString(map);
-        } catch (JsonProcessingException e) {
+            JSONObject json = new JSONObject();
+            for (Map.Entry<Integer, Set<String>> entry : map.entrySet()) {
+                JSONArray arr = new JSONArray();
+                arr.addAll(entry.getValue());
+                json.set(entry.getKey().toString(), arr);
+            }
+            return json.toString();
+        } catch (Exception e) {
             log.error("排级接驳位配置序列化失败", e);
             return null;
         }
@@ -213,14 +214,24 @@ public class AisleDockConfigService implements AisleDockProvider {
     /**
      * JSON 字符串 → Map(Integer→Set(String))
      */
-    private Map<Integer, Set<String>> deserializeRowConfig(String json) {
-        if (json == null || json.trim().isEmpty()) {
+    private Map<Integer, Set<String>> deserializeRowConfig(String jsonStr) {
+        if (jsonStr == null || jsonStr.trim().isEmpty()) {
             return Collections.emptyMap();
         }
         try {
-            return objectMapper.readValue(json, MAP_INT_STR_SET_TYPE);
-        } catch (JsonProcessingException e) {
-            log.error("排级接驳位配置反序列化失败: {}", json, e);
+            JSONObject json = JSONUtil.parseObj(jsonStr);
+            Map<Integer, Set<String>> result = new LinkedHashMap<>();
+            for (String key : json.keySet()) {
+                JSONArray arr = json.getJSONArray(key);
+                Set<String> set = new LinkedHashSet<>();
+                for (int i = 0; i < arr.size(); i++) {
+                    set.add(arr.getStr(i));
+                }
+                result.put(Integer.parseInt(key), set);
+            }
+            return result;
+        } catch (Exception e) {
+            log.error("排级接驳位配置反序列化失败: {}", jsonStr, e);
             return Collections.emptyMap();
         }
     }

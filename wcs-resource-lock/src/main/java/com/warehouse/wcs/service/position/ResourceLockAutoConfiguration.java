@@ -10,6 +10,9 @@ import org.springframework.context.annotation.Configuration;
  * <p>若宿主应用已对 com.warehouse.wcs 做包扫描，Spring 会自动去重，不会重复注册。
  */
 @Configuration(proxyBeanMethods = false)
-@ComponentScan(basePackageClasses = ResourceLockAutoConfiguration.class)
+@ComponentScan(basePackages = {
+        "com.warehouse.wcs.service.position",
+        "com.warehouse.wcs.service.config"
+})
 public class ResourceLockAutoConfiguration {
 }

@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.replenish;
 
+import cn.hutool.core.util.StrUtil;
 import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.SequenceService;
@@ -8,7 +9,6 @@ import com.warehouse.wcs.service.orchestration.TaskOrchestrator;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -201,7 +201,7 @@ public class AutoReplenishScheduler {
             // 3. 生成任务单号: AUTO-REPLEN-yyMMdd + DB自增序号(6位)
             int seq = (int) sequenceService.nextSeqAutoNum();
             String dateStr = new SimpleDateFormat("yyMMdd").format(new Date());
-            String taskNo = "AUTO-" + dateStr + StringUtils.leftPad(String.valueOf(seq), 6, '0');
+            String taskNo = "AUTO-" + dateStr + StrUtil.padPre(String.valueOf(seq), 6, '0');
 
             // 3. 找源位：优先 OUTBOUND_BUFFER HAS_RACK（巷道降序），其次 DOCK HAS_RACK（巷道降序）
             Position source = positionService.findAndLockByCodeDescending(
