@@ -6,68 +6,60 @@ WCS（Warehouse Control System）任务编排调度系统，连接 WMS 与 AGV �
 
 ## 系统架构
 
-```
-                          ┌─────────────┐
-                          │   WMS 上位   │
-                          └──────┬──────┘
-                                 │ HTTP API
-                                 ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              wcs-app (应用层)                               │
-│         WMS/RCS协议  ·  控制器  ·  模拟器  ·  切面  ·  宿主配置              │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                 │
-        ┌────────────────────────┼────────────────────────┐
-        │                        │                        │
-        ▼                        ▼                        ▼
-┌───────────────┐    ┌───────────────────┐    ┌───────────────────┐
-│ wcs-orchestr- │    │   wcs-accumul-    │    │   wcs-rule-       │
-│ ation         │    │   ation-pool      │    │   engine          │
-│               │    │                   │    │                   │
-│ 任务编排器     │    │ 订单蓄积          │    │ 编排策略          │
-│ 步骤执行器     │    │ 批量编排          │    │ 场景配置          │
-│ 任务计划存储   │    │ 巷道调度          │    │ 巷道接驳位        │
-│ 自动补货       │    │ 场景运行时同步     │    │ 自定义策略        │
-└───────────────┘    └───────────────────┘    └───────────────────┘
-        │                        │                        │
-        └────────────────────────┼────────────────────────┘
-                                 │
-        ┌────────────────────────┼────────────────────────┐
-        │                        │                        │
-        ▼                        ▼                        ▼
-┌───────────────┐    ┌───────────────────┐    ┌───────────────────┐
-│ wcs-resource- │    │ wcs-robot-task-   │    │ wcs-reliable-     │
-│ lock          │    │ queue             │    │ callback          │
-│               │    │                   │    │                   │
-│ 库位CAS锁     │    │ AGV任务队列       │    │ WMS状态回调        │
-│ 位置管理       │    │ 并发控制          │    │ 幂等重试          │
-│ 库区类型配置   │    │ 巷道优先调度       │    │ 失败恢复          │
-└───────────────┘    └───────────────────┘    └───────────────────┘
-        │                        │                        │
-        └────────────────────────┼────────────────────────┘
-                                 │
-        ┌────────────────────────┼────────────────────────┐
-        │                        │                        │
-        ▼                        ▼                        ▼
-┌───────────────┐    ┌───────────────────┐    ┌───────────────────┐
-│ wcs-strategy- │    │ wcs-plc-          │    │ wcs-core          │
-│ sdk           │    │ starter           │    │                   │
-│               │    │                   │    │ 实体定义           │
-│ 策略接口定义   │    │ S7/Modbus协议     │    │ Mapper             │
-│ 步骤构建器     │    │ 设备管理          │    │ SPI接口            │
-│ 编排上下文     │    │ 变量轮询          │    │ 工具类/常量        │
-└───────────────┘    │ 告警引擎          │    └───────────────────┘
-                     └───────────────────┘
-                                 │
-                                 ▼
-                     ┌───────────────────┐
-                     │   wcs-desktop     │
-                     │                   │
-                     │  Vue 3 + TS       │
-                     │  库位网格          │
-                     │  任务监控          │
-                     │  设备管理          │
-                     └───────────────────┘
+```mermaid
+graph TB
+    subgraph 外部系统
+        WMS[WMS 上位系统]
+        RCS[RCS 调度系统]
+        PLC[PLC 设备]
+    end
+
+    subgraph 应用层
+        APP[wcs-app<br/>WMS/RCS协议 · 控制器 · 模拟器 · 切面]
+    end
+
+    subgraph 核心业务层
+        ORCH[wcs-orchestration<br/>任务编排器 · 步骤执行器 · 自动补货]
+        POOL[wcs-accumulation-pool<br/>订单蓄积 · 批量编排 · 巷道调度]
+        RULE[wcs-rule-engine<br/>编排策略 · 场景配置 · 自定义策略]
+    end
+
+    subgraph 基础服务层
+        LOCK[wcs-resource-lock<br/>库位CAS锁 · 位置管理]
+        QUEUE[wcs-robot-task-queue<br/>AGV任务队列 · 并发控制]
+        CALLBACK[wcs-reliable-callback<br/>WMS状态回调 · 幂等重试]
+    end
+
+    subgraph 支撑层
+        SDK[wcs-strategy-sdk<br/>策略接口 · 步骤构建器]
+        CORE[wcs-core<br/>实体 · Mapper · SPI · 工具类]
+    end
+
+    subgraph 前端
+        DESKTOP[wcs-desktop<br/>Vue 3 + TypeScript]
+    end
+
+    WMS -->|HTTP API| APP
+    RCS -->|任务回调| APP
+    PLC -->|数据采集| APP
+
+    APP --> ORCH
+    APP --> POOL
+    APP --> RULE
+
+    ORCH --> LOCK
+    ORCH --> QUEUE
+    ORCH --> CALLBACK
+    POOL --> ORCH
+    RULE --> ORCH
+
+    LOCK --> CORE
+    QUEUE --> CORE
+    CALLBACK --> CORE
+    ORCH --> SDK
+    SDK --> CORE
+
+    DESKTOP -->|REST API| APP
 ```
 
 ## 模块说明
