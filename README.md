@@ -6,61 +6,189 @@ WCS（Warehouse Control System）任务编排调度系统，连接 WMS 与 AGV �
 
 ## 系统架构
 
+WCS 采用「分层 + 模块化」设计：上游 WMS 下达任务，经 **蓄单池** 聚合 → **规则引擎** 编排 → **资源锁** 保护 → **AGV 队列** 驱动 RCS/AGV 执行；任务状态通过 **可靠回调** 反哺 WMS，形成完整闭环。所有模块依赖 `wcs-core` 共享领域模型，`wcs-app` 为宿主应用组装各模块。
+
+### 架构总览
+
 ```mermaid
-graph TB
-    subgraph 外部系统
-        WMS[WMS 上位系统]
-        RCS[RCS 调度系统]
-        PLC[PLC 设备]
+flowchart TB
+    classDef ext fill:#fdecea,stroke:#e53935,color:#263238,stroke-width:2px
+    classDef web fill:#e3f2fd,stroke:#1e88e5,color:#263238,stroke-width:2px
+    classDef app fill:#e0f7fa,stroke:#00acc1,color:#263238,stroke-width:2px
+    classDef biz fill:#fff8e1,stroke:#fbc02d,color:#263238,stroke-width:2px
+    classDef base fill:#ede7f6,stroke:#7e57c2,color:#263238,stroke-width:2px
+    classDef dev fill:#e8f5e9,stroke:#43a047,color:#263238,stroke-width:2px
+    classDef db fill:#eceff1,stroke:#546e7a,color:#263238,stroke-width:2px
+
+    subgraph layer1["外部系统"]
+        WMS["WMS 仓储管理系统<br/>任务下发 / 状态订阅"]
+        RCS["RCS 机器人调度系统"]
+        AGV["AGV 车队<br/>潜伏车 / 搬运车"]
+        PLC_DEV["PLC 设备<br/>输送线 / 提升机"]
     end
 
-    subgraph 应用层
-        APP[wcs-app<br/>WMS/RCS协议 · 控制器 · 模拟器 · 切面]
+    subgraph layer2["展示层"]
+        UI["wcs-desktop（Vue3 + TS）<br/>库位网格 · 任务监控 · 设备管理"]
     end
 
-    subgraph 核心业务层
-        ORCH[wcs-orchestration<br/>任务编排器 · 步骤执行器 · 自动补货]
-        POOL[wcs-accumulation-pool<br/>订单蓄积 · 批量编排 · 巷道调度]
-        RULE[wcs-rule-engine<br/>编排策略 · 场景配置 · 自定义策略]
+    subgraph layer3["应用层 wcs-app"]
+        REST["REST 控制器<br/>Wms / Rcs / OpsTask / Dashboard"]
+        SIM["仿真模拟器<br/>VirtualAgvDriver"]
+        AOP["AOP 切面<br/>接口日志 · 审计日志"]
     end
 
-    subgraph 基础服务层
-        LOCK[wcs-resource-lock<br/>库位CAS锁 · 位置管理]
-        QUEUE[wcs-robot-task-queue<br/>AGV任务队列 · 并发控制]
-        CALLBACK[wcs-reliable-callback<br/>WMS状态回调 · 幂等重试]
+    subgraph layer4["业务编排层"]
+        POOL["蓄单池 wcs-accumulation-pool<br/>订单蓄积 · 巷道调度 · 批量编排"]
+        ORCH["核心编排 wcs-orchestration<br/>TaskOrchestrator · StepExecutor · 自动补货"]
+        RULE["规则引擎 wcs-rule-engine<br/>场景路由 · 策略链 · 步骤构建"]
+        SDK["策略SDK wcs-strategy-sdk<br/>策略SPI · Jar插件扩展"]
     end
 
-    subgraph 支撑层
-        SDK[wcs-strategy-sdk<br/>策略接口 · 步骤构建器]
-        CORE[wcs-core<br/>实体 · Mapper · SPI · 工具类]
+    subgraph layer5["基础能力层"]
+        LOCK["资源锁 wcs-resource-lock<br/>库位CAS锁 · 预锁状态机"]
+        QUEUE["AGV队列 wcs-robot-task-queue<br/>巷道优先 · 并发控制"]
+        CB["可靠回调 wcs-reliable-callback<br/>落库 · 重试 · 指数退避"]
+        CORE["wcs-core<br/>实体 · Mapper · SPI · 常量"]
     end
 
-    subgraph 前端
-        DESKTOP[wcs-desktop<br/>Vue 3 + TypeScript]
+    subgraph layer6["设备接入层"]
+        PLC["PLC接入 wcs-plc-starter<br/>S7 / Modbus / 告警引擎"]
     end
 
-    WMS -->|HTTP API| APP
-    RCS -->|任务回调| APP
-    PLC -->|数据采集| APP
+    subgraph layer7["数据层"]
+        DB[("MySQL 8.0 / SQLite")]
+    end
 
-    APP --> ORCH
-    APP --> POOL
-    APP --> RULE
+    WMS -- "入库/出库/移库任务" --> REST
+    UI -- "HTTP/JSON" --> REST
+    REST -- "订单入池" --> POOL
+    REST -- "即时编排/手动触发" --> ORCH
+    POOL -- "批量取单" --> ORCH
+    ORCH -- "查询场景/策略" --> RULE
+    RULE -- "构建步骤" --> SDK
+    SDK -- "CAS预锁库位" --> LOCK
+    ORCH -- "提交任务" --> QUEUE
+    QUEUE -- "下发指令" --> RCS
+    RCS -- "状态回报" --> AGV
+    ORCH -- "任务完成" --> CB
+    CB -- "at-least-once 回调" --> WMS
+    REST -- "PLC指令" --> PLC
+    PLC -- "读写点位" --> PLC_DEV
+    SIM -- "模拟调度" --> RCS
+    CORE -.-> POOL
+    CORE -.-> ORCH
+    CORE -.-> RULE
+    CORE -.-> SDK
+    CORE -.-> LOCK
+    CORE -.-> QUEUE
+    CORE -.-> CB
+    CORE -.-> PLC
+    DB -. "持久化" .-> REST
+    DB -. "持久化" .-> POOL
+    DB -. "持久化" .-> ORCH
+    DB -. "持久化" .-> CB
 
-    ORCH --> LOCK
-    ORCH --> QUEUE
-    ORCH --> CALLBACK
-    POOL --> ORCH
-    RULE --> ORCH
+    class WMS,RCS,AGV,PLC_DEV ext
+    class UI web
+    class REST,SIM,AOP app
+    class POOL,ORCH,RULE,SDK biz
+    class LOCK,QUEUE,CB,CORE base
+    class PLC dev
+    class DB db
+```
 
-    LOCK --> CORE
+### 模块依赖
+
+模块间遵循单向依赖，无循环引用：`wcs-app` 组装全部业务模块，`wcs-core` 被所有模块共享，`wcs-resource-lock` 为资源底层被上层逐步依赖。
+
+```mermaid
+graph LR
+    classDef c fill:#ede7f6,stroke:#7e57c2,color:#263238,stroke-width:2px
+    classDef h fill:#fff8e1,stroke:#fbc02d,color:#263238,stroke-width:2px
+
+    CORE["wcs-core"]
+    RES["wcs-resource-lock"]
+    SDK["wcs-strategy-sdk"]
+    RULE["wcs-rule-engine"]
+    QUEUE["wcs-robot-task-queue"]
+    CALLBACK["wcs-reliable-callback"]
+    ORCH["wcs-orchestration"]
+    POOL["wcs-accumulation-pool"]
+    PLC["wcs-plc-starter"]
+    APP["wcs-app"]
+    DESK["wcs-desktop"]
+
+    RES --> CORE
+    SDK --> RES
+    SDK --> CORE
+    RULE --> RES
+    RULE --> SDK
+    RULE --> CORE
     QUEUE --> CORE
     CALLBACK --> CORE
+    ORCH --> QUEUE
+    ORCH --> RULE
+    ORCH --> RES
     ORCH --> SDK
-    SDK --> CORE
+    ORCH --> CORE
+    POOL --> ORCH
+    POOL --> CORE
+    PLC --> CORE
+    APP --> POOL
+    APP --> ORCH
+    APP --> RULE
+    APP --> QUEUE
+    APP --> CALLBACK
+    APP --> RES
+    APP --> PLC
+    APP --> SDK
+    APP --> CORE
+    DESK -. "HTTP/REST" .-> APP
 
-    DESKTOP -->|REST API| APP
+    class CORE,RES,SDK,RULE,QUEUE,CALLBACK,PLC c
+    class ORCH,POOL,APP h
 ```
+
+### 核心业务时序
+
+以「WMS 下发入库任务」为例，展示任务从入池到执行的完整链路：
+
+```mermaid
+sequenceDiagram
+    participant WMS as WMS
+    participant API as REST API
+    participant POOL as 蓄单池
+    participant ORCH as 编排器
+    participant LOCK as 资源锁
+    participant QUEUE as AGV队列
+    participant RCS as RCS/AGV
+    participant CB as 可靠回调
+
+    WMS->>API: 下发任务（入库/出库/移库）
+    API->>POOL: 订单入池（按巷道分组）
+    Note over POOL: 倒计时结束，触发批量编排
+    POOL->>ORCH: 按巷道优先级批量取单
+    ORCH->>LOCK: CAS 预锁库位
+    ORCH->>ORCH: 场景策略链构建任务步骤
+    ORCH->>QUEUE: 提交任务步骤
+    QUEUE->>RCS: 下发 AGV 指令
+    RCS-->>QUEUE: 步骤完成回调
+    QUEUE->>ORCH: 步骤执行完成，推进下一步
+    ORCH->>LOCK: 释放库位锁
+    ORCH->>CB: 登记任务完成状态
+    CB-->>WMS: 可靠回调（失败自动重试）
+```
+
+### 架构分层
+
+| 层级 | 模块 | 核心职责 |
+|------|------|----------|
+| 展示层 | `wcs-desktop` | 库位网格 3D 可视化、任务监控、设备管理、场景配置 |
+| 应用层 | `wcs-app` | REST API 协议层（WMS/RCS 对接）、AOP 日志审计、仿真模拟器 |
+| 业务编排层 | `wcs-accumulation-pool`、`wcs-orchestration`、`wcs-rule-engine`、`wcs-strategy-sdk` | 订单蓄积与巷道调度、任务编排与步骤执行、场景路由与策略链、策略扩展 SDK |
+| 基础能力层 | `wcs-resource-lock`、`wcs-robot-task-queue`、`wcs-reliable-callback`、`wcs-core` | 库位 CAS 锁、多 AGV 队列调度、出站可靠回调、共享领域模型 |
+| 设备接入层 | `wcs-plc-starter` | PLC 四层物模型、S7/Modbus 协议驱动、告警引擎（可独立复用） |
+| 数据层 | MySQL 8.0 / SQLite（嵌入） | 任务计划、订单池、库位、场景配置、日志持久化 |
 
 ## 模块说明
 
