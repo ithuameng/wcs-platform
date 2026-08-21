@@ -1174,9 +1174,14 @@ function mockAgvs(): AgvStatus[] {
   gap: 10px;
   padding: 8px 8px 8px 0;
   border-radius: var(--radius-sm);
+  border-left: 3px solid transparent;
 }
 .step.current {
   background: var(--surface-2);
+}
+.step.EXECUTING {
+  background: rgba(37, 99, 235, 0.08);
+  border-left: 3px solid var(--primary);
 }
 .s-rail {
   width: 22px;
