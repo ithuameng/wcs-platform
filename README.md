@@ -11,7 +11,7 @@ WCS 采用「分层 + 模块化」设计：上游 WMS 下达任务，经 **蓄�
 ### 架构总览
 
 ```mermaid
-flowchart TB
+flowchart LR
     classDef ext fill:#fdecea,stroke:#e53935,color:#263238,stroke-width:2px
     classDef web fill:#e3f2fd,stroke:#1e88e5,color:#263238,stroke-width:2px
     classDef app fill:#e0f7fa,stroke:#00acc1,color:#263238,stroke-width:2px
