@@ -895,7 +895,11 @@ public class TaskOrchestrator {
 
     /**
      * 当出库缓存区无 FREE 时，生成腾位任务：
-     * 选 OUTBOUND_BUFFER 的 HAS_RACK，搬去 DOCK FREE（优先已有空架最少的巷道）。
+     * 选 OUTBOUND_BUFFER 的 HAS_RACK，搬去目标位置。
+     * <p>
+     * 目标位置优先级：
+     * 1. INBOUND_BUFFER FREE（入库缓存区空闲位置）
+     * 2. DOCK FREE（接驳位空闲位置，按距离出库缓存区巷道由近到远排序）
      * <p>
      * 此方法不直接编排出库任务，而是生成一个独立的 MOVE 腾位任务；
      * WMS 下次重试出库时，OUTBOUND_BUFFER 已有 FREE 可使用。
@@ -912,11 +916,13 @@ public class TaskOrchestrator {
             return null;
         }
 
-        // 2. 找 DOCK FREE：优先已有空架（HAS_RACK）最少的巷道
-        Position target = findDockFreeForVacate(taskNo);
+        String sourceAisle = source.getAisleCode();
+
+        // 2. 找目标位置：优先 INBOUND_BUFFER FREE，然后 DOCK FREE（按距离排序）
+        Position target = findTargetForVacate(taskNo, sourceAisle);
         if (target == null) {
             positionService.unlockPosition(source.getPositionCode(), PositionState.HAS_RACK, taskNo);
-            log.warn("[腾位] 所有接驳位均无 FREE，腾位失败；已回滚源位锁: {}",
+            log.warn("[腾位] 所有位置均无 FREE，腾位失败；已回滚源位锁: {}",
                     source.getPositionCode());
             return null;
         }
@@ -924,7 +930,7 @@ public class TaskOrchestrator {
         String sourceCode = source.getPositionCode();
         String targetCode = target.getPositionCode();
 
-        log.info("[腾位] 来源={}(OUTBOUND_BUFFER HAS_RACK), 目标={}(DOCK FREE), taskNo={}",
+        log.info("[腾位] 来源={}(OUTBOUND_BUFFER HAS_RACK), 目标={}(目标区域 FREE), taskNo={}",
                 sourceCode, targetCode, taskNo);
 
         // 3. 解锁（步骤执行时由 StepExecutor 重新 CAS 锁定，与 AutoReplenishScheduler 模式一致）
@@ -949,44 +955,83 @@ public class TaskOrchestrator {
     }
 
     /**
-     * 寻找腾位任务的目标 DOCK FREE 位。
-     * 策略：统计每个巷道的 DOCK HAS_RACK 数量，选已有空架最少巷道的 DOCK FREE。
+     * 寻找腾位任务的目标位置。
+     * 优先级：
+     * 1. INBOUND_BUFFER FREE（入库缓存区空闲位置）
+     * 2. DOCK FREE（接驳位空闲位置，按距离出库缓存区巷道由近到远排序）
      */
-    private Position findDockFreeForVacate(String taskNo) {
-        // 统计每个巷道的 DOCK HAS_RACK 数量（仅未锁定的）
-        List<Position> dockHasRack = positionService.findAllByZoneAndState(
-                ZoneType.DOCK, PositionState.HAS_RACK);
-        Map<String, Long> aisleHasRackCount = new HashMap<>();
-        for (Position pos : dockHasRack) {
-            String aisle = pos.getAisleCode();
-            if (aisle != null) {
-                aisleHasRackCount.merge(aisle, 1L, Long::sum);
+    private Position findTargetForVacate(String taskNo, String sourceAisle) {
+        // 1. 优先找 INBOUND_BUFFER FREE
+        Position target = positionService.findAndLockByCodeAscending(
+                ZoneType.INBOUND_BUFFER, PositionState.FREE, taskNo, null);
+        if (target != null) {
+            log.info("[腾位] 选中入库缓存区: {}", target.getPositionCode());
+            return target;
+        }
+
+        // 2. INBOUND_BUFFER 没有，找 DOCK FREE（按距离排序）
+        return findDockFreeForVacate(taskNo, sourceAisle);
+    }
+
+    /**
+     * 寻找腾位任务的目标接驳位。
+     * 策略：按距离出库缓存区巷道由近到远排序，依次尝试每个巷道。
+     */
+    private Position findDockFreeForVacate(String taskNo, String sourceAisle) {
+        // 获取所有有接驳位的巷道
+        List<String> allAisles = positionService.getAllAisleCodes();
+        List<String> dockAisles = new ArrayList<>();
+
+        // 过滤出有接驳位的巷道
+        for (String aisle : allAisles) {
+            Position dock = positionService.findAndLockExcluding(
+                    ZoneType.DOCK, PositionState.FREE, taskNo, null, aisle);
+            if (dock != null) {
+                // 找到了，解锁（只是为了检查是否有接驳位）
+                positionService.unlockPosition(dock.getPositionCode(), PositionState.FREE, taskNo);
+                dockAisles.add(aisle);
             }
         }
 
-        // 按 HAS_RACK 数量升序排序所有巷道（HAS_RACK=0 的排在前面）
-        List<String> allAisles = positionService.getAllAisleCodes();
-        List<String> sortedAisles = new ArrayList<>(allAisles);
-        sortedAisles.sort((a, b) -> {
-            long ca = aisleHasRackCount.getOrDefault(a, 0L);
-            long cb = aisleHasRackCount.getOrDefault(b, 0L);
-            int cmp = Long.compare(ca, cb);
-            if (cmp != 0) return cmp;
-            return a.compareTo(b); // 相同数量时按编码升序
+        if (dockAisles.isEmpty()) {
+            return null;
+        }
+
+        // 按距离排序
+        int sourceNum = extractAisleNumber(sourceAisle);
+        dockAisles.sort((a, b) -> {
+            int distA = Math.abs(extractAisleNumber(a) - sourceNum);
+            int distB = Math.abs(extractAisleNumber(b) - sourceNum);
+            return Integer.compare(distA, distB);
         });
 
-        // 按优先级依次尝试每个巷道，找 DOCK FREE
-        for (String aisle : sortedAisles) {
+        // 按距离依次尝试每个巷道
+        for (String aisle : dockAisles) {
             Position target = positionService.findAndLockExcluding(
                     ZoneType.DOCK, PositionState.FREE, taskNo, null, aisle);
             if (target != null) {
-                log.info("[腾位] 选中巷道={}, 该巷道已有DOCK HAS_RACK={}",
-                        aisle, aisleHasRackCount.getOrDefault(aisle, 0L));
+                log.info("[腾位] 选中接驳位巷道={}, 距离出库缓存区巷道{}={}个巷道",
+                        aisle, sourceAisle, Math.abs(extractAisleNumber(aisle) - sourceNum));
                 return target;
             }
         }
 
         return null;
+    }
+
+    /**
+     * 提取巷道编码中的数字部分。
+     * 如 "04" -> 4, "A01" -> 1, "B12" -> 12
+     */
+    private int extractAisleNumber(String aisle) {
+        if (aisle == null) return 0;
+        StringBuilder num = new StringBuilder();
+        for (char c : aisle.toCharArray()) {
+            if (Character.isDigit(c)) {
+                num.append(c);
+            }
+        }
+        return num.length() > 0 ? Integer.parseInt(num.toString()) : 0;
     }
 
     // ==================== 配置读取工具方法 ====================
