@@ -127,7 +127,7 @@ class AisleDockConfigServiceTest {
     @Test
     void save_newConfig_insertsAndCaches() {
         when(mapper.selectOne(any())).thenReturn(null);
-        when(mapper.insert(any())).thenReturn(1);
+        when(mapper.insert(any(AisleDockConfigEntity.class))).thenReturn(1);
 
         AisleDockConfig input = AisleDockConfig.builder()
                 .aisleCode("A03")
@@ -165,7 +165,7 @@ class AisleDockConfigServiceTest {
         AisleDockConfig result = service.save(input);
 
         verify(mapper).update(any(AisleDockConfigEntity.class), any());
-        verify(mapper, never()).insert(any());
+        verify(mapper, never()).insert(any(AisleDockConfigEntity.class));
         AisleDockConfig cached = service.getByAisle("A01");
         assertThat(cached.isInboundEnabled()).isFalse();
         assertThat(cached.getOutboundDockCodes()).containsExactly("D6");
@@ -200,7 +200,7 @@ class AisleDockConfigServiceTest {
     @Test
     void saveAll_batchSavesEachConfig() {
         when(mapper.selectOne(any())).thenReturn(null);
-        when(mapper.insert(any())).thenReturn(1);
+        when(mapper.insert(any(AisleDockConfigEntity.class))).thenReturn(1);
 
         List<AisleDockConfig> configs = Arrays.asList(
                 AisleDockConfig.builder().aisleCode("A01").inboundEnabled(true)
@@ -213,7 +213,7 @@ class AisleDockConfigServiceTest {
 
         service.saveAll(configs);
 
-        verify(mapper, times(2)).insert(any());
+        verify(mapper, times(2)).insert(any(AisleDockConfigEntity.class));
         assertThat(service.getConfiguredAisles()).containsExactlyInAnyOrder("A01", "A02");
     }
 

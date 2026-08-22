@@ -50,7 +50,7 @@
         <!-- TaskPlanStore 依赖 Mapper -->
         <dependency>
             <groupId>com.baomidou</groupId>
-            <artifactId>mybatis-plus-boot-starter</artifactId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
         </dependency>
         <!-- DispatchHandler 使用 hutool JSON -->
         <dependency>

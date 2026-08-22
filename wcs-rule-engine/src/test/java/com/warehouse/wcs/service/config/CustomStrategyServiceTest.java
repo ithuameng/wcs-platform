@@ -116,7 +116,7 @@ class CustomStrategyServiceTest {
         CustomStrategyEntity result = service.saveOrUpdate(input);
 
         verify(mapper).insert(input);
-        verify(mapper, never()).updateById(any());
+        verify(mapper, never()).updateById(any(CustomStrategyEntity.class));
         assertThat(result).isSameAs(input);
     }
 
@@ -128,7 +128,7 @@ class CustomStrategyServiceTest {
         CustomStrategyEntity result = service.saveOrUpdate(input);
 
         verify(mapper).updateById(input);
-        verify(mapper, never()).insert(any());
+        verify(mapper, never()).insert(any(CustomStrategyEntity.class));
         assertThat(result).isSameAs(input);
     }
 

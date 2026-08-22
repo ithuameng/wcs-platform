@@ -1,5 +1,6 @@
 package com.warehouse.wcs.callback;
 
+import com.warehouse.wcs.entity.WmsCallbackRetryEntity;
 import com.warehouse.wcs.mapper.WmsCallbackRetryMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -83,7 +84,7 @@ class ReliableCallbackServiceTest {
 
         svc.notifyStatus(req);
 
-        verify(retryMapper, never()).insert(any());
+        verify(retryMapper, never()).insert(any(WmsCallbackRetryEntity.class));
     }
 
     @Test
@@ -98,7 +99,7 @@ class ReliableCallbackServiceTest {
 
         svc.notifyStatus(req);
 
-        verify(retryMapper, never()).insert(any());
+        verify(retryMapper, never()).insert(any(WmsCallbackRetryEntity.class));
     }
 
     @Test
@@ -106,7 +107,7 @@ class ReliableCallbackServiceTest {
     void notifyStatus_idempotent() {
         config.setEnabled(true);
         ReliableCallbackService svc = new ReliableCallbackService(config, retryMapper);
-        when(retryMapper.insert(any()))
+        when(retryMapper.insert(any(WmsCallbackRetryEntity.class)))
                 .thenThrow(new org.springframework.dao.DuplicateKeyException("dup (task_no,task_status)"));
         CallbackRequest req = new CallbackRequest();
         req.setTaskNo("T1");
@@ -115,6 +116,6 @@ class ReliableCallbackServiceTest {
         // 不应向上抛出 DuplicateKeyException
         svc.notifyStatus(req);
 
-        verify(retryMapper).insert(any());
+        verify(retryMapper).insert(any(WmsCallbackRetryEntity.class));
     }
 }

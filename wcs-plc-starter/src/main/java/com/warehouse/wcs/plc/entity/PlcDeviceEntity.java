@@ -41,7 +41,7 @@ public class PlcDeviceEntity {
     private Integer slot;
 
     /** PLC 型号：S7-1200 / S7-1500 / S7-300 / S7-400 / S7-200 / S7-200_SMART（仅 S7 协议有效） */
-    @TableField(updateStrategy = FieldStrategy.IGNORED)
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String plcType;
 
     /** 通信协议：S7（默认）/ MODBUS_TCP */

@@ -47,15 +47,15 @@ class PlcRuleServiceTest {
     @DisplayName("saveRule 已存在则 updateById，否则 insert")
     void saveRule_upsert() {
         when(ruleMapper.selectOne(any())).thenReturn(null);
-        when(ruleMapper.insert(any())).thenReturn(1);
+        when(ruleMapper.insert(any(PlcRuleEntity.class))).thenReturn(1);
         service.saveRule(rule("R1"));
-        verify(ruleMapper).insert(any());
+        verify(ruleMapper).insert(any(PlcRuleEntity.class));
 
         PlcRuleEntity existing = rule("R1");
         existing.setId(5L);
         when(ruleMapper.selectOne(any())).thenReturn(existing);
         service.saveRule(rule("R1"));
-        verify(ruleMapper).updateById(argThat(e -> 5L == e.getId()));
+        verify(ruleMapper).updateById(argThat((PlcRuleEntity e) -> 5L == e.getId()));
     }
 
     @Test
@@ -82,13 +82,13 @@ class PlcRuleServiceTest {
         PlcRuleConditionEntity c = new PlcRuleConditionEntity();
         c.setRuleId(1L);
         c.setVarName("v1");
-        when(conditionMapper.insert(any())).thenReturn(1);
+        when(conditionMapper.insert(any(PlcRuleConditionEntity.class))).thenReturn(1);
         service.saveCondition(c);
-        verify(conditionMapper).insert(any());
+        verify(conditionMapper).insert(any(PlcRuleConditionEntity.class));
 
         c.setId(7L);
         service.saveCondition(c);
-        verify(conditionMapper).updateById(argThat(e -> 7L == e.getId()));
+        verify(conditionMapper).updateById(argThat((PlcRuleConditionEntity e) -> 7L == e.getId()));
     }
 
     @Test

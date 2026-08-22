@@ -32,7 +32,7 @@ public class PlcRuleWriteService {
         this.mapper = mapper;
     }
 
-    @javax.annotation.PostConstruct
+    @jakarta.annotation.PostConstruct
     public void init() {
         reloadCache();
     }

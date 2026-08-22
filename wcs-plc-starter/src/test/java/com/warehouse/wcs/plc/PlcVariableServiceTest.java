@@ -55,11 +55,11 @@ class PlcVariableServiceTest {
         PlcVariableEntity v = var("DEV1", "v1");
         v.setId(1L);
         when(mapper.selectById(1L)).thenReturn(v);
-        when(mapper.updateById(any())).thenReturn(1);
+        when(mapper.updateById(any(PlcVariableEntity.class))).thenReturn(1);
 
         PlcVariableEntity r = service.togglePoll(1L, true);
         assertThat(r.getPollEnable()).isTrue();
-        verify(mapper).updateById(argThat(e -> Boolean.TRUE.equals(e.getPollEnable())));
+        verify(mapper).updateById(argThat((PlcVariableEntity e) -> Boolean.TRUE.equals(e.getPollEnable())));
     }
 
     @Test
@@ -67,15 +67,15 @@ class PlcVariableServiceTest {
     void save_upsert() {
         PlcVariableEntity v = var("DEV1", "v1");
         when(mapper.selectOne(any())).thenReturn(null);
-        when(mapper.insert(any())).thenReturn(1);
+        when(mapper.insert(any(PlcVariableEntity.class))).thenReturn(1);
         service.save(v);
-        verify(mapper).insert(any());
+        verify(mapper).insert(any(PlcVariableEntity.class));
 
         PlcVariableEntity existing = var("DEV1", "v1");
         existing.setId(7L);
         when(mapper.selectOne(any())).thenReturn(existing);
         service.save(v);
-        verify(mapper).updateById(argThat(e -> 7L == e.getId()));
+        verify(mapper).updateById(argThat((PlcVariableEntity e) -> 7L == e.getId()));
     }
 
     @Test

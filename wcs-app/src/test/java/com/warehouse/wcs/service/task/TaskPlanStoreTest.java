@@ -222,12 +222,12 @@ class TaskPlanStoreTest {
 
     @Test
     void savePlan_persistFails_rollbackMemory() {
-        doThrow(new RuntimeException("insert error")).when(planMapper).insert(any());
+        doThrow(new RuntimeException("insert error")).when(planMapper).insert(any(TaskPlanEntity.class));
         TaskPlan p = buildPlan("S1", "INBOUND", 1);
 
         assertFalse(store.savePlan(p));
         assertNull(store.getPlan("S1"));
-        verify(planMapper).insert(any());
+        verify(planMapper).insert(any(TaskPlanEntity.class));
     }
 
     // ==================== exists ====================

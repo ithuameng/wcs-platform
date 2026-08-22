@@ -70,8 +70,10 @@ public class WebhookActionExecutor implements PlcRuleActionExecutor {
                 headers.setContentType(MediaType.APPLICATION_JSON);
             }
 
-            HttpMethod httpMethod = HttpMethod.resolve(method != null ? method.toUpperCase() : "POST");
-            if (httpMethod == null) {
+            HttpMethod httpMethod;
+            try {
+                httpMethod = HttpMethod.valueOf(method != null ? method.toUpperCase() : "POST");
+            } catch (IllegalArgumentException e) {
                 httpMethod = HttpMethod.POST;
             }
 

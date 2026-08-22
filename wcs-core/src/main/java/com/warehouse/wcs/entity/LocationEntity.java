@@ -35,18 +35,18 @@ public class LocationEntity {
     private String state;
 
     /** 锁定任务编号（NULL=未锁） */
-    @TableField(updateStrategy = FieldStrategy.IGNORED)
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String lockedByTask;
 
     /** 锁定时间戳（毫秒） */
     private Long lockedAt;
 
     /** 锁前状态（超时恢复用） */
-    @TableField(updateStrategy = FieldStrategy.IGNORED)
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String preLockState;
 
     /** 托盘条码（HAS_RACK_GOODS 时记录当前承载的托盘编码） */
-    @TableField(updateStrategy = FieldStrategy.IGNORED)
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String palletCode;
 
     @TableField(fill = FieldFill.INSERT)

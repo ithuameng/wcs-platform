@@ -50,12 +50,12 @@ class PlcDeviceServiceTest {
         d.setProtocol("MODBUS_TCP");
         d.setPlcType("S7-1200"); // 试图残留，应被清空
         when(mapper.selectOne(any())).thenReturn(null); // 视为新建
-        when(mapper.insert(any())).thenReturn(1);
+        when(mapper.insert(any(PlcDeviceEntity.class))).thenReturn(1);
 
         PlcDeviceEntity saved = service.save(d);
 
         assertThat(saved.getPlcType()).isNull();
-        verify(mapper).insert(any());
+        verify(mapper).insert(any(PlcDeviceEntity.class));
         verify(variableService, never()).save(any()); // 无 productCode，不应克隆点表
     }
 
@@ -66,7 +66,7 @@ class PlcDeviceServiceTest {
         d.setProtocol("S7");
         d.setPlcType("S7-1500");
         when(mapper.selectOne(any())).thenReturn(null);
-        when(mapper.insert(any())).thenReturn(1);
+        when(mapper.insert(any(PlcDeviceEntity.class))).thenReturn(1);
 
         PlcDeviceEntity saved = service.save(d);
         assertThat(saved.getPlcType()).isEqualTo("S7-1500");
@@ -80,11 +80,11 @@ class PlcDeviceServiceTest {
         PlcDeviceEntity existing = new PlcDeviceEntity();
         existing.setId(99L);
         when(mapper.selectOne(any())).thenReturn(existing);
-        when(mapper.updateById(any())).thenReturn(1);
+        when(mapper.updateById(any(PlcDeviceEntity.class))).thenReturn(1);
 
         service.save(d);
-        verify(mapper).updateById(argThat(e -> 99L == e.getId()));
-        verify(mapper, never()).insert(any());
+        verify(mapper).updateById(argThat((PlcDeviceEntity e) -> 99L == e.getId()));
+        verify(mapper, never()).insert(any(PlcDeviceEntity.class));
     }
 
     @Test
@@ -94,7 +94,7 @@ class PlcDeviceServiceTest {
         d.setProtocol("S7");
         d.setProductCode("PROD-A");
         when(mapper.selectOne(any())).thenReturn(null);
-        when(mapper.insert(any())).thenReturn(1);
+        when(mapper.insert(any(PlcDeviceEntity.class))).thenReturn(1);
         PlcProductVariableEntity t = new PlcProductVariableEntity();
         t.setVarName("v1");
         t.setVarAddress("DB1.DBX0.0");
