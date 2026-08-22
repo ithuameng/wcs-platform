@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
 
 import {
@@ -302,6 +302,7 @@ function applyHotkeyMapping(mapping: Record<string, string>) {
 // ===== 顶部一级/二级菜单 =====
 const openGroup = ref<string | null>(null);
 const menuRef = ref<HTMLElement | null>(null);
+const panelRef = ref<HTMLElement | null>(null);
 const panelLeft = ref(0);
 const PANEL_W = 400;
 const menuPanel = computed(() => navGroups.find(g => g.title === openGroup.value) ?? null);
@@ -321,16 +322,19 @@ function clearMenuTimers() {
 function positionPanel(btn?: HTMLElement) {
   const nav = menuRef.value;
   if (btn && nav) {
+    // 宽度已自适应：读面板真实宽度定位，避免固定 400px 导致窄面板位置偏移
+    const w = panelRef.value ? panelRef.value.offsetWidth : PANEL_W;
     let left = btn.offsetLeft;
-    const maxLeft = nav.clientWidth - PANEL_W - 8;
-    if (left + PANEL_W > nav.clientWidth - 8) left = Math.max(8, maxLeft);
+    const maxLeft = nav.clientWidth - w - 8;
+    if (left + w > nav.clientWidth - 8) left = Math.max(8, maxLeft);
     panelLeft.value = left;
   }
 }
 
 function openMenu(title: string, btn?: HTMLElement) {
   openGroup.value = title;
-  positionPanel(btn);
+  // 等面板按新内容渲染完成后再定位，保证 offsetWidth 是自适应后的真实宽度
+  nextTick(() => positionPanel(btn));
 }
 
 function toggleMenu(title: string, e?: MouseEvent) {
@@ -639,6 +643,7 @@ onUnmounted(() => {
         <transition name="menu-drop">
           <div
             v-if="menuPanel"
+            ref="panelRef"
             class="menu-panel"
             :style="{
               left: panelLeft + 'px',
@@ -892,7 +897,9 @@ onUnmounted(() => {
   top: calc(100% + 8px);
   left: 0;
   right: auto;
-  width: 400px;
+  width: max-content;
+  min-width: 220px;
+  max-width: 460px;
   z-index: 70;
   padding: 14px 18px 16px;
   background: var(--surface);
