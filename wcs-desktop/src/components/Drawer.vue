@@ -87,14 +87,14 @@ function onEsc(e: KeyboardEvent) {
 .drawer-close {
   background: transparent;
   border: none;
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-size: 22px;
   cursor: pointer;
   line-height: 1;
   padding: 0 4px;
 }
 .drawer-close:hover {
-  color: var(--text-primary);
+  color: var(--text);
 }
 .drawer-body {
   padding: 16px 18px;

@@ -552,7 +552,7 @@ onMounted(refresh);
 }
 .poll {
   font-size: 12px;
-  color: var(--text-dim);
+  color: var(--text-muted);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -649,7 +649,7 @@ onMounted(refresh);
   position: sticky;
   top: 0;
   background: var(--surface);
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-weight: 600;
   z-index: 1;
 }
@@ -666,11 +666,11 @@ onMounted(refresh);
   font-family: "JetBrains Mono", ui-monospace, monospace;
 }
 .dim {
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 .empty {
   text-align: center;
-  color: var(--text-dim);
+  color: var(--text-muted);
   padding: 28px;
 }
 .badge {
@@ -760,10 +760,10 @@ onMounted(refresh);
   font-size: 13px;
 }
 .muted {
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 .ellipsis {
-  color: var(--text-dim);
+  color: var(--text-muted);
   padding: 0 2px;
 }
 
@@ -781,7 +781,7 @@ onMounted(refresh);
   align-items: center;
 }
 .detail-summary span {
-  color: var(--text-dim);
+  color: var(--text-muted);
   min-width: 56px;
 }
 .detail-summary b {
@@ -790,7 +790,7 @@ onMounted(refresh);
 .steps-title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-dim);
+  color: var(--text-muted);
   margin-bottom: 8px;
 }
 .steps-wrap {
@@ -813,7 +813,7 @@ onMounted(refresh);
 }
 .steps-table th {
   background: var(--surface);
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-weight: 600;
   position: sticky;
   top: 0;
@@ -864,20 +864,20 @@ onMounted(refresh);
 .raw-label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-2);
   margin-bottom: 8px;
   text-align: left;
 }
 .raw-json {
   margin: 0;
   padding: 10px 12px;
-  background: var(--surface-1);
-  border: 1px solid var(--border-default);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: 4px;
   font-size: 12px;
   font-family: ui-monospace, "Cascadia Code", "Fira Code", Consolas, monospace;
   line-height: 1.6;
-  color: var(--text-primary);
+  color: var(--text);
   text-align: left;
   white-space: pre;
   word-break: normal;

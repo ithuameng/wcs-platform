@@ -747,7 +747,7 @@ onMounted(() => {
 }
 .poll {
   font-size: 12px;
-  color: var(--text-dim);
+  color: var(--text-muted);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -824,7 +824,7 @@ onMounted(() => {
   gap: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  color: var(--text-dim);
+  color: var(--text-muted);
   border-radius: 999px;
   padding: 6px 12px;
   font-size: 12px;
@@ -881,7 +881,7 @@ onMounted(() => {
   position: sticky;
   top: 0;
   background: var(--surface);
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-weight: 600;
   z-index: 1;
 }
@@ -903,7 +903,7 @@ onMounted(() => {
 }
 .small {
   font-size: 12px;
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 .op {
   text-align: center;
@@ -915,7 +915,7 @@ onMounted(() => {
 }
 .empty {
   text-align: center;
-  color: var(--text-dim);
+  color: var(--text-muted);
   padding: 28px;
 }
 .badge {
@@ -949,10 +949,10 @@ onMounted(() => {
   font-size: 13px;
 }
 .muted {
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 .ellipsis {
-  color: var(--text-dim);
+  color: var(--text-muted);
   padding: 0 2px;
 }
 .form {
@@ -965,7 +965,7 @@ onMounted(() => {
   flex-direction: column;
   gap: 5px;
   font-size: 12px;
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 .fld .inp,
 .fld .select {
@@ -994,7 +994,7 @@ onMounted(() => {
 }
 .rng-title {
   font-size: 12px;
-  color: var(--text-dim);
+  color: var(--text-muted);
   display: block;
   margin-bottom: 6px;
 }
@@ -1020,7 +1020,7 @@ onMounted(() => {
   grid-template-columns: 1fr 80px 60px;
   gap: 8px;
   font-size: 11px;
-  color: var(--text-dim);
+  color: var(--text-muted);
   padding: 0 4px;
 }
 .seg-row {
@@ -1073,11 +1073,11 @@ onMounted(() => {
 }
 .preview-meta {
   font-size: 11px;
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 .preview-hint {
   font-size: 12px;
-  color: var(--text-dim);
+  color: var(--text-muted);
   text-align: center;
 }
 /* Toast */

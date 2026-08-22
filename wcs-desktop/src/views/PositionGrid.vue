@@ -1702,7 +1702,7 @@ function genMock(): Position[] {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.8px;
-  color: var(--text-dim);
+  color: var(--text-muted);
   padding: 6px 14px 4px;
   font-weight: 600;
 }
@@ -1771,7 +1771,7 @@ function genMock(): Position[] {
 
 .ctx-task-desc {
   font-size: 11px;
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 
 /* 网格 */

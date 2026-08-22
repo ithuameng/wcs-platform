@@ -1333,24 +1333,24 @@ function mockAgvs(): AgvStatus[] {
 .s-raw-block + .s-raw-block {
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid var(--border-default);
+  border-top: 1px solid var(--border);
 }
 .s-raw-label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-2);
   margin-bottom: 6px;
 }
 .s-raw-json {
   margin: 0;
   padding: 8px 10px;
-  background: var(--surface-1);
-  border: 1px solid var(--border-default);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   border-radius: 4px;
   font-size: 11px;
   font-family: ui-monospace, "Cascadia Code", "Fira Code", Consolas, monospace;
   line-height: 1.5;
-  color: var(--text-primary);
+  color: var(--text);
   white-space: pre-wrap;
   word-break: break-all;
   max-height: 260px;
