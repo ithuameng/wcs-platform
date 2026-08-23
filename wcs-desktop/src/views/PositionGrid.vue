@@ -293,7 +293,7 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
   taskType.value = type;
   taskEnd.value = null;
   taskStart.value = null;
-  taskMaxHeight.value = 1;
+  taskMaxHeight.value = null;
   taskMsg.value = { text: "", ok: false };
 
   if (type === "INBOUND") {
@@ -323,7 +323,7 @@ const creatingTask = ref(false);
 const taskType = ref<TaskCreateRequest["taskType"]>("INBOUND");
 const taskStart = ref<Position | null>(null);
 const taskEnd = ref<Position | null>(null);
-const taskMaxHeight = ref<number | null>(1);
+const taskMaxHeight = ref<number | null>(null);
 const taskSubmitting = ref(false);
 const taskMsg = ref({ text: "", ok: false });
 
@@ -384,7 +384,7 @@ function handleCellClick(p: Position) {
 function resetTaskForm(clearMsg = false) {
   taskStart.value = null;
   taskEnd.value = null;
-  taskMaxHeight.value = 1;
+  taskMaxHeight.value = null;
   if (clearMsg) taskMsg.value = { text: "", ok: false };
 }
 
@@ -411,11 +411,6 @@ async function submitTask() {
     taskMsg.value = { text: "请选择目标库位", ok: false };
     return;
   }
-  if (taskType.value === "INBOUND" && taskMaxHeight.value == null) {
-    taskMsg.value = { text: "入库任务限高为必填项", ok: false };
-    return;
-  }
-
   taskSubmitting.value = true;
   taskMsg.value = { text: "正在创建任务...", ok: true };
   try {
@@ -841,12 +836,12 @@ function genMock(): Position[] {
         </select>
 
         <template v-if="taskType !== 'OUTBOUND'">
-          <label>限高 (mm) <span v-if="taskType === 'INBOUND'" class="required">*</span></label>
+          <label>限高 (mm)</label>
           <input
             type="number"
             v-model.number="taskMaxHeight"
             class="task-height-input"
-            :placeholder="taskType === 'INBOUND' ? '必填' : '可选'"
+            placeholder="可选"
             min="0"
           />
         </template>
@@ -1388,10 +1383,6 @@ function genMock(): Position[] {
   font-size: 13px;
   color: var(--text-2);
   white-space: nowrap;
-}
-.required {
-  color: var(--danger);
-  font-weight: 700;
 }
 .task-type-select {
   padding: 4px 8px;

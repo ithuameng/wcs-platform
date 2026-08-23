@@ -32,9 +32,9 @@ public class OpsTaskController {
      * 创建任务（入库 / 出库 / 移库）。
      *
      * <pre>
-     * 入库: { "taskType": "INBOUND", "fromCode": "...", "toCode": "...", "maxHeight": 3000 }
+     * 入库: { "taskType": "INBOUND", "fromCode": "...", "toCode": "...", "maxHeight": 3000 }（maxHeight 可选，不传则不限制堆高）
      * 出库: { "taskType": "OUTBOUND", "fromCode": "..." }
-     * 移库: { "taskType": "MOVE", "fromCode": "...", "toCode": "...", "maxHeight": 3000 }
+     * 移库: { "taskType": "MOVE", "fromCode": "...", "toCode": "...", "maxHeight": 3000 }（maxHeight 可选）
      * </pre>
      */
     @PostMapping("/create")
@@ -68,9 +68,6 @@ public class OpsTaskController {
                 case "INBOUND":
                     if (isEmpty(toCode)) {
                         return error("入库任务缺少 toCode（目标库位）");
-                    }
-                    if (isEmpty(maxHeightStr)) {
-                        return error("入库任务缺少 maxHeight（限高）");
                     }
                     log.info("[Ops-创建任务] INBOUND taskNo={}, from={}, to={}, maxHeight={}",
                             taskNo, fromCode, toCode, maxHeight);

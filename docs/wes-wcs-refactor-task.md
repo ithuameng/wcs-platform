@@ -37,7 +37,7 @@
 
 | 接口 | URL | 请求体 | 说明 |
 |---|---|---|---|
-| 入库 | `POST /api/wms/tasks/inbound` | `{"taskNo","fromCode","toCode","maxHeight"}` | `maxHeight` 必填（整数 1-3） |
+| 入库 | `POST /api/wms/tasks/inbound` | `{"taskNo","fromCode","toCode","maxHeight"?}` | `maxHeight` 可选（整数，不传则不限制堆高） |
 | 出库 | `POST /api/wms/tasks/outbound` | `{"taskNo","fromCode"}` | 目标缓存位由 WCS 自动分配，响应回 `toCode` |
 | 移库 | `POST /api/wms/tasks/move` | `{"taskNo","fromCode","toCode","maxHeight"?}` | `maxHeight` 可选 |
 | 取消 | `POST /api/wms/tasks/cancel` | `{"taskNo"}` | 不可取消时响应 `reason:"NOT_CANCELABLE"` |
@@ -128,7 +128,7 @@ WCS 的 `move` 任务默认**仅支持 `STORAGE → STORAGE`**（存储区之间
 
 | WES `instr_type` | 业务场景 | WCS 接口 / `apiCode` | 请求体（fromCode/toCode 取 `reflectionCode01`，为空取 `locationCode`） |
 |---|---|---|---|
-| `IN` 入库 | 上架 | `inbound` / `WCS_INBOUND_TASK` | `{taskNo, fromCode=源, toCode=目标, maxHeight=配置值}` |
+| `IN` 入库 | 上架 | `inbound` / `WCS_INBOUND_TASK` | `{taskNo, fromCode=源, toCode=目标, maxHeight?}`（maxHeight 可选，配置 default-height 才下发） |
 | `OUT` 出库 | 下架 | `outbound` / `WCS_OUTBOUND_TASK` | `{taskNo, fromCode=源}`（**目标忽略**，WCS 自动分配） |
 | `TRF` 移库 | 库位移库 | `move` / `WCS_MOVE_TASK` | `{taskNo, fromCode=源, toCode=目标}` |
 | `CNT` 盘点下架 | 库位→出库缓存区 | `outbound` / `WCS_OUTBOUND_TASK` | `{taskNo, fromCode=源}`（**目标忽略**） |
@@ -139,7 +139,7 @@ WCS 的 `move` 任务默认**仅支持 `STORAGE → STORAGE`**（存储区之间
 
 **规则：**
 - `OUT/CNT/CALL` 三个类型下发的报文**不携带 toCode**，即使调用处传入了 `targetLocation` 也忽略；
-- `maxHeight`：WES 数据模型无堆高字段，**inbound 报文必填**，取配置 `wcs.default-height`（默认 1，需现场按容器堆高配置）；
+- `maxHeight`：WES 数据模型无堆高字段，**inbound 报文非必填**（WCS 已支持缺省，不传则不限制堆高）；如需携带，取配置 `wcs.default-height`（未配置则不传）；
 - 任务号 `taskNo = instr_num`（指令号），为 WCS 幂等键，不得重复生成。
 
 ---
@@ -212,8 +212,8 @@ public class WcsApiConfig {
     private String unbindRackUrl;
     /** 托盘解绑空架 */
     private String unbindPalletUrl;
-    /** 入库默认堆高（inbound 报文 maxHeight 必填，WES 无堆高字段，默认 1） */
-    private Integer defaultHeight = 1;
+    /** 入库默认堆高（可选）：inbound 报文 maxHeight 非必填，WES 无堆高字段；配置后自动下发，未配置则不传（WCS 不限制堆高） */
+    private Integer defaultHeight;
     /** 超时毫秒 */
     private Integer timeOut;
     /** 回调地址（WES 侧端点，供配置展示/对账） */
@@ -241,7 +241,7 @@ public class WcsTaskDto {
     private String fromCode;
     /** 目标库位编码（出库/盘点/叫箱场景可省略） */
     private String toCode;
-    /** 入库最大堆高（inbound 必填） */
+    /** 入库最大堆高（可选，inbound 非必填；不传则不限制） */
     private Integer maxHeight;
 }
 ```
@@ -407,7 +407,10 @@ public ConnApi genCreateWcsTask(LogisticsInsTask logisticsTask, BasLocation sour
         // 入库(IN) / 回库(BACK/OUT_BACK) / 盘点回库(CNT_BACK)：WCS inbound（含「余料回库」流向）
         apiConnEnum = ApiConnEnum.WCS_INBOUND_TASK;
         dto.setToCode(targetCode);
-        dto.setMaxHeight(wcsApiConfig.getDefaultHeight());
+        // maxHeight 可选：仅在配置 default-height 时才下发
+        if (wcsApiConfig.getDefaultHeight() != null) {
+            dto.setMaxHeight(wcsApiConfig.getDefaultHeight());
+        }
     }
 
     // 生成接口数据表（from=WES, dest=WCS, 异步待发）
@@ -660,7 +663,7 @@ public void sendWcsTaskByConnApiHandler() {
 原则：`genCreateRcsTask` → `genCreateWcsTask`，**其余上下文不动**。逐一修改（先确认目标代码与下列行号一致再改）：
 
 **7.1 `InboundAllocationServiceImpl`（`wes-modules-inbound`）**
-- 入库上架（约 777 行）：`genCreateRcsTask(logisticsTask, dockStation, targetLocation)` → `genCreateWcsTask(...)`；`IN` 类型映射为 inbound，`fromCode=dockStation`、`toCode=targetLocation`、maxHeight=配置值；
+- 入库上架（约 777 行）：`genCreateRcsTask(logisticsTask, dockStation, targetLocation)` → `genCreateWcsTask(...)`；`IN` 类型映射为 inbound，`fromCode=dockStation`、`toCode=targetLocation`、maxHeight 可选（配置 `wcs.default-height` 才下发）；
 - 叫箱（约 381 行）：`genCreateRcsTask(logisticsInsTaskSave, sourceBasLocation, targetBasLocation)` → `genCreateWcsTask(...)`；`CALL` 类型映射为 outbound，**只传 fromCode**（targetBasLocation 会被忽略，WCS 自动分配）。
 
 **7.2 `OutboundAllocationServiceImpl`（`wes-modules-outbound`）**
@@ -756,7 +759,7 @@ wcs:
   bind-pallet-url: /api/wms/positions/bind-pallet
   unbind-rack-url: /api/wms/positions/unbind-rack
   unbind-pallet-url: /api/wms/positions/unbind-pallet
-  default-height: 1            # 入库默认堆高，现场按容器调整（WCS 校验范围 1-3）
+  # default-height: 1            # 入库默认堆高（可选）：配置后 inbound 报文携带 maxHeight；不配置则不传（WCS 不限制堆高）
   time-out: 3000
   notify-url: http://<wes-ip>:<wes-port>/conn/connApi/wcsTaskResultBack
 ```
@@ -792,7 +795,7 @@ wcs:
 
 ## 8. 验收清单
 
-1. `IN` 入库：WCS 收到 `INBOUND` 任务，`fromCode/toCode/maxHeight` 正确，WES 指令 1；
+1. `IN` 入库：WCS 收到 `INBOUND` 任务，`fromCode/toCode` 正确；`maxHeight` 按配置（未配置则不携带，WCS 缺省不限制堆高），WES 指令 1；
 2. `OUT` 出库：WCS 收到 `OUTBOUND` 任务，仅 `fromCode`，响应 `toCode` 回填，指令 1；
 3. `TRF` 移库：WCS 收到 `MOVE` 任务，`fromCode+toCode`；
 4. `CNT` 盘点：WCS 收到 `OUTBOUND`（目标自动分配为出库缓存区）；
@@ -812,7 +815,7 @@ wcs:
 1. **`WcsApiConfig` 的目录是 `conifg`（拼写如此）**，与 `RcsApiConfig` 同目录，不要"顺手"改正确拼写导致包路径不一致；
 2. **`OUT/CNT/CALL` 三个类型下发的报文不得携带 `toCode`**（调用处传入的 targetLocation 必须忽略），否则 WCS 出库接口不接收该字段（接口只认 `taskNo/fromCode`）；
 3. **回库类（`BACK/OUT_BACK/CNT_BACK`）必须走 `inbound`，不能走 `move`**——WCS `move` 只允许 `STORAGE→STORAGE`，回库的源是出库缓存区，会被区域校验拒绝；
-4. `inbound` 报文的 `maxHeight` **必填**，WES 没有堆高字段，务必从 `wcs.default-height` 读取（不要留空）；
+4. `inbound` 报文的 `maxHeight` **非必填**（WCS 已支持缺省，不传则不限制堆高）；WES 没有堆高字段，仅在配置 `wcs.default-height` 时才下发该值；
 5. 回调 DTO 字段是 `taskNo`，**不是** `batchNumber`；状态值是字符串 `CREATED/EXECUTING/DONE/FAILED/CANCELLED`，**不是**数字；
 6. 库位编码取 `reflectionCode01`（非空时），与 `genCreateRcsTask` 现有逻辑保持一致；
 7. `genCreateRcsTask` 方法与 RCS 发送器**保留**（回退/下线需人工确认），只替换调用点；

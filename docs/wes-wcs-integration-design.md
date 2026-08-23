@@ -97,7 +97,7 @@
 | taskNo | 是 | WES `instr_num` |
 | fromCode | 是 | 源库位（入库口/缓存口） |
 | toCode | 是 | 目标库位 |
-| maxHeight | 是 | 入库最大堆高（整数），WCS 侧必填校验 |
+| maxHeight | 否 | 入库最大堆高（整数），可选；不传则不限制最大堆高 |
 
 **出库任务** `POST /api/wms/tasks/outbound`
 
@@ -167,7 +167,7 @@ WES 8 类作业指令与 WCS 三种任务类型的完整映射关系（区域流
 
 | WES 指令类型（`instr_type`） | 业务场景 | 源 → 目标（WCS 区域） | WCS 接口 / 任务类型 | 报文要点 |
 |---|---|---|---|---|
-| `IN` 入库 | 上架 | `INBOUND_BUFFER → STORAGE` | `inbound` / `INBOUND` | `fromCode`=入库口/缓存口，`toCode`=目标库位，`maxHeight` 必填 |
+| `IN` 入库 | 上架 | `INBOUND_BUFFER → STORAGE` | `inbound` / `INBOUND` | `fromCode`=入库口/缓存口，`toCode`=目标库位，`maxHeight` 可选（不传则不限制） |
 | `OUT` 出库 | 下架 | `STORAGE → OUTBOUND_BUFFER` | `outbound` / `OUTBOUND` | 仅传 `fromCode`=库位，目标由 WCS 自动分配，响应回 `toCode` |
 | `TRF` 移库 | 库位移库 | `STORAGE → STORAGE` | `move` / `MOVE` | `fromCode`+`toCode` 均为库位，`maxHeight` 可选 |
 | `CNT` 盘点 | 盘点下架 | `STORAGE → OUTBOUND_BUFFER` | `outbound` / `OUTBOUND` | 盘点目标为出库缓存区（WES `OUT-001`），目标由 WCS 分配 |
