@@ -8,6 +8,7 @@ import com.warehouse.wcs.mapper.WmsCallbackRetryMapper;
 import com.warehouse.wcs.utils.HttpClientUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -43,17 +44,26 @@ public class ReliableCallbackService {
     private volatile int[] retryBackoffSecs;
 
     /** 单线程异步执行器，保证回调顺序且不阻塞主流程 */
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "reliable-callback");
-        t.setDaemon(true);
-        return t;
-    });
+    private final ExecutorService executor;
 
+    @Autowired
     public ReliableCallbackService(ReliableCallbackConfig config,
                                    WmsCallbackRetryMapper retryMapper) {
+        this(config, retryMapper, Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "reliable-callback");
+            t.setDaemon(true);
+            return t;
+        }));
+    }
+
+    /** 包可见构造器：供测试注入同步执行器，以便断言异步回调链路 */
+    ReliableCallbackService(ReliableCallbackConfig config,
+                            WmsCallbackRetryMapper retryMapper,
+                            ExecutorService executor) {
         this.config = config;
         this.retryMapper = retryMapper;
         this.retryBackoffSecs = parseBackoffSec(config.getRetryBackoffSec());
+        this.executor = executor;
     }
 
     /**
@@ -121,10 +131,13 @@ public class ReliableCallbackService {
             } catch (Exception e) {
                 log.error("[可靠回调] 发送失败: taskNo={}, status={}, retryEnabled={}, error={}",
                         taskNo, req.getStatus(), retryEnabled, e.getMessage());
-                if (retryEnabled) {
-                    markPendingForRetry(recordId, e);
-                } else {
+                if (!retryEnabled) {
                     markAbandoned(recordId, e);
+                } else if (maxRetries <= 1) {
+                    // 首次失败即达到最大尝试次数上限，直接放弃，不进入 PENDING 再额外尝试一次
+                    markAbandoned(recordId, e);
+                } else {
+                    markPendingForRetry(recordId, e);
                 }
             }
         });
@@ -197,6 +210,12 @@ public class ReliableCallbackService {
         return null;
     }
 
+    /**
+     * 首次发送失败后进入待重试队列（SENDING → PENDING）。
+     * <p>注意：首次失败已经消耗 1 次尝试机会，retryCount 必须置 1 而非 0，
+     * 否则定时任务会在此基础上再多重试 maxRetries 次，导致实际多容忍 1 次。
+     * 调用方保证调用时记录处于首次失败（SENDING 占位，retryCount=0）。
+     */
     private void markPendingForRetry(Long id, Exception error) {
         try {
             int backoffSec = retryBackoffSecs.length > 0 ? retryBackoffSecs[0] : 30;
@@ -206,7 +225,7 @@ public class ReliableCallbackService {
                             .eq(WmsCallbackRetryEntity::getId, id)
                             .set(WmsCallbackRetryEntity::getRetryStatus,
                                     WmsCallbackRetryEntity.STATUS_PENDING)
-                            .set(WmsCallbackRetryEntity::getRetryCount, 0)
+                            .set(WmsCallbackRetryEntity::getRetryCount, 1)
                             .set(WmsCallbackRetryEntity::getLastError, truncate(error.getMessage(), 500))
                             .set(WmsCallbackRetryEntity::getNextRetryTime, nextRetry));
             log.info("[可靠回调] 已记录重试: id={}, nextRetry={}", id, nextRetry);
