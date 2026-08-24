@@ -250,42 +250,10 @@ function ctxQuickCreateTask(type: TaskCreateRequest["taskType"]) {
   if (!p) return;
   closeCtxMenu();
 
-  if (type === "OUTBOUND") {
-    // 出库：以右击位置为起点，直接提交
-    quickSubmitTask(type, p, null);
-  } else {
-    // 入库：右击位置 = 目标库位(toCode)；移库：右击位置 = 起点(fromCode)
-    enterQuickCreateMode(type, p);
-  }
-}
-
-async function quickSubmitTask(type: TaskCreateRequest["taskType"], start: Position, end: Position | null) {
-  const ok = await confirm({
-    title: type === "OUTBOUND" ? "创建出库任务" : "创建任务",
-    message: type === "OUTBOUND"
-      ? `将从 ${start.code} 发起出库任务，确认？`
-      : `将从 ${start.code} 移库至 ${end?.code}，确认？`,
-  });
-  if (!ok) return;
-
-  taskSubmitting.value = true;
-  taskMsg.value = { text: "正在创建任务...", ok: true };
-  try {
-    const req: TaskCreateRequest = { taskType: type, fromCode: start.code };
-    if (end) req.toCode = end.code;
-    const res = await createTask(req);
-    if (res.success) {
-      showToast(`任务创建成功: ${res.taskNo || ""}`, "ok");
-      load();
-    } else {
-      showToast(res.message || "创建失败", "err");
-    }
-  } catch (e: any) {
-    showToast(e?.response?.data?.message || e?.message || "请求失败", "err");
-  } finally {
-    taskSubmitting.value = false;
-    taskMsg.value = { text: "", ok: false };
-  }
+  // 出库：右击位置 = 起点(fromCode)，目标位置可选（不选则系统自动分配）
+  // 入库：右击位置 = 起点(fromCode)；移库：右击位置 = 起点(fromCode)
+  // 统一进入创建模式，方便用户点击网格指定目标库位
+  enterQuickCreateMode(type, p);
 }
 
 function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position) {
@@ -304,6 +272,13 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
     // 移库：右击位置 = 起点(fromCode)，还需选终点
     taskStart.value = pos;
     taskMsg.value = { text: `已选起点: ${pos.code}，请点击目标库位`, ok: true };
+  } else if (type === "OUTBOUND") {
+    // 出库：起点已选，目标位置可选（不选则系统自动分配）
+    taskStart.value = pos;
+    taskMsg.value = {
+      text: `已选起点: ${pos.code}，可提交（点击目标库位可指定目标位置，不选则自动分配）`,
+      ok: true,
+    };
   }
 }
 
@@ -352,7 +327,9 @@ function handleCellClick(p: Position) {
   }
   if (taskEnd.value?.code === p.code) {
     taskEnd.value = null;
-    taskMsg.value = { text: "", ok: false };
+    taskMsg.value = taskType.value === "OUTBOUND"
+      ? { text: "已取消目标位置，可提交（不选则自动分配）", ok: true }
+      : { text: "", ok: false };
     return;
   }
 
@@ -362,6 +339,12 @@ function handleCellClick(p: Position) {
     // 如果是入库到此模式（终点已预选），保留终点
     if (taskEnd.value) {
       taskMsg.value = { text: `已选: ${p.code} → ${taskEnd.value.code}，可提交`, ok: true };
+    } else if (taskType.value === "OUTBOUND") {
+      // 出库：目标位置可选，不选则系统自动分配
+      taskMsg.value = {
+        text: `已选起点: ${p.code}，可提交（点击目标库位可指定目标位置，不选则自动分配）`,
+        ok: true,
+      };
     } else {
       taskMsg.value = { text: `已选起点: ${p.code}，请点击终点`, ok: true };
     }
@@ -370,7 +353,6 @@ function handleCellClick(p: Position) {
 
   // 选择终点
   if (!taskEnd.value) {
-    if (taskType.value === "OUTBOUND") return; // 出库不需要终点
     if (p.code === taskStart.value.code) {
       taskMsg.value = { text: "起点和终点不能相同", ok: false };
       return;
@@ -845,6 +827,9 @@ function genMock(): Position[] {
             min="0"
           />
         </template>
+        <template v-else>
+          <span class="task-hint">目标位置可选，不选则自动分配</span>
+        </template>
 
         <template v-if="taskStart">
           <span class="task-tag start">
@@ -1141,7 +1126,7 @@ function genMock(): Position[] {
         <span class="ctx-task-icon"><ArrowUpRight :size="16" /></span>
         <div class="ctx-task-body">
           <span class="ctx-task-label">出库任务</span>
-          <span class="ctx-task-desc">从该库位直接出库</span>
+          <span class="ctx-task-desc">从该库位出库，可指定目标位</span>
         </div>
       </button>
       <button class="ctx-menu-item ctx-task in" @click="ctxQuickCreateTask('INBOUND')">
@@ -1401,6 +1386,10 @@ function genMock(): Position[] {
   background: var(--surface-2);
   color: var(--text);
   font-size: 13px;
+}
+.task-hint {
+  color: var(--text-muted, #999);
+  font-size: 12.5px;
 }
 .task-tag {
   display: inline-flex;

@@ -18,6 +18,7 @@ import com.warehouse.wcs.service.pool.AccumulationTimer;
 import com.warehouse.wcs.service.pool.OrderPoolService;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.spi.TaskStatusNotifier;
+import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -140,17 +141,33 @@ public class TaskCommandService {
      * 处理出库任务：蓄单池启用时入池，否则直接编排下发（目标仓位由系统自动分配）。
      */
     public Map<String, Object> processOutbound(String taskNo, String fromCode) {
-        return processOutbound(taskNo, fromCode, TaskSource.WMS);
+        return processOutbound(taskNo, fromCode, null, TaskSource.WMS);
+    }
+
+    /**
+     * 处理出库任务（指定来源，目标位置可选）。
+     *
+     * @param toCode WMS 指定的目标位置，null/空则系统自动分配
+     */
+    public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode) {
+        return processOutbound(taskNo, fromCode, toCode, TaskSource.WMS);
     }
 
     /**
      * 处理出库任务（指定来源）。
      */
     public Map<String, Object> processOutbound(String taskNo, String fromCode, TaskSource source) {
+        return processOutbound(taskNo, fromCode, null, source);
+    }
+
+    /**
+     * 处理出库任务（指定来源，目标位置可选）。
+     */
+    public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode, TaskSource source) {
         if (isOrderPoolEnabled()) {
-            return outboundToPool(taskNo, fromCode, source);
+            return outboundToPool(taskNo, fromCode, toCode, source);
         }
-        return outboundDirect(taskNo, fromCode, source);
+        return outboundDirect(taskNo, fromCode, toCode, source);
     }
 
     /**
@@ -340,7 +357,7 @@ public class TaskCommandService {
         return result;
     }
 
-    private Map<String, Object> outboundToPool(String taskNo, String fromCode, TaskSource source) {
+    private Map<String, Object> outboundToPool(String taskNo, String fromCode, String toCode, TaskSource source) {
         if (taskPlanStore.exists(taskNo) || (orderPoolService != null && orderPoolService.contains(taskNo))) {
             throw new RuntimeException("任务号重复，已存在执行中/蓄单池中: " + taskNo);
         }
@@ -369,17 +386,27 @@ public class TaskCommandService {
         String aisleCode = positionService.getAisleCode(fromCode);
         if (aisleCode == null) {
             log.warn("[蓄单池-出库] 无法推断巷道编码，回退到直接编排: taskNo={}, fromCode={}", taskNo, fromCode);
-            return outboundDirect(taskNo, fromCode, source);
+            return outboundDirect(taskNo, fromCode, toCode, source);
         }
 
-        String targetCode = taskOrchestrator.preAllocateOutboundBuffer(fromCode, taskNo);
-        if (targetCode == null) {
-            // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
-            Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
-            if (vacateResult != null) {
-                return vacateResult;
+        // 目标位置：WMS 指定 toCode 时校验区域/状态并锁定（状态不符合直接报错）；
+        // 未指定则系统自动分配
+        String targetCode;
+        if (toCode != null && !toCode.trim().isEmpty()) {
+            targetCode = taskOrchestrator.validateAndLockOutboundTarget(toCode, fromCode, taskNo);
+            if (targetCode == null) {
+                throw new RuntimeException("出库任务目标位置校验失败: " + taskOrchestrator.getLastFailureSummary());
             }
-            throw new RuntimeException("出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
+        } else {
+            targetCode = taskOrchestrator.preAllocateOutboundBuffer(fromCode, taskNo);
+            if (targetCode == null) {
+                // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
+                Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
+                if (vacateResult != null) {
+                    return vacateResult;
+                }
+                throw new RuntimeException("出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
+            }
         }
 
         PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, targetCode, aisleCode, 99, source);
@@ -426,16 +453,16 @@ public class TaskCommandService {
         return result;
     }
 
-    private Map<String, Object> outboundDirect(String taskNo, String fromCode, TaskSource source) {
+    private Map<String, Object> outboundDirect(String taskNo, String fromCode, String toCode, TaskSource source) {
         if (taskPlanStore.exists(taskNo))
             throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
 
-        TaskPlan plan = taskOrchestrator.buildOutboundPlan(taskNo, fromCode, null);
+        TaskPlan plan = taskOrchestrator.buildOutboundPlan(taskNo, fromCode, toCode);
         if (plan == null) {
             String detail = taskOrchestrator.getLastFailureSummary();
-            // 腾位兜底：仅当出库缓存区无可用位置时才生成腾位任务
-            // 源位状态/区域不匹配等其他原因不应触发腾位
-            if (detail != null && (detail.contains("自动分配出库缓存区失败")
+            // 腾位兜底：仅当自动分配出库缓存区无可用位置时才生成腾位任务。
+            // WMS 指定 toCode 时校验失败（区域/状态不符）不属于无位置，直接报错不触发腾位。
+            if (StringUtils.isBlank(toCode) && detail != null && (detail.contains("自动分配出库缓存区失败")
                     || detail.contains("自动分配目标缓存区失败"))) {
                 Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
                 if (vacateResult != null) {

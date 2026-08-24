@@ -124,7 +124,12 @@ public class WmsController {
     public Map<String, Object> outboundTask(@RequestBody Map<String, String> body) {
         String taskNo   = require(body, "taskNo");
         String fromCode = require(body, "fromCode");
-        return wmsTaskService.processOutbound(taskNo, fromCode);
+        // toCode 可选：WMS 指定目标位置，不传则系统自动分配
+        String toCode = body.get("toCode");
+        if (toCode != null && toCode.trim().isEmpty()) {
+            toCode = null;
+        }
+        return wmsTaskService.processOutbound(taskNo, fromCode, toCode);
     }
 
     @PostMapping("/tasks/move")

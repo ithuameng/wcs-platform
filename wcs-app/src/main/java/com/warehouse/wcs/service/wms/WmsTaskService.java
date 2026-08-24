@@ -46,8 +46,16 @@ public class WmsTaskService {
         return taskCommandService.processOutbound(taskNo, fromCode);
     }
 
+    public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode) {
+        return taskCommandService.processOutbound(taskNo, fromCode, toCode);
+    }
+
     public Map<String, Object> processOutbound(String taskNo, String fromCode, TaskSource source) {
         return taskCommandService.processOutbound(taskNo, fromCode, source);
+    }
+
+    public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode, TaskSource source) {
+        return taskCommandService.processOutbound(taskNo, fromCode, toCode, source);
     }
 
     public Map<String, Object> processMove(String taskNo, String fromCode, String toCode, Integer maxHeight) {

@@ -33,7 +33,7 @@ public class OpsTaskController {
      *
      * <pre>
      * 入库: { "taskType": "INBOUND", "fromCode": "...", "toCode": "...", "maxHeight": 3000 }（maxHeight 可选，不传则不限制堆高）
-     * 出库: { "taskType": "OUTBOUND", "fromCode": "..." }
+     * 出库: { "taskType": "OUTBOUND", "fromCode": "...", "toCode": "..." }（toCode 可选，不传则系统自动分配目标位置）
      * 移库: { "taskType": "MOVE", "fromCode": "...", "toCode": "...", "maxHeight": 3000 }（maxHeight 可选）
      * </pre>
      */
@@ -75,8 +75,8 @@ public class OpsTaskController {
                     break;
 
                 case "OUTBOUND":
-                    log.info("[Ops-创建任务] OUTBOUND taskNo={}, from={}", taskNo, fromCode);
-                    result = wmsTaskService.processOutbound(taskNo, fromCode, TaskSource.SYSTEM);
+                    log.info("[Ops-创建任务] OUTBOUND taskNo={}, from={}, to={}", taskNo, fromCode, toCode);
+                    result = wmsTaskService.processOutbound(taskNo, fromCode, toCode, TaskSource.SYSTEM);
                     break;
 
                 case "MOVE":
