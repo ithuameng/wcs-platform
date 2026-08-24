@@ -189,6 +189,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><th>区域</th><th>编码</th><th>允许状态</th><th>说明</th></tr>
   <tr><td>入库缓存区</td><td>INBOUND_BUFFER</td><td>FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED</td><td>参与入库流程（货物来源）</td></tr>
   <tr><td>出库缓存区</td><td>OUTBOUND_BUFFER</td><td>FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED</td><td>参与出库流程（货物落点）</td></tr>
+  <tr><td>余料回库区</td><td>REMAIN_BUFFER</td><td>FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED</td><td>出库拣选后剩余物料的临时存放区，参与余料回库流程（货物来源）</td></tr>
   <tr><td>接驳位</td><td>DOCK</td><td>FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED</td><td>缓存区与存储区的中转站</td></tr>
   <tr><td>存储区</td><td>STORAGE</td><td>FREE / HAS_RACK_GOODS / LOCKED</td><td>⚠ 存储区<strong>禁止</strong> HAS_RACK 状态（无纯空架概念）</td></tr>
 </table>
@@ -432,6 +433,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
     <tr><th>源位区域</th><th>任务标签</th><th>典型场景</th></tr>
     <tr><td>入库缓存区（INBOUND_BUFFER）</td><td>入库</td><td>新到货物从入库缓存区搬运至存储区</td></tr>
     <tr><td>出库缓存区（OUTBOUND_BUFFER）</td><td>余料回库</td><td>出库拣选后剩余物料从出库缓存区重新入库</td></tr>
+    <tr><td>余料回库区（REMAIN_BUFFER）</td><td>余料回库</td><td>出库拣选后剩余物料从余料回库区重新入库</td></tr>
   </table>
   系统根据源仓位的实际区域类型<strong>自动识别</strong>任务类型，WMS 无需额外传参区分。
 </div>
@@ -440,7 +442,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 <table>
   <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
   <tr><td>taskNo</td><td>String</td><td>是</td><td>任务单号，由 WMS 生成并保证唯一性，例如 <code>WMS-IN-20260604-001</code></td></tr>
-  <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码（<strong>入库缓存区</strong>或<strong>出库缓存区</strong>，状态应为 HAS_RACK_GOODS），例如 <code>BUFFER_03</code></td></tr>
+  <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码（<strong>入库缓存区</strong>、<strong>出库缓存区</strong>或<strong>余料回库区</strong>，状态应为 HAS_RACK_GOODS），例如 <code>BUFFER_03</code></td></tr>
   <tr><td>toCode</td><td>String</td><td>是</td><td>目标仓位编码（存储区，状态应为 FREE），例如 <code>STORE_01</code></td></tr>
   <tr><td>maxHeight</td><td>Integer</td><td>是</td><td>目标仓位可存放的货物最大高度（单位：mm），货物实际高度必须<strong>小于</strong>此值才允许存放。例如 <code>500</code> 表示只允许高度 &lt;500mm 的货物存入</td></tr>
 </table>
@@ -459,6 +461,14 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   "taskNo": "WMS-RETURN-20260604-001",
   "fromCode": "OUTBUF_02",
   "toCode": "STORE_05",
+  "maxHeight": 500
+}</div>
+
+<p><strong>场景 C — 余料回库（源位为余料回库区）：</strong></p>
+<div class="code-block">{
+  "taskNo": "WMS-RETURN-20260604-002",
+  "fromCode": "REMAIN_BUF_01",
+  "toCode": "STORE_06",
   "maxHeight": 500
 }</div>
 
@@ -498,7 +508,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 <h4>失败条件</h4>
 <ul>
   <li>taskNo / fromCode / toCode 任一缺失</li>
-  <li>源仓位区域不是入库缓存区或出库缓存区</li>
+  <li>源仓位区域不是入库缓存区、出库缓存区或余料回库区</li>
   <li>源仓位状态不是 HAS_RACK_GOODS（无货可入）</li>
   <li>目标仓位状态不是 FREE（已被占用）</li>
   <li>无可用接驳位或潜伏AGV资源</li>
@@ -738,6 +748,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><th>枚举值</th><th>中文描述</th><th>允许状态</th></tr>
   <tr><td>INBOUND_BUFFER</td><td>入库缓存区</td><td>FREE, HAS_RACK, HAS_RACK_GOODS, LOCKED</td></tr>
   <tr><td>OUTBOUND_BUFFER</td><td>出库缓存区</td><td>FREE, HAS_RACK, HAS_RACK_GOODS, LOCKED</td></tr>
+  <tr><td>REMAIN_BUFFER</td><td>余料回库区</td><td>FREE, HAS_RACK, HAS_RACK_GOODS, LOCKED</td></tr>
   <tr><td>DOCK</td><td>接驳位</td><td>FREE, HAS_RACK, HAS_RACK_GOODS, LOCKED</td></tr>
   <tr><td>STORAGE</td><td>存储区</td><td>FREE, HAS_RACK_GOODS, LOCKED（禁止 HAS_RACK）</td></tr>
 </table>
@@ -772,7 +783,9 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 
 <h3 id="s7-2">7.2 余料回库流程（WMS 视角）</h3>
 
-<p>假设出库拣选后剩余物料 PALLET_B 在出库缓存区 OUTBUF_02，需要重新入库到存储区 STORE_07：</p>
+<p>出库拣选后剩余物料需要重新入库，源位可以是<strong>出库缓存区（OUTBOUND_BUFFER）</strong>或<strong>余料回库区（REMAIN_BUFFER）</strong>，系统自动识别区域类型并标记为"余料回库"。</p>
+
+<p><strong>场景 A — 源位为出库缓存区：</strong></p>
 
 <div class="code-block">步骤① 托盘绑定：   POST /api/wms/positions/bind-pallet
                     { "positionCode": "OUTBUF_02", "palletCode": "PALLET_B" }
@@ -784,8 +797,20 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
                  →  系统自动识别为"余料回库"，执行与普通入库相同的编排流程
                  →  完成后 OUTBUF_02→FREE, STORE_07→HAS_RACK_GOODS(palletCode=PALLET_B)</div>
 
+<p><strong>场景 B — 源位为余料回库区：</strong></p>
+
+<div class="code-block">步骤① 托盘绑定：   POST /api/wms/positions/bind-pallet
+                    { "positionCode": "REMAIN_BUF_01", "palletCode": "PALLET_B" }
+                 →  HAS_RACK → HAS_RACK_GOODS  (palletCode=PALLET_B)
+                    （若余料回库位已有空架和托盘，此步骤可跳过）
+
+步骤② 下发入库任务：POST /api/wms/tasks/inbound
+                    { "taskNo": "WMS-RETURN-002", "fromCode": "REMAIN_BUF_01", "toCode": "STORE_08", "maxHeight": 500 }
+                 →  系统自动识别为"余料回库"，执行与普通入库相同的编排流程
+                 →  完成后 REMAIN_BUF_01→FREE, STORE_08→HAS_RACK_GOODS(palletCode=PALLET_B)</div>
+
 <div class="note">
-  <strong>提示：</strong>余料回库与普通入库的唯一区别是源位区域类型（OUTBOUND_BUFFER vs INBOUND_BUFFER），
+  <strong>提示：</strong>余料回库与普通入库的唯一区别是源位区域类型（OUTBOUND_BUFFER 或 REMAIN_BUFFER vs INBOUND_BUFFER），
   系统自动识别并标记任务类型为"余料回库"，编排逻辑完全一致。
 </div>
 
