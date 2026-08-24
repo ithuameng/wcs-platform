@@ -380,6 +380,19 @@ function cancelCreateMode() {
   resetTaskForm(true);
 }
 
+// ===== 全局键盘：Esc 退出任务创建 / 关闭右键菜单 =====
+function onKeydown(e: KeyboardEvent) {
+  if (e.key !== "Escape") return;
+  if (taskSubmitting.value) return; // 提交中不打断，避免误退出
+  if (creatingTask.value) {
+    cancelCreateMode();
+    return;
+  }
+  if (ctxMenu.value.show) {
+    closeCtxMenu();
+  }
+}
+
 function onTaskTypeChange() {
   resetTaskForm(true);
 }
@@ -643,8 +656,12 @@ onMounted(() => {
   loadZoneTypes();
   load();
   if (autoRefresh.value) startTimer();
+  document.addEventListener("keydown", onKeydown);
 });
-onBeforeUnmount(stopTimer);
+onBeforeUnmount(() => {
+  stopTimer();
+  document.removeEventListener("keydown", onKeydown);
+});
 
 // ===== 演示数据回退 =====
 function genMock(): Position[] {
