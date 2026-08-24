@@ -22,6 +22,7 @@ const ZONE_LABEL: Record<string, string> = {
   INBOUND_BUFFER: "入库缓存区",
   OUTBOUND_BUFFER: "出库缓存区",
   OUTBOUND_RACK_BUFFER: "出库空架缓存区",
+  REMAIN_BUFFER: "余料回库区",
   DOCK: "接驳位",
   STORAGE: "存储区",
 };
@@ -45,6 +46,7 @@ const DEFAULT_ZONES = [
   { value: "INBOUND_BUFFER", label: "入库缓存区" },
   { value: "OUTBOUND_BUFFER", label: "出库缓存区" },
   { value: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
+  { value: "REMAIN_BUFFER", label: "余料回库区" },
   { value: "DOCK", label: "接驳位" },
   { value: "STORAGE", label: "存储区" },
 ];
