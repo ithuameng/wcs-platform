@@ -113,7 +113,7 @@
       "moveStrategyChain": ["NormalMoveStrategy"],
       "directAisles": "",
       "globalDirect": true,
-      "dockStrategy": "SKIP",
+      "dockStrategy": "NO_DOCK",
       "replenishAutoStart": false,
       "replenishThreshold": 0,
       "replenishIntervalSec": 30,
