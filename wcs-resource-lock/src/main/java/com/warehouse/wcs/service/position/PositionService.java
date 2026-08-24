@@ -10,8 +10,11 @@ import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.ZoneType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import com.warehouse.wcs.spi.PositionRollback;
+import com.warehouse.wcs.spi.RackModeProvider;
 
 import jakarta.annotation.PostConstruct;
 import java.util.*;
@@ -35,9 +38,20 @@ public class PositionService implements PositionRollback {
     private final LocationMapper locationMapper;
     private final TaskStepMapper taskStepMapper;
 
+    /** 空架模式提供者（可选，无空架场景下由 SceneRouter 注入）
+     * 使用 @Lazy 打破循环依赖：positionService → sceneRouter → sceneConfigService → orderPoolService → positionService */
+    @Autowired(required = false)
+    @Lazy
+    private RackModeProvider rackModeProvider;
+
     public PositionService(LocationMapper locationMapper, TaskStepMapper taskStepMapper) {
         this.locationMapper = locationMapper;
         this.taskStepMapper = taskStepMapper;
+    }
+
+    /** 判断当前是否处于无空架模式 */
+    private boolean isNoRackMode() {
+        return rackModeProvider != null && rackModeProvider.isNoRackMode();
     }
 
     /** Spring 容器启动时从数据库加载所有库位 */
@@ -764,9 +778,14 @@ public class PositionService implements PositionRollback {
 
     /**
      * 空架绑定仓位：FREE → HAS_RACK
-     * @return 绑定后的 Position，或 null（仓位不存在/状态不是 FREE）
+     * <p>无空架模式下此方法不可用，应使用 bindPallet 直接绑定托盘。
+     * @return 绑定后的 Position，或 null（仓位不存在/状态不是 FREE/无空架模式）
      */
     public Position bindRack(String positionCode) {
+        if (isNoRackMode()) {
+            log.warn("绑定空架失败: 当前仓库处于无空架模式，请使用 bindPallet 直接绑定托盘: {}", positionCode);
+            return null;
+        }
         Position pos = getPosition(positionCode);
         if (pos == null) {
             log.warn("绑定空架失败: 仓位 {} 不存在", positionCode);
@@ -783,7 +802,9 @@ public class PositionService implements PositionRollback {
     }
 
     /**
-     * 托盘绑定空架：HAS_RACK → HAS_RACK_GOODS，记录托盘编码
+     * 托盘绑定（支持无空架模式）
+     * <p>无空架模式（NO_DOCK/SKIP）：FREE → HAS_RACK_GOODS
+     * <p>标准模式：HAS_RACK → HAS_RACK_GOODS
      * @param palletCode 托盘条码（不可为空）
      * @return 绑定后的 Position，或 null
      */
@@ -793,23 +814,39 @@ public class PositionService implements PositionRollback {
             log.warn("绑定托盘失败: 仓位 {} 不存在", positionCode);
             return null;
         }
-        if (pos.getState() != PositionState.HAS_RACK) {
-            log.warn("绑定托盘失败: 仓位 {} 当前状态={}, 期望=HAS_RACK", positionCode, pos.getState().getDesc());
-            return null;
-        }
         if (palletCode == null || palletCode.isEmpty()) {
             log.warn("绑定托盘失败: palletCode 不能为空");
             return null;
         }
+
+        if (isNoRackMode()) {
+            // 无空架模式：FREE → HAS_RACK_GOODS
+            if (pos.getState() != PositionState.FREE) {
+                log.warn("绑定托盘失败(无空架模式): 仓位 {} 当前状态={}, 期望=FREE",
+                        positionCode, pos.getState().getDesc());
+                return null;
+            }
+        } else {
+            // 标准模式：HAS_RACK → HAS_RACK_GOODS
+            if (pos.getState() != PositionState.HAS_RACK) {
+                log.warn("绑定托盘失败: 仓位 {} 当前状态={}, 期望=HAS_RACK",
+                        positionCode, pos.getState().getDesc());
+                return null;
+            }
+        }
+
         pos.updateState(PositionState.HAS_RACK_GOODS);
         pos.setPalletCode(palletCode);
         syncStateToDb(pos);
-        log.info("托盘绑定成功: {} HAS_RACK → HAS_RACK_GOODS, pallet={}", positionCode, palletCode);
+        log.info("托盘绑定成功: {} {} → HAS_RACK_GOODS, pallet={}",
+                positionCode, isNoRackMode() ? "FREE" : "HAS_RACK", palletCode);
         return pos;
     }
 
     /**
-     * 托盘解绑空架：HAS_RACK_GOODS → HAS_RACK，清除托盘编码
+     * 托盘解绑（支持无空架模式）
+     * <p>无空架模式（NO_DOCK/SKIP）：HAS_RACK_GOODS → FREE
+     * <p>标准模式：HAS_RACK_GOODS → HAS_RACK
      * @param palletCode 托盘条码（校验是否匹配，不匹配则拒绝）
      * @return 解绑后的 Position，或 null
      */
@@ -827,18 +864,26 @@ public class PositionService implements PositionRollback {
             log.warn("解绑托盘失败: 仓位 {} 托盘不匹配 期望={} 实际={}", positionCode, palletCode, pos.getPalletCode());
             return null;
         }
-        pos.updateState(PositionState.HAS_RACK);
+
+        PositionState targetState = isNoRackMode() ? PositionState.FREE : PositionState.HAS_RACK;
+        pos.updateState(targetState);
         pos.setPalletCode(null);
         syncStateToDb(pos);
-        log.info("托盘解绑成功: {} HAS_RACK_GOODS → HAS_RACK, pallet={}", positionCode, palletCode);
+        log.info("托盘解绑成功: {} HAS_RACK_GOODS → {}, pallet={}",
+                positionCode, targetState.name(), palletCode);
         return pos;
     }
 
     /**
      * 空架解绑仓位：HAS_RACK → FREE（仅当上面没有托盘时允许）
+     * <p>无空架模式下此方法不可用。
      * @return 解绑后的 Position，或 null
      */
     public Position unbindRack(String positionCode) {
+        if (isNoRackMode()) {
+            log.warn("解绑空架失败: 当前仓库处于无空架模式，请使用 unbindPallet 直接解绑托盘: {}", positionCode);
+            return null;
+        }
         Position pos = getPosition(positionCode);
         if (pos == null) {
             log.warn("解绑空架失败: 仓位 {} 不存在", positionCode);

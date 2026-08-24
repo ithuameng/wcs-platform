@@ -1,12 +1,13 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.model.*;
-import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.position.PositionService;
+import com.warehouse.wcs.spi.RackModeProvider;
 import com.warehouse.wcs.strategy.sdk.StrategyCapability;
 import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,6 +28,15 @@ import org.springframework.stereotype.Component;
 public class DirectCarryStrategy implements OrchestrationStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(DirectCarryStrategy.class);
+
+    /** 空架模式提供者（可选，无空架场景下由 SceneRouter 注入） */
+    @Autowired(required = false)
+    private RackModeProvider rackModeProvider;
+
+    /** 当前是否处于无空架模式 */
+    private boolean isNoRackMode() {
+        return rackModeProvider != null && rackModeProvider.isNoRackMode();
+    }
 
     @Override
     public StrategyCapability getCapability() {
@@ -66,14 +76,19 @@ public class DirectCarryStrategy implements OrchestrationStrategy {
         PositionState sourceAfter;
         PositionState targetAfter;
         if (isInbound) {
-            // 入库：缓存区(HAS_RACK_GOODS → HAS_RACK) → STORE(FREE → HAS_RACK_GOODS)
-            // 搬运AGV取走货，源位剩空架
+            // 入库：
+            //   有空架：缓存区(HAS_RACK_GOODS → HAS_RACK) → STORE(FREE → HAS_RACK_GOODS)
+            //   无空架：缓存区(HAS_RACK_GOODS → FREE) → STORE(FREE → HAS_RACK_GOODS)
             String label = ctx.getTaskTypeLabel();
             plan.setTaskType(label != null ? label + "(直运)" : "入库(直运)");
-            sourceAfter = PositionState.HAS_RACK;
+            sourceAfter = isNoRackMode() ? PositionState.FREE : PositionState.HAS_RACK;
             targetAfter = PositionState.HAS_RACK_GOODS;
         } else {
-            // 出库：STORE(HAS_RACK_GOODS → FREE) → 出库缓存区(HAS_RACK → HAS_RACK_GOODS)
+            // 出库：
+            //   有空架：STORE(HAS_RACK_GOODS → FREE) → 出库缓存区(HAS_RACK → HAS_RACK_GOODS)
+            //   无空架：STORE(HAS_RACK_GOODS → FREE) → 出库缓存区(FREE → HAS_RACK_GOODS)
+            //   targetAfter 始终为 HAS_RACK_GOODS（货物放到目标位），
+            //   targetExpect（前置条件）由 TaskFlowRules 配置决定
             plan.setTaskType("出库(直运)");
             sourceAfter = PositionState.FREE;
             targetAfter = PositionState.HAS_RACK_GOODS;

@@ -1,14 +1,13 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.model.SceneConfig;
-import com.warehouse.wcs.model.Position;
-import com.warehouse.wcs.model.ZoneType;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import com.warehouse.wcs.spi.HotAisleProvider;
+import com.warehouse.wcs.spi.RackModeProvider;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,7 +23,7 @@ import java.util.*;
  *   4. 接驳位策略（NORMAL/SKIP/NO_DOCK）
  */
 @Component
-public class SceneRouter implements HotAisleProvider {
+public class SceneRouter implements HotAisleProvider, RackModeProvider {
 
     private static final Logger log = LoggerFactory.getLogger(SceneRouter.class);
 
@@ -148,6 +147,19 @@ public class SceneRouter implements HotAisleProvider {
      */
     public boolean isNoDock() {
         return getActiveScene().isNoDock();
+    }
+
+    /**
+     * 当前仓库是否处于无空架模式
+     * <p>当 dockStrategy 为 NO_DOCK（无接驳位）或 SKIP（跳过接驳位）时，
+     * 仓库没有空架概念，托盘直接绑定/解绑库位，跳过 HAS_RACK 中间状态。
+     * <p>注意：SKIP 策略的 DirectCarryStrategy 会根据此返回值决定
+     * 源位搬走后是变 FREE（无空架）还是 HAS_RACK（留空架）。
+     */
+    @Override
+    public boolean isNoRackMode() {
+        SceneConfig scene = getActiveScene();
+        return scene.isNoDock() || scene.isSkipDock();
     }
 
     // ==================== 热力巷道 ====================
