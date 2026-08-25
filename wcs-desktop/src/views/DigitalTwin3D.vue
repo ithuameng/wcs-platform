@@ -98,7 +98,6 @@ const ZONE_COLOR: Record<string, number> = {
   INBOUND_BUFFER: 0x22d3ee,
   OUTBOUND_BUFFER: 0xf97316,
   OUTBOUND_RACK_BUFFER: 0xfacc15,
-  REMAIN_BUFFER: 0x34d399,
   DOCK: 0x818cf8,
 };
 const SELECT_COLOR = 0xffffff;

@@ -45,7 +45,6 @@ export const ZONE_OPTIONS: { code: string; label: string }[] = [
   { code: "INBOUND_BUFFER", label: "入库缓存区" },
   { code: "OUTBOUND_BUFFER", label: "出库缓存区" },
   { code: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
-  { code: "REMAIN_BUFFER", label: "余料回库区" },
   { code: "DOCK", label: "接驳区" },
   { code: "STORAGE", label: "存储区" },
 ];
