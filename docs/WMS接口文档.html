@@ -702,6 +702,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><td><code>EXECUTING</code></td><td>任务执行中（AGV 已开始搬运）</td></tr>
   <tr><td><code>DONE</code></td><td>任务已完成（货物已到达目标仓位）</td></tr>
   <tr><td><code>FAILED</code></td><td>任务失败（执行过程中异常，需人工介入）</td></tr>
+  <tr><td><code>CANCELLED</code></td><td>任务已取消（被 WMS 取消或系统内部取消，不再执行）</td></tr>
 </table>
 
 <h4>请求示例</h4>
@@ -727,7 +728,8 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   1. 任务校验通过并入队后 → <code>CREATED</code><br>
   2. 任务开始执行（首个步骤下发至 RCS）→ <code>EXECUTING</code><br>
   3. 任务全部步骤执行成功 → <code>DONE</code><br>
-  4. 任务执行异常（步骤失败/超时/取消）→ <code>FAILED</code>
+  4. 任务执行异常（步骤失败/超时）→ <code>FAILED</code><br>
+  5. 任务被取消（取消接口调用或系统内部取消）→ <code>CANCELLED</code>
 </div>
 </div>
 
