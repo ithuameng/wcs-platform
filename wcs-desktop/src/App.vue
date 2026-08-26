@@ -68,6 +68,7 @@ import AuditLog from "@/views/plc/AuditLog.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import CustomStrategy from "@/views/scene/CustomStrategy.vue";
 import { getSetupStatus } from "@/api/setup";
+import { getActiveScene } from "@/api/scene";
 
 type PageKey =
   | "home"
@@ -268,6 +269,9 @@ let timer: ReturnType<typeof setInterval>;
 const isDark = ref(false);
 const connected = ref(false);
 const checkingHealth = ref(true);
+
+// ===== 当前激活场景 =====
+const activeScene = ref<{ sceneCode: string; sceneName: string } | null>(null);
 
 // ===== 快捷键配置 =====
 const HOTKEY_STORAGE_KEY = "wcs-hotkey-mapping";
@@ -502,6 +506,17 @@ async function checkHealth() {
   checkingHealth.value = false;
 }
 
+/** 获取当前激活场景，用于顶栏展示 */
+async function loadActiveScene() {
+  try {
+    const r = await getActiveScene();
+    const s = r?.data;
+    activeScene.value = s ? { sceneCode: s.sceneCode, sceneName: s.sceneName } : null;
+  } catch {
+    activeScene.value = null;
+  }
+}
+
 /** 检测系统是否已完成初始化，若未完成则展示 SetupWizard */
 async function checkSetup() {
   try {
@@ -566,6 +581,8 @@ onMounted(() => {
   document.addEventListener("click", onDocClick);
   // 初始化向导检测
   checkSetup();
+  // 首次加载时获取当前场景
+  loadActiveScene();
   // 加载快捷键配置
   loadHotkeyMapping();
 });
@@ -601,7 +618,7 @@ onUnmounted(() => {
   <div v-else-if="!setupCheckDone" class="loading-splash">
     <WcsLogo :size="72" class="splash-logo" />
     <div class="splash-brand">
-      <span class="splash-name">衡枢 HelmNex</span>
+      <span class="splash-name">ZCNEST 众仓</span>
       <span class="splash-sub">智能仓储控制系统</span>
     </div>
     <div class="splash-status">
@@ -615,10 +632,10 @@ onUnmounted(() => {
 
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav" :class="{ 'fullscreen-hide': isFullscreen }">
-      <div class="brand">
+      <div class="brand" role="button" title="回到首页" @click="navigateTo('home')">
         <div class="logo"><WcsLogo :size="36" /></div>
         <div class="brand-txt">
-          <strong>衡枢 HelmNex</strong>
+          <strong>ZCNEST 众仓</strong>
           <span>智能仓储控制系统</span>
         </div>
       </div>
@@ -686,6 +703,9 @@ onUnmounted(() => {
       </nav>
 
       <div class="topnav-actions">
+        <span v-if="activeScene" class="scene-chip" :title="`场景编码：${activeScene.sceneCode}`">
+          <Layers :size="13" class="scene-chip-ic" /> {{ activeScene.sceneName || activeScene.sceneCode }}
+        </span>
         <span class="status-chip">
           <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
           <span>
@@ -807,11 +827,15 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding-right: 20px;
-  border-right: 1px solid var(--border);
+  padding-right: 0;
   height: 36px;
   flex-shrink: 0;
   border-radius: 10px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.brand:hover {
+  opacity: 0.85;
 }
 .logo {
   width: 36px;
@@ -820,7 +844,6 @@ onUnmounted(() => {
   display: grid;
   place-items: center;
   background: transparent;
-  box-shadow: 0 4px 12px var(--primary-soft);
 }
 .brand-txt {
   display: flex;
@@ -829,7 +852,8 @@ onUnmounted(() => {
 }
 .brand-txt strong {
   font-size: 15px;
-  color: var(--text);
+  font-family: "Comic Sans MS", "Comic Sans", cursive;
+  color: #f97316;
 }
 .brand-txt span {
   font-size: 10.5px;
@@ -1053,6 +1077,23 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+.scene-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.scene-chip-ic {
+  color: var(--primary);
   flex-shrink: 0;
 }
 .status-chip {
@@ -1346,8 +1387,9 @@ onUnmounted(() => {
 .splash-name {
   font-size: 21px;
   font-weight: 700;
+  font-family: "Comic Sans MS", "Comic Sans", cursive;
   letter-spacing: 0.5px;
-  color: var(--text);
+  color: #f97316;
 }
 .splash-sub {
   font-size: 12px;

@@ -138,7 +138,7 @@ const gridSummary = computed(() => {
       <div class="setup-brand">
         <div class="setup-logo"><WcsLogo :size="28" /></div>
         <div class="setup-brand-txt">
-          <strong>衡枢 HelmNex</strong>
+          <strong>ZCNEST 众仓</strong>
           <span>初始化向导 · 首次使用，几步完成配置</span>
         </div>
       </div>
@@ -378,7 +378,6 @@ const gridSummary = computed(() => {
   display: grid;
   place-items: center;
   background: transparent;
-  box-shadow: 0 4px 12px var(--primary-soft);
 }
 .setup-brand-txt {
   display: flex;
@@ -387,7 +386,8 @@ const gridSummary = computed(() => {
 }
 .setup-brand-txt strong {
   font-size: 16px;
-  color: var(--text);
+  font-family: "Comic Sans MS", "Comic Sans", cursive;
+  color: #f97316;
 }
 .setup-brand-txt span {
   font-size: 12px;

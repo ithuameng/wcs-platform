@@ -160,6 +160,7 @@ export function getTaskHistory(params: {
   status?: string;
   taskNo?: string;
   limit?: number;
+  includeRunning?: boolean;
 }): Promise<HistoryResponse> {
   return http.get("/ops/history", { params }).then(unwrap);
 }

@@ -90,7 +90,7 @@
             <th style="width:120px">回调状态</th>
             <th style="width:70px">重试</th>
             <th style="width:165px">下次重试</th>
-            <th>最近错误</th>
+            <th style="width:260px">最近错误</th>
             <th style="width:165px">创建时间</th>
             <th style="width:80px">操作</th>
           </tr>

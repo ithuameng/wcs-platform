@@ -59,9 +59,22 @@ public class TaskHistoryService {
      */
     public List<HistorySummary> queryHistory(LocalDateTime startTime, LocalDateTime endTime,
                                               String taskType, String status, String taskNo, int limit) {
+        return queryHistory(startTime, endTime, taskType, status, taskNo, limit, false);
+    }
+
+    /**
+     * 查询历史任务
+     *
+     * @param includeRunning true 时包含运行中的任务（用于首页吞吐趋势统计"创建量"），false 只查终态
+     */
+    public List<HistorySummary> queryHistory(LocalDateTime startTime, LocalDateTime endTime,
+                                              String taskType, String status, String taskNo, int limit,
+                                              boolean includeRunning) {
         LambdaQueryWrapper<TaskPlanEntity> wrapper = new LambdaQueryWrapper<>();
-        // 只查终态
-        wrapper.in(TaskPlanEntity::getStatus, Arrays.asList("DONE", "FAILED", "CANCELLED"));
+        // 默认只查终态；includeRunning=true 时不过滤状态（任务创建即计入趋势）
+        if (!includeRunning) {
+            wrapper.in(TaskPlanEntity::getStatus, Arrays.asList("DONE", "FAILED", "CANCELLED"));
+        }
 
         if (startTime != null) wrapper.ge(TaskPlanEntity::getCreateTime, startTime);
         if (endTime != null)   wrapper.le(TaskPlanEntity::getCreateTime, endTime);

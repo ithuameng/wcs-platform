@@ -425,12 +425,13 @@ public class DashboardController {
     public Map<String, Object> history(@RequestParam(value = "taskType", required = false) String taskType,
                                        @RequestParam(value = "status", required = false) String status,
                                        @RequestParam(value = "taskNo", required = false) String taskNo,
-                                       @RequestParam(value = "limit", defaultValue = "200") int limit) {
+                                       @RequestParam(value = "limit", defaultValue = "200") int limit,
+                                       @RequestParam(value = "includeRunning", defaultValue = "false") boolean includeRunning) {
         List<?> list = taskHistoryService.queryHistory(null, null,
                 taskType != null && !taskType.isEmpty() ? taskType : null,
                 status != null && !status.isEmpty() ? status : null,
                 taskNo != null && !taskNo.trim().isEmpty() ? taskNo.trim() : null,
-                limit);
+                limit, includeRunning);
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("total", list.size());
         resp.put("history", list);
