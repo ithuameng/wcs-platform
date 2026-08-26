@@ -465,6 +465,7 @@ public class SceneConfigController {
         map.put("directAisles", scene.getDirectAisles());
         map.put("globalDirect", scene.isGlobalDirect());
         map.put("dockStrategy", scene.getDockStrategy().name());
+        map.put("noRackMode", scene.isNoRackMode());
         map.put("replenishAutoStart", scene.isReplenishAutoStart());
         map.put("replenishThreshold", scene.getReplenishThreshold());
         map.put("replenishIntervalSec", scene.getReplenishIntervalSec());
@@ -503,6 +504,7 @@ public class SceneConfigController {
                 .directAisles((String) body.getOrDefault("directAisles", ""))
                 .globalDirect(getBool(body, "globalDirect", false))
                 .dockStrategy(DockStrategy.fromOrDefault((String) body.get("dockStrategy")))
+                .noRackMode(getBool(body, "noRackMode", false))
                 .replenishAutoStart(getBool(body, "replenishAutoStart", false))
                 .replenishThreshold(getInt(body, "replenishThreshold", 3))
                 .replenishIntervalSec(getInt(body, "replenishIntervalSec", 30))
@@ -600,6 +602,7 @@ public class SceneConfigController {
         compareField(diffs, "直运巷道", sceneA.getDirectAisles(), sceneB.getDirectAisles());
         compareField(diffs, "全域直运", sceneA.isGlobalDirect(), sceneB.isGlobalDirect());
         compareField(diffs, "接驳位策略", sceneA.getDockStrategy(), sceneB.getDockStrategy());
+        compareField(diffs, "无移动空架", sceneA.isNoRackMode(), sceneB.isNoRackMode());
 
         compareField(diffs, "自动补空架", sceneA.isReplenishAutoStart(), sceneB.isReplenishAutoStart());
         compareField(diffs, "补空架阈值", sceneA.getReplenishThreshold(), sceneB.getReplenishThreshold());
@@ -616,9 +619,9 @@ public class SceneConfigController {
         compareField(diffs, "热力巷道列表", sceneA.getHighPriorityAisles(), sceneB.getHighPriorityAisles());
         compareField(diffs, "热力倍率", sceneA.getHotAisleBoostFactor(), sceneB.getHotAisleBoostFactor());
 
-        summary.put("totalFields", 26);
+        summary.put("totalFields", 27);
         summary.put("diffCount", diffs.size());
-        summary.put("sameCount", 26 - diffs.size());
+        summary.put("sameCount", 27 - diffs.size());
 
         data.put("diffs", diffs);
         data.put("summary", summary);

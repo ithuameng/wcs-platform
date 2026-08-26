@@ -139,6 +139,7 @@ const resultRows = computed<DiffRow[]>(() => {
     { field: "直运巷道", a: empty(sceneA.directAisles), b: empty(sceneB.directAisles), changed: diffFields.has("直运巷道") },
     { field: "全域直运", a: boolFmt(!!sceneA.globalDirect), b: boolFmt(!!sceneB.globalDirect), changed: diffFields.has("全域直运") },
     { field: "接驳位策略", a: sceneA.dockStrategy || "NORMAL", b: sceneB.dockStrategy || "NORMAL", changed: diffFields.has("接驳位策略") },
+    { field: "无移动空架", a: boolFmt(!!sceneA.noRackMode), b: boolFmt(!!sceneB.noRackMode), changed: diffFields.has("无移动空架") },
     { field: "自动补空架", a: boolFmt(!!sceneA.replenishAutoStart), b: boolFmt(!!sceneB.replenishAutoStart), changed: diffFields.has("自动补空架") },
     { field: "补空架阈值", a: String(sceneA.replenishThreshold ?? "-"), b: String(sceneB.replenishThreshold ?? "-"), changed: diffFields.has("补空架阈值") },
     { field: "补空架间隔(秒)", a: String(sceneA.replenishIntervalSec ?? "-"), b: String(sceneB.replenishIntervalSec ?? "-"), changed: diffFields.has("补空架间隔(秒)") },

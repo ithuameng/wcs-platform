@@ -27,6 +27,7 @@ import {
   Activity,
   Scale,
   Braces,
+  Box,
 } from "lucide-vue-next";
 import {
   listScenes,
@@ -90,6 +91,7 @@ function blankForm() {
     directAisles: "",
     globalDirect: false,
     dockStrategy: "NORMAL",
+    noRackMode: false,
     replenishAutoStart: false,
     replenishThreshold: 3,
     replenishIntervalSec: 30,
@@ -235,6 +237,7 @@ function fillForm(scene: SceneConfig) {
     directAisles: scene.directAisles || "",
     globalDirect: !!scene.globalDirect,
     dockStrategy: scene.dockStrategy || "NORMAL",
+    noRackMode: !!scene.noRackMode,
     replenishAutoStart: !!scene.replenishAutoStart,
     replenishThreshold: scene.replenishThreshold ?? 3,
     replenishIntervalSec: scene.replenishIntervalSec ?? 30,
@@ -331,6 +334,7 @@ function selectWizard(type: string) {
     directAisles: tpl.directAisles || "",
     globalDirect: !!tpl.globalDirect,
     dockStrategy: tpl.dockStrategy || "NORMAL",
+    noRackMode: !!tpl.noRackMode,
     replenishAutoStart: !!tpl.replenishAutoStart,
     replenishThreshold: tpl.replenishThreshold ?? 3,
     replenishIntervalSec: tpl.replenishIntervalSec ?? 30,
@@ -631,6 +635,7 @@ function currentFormData(): any {
     directAisles: (form.directAisles || "").trim(),
     globalDirect: isOn("globalDirect"),
     dockStrategy: form.dockStrategy || "NORMAL",
+    noRackMode: isOn("noRackMode"),
     replenishAutoStart: isOn("replenishAutoStart"),
     replenishThreshold: parseInt(form.replenishThreshold) || 3,
     replenishIntervalSec: parseInt(form.replenishIntervalSec) || 30,
@@ -1003,8 +1008,16 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                   @click="isEditing || isNewScene ? form.globalDirect = !form.globalDirect : null"
                 >
                   <Globe :size="16" class="cap-icon" /> 全域直运
-                </div>
-              </div>
+                  </div>
+                  <div
+                  class="cap-card"
+                  :class="{ 'on-pink': form.noRackMode }"
+                  :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
+                  @click="isEditing || isNewScene ? form.noRackMode = !form.noRackMode : null"
+                  >
+                  <Box :size="16" class="cap-icon" /> 无移动空架
+                  </div>
+                  </div>
             </div>
             <label class="field full">
               <span class="field-lbl">直运巷道 <small class="muted">格式: (巷道,排号)</small></span>

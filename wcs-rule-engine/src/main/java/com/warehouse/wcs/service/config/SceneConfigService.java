@@ -355,6 +355,7 @@ public class SceneConfigService implements SceneConfigProvider {
                 .directAisles(entity.getDirectAisles() != null ? entity.getDirectAisles() : "")
                 .globalDirect(Boolean.TRUE.equals(entity.getGlobalDirect()))
                 .dockStrategy(DockStrategy.fromOrDefault(entity.getDockStrategy()))
+                .noRackMode(Boolean.TRUE.equals(entity.getNoRackMode()))
                 .replenishAutoStart(Boolean.TRUE.equals(entity.getReplenishAutoStart()))
                 .replenishThreshold(entity.getReplenishThreshold() != null ? entity.getReplenishThreshold() : 3)
                 .replenishIntervalSec(entity.getReplenishIntervalSec() != null ? entity.getReplenishIntervalSec() : 30)
@@ -392,6 +393,7 @@ public class SceneConfigService implements SceneConfigProvider {
         entity.setDirectAisles(scene.getDirectAisles());
         entity.setGlobalDirect(scene.isGlobalDirect());
         entity.setDockStrategy(scene.getDockStrategy().name());
+        entity.setNoRackMode(scene.isNoRackMode());
         entity.setReplenishAutoStart(scene.isReplenishAutoStart());
         entity.setReplenishThreshold(scene.getReplenishThreshold());
         entity.setReplenishIntervalSec(scene.getReplenishIntervalSec());

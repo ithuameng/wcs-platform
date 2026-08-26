@@ -38,6 +38,7 @@ export interface SceneConfig {
   directAisles?: string;
   globalDirect?: boolean;
   dockStrategy?: string;
+  noRackMode?: boolean;
   replenishAutoStart?: boolean;
   replenishThreshold?: number;
   replenishIntervalSec?: number;
@@ -101,6 +102,7 @@ export interface Template {
   directAisles?: string;
   globalDirect?: boolean;
   dockStrategy?: string;
+  noRackMode?: boolean;
   replenishAutoStart?: boolean;
   replenishThreshold?: number;
   replenishIntervalSec?: number;

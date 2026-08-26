@@ -209,6 +209,7 @@
       "directAisles": "",
       "globalDirect": false,
       "dockStrategy": "NORMAL",
+      "noRackMode": true,
       "replenishAutoStart": false,
       "replenishThreshold": 0,
       "replenishIntervalSec": 30,

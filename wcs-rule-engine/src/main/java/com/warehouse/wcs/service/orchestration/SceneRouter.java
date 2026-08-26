@@ -151,13 +151,17 @@ public class SceneRouter implements HotAisleProvider, RackModeProvider {
 
     /**
      * 当前仓库是否处于无空架模式
-     * <p>仅当 dockStrategy 为 NO_DOCK（无接驳位）时返回 true，
+     * <p>满足任一条件即为无空架模式：
+     * <ul>
+     *   <li>dockStrategy 为 NO_DOCK（无接驳位，天然无空架）</li>
+     *   <li>场景配置 noRackMode=true（固定支架模式：有接驳位但支架常驻、无移动空架）</li>
+     * </ul>
      * SKIP（跳过接驳位）仍会留空架，不属于无空架模式。
      */
     @Override
     public boolean isNoRackMode() {
         SceneConfig scene = getActiveScene();
-        return scene.isNoDock();
+        return scene.isNoDock() || scene.isNoRackMode();
     }
 
     // ==================== 热力巷道 ====================

@@ -77,6 +77,7 @@ public final class SceneSeedLoader {
                         .directAisles(s.getStr("directAisles", ""))
                         .globalDirect(s.getBool("globalDirect", false))
                         .dockStrategy(DockStrategy.fromOrDefault(s.getStr("dockStrategy")))
+                        .noRackMode(s.getBool("noRackMode", false))
                         .replenishAutoStart(s.getBool("replenishAutoStart", false))
                         .replenishThreshold(s.getInt("replenishThreshold", 3))
                         .replenishIntervalSec(s.getInt("replenishIntervalSec", 30))

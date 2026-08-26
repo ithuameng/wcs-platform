@@ -79,6 +79,15 @@ public class SceneConfig {
     @Builder.Default
     DockStrategy dockStrategy = DockStrategy.NORMAL;
 
+    /**
+     * 是否无移动空架（固定支架模式）
+     * <p>与 dockStrategy 正交：dockStrategy 描述接驳位机制（NORMAL/SKIP/NO_DOCK），
+     * 本字段描述仓库是否存在"可移动空架"。固定支架仓库（接驳区支架常驻不动）为 true，
+     * 绑定托盘时无需先绑定空架（FREE 直接绑定为 HAS_RACK_GOODS）。
+     */
+    @Builder.Default
+    boolean noRackMode = false;
+
     // ==================== 自动补空架 ====================
 
     boolean replenishAutoStart;

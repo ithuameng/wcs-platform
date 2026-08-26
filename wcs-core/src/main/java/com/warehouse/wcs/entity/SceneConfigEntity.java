@@ -103,6 +103,13 @@ public class SceneConfigEntity {
      */
     private String dockStrategy;
 
+    /**
+     * 是否无移动空架（固定支架模式）
+     * 与 dockStrategy 正交：描述仓库是否存在"可移动空架"。
+     * 固定支架仓库为 true，绑定托盘时无需先绑定空架。
+     */
+    private Boolean noRackMode;
+
     // ==================== 自动补空架 ====================
 
     private Boolean replenishAutoStart;
