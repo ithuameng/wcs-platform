@@ -1,7 +1,0 @@
-npm ERR! Missing script: "build-only"
-npm ERR! 
-npm ERR! To see a list of scripts, run:
-npm ERR!   npm run
-
-npm ERR! A complete log of this run can be found in:
-npm ERR!     C:\Users\Administrator\AppData\Local\npm-cache\_logs\2026-07-30T08_49_39_406Z-debug-0.log
