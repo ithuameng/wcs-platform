@@ -77,7 +77,7 @@ onMounted(async () => {
   } catch (e) {
     console.warn("加载场景模板失败，使用默认", e);
     templates.value = [
-      { sceneCode: "STANDARD", sceneName: "标准潜伏搬运库", description: "标准潜伏搬运仓库", chips: ["入库", "出库", "潜伏AGV", "搬运AGV"] },
+      { sceneCode: "STANDARD", sceneName: "移动支架仓库", description: "移动支架仓库", chips: ["入库", "出库", "潜伏AGV", "搬运AGV"] },
       { sceneCode: "LATENT_ONLY", sceneName: "纯潜伏库", description: "仅潜伏 AGV", chips: ["入库", "出库", "潜伏AGV"] },
     ];
   }

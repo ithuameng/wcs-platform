@@ -68,7 +68,6 @@ import AuditLog from "@/views/plc/AuditLog.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import CustomStrategy from "@/views/scene/CustomStrategy.vue";
 import { getSetupStatus } from "@/api/setup";
-import { getActiveScene } from "@/api/scene";
 
 type PageKey =
   | "home"
@@ -271,8 +270,6 @@ const connected = ref(false);
 const checkingHealth = ref(true);
 
 // ===== 当前激活场景 =====
-const activeScene = ref<{ sceneCode: string; sceneName: string } | null>(null);
-
 // ===== 快捷键配置 =====
 const HOTKEY_STORAGE_KEY = "wcs-hotkey-mapping";
 const hotkeyMapping = ref<Record<string, string>>({});
@@ -506,17 +503,6 @@ async function checkHealth() {
   checkingHealth.value = false;
 }
 
-/** 获取当前激活场景，用于顶栏展示 */
-async function loadActiveScene() {
-  try {
-    const r = await getActiveScene();
-    const s = r?.data;
-    activeScene.value = s ? { sceneCode: s.sceneCode, sceneName: s.sceneName } : null;
-  } catch {
-    activeScene.value = null;
-  }
-}
-
 /** 检测系统是否已完成初始化，若未完成则展示 SetupWizard */
 async function checkSetup() {
   try {
@@ -581,8 +567,6 @@ onMounted(() => {
   document.addEventListener("click", onDocClick);
   // 初始化向导检测
   checkSetup();
-  // 首次加载时获取当前场景
-  loadActiveScene();
   // 加载快捷键配置
   loadHotkeyMapping();
 });
@@ -703,9 +687,6 @@ onUnmounted(() => {
       </nav>
 
       <div class="topnav-actions">
-        <span v-if="activeScene" class="scene-chip" :title="`场景编码：${activeScene.sceneCode}`">
-          <Layers :size="13" class="scene-chip-ic" /> {{ activeScene.sceneName || activeScene.sceneCode }}
-        </span>
         <span class="status-chip">
           <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
           <span>
@@ -1079,23 +1060,7 @@ onUnmounted(() => {
   gap: 8px;
   flex-shrink: 0;
 }
-.scene-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  font-size: 12px;
-  color: var(--text-2);
-  white-space: nowrap;
-}
-.scene-chip-ic {
-  color: var(--primary);
-  flex-shrink: 0;
-}
+
 .status-chip {
   display: inline-flex;
   align-items: center;

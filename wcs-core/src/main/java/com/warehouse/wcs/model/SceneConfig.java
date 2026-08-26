@@ -215,13 +215,13 @@ public class SceneConfig {
     }
 
     /**
-     * 创建"标准仓库"场景的默认配置
+     * 创建"移动支架仓库"场景的默认配置
      */
     public static SceneConfig createStandard() {
         return SceneConfig.builder()
                 .sceneCode("STANDARD")
-                .sceneName("标准仓库")
-                .description("标准AGV仓库：潜伏AGV+搬运AGV协作，接驳位两段式调度")
+                .sceneName("移动支架仓库")
+                .description("移动支架仓库：潜伏AGV+搬运AGV协作，接驳位两段式调度")
                 .latentEnabled(true)
                 .carryEnabled(true)
                 .inboundEnabled(true)

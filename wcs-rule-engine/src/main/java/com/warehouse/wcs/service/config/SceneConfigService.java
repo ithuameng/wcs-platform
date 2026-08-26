@@ -88,7 +88,7 @@ public class SceneConfigService implements SceneConfigProvider {
             activeSceneRef.set(toModel(activeEntity));
             log.info("当前激活场景: {} ({})", activeEntity.getSceneCode(), activeEntity.getSceneName());
         } else {
-            // 无激活场景，使用默认标准仓库作为运行时降级
+            // 无激活场景，使用默认移动支架仓库作为运行时降级
             log.info("暂无激活场景，等待初始化向导完成首次激活");
             activeSceneRef.set(SceneConfig.createStandard());
         }
@@ -174,7 +174,7 @@ public class SceneConfigService implements SceneConfigProvider {
                 scene = toModel(entity);
                 activeSceneRef.set(scene);
             } else {
-                log.warn("无激活场景，使用默认标准仓库");
+                log.warn("无激活场景，使用默认移动支架仓库");
                 scene = SceneConfig.createStandard();
                 activeSceneRef.set(scene);
             }
