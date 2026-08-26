@@ -21,6 +21,8 @@ import {
   RULE_OPERATOR_TEXT,
   PLC_DATA_TYPES,
   RULE_ERROR_POLICIES,
+  ALARM_LEVEL_META,
+  ALARM_TYPE_TEXT,
 } from "@/types/plc";
 import {
   getRules,
@@ -41,8 +43,8 @@ import ToastHost from "@/components/ToastHost.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 
-const RULE_ACTION_TYPES = ["WEBHOOK", "EVENT", "WRITE"];
-const RULE_ACTION_TEXT: Record<string, string> = { WEBHOOK: "Webhook", EVENT: "事件", WRITE: "写回 PLC" };
+const RULE_ACTION_TYPES = ["ALARM_NATIVE", "WEBHOOK", "EVENT", "WRITE"];
+const RULE_ACTION_TEXT: Record<string, string> = { ALARM_NATIVE: "原生告警", WEBHOOK: "Webhook", EVENT: "事件", WRITE: "写回 PLC" };
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -104,6 +106,7 @@ function blankForm() {
     errorPolicy: "SKIP",
     actionType: ["WRITE"],
     actionConfig: "",
+    alarmConfig: { alarmLevel: "MAJOR", alarmType: "OVER_LIMIT", message: "" },
     payloadTemplate: "",
     description: "",
   };
@@ -115,6 +118,7 @@ function openCreate() {
 }
 function openEdit(r: PlcRule) {
   editing.value = r;
+  const cfg = parseActionConfig(r.actionConfig);
   form.value = {
     ruleCode: r.ruleCode,
     ruleName: r.ruleName,
@@ -127,10 +131,40 @@ function openEdit(r: PlcRule) {
     errorPolicy: r.errorPolicy ?? "SKIP",
     actionType: r.actionType ? r.actionType.split(",").filter(Boolean) : ["WRITE"],
     actionConfig: r.actionConfig ?? "",
+    alarmConfig: {
+      alarmLevel: (cfg.alarmLevel as string) || "MAJOR",
+      alarmType: (cfg.alarmType as string) || "OVER_LIMIT",
+      message: (cfg.message as string) || "",
+    },
     payloadTemplate: r.payloadTemplate ?? "",
     description: r.description ?? "",
   };
   drawerOpen.value = true;
+}
+
+function parseActionConfig(raw?: string | null): Record<string, any> {
+  if (!raw || !raw.trim()) return {};
+  try {
+    return JSON.parse(raw) as Record<string, any>;
+  } catch {
+    return {};
+  }
+}
+
+function mergeActionConfig(): string {
+  let obj: Record<string, any> = {};
+  const raw = form.value.actionConfig?.trim();
+  if (raw) {
+    obj = parseActionConfig(raw);
+    if (!Object.keys(obj).length) obj = { url: raw };
+  }
+  if (form.value.actionType.includes("ALARM_NATIVE")) {
+    const ac = form.value.alarmConfig ?? {};
+    obj.alarmLevel = ac.alarmLevel || "MAJOR";
+    obj.alarmType = ac.alarmType || "OVER_LIMIT";
+    obj.message = ac.message ?? "";
+  }
+  return Object.keys(obj).length ? JSON.stringify(obj) : "";
 }
 
 async function saveForm() {
@@ -139,7 +173,7 @@ async function saveForm() {
   if (!form.value.actionType?.length) return toast("error", "请至少选择一种动作类型");
   saving.value = true;
   try {
-    const body = { ...form.value, actionType: form.value.actionType.join(",") };
+    const body = { ...form.value, actionType: form.value.actionType.join(","), actionConfig: mergeActionConfig() };
     await saveRule(body);
     toast("success", editing.value ? "规则已更新" : "规则已创建");
     drawerOpen.value = false;
@@ -517,8 +551,31 @@ async function runEvaluate() {
         </fieldset>
         <label class="field full" v-if="form.actionType.includes('WEBHOOK')">
           <span class="field-lbl">Webhook 配置</span>
-          <input v-model="form.actionConfig" class="input mono" placeholder="URL 或动作参数" />
+          <input v-model="form.actionConfig" class="input mono" placeholder="动作参数 JSON，如 {&quot;url&quot;:&quot;http://host/api&quot;}" />
         </label>
+        <template v-if="form.actionType.includes('ALARM_NATIVE')">
+          <div class="field full alarm-config">
+            <span class="field-lbl">原生告警配置</span>
+            <div class="alarm-grid">
+              <label class="field">
+                <span class="field-lbl">告警级别</span>
+                <select v-model="form.alarmConfig.alarmLevel" class="input">
+                  <option v-for="(m, k) in ALARM_LEVEL_META" :key="k" :value="k">{{ m.label }}</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-lbl">告警类型</span>
+                <select v-model="form.alarmConfig.alarmType" class="input">
+                  <option v-for="(t, k) in ALARM_TYPE_TEXT" :key="k" :value="k">{{ t }}</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-lbl">告警消息模板 <em class="hint">支持 {deviceCode} 与 ${变量别名} 占位符</em></span>
+              <textarea v-model="form.alarmConfig.message" class="input txt" rows="2" placeholder="如：设备 {deviceCode} 超重，当前重量 ${weight} kg" />
+            </label>
+          </div>
+        </template>
         <label class="field full">
           <span class="field-lbl">负载模板</span>
           <textarea v-model="form.payloadTemplate" class="input txt" rows="3" placeholder="如 {&quot;device&quot;:&quot;{{deviceCode}}&quot;,&quot;value&quot;:&quot;{{value}}&quot;}" />
@@ -814,6 +871,14 @@ async function runEvaluate() {
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field.full { grid-column: 1 / -1; }
 .field-lbl { font-size: 12px; color: var(--text-2); font-weight: 500; }
+.alarm-config {
+  padding: 12px 14px; border: 1px dashed rgba(148, 163, 184, 0.3);
+  border-radius: 10px; background: rgba(148, 163, 184, 0.04);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.alarm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.alarm-config .field-lbl { display: flex; align-items: baseline; gap: 6px; }
+.hint { font-style: normal; font-size: 11px; color: var(--text-muted); font-weight: 400; }
 .chk-row { display: flex; gap: 16px; flex-wrap: wrap; }
 .chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); cursor: pointer; }
 .chk input { accent-color: var(--primary); }
