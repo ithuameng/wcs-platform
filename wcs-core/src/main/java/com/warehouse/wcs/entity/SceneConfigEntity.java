@@ -22,7 +22,7 @@ public class SceneConfigEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /** 场景编码，如 STANDARD / GLOBAL_DIRECT / LATENT_ONLY / DIRECT_CARRY_NO_RACK */
+    /** 场景编码，如 STANDARD / DIRECT_CARRY_NO_RACK / FIXED_DOCK */
     private String sceneCode;
 
     /** 场景名称（前端显示） */

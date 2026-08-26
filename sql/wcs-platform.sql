@@ -1881,7 +1881,7 @@ CREATE TABLE `t_pooled_order`  (
 DROP TABLE IF EXISTS `t_scene_config`;
 CREATE TABLE `t_scene_config`  (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `scene_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '场景编码，如 STANDARD / GLOBAL_DIRECT / LATENT_ONLY',
+  `scene_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '场景编码，如 STANDARD / DIRECT_CARRY_NO_RACK / FIXED_DOCK',
   `scene_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '场景名称（前端显示）',
   `description` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '场景描述',
   `active` tinyint(1) NULL DEFAULT 0 COMMENT '是否为当前激活场景（同一时间只有一个）',

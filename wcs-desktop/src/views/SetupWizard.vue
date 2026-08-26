@@ -77,8 +77,9 @@ onMounted(async () => {
   } catch (e) {
     console.warn("加载场景模板失败，使用默认", e);
     templates.value = [
-      { sceneCode: "STANDARD", sceneName: "移动支架仓库", description: "移动支架仓库", chips: ["入库", "出库", "潜伏AGV", "搬运AGV"] },
-      { sceneCode: "LATENT_ONLY", sceneName: "纯潜伏库", description: "仅潜伏 AGV", chips: ["入库", "出库", "潜伏AGV"] },
+      { sceneCode: "STANDARD", sceneName: "移动支架仓库", description: "移动支架仓库：潜伏AGV+搬运AGV协作，接驳位两段式调度", chips: ["入库", "出库", "潜伏AGV", "搬运AGV"] },
+      { sceneCode: "DIRECT_CARRY_NO_RACK", sceneName: "直接搬运仓库（无空架）", description: "无空架仓库：搬运AGV直达，源位不留空架", chips: ["入库", "出库", "搬运AGV"] },
+      { sceneCode: "FIXED_DOCK", sceneName: "固定支架仓库", description: "接驳区固定支架常驻，双车协作转运", chips: ["入库", "出库", "潜伏AGV", "搬运AGV"] },
     ];
   }
   loadingTemplates.value = false;
