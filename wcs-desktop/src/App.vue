@@ -38,6 +38,7 @@ import {
   ChevronDown,
   ArrowRight,
   Keyboard,
+  Sparkles,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
 import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
@@ -269,7 +270,107 @@ const isDark = ref(false);
 const connected = ref(false);
 const checkingHealth = ref(true);
 
-// ===== 当前激活场景 =====
+// ===== 每日彩蛋语 =====
+const EGG_QUOTES = [
+  "出库一时爽，蓄单两行泪",
+  "叉车技术哪家强，AGV 永不疲劳",
+  "今日目标：让每一台 AGV 都有单可跑",
+  "仓库最浪漫的事：货位永远精准",
+  "空架就位，万事俱备",
+  "库位千万个，准确第一个",
+  "搬运 AGV：我跑的每一步都算数",
+  "策略链通畅，心情也通畅",
+  "潜伏 AGV 永远在你看不到的地方努力",
+  "0 积压 0 等待 0 告警——不可能，但值得追",
+  "货架会折旧，但快乐不会",
+  "滴~ 今日份任务已送达",
+  "系统稳定运行中，请保持投喂",
+  "今夜星光灿烂，任务全部完结",
+  "补空架是最暖的待办",
+  "AGV 充电两小时，工作一整天",
+  "货位编号千千万，我一眼就能找到你",
+  "空库位是今天的隐藏彩蛋",
+  "调度中心说：路况不佳？绕行，我来安排",
+  "别急，你的任务正在排队的路上",
+  "忙归忙，别忘了给 AGV 充满电",
+  "今天也在为「零差错」而搬砖",
+  "你的每一次入库，都是货位的仪式感",
+  "系统提示：仓库运转良好，人生可以躺平",
+  "移库一时爽，一直移库一直爽",
+  "库容预警？那是仓库在提醒你该出货了",
+  "补空架补的不是空架，是安全感",
+  "叉车不会累，但我会——开个玩笑，AGV 真不会累",
+  "数据会说话：今天又是充实的一天",
+  "调度算法在线，仓库永不堵车",
+  "蓄单池的水位，就是仓库的心情",
+  "库位是仓库的呼吸，流通起来才顺畅",
+  "别问仓库有多大，问就是：还有一格",
+  "少一件损耗，多一分欢喜",
+  "愿你货如轮转，心若天晴",
+  "深夜的仓库，也有 AGV 为你守候",
+  "今日省下的每一秒，都是明日准点的底气",
+  "呆滞库存说：我不是没用，我在等一个买家",
+  "盘点无忧，账实相符，乃仓库第一幸事",
+  "收货顺利，发货丝滑，中间全是好心情",
+  "库位利用率创新高？那是我们共同的骄傲",
+  "用最稳的调度，装最满的库",
+  "一车一库一位，一生一世一单",
+  "仓储人最懂：空间是稀缺资源",
+  "让我看看，今天是哪台 AGV 又没抢到任务",
+  "WCS 的灵魂是调度，调度的心跳是任务",
+  "每个货位都有名字，就像每份努力都值得被记住",
+  "让货物找到家，让订单不迷路",
+  "系统在线，快乐加倍，今日无 bug",
+  "策略链一环扣一环，环环都是 KPI",
+];
+const EGG_KEY = "wcs-egg-quote";
+const eggIndex = ref(-1);
+
+/** 本地日期字符串 YYYY-MM-DD（避免 toISOString 的时区偏移） */
+function todayStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** 按日期生成伪随机种子，保证同一天首次展示稳定 */
+function eggDaySeed(): number {
+  const d = new Date();
+  return (d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()) % EGG_QUOTES.length;
+}
+
+const eggQuote = computed(() => {
+  if (!connected.value) return "红灯亮起，我假装没看见";
+  if (eggIndex.value < 0) return EGG_QUOTES[eggDaySeed()];
+  return EGG_QUOTES[eggIndex.value % EGG_QUOTES.length];
+});
+
+/** 点击换一句：记住当天进度，跨天自动重置 */
+function nextEgg() {
+  const base = eggIndex.value < 0 ? eggDaySeed() : eggIndex.value;
+  eggIndex.value = base + 1;
+  try {
+    localStorage.setItem(EGG_KEY, `${todayStr()}|${eggIndex.value}`);
+  } catch { /* ignore */ }
+}
+
+// 恢复当天已切换过的进度
+try {
+  const raw = localStorage.getItem(EGG_KEY);
+  if (raw) {
+    const [day, idx] = raw.split("|");
+    if (day === todayStr()) eggIndex.value = Number(idx) || -1;
+  }
+} catch { /* ignore */ }
+
+// 每 3 分钟自动换一句彩蛋
+let eggTimer: ReturnType<typeof setInterval> | null = null;
+onMounted(() => {
+  eggTimer = setInterval(nextEgg, 3 * 60 * 1000);
+});
+onUnmounted(() => {
+  if (eggTimer) clearInterval(eggTimer);
+});
+
 // ===== 快捷键配置 =====
 const HOTKEY_STORAGE_KEY = "wcs-hotkey-mapping";
 const hotkeyMapping = ref<Record<string, string>>({});
@@ -687,6 +788,10 @@ onUnmounted(() => {
       </nav>
 
       <div class="topnav-actions">
+        <span class="egg-chip" @click="nextEgg">
+          <Sparkles :size="13" />
+          <span class="egg-text">{{ eggQuote }}</span>
+        </span>
         <span class="status-chip">
           <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
           <span>
@@ -1073,6 +1178,36 @@ onUnmounted(() => {
   font-size: 12px;
   color: var(--text-2);
   white-space: nowrap;
+}
+.egg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  max-width: 320px;
+  padding: 0 12px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.08), rgba(168, 85, 247, 0.08));
+  font-size: 12px;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+.egg-chip:hover {
+  border-color: var(--primary);
+  border-style: solid;
+  color: var(--text);
+  transform: translateY(-1px);
+}
+.egg-chip svg {
+  color: #f97316;
+  flex-shrink: 0;
+}
+.egg-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .act-btn {
   width: 30px;
