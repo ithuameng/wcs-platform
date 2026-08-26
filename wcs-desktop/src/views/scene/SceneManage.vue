@@ -854,10 +854,11 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
               <div class="chips-label">策略</div>
               <div class="card-chips">
                 <span v-if="s.globalDirect" class="chip chip-feat chip-feat-on"><Globe :size="11" /> 全域直运</span>
+                <span v-if="s.noRackMode" class="chip chip-feat chip-feat-on"><Box :size="11" /> 固定支架</span>
                 <span v-if="s.orderPoolEnabled" class="chip chip-feat chip-feat-on">蓄单池</span>
                 <span v-if="s.hotAisleEnabled" class="chip chip-feat chip-feat-on">热力巷道</span>
                 <span v-if="s.aislePriorityEnabled" class="chip chip-feat chip-feat-on">巷道优先</span>
-                <span v-if="!s.globalDirect && !s.orderPoolEnabled && !s.hotAisleEnabled && !s.aislePriorityEnabled" class="chip chip-feat chip-feat-off">无策略</span>
+                <span v-if="!s.globalDirect && !s.noRackMode && !s.orderPoolEnabled && !s.hotAisleEnabled && !s.aislePriorityEnabled" class="chip chip-feat chip-feat-off">无策略</span>
               </div>
             </div>
 
