@@ -11,6 +11,8 @@ export const STRATEGY_DESC: Record<string, string> = {
   NormalMoveStrategy: "标准移库：搬运AGV单步从A存储区到B存储区（1步）",
   LatentOnlyInboundStrategy: "纯潜伏入库：潜伏AGV直接从缓存区到存储区（1步）",
   LatentOnlyOutboundStrategy: "纯潜伏出库：潜伏AGV直接从存储区到缓存区（1步）",
+  FixedDockInboundStrategy: "固定支架入库：潜伏AGV放货至固定支架 → 搬运AGV转运至存储区（2步）",
+  FixedDockOutboundStrategy: "固定支架出库：搬运AGV放货至固定支架 → 潜伏AGV搬走，支架留位（2步）",
 };
 
 export const STRATEGY_ICONS: Record<string, string> = {
@@ -24,6 +26,8 @@ export const STRATEGY_ICONS: Record<string, string> = {
   DirectCarryStrategy: "🚀",
   DirectCarryNoRackStrategy: "🚀",
   CrossAreaReplenishStrategy: "🔄",
+  FixedDockInboundStrategy: "🛗",
+  FixedDockOutboundStrategy: "🛗",
 };
 
 export const STRATEGY_ICON_CLASS: Record<string, string> = {
@@ -37,6 +41,8 @@ export const STRATEGY_ICON_CLASS: Record<string, string> = {
   DirectCarryStrategy: "carry",
   DirectCarryNoRackStrategy: "carry",
   CrossAreaReplenishStrategy: "replenish",
+  FixedDockInboundStrategy: "inbound",
+  FixedDockOutboundStrategy: "outbound",
 };
 
 export const STRATEGY_META: Record<string, { steps: number; agv: string; agvLabel: string }> = {
@@ -50,6 +56,8 @@ export const STRATEGY_META: Record<string, { steps: number; agv: string; agvLabe
   NormalMoveStrategy: { steps: 1, agv: "carry", agvLabel: "搬运AGV" },
   LatentOnlyInboundStrategy: { steps: 1, agv: "latent", agvLabel: "潜伏AGV" },
   LatentOnlyOutboundStrategy: { steps: 1, agv: "latent", agvLabel: "潜伏AGV" },
+  FixedDockInboundStrategy: { steps: 2, agv: "latent+carry", agvLabel: "潜伏+搬运" },
+  FixedDockOutboundStrategy: { steps: 2, agv: "carry+latent", agvLabel: "搬运+潜伏" },
 };
 
 export const STRATEGY_PSEUDO: Record<string, string> = {
@@ -274,6 +282,51 @@ function build(ctx) {
   // 单步：潜伏AGV从存储区直接顶升货物到出库缓存区
   plan.addStep(1, LATENT,
     from: STORAGE(HAS_RACK_GOODS → FREE),
+    to:   OUTBOUND_BUFFER(FREE → HAS_RACK_GOODS))
+
+  return plan
+}`,
+
+  FixedDockInboundStrategy: `// 固定支架入库路径 — 2步（潜伏AGV + 搬运AGV，经固定支架）
+// 与标准入库的区别：接驳位查找状态为 HAS_RACK（固定支架常驻），而非 FREE 空位
+
+function build(ctx) {
+  dock = findHAS_RACK_Dock(storageAisle, storageRowNo)
+        // 在目标巷道按排优先级查找 HAS_RACK 固定支架
+        // 排级模式下仅限同排
+
+  if (dock == null) return null  // 无固定支架可用，降级
+
+  // Step 1: 潜伏AGV 从入库缓存区顶升货架+货物，放到固定支架
+  plan.addStep(1, LATENT,
+    from: INBOUND_BUFFER(HAS_RACK_GOODS → FREE),
+    to:   DOCK(HAS_RACK → HAS_RACK_GOODS))
+
+  // Step 2: 搬运AGV 从固定支架转运到存储区
+  plan.addStep(2, CARRY,
+    from: DOCK(HAS_RACK_GOODS → HAS_RACK),
+    to:   STORAGE(FREE → HAS_RACK_GOODS))
+
+  return plan
+}`,
+
+  FixedDockOutboundStrategy: `// 固定支架出库路径 — 2步（搬运AGV + 潜伏AGV，经固定支架）
+// 与标准出库的区别：Step2 取货后支架回到 HAS_RACK（支架留位常驻），而非 FREE
+
+function build(ctx) {
+  dock = findHAS_RACK_Dock(storageAisle, storageRowNo)
+        // 在目标巷道按排优先级查找 HAS_RACK 固定支架
+
+  if (dock == null) return null  // 无固定支架可用，降级
+
+  // Step 1: 搬运AGV 从存储区取货架+货物，放到固定支架
+  plan.addStep(1, CARRY,
+    from: STORAGE(HAS_RACK_GOODS → FREE),
+    to:   DOCK(HAS_RACK → HAS_RACK_GOODS))
+
+  // Step 2: 潜伏AGV 从固定支架搬走货架+货物，支架回到 HAS_RACK（留位）
+  plan.addStep(2, LATENT,
+    from: DOCK(HAS_RACK_GOODS → HAS_RACK),
     to:   OUTBOUND_BUFFER(FREE → HAS_RACK_GOODS))
 
   return plan
