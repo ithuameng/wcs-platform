@@ -23,8 +23,8 @@ const loadingTemplates = ref(true);
 // Step 1: 仓库类型
 const selectedScene = ref("");
 
-// Step 2: 库区地图
-const useSampleData = ref(true);
+// Step 2: 库区地图（sample=示例数据 / custom=自定义网格 / skip=跳过不生成）
+const gridMode = ref<"sample" | "custom" | "skip">("sample");
 const gridParams = ref<PositionGridParams>({
   prefix: "",
   separator: "",
@@ -105,7 +105,8 @@ async function submit() {
   try {
     const res = await completeSetup({
       sceneCode: selectedScene.value,
-      positionGrid: useSampleData.value ? null : gridParams.value,
+      positionGrid: gridMode.value === "custom" ? gridParams.value : null,
+      skipPositions: gridMode.value === "skip",
     });
     result.value = res;
   } catch (e: any) {
@@ -123,7 +124,8 @@ const selectedTemplateName = computed(() =>
 );
 
 const gridSummary = computed(() => {
-  if (useSampleData.value) return "使用示例数据（6×2×15×4）";
+  if (gridMode.value === "skip") return "跳过，不生成库位";
+  if (gridMode.value === "sample") return "使用示例数据（6×2×15×4）";
   const g = gridParams.value;
   return `${g.aisleMax - g.aisleMin + 1}巷道 × ${g.rowMax - g.rowMin + 1}排 × ${g.colMax - g.colMin + 1}列 × ${g.layerMax - g.layerMin + 1}层`;
 });
@@ -227,26 +229,33 @@ const gridSummary = computed(() => {
     <!-- Step 2: 库区地图 -->
     <div class="setup-body" v-if="currentStep === 1 && !result">
       <div class="step-title">配置库区地图</div>
-      <p class="step-desc">选择使用示例数据快速体验，或自定义巷道行列范围。</p>
+      <p class="step-desc">选择使用示例数据快速体验，自定义巷道行列范围，或跳过库位配置。</p>
 
       <div class="map-options">
         <label class="radio-option">
-          <input type="radio" v-model="useSampleData" :value="true" />
+          <input type="radio" v-model="gridMode" value="sample" />
           <div class="radio-content">
             <span class="radio-title">使用示例数据</span>
             <span class="radio-hint">6 巷道 × 2 排 × 15 列 × 4 层 = 720 个库位</span>
           </div>
         </label>
         <label class="radio-option">
-          <input type="radio" v-model="useSampleData" :value="false" />
+          <input type="radio" v-model="gridMode" value="custom" />
           <div class="radio-content">
             <span class="radio-title">自定义网格参数</span>
             <span class="radio-hint">手动设置巷道、排、列、层范围</span>
           </div>
         </label>
+        <label class="radio-option">
+          <input type="radio" v-model="gridMode" value="skip" />
+          <div class="radio-content">
+            <span class="radio-title">跳过，不生成库位</span>
+            <span class="radio-hint">完成初始化后，可在「库位管理」中手动生成</span>
+          </div>
+        </label>
       </div>
 
-      <div class="grid-form" v-if="!useSampleData">
+      <div class="grid-form" v-if="gridMode === 'custom'">
         <div class="grid-row">
           <div class="grid-field">
             <label>巷道范围</label>

@@ -89,6 +89,7 @@ public class SceneConfigController {
         if (tpl.isInboundEnabled()) chips.add("入库");
         if (tpl.isOutboundEnabled()) chips.add("出库");
         if (tpl.isMoveEnabled()) chips.add("移库");
+        if (tpl.isNoRackMode()) chips.add("固定支架");
         chips.add(tpl.getDockStrategy().name());
         return chips;
     }

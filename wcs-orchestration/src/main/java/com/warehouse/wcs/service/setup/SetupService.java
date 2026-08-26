@@ -49,8 +49,8 @@ public class SetupService {
             // Step 1: 激活场景模板
             activateScene(setupRequest.getSceneCode(), steps);
 
-            // Step 2: 生成库位网格
-            generatePositions(setupRequest.getPositionGrid(), steps);
+            // Step 2: 生成库位网格（可选择跳过）
+            generatePositions(setupRequest.getPositionGrid(), setupRequest.isSkipPositions(), steps);
 
             result.put("success", true);
             result.put("message", "初始化完成");
@@ -114,7 +114,12 @@ public class SetupService {
         log.info("激活场景: {}", entity.getSceneCode());
     }
 
-    private void generatePositions(PositionGridParams grid, List<String> steps) {
+    private void generatePositions(PositionGridParams grid, boolean skipPositions, List<String> steps) {
+        if (skipPositions) {
+            steps.add("已跳过库位生成，可在「库位管理」中手动生成");
+            log.info("初始化跳过库位生成");
+            return;
+        }
         if (grid == null) {
             grid = createDefaultGrid();
         }
@@ -199,12 +204,17 @@ public class SetupService {
     public static class SetupRequest {
         private String sceneCode;
         private PositionGridParams positionGrid;
+        /** 跳过库位生成（true 时不生成任何库位，positionGrid 会被忽略） */
+        private boolean skipPositions;
 
         public String getSceneCode() { return sceneCode; }
         public void setSceneCode(String sceneCode) { this.sceneCode = sceneCode; }
 
         public PositionGridParams getPositionGrid() { return positionGrid; }
         public void setPositionGrid(PositionGridParams positionGrid) { this.positionGrid = positionGrid; }
+
+        public boolean isSkipPositions() { return skipPositions; }
+        public void setSkipPositions(boolean skipPositions) { this.skipPositions = skipPositions; }
     }
 
     /**

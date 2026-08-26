@@ -36,6 +36,8 @@ export interface SceneTemplate {
 export interface SetupRequest {
   sceneCode: string;
   positionGrid?: PositionGridParams | null;
+  /** 跳过库位生成（true 时不生成任何库位） */
+  skipPositions?: boolean;
 }
 
 /** 初始化状态 */
