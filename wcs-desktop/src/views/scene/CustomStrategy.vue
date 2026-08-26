@@ -186,6 +186,30 @@ const QUICK_PRESETS: QuickPreset[] = [
       { stepType: "LATENT", fromZone: "DOCK", fromExpect: "HAS_RACK", fromAfter: "FREE", toZone: "INBOUND_BUFFER", toExpect: "FREE", toAfter: "HAS_RACK", label: "空架:接驳位→入库缓存区", usePrevToAsFrom: false, dynamicSourceAfter: false, excludeCodes: "" },
     ],
   },
+  {
+    id: "fixed-dock-inbound",
+    title: "固定支架入库 (2步)",
+    desc: "潜伏AGV放货至固定支架，搬运AGV转运至存储位（支架常驻）",
+    tags: ["入库", "2步", "固定支架"],
+    icon: "🛗",
+    color: "blue",
+    steps: [
+      { stepType: "LATENT", fromZone: "INBOUND_BUFFER", fromExpect: "HAS_RACK_GOODS", fromAfter: "FREE", toZone: "DOCK", toExpect: "HAS_RACK", toAfter: "HAS_RACK_GOODS", label: "潜伏AGV放货至固定支架", usePrevToAsFrom: false, dynamicSourceAfter: false, excludeCodes: "", designatedCodes: "", primaryScope: "", fallbackSources: [] },
+      { stepType: "CARRY", fromZone: "DOCK", fromExpect: "HAS_RACK_GOODS", fromAfter: "HAS_RACK", toZone: "STORAGE", toExpect: "FREE", toAfter: "HAS_RACK_GOODS", label: "搬运AGV转运至存储区", usePrevToAsFrom: true, dynamicSourceAfter: false, excludeCodes: "", designatedCodes: "", primaryScope: "", fallbackSources: [] },
+    ],
+  },
+  {
+    id: "fixed-dock-outbound",
+    title: "固定支架出库 (2步)",
+    desc: "搬运AGV放货至固定支架，潜伏AGV直接搬走（支架留位）",
+    tags: ["出库", "2步", "固定支架"],
+    icon: "🛗",
+    color: "orange",
+    steps: [
+      { stepType: "CARRY", fromZone: "STORAGE", fromExpect: "HAS_RACK_GOODS", fromAfter: "FREE", toZone: "DOCK", toExpect: "HAS_RACK", toAfter: "HAS_RACK_GOODS", label: "搬运AGV放货至固定支架", usePrevToAsFrom: false, dynamicSourceAfter: false, excludeCodes: "", designatedCodes: "", primaryScope: "", fallbackSources: [] },
+      { stepType: "LATENT", fromZone: "DOCK", fromExpect: "HAS_RACK_GOODS", fromAfter: "HAS_RACK", toZone: "OUTBOUND_BUFFER", toExpect: "FREE", toAfter: "HAS_RACK_GOODS", label: "潜伏AGV搬至出库缓存区", usePrevToAsFrom: true, dynamicSourceAfter: false, excludeCodes: "", designatedCodes: "", primaryScope: "", fallbackSources: [] },
+    ],
+  },
 ];
 
 // ==================== 状态 ====================
