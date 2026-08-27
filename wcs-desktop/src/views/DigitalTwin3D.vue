@@ -56,7 +56,6 @@
             <div class="slot-code-row">
               <div class="slot-code" :title="selected.code">{{ selected.code }}</div>
               <button class="icon-btn" title="复制库位码" @click="copyCode(selected.code)"><Copy :size="14" /></button>
-              <button class="icon-btn" title="聚焦该库位" @click="focusOn(selected, cachedMaxCol)"><Crosshair :size="14" /></button>
             </div>
             <span class="state-badge" :class="`st-${selected.state.toLowerCase()}`">{{ selected.statusText }}</span>
           </div>
@@ -85,7 +84,7 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { Loader2, Maximize, RotateCw, Pause, Play, MousePointerClick, Orbit, Copy, Crosshair, Layers } from "lucide-vue-next";
+import { Loader2, Maximize, RotateCw, Pause, Play, MousePointerClick, Orbit, Copy, Layers } from "lucide-vue-next";
 import { getPositions } from "@/api/ops";
 import type { Position } from "@/types";
 
@@ -184,7 +183,6 @@ const stats = computed(() => {
 
 // 相机飞向目标
 let camFly: { fromPos: THREE.Vector3; toPos: THREE.Vector3; fromTgt: THREE.Vector3; toTgt: THREE.Vector3; start: number; dur: number } | null = null;
-let cachedMaxCol = 1;
 
 // ===== three.js 场景 =====
 let renderer: THREE.WebGLRenderer | null = null;
@@ -784,7 +782,6 @@ function rebuild(animate: boolean) {
   const list = positions.value;
   let maxCol = 1;
   for (const p of positions.value) maxCol = Math.max(maxCol, p.col ?? 1);
-  cachedMaxCol = maxCol;
   if (!list.length) {
     selected.value = null;
     return;
@@ -906,7 +903,6 @@ function onPointerClick(e: MouseEvent) {
     } else {
       selected.value = p;
       selCode = p.code;
-      focusOn(p, cachedMaxCol);
     }
   } else {
     selected.value = null;
@@ -1008,18 +1004,6 @@ function flyTo(toPos: THREE.Vector3, toTgt: THREE.Vector3, dur = 700) {
     start: performance.now(),
     dur,
   };
-}
-
-function focusOn(p: Position, maxCol: number) {
-  if (!camera || !controls) return;
-  const pos = cellPos(p, maxCol);
-  const lv = p.level ?? 1;
-  pos.y += (lv - 1) * EXPLODE_GAP * explodeFactor.value; // 补层Group爆炸偏移得世界坐标
-  const dir = camera.position.clone().sub(controls.target).normalize();
-  const dist = Math.max(14, Math.min(40, camera.position.distanceTo(controls.target) * 0.6));
-  const toPos = pos.clone().add(dir.multiplyScalar(dist));
-  toPos.y = Math.max(toPos.y, pos.y + 6);
-  flyTo(toPos, pos.clone(), 750);
 }
 
 function updateCamFly() {
