@@ -89,7 +89,9 @@ function resolveColors() {
 }
 function levelColor(lvl: string): string {
   const meta = ALARM_LEVEL_META[lvl] ?? ALARM_LEVEL_META.INFO;
-  return cssVar(meta.color, "#94a3b8");
+  // meta.color 形如 "var(--danger)"，需提取变量名再解析为实际色值（canvas 渲染不支持 CSS 变量）
+  const m = /var\(\s*(--[^)]+)\s*\)/.exec(meta.color);
+  return m ? cssVar(m[1], "#94a3b8") : meta.color;
 }
 
 // ===== 状态 =====
@@ -134,22 +136,27 @@ async function loadTasks() {
 
 async function loadTrend() {
   try {
-    const r = await getTaskHistory({ limit: 500, includeRunning: true });
+    const r = await getTaskHistory({ limit: 2000, includeRunning: true });
     const hist = r?.history ?? [];
-    const map = new Map<string, Record<string, number>>();
+    // 固定最近 24 个整点小时窗口（0 值也占位）。
+    // 不用"最近 24 个有数据的桶"，否则任务稀疏时窗口会漂到昨天甚至更早。
+    const now = new Date();
+    const buckets = new Map<string, Record<string, number>>();
+    for (let i = 23; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() - i, 0, 0, 0);
+      const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:00`;
+      buckets.set(key, {});
+    }
     for (const item of hist) {
       const d = parseDate(item?.createTime);
       if (!d) continue;
       const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:00`;
-      if (!map.has(key)) map.set(key, {});
-      const bucket = map.get(key)!;
+      const bucket = buckets.get(key);
+      if (!bucket) continue; // 窗口外的历史数据不展示
       const type = normalizeType(item.taskType);
       bucket[type] = (bucket[type] ?? 0) + 1;
     }
-    trendBuckets.value = [...map.entries()]
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .slice(-24)
-      .map(([time, values]) => ({ time, values }));
+    trendBuckets.value = [...buckets.entries()].map(([time, values]) => ({ time, values }));
   } catch {
     /* 忽略 */
   }
