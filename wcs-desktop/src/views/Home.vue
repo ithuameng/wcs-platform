@@ -200,15 +200,21 @@ function onVisibility() {
   }
 }
 
+function onThemeChange() {
+  resolveColors();
+}
+
 onMounted(() => {
   resolveColors();
   refreshAll();
   startPolling();
   document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("wcs-theme-changed", onThemeChange);
 });
 onUnmounted(() => {
   stopPolling();
   document.removeEventListener("visibilitychange", onVisibility);
+  window.removeEventListener("wcs-theme-changed", onThemeChange);
 });
 
 // ===== 图表配置 =====

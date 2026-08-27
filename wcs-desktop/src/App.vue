@@ -626,6 +626,7 @@ function toggleTheme() {
   isDark.value = !isDark.value;
   document.documentElement.setAttribute("data-theme", isDark.value ? "dark" : "light");
   localStorage.setItem("wcs-theme", isDark.value ? "dark" : "light");
+  window.dispatchEvent(new CustomEvent("wcs-theme-changed"));
 }
 
 onMounted(() => {
@@ -703,7 +704,7 @@ onUnmounted(() => {
   <div v-else-if="!setupCheckDone" class="loading-splash">
     <WcsLogo :size="72" class="splash-logo" />
     <div class="splash-brand">
-      <span class="splash-name">ZCNEST 众仓</span>
+      <span class="splash-name"><i class="en">ZCNEST</i><i class="cn">众仓</i></span>
       <span class="splash-sub">智能仓储控制系统</span>
     </div>
     <div class="splash-status">
@@ -720,7 +721,7 @@ onUnmounted(() => {
       <div class="brand" role="button" title="回到首页" @click="navigateTo('home')">
         <div class="logo"><WcsLogo :size="36" /></div>
         <div class="brand-txt">
-          <strong>ZCNEST 众仓</strong>
+          <strong><i class="en">ZCNEST</i><i class="cn">众仓</i></strong>
           <span>智能仓储控制系统</span>
         </div>
       </div>
@@ -937,9 +938,27 @@ onUnmounted(() => {
   line-height: 1.2;
 }
 .brand-txt strong {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
   font-size: 15px;
-  font-family: "Comic Sans MS", "Comic Sans", cursive;
+  font-weight: 700;
+  line-height: 1;
   color: #f97316;
+}
+.brand-txt strong i {
+  font-style: normal;
+}
+.brand-txt strong .en {
+  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 16px;
+  font-weight: 900;
+  color: #f97316;
+}
+.brand-txt strong .cn {
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  font-weight: 700;
+  letter-spacing: 1px;
 }
 .brand-txt span {
   font-size: 10.5px;
@@ -1485,11 +1504,27 @@ onUnmounted(() => {
   gap: 5px;
 }
 .splash-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
   font-size: 21px;
   font-weight: 700;
-  font-family: "Comic Sans MS", "Comic Sans", cursive;
   letter-spacing: 0.5px;
   color: #f97316;
+}
+.splash-name i {
+  font-style: normal;
+}
+.splash-name .en {
+  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 23px;
+  font-weight: 900;
+  color: #f97316;
+}
+.splash-name .cn {
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  font-weight: 700;
+  letter-spacing: 2px;
 }
 .splash-sub {
   font-size: 12px;
