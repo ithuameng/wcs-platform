@@ -81,8 +81,14 @@ async function loadAll() {
 
 async function loadRaw() {
   if (!selectedCode.value) return;
+  const d = selectedDevice.value;
+  if (!d || !d.ip) {
+    rawBits.value = [];
+    rawHex.value = "";
+    return;
+  }
   try {
-    const r = await ioReadRaw("", 0, 0);
+    const r = await ioReadRaw(d.ip, d.port ?? 10001, d.modbusUnitId ?? 1);
     rawBits.value = r.bits ?? [];
     rawHex.value = r.hex ?? "";
     if (r.connected !== undefined) connected.value = r.connected;

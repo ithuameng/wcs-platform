@@ -75,6 +75,9 @@ public class IoModuleController {
     public Map<String, Object> readRaw(@RequestParam String ip,
                                        @RequestParam(defaultValue = "10001") int port,
                                        @RequestParam(defaultValue = "1") int unitId) {
+        if (ip == null || ip.trim().isEmpty() || port <= 0) {
+            return fail("IP 或端口无效: ip=" + ip + ", port=" + port);
+        }
         try {
             // 临时注册 + 连接
             connectionManager.registerDevice(ip, port, 3000, 3000);
