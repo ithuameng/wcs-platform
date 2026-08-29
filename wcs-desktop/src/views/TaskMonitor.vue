@@ -17,6 +17,7 @@ import {
   ArrowRight,
   Inbox,
   CircleDot,
+  FileJson,
 } from "lucide-vue-next";
 import {
   getTasks,
@@ -657,6 +658,46 @@ function mockAgvs(): AgvStatus[] {
                   <span class="s-route mono">
                     {{ s.from || "-" }} <ArrowRight :size="12" /> {{ s.to || "-" }}
                   </span>
+                  <div class="s-actions">
+                    <div class="s-ops">
+                      <template v-if="s.status === 'EXECUTING'">
+                        <button
+                          v-if="!s.pickupCompleted"
+                          class="btn"
+                          :disabled="isPending('pickup', s.stepId)"
+                          title="模拟 RCS 取货完成回调"
+                          @click="onPickup(s)"
+                        >
+                          <PackageCheck :size="14" /> 取货完成
+                        </button>
+                        <button
+                          class="btn"
+                          :disabled="isPending('complete', s.stepId)"
+                          title="模拟 RCS 任务完成回调"
+                          @click="onComplete(s)"
+                        >
+                          <CheckCircle2 :size="14" /> 手动完成
+                        </button>
+                      </template>
+                      <button
+                        v-if="s.status === 'FAILED'"
+                        class="btn btn-retry"
+                        :disabled="isPending('retry', s.stepId)"
+                        @click="onRetry(s)"
+                      >
+                        <RotateCcw :size="14" /> 重试
+                      </button>
+                    </div>
+                    <button
+                      v-if="s.requestData || s.responseData"
+                      class="s-raw-toggle"
+                      :class="{ open: rawOpen.has(s.stepId) }"
+                      :title="rawOpen.has(s.stepId) ? '收起请求/响应参数' : '查看请求/响应参数'"
+                      @click="toggleRaw(s)"
+                    >
+                      <FileJson :size="13" />
+                    </button>
+                  </div>
                 </div>
                 <div class="s-line2">
                   <span v-if="s.assignedAgvId" class="meta">
@@ -667,51 +708,16 @@ function mockAgvs(): AgvStatus[] {
                     <AlertTriangle :size="13" /> {{ s.failReason }}
                   </span>
                 </div>
-                <template v-if="s.requestData || s.responseData">
-                  <div class="s-raw-toggle" @click="toggleRaw(s)">
-                    <ChevronDown :size="13" :class="{ rotated: rawOpen.has(s.stepId) }" />
-                    请求/响应参数
+                <div v-if="rawOpen.has(s.stepId)" class="s-raw-body">
+                  <div v-if="s.requestData" class="s-raw-block">
+                    <div class="s-raw-label">请求参数</div>
+                    <pre class="s-raw-json">{{ fmtJson(s.requestData) }}</pre>
                   </div>
-                  <div v-if="rawOpen.has(s.stepId)" class="s-raw-body">
-                    <div v-if="s.requestData" class="s-raw-block">
-                      <div class="s-raw-label">请求参数</div>
-                      <pre class="s-raw-json">{{ fmtJson(s.requestData) }}</pre>
-                    </div>
-                    <div v-if="s.responseData" class="s-raw-block">
-                      <div class="s-raw-label">返回参数</div>
-                      <pre class="s-raw-json">{{ fmtJson(s.responseData) }}</pre>
-                    </div>
+                  <div v-if="s.responseData" class="s-raw-block">
+                    <div class="s-raw-label">返回参数</div>
+                    <pre class="s-raw-json">{{ fmtJson(s.responseData) }}</pre>
                   </div>
-                </template>
-              </div>
-              <div class="s-ops">
-                <template v-if="s.status === 'EXECUTING'">
-                  <button
-                    v-if="!s.pickupCompleted"
-                    class="btn"
-                    :disabled="isPending('pickup', s.stepId)"
-                    title="模拟 RCS 取货完成回调"
-                    @click="onPickup(s)"
-                  >
-                    <PackageCheck :size="14" /> 取货完成
-                  </button>
-                  <button
-                    class="btn"
-                    :disabled="isPending('complete', s.stepId)"
-                    title="模拟 RCS 任务完成回调"
-                    @click="onComplete(s)"
-                  >
-                    <CheckCircle2 :size="14" /> 手动完成
-                  </button>
-                </template>
-                <button
-                  v-if="s.status === 'FAILED'"
-                  class="btn btn-retry"
-                  :disabled="isPending('retry', s.stepId)"
-                  @click="onRetry(s)"
-                >
-                  <RotateCcw :size="14" /> 重试
-                </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1304,24 +1310,37 @@ function mockAgvs(): AgvStatus[] {
   word-break: break-word;
   line-height: 1.4;
 }
+.s-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-wrap: nowrap;
+}
 .s-raw-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 4px;
-  margin-top: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
   user-select: none;
+  transition: all 0.15s;
 }
 .s-raw-toggle:hover {
   color: var(--primary);
-  background: var(--surface-2);
+  border-color: var(--primary);
+  background: rgba(59, 130, 246, 0.08);
 }
-.s-raw-toggle .rotated {
-  transform: rotate(90deg);
+.s-raw-toggle.open {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: rgba(59, 130, 246, 0.12);
 }
 .s-raw-body {
   margin-top: 8px;
