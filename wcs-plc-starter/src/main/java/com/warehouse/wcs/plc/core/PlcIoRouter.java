@@ -74,6 +74,12 @@ public class PlcIoRouter {
         if (v == null) {
             throw new IllegalArgumentException("该设备下无此变量: " + deviceCode + "." + varName);
         }
+        // 写入方向安全校验：READ(只读) 变量禁止写入，防止误写现场只读点位
+        if (!isWritable(v.getReadWrite())) {
+            throw new IllegalStateException(String.format(
+                    "禁止写入只读变量 device=%s var=%s 方向=%s（可在变量点表改为 WRITE/READ_WRITE）",
+                    deviceCode, varName, v.getReadWrite()));
+        }
         PlcDriver driver = driverRegistry.getDriverByDevice(deviceCode);
         PlcDataType type = PlcDataType.of(v.getDataType());
         driver.write(deviceCode, v.getVarAddress(), type, value);

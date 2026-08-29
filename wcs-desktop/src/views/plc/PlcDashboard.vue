@@ -13,7 +13,7 @@ import {
   LayoutDashboard,
 } from "lucide-vue-next";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
-import { getDevices, getVariables, readVar } from "@/api/plc";
+import { getDevices, getVariables, readVarsBatch } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
@@ -113,19 +113,36 @@ function clearTimers() {
 
 async function pollCards() {
   const ws = visibleWidgets.value.filter((w) => w.type === "card");
+  if (!ws.length) return;
+  // 按设备分组，每设备一次批量读取，替代逐变量请求
+  const byDevice = new Map<string, Widget[]>();
   for (const w of ws) {
-    const cfg = w.config;
-    try {
-      const raw = await readVar(cfg.deviceCode, cfg.varName);
-      const val = normVal(raw);
-      const buf = buffers.value[w.id] || [];
-      buf.push({ ts: Date.now(), v: val });
-      const max = cfg.sparklineCount || 60;
-      while (buf.length > max) buf.shift();
-      buffers.value = { ...buffers.value, [w.id]: buf };
-    } catch {}
+    const code = w.config?.deviceCode;
+    if (!code) continue;
+    const list = byDevice.get(code) || [];
+    list.push(w);
+    byDevice.set(code, list);
   }
-  if (ws.length) lastUpdate.value = new Date().toLocaleTimeString();
+  let updated = false;
+  for (const [code, list] of byDevice) {
+    const names = [...new Set(list.map((w) => w.config?.varName).filter(Boolean))] as string[];
+    if (!names.length) continue;
+    try {
+      const values = await readVarsBatch(code, names);
+      for (const w of list) {
+        const val = values[w.config?.varName];
+        const buf = buffers.value[w.id] || [];
+        buf.push({ ts: Date.now(), v: normVal(val) });
+        const max = w.config.sparklineCount || 60;
+        while (buf.length > max) buf.shift();
+        buffers.value = { ...buffers.value, [w.id]: buf };
+      }
+      updated = true;
+    } catch {
+      // 该设备整组读取失败，保留旧值避免闪烁
+    }
+  }
+  if (updated) lastUpdate.value = new Date().toLocaleTimeString();
 }
 
 async function pollStatuses() {
@@ -138,12 +155,20 @@ async function pollStatuses() {
       continue;
     }
     const toRead = vars.slice(0, 20);
-    const results = await Promise.allSettled(toRead.map((v) => readVar(cfg.deviceCode, v.varName)));
-    const map: Record<string, any> = {};
-    toRead.forEach((v, i) => {
-      map[v.varName] = results[i].status === "fulfilled" ? normVal((results[i] as any).value) : "ERR";
-    });
-    statusMap.value = { ...statusMap.value, [w.id]: map };
+    try {
+      const values = await readVarsBatch(
+        cfg.deviceCode,
+        toRead.map((v) => v.varName)
+      );
+      const map: Record<string, any> = {};
+      for (const v of toRead) {
+        const val = values[v.varName];
+        map[v.varName] = val === null || val === undefined ? "ERR" : normVal(val);
+      }
+      statusMap.value = { ...statusMap.value, [w.id]: map };
+    } catch {
+      // 整组失败保持旧值
+    }
   }
 }
 

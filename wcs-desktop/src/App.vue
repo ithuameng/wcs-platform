@@ -24,7 +24,6 @@ import {
   Loader2,
   Box,
   Package,
-  Gauge,
   Router,
   ListTree,
   Workflow,
@@ -86,7 +85,6 @@ type PageKey =
   | "lab"
   | "trace"
   | "twin"
-  | "plcOverview"
   | "plcDevice"
   | "plcVariable"
   | "plcProduct"

@@ -263,6 +263,24 @@ public class PlcController {
     }
 
     /**
+     * 导出全部设备点表为 Excel
+     */
+    @GetMapping("/variable/export-all")
+    public ResponseEntity<byte[]> exportAllVariable() {
+        try {
+            byte[] bytes = variableExcelService.exportAllVariables();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+            String filename = URLEncoder.encode("全部设备点表.xlsx", "UTF-8");
+            headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + filename);
+            headers.setContentLength(bytes.length);
+            return ResponseEntity.ok().headers(headers).body(bytes);
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    /**
      * 下载 Excel 导入模板
      */
     @GetMapping("/variable/template")
@@ -293,6 +311,38 @@ public class PlcController {
                 variableService.reloadCache();
             }
             return ok("data", importResult);
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    // ==================== 批量读取（实时值） ====================
+
+    /**
+     * 按变量名列表批量读取实时值（点表实时值列用）。
+     * body: { deviceCode, varNames: [...] } → data: { varName: value }
+     */
+    @PostMapping("/variable/read-batch")
+    public Map<String, Object> readVarsBatch(@RequestBody Map<String, Object> body) {
+        try {
+            String deviceCode = (String) body.get("deviceCode");
+            @SuppressWarnings("unchecked")
+            List<String> varNames = (List<String>) body.get("varNames");
+            if (deviceCode == null || deviceCode.isEmpty() || varNames == null || varNames.isEmpty()) {
+                return fail("deviceCode 与 varNames 不能为空");
+            }
+            List<PlcVariableEntity> vars = new ArrayList<>();
+            for (String name : varNames) {
+                PlcVariableEntity v = variableService.getByVarName(deviceCode, name);
+                if (v != null) {
+                    vars.add(v);
+                }
+            }
+            if (vars.isEmpty()) {
+                return ok("data", new HashMap<String, Object>());
+            }
+            Map<String, Object> values = ioRouter.readVarsBatch(deviceCode, vars);
+            return ok("data", values);
         } catch (Exception e) {
             return fail(e.getMessage());
         }

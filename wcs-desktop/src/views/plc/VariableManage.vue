@@ -21,10 +21,12 @@ import {
   togglePoll,
   deleteVariable,
   downloadVariablesExcel,
+  downloadAllVariablesExcel,
   downloadVariableTemplate,
   importVariables,
   readVar,
   writeVar,
+  readVarsBatch,
 } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -47,11 +49,46 @@ async function loadDevices() {
   } catch { /* 忽略 */ }
 }
 
+// ==================== 实时值 ====================
+/** deviceCode#varName → { ok, value }，点表实时值列 */
+const liveValues = ref<Record<string, { ok: boolean; value: any }>>({});
+function liveKey(v: { deviceCode: string; varName: string }) {
+  return `${v.deviceCode}#${v.varName}`;
+}
+async function refreshLiveValues() {
+  const code = deviceFilter.value;
+  const targets = code
+    ? variables.value.filter((v) => v.deviceCode === code && v.pollEnable && v.readWrite !== "WRITE")
+    : [];
+  if (!code || targets.length === 0) {
+    liveValues.value = {};
+    return;
+  }
+  try {
+    const values = await readVarsBatch(code, targets.map((v) => v.varName));
+    const next: Record<string, { ok: boolean; value: any }> = {};
+    for (const t of targets) {
+      const val = values[t.varName];
+      next[liveKey(t)] = val === null || val === undefined ? { ok: false, value: null } : { ok: true, value: val };
+    }
+    liveValues.value = next;
+  } catch {
+    // 读取失败保留旧值，避免表格闪烁
+  }
+}
+function formatLive(v: PlcVariable) {
+  const entry = liveValues.value[liveKey(v)];
+  if (!entry || !entry.ok) return "-";
+  if (v.dataType === "BOOL") return entry.value ? "ON" : "OFF";
+  return String(entry.value);
+}
+
 async function fetchData() {
   loading.value = true;
   try {
     variables.value = await getVariables(deviceFilter.value || undefined);
     lastUpdate.value = new Date().toLocaleTimeString();
+    refreshLiveValues();
   } catch (e: any) {
     toast("error", e?.message || "加载点表失败");
   } finally {
@@ -72,12 +109,14 @@ function stopPoll() {
 onMounted(() => { loadDevices(); fetchData(); startPoll(); });
 onBeforeUnmount(stopPoll);
 watch(polling, () => startPoll());
-watch(deviceFilter, () => { fetchData(); });
+// 切设备时重置轮询周期，避免 watch 与 interval 连续触发双重刷新
+watch(deviceFilter, () => { stopPoll(); fetchData(); startPoll(); });
 
 // ==================== 统计 ====================
 const stats = computed(() => ({
   total: variables.value.length,
   polling: variables.value.filter((v) => v.pollEnable).length,
+  devices: new Set(variables.value.map((v) => v.deviceCode)).size,
 }));
 
 // ==================== 筛选 ====================
@@ -92,6 +131,24 @@ const filtered = computed(() => {
   });
 });
 
+// ==================== 分页 ====================
+const pageSize = ref(20);
+const page = ref(1);
+const pageCount = computed(() =>
+  pageSize.value === 0 ? 1 : Math.max(1, Math.ceil(filtered.value.length / pageSize.value))
+);
+const paged = computed(() => {
+  if (pageSize.value === 0) return filtered.value;
+  const start = (page.value - 1) * pageSize.value;
+  return filtered.value.slice(start, start + pageSize.value);
+});
+watch([filtered, pageSize], () => {
+  if (page.value > pageCount.value) page.value = pageCount.value;
+});
+function onPage(n: number) {
+  page.value = Math.min(Math.max(1, n), pageCount.value);
+}
+
 function deviceName(code: string) {
   return devices.value.find((d) => d.deviceCode === code)?.deviceName || code;
 }
@@ -102,8 +159,11 @@ async function onTogglePoll(v: PlcVariable) {
   if (toggling.value.has(v.id)) return;
   toggling.value = new Set(toggling.value).add(v.id);
   try {
-    await togglePoll(v.id, !v.pollEnable);
-    await fetchData();
+    const updated = await togglePoll(v.id, !v.pollEnable);
+    // 局部更新，避免全量刷新导致表格闪烁
+    const idx = variables.value.findIndex((x) => x.id === v.id);
+    if (idx >= 0) variables.value[idx].pollEnable = updated.pollEnable;
+    if (updated.pollEnable) refreshLiveValues();
   } catch (e: any) {
     toast("error", e?.message || "操作失败");
   } finally {
@@ -192,11 +252,18 @@ async function onDelete(v: PlcVariable) {
 
 // ==================== Excel 导入导出 ====================
 const importing = ref(false);
+const importResultOpen = ref(false);
+const importSummary = ref("");
+const importErrors = ref<{ row: number; message: string }[]>([]);
 async function onExport() {
-  if (!deviceFilter.value) return toast("info", "请先选择具体设备再导出");
   try {
-    await downloadVariablesExcel(deviceFilter.value);
-    toast("success", "已开始下载点表 Excel");
+    if (deviceFilter.value) {
+      await downloadVariablesExcel(deviceFilter.value);
+      toast("success", "已开始下载点表 Excel");
+    } else {
+      await downloadAllVariablesExcel();
+      toast("success", "已开始下载全部设备点表");
+    }
   } catch (e: any) {
     toast("error", e?.message || "导出失败");
   }
@@ -218,12 +285,16 @@ function onPickFile(e: Event) {
   importing.value = true;
   importVariables(deviceFilter.value, file)
     .then((r) => {
-      if (r.failCount > 0) {
+      fetchData();
+      if (r.failCount > 0 && r.errors?.length) {
+        importSummary.value = `成功 ${r.successCount}，失败 ${r.failCount}`;
+        importErrors.value = r.errors;
+        importResultOpen.value = true;
+      } else if (r.failCount > 0) {
         toast("info", `导入完成：成功 ${r.successCount}，失败 ${r.failCount}`);
       } else {
         toast("success", `导入成功：${r.successCount} 个点`);
       }
-      fetchData();
     })
     .catch((e: any) => toast("error", e?.message || "导入失败"))
     .finally(() => (importing.value = false));
@@ -239,6 +310,9 @@ const rwBusy = ref(false);
 
 const rwVarOptions = computed(() =>
   variables.value.filter((v) => !rwDevice.value || v.deviceCode === rwDevice.value)
+);
+const rwSelectedVar = computed(() =>
+  rwVarOptions.value.find((x) => x.varName === rwVarName.value) || null
 );
 
 function openRw() {
@@ -265,12 +339,21 @@ async function doRead() {
 
 async function doWrite() {
   if (!rwDevice.value) return toast("error", "请选择设备");
-  if (!rwVarName.value) return toast("error", "请选择变量");
-  const v = rwVarOptions.value.find((x) => x.varName === rwVarName.value);
+  const v = rwSelectedVar.value;
+  if (!v) return toast("error", "请选择变量");
+  // 只读方向禁止写入（后端同样校验，双保险）
+  if (v.readWrite === "READ") return toast("error", "该变量为只读(READ)，禁止写入");
+  const ok = await confirm({
+    title: "确认写入",
+    message: `确定向 ${v.varName}（${v.varAddress}）写入值「${rwValue.value || "(空)"}」？此操作会直接作用于现场 PLC。`,
+    danger: true,
+    confirmText: "确认写入",
+  });
+  if (!ok) return;
   let parsed: any = rwValue.value;
-  if (v?.dataType === "BOOL") {
+  if (v.dataType === "BOOL") {
     parsed = ["true", "1", "yes", "on"].includes(String(rwValue.value).toLowerCase());
-  } else if (v?.dataType && v.dataType !== "STRING") {
+  } else if (v.dataType && v.dataType !== "STRING") {
     const n = Number(rwValue.value);
     if (rwValue.value.trim() !== "" && Number.isFinite(n)) parsed = n;
   }
@@ -281,6 +364,7 @@ async function doWrite() {
     else {
       toast("success", "写入成功");
       rwResult.value = { ok: true, value: `已写入 ${JSON.stringify(parsed)}`, at: new Date().toLocaleTimeString() };
+      refreshLiveValues();
     }
   } catch (e: any) {
     toast("error", e?.message || "写入失败");
@@ -297,7 +381,7 @@ async function doWrite() {
       <div class="stats">
         <div class="stat"><span class="num">{{ stats.total }}</span><span class="lbl">变量总数</span></div>
         <div class="stat s-poll"><span class="num">{{ stats.polling }}</span><span class="lbl">轮询中</span></div>
-        <div class="stat"><span class="num">{{ devices.length }}</span><span class="lbl">设备数</span></div>
+        <div class="stat"><span class="num">{{ stats.devices }}</span><span class="lbl">涉及设备</span></div>
       </div>
 
       <div class="filters">
@@ -346,6 +430,7 @@ async function doWrite() {
             <th>PLC 地址</th>
             <th>类型</th>
             <th>方向</th>
+            <th>实时值</th>
             <th>回读校验</th>
             <th>轮询</th>
             <th>间隔(ms)</th>
@@ -354,7 +439,7 @@ async function doWrite() {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="v in filtered" :key="v.id">
+          <tr v-for="v in paged" :key="v.id">
             <td class="mono code">{{ v.varName }}</td>
             <td class="muted">{{ deviceName(v.deviceCode) }}</td>
             <td class="mono">{{ v.varAddress }}</td>
@@ -363,6 +448,18 @@ async function doWrite() {
               <span class="rw" :class="v.readWrite">
                 <span class="dot" />{{ PLC_RW_TEXT[v.readWrite] || v.readWrite }}
               </span>
+            </td>
+            <td>
+              <template v-if="v.readWrite === 'WRITE'">
+                <span class="muted">-</span>
+              </template>
+              <template v-else>
+                <span v-if="liveValues[liveKey(v)]?.ok" class="mono live-val" :class="{ 'live-bool': v.dataType === 'BOOL' }">
+                  {{ formatLive(v) }}
+                </span>
+                <span v-else-if="liveValues[liveKey(v)]" class="live-err" title="读取失败">读失败</span>
+                <span v-else class="muted">-</span>
+              </template>
             </td>
             <td>
               <span v-if="v.writeVerify" class="badge badge-success">校验</span>
@@ -388,13 +485,27 @@ async function doWrite() {
             </td>
           </tr>
           <tr v-if="!filtered.length">
-            <td colspan="10" class="empty">
+            <td colspan="11" class="empty">
               <Zap :size="30" />
               {{ variables.length ? "没有符合筛选条件的变量" : "暂无变量点表，可导入 Excel 或手动新增" }}
             </td>
           </tr>
         </tbody>
       </table>
+
+      <!-- 分页 -->
+      <div class="pager">
+        <span class="muted">共 {{ filtered.length }} 条</span>
+        <button class="page-btn" :disabled="page <= 1" @click="onPage(page - 1)">上一页</button>
+        <span class="page-info mono">{{ page }} / {{ pageCount }}</span>
+        <button class="page-btn" :disabled="page >= pageCount" @click="onPage(page + 1)">下一页</button>
+        <select v-model.number="pageSize" class="input sel-sm">
+          <option :value="20">20/页</option>
+          <option :value="50">50/页</option>
+          <option :value="100">100/页</option>
+          <option :value="0">全部</option>
+        </select>
+      </div>
     </div>
 
     <!-- 新增/编辑抽屉 -->
@@ -405,6 +516,7 @@ async function doWrite() {
           <select v-model="form.deviceCode" class="input" :disabled="!!editing">
             <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }} · {{ d.deviceName }}</option>
           </select>
+          <span v-if="editing" class="hint">变量归属设备创建后不可修改</span>
         </label>
         <label class="field">
           <span class="field-lbl">变量名 *</span>
@@ -481,8 +593,13 @@ async function doWrite() {
 
       <div class="rw-actions">
         <button class="btn" :disabled="rwBusy" @click="doRead"><RefreshCw :size="15" /> 读取</button>
-        <button class="btn btn-primary" :disabled="rwBusy" @click="doWrite"><Zap :size="15" /> 写入</button>
+        <button class="btn btn-primary" :disabled="rwBusy || !rwSelectedVar || rwSelectedVar.readWrite === 'READ'" @click="doWrite">
+          <Zap :size="15" /> 写入
+        </button>
       </div>
+      <p v-if="rwSelectedVar && rwSelectedVar.readWrite === 'READ'" class="hint warn-hint">
+        该变量为只读(READ)，禁止写入
+      </p>
 
       <div v-if="rwResult" class="rw-result" :class="{ ok: rwResult.ok, err: !rwResult.ok }">
         <div class="rw-result-head">
@@ -496,6 +613,20 @@ async function doWrite() {
       </p>
       <template #footer>
         <button class="btn" @click="rwOpen = false">关闭</button>
+      </template>
+    </Drawer>
+
+    <!-- 导入结果弹窗 -->
+    <Drawer v-model:open="importResultOpen" title="导入结果" :width="520">
+      <p class="hint" style="margin-bottom: 10px;">{{ importSummary }}</p>
+      <div v-if="importErrors.length" class="imp-err">
+        <div v-for="(e, i) in importErrors" :key="i" class="imp-err-row">
+          <span class="mono imp-err-rowno">第 {{ e.row }} 行</span>
+          <span class="imp-err-msg">{{ e.message }}</span>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn" @click="importResultOpen = false">关闭</button>
       </template>
     </Drawer>
 
@@ -624,6 +755,37 @@ async function doWrite() {
 .switch-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
 .switch-row.full { grid-column: 1 / -1; }
 .switch-row input { accent-color: var(--primary); }
+
+.pager {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.page-btn {
+  padding: 4px 12px; font-size: 12.5px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text-2); cursor: pointer; transition: all 0.15s;
+}
+.page-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.page-info { font-size: 12.5px; color: var(--text-2); min-width: 56px; text-align: center; }
+
+.live-val { font-weight: 600; color: var(--text); }
+.live-val.live-bool { color: var(--success); }
+.live-err { color: var(--danger); font-size: 12px; }
+.warn-hint { color: var(--warning); }
+
+.imp-err {
+  display: flex; flex-direction: column; gap: 6px;
+  max-height: 320px; overflow: auto;
+}
+.imp-err-row {
+  display: flex; gap: 10px; align-items: baseline;
+  padding: 6px 10px; background: var(--danger-soft);
+  border-radius: 6px; font-size: 12.5px;
+}
+.imp-err-rowno { color: var(--danger); font-weight: 600; white-space: nowrap; }
+.imp-err-msg { color: var(--text-2); word-break: break-all; }
 
 .rw-actions { display: flex; gap: 10px; margin: 14px 0; }
 .rw-result {

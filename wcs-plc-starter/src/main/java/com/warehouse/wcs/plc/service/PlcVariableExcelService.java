@@ -32,18 +32,35 @@ public class PlcVariableExcelService {
      */
     public byte[] exportVariables(String deviceCode) throws Exception {
         List<PlcVariableEntity> variables = getVariables(deviceCode);
+        return buildWorkbook("点表_" + deviceCode, variables);
+    }
 
+    /**
+     * 导出全部设备点表为 Excel（单 sheet，含设备编码列）
+     */
+    public byte[] exportAllVariables() throws Exception {
+        List<PlcVariableEntity> variables = variableMapper.selectList(null);
+        return buildWorkbook("全部设备点表", variables);
+    }
+
+    private byte[] buildWorkbook(String sheetName, List<PlcVariableEntity> variables) throws Exception {
         Workbook workbook = new XSSFWorkbook();
-        Sheet sheet = workbook.createSheet("点表_" + deviceCode);
+        Sheet sheet = workbook.createSheet(sheetName);
 
         CellStyle headerStyle = createHeaderStyle(workbook);
 
-        String[] headers = {"变量名", "PLC地址", "数据类型", "读写方向", "是否轮询",
-                           "轮询间隔(ms)", "写后校验", "字符串长度", "备注"};
+        boolean includeDevice = variables.stream().anyMatch(v -> v.getDeviceCode() != null && !v.getDeviceCode().isEmpty())
+                && !variables.isEmpty() && variables.stream().map(PlcVariableEntity::getDeviceCode).distinct().count() > 1;
+        List<String> headers = new ArrayList<>();
+        if (includeDevice) {
+            headers.add("设备编码");
+        }
+        headers.addAll(java.util.Arrays.asList("变量名", "PLC地址", "数据类型", "读写方向", "是否轮询",
+                "轮询间隔(ms)", "写后校验", "字符串长度", "备注"));
         Row headerRow = sheet.createRow(0);
-        for (int i = 0; i < headers.length; i++) {
+        for (int i = 0; i < headers.size(); i++) {
             Cell cell = headerRow.createCell(i);
-            cell.setCellValue(headers[i]);
+            cell.setCellValue(headers.get(i));
             cell.setCellStyle(headerStyle);
             sheet.setColumnWidth(i, 20 * 256);
         }
@@ -52,6 +69,9 @@ public class PlcVariableExcelService {
         for (PlcVariableEntity var : variables) {
             Row row = sheet.createRow(rowIndex++);
             int c = 0;
+            if (includeDevice) {
+                row.createCell(c++).setCellValue(nvl(var.getDeviceCode()));
+            }
             row.createCell(c++).setCellValue(nvl(var.getVarName()));
             row.createCell(c++).setCellValue(nvl(var.getVarAddress()));
             row.createCell(c++).setCellValue(nvl(var.getDataType()));

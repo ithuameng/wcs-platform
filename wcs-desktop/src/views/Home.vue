@@ -271,7 +271,7 @@ const trendOption = computed(() => {
 });
 
 const taskDistOption = computed(() => {
-  const items = STATUS_ORDER.map((k) => ({
+  const items: any[] = STATUS_ORDER.map((k) => ({
     name: STEP_STATUS_TEXT[k],
     value: taskDist.value[k] ?? 0,
   })).filter((i) => i.value > 0);

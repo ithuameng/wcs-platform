@@ -107,6 +107,17 @@ export async function downloadVariablesExcel(deviceCode: string): Promise<void> 
   saveBlob(res.data, `点表_${deviceCode}.xlsx`);
 }
 
+/** 下载全部设备点表 Excel */
+export async function downloadAllVariablesExcel(): Promise<void> {
+  const res = await http.get("/plc/variable/export-all", { responseType: "blob" });
+  saveBlob(res.data, "全部设备点表.xlsx");
+}
+
+/** 批量读取变量实时值 */
+export function readVarsBatch(deviceCode: string, varNames: string[]): Promise<Record<string, any>> {
+  return http.post("/plc/variable/read-batch", { deviceCode, varNames }).then(unwrap);
+}
+
 /** 下载导入模板 Excel */
 export async function downloadVariableTemplate(): Promise<void> {
   const res = await http.get("/plc/variable/template", { responseType: "blob" });
