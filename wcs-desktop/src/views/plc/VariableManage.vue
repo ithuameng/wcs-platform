@@ -79,7 +79,7 @@ async function refreshLiveValues() {
 function formatLive(v: PlcVariable) {
   const entry = liveValues.value[liveKey(v)];
   if (!entry || !entry.ok) return "-";
-  if (v.dataType === "BOOL") return entry.value ? "ON" : "OFF";
+  if (v.dataType === "BOOL") return entry.value ? "true" : "false";
   return String(entry.value);
 }
 
