@@ -95,7 +95,7 @@ function levelColor(lvl: string): string {
 }
 
 // ===== 状态 =====
-const taskCount = ref(0);
+const executingTaskCount = ref(0);
 const taskDist = ref<Record<string, number>>({ PENDING: 0, EXECUTING: 0, DONE: 0, FAILED: 0, CANCELLED: 0 });
 const trendBuckets = ref<{ time: string; values: Record<string, number> }[]>([]);
 const alarms = ref<PlcAlarm[]>([]);
@@ -119,15 +119,20 @@ async function loadTasks() {
   try {
     const r = await getTasks();
     const tasks = r?.tasks ?? [];
-    taskCount.value = tasks.length;
+    // 执行中任务数 = 至少有一个 EXECUTING 步骤的任务（与任务监控页 hasExecuting 口径一致）
     const cnt: Record<string, number> = { PENDING: 0, EXECUTING: 0, FAILED: 0, CANCELLED: 0 };
+    let executing = 0;
     for (const t of tasks) {
+      let hasExecuting = false;
       for (const s of t?.steps ?? []) {
         const st = String(s?.status ?? "").toUpperCase();
+        if (st === "EXECUTING") hasExecuting = true;
         if (st === "DONE") continue; // 已完成步骤不计入实时状态
         if (st in cnt) cnt[st] += 1;
       }
+      if (hasExecuting) executing += 1;
     }
+    executingTaskCount.value = executing;
     taskDist.value = cnt;
   } catch {
     /* 忽略 */
@@ -313,13 +318,13 @@ const taskDistOption = computed(() => {
         type: "text",
         left: "center",
         top: "32%",
-        style: { text: String(taskCount.value), textAlign: "center", fill: colors.text, fontSize: 26, fontWeight: 700 },
+        style: { text: String(executingTaskCount.value), textAlign: "center", fill: colors.text, fontSize: 26, fontWeight: 700 },
       },
       {
         type: "text",
         left: "center",
         top: "47%",
-        style: { text: "执行任务", textAlign: "center", fill: colors.muted, fontSize: 12 },
+        style: { text: "执行中任务", textAlign: "center", fill: colors.muted, fontSize: 12 },
       },
     ],
   };
