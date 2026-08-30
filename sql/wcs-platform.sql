@@ -1853,6 +1853,22 @@ INSERT INTO `t_plc_variable` VALUES (24, 'DEV-IO-02', 'dock03', '1x2', 'BOOL', '
 INSERT INTO `t_plc_variable` VALUES (25, 'DEV-IO-02', 'dock04', '1x3', 'BOOL', 'READ', 0, 500, 0, 0, '出库口4光电', '2026-08-09 09:00:00', '2026-08-09 09:00:00');
 
 -- ----------------------------
+-- Table structure for t_plc_variable_record
+-- 说明：本表为基础模板表，应用启动时自动按月份创建 t_plc_variable_record_YYYYMM 并写入，
+--       月度表通过 LIKE 克隆本表结构（含索引）。日常查询走月度表。
+-- ----------------------------
+DROP TABLE IF EXISTS `t_plc_variable_record`;
+CREATE TABLE `t_plc_variable_record`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `device_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '设备编码',
+  `var_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '变量名',
+  `value` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '变量值(文本化: 布尔true/false、数字字符串、STRING原文)',
+  `record_time` datetime(0) NOT NULL COMMENT '采集时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_dev_var_time`(`device_code`, `var_name`, `record_time`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量值历史记录(按月分表 t_plc_variable_record_YYYYMM)' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
 -- Table structure for t_pooled_order
 -- ----------------------------
 DROP TABLE IF EXISTS `t_pooled_order`;

@@ -222,6 +222,19 @@ export interface IoEngineStatus {
   idleChannels: number;
 }
 
+// ===== 变量值历史 =====
+export interface VariableHistoryPoint {
+  time: string;
+  value: string;
+}
+
+export interface VariableHistoryResult {
+  deviceCode: string;
+  varName: string;
+  points: VariableHistoryPoint[];
+  total: number;
+}
+
 // ===== 审计日志 =====
 export interface AuditLogItem {
   id?: number;

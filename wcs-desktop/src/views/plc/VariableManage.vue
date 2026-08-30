@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
+import { use } from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
+import { LineChart } from "echarts/charts";
+import { GridComponent, TooltipComponent, DataZoomComponent, MarkLineComponent, GraphicComponent } from "echarts/components";
+import VChart from "vue-echarts";
 import {
   Plus,
   RefreshCw,
@@ -11,8 +16,10 @@ import {
   FileSpreadsheet,
   TerminalSquare,
   Zap,
+  Activity,
+  Send,
 } from "lucide-vue-next";
-import type { PlcVariable, PlcDevice } from "@/types/plc";
+import type { PlcVariable, PlcDevice, VariableHistoryPoint } from "@/types/plc";
 import { PLC_DATA_TYPES, PLC_RW_OPTIONS, PLC_RW_TEXT } from "@/types/plc";
 import {
   getVariables,
@@ -27,7 +34,9 @@ import {
   readVar,
   writeVar,
   readVarsBatch,
+  getVariableHistory,
 } from "@/api/plc";
+use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, DataZoomComponent, MarkLineComponent, GraphicComponent]);
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
@@ -337,41 +346,332 @@ async function doRead() {
   }
 }
 
+/** 共用写值：确认 → 按类型解析 → 调接口 → 刷新实时值。返回解析后的值，取消或失败返回 null */
+async function writeValueTo(v: PlcVariable, raw: string): Promise<any | null> {
+  // 只读方向禁止写入（后端同样校验，双保险）
+  if (v.readWrite === "READ") {
+    toast("error", "该变量为只读(READ)，禁止写入");
+    return null;
+  }
+  const ok = await confirm({
+    title: "确认写入",
+    message: `确定向 ${v.varName}（${v.varAddress}）写入值「${raw || "(空)"}」？此操作会直接作用于现场 PLC。`,
+    danger: true,
+    confirmText: "确认写入",
+  });
+  if (!ok) return null;
+  let parsed: any = raw;
+  if (v.dataType === "BOOL") {
+    parsed = ["true", "1", "yes", "on"].includes(String(raw).toLowerCase());
+  } else if (v.dataType && v.dataType !== "STRING") {
+    const n = Number(raw);
+    if (raw.trim() !== "" && Number.isFinite(n)) parsed = n;
+  }
+  try {
+    const r = await writeVar(v.deviceCode, v.varName, parsed);
+    if (r?.success === false) {
+      toast("error", r.message || "写入失败");
+      return null;
+    }
+    toast("success", "写入成功");
+    refreshLiveValues();
+    return parsed;
+  } catch (e: any) {
+    toast("error", e?.message || "写入失败");
+    return null;
+  }
+}
+
 async function doWrite() {
   if (!rwDevice.value) return toast("error", "请选择设备");
   const v = rwSelectedVar.value;
   if (!v) return toast("error", "请选择变量");
-  // 只读方向禁止写入（后端同样校验，双保险）
-  if (v.readWrite === "READ") return toast("error", "该变量为只读(READ)，禁止写入");
-  const ok = await confirm({
-    title: "确认写入",
-    message: `确定向 ${v.varName}（${v.varAddress}）写入值「${rwValue.value || "(空)"}」？此操作会直接作用于现场 PLC。`,
-    danger: true,
-    confirmText: "确认写入",
-  });
-  if (!ok) return;
-  let parsed: any = rwValue.value;
-  if (v.dataType === "BOOL") {
-    parsed = ["true", "1", "yes", "on"].includes(String(rwValue.value).toLowerCase());
-  } else if (v.dataType && v.dataType !== "STRING") {
-    const n = Number(rwValue.value);
-    if (rwValue.value.trim() !== "" && Number.isFinite(n)) parsed = n;
-  }
   rwBusy.value = true;
   try {
-    const r = await writeVar(rwDevice.value, rwVarName.value, parsed);
-    if (r?.success === false) toast("error", r.message || "写入失败");
-    else {
-      toast("success", "写入成功");
-      rwResult.value = { ok: true, value: `已写入 ${JSON.stringify(parsed)}`, at: new Date().toLocaleTimeString() };
-      refreshLiveValues();
-    }
-  } catch (e: any) {
-    toast("error", e?.message || "写入失败");
+    const parsed = await writeValueTo(v, rwValue.value);
+    rwResult.value =
+      parsed !== null && parsed !== undefined
+        ? { ok: true, value: `已写入 ${JSON.stringify(parsed)}`, at: new Date().toLocaleTimeString() }
+        : { ok: false, value: "未写入（取消或失败）", at: new Date().toLocaleTimeString() };
   } finally {
     rwBusy.value = false;
   }
 }
+
+// ==================== 行内快捷写值 ====================
+const inlineWriteVar = ref<PlcVariable | null>(null);
+const inlineWriteVal = ref("");
+const inlineWriteBusy = ref(false);
+const inlineInput = ref<HTMLInputElement | null>(null);
+
+function inlinePlaceholder(v: PlcVariable) {
+  if (v.dataType === "BOOL") return "true / false / 1 / 0";
+  if (v.dataType === "STRING") return "输入字符串";
+  return "输入数值";
+}
+
+function openInlineWrite(v: PlcVariable) {
+  inlineWriteVar.value = v;
+  inlineWriteVal.value = "";
+  nextTick(() => inlineInput.value?.focus());
+}
+
+function closeInlineWrite() {
+  inlineWriteVar.value = null;
+  inlineWriteVal.value = "";
+}
+
+async function confirmInlineWrite() {
+  const v = inlineWriteVar.value;
+  if (!v) return;
+  inlineWriteBusy.value = true;
+  try {
+    const parsed = await writeValueTo(v, inlineWriteVal.value);
+    if (parsed !== null && parsed !== undefined) closeInlineWrite();
+  } finally {
+    inlineWriteBusy.value = false;
+  }
+}
+
+// ==================== 历史曲线 ====================
+/**
+ * 解析 CSS 变量为真实颜色值。
+ * ECharts 的 Canvas 绘制（尤其 LinearGradient.colorStops）不接受 var() 语法，
+ * addColorStop 会直接抛异常，因此所有传给 ECharts 的颜色都必须先解析。
+ */
+const cssVar = (name: string, fallback = "#6366f1") => {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  } catch {
+    return fallback;
+  }
+};
+const HISTORY_RANGES = [
+  { value: "1h", label: "1小时" },
+  { value: "6h", label: "6小时" },
+  { value: "24h", label: "24小时" },
+  { value: "7d", label: "7天" },
+];
+const historyOpen = ref(false);
+const historyVar = ref<PlcVariable | null>(null);
+const historyLoading = ref(false);
+const historyRange = ref("24h");
+const historyPoints = ref<VariableHistoryPoint[]>([]);
+const historyTotal = ref(0);
+
+function pad(n: number) {
+  return String(n).padStart(2, "0");
+}
+function fmtTime(d: Date) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+async function openHistory(v: PlcVariable) {
+  historyVar.value = v;
+  historyPoints.value = [];
+  historyTotal.value = 0;
+  historyOpen.value = true;
+  await loadHistory();
+}
+
+async function loadHistory() {
+  const v = historyVar.value;
+  if (!v) return;
+  historyLoading.value = true;
+  try {
+    const now = new Date();
+    const hours = historyRange.value === "1h" ? 1 : historyRange.value === "6h" ? 6 : historyRange.value === "7d" ? 168 : 24;
+    const start = new Date(now.getTime() - hours * 3600 * 1000);
+    const res = await getVariableHistory({
+      deviceCode: v.deviceCode,
+      varName: v.varName,
+      start: fmtTime(start),
+      end: fmtTime(now),
+    });
+    historyPoints.value = res?.points ?? [];
+    historyTotal.value = res?.total ?? 0;
+  } catch (e: any) {
+    toast("error", e?.message || "加载历史数据失败");
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
+const historyOption = computed(() => {
+  const v = historyVar.value;
+  const isBool = v?.dataType === "BOOL";
+  const isStr = v?.dataType === "STRING";
+  const stepLike = isBool || isStr;
+  const times = historyPoints.value.map((p) => p.time.slice(11));
+  // STRING 值无法转数值，按首次出现顺序映射为索引，y 轴以分类方式展示
+  const strMap = new Map<string, number>();
+  const strList: string[] = [];
+  const values = historyPoints.value.map((p) => {
+    if (isBool) return p.value === "true" ? 1 : 0;
+    if (isStr) {
+      let idx = strMap.get(p.value);
+      if (idx === undefined) {
+        idx = strList.length;
+        strMap.set(p.value, idx);
+        strList.push(p.value);
+      }
+      return idx;
+    }
+    const n = Number(p.value);
+    return Number.isFinite(n) ? n : null;
+  });
+  const primary = cssVar("--primary");
+  const success = cssVar("--success");
+  const muted = cssVar("--text-muted");
+  const border = cssVar("--border");
+  const borderStrong = cssVar("--border-strong");
+  const text = cssVar("--text");
+  const primarySoft = cssVar("--primary-soft");
+  const palette = [
+    primary,
+    success,
+    cssVar("--warning"),
+    cssVar("--danger"),
+    cssVar("--info"),
+    "#a78bfa",
+  ];
+  const showSymbol = historyPoints.value.length <= 40;
+
+  return {
+    backgroundColor: "transparent",
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: "rgba(15, 23, 42, 0.92)",
+      borderColor: border,
+      textStyle: { color: text },
+      padding: [10, 14],
+      formatter: (params: any) => {
+        if (!Array.isArray(params) || !params.length) return "";
+        const p = params[0];
+        const raw = historyPoints.value[p.dataIndex]?.value ?? "-";
+        const fullTime = historyPoints.value[p.dataIndex]?.time ?? p.axisValue;
+        const show = isBool ? (raw === "true" ? "true" : "false") : raw;
+        const color = isBool
+          ? p.value === 1
+            ? success
+            : muted
+          : isStr
+            ? palette[(p.value ?? 0) % palette.length]
+            : primary;
+        return `<div style="font-size:12px;color:${muted};margin-bottom:4px;">${fullTime}</div>` +
+               `<div style="font-size:13px;">${v?.varName ?? ""}: <b style="color:${color};">${show}</b></div>`;
+      },
+    },
+    grid: { left: isStr ? 108 : isBool ? 62 : 56, right: 20, top: 28, bottom: 64 },
+    xAxis: {
+      type: "category",
+      data: times,
+      boundaryGap: false,
+      axisLabel: { color: muted, fontSize: 11 },
+      axisLine: { lineStyle: { color: borderStrong } },
+      splitLine: { show: false },
+    },
+    yAxis: isBool
+      ? {
+          type: "value",
+          min: -0.15,
+          max: 1.15,
+          interval: 1,
+          splitLine: { lineStyle: { color: border, type: "dashed" } },
+          axisLabel: {
+            color: muted,
+            fontSize: 12,
+            fontWeight: 600,
+            formatter: (val: number) => (val === 1 ? "true" : val === 0 ? "false" : ""),
+          },
+        }
+      : isStr
+        ? {
+            type: "category",
+            data: strList,
+            splitLine: { lineStyle: { color: border, type: "dashed" } },
+            axisLabel: {
+              color: muted,
+              fontSize: 11,
+              formatter: (val: string) => (val.length > 10 ? `${val.slice(0, 9)}…` : val),
+            },
+          }
+        : {
+            type: "value",
+            scale: true,
+            splitLine: { lineStyle: { color: border, type: "dashed" } },
+            axisLabel: { color: muted, fontSize: 11 },
+          },
+    dataZoom: [
+      { type: "inside" },
+      {
+        type: "slider",
+        height: 16,
+        bottom: 10,
+        borderColor: border,
+        fillerColor: primarySoft,
+        handleStyle: { color: primary, borderColor: primary },
+        textStyle: { color: muted, fontSize: 10 },
+      },
+    ],
+    series: [
+      {
+        name: v?.varName ?? "",
+        type: "line",
+        data: values,
+        step: stepLike ? "end" : undefined,
+        smooth: stepLike ? false : 0.35,
+        connectNulls: true,
+        showSymbol,
+        symbol: stepLike ? "circle" : "emptyCircle",
+        symbolSize: stepLike ? 8 : 6,
+        lineStyle: {
+          width: stepLike ? 3 : 2.5,
+          color: primary,
+          shadowColor: stepLike ? "transparent" : "rgba(0,0,0,0.25)",
+          shadowBlur: stepLike ? 0 : 8,
+          shadowOffsetY: stepLike ? 0 : 3,
+        },
+        itemStyle: {
+          color: isBool
+            ? ((params: any) => (params.value === 1 ? success : muted)) as any
+            : isStr
+              ? ((params: any) => palette[(params.value ?? 0) % palette.length]) as any
+              : primary,
+          borderWidth: stepLike ? 2 : 1,
+          borderColor: "#fff",
+        },
+        areaStyle: stepLike
+          ? { opacity: 0.12, color: primary }
+          : {
+              opacity: 0.2,
+              color: {
+                type: "linear",
+                x: 0, y: 0, x2: 0, y2: 1,
+                colorStops: [
+                  { offset: 0, color: primary },
+                  { offset: 1, color: "rgba(0,0,0,0)" },
+                ],
+              },
+            },
+        markLine: isBool
+          ? {
+              silent: true,
+              symbol: "none",
+              data: [
+                {
+                  yAxis: 0.5,
+                  lineStyle: { type: "dashed", color: borderStrong, width: 1 },
+                  label: { show: false },
+                },
+              ],
+            }
+          : undefined,
+      },
+    ],
+  };
+});
 </script>
 
 <template>
@@ -478,7 +778,21 @@ async function doWrite() {
             <td class="mono">{{ v.pollInterval ?? "-" }}</td>
             <td class="muted ellipsis" :title="v.remark || ''">{{ v.remark || "-" }}</td>
             <td class="th-ops">
-              <div class="row-ops">
+              <div v-if="inlineWriteVar === v" class="inline-write">
+                <input
+                  ref="inlineInput"
+                  v-model="inlineWriteVal"
+                  class="input mono inline-input"
+                  :placeholder="inlinePlaceholder(v)"
+                  @keyup.enter="confirmInlineWrite"
+                  @keyup.esc="closeInlineWrite"
+                />
+                <button class="btn btn-mini btn-primary" :disabled="inlineWriteBusy" @click="confirmInlineWrite">写</button>
+                <button class="btn btn-mini" :disabled="inlineWriteBusy" @click="closeInlineWrite">取消</button>
+              </div>
+              <div v-else class="row-ops">
+                <button class="op" title="历史曲线" @click="openHistory(v)"><Activity :size="14" /></button>
+                <button class="op" title="写值" :disabled="v.readWrite === 'READ'" @click="openInlineWrite(v)"><Send :size="14" /></button>
                 <button class="op" title="编辑" @click="openEdit(v)"><Pencil :size="14" /></button>
                 <button class="op op-danger" title="删除" @click="onDelete(v)"><Trash2 :size="14" /></button>
               </div>
@@ -630,6 +944,39 @@ async function doWrite() {
       </template>
     </Drawer>
 
+    <!-- 历史曲线弹窗 -->
+    <Drawer v-model:open="historyOpen" :title="historyVar ? `历史曲线 · ${historyVar.varName}` : '历史曲线'" :width="760">
+      <div class="hist-head">
+        <div class="hist-info">
+          <span class="mono code">{{ historyVar?.varName }}</span>
+          <span class="muted mono">{{ historyVar?.deviceCode }} · {{ historyVar?.varAddress }} · {{ historyVar?.dataType }}</span>
+        </div>
+        <div class="hist-ranges">
+          <button
+            v-for="r in HISTORY_RANGES"
+            :key="r.value"
+            class="page-btn"
+            :class="{ active: historyRange === r.value }"
+            @click="historyRange = r.value; loadHistory()"
+          >{{ r.label }}</button>
+          <button class="btn" :disabled="historyLoading" @click="loadHistory"><RefreshCw :size="14" /> 刷新</button>
+        </div>
+      </div>
+
+      <div class="hist-chart">
+        <v-chart v-if="historyPoints.length" class="chart" :option="historyOption" autoresize />
+        <div v-else class="hist-empty">
+          <Activity :size="30" />
+          <p>{{ historyLoading ? "加载中…" : "该时间段内没有变化记录" }}</p>
+          <p class="hint">采用变化落库：变量值发生变化时才记录，无变化则没有数据点</p>
+        </div>
+      </div>
+      <p class="hint" style="margin-top: 6px;">共 {{ historyTotal }} 个数据点 · 仅记录值变化时刻</p>
+      <template #footer>
+        <button class="btn" @click="historyOpen = false">关闭</button>
+      </template>
+    </Drawer>
+
     <!-- 确认弹窗 -->
     <ConfirmModal
       :open="confirmOpen"
@@ -720,6 +1067,11 @@ async function doWrite() {
 }
 .op:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
 .op-danger:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+.op:disabled { opacity: 0.35; cursor: not-allowed; }
+.op:disabled:hover { border-color: var(--border); color: var(--text-2); background: var(--surface); }
+.btn-mini { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.inline-write { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.inline-input { width: 160px; height: 28px; padding: 0 8px; font-size: 12.5px; }
 
 .rw { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
 .rw .dot { width: 7px; height: 7px; border-radius: 50%; }
@@ -803,4 +1155,38 @@ async function doWrite() {
   padding: 6px 8px; background: var(--surface); border-radius: 6px;
 }
 .rw-result.err .rw-result-val { color: var(--danger); }
+
+/* ==================== 历史曲线 ==================== */
+.hist-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.hist-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hist-ranges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.page-btn.active {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.hist-chart {
+  height: 380px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.hist-chart .chart { width: 100%; height: 100%; }
+.hist-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
 </style>

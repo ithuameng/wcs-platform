@@ -17,6 +17,7 @@ import type {
   IoDeviceInfo,
   IoEngineStatus,
   AuditPageResult,
+  VariableHistoryResult,
 } from "@/types/plc";
 
 // ==================== 设备 ====================
@@ -238,6 +239,17 @@ export function deleteWrite(id: number): Promise<any> {
 
 export function evaluateRule(ruleCode: string): Promise<RuleEvalResult> {
   return http.post(`/plc/rule/evaluate/${encodeURIComponent(ruleCode)}`).then(unwrap);
+}
+
+// ==================== 变量值历史 ====================
+export function getVariableHistory(params: {
+  deviceCode: string;
+  varName: string;
+  start?: string;
+  end?: string;
+  limit?: number;
+}): Promise<VariableHistoryResult> {
+  return http.get("/plc/variable/history", { params }).then(unwrap);
 }
 
 // ==================== 告警 ====================
