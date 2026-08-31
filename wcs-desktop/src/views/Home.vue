@@ -262,16 +262,34 @@ const trendOption = computed(() => {
       axisLabel: { color: colors.muted, fontSize: 11 },
     },
     color: [colors.primary, colors.warning, colors.success, colors.accent],
-    series: types.map((name) => ({
-      name,
-      type: "line",
-      smooth: true,
-      symbol: "circle",
-      symbolSize: 5,
-      lineStyle: { width: 2.5 },
-      itemStyle: { borderWidth: 0 },
-      data: trendBuckets.value.map((b) => b.values[name] ?? 0),
-    })),
+    series: types.map((name, idx) => {
+      const lineColor = [colors.primary, colors.warning, colors.success, colors.accent][idx];
+      return {
+        name,
+        type: "line",
+        smooth: 0.4,
+        symbol: "circle",
+        symbolSize: 6,
+        lineStyle: { width: 3 },
+        itemStyle: { borderWidth: 2, borderColor: colors.surface },
+        emphasis: { focus: "series", scale: true, itemStyle: { borderWidth: 3 } },
+        areaStyle: {
+          opacity: 0.22,
+          color: {
+            type: "linear",
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: lineColor },
+              { offset: 1, color: "rgba(255,255,255,0)" },
+            ],
+          },
+        },
+        data: trendBuckets.value.map((b) => b.values[name] ?? 0),
+      };
+    }),
   };
 });
 
