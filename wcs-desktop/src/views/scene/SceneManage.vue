@@ -1022,7 +1022,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
             </div>
             <label class="field full">
               <span class="field-lbl">直运巷道 <small class="muted">格式: (巷道,排号)</small></span>
-              <input v-model="form.directAisles" class="input" :disabled="!isEditing && !isNewScene" placeholder="例: (A04),(A03,1)" />
+              <input v-model="form.directAisles" class="input" :disabled="!isEditing && !isNewScene" placeholder="例: (04),(03,1)" />
             </label>
           </div>
 

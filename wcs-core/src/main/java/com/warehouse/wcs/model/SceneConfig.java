@@ -66,7 +66,7 @@ public class SceneConfig {
 
     // ==================== 直运配置 ====================
 
-    /** 直运巷道配置原始字符串，如 "(A04),(A03,1)" */
+    /** 直运巷道配置原始字符串，如 "(04),(03,1)" */
     @Builder.Default
     String directAisles = "";
 
@@ -232,7 +232,7 @@ public class SceneConfig {
                 .outboundStrategyChain(Arrays.asList("NormalOutboundStrategy", "OutboundWithReplenishStrategy"))
                 .replenishStrategyChain(Arrays.asList("CrossAreaReplenishStrategy"))
                 .moveStrategyChain(Arrays.asList("NormalMoveStrategy"))
-                .directAisles("(A04)")
+                .directAisles("(04)")
                 .globalDirect(false)
                 .dockStrategy(DockStrategy.NORMAL)
                 .replenishAutoStart(false)
