@@ -460,7 +460,7 @@ function fmtTime(v: any): string {
     <section class="charts-sub">
       <div class="panel">
         <div class="panel-head">
-          <span class="panel-title"><BellRing :size="15" class="ic" /> 今日告警分布</span>
+          <span class="panel-title"><BellRing :size="15" class="ic" /> 设备告警分布</span>
           <span class="panel-sub">活动告警 {{ alarms.length }} 条</span>
         </div>
         <div class="panel-body split">
