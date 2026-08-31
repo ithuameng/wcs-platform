@@ -17,10 +17,11 @@ import java.util.*;
  *   2. POST /api/wms/positions/bind-pallet   托盘绑定空架 (HAS_RACK → HAS_RACK_GOODS)
  *   3. POST /api/wms/positions/unbind-rack   空架解绑仓位 (HAS_RACK → FREE)
  *   4. POST /api/wms/positions/unbind-pallet 托盘解绑空架 (HAS_RACK_GOODS → HAS_RACK)
- *   5. POST /api/wms/tasks/inbound           接收入库任务
- *   6. POST /api/wms/tasks/outbound          接收出库任务
- *   7. POST /api/wms/tasks/move              接收移库任务
- *   8. POST /api/wms/tasks/cancel            取消任务
+ *   5. POST /api/wms/tasks                   统一任务入口（免 taskType，按区域自动判定）
+ *   6. POST /api/wms/tasks/inbound           接收入库任务
+ *   7. POST /api/wms/tasks/outbound          接收出库任务
+ *   8. POST /api/wms/tasks/move              接收移库任务
+ *   9. POST /api/wms/tasks/cancel            取消任务
  *
  * 业务编排逻辑委托给 {@link WmsTaskService}，Controller 仅做参数校验与路由。
  */
@@ -102,22 +103,40 @@ public class WmsController {
 
     // ==================== 任务接口 ====================
 
+    /**
+     * 统一任务入口：无需指定 taskType，系统根据 fromCode/toCode 所属区域自动判定任务类型。
+     *
+     * <pre>
+     * 出库: { "taskNo": "...", "fromCode": "存储位", "toCode": "可选，不传则自动分配" }
+     * 入库: { "taskNo": "...", "fromCode": "缓存区", "toCode": "存储位", "maxHeight": 3000(可选) }
+     * 移库: { "taskNo": "...", "fromCode": "存储位", "toCode": "存储位", "maxHeight": 3000(可选) }
+     * </pre>
+     *
+     * 允许的区域组合（来自场景任务流向规则）：
+     *   STORAGE → (空|OUTBOUND_BUFFER|OUTBOUND_RACK_BUFFER)  出库
+     *   INBOUND_BUFFER/OUTBOUND_BUFFER/OUTBOUND_RACK_BUFFER → STORAGE  入库
+     *   STORAGE → STORAGE  移库
+     * 其余组合一律拒绝。
+     */
+    @PostMapping("/tasks")
+    public Map<String, Object> createTask(@RequestBody Map<String, String> body) {
+        String taskNo   = require(body, "taskNo");
+        String fromCode = require(body, "fromCode");
+        // toCode 可选：出库不传则系统自动分配目标
+        String toCode = body.get("toCode");
+        if (toCode != null && toCode.trim().isEmpty()) {
+            toCode = null;
+        }
+        return wmsTaskService.processTask(taskNo, fromCode, toCode, parseMaxHeight(body.get("maxHeight")));
+    }
+
     @PostMapping("/tasks/inbound")
     public Map<String, Object> inboundTask(@RequestBody Map<String, String> body) {
         String taskNo    = require(body, "taskNo");
         String fromCode  = require(body, "fromCode");
         String toCode    = require(body, "toCode");
         // maxHeight 可选：入库最大堆高，未传则 null（不限制）
-        Integer maxHeight = null;
-        String maxHeightRaw = body.get("maxHeight");
-        if (maxHeightRaw != null && !maxHeightRaw.trim().isEmpty()) {
-            try {
-                maxHeight = Integer.parseInt(maxHeightRaw.trim());
-            } catch (NumberFormatException e) {
-                throw new IllegalArgumentException("maxHeight 必须为整数: " + maxHeightRaw);
-            }
-        }
-        return wmsTaskService.processInbound(taskNo, fromCode, toCode, maxHeight);
+        return wmsTaskService.processInbound(taskNo, fromCode, toCode, parseMaxHeight(body.get("maxHeight")));
     }
 
     @PostMapping("/tasks/outbound")
@@ -138,16 +157,7 @@ public class WmsController {
         String fromCode = require(body, "fromCode");
         String toCode   = require(body, "toCode");
         // maxHeight 可选：移库最大堆高，未传则 null
-        Integer maxHeight = null;
-        String maxHeightRaw = body.get("maxHeight");
-        if (maxHeightRaw != null && !maxHeightRaw.trim().isEmpty()) {
-            try {
-                maxHeight = Integer.parseInt(maxHeightRaw.trim());
-            } catch (NumberFormatException e) {
-                throw new IllegalArgumentException("maxHeight 必须为整数: " + maxHeightRaw);
-            }
-        }
-        return wmsTaskService.processMove(taskNo, fromCode, toCode, maxHeight);
+        return wmsTaskService.processMove(taskNo, fromCode, toCode, parseMaxHeight(body.get("maxHeight")));
     }
 
     @PostMapping("/tasks/cancel")
@@ -157,6 +167,18 @@ public class WmsController {
     }
 
     // ==================== 工具方法 ====================
+
+    /** 解析可选的 maxHeight 参数，未传或为空返回 null */
+    private static Integer parseMaxHeight(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("maxHeight 必须为整数: " + raw);
+        }
+    }
 
     private static String require(Map<String, String> body, String key) {
         String val = body.get(key);

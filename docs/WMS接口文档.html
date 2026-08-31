@@ -123,7 +123,7 @@
 <h1 style="font-size:20px;">WMS 对接接口文档 v1.0</h1>
 
 <div class="meta">
-  文档版本：1.5 &nbsp;|&nbsp; 日期：2026-08-24 &nbsp;|&nbsp; 基础路径：http://{host}:12000/api/wms
+  文档版本：1.6 &nbsp;|&nbsp; 日期：2026-08-31 &nbsp;|&nbsp; 基础路径：http://{host}:12000/api/wms
 </div>
 
 <!-- ================ 目录 ================ -->
@@ -141,10 +141,11 @@
   </li>
   <li><a href="#s4">任务接口</a>
     <ol>
-      <li><a href="#s4-1">接收入库任务</a></li>
-      <li><a href="#s4-2">接收出库任务</a></li>
-      <li><a href="#s4-3">接收移库任务</a></li>
-      <li><a href="#s4-4">取消任务</a></li>
+      <li><a href="#s4-1">统一任务入口（推荐）</a></li>
+      <li><a href="#s4-2">接收入库任务</a></li>
+      <li><a href="#s4-3">接收出库任务</a></li>
+      <li><a href="#s4-4">接收移库任务</a></li>
+      <li><a href="#s4-5">取消任务</a></li>
     </ol>
   </li>
   <li><a href="#s5">WMS 需开发接口（回调）</a></li>
@@ -420,7 +421,94 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 <p><strong>任务过程自动托盘码转移：</strong>当搬运AGV将货物从 A 位运到 B 位后，托盘码会自动从 A 位移到 B 位，WMS 无需额外操作。</p>
 
 <!-- ---- 4.1 ---- -->
-<h3 id="s4-1">4.1 接收入库任务</h3>
+<h3 id="s4-1">4.1 统一任务入口（推荐）</h3>
+
+<div class="api-block">
+<h3><span class="method-post">POST</span><span class="path">/api/wms/tasks</span></h3>
+<p>统一任务入口：<strong>无需指定 taskType</strong>，系统根据 fromCode/toCode 所属区域自动判定任务类型（入库/出库/移库）并执行下发。</p>
+
+<div class="note">
+  <strong>推荐使用：</strong>该接口覆盖入库、出库、移库三种任务，且入口层直接拦截非法流向（返回 400）。
+  后续新增任务类型时接口形态不变，建议 WMS 优先对接此接口；4.2 ~ 4.4 分接口保留用于兼容。
+</div>
+
+<h4>请求参数</h4>
+<table>
+  <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
+  <tr><td>taskNo</td><td>String</td><td>是</td><td>任务单号，由 WMS 生成并保证唯一性</td></tr>
+  <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码</td></tr>
+  <tr><td>toCode</td><td>String</td><td>否</td><td>目标仓位编码。<strong>出库不传</strong>则系统自动分配目标；入库/移库必传</td></tr>
+  <tr><td>maxHeight</td><td>Integer</td><td>否</td><td>最大堆高（mm），仅入库/移库有效，不传则不限制</td></tr>
+</table>
+
+<h4>任务类型判定表</h4>
+<p>判定规则读取自场景配置的任务流向规则（<code>taskFlowRules</code>），支持自定义库区。以下为标准场景（STANDARD）的组合：</p>
+<table>
+  <tr><th>#</th><th>from → to</th><th>任务类型</th><th>说明</th></tr>
+  <tr><td>1</td><td>STORAGE → (空)</td><td>出库</td><td>目标自动分配（直运巷道会优先落 OUTBOUND_RACK_BUFFER）</td></tr>
+  <tr><td>2</td><td>STORAGE → OUTBOUND_BUFFER</td><td>出库</td><td>标准出库</td></tr>
+  <tr><td>3</td><td>STORAGE → OUTBOUND_RACK_BUFFER</td><td>出库</td><td>直运出库预留区</td></tr>
+  <tr><td>4</td><td>INBOUND_BUFFER → STORAGE</td><td>入库</td><td>标准入库</td></tr>
+  <tr><td>5</td><td>OUTBOUND_BUFFER → STORAGE</td><td>入库（余料回库）</td><td>出库拣选后余料重新入库</td></tr>
+  <tr><td>6</td><td>OUTBOUND_RACK_BUFFER → STORAGE</td><td>入库（余料回库）</td><td>仅直运巷道存储位，编排层二次校验</td></tr>
+  <tr><td>7</td><td>STORAGE → STORAGE</td><td>移库</td><td>需排除 from == to 同位置</td></tr>
+</table>
+<p><strong>其余组合一律拒绝</strong>（HTTP 400），例如 DOCK → STORAGE、缓存区 → 缓存区等。补空架（REPLENISH）为 WCS 内部任务，不支持通过本接口下发。</p>
+
+<h4>请求示例</h4>
+<p><strong>场景 A — 出库（目标自动分配）：</strong></p>
+<div class="code-block">{
+  "taskNo": "WMS-OUT-20260604-001",
+  "fromCode": "STORE_01"
+}</div>
+
+<p><strong>场景 B — 入库：</strong></p>
+<div class="code-block">{
+  "taskNo": "WMS-IN-20260604-001",
+  "fromCode": "BUFFER_03",
+  "toCode": "STORE_01",
+  "maxHeight": 500
+}</div>
+
+<p><strong>场景 C — 移库：</strong></p>
+<div class="code-block">{
+  "taskNo": "WMS-MOVE-20260615-001",
+  "fromCode": "STORE_01",
+  "toCode": "STORE_05"
+}</div>
+
+<h4>成功响应</h4>
+<p>返回对应任务类型的下发结果：</p>
+<table>
+  <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+  <tr><td>success</td><td>Boolean</td><td>始终为 true</td></tr>
+  <tr><td>message</td><td>String</td><td>提示信息，如 "入库任务已下发: ..." / "出库任务已下发: ..." / "移库任务已下发: ..."</td></tr>
+  <tr><td>taskNo</td><td>String</td><td>任务单号</td></tr>
+  <tr><td>taskType</td><td>String</td><td>任务类型标签（入库 / 余料回库 / 出库 / 移库等）</td></tr>
+  <tr><td>totalSteps</td><td>Integer</td><td>该任务包含的 AGV 步骤总数</td></tr>
+  <tr><td>toCode</td><td>String</td><td>出库时返回实际目标缓存位编码（自动分配或指定的值）；入库/移库可能返回</td></tr>
+</table>
+
+<div class="code-block">{
+  "success": true,
+  "message": "入库任务已下发: WMS-IN-20260604-001",
+  "taskNo": "WMS-IN-20260604-001",
+  "taskType": "入库",
+  "totalSteps": 2
+}</div>
+
+<h4>失败条件</h4>
+<ul>
+  <li>taskNo / fromCode 缺失</li>
+  <li>fromCode / toCode 位置不存在或区域不存在</li>
+  <li>fromCode 与 toCode 相同（防呆拒绝）</li>
+  <li>流向不在判定表内（非法组合）→ HTTP 400</li>
+  <li>任务号重复、仓位状态不满足、资源不足等（与各任务接口一致）</li>
+</ul>
+</div>
+
+<!-- ---- 4.2 ---- -->
+<h3 id="s4-2">4.2 接收入库任务</h3>
 
 <div class="api-block">
 <h3><span class="method-post">POST</span><span class="path">/api/wms/tasks/inbound</span></h3>
@@ -505,8 +593,8 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 </ul>
 </div>
 
-<!-- ---- 4.2 ---- -->
-<h3 id="s4-2">4.2 接收出库任务</h3>
+<!-- ---- 4.3 ---- -->
+<h3 id="s4-3">4.3 接收出库任务</h3>
 
 <div class="api-block">
 <h3><span class="method-post">POST</span><span class="path">/api/wms/tasks/outbound</span></h3>
@@ -574,8 +662,8 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 </ul>
 </div>
 
-<!-- ---- 4.3 ---- -->
-<h3 id="s4-3">4.3 接收移库任务</h3>
+<!-- ---- 4.4 ---- -->
+<h3 id="s4-4">4.4 接收移库任务</h3>
 
 <div class="api-block">
 <h3><span class="method-post">POST</span><span class="path">/api/wms/tasks/move</span></h3>
@@ -623,8 +711,8 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 </ul>
 </div>
 
-<!-- ---- 4.4 ---- -->
-<h3 id="s4-4">4.4 取消任务</h3>
+<!-- ---- 4.5 ---- -->
+<h3 id="s4-5">4.5 取消任务</h3>
 
 <div class="api-block">
 <h3><span class="method-post">POST</span><span class="path">/api/wms/tasks/cancel</span></h3>
@@ -726,7 +814,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 <!-- ================ 状态码与枚举附录 ================ -->
 <h2 id="s6">6. 状态码与枚举附录</h2>
 
-<h3>5.1 仓位状态枚举（PositionState）</h3>
+<h3>6.1 仓位状态枚举（PositionState）</h3>
 <table>
   <tr><th>枚举值</th><th>code</th><th>中文描述</th></tr>
   <tr><td>FREE</td><td>0</td><td>空闲无空架</td></tr>
@@ -735,7 +823,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><td>LOCKED</td><td>3</td><td>任务锁定中</td></tr>
 </table>
 
-<h3>5.2 区域类型枚举（ZoneType）</h3>
+<h3>6.2 区域类型枚举（ZoneType）</h3>
 <table>
   <tr><th>枚举值</th><th>中文描述</th><th>允许状态</th></tr>
   <tr><td>INBOUND_BUFFER</td><td>入库缓存区</td><td>FREE, HAS_RACK, HAS_RACK_GOODS, LOCKED</td></tr>
@@ -744,7 +832,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><td>STORAGE</td><td>存储区</td><td>FREE, HAS_RACK_GOODS, LOCKED（禁止 HAS_RACK）</td></tr>
 </table>
 
-<h3>5.3 HTTP 状态码</h3>
+<h3>6.3 HTTP 状态码</h3>
 <table>
   <tr><th>状态码</th><th>含义</th><th>典型场景</th></tr>
   <tr><td>200 OK</td><td>成功</td><td>绑定/解绑/任务下发成功</td></tr>

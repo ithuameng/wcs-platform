@@ -22,13 +22,52 @@ public class WmsTaskService {
     private static final Logger log = LoggerFactory.getLogger(WmsTaskService.class);
 
     private final TaskCommandService taskCommandService;
+    private final WmsTaskTypeResolver taskTypeResolver;
 
-    public WmsTaskService(TaskCommandService taskCommandService) {
+    public WmsTaskService(TaskCommandService taskCommandService,
+                          WmsTaskTypeResolver taskTypeResolver) {
         this.taskCommandService = taskCommandService;
+        this.taskTypeResolver = taskTypeResolver;
         log.debug("[WMS-Task] 薄壳初始化，编排逻辑委托 TaskCommandService");
     }
 
     // ================= 任务接收 =================
+
+    /**
+     * 统一任务入口：根据 fromCode/toCode 所属区域自动判定任务类型并分发。
+     *
+     * <p>判定基于场景配置的任务流向规则（兼容自定义库区），无需调用方指定 taskType：
+     * 非法流向直接抛 {@link IllegalArgumentException} 拒绝。</p>
+     *
+     * @param taskNo   任务号
+     * @param fromCode 源位置编码
+     * @param toCode   目标位置编码（可选；出库不传则系统自动分配）
+     * @param maxHeight 最大堆高（可选）
+     * @return 任务下发结果
+     */
+    public Map<String, Object> processTask(String taskNo, String fromCode, String toCode, Integer maxHeight) {
+        WmsTaskTypeResolver.Resolution resolution = taskTypeResolver.resolve(fromCode, toCode);
+        if (!resolution.isAllowed()) {
+            log.warn("[WMS-统一入口] 流向校验拒绝: taskNo={}, reason={}", taskNo, resolution.getReason());
+            throw new IllegalArgumentException("流向校验失败: " + resolution.getReason());
+        }
+        return switch (resolution.getTaskType()) {
+            case INBOUND -> {
+                log.info("[WMS-统一入口] 判定为入库 taskNo={}, from={}, to={}, maxHeight={}",
+                        taskNo, fromCode, toCode, maxHeight);
+                yield processInbound(taskNo, fromCode, toCode, maxHeight);
+            }
+            case OUTBOUND -> {
+                log.info("[WMS-统一入口] 判定为出库 taskNo={}, from={}, to={}", taskNo, fromCode, toCode);
+                yield processOutbound(taskNo, fromCode, toCode);
+            }
+            case MOVE -> {
+                log.info("[WMS-统一入口] 判定为移库 taskNo={}, from={}, to={}, maxHeight={}",
+                        taskNo, fromCode, toCode, maxHeight);
+                yield processMove(taskNo, fromCode, toCode, maxHeight);
+            }
+        };
+    }
 
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode) {
         return taskCommandService.processInbound(taskNo, fromCode, toCode);
