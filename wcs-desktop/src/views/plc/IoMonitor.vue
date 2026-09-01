@@ -31,8 +31,9 @@ const stationDirty = ref(false);
 const selectedDevice = computed(() => devices.value.find((d) => d.deviceCode === selectedCode.value));
 
 const totalChannels = computed(() => engine.value?.totalChannels ?? 8);
-const occupiedChannels = computed(() => engine.value?.occupiedChannels ?? 0);
-const idleChannels = computed(() => engine.value?.idleChannels ?? 0);
+// ON=占用，OFF=空闲（设备实际语义与后端 occupied 字段相反，直接按 value 统计）
+const occupiedChannels = computed(() => (engine.value?.stations ?? []).filter((s) => s.value === true).length);
+const idleChannels = computed(() => (engine.value?.stations ?? []).filter((s) => s.value === false).length);
 
 // 机架通道：由 engine.stations 提供（value/occupied/index）
 const rack = computed(() => {
@@ -303,7 +304,7 @@ async function saveStations() {
 .stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
 .stat.s-on .num { color: var(--success); }
 .stat.s-off .num { color: var(--danger); }
-.stat.s-occ .num { color: var(--info); }
+.stat.s-occ .num { color: var(--text-muted); }
 .stat.s-idle .num { color: var(--text-muted); }
 .stat .lbl { font-size: 12px; color: var(--text-2); }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -341,11 +342,11 @@ async function saveStations() {
   display: flex; flex-direction: column; gap: 2px;
 }
 .chan:hover { border-color: var(--primary); background: var(--surface-3); }
-.chan.occupied { border-color: var(--info); background: var(--info-soft); }
+.chan.occupied { border-color: var(--border-strong); background: var(--surface-3); }
 .chan.active { border-color: var(--success); background: var(--success-soft); }
 .chan-top { display: flex; align-items: center; justify-content: space-between; }
 .chan-idx { font-size: 11px; color: var(--text-muted); font-family: var(--mono); }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--info); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
 .chan.active .dot { background: var(--success); }
 .chan-val {
   font-size: 15px; font-weight: 800; font-family: var(--mono); color: var(--text-muted);
