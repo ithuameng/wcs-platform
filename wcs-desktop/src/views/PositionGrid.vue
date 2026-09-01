@@ -27,6 +27,13 @@ import { POSITION_STATE_TEXT, ZONE_OPTIONS } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
 
+const STATE_DESC = {
+  FREE: "将库位状态设为空闲",
+  HAS_RACK: "将库位状态设为空架",
+  HAS_RACK_GOODS: "将库位状态设为有货",
+  LOCKED: "将库位状态设为锁定",
+} as const;
+
 defineProps<{ title?: string }>();
 
 const positions = ref<Position[]>([]);
@@ -192,8 +199,8 @@ const ctxStates = computed(() => {
 });
 
 const ctxMenuStyle = computed(() => {
-  // 菜单实际高度估算：标题 + 复制 + 分隔 + 快捷创建(3项) + 分隔 + 状态修改(5项)
-  const menuHeight = 500;
+  // 菜单实际高度估算：标题 + 复制 + 分隔 + 快捷创建(4项) + 分隔 + 状态修改(最多4项)
+  const menuHeight = 520;
   return {
     left: Math.min(ctxMenu.value.x, window.innerWidth - 200) + "px",
     top: Math.min(ctxMenu.value.y, window.innerHeight - menuHeight) + "px",
@@ -1214,11 +1221,15 @@ function genMock(): Position[] {
       <button
         v-for="s in ctxStates"
         :key="s"
-        class="ctx-menu-item"
+        class="ctx-menu-item ctx-state"
+        :class="s.toLowerCase()"
         @click="ctxUpdateState(s)"
       >
-        <i class="sw" :class="s" />
-        {{ POSITION_STATE_TEXT[s] }}
+        <span class="ctx-state-icon"><i class="sw" :class="s" /></span>
+        <div class="ctx-state-body">
+          <span class="ctx-state-label">{{ POSITION_STATE_TEXT[s] }}</span>
+          <span class="ctx-state-desc">{{ STATE_DESC[s] }}</span>
+        </div>
       </button>
     </div>
   </div>
@@ -1743,7 +1754,7 @@ function genMock(): Position[] {
   margin: 4px 10px;
 }
 
-/* 右键任务创建快捷入口 */
+/* 右键任务创建快捷入口 & 状态修改入口 */
 .ctx-menu-section {
   font-size: 10px;
   text-transform: uppercase;
@@ -1753,7 +1764,8 @@ function genMock(): Position[] {
   font-weight: 600;
 }
 
-.ctx-menu-item.ctx-task {
+.ctx-menu-item.ctx-task,
+.ctx-menu-item.ctx-state {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1763,9 +1775,12 @@ function genMock(): Position[] {
   transition: background 0.15s ease, border-color 0.15s ease;
   border: 1px solid transparent;
 }
-.ctx-menu-item.ctx-task:hover {
+.ctx-menu-item.ctx-task:hover,
+.ctx-menu-item.ctx-state:hover {
   background: rgba(255, 255, 255, 0.04);
 }
+
+/* 快捷创建 hover */
 .ctx-menu-item.ctx-task.out:hover {
   border-color: rgba(245, 158, 11, 0.25);
   background: rgba(245, 158, 11, 0.06);
@@ -1778,8 +1793,31 @@ function genMock(): Position[] {
   border-color: rgba(59, 130, 246, 0.25);
   background: rgba(59, 130, 246, 0.06);
 }
+.ctx-menu-item.ctx-task.p2p:hover {
+  border-color: rgba(139, 92, 246, 0.25);
+  background: rgba(139, 92, 246, 0.06);
+}
 
-.ctx-task-icon {
+/* 状态修改 hover */
+.ctx-menu-item.ctx-state.free:hover {
+  border-color: rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.06);
+}
+.ctx-menu-item.ctx-state.has_rack:hover {
+  border-color: rgba(59, 130, 246, 0.25);
+  background: rgba(59, 130, 246, 0.06);
+}
+.ctx-menu-item.ctx-state.has_rack_goods:hover {
+  border-color: rgba(16, 185, 129, 0.25);
+  background: rgba(16, 185, 129, 0.06);
+}
+.ctx-menu-item.ctx-state.locked:hover {
+  border-color: rgba(249, 115, 22, 0.25);
+  background: rgba(249, 115, 22, 0.06);
+}
+
+.ctx-task-icon,
+.ctx-state-icon {
   width: 30px;
   height: 30px;
   border-radius: 6px;
@@ -1788,6 +1826,8 @@ function genMock(): Position[] {
   justify-content: center;
   flex-shrink: 0;
 }
+
+/* 快捷创建图标 */
 .ctx-task.out .ctx-task-icon {
   background: rgba(245, 158, 11, 0.12);
   color: #fbbf24;
@@ -1800,8 +1840,32 @@ function genMock(): Position[] {
   background: rgba(59, 130, 246, 0.12);
   color: #93c5fd;
 }
+.ctx-task.p2p .ctx-task-icon {
+  background: rgba(139, 92, 246, 0.12);
+  color: #c4b5fd;
+}
 
-.ctx-task-body {
+/* 状态修改图标 */
+.ctx-state-icon .sw {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+.ctx-state.free .ctx-state-icon {
+  background: rgba(148, 163, 184, 0.12);
+}
+.ctx-state.has_rack .ctx-state-icon {
+  background: rgba(59, 130, 246, 0.12);
+}
+.ctx-state.has_rack_goods .ctx-state-icon {
+  background: rgba(16, 185, 129, 0.12);
+}
+.ctx-state.locked .ctx-state-icon {
+  background: rgba(249, 115, 22, 0.12);
+}
+
+.ctx-task-body,
+.ctx-state-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1809,13 +1873,15 @@ function genMock(): Position[] {
   line-height: 1.2;
 }
 
-.ctx-task-label {
+.ctx-task-label,
+.ctx-state-label {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-1);
 }
 
-.ctx-task-desc {
+.ctx-task-desc,
+.ctx-state-desc {
   font-size: 11px;
   color: var(--text-muted);
 }
