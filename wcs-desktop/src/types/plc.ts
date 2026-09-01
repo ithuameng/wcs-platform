@@ -216,7 +216,7 @@ export interface IoEngineStatus {
   connected: boolean;
   lastPollTime?: any;
   lastError?: string | null;
-  stations: Record<string, { value: boolean | null; occupied: boolean; index: number }>;
+  stations: { index: number; value: boolean | null; occupied: boolean; station: string }[];
   totalChannels: number;
   occupiedChannels: number;
   idleChannels: number;

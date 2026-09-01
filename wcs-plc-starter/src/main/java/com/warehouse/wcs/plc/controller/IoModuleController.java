@@ -207,16 +207,17 @@ public class IoModuleController {
         }
         Map<Integer, Boolean> state = pollEngine.getCachedState(dc);
         List<String> mapping = pollEngine.getStationMapping(dc);
-        Map<String, Object> statusMap = new LinkedHashMap<>();
+        List<Map<String, Object>> stationList = new ArrayList<>();
         int occupiedCount = 0;
         for (int i = 0; i < 8; i++) {
             String label = i < mapping.size() ? mapping.get(i) : "CH-" + String.format("%02d", i + 1);
             Boolean val = state.get(i);
             Map<String, Object> ch = new LinkedHashMap<>();
+            ch.put("index", i);
             ch.put("value", val);
             ch.put("occupied", val != null && !val);
-            ch.put("index", i);
-            statusMap.put(label, ch);
+            ch.put("station", label);
+            stationList.add(ch);
             if (val != null && !val) {
                 occupiedCount++;
             }
@@ -229,7 +230,7 @@ public class IoModuleController {
         data.put("connected", pollEngine.isConnected(dc));
         data.put("lastPollTime", pollEngine.getLastPollTime(dc));
         data.put("lastError", pollEngine.getLastError(dc));
-        data.put("stations", statusMap);
+        data.put("stations", stationList);
         data.put("totalChannels", 8);
         data.put("occupiedChannels", occupiedCount);
         data.put("idleChannels", 8 - occupiedCount);

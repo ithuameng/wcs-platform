@@ -51,7 +51,59 @@ public class PlcDeviceService {
 
     @PostConstruct
     public void init() {
+        ensureStationMappingColumn();
         reloadCache();
+    }
+
+    /**
+     * 旧库自动补 station_mapping 列（MySQL）。
+     * 非 MySQL（如 SQLite 嵌入模式）或缺少权限时忽略，不影响启动。
+     */
+    private void ensureStationMappingColumn() {
+        try {
+            if (mapper.stationMappingColumnExists() == 0) {
+                mapper.addStationMappingColumn();
+                log.info("[PlcDeviceService] 已为 t_plc_device 补加 station_mapping 列");
+            }
+        } catch (Exception e) {
+            log.debug("[PlcDeviceService] 自动补列跳过（可能非 MySQL）: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 保存 IO 工位映射（MODBUS_IO 专用，持久化到 t_plc_device.station_mapping）。
+     *
+     * @param stations 8 路工位名（逗号分隔存储）
+     */
+    public void saveStationMapping(String deviceCode, List<String> stations) {
+        PlcDeviceEntity e = getByDeviceCode(deviceCode);
+        if (e == null) {
+            throw new IllegalArgumentException("设备不存在: " + deviceCode);
+        }
+        e.setStationMapping(String.join(",", stations));
+        mapper.updateById(e);
+        reloadCache();
+        log.info("[PlcDeviceService] 工位映射已持久化 deviceCode={} mapping={}", deviceCode, e.getStationMapping());
+    }
+
+    /** 解析工位映射：逗号分隔，恰好 8 项才返回，否则 null */
+    public static List<String> parseStationMapping(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return null;
+        }
+        String[] parts = raw.split(",");
+        if (parts.length != 8) {
+            return null;
+        }
+        List<String> list = new ArrayList<>(8);
+        for (String p : parts) {
+            String s = p == null ? "" : p.trim();
+            if (s.isEmpty()) {
+                return null;
+            }
+            list.add(s);
+        }
+        return list;
     }
 
     public PlcDeviceEntity getByDeviceCode(String deviceCode) {

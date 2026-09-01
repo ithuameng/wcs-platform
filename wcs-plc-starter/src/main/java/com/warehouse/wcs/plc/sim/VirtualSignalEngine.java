@@ -119,6 +119,10 @@ public class VirtualSignalEngine {
             if (val == null) {
                 continue;
             }
+            // 手动写入过的通道在锁定期内不再被动画覆盖
+            if (plcServer.isLocked(code, v.getVarAddress())) {
+                continue;
+            }
             try {
                 plcServer.writeValue(code, v.getVarAddress(), PlcDataType.of(v.getDataType()), val);
             } catch (Exception e) {

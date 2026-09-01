@@ -115,6 +115,56 @@ public class VirtualPlcServer {
         ep.write(address, type, value);
     }
 
+    // ==================== 手动写入通道锁定（防信号引擎覆盖） ====================
+
+    /** deviceCode → (规范化地址 → 锁定过期时间戳) */
+    private final Map<String, Map<String, Long>> manualLocks = new ConcurrentHashMap<>();
+
+    /**
+     * 锁定某通道，期间 {@link VirtualSignalEngine} 不再自动覆盖。
+     * 每次手动写入调用一次，续期 lockMillis。
+     */
+    public void lockChannel(String deviceCode, String address, long lockMillis) {
+        if (address == null || address.trim().isEmpty()) {
+            return;
+        }
+        String key = address.trim().toUpperCase();
+        manualLocks.computeIfAbsent(deviceCode, k -> new ConcurrentHashMap<>())
+                   .put(key, System.currentTimeMillis() + lockMillis);
+        log.info("[VirtualPlcServer] 通道已锁定(仿真) device={} addr={} 持续{}ms，信号引擎暂停覆盖",
+                deviceCode, key, lockMillis);
+    }
+
+    /** 通道是否处于手动锁定期（过期自动失效并清理） */
+    public boolean isLocked(String deviceCode, String address) {
+        if (address == null || address.trim().isEmpty()) {
+            return false;
+        }
+        Map<String, Long> locks = manualLocks.get(deviceCode);
+        if (locks == null || locks.isEmpty()) {
+            return false;
+        }
+        String key = address.trim().toUpperCase();
+        Long expiry = locks.get(key);
+        if (expiry == null) {
+            return false;
+        }
+        if (System.currentTimeMillis() > expiry) {
+            locks.remove(key);
+            return false;
+        }
+        return true;
+    }
+
+    /** 解除全部手动锁定（恢复自动信号） */
+    public void unlockAll(String deviceCode) {
+        if (deviceCode == null) {
+            manualLocks.clear();
+        } else {
+            manualLocks.remove(deviceCode);
+        }
+    }
+
     // ==================== 查询 ====================
 
     public PlcSimEndpoint get(String deviceCode) {

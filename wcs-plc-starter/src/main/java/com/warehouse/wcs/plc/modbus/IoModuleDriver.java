@@ -7,6 +7,7 @@ import com.warehouse.wcs.plc.core.PlcDriver;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
+import com.warehouse.wcs.plc.sim.VirtualPlcServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * IO 无线模块（光电传感器）驱动 —— 通过 Modbus-TCP 读离散输入（功能码 02）。
@@ -35,10 +38,16 @@ public class IoModuleDriver implements PlcDriver {
     private static final List<String> DEFAULT_STATIONS =
             Arrays.asList("CH-01", "CH-02", "CH-03", "CH-04", "CH-05", "CH-06", "CH-07", "CH-08");
 
+    /** Modbus bit 地址：0x 线圈（可读写）/ 1x 离散输入（只读） */
+    private static final Pattern MB_BIT_ADDR = Pattern.compile("^([01])[xX]([0-9]+)$");
+
     @Autowired(required = false)
     private PlcDeviceService deviceService;
     @Autowired(required = false)
     private PlcVariableService variableService;
+    /** 仿真模式下注入虚拟 PLC 服务器：写离散输入(1x)时转发到虚拟内存，便于联调 */
+    @Autowired(required = false)
+    private VirtualPlcServer virtualPlcServer;
 
     /** 每台设备的 Modbus 连接（按 deviceCode 缓存） */
     private final Map<String, ModbusTcp> clientMap = new ConcurrentHashMap<>();
@@ -117,6 +126,11 @@ public class IoModuleDriver implements PlcDriver {
             return -1;
         }
         String s = address.trim().toUpperCase();
+        // Modbus 标准地址：0xN 线圈 / 1xN 离散输入 → 取偏移
+        Matcher m = MB_BIT_ADDR.matcher(s);
+        if (m.matches()) {
+            return Integer.parseInt(m.group(2));
+        }
         if (s.startsWith("I")) {
             s = s.substring(1);
         }
@@ -128,6 +142,15 @@ public class IoModuleDriver implements PlcDriver {
         } catch (NumberFormatException e) {
             return -1;
         }
+    }
+
+    /** 是否为 1x 离散输入（只读区，光电输入信号） */
+    private boolean isDiscreteInput(String address) {
+        if (address == null) {
+            return false;
+        }
+        Matcher m = MB_BIT_ADDR.matcher(address.trim().toUpperCase());
+        return m.matches() && "1".equals(m.group(1));
     }
 
     @Override
@@ -148,16 +171,29 @@ public class IoModuleDriver implements PlcDriver {
 
     @Override
     public void write(String deviceCode, String address, PlcDataType type, Object rawValue) {
-        int unitId = resolveUnitId(deviceCode);
-        int coil = parseBitIndex(address);
-        if (coil < 0) {
-            throw new IllegalArgumentException("IO 线圈地址无效: " + address);
+        int bit = parseBitIndex(address);
+        if (bit < 0) {
+            throw new IllegalArgumentException("IO 地址无效（应为 0x/1x 偏移或通道号）: " + address);
         }
+        // 1x 离散输入是光电信号（只读区），标准 Modbus 无写离散输入功能码。
+        // 仿真模式下转发到虚拟 PLC 内存，让前端手动写入/规则写入可直接控制光电状态。
+        if (isDiscreteInput(address)) {
+            if (virtualPlcServer != null && virtualPlcServer.get(deviceCode) != null) {
+                virtualPlcServer.writeValue(deviceCode, address, type, rawValue);
+                // 手动写入后锁定该通道，防止仿真信号引擎自动翻转覆盖
+                virtualPlcServer.lockChannel(deviceCode, address, 60_000L);
+                log.info("IO 离散输入(仿真)已写入并锁定60s deviceCode={} address={} value={}", deviceCode, address, rawValue);
+                return;
+            }
+            throw new IllegalStateException("IO 离散输入(1x)为只读区，无法写入: " + address
+                    + "（光电信号由传感器产生，请通过仿真接口写虚拟 PLC 内存）");
+        }
+        int unitId = resolveUnitId(deviceCode);
         boolean value = Boolean.parseBoolean(String.valueOf(rawValue));
         try {
-            getClient(deviceCode).writeCoil(unitId, coil, value);
+            getClient(deviceCode).writeCoil(unitId, bit, value);
         } catch (Exception e) {
-            log.error("IO 写入失败 deviceCode={} coil={}: {}", deviceCode, coil, e.getMessage());
+            log.error("IO 写入失败 deviceCode={} coil={}: {}", deviceCode, bit, e.getMessage());
             throw new RuntimeException("IO 写入失败: " + e.getMessage(), e);
         }
     }
@@ -195,10 +231,21 @@ public class IoModuleDriver implements PlcDriver {
         }
     }
 
-    /** 获取工位映射（优先缓存 → 设备点表 READ+BOOL 变量名 → 默认 8 通道） */
+    /** 获取工位映射（优先缓存 → 数据库持久化配置 → 设备点表 READ+BOOL 变量名 → 默认 8 通道） */
     public List<String> getStationMapping(String deviceCode) {
         if (stationMappingCache.containsKey(deviceCode)) {
             return stationMappingCache.get(deviceCode);
+        }
+        // 数据库持久化配置（重启后保留）
+        if (deviceService != null) {
+            PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
+            if (dev != null) {
+                List<String> fromDb = com.warehouse.wcs.plc.service.PlcDeviceService.parseStationMapping(dev.getStationMapping());
+                if (fromDb != null) {
+                    stationMappingCache.put(deviceCode, fromDb);
+                    return fromDb;
+                }
+            }
         }
         List<String> names = new ArrayList<>();
         if (variableService != null && deviceService != null
@@ -220,6 +267,14 @@ public class IoModuleDriver implements PlcDriver {
             throw new IllegalArgumentException("工位映射必须为 " + IO_CHANNELS + " 个通道");
         }
         stationMappingCache.put(deviceCode, new ArrayList<>(stations));
+        // 持久化到数据库，重启后端后仍保留
+        if (deviceService != null) {
+            try {
+                deviceService.saveStationMapping(deviceCode, stations);
+            } catch (Exception e) {
+                log.warn("IO 工位映射持久化失败（仅内存生效） deviceCode={}: {}", deviceCode, e.getMessage());
+            }
+        }
         log.info("IO 工位映射已更新 deviceCode={} mapping={}", deviceCode, stations);
     }
 
