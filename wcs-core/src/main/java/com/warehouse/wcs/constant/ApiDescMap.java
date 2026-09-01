@@ -23,6 +23,7 @@ public final class ApiDescMap {
         MAP.put("bindPallet",            "托盘绑定仓位");
         MAP.put("unbindRack",            "空架解绑仓位");
         MAP.put("unbindPallet",          "托盘解绑仓位");
+        MAP.put("createTask",            "接收搬运任务");
         MAP.put("inboundTask",           "接收入库任务");
         MAP.put("outboundTask",          "接收出库任务");
         MAP.put("moveTask",              "接收移库任务");
