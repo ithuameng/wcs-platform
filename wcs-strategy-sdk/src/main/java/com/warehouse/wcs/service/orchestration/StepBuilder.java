@@ -72,12 +72,31 @@ public final class StepBuilder {
      * robotTags 根据步骤类型区分：LATENT→"1"（潜伏），CARRY→"2"（搬运）。
      */
     public static String buildRequestData(String stepId, StepType type, String from, String to, Integer maxHeight) {
+        return buildRequestData(stepId, type, from, to, maxHeight, null);
+    }
+
+    /**
+     * 构建 AGV 下发请求参数（JSON），支持指定车辆场景。
+     * <p>
+     * robotId 非空时（指定车任务）：请求体写入 robotId 供 RCS 精确派发，
+     * <b>不填 robotTags</b>（robotTags 仅用于 RCS 自主选车，与指定车语义冲突）；
+     * robotId 为空时保持原逻辑：按步骤类型填写 robotTags（LATENT→"1"，CARRY→"2"）。
+     *
+     * @param robotId 指定执行车辆 ID，为空则交由 RCS 按 robotTags 自主选车
+     */
+    public static String buildRequestData(String stepId, StepType type, String from, String to,
+                                          Integer maxHeight, String robotId) {
         RcsTaskDto rcsTaskDto = new RcsTaskDto();
         rcsTaskDto.setBatchNumber(stepId);
         rcsTaskDto.setType(CommonConst.RCS_TYPE.TRANSPORT);
         rcsTaskDto.setSourceCode(from);
         rcsTaskDto.setTargetCode(to);
-        rcsTaskDto.setRobotTags(type == StepType.LATENT ? CommonConst.ROBOT_TAG.LATENT : CommonConst.ROBOT_TAG.CARRY);
+        if (robotId != null && !robotId.isEmpty()) {
+            // 指定车：只写 robotId，不填 robotTags
+            rcsTaskDto.setRobotId(robotId);
+        } else {
+            rcsTaskDto.setRobotTags(type == StepType.LATENT ? CommonConst.ROBOT_TAG.LATENT : CommonConst.ROBOT_TAG.CARRY);
+        }
         if (maxHeight != null) {
             rcsTaskDto.setShelfHeightUpperLimit(maxHeight);
         }

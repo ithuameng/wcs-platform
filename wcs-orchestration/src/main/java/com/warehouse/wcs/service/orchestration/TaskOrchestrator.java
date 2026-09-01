@@ -1,14 +1,13 @@
 package com.warehouse.wcs.service.orchestration;
 
+import com.warehouse.wcs.config.AgvFleetConfig;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.position.PositionService;
-import com.warehouse.wcs.service.orchestration.TaskPlan;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * 任务编排调度器（Spring Bean）— 多场景配置化版本
@@ -35,6 +34,14 @@ public class TaskOrchestrator {
 
     /** 最近一次编排的失败原因（供外部查询） */
     private volatile List<String> lastFailureReasons = Collections.emptyList();
+
+    /** AGV 车队配置（可选注入：点对点指定车任务按 robotId 解析车辆类型） */
+    private AgvFleetConfig agvFleetConfig;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAgvFleetConfig(AgvFleetConfig agvFleetConfig) {
+        this.agvFleetConfig = agvFleetConfig;
+    }
 
     /**
      * Spring 注入构造器（生产环境用）
@@ -488,6 +495,177 @@ public class TaskOrchestrator {
             return null;
         }
         return result.getPlan();
+    }
+
+    // ==================== 点对点指定车编排 ====================
+
+    /**
+     * 构建点对点指定车任务计划（任意区域 A → B，单步直达，指定车辆）。
+     *
+     * <p>用途：客户通过 WCS 指定某一台 AGV，将位置 A 的货架/货物搬到位置 B，
+     * A/B 可为任意区域（STORAGE / 缓存区 / 接驳位 / ...），不受业务区间校验限制。</p>
+     *
+     * <p>与业务任务的区别：</p>
+     * <ul>
+     *   <li>不做区间校验：任意区域组合</li>
+     *   <li>单步直达：不经过策略链、不选位、不换车接力</li>
+     *   <li>指定车辆：由 robotId 决定执行车辆与步骤类型（LATENT/CARRY）</li>
+     *   <li>状态推导：按源位当前状态自适应 —— 有货(HAS_RACK_GOODS)按带货搬运，
+     *       空架(HAS_RACK)按空架搬运，其余状态拒绝</li>
+     *   <li>requestData 直接携带 robotId（指定车优先于 RCS 自主分配开关）</li>
+     * </ul>
+     *
+     * @param taskNo   任务号
+     * @param fromCode 起点 A
+     * @param toCode   终点 B
+     * @param robotId  指定执行车辆 ID（必须存在于车队配置）
+     * @return 任务计划；失败返回 null（通过 getLastFailureReasons 查询原因）
+     */
+    public TaskPlan buildP2PPlan(String taskNo, String fromCode, String toCode, String robotId) {
+        // 0. 基础校验
+        if (fromCode == null || fromCode.isEmpty() || toCode == null || toCode.isEmpty()) {
+            lastFailureReasons = Collections.singletonList("起止位置不能为空");
+            return null;
+        }
+        if (fromCode.equals(toCode)) {
+            lastFailureReasons = Collections.singletonList("起点和终点不能相同: " + fromCode);
+            return null;
+        }
+        if (robotId == null || robotId.isEmpty()) {
+            lastFailureReasons = Collections.singletonList("未指定执行车辆 robotId");
+            return null;
+        }
+
+        // 1. 指定车辆存在性 + 步骤类型推导
+        StepType stepType = resolveRobotType(robotId);
+        if (stepType == null) {
+            lastFailureReasons = Collections.singletonList("指定车辆不存在于车队配置: " + robotId);
+            return null;
+        }
+
+        // 2. 位置存在性
+        Position fromPos = positionService.getPosition(fromCode);
+        Position toPos = positionService.getPosition(toCode);
+        if (fromPos == null || toPos == null) {
+            lastFailureReasons = Collections.singletonList("位置不存在: from=" + fromCode + ", to=" + toCode);
+            return null;
+        }
+
+        // 3. 锁定竞争校验（防两任务同时预锁同一位置）
+        if (fromPos.getLockedByTask() != null && !fromPos.getLockedByTask().equals(taskNo)) {
+            lastFailureReasons = Collections.singletonList("源位已被其他任务锁定: " + fromCode);
+            return null;
+        }
+        if (toPos.getLockedByTask() != null && !toPos.getLockedByTask().equals(taskNo)) {
+            lastFailureReasons = Collections.singletonList("目标位已被其他任务锁定: " + toCode);
+            return null;
+        }
+
+        // 4. 状态推导（按源位当前状态自适应）
+        PositionState srcState = fromPos.getState();
+        PositionState expectFrom, afterFrom, afterTo;
+        String label;
+        if (srcState == PositionState.HAS_RACK_GOODS) {
+            // 带货搬运：货架+货物整体搬走，源位变 FREE，目标位放货
+            expectFrom = PositionState.HAS_RACK_GOODS;
+            afterFrom = PositionState.FREE;
+            afterTo = PositionState.HAS_RACK_GOODS;
+            label = "点对点搬运(带货)";
+        } else if (srcState == PositionState.HAS_RACK) {
+            // 空架搬运：空架搬走，源位变 FREE，目标位放空架
+            expectFrom = PositionState.HAS_RACK;
+            afterFrom = PositionState.FREE;
+            afterTo = PositionState.HAS_RACK;
+            label = "点对点搬运(空架)";
+        } else {
+            lastFailureReasons = Collections.singletonList(
+                    "源位状态不可搬运: " + fromCode + " 当前=" + (srcState != null ? srcState.getDesc() : "未知"));
+            return null;
+        }
+
+        // 目标位期望：接收方须为空（FREE）
+        PositionState expectTo = PositionState.FREE;
+        if (toPos.getState() != expectTo) {
+            lastFailureReasons = Collections.singletonList(String.format(
+                    "目标位状态不满足: %s 期望=%s 实际=%s",
+                    toCode, expectTo.getDesc(), toPos.getState().getDesc()));
+            return null;
+        }
+
+        // 5. zone-aware 状态合法性校验（如 STORAGE 区禁止 HAS_RACK）
+        if (!PositionState.isValidForZone(afterFrom, fromPos.getZoneType())) {
+            lastFailureReasons = Collections.singletonList(String.format(
+                    "源位区域校验失败: %s(%s) 不允许 after=%s",
+                    fromCode, fromPos.getZoneCode(), afterFrom.getDesc()));
+            return null;
+        }
+        if (!PositionState.isValidForZone(afterTo, toPos.getZoneType())) {
+            lastFailureReasons = Collections.singletonList(String.format(
+                    "目标位区域校验失败: %s(%s) 不允许 after=%s",
+                    toCode, toPos.getZoneCode(), afterTo.getDesc()));
+            return null;
+        }
+
+        // 6. CAS 预锁源/目标位
+        if (!positionService.lockPosition(fromCode, expectFrom, taskNo)) {
+            lastFailureReasons = Collections.singletonList("源位预锁失败: " + fromCode + " 期望=" + expectFrom.getDesc());
+            return null;
+        }
+        if (!positionService.lockPosition(toCode, expectTo, taskNo)) {
+            positionService.unlockPosition(fromCode, expectFrom, taskNo);
+            lastFailureReasons = Collections.singletonList("目标位预锁失败: " + toCode + " 期望=" + expectTo.getDesc());
+            return null;
+        }
+
+        // 7. 构建单步计划（构建异常时回滚预锁）
+        try {
+            String stepId = StepBuilder.generateStepId();
+            // 指定车：requestData 写入 robotId、不填 robotTags（指定车优先于 rcs-assign 开关，RCS 按 robotId 精确派发）
+            // 注意：stepId 必须与 requestData.batchNumber 一致 —— RCS 回调按 batchNumber 匹配，
+            //       pendingSteps 按 step.getStepId() 索引，两者不一致将导致回调无法匹配（任务卡 EXECUTING、取消被拒）
+            String requestData = StepBuilder.buildRequestData(stepId, stepType, fromCode, toCode, null, robotId);
+
+            TaskStep step = new TaskStep(stepId, taskNo, 1, stepType,
+                    fromCode, toCode,
+                    expectFrom, expectTo, afterFrom, afterTo,
+                    requestData, null, null, null);
+            step.setAssignedAgvId(robotId);
+
+            TaskPlan plan = new TaskPlan(taskNo);
+            plan.setTaskType(label);
+            plan.setFromCode(fromCode);
+            plan.setToCode(toCode);
+            plan.addStep(step);
+
+            log.info("[P2P] 点对点指定车任务编排成功: taskNo={}, {} → {}, agv={}, {} → {}",
+                    taskNo, fromCode, toCode, robotId, afterFrom.getDesc(), afterTo.getDesc());
+            return plan;
+        } catch (Exception e) {
+            positionService.unlockPosition(fromCode, expectFrom, taskNo);
+            positionService.unlockPosition(toCode, expectTo, taskNo);
+            log.error("[P2P] 点对点任务构建异常，已回滚预锁: taskNo={}", taskNo, e);
+            lastFailureReasons = Collections.singletonList("点对点任务构建异常: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 根据车辆 ID 解析其步骤类型（潜伏/搬运）。
+     *
+     * @return 匹配的 StepType；车辆不存在或车队配置缺失返回 null
+     */
+    private StepType resolveRobotType(String robotId) {
+        if (agvFleetConfig == null || robotId == null) {
+            return null;
+        }
+        for (StepType type : StepType.values()) {
+            for (AgvFleetConfig.AgvInfo info : agvFleetConfig.getByType(type)) {
+                if (robotId.equals(info.getId())) {
+                    return type;
+                }
+            }
+        }
+        return null;
     }
 
     // ==================== 通用编排模板 ====================

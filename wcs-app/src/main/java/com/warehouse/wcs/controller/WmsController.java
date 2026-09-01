@@ -160,6 +160,22 @@ public class WmsController {
         return wmsTaskService.processMove(taskNo, fromCode, toCode, parseMaxHeight(body.get("maxHeight")));
     }
 
+    /**
+     * 点对点指定车任务：指定某台 AGV 从 A 搬运到 B（任意区域，单步直达）。
+     *
+     * <pre>
+     * { "taskNo": "...", "fromCode": "A", "toCode": "B", "robotId": "CARRY-01" }
+     * </pre>
+     */
+    @PostMapping("/tasks/p2p")
+    public Map<String, Object> p2pTask(@RequestBody Map<String, String> body) {
+        String taskNo   = require(body, "taskNo");
+        String fromCode = require(body, "fromCode");
+        String toCode   = require(body, "toCode");
+        String robotId  = require(body, "robotId");
+        return wmsTaskService.processP2P(taskNo, fromCode, toCode, robotId);
+    }
+
     @PostMapping("/tasks/cancel")
     public Map<String, Object> cancelTask(@RequestBody Map<String, String> body) {
         String taskNo = require(body, "taskNo");

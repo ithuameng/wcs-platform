@@ -19,9 +19,10 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   ArrowRightLeft,
+  Send,
 } from "lucide-vue-next";
-import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes } from "@/api/ops";
-import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord } from "@/types";
+import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv } from "@/api/ops";
+import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus } from "@/types";
 import { POSITION_STATE_TEXT, ZONE_OPTIONS } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
@@ -262,6 +263,7 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
   taskEnd.value = null;
   taskStart.value = null;
   taskMaxHeight.value = null;
+  taskRobotId.value = "";
   taskMsg.value = { text: "", ok: false };
 
   if (type === "INBOUND") {
@@ -279,6 +281,11 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
       text: `已选起点: ${pos.code}，可提交（点击目标库位可指定目标位置，不选则自动分配）`,
       ok: true,
     };
+  } else if (type === "P2P") {
+    // 点对点：右击位置 = 起点(A)，还需选车辆 + 终点(B)
+    taskStart.value = pos;
+    if (agvList.value.length === 0) loadAgv();
+    taskMsg.value = { text: `已选起点: ${pos.code}，请选择指定车辆并点击目标库位`, ok: true };
   }
 }
 
@@ -301,6 +308,22 @@ const taskEnd = ref<Position | null>(null);
 const taskMaxHeight = ref<number | null>(null);
 const taskSubmitting = ref(false);
 const taskMsg = ref({ text: "", ok: false });
+const taskRobotId = ref("");
+
+// 车队状态（点对点任务选车用）
+const agvList = ref<AgvStatus[]>([]);
+const agvLoading = ref(false);
+async function loadAgv() {
+  try {
+    agvLoading.value = true;
+    agvList.value = await getAgv();
+  } catch {
+    agvList.value = [];
+  } finally {
+    agvLoading.value = false;
+  }
+}
+
 
 function isTaskSelected(p: Position): "start" | "end" | null {
   if (p._empty) return null;
@@ -358,7 +381,9 @@ function handleCellClick(p: Position) {
       return;
     }
     taskEnd.value = p;
-    taskMsg.value = { text: `已选: ${taskStart.value.code} → ${p.code}，可提交`, ok: true };
+    taskMsg.value = taskType.value === "P2P"
+      ? { text: `已选: ${taskStart.value.code} → ${p.code}，请选择指定车辆后提交`, ok: true }
+      : { text: `已选: ${taskStart.value.code} → ${p.code}，可提交`, ok: true };
     return;
   }
 }
@@ -367,6 +392,7 @@ function resetTaskForm(clearMsg = false) {
   taskStart.value = null;
   taskEnd.value = null;
   taskMaxHeight.value = null;
+  taskRobotId.value = "";
   if (clearMsg) taskMsg.value = { text: "", ok: false };
 }
 
@@ -402,8 +428,12 @@ async function submitTask() {
     taskMsg.value = { text: "请先选择起点", ok: false };
     return;
   }
-  if ((taskType.value === "INBOUND" || taskType.value === "MOVE") && !taskEnd.value) {
+  if ((taskType.value === "INBOUND" || taskType.value === "MOVE" || taskType.value === "P2P") && !taskEnd.value) {
     taskMsg.value = { text: "请选择目标库位", ok: false };
+    return;
+  }
+  if (taskType.value === "P2P" && !taskRobotId.value) {
+    taskMsg.value = { text: "请选择指定车辆", ok: false };
     return;
   }
   taskSubmitting.value = true;
@@ -415,6 +445,7 @@ async function submitTask() {
     };
     if (taskEnd.value) req.toCode = taskEnd.value.code;
     if (taskMaxHeight.value != null) req.maxHeight = taskMaxHeight.value;
+    if (taskType.value === "P2P") req.robotId = taskRobotId.value;
 
     const res = await createTask(req);
     if (res.success) {
@@ -655,6 +686,7 @@ function stopTimer() {
 onMounted(() => {
   loadZoneTypes();
   load();
+  loadAgv();
   if (autoRefresh.value) startTimer();
   document.addEventListener("keydown", onKeydown);
 });
@@ -832,9 +864,10 @@ function genMock(): Position[] {
           <option value="INBOUND">入库</option>
           <option value="OUTBOUND">出库</option>
           <option value="MOVE">移库</option>
+          <option value="P2P">点对点搬运</option>
         </select>
 
-        <template v-if="taskType !== 'OUTBOUND'">
+        <template v-if="taskType !== 'OUTBOUND' && taskType !== 'P2P'">
           <label>限高 (mm)</label>
           <input
             type="number"
@@ -844,8 +877,17 @@ function genMock(): Position[] {
             min="0"
           />
         </template>
-        <template v-else>
+        <template v-else-if="taskType === 'OUTBOUND'">
           <span class="task-hint">目标位置可选，不选则自动分配</span>
+        </template>
+        <template v-else-if="taskType === 'P2P'">
+          <label>指定车辆</label>
+          <select v-model="taskRobotId" class="task-type-select" :disabled="agvLoading">
+            <option value="" disabled>请选择车辆</option>
+            <option v-for="a in agvList" :key="a.agvId" :value="a.agvId" :disabled="a.busy">
+              {{ a.agvId }}（{{ a.type }}）{{ a.busy ? "· 忙碌" : "" }}
+            </option>
+          </select>
         </template>
 
         <template v-if="taskStart">
@@ -1158,6 +1200,13 @@ function genMock(): Position[] {
         <div class="ctx-task-body">
           <span class="ctx-task-label">移库任务</span>
           <span class="ctx-task-desc">从该库位移到另一库位</span>
+        </div>
+      </button>
+      <button class="ctx-menu-item ctx-task p2p" @click="ctxQuickCreateTask('P2P')">
+        <span class="ctx-task-icon"><Send :size="16" /></span>
+        <div class="ctx-task-body">
+          <span class="ctx-task-label">点对点搬运</span>
+          <span class="ctx-task-desc">指定车辆，从该库位搬到另一库位</span>
         </div>
       </button>
       <div class="ctx-menu-sep" />

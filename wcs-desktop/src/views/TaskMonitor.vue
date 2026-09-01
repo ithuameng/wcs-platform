@@ -38,6 +38,8 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 const tasks = ref<TaskPlan[]>([]);
 const agvs = ref<AgvStatus[]>([]);
 const lastUpdate = ref<string>("--");
+// AGV 车队展示开关：默认隐藏，需要展示时改为 true
+const showAgvFleet = ref(false);
 const loading = ref(false);
 const backendDown = ref(false);
 const usingMock = ref(false);
@@ -511,7 +513,7 @@ function mockAgvs(): AgvStatus[] {
           <span class="num">{{ stats.completed }}</span>
           <span class="lbl">已完成</span>
         </div>
-        <div v-if="agvs.length" class="stat plain">
+        <div v-if="showAgvFleet && agvs.length" class="stat plain">
           <span class="num">{{ stats.busy }}/{{ agvs.length }}</span>
           <span class="lbl">AGV 忙碌</span>
         </div>
@@ -725,7 +727,7 @@ function mockAgvs(): AgvStatus[] {
       </div>
 
       <!-- AGV 侧栏 -->
-      <aside v-if="agvs.length" class="agv-panel card">
+      <aside v-if="showAgvFleet && agvs.length" class="agv-panel card">
         <div class="a-title">AGV 车队</div>
         <div class="a-group" v-if="latentAgvs.length">
           <div class="a-group-t">潜伏 AGV</div>
@@ -777,7 +779,7 @@ function mockAgvs(): AgvStatus[] {
     <!-- AGV 详情弹窗 -->
     <Teleport to="body">
       <Transition name="modal-fade">
-        <div v-if="agvDetail" class="agv-overlay" @click.self="closeAgvDetail">
+        <div v-if="showAgvFleet && agvDetail" class="agv-overlay" @click.self="closeAgvDetail">
           <div class="agv-modal">
             <div class="agv-modal-head">
               <div class="agv-modal-title">

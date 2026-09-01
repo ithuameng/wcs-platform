@@ -186,6 +186,64 @@ public class TaskCommandService {
         return moveDirect(taskNo, fromCode, toCode, maxHeight, source);
     }
 
+    // ================= 点对点指定车任务 =================
+
+    /**
+     * 处理点对点指定车任务（任意区域 A → B，指定车辆，即时下发）。
+     *
+     * <p>不入蓄单池，即到即发；指定车辆不存在/类型不匹配时回滚任务并抛异常。</p>
+     *
+     * @param taskNo   任务号
+     * @param fromCode 起点 A
+     * @param toCode   终点 B
+     * @param robotId  指定执行车辆 ID（必填）
+     */
+    public Map<String, Object> processP2P(String taskNo, String fromCode, String toCode, String robotId) {
+        return processP2P(taskNo, fromCode, toCode, robotId, TaskSource.SYSTEM);
+    }
+
+    /**
+     * 处理点对点指定车任务（指定来源）。
+     */
+    public Map<String, Object> processP2P(String taskNo, String fromCode, String toCode, String robotId, TaskSource source) {
+        if (taskPlanStore.exists(taskNo))
+            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
+
+        TaskPlan plan = taskOrchestrator.buildP2PPlan(taskNo, fromCode, toCode, robotId);
+        if (plan == null) {
+            String detail = taskOrchestrator.getLastFailureSummary();
+            throw new RuntimeException("点对点任务编排失败: " + detail);
+        }
+        plan.setSource(source);
+
+        if (!taskPlanStore.savePlan(plan))
+            throw new RuntimeException("点对点任务持久化失败: " + taskNo);
+
+        // 定向提交到指定车辆（失败回滚：取消计划 + 释放预锁）
+        TaskStep firstStep = plan.getAllSteps().get(0);
+        boolean submitted;
+        try {
+            submitted = agvTaskQueue.submitTo(robotId, firstStep);
+        } catch (Exception e) {
+            log.error("[P2P] 提交指定车辆失败: robotId={}, taskNo={}", robotId, taskNo, e);
+            submitted = false;
+        }
+        if (!submitted) {
+            taskPlanStore.cancelPlan(taskNo);
+            positionService.rollbackPositionsByTaskNo(taskNo);
+            throw new RuntimeException("点对点任务提交失败: 指定车辆不可用（不存在或类型不匹配）: " + robotId);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("message", "点对点任务已下发: " + taskNo + " (车辆=" + robotId + ")");
+        result.put("taskNo", taskNo);
+        result.put("taskType", plan.getTaskType());
+        result.put("robotId", robotId);
+        result.put("totalSteps", plan.getTotalSteps());
+        return result;
+    }
+
     // ================= 任务取消 =================
 
     /**

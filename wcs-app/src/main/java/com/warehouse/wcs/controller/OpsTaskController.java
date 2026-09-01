@@ -88,8 +88,21 @@ public class OpsTaskController {
                     result = wmsTaskService.processMove(taskNo, fromCode, toCode, maxHeight, TaskSource.SYSTEM);
                     break;
 
+                case "P2P":
+                    if (isEmpty(toCode)) {
+                        return error("点对点任务缺少 toCode（目标库位）");
+                    }
+                    String robotId = params.get("robotId");
+                    if (isEmpty(robotId)) {
+                        return error("点对点任务缺少 robotId（指定车辆）");
+                    }
+                    log.info("[Ops-创建任务] P2P taskNo={}, from={}, to={}, robotId={}",
+                            taskNo, fromCode, toCode, robotId);
+                    result = wmsTaskService.processP2P(taskNo, fromCode, toCode, robotId, TaskSource.SYSTEM);
+                    break;
+
                 default:
-                    return error("不支持的任务类型: " + taskType + "（支持 INBOUND / OUTBOUND / MOVE）");
+                    return error("不支持的任务类型: " + taskType + "（支持 INBOUND / OUTBOUND / MOVE / P2P）");
             }
 
             result.put("taskNo", taskNo);

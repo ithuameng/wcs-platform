@@ -139,10 +139,12 @@ export interface TaskPlan {
 
 /** 任务创建请求（运营端） */
 export interface TaskCreateRequest {
-  taskType: 'INBOUND' | 'OUTBOUND' | 'MOVE';
+  taskType: 'INBOUND' | 'OUTBOUND' | 'MOVE' | 'P2P';
   fromCode: string;
   toCode?: string;
   maxHeight?: number;
+  /** 点对点任务：指定执行车辆 ID（如 CARRY-01） */
+  robotId?: string;
 }
 
 /** 通用操作结果 { success, message } */

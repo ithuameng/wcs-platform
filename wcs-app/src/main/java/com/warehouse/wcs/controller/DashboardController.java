@@ -160,9 +160,7 @@ public class DashboardController {
     }
 
     private List<Map<String, Object>> buildAgvList() {
-        if (rcsAssign) {
-            return Collections.emptyList();
-        }
+        // 注意：RCS 自主分配模式（rcs-assign=true）下也返回车队配置，供前端点对点任务选车使用
         List<Map<String, Object>> list = new ArrayList<>();
         for (AgvTaskQueue.AgvStatus s : agvTaskQueue.getFleetStatus()) {
             Map<String, Object> m = new LinkedHashMap<>();

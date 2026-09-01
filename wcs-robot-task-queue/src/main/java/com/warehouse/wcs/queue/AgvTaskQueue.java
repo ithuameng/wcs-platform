@@ -208,6 +208,66 @@ public class AgvTaskQueue {
     }
 
     /**
+     * 定向提交：指定某台 AGV 执行步骤（点对点指定车任务专用）。
+     *
+     * <p>与 {@link #submit(StepType, TaskStep)} 的区别：</p>
+     * <ul>
+     *   <li>不参与空闲选车，绝不换车</li>
+     *   <li>车辆忙碌时排入该车专属工作队列（先来后到），不进入共享队列</li>
+     *   <li>强制写入 assignedAgvId，配合 DispatchHandler 注入 robotId</li>
+     * </ul>
+     *
+     * <p>RCS 自主分配模式（rcsAssign=true）下不做 busy 标记（该模式 busy 语义已放弃），
+     * 直接投递到该车工作线程。</p>
+     *
+     * @return false = 车辆不存在 / 类型不匹配 / executor 未设置（调用方需回滚任务）；
+     *         true = 已投递（立即执行或排入该车队列）
+     */
+    public boolean submitTo(String agvId, TaskStep step) {
+        if (agvId == null || agvId.isEmpty()) {
+            log.error("定向提交失败: agvId 为空");
+            return false;
+        }
+        if (step == null) {
+            log.error("定向提交失败: step 为 null");
+            return false;
+        }
+        if (executor == null) {
+            log.error("定向提交失败: executor 未设置！task={}#{}", step.getTaskNo(), step.getStepNo());
+            return false;
+        }
+
+        AgvSlot slot = slots.get(agvId);
+        if (slot == null) {
+            log.error("定向提交失败: 指定车辆不存在 agvId={}", agvId);
+            return false;
+        }
+        if (slot.type != step.getStepType()) {
+            log.error("定向提交失败: 车辆类型不匹配 agvId={}({}), stepType={}",
+                    agvId, slot.type.getDesc(), step.getStepType().getDesc());
+            return false;
+        }
+
+        step.setAssignedAgvId(agvId);
+
+        // RCS 自主分配模式：不维护 busy 标记（该模式槽位 busy 语义已放弃），直接投递
+        if (rcsAssign) {
+            log.info("定向指定车提交(RCS自主分配模式): agvId={}, task={}#{}, type={}",
+                    agvId, step.getTaskNo(), step.getStepNo(), slot.type.getDesc());
+            slot.worker.execute(() -> executor.executeStep(step));
+            return true;
+        }
+
+        // 旧模式：busy 标记控制"空闲选车"；本方法不参与选车，仅标记并投递
+        boolean queued = !slot.busy.compareAndSet(false, true);
+        log.info("定向指定车提交: agvId={}({}), task={}#{}, {}",
+                agvId, slot.type.getDesc(), step.getTaskNo(), step.getStepNo(),
+                queued ? "排入该车专属队列" : "立即执行");
+        slot.worker.execute(() -> executor.executeStep(step));
+        return true;
+    }
+
+    /**
      * 重启恢复提交：RCS 自主分配模式下用直通注册（防 EXECUTING 步骤回调丢失），
      * 旧模式退化为 submit（按槽位选车）。
      */

@@ -105,6 +105,19 @@ public class WmsTaskService {
         return taskCommandService.processMove(taskNo, fromCode, toCode, maxHeight, source);
     }
 
+    /**
+     * 点对点指定车任务：指定某台 AGV 从 A 搬运到 B（任意区域，单步直达）。
+     *
+     * @param robotId 指定执行车辆 ID（必填）
+     */
+    public Map<String, Object> processP2P(String taskNo, String fromCode, String toCode, String robotId) {
+        return taskCommandService.processP2P(taskNo, fromCode, toCode, robotId, TaskSource.WMS);
+    }
+
+    public Map<String, Object> processP2P(String taskNo, String fromCode, String toCode, String robotId, TaskSource source) {
+        return taskCommandService.processP2P(taskNo, fromCode, toCode, robotId, source);
+    }
+
     // ================= 任务取消 =================
 
     public Map<String, Object> cancelTask(String taskNo) {
