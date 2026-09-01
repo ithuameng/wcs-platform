@@ -11,16 +11,30 @@ import {
   Gauge,
   List,
   LayoutDashboard,
+  Activity,
+  Power,
+  TrendingUp,
+  BellRing,
+  AlertTriangle,
+  Wifi,
+  WifiOff,
 } from "lucide-vue-next";
-import type { PlcDevice, PlcVariable } from "@/types/plc";
-import { getDevices, getVariables, readVarsBatch } from "@/api/plc";
+import { use, graphic } from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
+import { LineChart } from "echarts/charts";
+import { GridComponent, TooltipComponent } from "echarts/components";
+import VChart from "vue-echarts";
+import type { PlcDevice, PlcVariable, PlcAlarm } from "@/types/plc";
+import { getDevices, getVariables, readVarsBatch, writeVar, getActiveAlarms, getActiveAlarmCount } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 
-type WidgetType = "card" | "status";
+use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
+
+type WidgetType = "card" | "status" | "gauge" | "switch" | "chart" | "alarm";
 interface Widget {
   id: string;
   type: WidgetType;
@@ -39,6 +53,18 @@ const lastUpdate = ref("--");
 
 const buffers = ref<Record<string, { ts: number; v: any }[]>>({});
 const statusMap = ref<Record<string, Record<string, any>>>({});
+const alarmMap = ref<Record<string, PlcAlarm[]>>({});
+const alarmCount = ref(0);
+
+// ECharts 颜色解析：canvas 不支持 CSS 变量，需解析为实际色值
+const themeVer = ref(0);
+function cssVar(name: string, fallback = ""): string {
+  try {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 // ==================== 持久化 ====================
 function loadStorage() {
@@ -46,7 +72,7 @@ function loadStorage() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) widgets.value = arr.filter((x: any) => x && x.type !== "chart");
+      if (Array.isArray(arr)) widgets.value = arr.filter((x: any) => x && x.type && x.config);
     }
   } catch {
     widgets.value = [];
@@ -97,22 +123,38 @@ function fmtVal(v: any, decimals?: number): string {
   if (n != null) return String(n);
   return "--";
 }
+function lastVal(id: string): any {
+  const b = buffers.value[id];
+  return b && b.length ? b[b.length - 1].v : undefined;
+}
+function boolVal(v: any): boolean {
+  const n = normVal(v);
+  if (typeof n === "boolean") return n;
+  if (typeof n === "number") return n !== 0;
+  if (typeof n === "string") return n === "true" || n === "1" || n === "TRUE" || n === "ON";
+  return false;
+}
 
 const visibleWidgets = computed(() =>
   filterDevice.value ? widgets.value.filter((w) => w.config?.deviceCode === filterDevice.value) : widgets.value
 );
 
+const onlineDevices = computed(() => devices.value.filter((d) => d.connected).length);
+const numWidgets = computed(() => widgets.value.filter((w) => ["card", "gauge", "switch", "chart"].includes(w.type)).length);
+
 // ==================== 轮询 ====================
+const NUMERIC_TYPES: WidgetType[] = ["card", "gauge", "switch", "chart"];
 let cardTimer: any = null;
 let statusTimer: any = null;
+let alarmTimer: any = null;
 
 function clearTimers() {
-  [cardTimer, statusTimer].forEach((t) => t && clearInterval(t));
-  cardTimer = statusTimer = null;
+  [cardTimer, statusTimer, alarmTimer].forEach((t) => t && clearInterval(t));
+  cardTimer = statusTimer = alarmTimer = null;
 }
 
 async function pollCards() {
-  const ws = visibleWidgets.value.filter((w) => w.type === "card");
+  const ws = visibleWidgets.value.filter((w) => NUMERIC_TYPES.includes(w.type));
   if (!ws.length) return;
   // 按设备分组，每设备一次批量读取，替代逐变量请求
   const byDevice = new Map<string, Widget[]>();
@@ -133,7 +175,7 @@ async function pollCards() {
         const val = values[w.config?.varName];
         const buf = buffers.value[w.id] || [];
         buf.push({ ts: Date.now(), v: normVal(val) });
-        const max = w.config.sparklineCount || 60;
+        const max = w.config.sparklineCount || (w.type === "chart" ? 120 : 60);
         while (buf.length > max) buf.shift();
         buffers.value = { ...buffers.value, [w.id]: buf };
       }
@@ -172,20 +214,45 @@ async function pollStatuses() {
   }
 }
 
+async function pollAlarms() {
+  try {
+    alarmCount.value = await getActiveAlarmCount();
+  } catch {
+    // 忽略
+  }
+  const ws = visibleWidgets.value.filter((w) => w.type === "alarm");
+  if (!ws.length) return;
+  try {
+    const list = await getActiveAlarms();
+    const next = { ...alarmMap.value };
+    for (const w of ws) next[w.id] = list;
+    alarmMap.value = next;
+  } catch {
+    // 保留旧值
+  }
+}
+
 function startPolling() {
   clearTimers();
   cardTimer = setInterval(pollCards, 1500);
   statusTimer = setInterval(pollStatuses, 3000);
+  alarmTimer = setInterval(pollAlarms, 5000);
   pollCards();
   pollStatuses();
+  pollAlarms();
 }
 
+const onThemeChanged = () => themeVer.value++;
 onMounted(async () => {
   loadStorage();
   await loadDevices();
   startPolling();
+  window.addEventListener("wcs-theme-changed", onThemeChanged);
 });
-onBeforeUnmount(clearTimers);
+onBeforeUnmount(() => {
+  clearTimers();
+  window.removeEventListener("wcs-theme-changed", onThemeChanged);
+});
 watch(filterDevice, async () => {
   if (filterDevice.value) await loadVars(filterDevice.value);
 });
@@ -221,12 +288,95 @@ function sparkPoly(w: Widget): string {
     .join(" ");
 }
 function sparkColor(w: Widget): string {
+  const st = cardStatus(w, lastVal(w.id));
+  if (st.cls === "alert") return cssVar("--danger", "#f87171");
+  if (st.cls === "warn") return cssVar("--warning", "#fbbf24");
+  return cssVar("--accent", "#22d3ee");
+}
+
+// ==================== 仪表盘（SVG 自绘） ====================
+function polar(cx: number, cy: number, r: number, deg: number): [number, number] {
+  const rad = ((deg - 90) * Math.PI) / 180;
+  return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+}
+function arcPath(cx: number, cy: number, r: number, a0: number, a1: number): string {
+  const [sx, sy] = polar(cx, cy, r, a0);
+  const [ex, ey] = polar(cx, cy, r, a1);
+  return `M ${sx.toFixed(2)} ${sy.toFixed(2)} A ${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${ex.toFixed(2)} ${ey.toFixed(2)}`;
+}
+function gaugeArc(w: Widget): string {
+  const n = toNum(lastVal(w.id));
+  if (n == null) return "";
+  const cfg = w.config;
+  const min = parseFloat(cfg.min ?? 0) || 0;
+  const max = parseFloat(cfg.max ?? 100) || 100;
+  const t = Math.max(0, Math.min(1, (n - min) / (max - min || 1)));
+  return arcPath(100, 100, 78, -90, -90 + t * 180);
+}
+function gaugeColor(w: Widget): string {
+  const st = cardStatus(w, lastVal(w.id));
+  if (st.cls === "alert") return cssVar("--danger", "#f87171");
+  if (st.cls === "warn") return cssVar("--warning", "#fbbf24");
+  return cssVar("--accent", "#22d3ee");
+}
+function gaugePct(w: Widget): number {
+  const n = toNum(lastVal(w.id));
+  if (n == null) return 0;
+  const min = parseFloat(w.config.min ?? 0) || 0;
+  const max = parseFloat(w.config.max ?? 100) || 100;
+  return Math.max(0, Math.min(100, ((n - min) / (max - min || 1)) * 100));
+}
+function gaugeRange(w: Widget): [number, number] {
+  const min = parseFloat(w.config.min ?? 0) || 0;
+  const max = parseFloat(w.config.max ?? 100) || 100;
+  return [min, max];
+}
+
+// ==================== 趋势图（ECharts） ====================
+function chartOption(w: Widget): any {
+  void themeVer.value;
   const buf = buffers.value[w.id] || [];
-  const last = buf[buf.length - 1]?.v;
-  const st = cardStatus(w, last);
-  if (st.cls === "alert") return "var(--danger)";
-  if (st.cls === "warn") return "var(--warning)";
-  return "var(--accent)";
+  const accent = cssVar("--accent", "#22d3ee");
+  const st = cardStatus(w, lastVal(w.id));
+  const lineColor = st.cls === "alert" ? cssVar("--danger", "#f87171") : st.cls === "warn" ? cssVar("--warning", "#fbbf24") : accent;
+  return {
+    animation: false,
+    grid: { left: 6, right: 6, top: 10, bottom: 4 },
+    xAxis: { type: "category", show: false, boundaryGap: false, data: buf.map((p) => p.ts) },
+    yAxis: { type: "value", show: false, min: "dataMin", max: "dataMax", scale: true },
+    series: [
+      {
+        type: "line",
+        data: buf.map((p) => toNum(p.v)),
+        showSymbol: false,
+        smooth: true,
+        lineStyle: { width: 2, color: lineColor },
+        areaStyle: {
+          color: new graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: lineColor + "33" },
+            { offset: 1, color: lineColor + "00" },
+          ]),
+        },
+      },
+    ],
+    tooltip: { show: true, trigger: "axis", backgroundColor: "rgba(15,23,42,.9)", borderWidth: 0, textStyle: { color: "#e2e8f0", fontSize: 11 }, formatter: (ps: any) => { const p = Array.isArray(ps) ? ps[0] : ps; return `${w.config?.label || w.config?.varName}<br/>${fmtVal(p?.value, w.config?.decimalPlaces)}${w.config?.unit || ""}`; } },
+  };
+}
+
+// ==================== 开关控制 ====================
+const switchBusy = ref<Record<string, boolean>>({});
+async function toggleSwitch(w: Widget) {
+  if (switchBusy.value[w.id]) return;
+  switchBusy.value = { ...switchBusy.value, [w.id]: true };
+  const next = !boolVal(lastVal(w.id));
+  try {
+    await writeVar(w.config.deviceCode, w.config.varName, next);
+    toast("success", `${w.config?.label || w.config?.varName} → ${next ? "ON" : "OFF"}`);
+  } catch (e: any) {
+    toast("error", "写入失败: " + (e?.message || ""));
+  } finally {
+    switchBusy.value = { ...switchBusy.value, [w.id]: false };
+  }
 }
 
 // ==================== 拖拽排序 ====================
@@ -253,30 +403,51 @@ const editingId = ref<string | null>(null);
 const wtype = ref<WidgetType>("card");
 const form = ref<Record<string, any>>({});
 
+const WIDGET_META: Record<WidgetType, { label: string; icon: any; desc: string }> = {
+  card: { label: "实时数值", icon: Activity, desc: "大数字 + 阈值 + 迷你趋势" },
+  gauge: { label: "仪表盘", icon: Gauge, desc: "半圆仪表，适合温度/压力" },
+  switch: { label: "开关控制", icon: Power, desc: "BOOL 变量一键写入" },
+  chart: { label: "趋势图", icon: TrendingUp, desc: "ECharts 实时折线图" },
+  status: { label: "设备状态", icon: List, desc: "整机点表状态总览" },
+  alarm: { label: "实时告警", icon: BellRing, desc: "当前活动告警列表" },
+};
+
 const formVars = computed(() =>
   form.value.deviceCode && varMap.value[form.value.deviceCode] ? varMap.value[form.value.deviceCode] : []
 );
 
+function blankFor(type: WidgetType, prevDevice = ""): any {
+  const dev = prevDevice || devices.value[0]?.deviceCode || "";
+  if (type === "gauge") return { deviceCode: dev, varName: "", label: "", unit: "", decimalPlaces: 1, min: 0, max: 100, warnThreshold: null, alertThreshold: null, thresholdDir: "above" };
+  if (type === "switch") return { deviceCode: dev, varName: "", label: "" };
+  if (type === "chart") return { deviceCode: dev, varName: "", label: "", unit: "", decimalPlaces: 2, sparklineCount: 120, warnThreshold: null, alertThreshold: null, thresholdDir: "above" };
+  if (type === "status") return { deviceCode: dev, label: "" };
+  if (type === "alarm") return { label: "" };
+  return { deviceCode: dev, varName: "", label: "", unit: "", decimalPlaces: 2, sparklineCount: 60, warnThreshold: null, alertThreshold: null, thresholdDir: "above" };
+}
 function openAdd() {
   editingId.value = null;
   wtype.value = "card";
-  form.value = { deviceCode: devices.value[0]?.deviceCode || "", varName: "", label: "", unit: "", decimalPlaces: 2, sparklineCount: 60, warnThreshold: null, alertThreshold: null, thresholdDir: "above" };
+  form.value = blankFor("card");
   if (form.value.deviceCode) loadVars(form.value.deviceCode);
   drawerOpen.value = true;
 }
 function openEdit(w: Widget) {
   editingId.value = w.id;
   wtype.value = w.type;
+  const c = w.config;
   form.value = {
-    deviceCode: w.config.deviceCode || "",
-    varName: w.config.varName || "",
-    label: w.config.label || "",
-    unit: w.config.unit || "",
-    decimalPlaces: w.config.decimalPlaces ?? 2,
-    sparklineCount: w.config.sparklineCount || 60,
-    warnThreshold: w.config.warnThreshold ?? null,
-    alertThreshold: w.config.alertThreshold ?? null,
-    thresholdDir: w.config.thresholdDir || "above",
+    deviceCode: c.deviceCode || "",
+    varName: c.varName || "",
+    label: c.label || "",
+    unit: c.unit || "",
+    decimalPlaces: c.decimalPlaces ?? 2,
+    sparklineCount: c.sparklineCount || 120,
+    min: c.min ?? 0,
+    max: c.max ?? 100,
+    warnThreshold: c.warnThreshold ?? null,
+    alertThreshold: c.alertThreshold ?? null,
+    thresholdDir: c.thresholdDir || "above",
   };
   if (form.value.deviceCode) loadVars(form.value.deviceCode);
   drawerOpen.value = true;
@@ -287,27 +458,20 @@ async function onFormDeviceChange() {
   if (form.value.deviceCode) await loadVars(form.value.deviceCode);
 }
 
-function blankFor(type: WidgetType): any {
-  if (type === "card") return { deviceCode: devices.value[0]?.deviceCode || "", varName: "", label: "", unit: "", decimalPlaces: 2, sparklineCount: 60, warnThreshold: null, alertThreshold: null, thresholdDir: "above" };
-  return { deviceCode: devices.value[0]?.deviceCode || "", label: "" };
-}
 function selectType(t: WidgetType) {
   wtype.value = t;
-  const blank = blankFor(t);
   const prevDevice = form.value.deviceCode;
-  form.value = { ...blank, deviceCode: prevDevice || blank.deviceCode };
+  form.value = blankFor(t, prevDevice);
   if (form.value.deviceCode) loadVars(form.value.deviceCode);
 }
 
 function saveWidget() {
   const type = wtype.value;
+  const needVar = ["card", "gauge", "switch", "chart"].includes(type);
+  if ((needVar || type === "status") && !form.value.deviceCode) return toast("error", "请选择设备");
+  if (needVar && !form.value.varName) return toast("error", "请选择变量");
+
   let cfg: any = {};
-  if (type === "card") {
-    if (!form.value.deviceCode || !form.value.varName) return toast("error", "请选择设备和变量");
-  }
-  if (type === "status") {
-    if (!form.value.deviceCode) return toast("error", "请选择设备");
-  }
   if (type === "card") {
     cfg = {
       deviceCode: form.value.deviceCode,
@@ -320,8 +484,37 @@ function saveWidget() {
       alertThreshold: form.value.alertThreshold !== "" && form.value.alertThreshold != null ? parseFloat(form.value.alertThreshold) : null,
       thresholdDir: form.value.thresholdDir || "above",
     };
-  } else {
+  } else if (type === "gauge") {
+    cfg = {
+      deviceCode: form.value.deviceCode,
+      varName: form.value.varName,
+      label: form.value.label.trim(),
+      unit: form.value.unit.trim(),
+      decimalPlaces: form.value.decimalPlaces ?? 1,
+      min: form.value.min === "" || form.value.min == null ? 0 : parseFloat(form.value.min),
+      max: form.value.max === "" || form.value.max == null ? 100 : parseFloat(form.value.max),
+      warnThreshold: form.value.warnThreshold !== "" && form.value.warnThreshold != null ? parseFloat(form.value.warnThreshold) : null,
+      alertThreshold: form.value.alertThreshold !== "" && form.value.alertThreshold != null ? parseFloat(form.value.alertThreshold) : null,
+      thresholdDir: form.value.thresholdDir || "above",
+    };
+  } else if (type === "switch") {
+    cfg = { deviceCode: form.value.deviceCode, varName: form.value.varName, label: form.value.label.trim() };
+  } else if (type === "chart") {
+    cfg = {
+      deviceCode: form.value.deviceCode,
+      varName: form.value.varName,
+      label: form.value.label.trim(),
+      unit: form.value.unit.trim(),
+      decimalPlaces: form.value.decimalPlaces || 2,
+      sparklineCount: form.value.sparklineCount || 120,
+      warnThreshold: form.value.warnThreshold !== "" && form.value.warnThreshold != null ? parseFloat(form.value.warnThreshold) : null,
+      alertThreshold: form.value.alertThreshold !== "" && form.value.alertThreshold != null ? parseFloat(form.value.alertThreshold) : null,
+      thresholdDir: form.value.thresholdDir || "above",
+    };
+  } else if (type === "status") {
     cfg = { deviceCode: form.value.deviceCode, label: form.value.label.trim() };
+  } else {
+    cfg = { label: form.value.label.trim() };
   }
 
   if (editingId.value) {
@@ -386,6 +579,7 @@ async function resetAll() {
   widgets.value = [];
   buffers.value = {};
   statusMap.value = {};
+  alarmMap.value = {};
   saveStorage();
   toast("success", "看板已重置");
 }
@@ -395,23 +589,64 @@ function statusEntries(w: Widget): [string, any][] {
   const m = statusMap.value[w.id] || {};
   return Object.entries(m).slice(0, 30);
 }
+function alarmEntries(w: Widget): PlcAlarm[] {
+  return alarmMap.value[w.id] || [];
+}
+function alarmLevelCls(lvl: string): string {
+  const map: Record<string, string> = { CRITICAL: "badge-danger", MAJOR: "badge-warning", MINOR: "badge-info", INFO: "badge-muted" };
+  return map[lvl] || "badge-muted";
+}
+function alarmLevelText(lvl: string): string {
+  const map: Record<string, string> = { CRITICAL: "致命", MAJOR: "严重", MINOR: "一般", INFO: "提示" };
+  return map[lvl] || lvl;
+}
+function fmtTime(v: any): string {
+  if (!v) return "";
+  if (Array.isArray(v)) return `${String(v[0]).slice(5)}-${String(v[1]).padStart(2, "0")}-${String(v[2]).padStart(2, "0")} ${String(v[3]).padStart(2, "0")}:${String(v[4]).padStart(2, "0")}`;
+  return String(v).replace("T", " ").slice(5, 16);
+}
 </script>
 
 <template>
   <div class="page">
-    <!-- 顶部 -->
+    <!-- 顶部状态栏 -->
     <div class="head card">
       <div class="stats">
-        <div class="stat"><span class="num">{{ widgets.length }}</span><span class="lbl">卡片总数</span></div>
-        <div class="stat"><span class="num">{{ widgets.filter((w) => w.type === 'card').length }}</span><span class="lbl">实时变量</span></div>
-        <div class="stat"><span class="num">{{ widgets.filter((w) => w.type === 'status').length }}</span><span class="lbl">设备状态</span></div>
+        <div class="stat" :class="{ 'stat-ok': onlineDevices > 0 }">
+          <span class="stat-icon"><Wifi v-if="onlineDevices > 0" :size="16" /><WifiOff v-else :size="16" /></span>
+          <div class="stat-main">
+            <span class="num mono">{{ onlineDevices }}<span class="num-sub">/{{ devices.length }}</span></span>
+            <span class="lbl">在线设备</span>
+          </div>
+        </div>
+        <div class="stat" :class="{ 'stat-alert': alarmCount > 0 }">
+          <span class="stat-icon"><AlertTriangle :size="16" /></span>
+          <div class="stat-main">
+            <span class="num mono">{{ alarmCount }}</span>
+            <span class="lbl">活动告警</span>
+          </div>
+        </div>
+        <div class="stat">
+          <span class="stat-icon"><LayoutDashboard :size="16" /></span>
+          <div class="stat-main">
+            <span class="num mono">{{ widgets.length }}</span>
+            <span class="lbl">卡片总数</span>
+          </div>
+        </div>
+        <div class="stat">
+          <span class="stat-icon"><Activity :size="16" /></span>
+          <div class="stat-main">
+            <span class="num mono">{{ numWidgets }}</span>
+            <span class="lbl">实时变量</span>
+          </div>
+        </div>
       </div>
       <div class="filters">
         <select v-model="filterDevice" class="input sel-dev">
           <option value="">全部设备</option>
           <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }}</option>
         </select>
-        <span class="upd mono">{{ lastUpdate }}</span>
+        <span class="upd mono"><span class="upd-dot" /> 更新 {{ lastUpdate }}</span>
         <button class="btn" @click="openAdd"><Plus :size="15" /> 添加卡片</button>
         <button class="btn" @click="exportConfig"><Download :size="15" /> 导出配置</button>
         <label class="btn btn-file">
@@ -432,7 +667,7 @@ function statusEntries(w: Widget): [string, any][] {
       <div v-if="!visibleWidgets.length" class="empty-box">
         <LayoutDashboard :size="40" />
         <p>点击「添加卡片」创建监控卡片</p>
-        <p class="hint">支持实时变量和设备状态两种类型</p>
+        <p class="hint">支持实时数值 · 仪表盘 · 开关控制 · 趋势图 · 设备状态 · 实时告警</p>
       </div>
 
       <div v-else class="dash-grid">
@@ -440,7 +675,7 @@ function statusEntries(w: Widget): [string, any][] {
           v-for="w in visibleWidgets"
           :key="w.id"
           class="widget"
-          :class="{ dragging: draggedId === w.id }"
+          :class="{ dragging: draggedId === w.id, [`wt-${w.type}`]: true }"
           draggable="true"
           @dragstart="onDragStart(w, $event)"
           @dragover.prevent
@@ -448,8 +683,11 @@ function statusEntries(w: Widget): [string, any][] {
         >
           <div class="widget-head">
             <div class="widget-head-left">
-              <span class="wtitle">{{ w.config?.label || w.config?.varName || "-" }}</span>
-              <span class="wsub">{{ w.config?.deviceCode }} / {{ w.config?.varName }}</span>
+              <span class="w-led" :class="cardStatus(w, lastVal(w.id)).cls || 'accent'" />
+              <div class="w-meta">
+                <span class="wtitle">{{ w.config?.label || w.config?.varName || "-" }}</span>
+                <span class="wsub">{{ WIDGET_META[w.type]?.label }} · {{ w.config?.deviceCode || "全局" }}</span>
+              </div>
             </div>
             <div class="widget-head-right">
               <button class="wh-btn" title="编辑" @click="openEdit(w)"><Pencil :size="13" /></button>
@@ -457,17 +695,17 @@ function statusEntries(w: Widget): [string, any][] {
             </div>
           </div>
 
-          <!-- 实时变量 -->
+          <!-- 实时数值 -->
           <div v-if="w.type === 'card'" class="widget-body">
-            <div class="rt-val" :class="{ alert: cardStatus(w, buffers[w.id]?.[buffers[w.id]!.length - 1]?.v).cls === 'alert', warn: cardStatus(w, buffers[w.id]?.[buffers[w.id]!.length - 1]?.v).cls === 'warn' }">
-              {{ fmtVal(buffers[w.id]?.[buffers[w.id]!.length - 1]?.v, w.config?.decimalPlaces) }}
+            <div class="rt-val" :class="{ alert: cardStatus(w, lastVal(w.id)).cls === 'alert', warn: cardStatus(w, lastVal(w.id)).cls === 'warn' }">
+              <span class="rt-num" :key="fmtVal(lastVal(w.id), w.config?.decimalPlaces)">{{ fmtVal(lastVal(w.id), w.config?.decimalPlaces) }}</span>
               <span class="rt-unit">{{ w.config?.unit || "" }}</span>
             </div>
             <div class="rt-sub">
               <span class="rt-var">{{ w.config?.varName }} · {{ w.config?.deviceCode }}</span>
-              <span v-if="cardStatus(w, buffers[w.id]?.[buffers[w.id]!.length - 1]?.v).cls" class="rt-status" :class="cardStatus(w, buffers[w.id]?.[buffers[w.id]!.length - 1]?.v).cls">
+              <span v-if="cardStatus(w, lastVal(w.id)).cls" class="rt-status" :class="cardStatus(w, lastVal(w.id)).cls">
                 <span class="dot" />
-                {{ cardStatus(w, buffers[w.id]?.[buffers[w.id]!.length - 1]?.v).label }}
+                {{ cardStatus(w, lastVal(w.id)).label }}
               </span>
             </div>
             <svg v-if="sparkPoly(w)" class="spark" viewBox="0 0 200 36" preserveAspectRatio="none">
@@ -476,8 +714,54 @@ function statusEntries(w: Widget): [string, any][] {
             <div v-else class="spark-empty">等待数据...</div>
           </div>
 
+          <!-- 仪表盘 -->
+          <div v-else-if="w.type === 'gauge'" class="widget-body gauge-body">
+            <svg class="gauge" viewBox="0 0 200 118" :style="{ '--gauge-glow': gaugeColor(w) }">
+              <path :d="arcPath(100, 100, 78, -90, 90)" fill="none" :stroke="cssVar('--surface-3', '#1e2740')" stroke-width="13" stroke-linecap="round" />
+              <path v-if="gaugeArc(w)" :d="gaugeArc(w)" fill="none" :stroke="gaugeColor(w)" stroke-width="13" stroke-linecap="round" class="gauge-active" />
+              <text x="100" y="52" class="gauge-val" text-anchor="middle">{{ fmtVal(lastVal(w.id), w.config?.decimalPlaces) }}</text>
+              <text x="100" y="66" class="gauge-unit" text-anchor="middle">{{ w.config?.unit || "" }}</text>
+              <text x="14" y="110" class="gauge-scale" text-anchor="middle">{{ gaugeRange(w)[0] }}</text>
+              <text x="186" y="110" class="gauge-scale" text-anchor="middle">{{ gaugeRange(w)[1] }}</text>
+              <text x="100" y="110" class="gauge-pct" text-anchor="middle">{{ Math.round(gaugePct(w)) }}%</text>
+            </svg>
+            <div class="rt-sub">
+              <span class="rt-var">{{ w.config?.varName }} · {{ w.config?.deviceCode }}</span>
+              <span v-if="cardStatus(w, lastVal(w.id)).cls" class="rt-status" :class="cardStatus(w, lastVal(w.id)).cls">
+                <span class="dot" />
+                {{ cardStatus(w, lastVal(w.id)).label }}
+              </span>
+            </div>
+          </div>
+
+          <!-- 开关控制 -->
+          <div v-else-if="w.type === 'switch'" class="widget-body switch-body">
+            <div class="sw-row">
+              <span class="rt-var">{{ w.config?.varName }} · {{ w.config?.deviceCode }}</span>
+              <span class="sw-state" :class="{ on: boolVal(lastVal(w.id)) }">{{ boolVal(lastVal(w.id)) ? "ON" : "OFF" }}</span>
+            </div>
+            <button class="sw-toggle" :class="{ on: boolVal(lastVal(w.id)) }" :disabled="switchBusy[w.id]" @click="toggleSwitch(w)">
+              <span class="sw-knob" />
+              <span class="sw-label">{{ boolVal(lastVal(w.id)) ? "点击关闭" : "点击开启" }}</span>
+            </button>
+            <div v-if="switchBusy[w.id]" class="sw-busy">写入中...</div>
+          </div>
+
+          <!-- 趋势图 -->
+          <div v-else-if="w.type === 'chart'" class="widget-body chart-body">
+            <div class="rt-sub">
+              <span class="rt-var">{{ w.config?.varName }} · {{ w.config?.deviceCode }}</span>
+              <span v-if="cardStatus(w, lastVal(w.id)).cls" class="rt-status" :class="cardStatus(w, lastVal(w.id)).cls">
+                <span class="dot" />
+                {{ cardStatus(w, lastVal(w.id)).label }}
+              </span>
+            </div>
+            <VChart v-if="buffers[w.id]?.length" class="chart-box" :option="chartOption(w)" autoresize />
+            <div v-else class="spark-empty">等待数据...</div>
+          </div>
+
           <!-- 设备状态 -->
-          <div v-else class="widget-body status-body">
+          <div v-else-if="w.type === 'status'" class="widget-body status-body">
             <div v-if="statusEntries(w).length" class="status-grid">
               <div v-for="([name, val]) in statusEntries(w)" :key="name" class="sg-item">
                 <span class="sg-name mono">{{ name }}</span>
@@ -489,6 +773,19 @@ function statusEntries(w: Widget): [string, any][] {
             </div>
             <div v-else class="status-empty">无数据</div>
           </div>
+
+          <!-- 实时告警 -->
+          <div v-else-if="w.type === 'alarm'" class="widget-body alarm-body">
+            <div v-if="alarmEntries(w).length" class="alarm-list">
+              <div v-for="a in alarmEntries(w).slice(0, 12)" :key="a.id" class="alarm-item">
+                <span class="badge" :class="alarmLevelCls(a.alarmLevel)">{{ alarmLevelText(a.alarmLevel) }}</span>
+                <span class="alarm-msg">{{ a.alarmMessage || a.varName || "-" }}</span>
+                <span class="alarm-dev">{{ a.deviceCode || "" }}</span>
+                <span class="alarm-time mono">{{ fmtTime(a.createTime) }}</span>
+              </div>
+            </div>
+            <div v-else class="status-empty"><span class="ok-text">当前无活动告警</span></div>
+          </div>
         </div>
       </div>
     </div>
@@ -496,21 +793,24 @@ function statusEntries(w: Widget): [string, any][] {
     <!-- 添加/编辑抽屉 -->
     <Drawer v-model:open="drawerOpen" :title="editingId ? '编辑卡片' : '添加卡片'" :width="560">
       <div class="type-row">
-        <button v-for="t in (['card', 'status'] as WidgetType[])" :key="t" class="wtype" :class="{ active: wtype === t }" @click="selectType(t)">
-          <Gauge v-if="t === 'card'" :size="17" />
-          <List v-else :size="17" />
-          <span>{{ t === 'card' ? '实时变量' : '设备状态' }}</span>
+        <button v-for="t in (Object.keys(WIDGET_META) as WidgetType[])" :key="t" class="wtype" :class="{ active: wtype === t }" @click="selectType(t)">
+          <component :is="WIDGET_META[t].icon" :size="17" />
+          <span>{{ WIDGET_META[t].label }}</span>
         </button>
       </div>
+      <p class="type-desc">{{ WIDGET_META[wtype]?.desc }}</p>
 
       <div class="form-grid">
-        <label class="field full">
-          <span class="field-lbl">设备 *</span>
-          <select v-model="form.deviceCode" class="input" @change="onFormDeviceChange">
-            <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }}（{{ d.deviceName }}）</option>
-          </select>
-        </label>
-        <label v-if="wtype !== 'status'" class="field full">
+        <template v-if="wtype !== 'alarm'">
+          <label class="field full">
+            <span class="field-lbl">设备{{ wtype === 'status' ? '' : ' *' }}</span>
+            <select v-model="form.deviceCode" class="input" @change="onFormDeviceChange">
+              <option value="">请选择</option>
+              <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }}（{{ d.deviceName }}）</option>
+            </select>
+          </label>
+        </template>
+        <label v-if="['card', 'gauge', 'switch', 'chart'].includes(wtype)" class="field full">
           <span class="field-lbl">变量 *</span>
           <select v-model="form.varName" class="input">
             <option value="">请选择</option>
@@ -521,7 +821,7 @@ function statusEntries(w: Widget): [string, any][] {
           <span class="field-lbl">显示标题</span>
           <input v-model="form.label" class="input" placeholder="留空则用变量名" />
         </label>
-        <template v-if="wtype === 'card'">
+        <template v-if="['card', 'gauge', 'chart'].includes(wtype)">
           <label class="field">
             <span class="field-lbl">单位</span>
             <input v-model="form.unit" class="input" placeholder="如 mm / ℃ / rpm" />
@@ -530,10 +830,24 @@ function statusEntries(w: Widget): [string, any][] {
             <span class="field-lbl">小数位</span>
             <input v-model.number="form.decimalPlaces" type="number" class="input" min="0" max="6" />
           </label>
+        </template>
+        <template v-if="wtype === 'gauge'">
+          <label class="field">
+            <span class="field-lbl">量程下限</span>
+            <input v-model.number="form.min" type="number" class="input" />
+          </label>
+          <label class="field">
+            <span class="field-lbl">量程上限</span>
+            <input v-model.number="form.max" type="number" class="input" />
+          </label>
+        </template>
+        <template v-if="['card', 'chart'].includes(wtype)">
           <label class="field">
             <span class="field-lbl">趋势点数</span>
             <input v-model.number="form.sparklineCount" type="number" class="input" min="5" max="300" />
           </label>
+        </template>
+        <template v-if="['card', 'gauge', 'chart'].includes(wtype)">
           <label class="field">
             <span class="field-lbl">警告阈值</span>
             <input v-model="form.warnThreshold" type="number" class="input" placeholder="空则不启用" />
@@ -575,20 +889,52 @@ function statusEntries(w: Widget): [string, any][] {
 </template>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 14px; }
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 
+/* ==================== 顶部状态栏 ==================== */
 .head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .stats { display: flex; gap: 10px; flex-wrap: wrap; }
 .stat {
-  display: flex; flex-direction: column; gap: 2px; min-width: 92px;
-  padding: 8px 14px; border-radius: var(--radius-sm);
+  display: flex; align-items: center; gap: 10px; min-width: 120px;
+  padding: 10px 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface-2);
+  position: relative; overflow: hidden;
 }
-.stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+.stat::before {
+  content: '';
+  position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--text-muted); opacity: .6;
+}
+.stat-icon {
+  width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+  display: grid; place-items: center;
+  background: var(--surface-3); color: var(--text-2);
+}
+.stat-main { display: flex; flex-direction: column; line-height: 1.15; }
+.stat .num { font-size: 20px; font-weight: 800; color: var(--text); letter-spacing: .5px; }
+.stat .num-sub { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .stat .lbl { font-size: 12px; color: var(--text-2); }
+.stat-ok::before { background: var(--success); box-shadow: 0 0 8px var(--success); }
+.stat-ok .stat-icon { background: var(--success-soft); color: var(--success); }
+.stat-alert::before { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+.stat-alert .stat-icon { background: var(--danger-soft); color: var(--danger); }
+.stat-alert .num { color: var(--danger); }
+
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sel-dev { min-width: 180px; }
-.upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.upd { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.upd-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--success);
+  animation: updBlink 2.4s ease-in-out infinite;
+}
+@keyframes updBlink {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--success); }
+  50% { opacity: .45; box-shadow: 0 0 6px 2px transparent; }
+}
 .hidden-file { display: none; }
 .btn-danger { color: var(--danger); border-color: var(--danger-soft); }
 .btn-danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
@@ -610,42 +956,74 @@ function statusEntries(w: Widget): [string, any][] {
 .empty-box p { margin: 0; }
 .empty-box .hint { font-size: 12px; color: var(--text-muted); }
 
+/* ==================== 卡片网格 ==================== */
 .dash-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 14px; padding: 16px;
 }
 .widget {
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   background: var(--surface-2); overflow: hidden;
-  cursor: grab; transition: box-shadow 0.15s, border-color 0.15s, opacity 0.15s;
+  cursor: grab; transition: transform .15s, box-shadow .15s, border-color .15s, opacity .15s;
   display: flex; flex-direction: column;
+  position: relative;
 }
-.widget:hover { border-color: var(--primary); box-shadow: var(--shadow-md); }
-.widget.dragging { opacity: 0.5; cursor: grabbing; }
+.widget::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  opacity: 0; transition: opacity .2s;
+}
+.widget:hover {
+  border-color: var(--primary); box-shadow: var(--shadow-md), 0 0 0 1px var(--primary-soft);
+  transform: translateY(-1px);
+}
+.widget:hover::before { opacity: 1; }
+.widget.dragging { opacity: .5; cursor: grabbing; }
 .widget-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--surface);
 }
-.widget-head-left { display: flex; flex-direction: column; min-width: 0; }
+.widget-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.w-meta { display: flex; flex-direction: column; min-width: 0; }
 .wtitle { font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wsub { font-size: 11px; color: var(--text-muted); }
 .widget-head-right { display: flex; gap: 4px; flex-shrink: 0; }
 .wh-btn {
   width: 24px; height: 24px; display: grid; place-items: center;
   border: 1px solid var(--border); border-radius: 6px;
-  background: var(--surface); color: var(--text-2); cursor: pointer; transition: all 0.15s;
+  background: var(--surface); color: var(--text-2); cursor: pointer; transition: all .15s;
 }
 .wh-btn:hover { border-color: var(--primary); color: var(--primary); }
 .wh-del:hover { border-color: var(--danger); color: var(--danger); }
 
+/* 状态呼吸灯 */
+.w-led {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  background: var(--accent); box-shadow: 0 0 6px var(--accent);
+}
+.w-led.ok { background: var(--success); box-shadow: 0 0 6px var(--success); }
+.w-led.warn { background: var(--warning); box-shadow: 0 0 6px var(--warning); animation: ledPulse 1.2s ease-in-out infinite; }
+.w-led.alert { background: var(--danger); box-shadow: 0 0 6px var(--danger); animation: ledPulse .8s ease-in-out infinite; }
+@keyframes ledPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+
+/* ==================== 数值卡 ==================== */
 .widget-body { padding: 14px; position: relative; min-height: 86px; display: flex; flex-direction: column; }
 .rt-val {
   font-size: 30px; font-weight: 800; font-family: var(--mono); color: var(--text);
-  line-height: 1.1; transition: color 0.2s;
+  line-height: 1.1; transition: color .2s; display: flex; align-items: baseline;
 }
-.rt-val.warn { color: var(--warning); }
-.rt-val.alert { color: var(--danger); }
+.rt-num { display: inline-block; animation: numPop .35s ease; }
+.rt-val.warn { color: var(--warning); text-shadow: 0 0 18px var(--warning-soft); }
+.rt-val.alert { color: var(--danger); text-shadow: 0 0 18px var(--danger-soft); }
+@keyframes numPop {
+  from { transform: translateY(4px); opacity: .3; }
+  to { transform: translateY(0); opacity: 1; }
+}
 .rt-unit { font-size: 14px; font-weight: 600; color: var(--text-muted); margin-left: 6px; }
 .rt-sub { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
 .rt-var { font-size: 11.5px; color: var(--text-muted); }
@@ -660,6 +1038,48 @@ function statusEntries(w: Widget): [string, any][] {
 .spark { width: 100%; height: 36px; margin-top: 8px; }
 .spark-empty { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
 
+/* ==================== 仪表盘 ==================== */
+.gauge-body { min-height: 168px; }
+.gauge { width: 100%; height: 130px; }
+.gauge-active { filter: drop-shadow(0 0 5px var(--gauge-glow, rgba(34, 211, 238, .4))); }
+.gauge-val { font-size: 24px; font-weight: 800; font-family: var(--mono); fill: var(--text); }
+.gauge-unit { font-size: 10px; fill: var(--text-muted); }
+.gauge-scale { font-size: 9px; fill: var(--text-muted); font-family: var(--mono); }
+.gauge-pct { font-size: 9px; fill: var(--text-2); font-family: var(--mono); }
+
+/* ==================== 开关控制 ==================== */
+.switch-body { min-height: 86px; gap: 10px; }
+.sw-row { display: flex; align-items: center; justify-content: space-between; }
+.sw-state {
+  font-size: 12px; font-weight: 800; font-family: var(--mono);
+  padding: 2px 10px; border-radius: 999px;
+  color: var(--text-muted); background: var(--surface-3);
+}
+.sw-state.on { color: var(--success); background: var(--success-soft); box-shadow: 0 0 10px var(--success-soft); }
+.sw-toggle {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 10px;
+  height: 40px; border-radius: 999px; border: 1px solid var(--border-strong);
+  background: var(--surface-3); color: var(--text-2);
+  cursor: pointer; transition: all .2s; font-size: 13px; font-weight: 600;
+}
+.sw-toggle:hover { border-color: var(--text-muted); }
+.sw-toggle.on {
+  background: var(--success-soft); border-color: var(--success); color: var(--success);
+  box-shadow: 0 0 14px var(--success-soft);
+}
+.sw-toggle:disabled { opacity: .6; cursor: not-allowed; }
+.sw-knob {
+  width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
+  background: var(--text-muted); transition: all .2s;
+}
+.sw-toggle.on .sw-knob { background: var(--success); box-shadow: 0 0 8px var(--success); }
+.sw-busy { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: 12px; color: var(--text-2); }
+
+/* ==================== 趋势图 ==================== */
+.chart-body { min-height: 120px; }
+.chart-box { flex: 1; height: 120px; margin-top: 6px; }
+
+/* ==================== 状态列表 ==================== */
 .status-body { padding: 10px; }
 .status-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 320px; overflow-y: auto; }
 .sg-item {
@@ -672,16 +1092,31 @@ function statusEntries(w: Widget): [string, any][] {
 .sg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .sg-dot.err { background: var(--danger); }
 .status-empty { color: var(--text-muted); font-size: 13px; padding: 24px; text-align: center; }
+.ok-text { color: var(--success); }
 
-.type-row { display: flex; gap: 10px; margin-bottom: 14px; }
+/* ==================== 实时告警 ==================== */
+.alarm-body { padding: 8px 10px; }
+.alarm-list { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
+.alarm-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  font-size: 12px;
+}
+.alarm-msg { flex: 1; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alarm-dev { color: var(--text-muted); font-size: 11px; flex-shrink: 0; }
+.alarm-time { color: var(--text-muted); font-size: 11px; flex-shrink: 0; }
+
+/* ==================== 表单 ==================== */
+.type-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 8px; }
 .wtype {
-  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
   padding: 12px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--surface-2); color: var(--text-2); cursor: pointer; transition: all 0.15s;
+  background: var(--surface-2); color: var(--text-2); cursor: pointer; transition: all .15s;
   font-size: 12.5px; font-weight: 600;
 }
 .wtype:hover { border-color: var(--primary); color: var(--primary); }
-.wtype.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-600); }
+.wtype.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-600); box-shadow: 0 0 0 1px var(--primary); }
+.type-desc { margin: 0 0 14px; font-size: 12px; color: var(--text-muted); }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; }
