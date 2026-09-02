@@ -21,7 +21,7 @@ import {
   ArrowRightLeft,
   Send,
   Package,
-  Warehouse,
+  Rows3,
   Lock,
   SquareDashedBottom,
 } from "lucide-vue-next";
@@ -40,7 +40,7 @@ const STATE_DESC = {
 
 const STATE_ICON: Record<string, Component> = {
   FREE: SquareDashedBottom,
-  HAS_RACK: Warehouse,
+  HAS_RACK: Rows3,
   HAS_RACK_GOODS: Package,
   LOCKED: Lock,
 };
