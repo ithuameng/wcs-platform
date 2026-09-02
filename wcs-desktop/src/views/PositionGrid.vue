@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, reactive } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch, reactive, type Component } from "vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import CopyCode from "@/components/CopyCode.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
@@ -20,6 +20,10 @@ import {
   ArrowDownLeft,
   ArrowRightLeft,
   Send,
+  Package,
+  Warehouse,
+  Lock,
+  SquareDashedBottom,
 } from "lucide-vue-next";
 import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv } from "@/api/ops";
 import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus } from "@/types";
@@ -33,6 +37,13 @@ const STATE_DESC = {
   HAS_RACK_GOODS: "将库位状态设为有货",
   LOCKED: "将库位状态设为锁定",
 } as const;
+
+const STATE_ICON: Record<string, Component> = {
+  FREE: SquareDashedBottom,
+  HAS_RACK: Warehouse,
+  HAS_RACK_GOODS: Package,
+  LOCKED: Lock,
+};
 
 defineProps<{ title?: string }>();
 
@@ -1225,7 +1236,9 @@ function genMock(): Position[] {
         :class="s.toLowerCase()"
         @click="ctxUpdateState(s)"
       >
-        <span class="ctx-state-icon"><i class="sw" :class="s" /></span>
+        <span class="ctx-state-icon" :class="s.toLowerCase()">
+          <component :is="STATE_ICON[s]" :size="15" :stroke-width="2" />
+        </span>
         <div class="ctx-state-body">
           <span class="ctx-state-label">{{ POSITION_STATE_TEXT[s] }}</span>
           <span class="ctx-state-desc">{{ STATE_DESC[s] }}</span>
@@ -1846,22 +1859,30 @@ function genMock(): Position[] {
 }
 
 /* 状态修改图标 */
-.ctx-state-icon .sw {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
+.ctx-state-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  flex: none;
 }
-.ctx-state.free .ctx-state-icon {
+.ctx-state-icon.free {
   background: rgba(148, 163, 184, 0.12);
+  color: #94a3b8;
 }
-.ctx-state.has_rack .ctx-state-icon {
+.ctx-state-icon.has_rack {
   background: rgba(59, 130, 246, 0.12);
+  color: #93c5fd;
 }
-.ctx-state.has_rack_goods .ctx-state-icon {
+.ctx-state-icon.has_rack_goods {
   background: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
 }
-.ctx-state.locked .ctx-state-icon {
+.ctx-state-icon.locked {
   background: rgba(249, 115, 22, 0.12);
+  color: #fdba74;
 }
 
 .ctx-task-body,
