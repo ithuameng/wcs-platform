@@ -14,6 +14,7 @@ import type {
   PlcHealth,
   SyncDiff,
   RuleEvalResult,
+  PlcRuleFireHistory,
   IoDeviceInfo,
   IoEngineStatus,
   AuditPageResult,
@@ -239,6 +240,23 @@ export function deleteWrite(id: number): Promise<any> {
 
 export function evaluateRule(ruleCode: string): Promise<RuleEvalResult> {
   return http.post(`/plc/rule/evaluate/${encodeURIComponent(ruleCode)}`).then(unwrap);
+}
+
+/** 模拟执行——传入 mock 值代替 PLC 实时值，预览规则是否满足 */
+export function simulateRule(ruleCode: string, mockValues: Record<string, any>): Promise<RuleEvalResult> {
+  return http.post("/plc/rule/simulate", { ruleCode, mockValues }).then(unwrap);
+}
+
+/** 查询规则触发历史（最近 N 条） */
+export function getFireHistory(ruleCode: string, limit?: number): Promise<PlcRuleFireHistory[]> {
+  const params = new URLSearchParams({ ruleCode, ...(limit ? { limit: String(limit) } : {}) });
+  return http.get(`/plc/rule/fire-history?${params}`).then(unwrap);
+}
+
+/** 查询规则触发历史（按时间范围，升序，用于图表） */
+export function getFireHistoryChart(ruleCode: string, hours?: number): Promise<PlcRuleFireHistory[]> {
+  const params = new URLSearchParams({ ruleCode, ...(hours ? { hours: String(hours) } : {}) });
+  return http.get(`/plc/rule/fire-history/chart?${params}`).then(unwrap);
 }
 
 // ==================== 变量值历史 ====================

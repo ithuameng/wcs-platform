@@ -1,47 +1,31 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { use } from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
+import { LineChart, BarChart } from "echarts/charts";
+import { GridComponent, TooltipComponent, DataZoomComponent, MarkLineComponent, MarkPointComponent } from "echarts/components";
+import VChart from "vue-echarts";
 import {
-  Plus,
-  RefreshCw,
-  Pencil,
-  Trash2,
-  Save,
-  Zap,
-  GitCompareArrows,
-  CornerDownRight,
-  ListChecks,
-  ToggleLeft,
-  ToggleRight,
+  Plus, RefreshCw, Pencil, Trash2, Save, Zap, GitCompareArrows,
+  CornerDownRight, ListChecks, ToggleLeft, ToggleRight,
+  Beaker, Activity,
 } from "lucide-vue-next";
-import type { PlcRule, PlcRuleCondition, PlcRuleWrite, PlcDevice, RuleEvalResult } from "@/types/plc";
+import type { PlcRule, PlcRuleCondition, PlcRuleWrite, PlcDevice, RuleEvalResult, PlcRuleFireHistory } from "@/types/plc";
 import {
-  RULE_TRIGGER_MODES,
-  RULE_TRIGGER_TEXT,
-  RULE_OPERATORS,
-  RULE_OPERATOR_TEXT,
-  PLC_DATA_TYPES,
-  RULE_ERROR_POLICIES,
-  ALARM_LEVEL_META,
-  ALARM_TYPE_TEXT,
+  RULE_TRIGGER_MODES, RULE_TRIGGER_TEXT, RULE_OPERATORS, RULE_OPERATOR_TEXT,
+  PLC_DATA_TYPES, RULE_ERROR_POLICIES, ALARM_LEVEL_META, ALARM_TYPE_TEXT,
 } from "@/types/plc";
 import {
-  getRules,
-  saveRule,
-  deleteRule,
-  getConditions,
-  saveCondition,
-  deleteCondition,
-  getWrites,
-  saveWrite,
-  deleteWrite,
-  evaluateRule,
-  getDevices,
+  getRules, saveRule, deleteRule, getConditions, saveCondition, deleteCondition,
+  getWrites, saveWrite, deleteWrite, evaluateRule, simulateRule, getFireHistoryChart, getDevices,
 } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
+
+use([CanvasRenderer, LineChart, BarChart, GridComponent, TooltipComponent, DataZoomComponent, MarkLineComponent, MarkPointComponent]);
 
 const RULE_ACTION_TYPES = ["ALARM_NATIVE", "WEBHOOK", "EVENT", "WRITE"];
 const RULE_ACTION_TEXT: Record<string, string> = { ALARM_NATIVE: "原生告警", WEBHOOK: "Webhook", EVENT: "事件", WRITE: "写回 PLC" };
@@ -144,11 +128,7 @@ function openEdit(r: PlcRule) {
 
 function parseActionConfig(raw?: string | null): Record<string, any> {
   if (!raw || !raw.trim()) return {};
-  try {
-    return JSON.parse(raw) as Record<string, any>;
-  } catch {
-    return {};
-  }
+  try { return JSON.parse(raw) as Record<string, any>; } catch { return {}; }
 }
 
 function mergeActionConfig(): string {
@@ -187,10 +167,8 @@ async function saveForm() {
 
 async function onDeleteRule(r: PlcRule) {
   const ok = await confirm({
-    title: "删除规则",
-    message: `删除规则 ${r.ruleCode} 将同时删除其条件和写回动作，确定？`,
-    danger: true,
-    confirmText: "确认删除",
+    title: "删除规则", message: `删除规则 ${r.ruleCode} 将同时删除其条件和写回动作，确定？`,
+    danger: true, confirmText: "确认删除",
   });
   if (!ok) return;
   try {
@@ -219,7 +197,9 @@ const condLoading = ref(false);
 
 async function selectRule(r: PlcRule) {
   selected.value = r;
+  chartData.value = [];
   await Promise.all([loadConditions(r.id!), loadWrites(r.id!)]);
+  loadChartData(r.ruleCode);
 }
 async function loadConditions(ruleId: number) {
   condLoading.value = true;
@@ -334,12 +314,16 @@ async function onDeleteWrite(w: PlcRuleWrite) {
   }
 }
 
-// ==================== 手动评估 ====================
+// ==================== 手动评估与模拟执行 ====================
 const evalOpen = ref(false);
 const evalLoading = ref(false);
+const evalMode = ref<"live" | "simulate">("live");
 const evalResult = ref<RuleEvalResult | null>(null);
+const mockValues = ref<Record<string, string>>({});
+
 async function runEvaluate() {
   if (!selected.value) return;
+  evalMode.value = "live";
   evalLoading.value = true;
   try {
     evalResult.value = await evaluateRule(selected.value.ruleCode);
@@ -350,6 +334,194 @@ async function runEvaluate() {
     evalLoading.value = false;
   }
 }
+
+function openSimulate() {
+  if (!selected.value || !conditions.value.length) return toast("info", "请先选择一条含条件的规则");
+  evalMode.value = "simulate";
+  // 初始化 mock 值，以条件别名/变量名为键
+  const mocks: Record<string, string> = {};
+  for (const c of conditions.value) {
+    const key = c.alias || c.varName || `addr_${c.varAddress}`;
+    if (key) mocks[key] = c.expectedValue ?? "";
+  }
+  mockValues.value = mocks;
+  evalResult.value = null;
+  evalOpen.value = true;
+}
+
+async function runSimulate() {
+  if (!selected.value) return;
+  evalLoading.value = true;
+  try {
+    // 将字符串 mock 值转为适当类型
+    const parsed: Record<string, any> = {};
+    for (const [k, v] of Object.entries(mockValues.value)) {
+      if (v === "" || v === undefined) { parsed[k] = null; continue; }
+      const num = Number(v);
+      parsed[k] = isNaN(num) ? v : num;
+    }
+    evalResult.value = await simulateRule(selected.value.ruleCode, parsed);
+  } catch (e: any) {
+    toast("error", e?.message || "模拟执行失败");
+  } finally {
+    evalLoading.value = false;
+  }
+}
+
+// ==================== 触发历史图表 ====================
+const chartRange = ref("24");
+const chartData = ref<PlcRuleFireHistory[]>([]);
+const chartLoading = ref(false);
+
+const HISTORY_RANGES = [
+  { label: "1 小时", value: "1" },
+  { label: "6 小时", value: "6" },
+  { label: "24 小时", value: "24" },
+  { label: "7 天", value: "168" },
+];
+
+async function loadChartData(ruleCode: string) {
+  chartLoading.value = true;
+  try {
+    chartData.value = await getFireHistoryChart(ruleCode, Number(chartRange.value));
+  } catch (e: any) {
+    chartData.value = [];
+  } finally {
+    chartLoading.value = false;
+  }
+}
+
+function onChartRangeChange(val: string) {
+  chartRange.value = val;
+  if (selected.value) loadChartData(selected.value.ruleCode);
+}
+
+/** 图表 ECharts 配置 */
+const chartOption = computed(() => {
+  const points = chartData.value;
+  if (!points.length) return null;
+
+  // 时间轴
+  const times = points.map((p) => p.createTime ?? "");
+  // 状态值：0=不满足，1=满足
+  const values = points.map((p) => (p.satisfied ? 1 : 0));
+
+  // 触发标记
+  const markData = points
+    .filter((p) => p.triggered)
+    .map((p) => ({
+      name: "触发",
+      value: p.createTime,
+      xAxis: p.createTime,
+      yAxis: p.satisfied ? 1.05 : 0.5,
+    }));
+
+  return {
+    tooltip: {
+      trigger: "axis",
+      formatter: (params: any[]) => {
+        if (!params?.length) return "";
+        const idx = params[0].dataIndex;
+        const p = points[idx];
+        if (!p) return "";
+        const state = p.satisfied ? "满足" : "不满足";
+        const trigger = p.triggered ? " ✅ 已触发" : "";
+        let detail = "";
+        if (p.captured) {
+          try {
+            const cap = JSON.parse(p.captured);
+            detail = Object.entries(cap)
+              .map(([k, v]) => `${k}=${v}`)
+              .join(", ");
+          } catch {}
+        }
+        return `<div style="font-size:12px">
+          <b>${p.createTime}</b><br/>
+          状态：<span style="color:${p.satisfied ? "#22c55e" : "#94a3b8"}">${state}</span>${trigger}
+          ${detail ? `<br/>捕获值：${detail}` : ""}
+        </div>`;
+      },
+    },
+    grid: { left: 50, right: 20, top: 30, bottom: 30 },
+    xAxis: {
+      type: "category",
+      data: times,
+      axisLabel: {
+        fontSize: 11,
+        color: "#94a3b8",
+        formatter: (v: string) => (v ? v.slice(11, 16) : ""),
+      },
+      axisLine: { lineStyle: { color: "#e2e8f0" } },
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: "value",
+      min: -0.2,
+      max: 1.3,
+      splitNumber: 1,
+      axisLabel: {
+        fontSize: 11,
+        color: "#94a3b8",
+        formatter: (v: number) => (v === 0 ? "不满足" : v === 1 ? "满足" : ""),
+      },
+      axisLine: { show: false },
+      splitLine: { lineStyle: { color: "#f1f5f9", type: "dashed" } },
+    },
+    series: [
+      {
+        type: "line",
+        data: values,
+        step: "end",
+        smooth: false,
+        showSymbol: points.length <= 40,
+        symbolSize: 6,
+        lineStyle: { width: 2, color: "#3b82f6" },
+        areaStyle: {
+          color: {
+            type: "linear",
+            x: 0, y: 0, x2: 0, y2: 1,
+            colorStops: [
+              { offset: 0, color: "rgba(59, 130, 246, 0.25)" },
+              { offset: 1, color: "rgba(59, 130, 246, 0.02)" },
+            ],
+          },
+        },
+        itemStyle: {
+          color: (params: any) => {
+            const p = points[params.dataIndex];
+            if (!p) return "#94a3b8";
+            if (p.triggered) return "#f59e0b";
+            return p.satisfied ? "#22c55e" : "#94a3b8";
+          },
+        },
+        markPoint: markData.length
+          ? {
+              data: markData,
+              symbol: "pin",
+              symbolSize: 32,
+              itemStyle: { color: "#f59e0b" },
+              label: {
+                show: true,
+                formatter: "!",
+                fontSize: 14,
+                fontWeight: "bold",
+                color: "#fff",
+              },
+            }
+          : undefined,
+      },
+    ],
+    dataZoom: points.length > 30
+      ? [
+          {
+            type: "inside",
+            start: Math.max(0, 100 - (30 / points.length) * 100),
+            end: 100,
+          },
+        ]
+      : undefined,
+  };
+});
 </script>
 
 <template>
@@ -418,6 +590,9 @@ async function runEvaluate() {
           <div class="head-actions" v-if="selected">
             <button class="btn btn-sm" @click="runEvaluate" :disabled="evalLoading">
               <ListChecks :size="14" /> 手动评估
+            </button>
+            <button class="btn btn-sm" @click="openSimulate" :disabled="!conditions.length">
+              <Beaker :size="14" /> 模拟执行
             </button>
           </div>
         </div>
@@ -492,6 +667,37 @@ async function runEvaluate() {
                 <tr v-if="!writes.length && !writeLoading"><td colspan="7" class="empty-mini">暂无写回动作</td></tr>
               </tbody>
             </table>
+          </div>
+
+          <!-- 触发历史图表 -->
+          <div class="sec">
+            <div class="sec-head">
+              <Activity :size="15" />
+              <span>触发历史</span>
+              <span v-if="chartData.length" class="mono muted">({{ chartData.length }} 次状态变化)</span>
+              <div class="head-right">
+                <div class="range-tabs">
+                  <button
+                    v-for="r in HISTORY_RANGES"
+                    :key="r.value"
+                    class="range-tab"
+                    :class="{ active: chartRange === r.value }"
+                    @click="onChartRangeChange(r.value)"
+                  >{{ r.label }}</button>
+                </div>
+                <button class="btn btn-sm" @click="loadChartData(selected?.ruleCode ?? '')" :disabled="chartLoading">
+                  <RefreshCw :size="12" :class="{ spin: chartLoading }" />
+                </button>
+              </div>
+            </div>
+            <div class="hist-chart-wrap">
+              <div v-if="chartLoading" class="empty-mini" style="padding:24px 0;">加载中...</div>
+              <v-chart v-else-if="chartOption" class="hist-chart" :option="chartOption" autoresize />
+              <div v-else class="empty-mini" style="padding:24px 0;">
+                <Activity :size="24" />
+                <p>该时间范围内没有状态变化记录</p>
+              </div>
+            </div>
           </div>
         </template>
         <div v-else class="empty-mini pad">
@@ -571,7 +777,7 @@ async function runEvaluate() {
               </label>
             </div>
             <label class="field">
-              <span class="field-lbl">告警消息模板 <em class="hint">支持 {deviceCode} 与 ${变量别名} 占位符</em></span>
+              <span class="field-lbl">告警消息模板</span>
               <textarea v-model="form.alarmConfig.message" class="input txt" rows="2" placeholder="如：设备 {deviceCode} 超重，当前重量 ${weight} kg" />
             </label>
           </div>
@@ -699,8 +905,31 @@ async function runEvaluate() {
       </template>
     </Drawer>
 
-    <!-- 评估结果 -->
-    <Drawer v-model:open="evalOpen" title="规则评估结果" :width="560">
+    <!-- 评估/模拟结果抽屉 -->
+    <Drawer v-model:open="evalOpen" :title="evalMode === 'live' ? '实时评估结果' : '模拟执行结果'" :width="620">
+      <!-- 模式切换标签 -->
+      <div class="eval-tabs">
+        <button class="eval-tab" :class="{ active: evalMode === 'live' }" @click="evalMode = 'live'; evalResult = null; runEvaluate()">
+          <ListChecks :size="14" /> 实时评估
+        </button>
+        <button class="eval-tab" :class="{ active: evalMode === 'simulate' }" @click="evalMode = 'simulate'">
+          <Beaker :size="14" /> 模拟执行
+        </button>
+      </div>
+
+      <!-- 模拟执行：mock 值输入 -->
+      <div v-if="evalMode === 'simulate'" class="mock-section">
+        <div class="mock-grid">
+          <div v-for="(val, key) in mockValues" :key="key" class="mock-field">
+            <span class="mock-label mono">{{ key }}</span>
+            <input v-model="mockValues[key]" class="input mono" placeholder="输入模拟值" />
+          </div>
+        </div>
+        <button class="btn btn-primary" :disabled="evalLoading" @click="runSimulate" style="margin-top:10px;width:100%;">
+          <Beaker :size="15" /> {{ evalLoading ? "模拟中…" : "运行模拟" }}
+        </button>
+      </div>
+
       <template v-if="evalResult">
         <div class="eval-head">
           <span class="badge" :class="evalResult.satisfied ? 'badge-success' : 'badge-muted'">
@@ -757,16 +986,16 @@ async function runEvaluate() {
 .page { display: flex; flex-direction: column; gap: 14px; }
 
 .head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.stats { display: flex; gap: 10px; }
+.stats { display: flex; gap: 6px; }
 .stat {
-  display: flex; flex-direction: column; gap: 2px; min-width: 92px;
-  padding: 8px 14px; border-radius: var(--radius-sm);
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  padding: 4px 10px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface-2);
 }
-.stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+.stat .num { font-size: 15px; font-weight: 700; font-family: var(--mono); color: var(--text); line-height: 1; }
 .stat.s-on .num { color: var(--success); }
 .stat.s-cond .num { color: var(--info); }
-.stat .lbl { font-size: 12px; color: var(--text-2); }
+.stat .lbl { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .in-search { width: 220px; }
 .upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
@@ -847,8 +1076,12 @@ async function runEvaluate() {
   font-size: 12px; font-weight: 600; white-space: nowrap;
 }
 .tbl td { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.tbl.mini { font-size: 11.5px; }
+.tbl.mini th { font-size: 11px; padding: 5px 8px; }
+.tbl.mini td { padding: 5px 8px; }
 .ops { white-space: nowrap; }
 .muted-txt { color: var(--text-muted); }
+.muted { color: var(--text-muted); }
 .chip-val {
   font-size: 12px; padding: 2px 8px; border-radius: 999px;
   background: var(--primary-soft); color: var(--primary-600);
@@ -867,6 +1100,31 @@ async function runEvaluate() {
   padding: 10px; font-size: 12px; overflow-x: auto; margin: 6px 0 0;
 }
 
+/* 评估/模拟标签 */
+.eval-tabs {
+  display: flex; gap: 6px; margin-bottom: 14px;
+  border-bottom: 1px solid var(--border); padding-bottom: 10px;
+}
+.eval-tab {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: var(--radius-sm);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-2);
+  transition: all 0.15s;
+}
+.eval-tab:hover { border-color: var(--primary); color: var(--primary); }
+.eval-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+/* 模拟值输入 */
+.mock-section { margin-bottom: 16px; }
+.mock-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.mock-field {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.mock-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field.full { grid-column: 1 / -1; }
@@ -877,8 +1135,6 @@ async function runEvaluate() {
   display: flex; flex-direction: column; gap: 12px;
 }
 .alarm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.alarm-config .field-lbl { display: flex; align-items: baseline; gap: 6px; }
-.hint { font-style: normal; font-size: 11px; color: var(--text-muted); font-weight: 400; }
 .chk-row { display: flex; gap: 16px; flex-wrap: wrap; }
 .chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); cursor: pointer; }
 .chk input { accent-color: var(--primary); }
@@ -886,4 +1142,17 @@ async function runEvaluate() {
 .switch-row.full { grid-column: 1 / -1; }
 .switch-row input { accent-color: var(--primary); }
 .txt { resize: vertical; font-family: var(--mono); font-size: 12px; }
+
+/* 触发历史图表 */
+.hist-chart-wrap { margin-bottom: 4px; }
+.hist-chart { width: 100%; height: 200px; }
+.head-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.range-tabs { display: flex; gap: 3px; }
+.range-tab {
+  padding: 2px 8px; font-size: 11px; border-radius: 4px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text-2); cursor: pointer; transition: all 0.12s;
+}
+.range-tab:hover { border-color: var(--primary); color: var(--primary); }
+.range-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
 </style>

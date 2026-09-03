@@ -6,6 +6,8 @@ import com.warehouse.wcs.plc.entity.PlcRuleEntity;
 import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.core.PlcRuleActionExecutor;
 import com.warehouse.wcs.plc.enums.PlcDataType;
+import com.warehouse.wcs.plc.service.PlcRuleFireHistoryService;
+import com.warehouse.wcs.plc.entity.PlcRuleFireHistoryEntity;
 import com.warehouse.wcs.plc.service.PlcRuleService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
@@ -18,10 +20,12 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * PLC 复合条件规则引擎（增强版，覆盖大多数开发场景）
@@ -53,6 +57,7 @@ public class PlcRuleEngine {
     private final PlcRuleService ruleService;
     private final PlcVariableService variableService;
     private final PlcIoRouter readWriteService;
+    private final PlcRuleFireHistoryService fireHistoryService;
     private final Map<String, PlcRuleActionExecutor> executorMap = new ConcurrentHashMap<>();
 
     /** ruleCode → 上次是否有效成立（EDGE 去重用，含 hold 稳态） */
@@ -65,10 +70,12 @@ public class PlcRuleEngine {
     public PlcRuleEngine(PlcRuleService ruleService,
                          PlcVariableService variableService,
                          PlcIoRouter readWriteService,
+                         PlcRuleFireHistoryService fireHistoryService,
                          List<PlcRuleActionExecutor> executors) {
         this.ruleService = ruleService;
         this.variableService = variableService;
         this.readWriteService = readWriteService;
+        this.fireHistoryService = fireHistoryService;
         for (PlcRuleActionExecutor ex : executors) {
             executorMap.put(ex.getActionType().toUpperCase(), ex);
         }
@@ -186,6 +193,74 @@ public class PlcRuleEngine {
         }
         lastSatisfied.put(rule.getRuleCode(), effective);
 
+        // 记录评估历史：触发时写一条 + 条件恢复时写一条（下降沿）
+        boolean fireTrigger = fire && fireIfMatch;
+        boolean recovery = !effective && prev;
+        if (fireTrigger || recovery) {
+            recordHistory(rule, conditions, logicTrue, fireTrigger, captured, detail, null);
+        }
+
+        return new RuleEvalResult(logicTrue, captured, detail);
+    }
+
+    /**
+     * 模拟执行——使用传入的 mock 值代替从 PLC 读取，不触发动作。
+     *
+     * @param rule      规则
+     * @param mockValues 变量名/别名 → 模拟值
+     * @return 评估结果
+     */
+    public RuleEvalResult simulate(PlcRuleEntity rule, Map<String, Object> mockValues) {
+        List<PlcRuleConditionEntity> conditions = ruleService.listConditions(rule.getId());
+        if (conditions.isEmpty()) {
+            return new RuleEvalResult(false, new HashMap<>(), new ArrayList<>());
+        }
+        Map<String, Object> captured = new HashMap<>();
+        Map<String, Boolean> varOk = new HashMap<>();
+        List<ConditionResult> detail = new ArrayList<>();
+
+        for (PlcRuleConditionEntity c : conditions) {
+            String varKey = (c.getAlias() != null && !c.getAlias().isEmpty())
+                    ? c.getAlias() : c.getVarName();
+            Object mockVal = (varKey != null) ? mockValues.get(varKey) : null;
+            ConditionResult cr;
+            try {
+                Object cmpValue = applyBitIndex(c, mockVal);
+                boolean ok = evaluateCondition(c, cmpValue);
+                if (varKey != null) {
+                    varOk.put(varKey, ok);
+                    captured.put(varKey, mockVal);
+                }
+                cr = new ConditionResult(c, mockVal, ok);
+            } catch (Exception e) {
+                if (varKey != null) {
+                    varOk.put(varKey, false);
+                }
+                cr = new ConditionResult(c, null, false, e.getMessage());
+            }
+            detail.add(cr);
+        }
+
+        // 逻辑求值
+        boolean logicTrue;
+        String expr = rule.getLogicExpr();
+        if (expr != null && !expr.trim().isEmpty()) {
+            try {
+                logicTrue = LogicEvaluator.eval(expr, varOk);
+            } catch (Exception e) {
+                logicTrue = false;
+            }
+        } else {
+            boolean all = true;
+            for (Boolean b : varOk.values()) {
+                if (!b) { all = false; break; }
+            }
+            logicTrue = !varOk.isEmpty() && all;
+        }
+
+        // 模拟执行不触发动作，但记录历史
+        recordHistory(rule, conditions, logicTrue, false, captured, detail, mockValues);
+
         return new RuleEvalResult(logicTrue, captured, detail);
     }
 
@@ -220,6 +295,43 @@ public class PlcRuleEngine {
             }
         }
         log.info("PLC 规则触发 rule={} payload={}", rule.getRuleCode(), payload);
+    }
+
+    /** 记录规则评估历史（异步写入数据库，不阻塞主流程） */
+    private void recordHistory(PlcRuleEntity rule, List<PlcRuleConditionEntity> conditions,
+                               boolean satisfied, boolean triggered,
+                               Map<String, Object> captured,
+                               List<ConditionResult> detail,
+                               Map<String, Object> mockValues) {
+        try {
+            PlcRuleFireHistoryEntity h = new PlcRuleFireHistoryEntity();
+            h.setRuleCode(rule.getRuleCode());
+            h.setRuleName(rule.getRuleName());
+            // 取第一个条件所属设备作为主设备
+            String dev = conditions.isEmpty() ? null : conditions.get(0).getDeviceCode();
+            h.setDeviceCode(dev);
+            h.setSatisfied(satisfied);
+            h.setTriggered(triggered);
+            h.setCaptured(OM.writeValueAsString(captured));
+            h.setDetail(OM.writeValueAsString(detail.stream().map(cr -> {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("deviceCode", cr.getCondition().getDeviceCode());
+                m.put("varName", cr.getCondition().getVarName());
+                m.put("varAddress", cr.getCondition().getVarAddress());
+                m.put("operator", cr.getCondition().getOperator());
+                m.put("expectedValue", cr.getCondition().getExpectedValue());
+                m.put("alias", cr.getCondition().getAlias());
+                m.put("value", cr.getValue());
+                m.put("ok", cr.isOk());
+                m.put("error", cr.getError());
+                return m;
+            }).collect(Collectors.toList())));
+            h.setActionType(triggered ? rule.getActionType() : null);
+            h.setPayload(null);
+            fireHistoryService.insert(h);
+        } catch (Exception e) {
+            log.warn("记录规则评估历史失败 rule={}: {}", rule.getRuleCode(), e.getMessage());
+        }
     }
 
     // ==================== 取值 / 求值 ====================

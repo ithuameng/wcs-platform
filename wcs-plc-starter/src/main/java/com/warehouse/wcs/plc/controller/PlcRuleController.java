@@ -2,13 +2,17 @@ package com.warehouse.wcs.plc.controller;
 
 import com.warehouse.wcs.plc.entity.PlcRuleConditionEntity;
 import com.warehouse.wcs.plc.entity.PlcRuleEntity;
+import com.warehouse.wcs.plc.entity.PlcRuleFireHistoryEntity;
 import com.warehouse.wcs.plc.entity.PlcRuleWriteEntity;
 import com.warehouse.wcs.plc.engine.PlcRuleEngine;
+import com.warehouse.wcs.plc.service.PlcRuleFireHistoryService;
 import com.warehouse.wcs.plc.service.PlcRuleService;
 import com.warehouse.wcs.plc.service.PlcRuleWriteService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,7 +21,8 @@ import java.util.Map;
 /**
  * PLC 复合条件规则 REST API（路径前缀 /api/plc/rule）
  *
- * 提供规则头 + 条件的增删改查、缓存刷新，以及「手动评估（不触发）」用于调试。
+ * 提供规则头 + 条件的增删改查、缓存刷新，以及「手动评估」和「模拟执行」用于调试，
+ * 以及「触发历史」查询用于可视化时间线。
  */
 @RestController
 @RequestMapping("/api/plc/rule")
@@ -27,11 +32,16 @@ public class PlcRuleController {
     private final PlcRuleService ruleService;
     private final PlcRuleEngine ruleEngine;
     private final PlcRuleWriteService writeService;
+    private final PlcRuleFireHistoryService fireHistoryService;
 
-    public PlcRuleController(PlcRuleService ruleService, PlcRuleEngine ruleEngine, PlcRuleWriteService writeService) {
+    public PlcRuleController(PlcRuleService ruleService,
+                             PlcRuleEngine ruleEngine,
+                             PlcRuleWriteService writeService,
+                             PlcRuleFireHistoryService fireHistoryService) {
         this.ruleService = ruleService;
         this.ruleEngine = ruleEngine;
         this.writeService = writeService;
+        this.fireHistoryService = fireHistoryService;
     }
 
     // ==================== 规则头 ====================
@@ -161,7 +171,7 @@ public class PlcRuleController {
         }
     }
 
-    /** 手动评估某规则（不触发动作），返回是否满足 + 各条件当前值与捕获值，便于调试 */
+    /** 手动评估某规则（从 PLC 读实时值，不触发动作），返回是否满足 + 各条件明细 */
     @PostMapping("/evaluate/{ruleCode}")
     public Map<String, Object> evaluate(@PathVariable String ruleCode) {
         try {
@@ -170,32 +180,113 @@ public class PlcRuleController {
                 return fail("规则不存在: " + ruleCode);
             }
             PlcRuleEngine.RuleEvalResult res = ruleEngine.evaluate(rule, false);
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("ruleCode", ruleCode);
-            data.put("satisfied", res.isSatisfied());
-            data.put("captured", res.getCaptured());
-            List<Map<String, Object>> detail = new ArrayList<>();
-            for (PlcRuleEngine.ConditionResult cr : res.getDetail()) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("deviceCode", cr.getCondition().getDeviceCode());
-                m.put("varName", cr.getCondition().getVarName());
-                m.put("varAddress", cr.getCondition().getVarAddress());
-                m.put("operator", cr.getCondition().getOperator());
-                m.put("expectedValue", cr.getCondition().getExpectedValue());
-                m.put("alias", cr.getCondition().getAlias());
-                m.put("value", cr.getValue());
-                m.put("ok", cr.isOk());
-                m.put("error", cr.getError());
-                detail.add(m);
+            return buildEvalResponse(ruleCode, res);
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /**
+     * 模拟执行——传入 mock 值代替 PLC 实时值，预览规则是否满足，不触发动作。
+     *
+     * 请求体：{ "ruleCode": "...", "mockValues": { "alias1": 1, "alias2": 50 } }
+     */
+    @PostMapping("/simulate")
+    public Map<String, Object> simulate(@RequestBody Map<String, Object> body) {
+        try {
+            String ruleCode = (String) body.get("ruleCode");
+            if (ruleCode == null || ruleCode.isEmpty()) {
+                return fail("ruleCode 不能为空");
             }
-            data.put("detail", detail);
-            return ok("data", data);
+            PlcRuleEntity rule = ruleService.getByCode(ruleCode);
+            if (rule == null) {
+                return fail("规则不存在: " + ruleCode);
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> mockValues = (Map<String, Object>) body.getOrDefault("mockValues", new LinkedHashMap<>());
+            PlcRuleEngine.RuleEvalResult res = ruleEngine.simulate(rule, mockValues);
+            return buildEvalResponse(ruleCode, res);
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 查询触发历史（最近 N 条，按时间倒序，用于列表展示） */
+    @GetMapping("/fire-history")
+    public Map<String, Object> fireHistory(@RequestParam String ruleCode,
+                                           @RequestParam(defaultValue = "20") int limit) {
+        try {
+            if (ruleCode == null || ruleCode.isEmpty()) {
+                return fail("ruleCode 不能为空");
+            }
+            List<PlcRuleFireHistoryEntity> list = fireHistoryService.getRecentByRule(ruleCode, limit);
+            return ok("data", toFireHistoryList(list));
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 查询触发历史（按时间范围，升序，用于图表展示） */
+    @GetMapping("/fire-history/chart")
+    public Map<String, Object> fireHistoryChart(@RequestParam String ruleCode,
+                                                @RequestParam(defaultValue = "24") int hours) {
+        try {
+            if (ruleCode == null || ruleCode.isEmpty()) {
+                return fail("ruleCode 不能为空");
+            }
+            List<PlcRuleFireHistoryEntity> list = fireHistoryService.getByRuleAndTimeRange(ruleCode, hours);
+            return ok("data", toFireHistoryList(list));
         } catch (Exception e) {
             return fail(e.getMessage());
         }
     }
 
     // ==================== 工具 ====================
+
+    private List<Map<String, Object>> toFireHistoryList(List<PlcRuleFireHistoryEntity> list) {
+        List<Map<String, Object>> data = new ArrayList<>();
+        for (PlcRuleFireHistoryEntity h : list) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", h.getId());
+            m.put("ruleCode", h.getRuleCode());
+            m.put("ruleName", h.getRuleName());
+            m.put("deviceCode", h.getDeviceCode());
+            m.put("satisfied", h.getSatisfied());
+            m.put("triggered", h.getTriggered());
+            m.put("captured", h.getCaptured());
+            m.put("detail", h.getDetail());
+            m.put("actionType", h.getActionType());
+            m.put("createTime", h.getCreateTime() != null
+                    ? h.getCreateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                    : null);
+            data.add(m);
+        }
+        return data;
+    }
+
+    /** 构建评估响应（evaluate / simulate 共用） */
+    private Map<String, Object> buildEvalResponse(String ruleCode, PlcRuleEngine.RuleEvalResult res) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("ruleCode", ruleCode);
+        data.put("satisfied", res.isSatisfied());
+        data.put("captured", res.getCaptured());
+        List<Map<String, Object>> detail = new ArrayList<>();
+        for (PlcRuleEngine.ConditionResult cr : res.getDetail()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("deviceCode", cr.getCondition().getDeviceCode());
+            m.put("varName", cr.getCondition().getVarName());
+            m.put("varAddress", cr.getCondition().getVarAddress());
+            m.put("operator", cr.getCondition().getOperator());
+            m.put("expectedValue", cr.getCondition().getExpectedValue());
+            m.put("alias", cr.getCondition().getAlias());
+            m.put("value", cr.getValue());
+            m.put("ok", cr.isOk());
+            m.put("error", cr.getError());
+            detail.add(m);
+        }
+        data.put("detail", detail);
+        return ok("data", data);
+    }
 
     private Map<String, Object> toRuleMap(PlcRuleEntity r) {
         Map<String, Object> m = new LinkedHashMap<>();

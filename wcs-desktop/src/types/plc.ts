@@ -151,6 +151,20 @@ export interface RuleEvalResult {
   detail: RuleEvalDetail[];
 }
 
+// ===== 规则触发历史 =====
+export interface PlcRuleFireHistory {
+  id: number;
+  ruleCode: string;
+  ruleName?: string | null;
+  deviceCode?: string | null;
+  satisfied: boolean;
+  triggered: boolean;
+  captured?: string | null;
+  detail?: string | null;
+  actionType?: string | null;
+  createTime?: string | null;
+}
+
 // ===== 告警 =====
 export interface PlcAlarm {
   id: number;
