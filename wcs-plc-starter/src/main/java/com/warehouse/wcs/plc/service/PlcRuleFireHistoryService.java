@@ -94,4 +94,9 @@ public class PlcRuleFireHistoryService {
         }
         return result;
     }
+
+    /** 获取所有规则的触发统计（触发次数 + 最近触发时间） */
+    public List<Map<String, Object>> getFireStats() {
+        return historyMapper.selectFireStats();
+    }
 }

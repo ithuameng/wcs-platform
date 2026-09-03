@@ -259,6 +259,11 @@ export function getFireHistoryChart(ruleCode: string, hours?: number): Promise<P
   return http.get(`/plc/rule/fire-history/chart?${params}`).then(unwrap);
 }
 
+/** 查询所有规则的触发统计 */
+export function getFireStats(): Promise<{ ruleCode: string; fireCount: number; lastFireTime: string }[]> {
+  return http.get("/plc/rule/fire-history/stats").then(unwrap);
+}
+
 // ==================== 变量值历史 ====================
 export function getVariableHistory(params: {
   deviceCode: string;

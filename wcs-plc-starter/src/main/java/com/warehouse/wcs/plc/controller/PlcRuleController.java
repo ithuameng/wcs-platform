@@ -241,6 +241,16 @@ public class PlcRuleController {
         }
     }
 
+    /** 查询所有规则的触发统计（触发次数 + 最近触发时间） */
+    @GetMapping("/fire-history/stats")
+    public Map<String, Object> fireStats() {
+        try {
+            return ok("data", fireHistoryService.getFireStats());
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
     // ==================== 工具 ====================
 
     private List<Map<String, Object>> toFireHistoryList(List<PlcRuleFireHistoryEntity> list) {

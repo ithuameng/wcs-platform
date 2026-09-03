@@ -17,7 +17,7 @@ import {
 } from "@/types/plc";
 import {
   getRules, saveRule, deleteRule, getConditions, saveCondition, deleteCondition,
-  getWrites, saveWrite, deleteWrite, evaluateRule, simulateRule, getFireHistoryChart, getDevices,
+  getWrites, saveWrite, deleteWrite, evaluateRule, simulateRule, getFireHistoryChart, getFireStats, getDevices,
 } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -38,12 +38,22 @@ const selected = ref<PlcRule | null>(null);
 const loading = ref(false);
 const lastUpdate = ref("--");
 const keyword = ref("");
+const fireStats = ref<Record<string, { fireCount: number; lastFireTime: string | null }>>({});
 
 async function fetchData() {
   loading.value = true;
   try {
-    rules.value = await getRules();
-    devices.value = await getDevices();
+    const [rulesResult, devicesResult, statsResult] = await Promise.all([
+      getRules(), getDevices(), getFireStats().catch(() => []),
+    ]);
+    rules.value = rulesResult;
+    devices.value = devicesResult;
+    // 将 stats 转为 map
+    const sm: Record<string, { fireCount: number; lastFireTime: string | null }> = {};
+    for (const s of statsResult) {
+      sm[s.ruleCode] = { fireCount: s.fireCount, lastFireTime: s.lastFireTime };
+    }
+    fireStats.value = sm;
     lastUpdate.value = new Date().toLocaleTimeString();
     if (selected.value) {
       const keep = rules.value.find((r) => r.id === selected.value!.id);
@@ -522,6 +532,11 @@ const chartOption = computed(() => {
       : undefined,
   };
 });
+
+function formatTime(t?: string | null): string {
+  if (!t) return "--";
+  return t.length > 19 ? t.slice(5, 19) : t;
+}
 </script>
 
 <template>
@@ -564,6 +579,10 @@ const chartOption = computed(() => {
               <div class="rule-tags">
                 <span class="badge badge-muted">{{ r.conditionCount ?? 0 }} 条件</span>
                 <span v-for="a in (r.actionType || '').split(',').filter(Boolean)" :key="a" class="badge badge-info">{{ RULE_ACTION_TEXT[a] || a }}</span>
+              </div>
+              <div class="rule-stats" v-if="fireStats[r.ruleCode]">
+                <span class="stat-item"><b>{{ fireStats[r.ruleCode].fireCount }}</b> 次触发</span>
+                <span class="stat-item muted" v-if="fireStats[r.ruleCode].lastFireTime">{{ formatTime(fireStats[r.ruleCode].lastFireTime) }}</span>
               </div>
             </div>
             <div class="rule-side">
@@ -986,16 +1005,16 @@ const chartOption = computed(() => {
 .page { display: flex; flex-direction: column; gap: 14px; }
 
 .head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
-.stats { display: flex; gap: 6px; }
+.stats { display: flex; gap: 10px; }
 .stat {
-  display: flex; align-items: center; gap: 6px; min-width: 0;
-  padding: 4px 10px; border-radius: var(--radius-sm);
+  display: flex; flex-direction: column; gap: 2px; min-width: 92px;
+  padding: 8px 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface-2);
 }
-.stat .num { font-size: 15px; font-weight: 700; font-family: var(--mono); color: var(--text); line-height: 1; }
+.stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
 .stat.s-on .num { color: var(--success); }
 .stat.s-cond .num { color: var(--info); }
-.stat .lbl { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.stat .lbl { font-size: 12px; color: var(--text-2); }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .in-search { width: 220px; }
 .upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
@@ -1036,6 +1055,10 @@ const chartOption = computed(() => {
 .trigger.off { background: var(--surface-3); color: var(--text-muted); text-decoration: line-through; }
 .rule-name { font-size: 12px; color: var(--text-muted); margin: 2px 0 4px; }
 .rule-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.rule-stats { display: flex; gap: 8px; margin-top: 3px; font-size: 11px; }
+.rule-stats .stat-item { color: var(--text-muted); }
+.rule-stats .stat-item b { color: var(--text); font-weight: 700; }
+.rule-stats .stat-item.muted { color: var(--text-muted); }
 .rule-side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 .rule-ops { display: flex; gap: 3px; opacity: 0; transition: opacity 0.15s; }
 .rule:hover .rule-ops { opacity: 1; }
