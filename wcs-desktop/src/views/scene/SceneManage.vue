@@ -723,6 +723,16 @@ async function activateScene(code: string) {
   }
 }
 
+function scrollTo(pos: "top" | "bottom") {
+  const el = pos === "top" ? document.querySelector(".detail-layout") : document.querySelector(".detail-layout :last-child");
+  if (pos === "top") {
+    document.querySelector(".detail-head")?.scrollIntoView({ behavior: "smooth" });
+  } else {
+    const sections = document.querySelectorAll(".detail-main > .card");
+    if (sections.length) sections[sections.length - 1].scrollIntoView({ behavior: "smooth", block: "end" });
+  }
+}
+
 async function confirmDelete(code: string) {
   const scene = scenes.value.find((s) => s.sceneCode === code);
   if (!scene) return;
@@ -932,6 +942,11 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
             <button class="btn" @click="showStrategyModal(null)"><Search :size="15" /> 可用策略</button>
           </template>
         </div>
+      </div>
+
+      <div class="scroll-fab">
+        <button class="fab-btn" @click="scrollTo('top')" title="回到顶部"><span>&#8593;</span></button>
+        <button class="fab-btn" @click="scrollTo('bottom')" title="跳转到底部"><span>&#8595;</span></button>
       </div>
 
       <div class="detail-layout">
@@ -1587,6 +1602,39 @@ export default { name: "SceneManage" };
 /* ===== 详情 ===== */
 .detail-layout { display: flex; flex-direction: column; gap: 16px; }
 .detail-main { display: flex; flex-direction: column; gap: 16px; }
+.scroll-fab {
+  position: fixed;
+  right: 28px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 50;
+}
+.fab-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-2);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-size: 16px;
+  line-height: 1;
+}
+.fab-btn:hover {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+  transform: translateY(-1px);
+}
+.fab-btn:active {
+  transform: translateY(0);
+}
 .btn-warn { color: var(--warning); border-color: var(--warning-soft); }
 .btn-warn:hover { background: var(--warning); border-color: var(--warning); color: #fff; }
 
