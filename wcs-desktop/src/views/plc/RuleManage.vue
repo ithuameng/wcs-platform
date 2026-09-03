@@ -428,6 +428,13 @@ async function onChartPointClick(historyId: number) {
     toast("success", "所有动作均已成功");
     return;
   }
+  const ok = await confirm({
+    title: "重试动作",
+    message: `确定要重试 ${firstFailed.actionType} 动作吗？`,
+    danger: true,
+    confirmText: "重试",
+  });
+  if (!ok) return;
   try {
     const result = await retryAction(firstFailed.id);
     if (result?.success) {
@@ -482,13 +489,19 @@ const chartOption = computed(() => {
   // 触发标记
   const markData = points
     .filter((p) => p.triggered)
-    .map((p) => ({
-      name: "触发",
-      value: p.createTime,
-      xAxis: p.createTime,
-      yAxis: p.satisfied ? 1.05 : 0.5,
-      historyId: p.id,
-    }));
+    .map((p) => {
+      const logs = actionLogsMap.value[p.id];
+      const hasFailed = logs?.some((a: any) => !a.success);
+      return {
+        name: "触发",
+        value: p.createTime,
+        xAxis: p.createTime,
+        yAxis: p.satisfied ? 1.05 : 0.5,
+        historyId: p.id,
+        itemStyle: { color: hasFailed ? "#ef4444" : "#22c55e" },
+        label: { show: true, formatter: hasFailed ? "✗" : "✓", fontSize: 14, fontWeight: "bold", color: "#fff" },
+      };
+    });
 
   return {
     tooltip: {
@@ -591,14 +604,6 @@ const chartOption = computed(() => {
               data: markData,
               symbol: "pin",
               symbolSize: 32,
-              itemStyle: { color: "#f59e0b" },
-              label: {
-                show: true,
-                formatter: "!",
-                fontSize: 14,
-                fontWeight: "bold",
-                color: "#fff",
-              },
             }
           : undefined,
       },
