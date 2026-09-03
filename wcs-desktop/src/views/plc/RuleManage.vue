@@ -17,7 +17,7 @@ import {
 } from "@/types/plc";
 import {
   getRules, saveRule, deleteRule, getConditions, saveCondition, deleteCondition,
-  getWrites, saveWrite, deleteWrite, evaluateRule, simulateRule, getFireHistoryChart, getFireStats, getDevices,
+  getWrites, saveWrite, deleteWrite, evaluateRule, simulateRule, getFireHistoryChart, getFireStats, getActionLogs, retryAction, getDevices,
 } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -390,14 +390,77 @@ const HISTORY_RANGES = [
   { label: "7 天", value: "168" },
 ];
 
+const actionLogsMap = ref<Record<number, { actionType: string; success: boolean; durationMs: number; errorMessage: string | null }[]>>({});
+
 async function loadChartData(ruleCode: string) {
   chartLoading.value = true;
+  actionLogsMap.value = {};
   try {
     chartData.value = await getFireHistoryChart(ruleCode, Number(chartRange.value));
+    // 并行加载触发过的历史记录的动作日志
+    const triggeredIds = chartData.value.filter((p) => p.triggered).map((p) => p.id);
+    if (triggeredIds.length) {
+      const logEntries = await Promise.all(
+        triggeredIds.map((id) => getActionLogs(id).catch(() => []))
+      );
+      const map: Record<number, any[]> = {};
+      for (let i = 0; i < triggeredIds.length; i++) {
+        if (logEntries[i]?.length) map[triggeredIds[i]] = logEntries[i];
+      }
+      actionLogsMap.value = map;
+    }
   } catch (e: any) {
     chartData.value = [];
   } finally {
     chartLoading.value = false;
+  }
+}
+
+/** 点击图表标记时触发：重试第一条失败的动作 */
+async function onChartPointClick(historyId: number) {
+  const logs = actionLogsMap.value[historyId];
+  if (!logs?.length) {
+    toast("info", "该触发点没有动作记录");
+    return;
+  }
+  const firstFailed = logs.find((a: any) => !a.success);
+  if (!firstFailed) {
+    toast("success", "所有动作均已成功");
+    return;
+  }
+  try {
+    const result = await retryAction(firstFailed.id);
+    if (result?.success) {
+      // 更新本地缓存，避免重新加载
+      firstFailed.success = true;
+      firstFailed.errorMessage = null;
+      firstFailed.durationMs = result.durationMs || 0;
+      toast("success", "重试成功");
+    } else {
+      toast("error", "重试失败: " + (result?.message || "未知错误"));
+    }
+  } catch (e: any) {
+    toast("error", "重试失败: " + (e?.message || "未知错误"));
+  }
+}
+
+/** 点击图表事件：处理 markPoint（感叹号标记）点击 */
+function onChartClick(params: any) {
+  if (!params) return;
+  // 点击的是 markPoint（感叹号标记）
+  if (params.componentType === 'markPoint') {
+    const historyId = params.data?.historyId;
+    if (historyId) {
+      onChartPointClick(historyId);
+    }
+    return;
+  }
+  // 点击的是普通数据点
+  if (params.dataIndex !== undefined) {
+    const p = chartData.value[params.dataIndex];
+    if (p && p.triggered) {
+      onChartPointClick(p.id);
+    }
   }
 }
 
@@ -424,11 +487,15 @@ const chartOption = computed(() => {
       value: p.createTime,
       xAxis: p.createTime,
       yAxis: p.satisfied ? 1.05 : 0.5,
+      historyId: p.id,
     }));
 
   return {
     tooltip: {
       trigger: "axis",
+      enterable: true,
+      hideDelay: 800,
+      transitionDuration: 0,
       formatter: (params: any[]) => {
         if (!params?.length) return "";
         const idx = params[0].dataIndex;
@@ -445,11 +512,26 @@ const chartOption = computed(() => {
               .join(", ");
           } catch {}
         }
-        return `<div style="font-size:12px">
-          <b>${p.createTime}</b><br/>
-          状态：<span style="color:${p.satisfied ? "#22c55e" : "#94a3b8"}">${state}</span>${trigger}
-          ${detail ? `<br/>捕获值：${detail}` : ""}
-        </div>`;
+        let actionHtml = "";
+        if (p.triggered && actionLogsMap.value[p.id]?.length) {
+          const logs = actionLogsMap.value[p.id];
+          let items = [];
+          for (let i = 0; i < logs.length; i++) {
+            const a = logs[i];
+            const icon = a.success ? "&#10003;" : "&#10007;";
+            const color = a.success ? "#22c55e" : "#ef4444";
+            let item = "<span style='color:" + color + "'>" + icon + " " + a.actionType + "</span> " + a.durationMs + "ms";
+            if (a.errorMessage) item += " &middot; " + a.errorMessage;
+            items.push(item);
+          }
+          actionHtml = "<br/><hr style='margin:4px 0;border:none;border-top:1px solid #e2e8f0'/><b>动作执行：</b><br/>" + items.join("<br/>");
+        }
+        return "<div style='font-size:12px'>" +
+          "<b>" + p.createTime + "</b><br/>" +
+          "状态：<span style='color:" + (p.satisfied ? "#22c55e" : "#94a3b8") + "'>" + state + "</span>" + trigger +
+          (detail ? "<br/>捕获值：" + detail : "") +
+          actionHtml +
+          "</div>";
       },
     },
     grid: { left: 50, right: 20, top: 30, bottom: 30 },
@@ -711,7 +793,7 @@ function formatTime(t?: string | null): string {
             </div>
             <div class="hist-chart-wrap">
               <div v-if="chartLoading" class="empty-mini" style="padding:24px 0;">加载中...</div>
-              <v-chart v-else-if="chartOption" class="hist-chart" :option="chartOption" autoresize />
+              <v-chart v-else-if="chartOption" class="hist-chart" :option="chartOption" autoresize @click="onChartClick" />
               <div v-else class="empty-mini" style="padding:24px 0;">
                 <Activity :size="24" />
                 <p>该时间范围内没有状态变化记录</p>
@@ -1169,6 +1251,17 @@ function formatTime(t?: string | null): string {
 /* 触发历史图表 */
 .hist-chart-wrap { margin-bottom: 4px; }
 .hist-chart { width: 100%; height: 200px; }
+/* ECharts tooltip 跟随主题 */
+:deep(.echarts-tooltip) {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--text) !important;
+  border-radius: 8px !important;
+}
+:deep(.echarts-tooltip .echarts-tooltip-content) {
+  background: var(--surface-2) !important;
+  color: var(--text) !important;
+}
 .head-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .range-tabs { display: flex; gap: 3px; }
 .range-tab {

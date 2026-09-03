@@ -1,13 +1,8 @@
 package com.warehouse.wcs.plc.controller;
 
-import com.warehouse.wcs.plc.entity.PlcRuleConditionEntity;
-import com.warehouse.wcs.plc.entity.PlcRuleEntity;
-import com.warehouse.wcs.plc.entity.PlcRuleFireHistoryEntity;
-import com.warehouse.wcs.plc.entity.PlcRuleWriteEntity;
+import com.warehouse.wcs.plc.entity.*;
 import com.warehouse.wcs.plc.engine.PlcRuleEngine;
-import com.warehouse.wcs.plc.service.PlcRuleFireHistoryService;
-import com.warehouse.wcs.plc.service.PlcRuleService;
-import com.warehouse.wcs.plc.service.PlcRuleWriteService;
+import com.warehouse.wcs.plc.service.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
@@ -33,15 +28,18 @@ public class PlcRuleController {
     private final PlcRuleEngine ruleEngine;
     private final PlcRuleWriteService writeService;
     private final PlcRuleFireHistoryService fireHistoryService;
+    private final PlcRuleActionLogService actionLogService;
 
     public PlcRuleController(PlcRuleService ruleService,
                              PlcRuleEngine ruleEngine,
                              PlcRuleWriteService writeService,
-                             PlcRuleFireHistoryService fireHistoryService) {
+                             PlcRuleFireHistoryService fireHistoryService,
+                             PlcRuleActionLogService actionLogService) {
         this.ruleService = ruleService;
         this.ruleEngine = ruleEngine;
         this.writeService = writeService;
         this.fireHistoryService = fireHistoryService;
+        this.actionLogService = actionLogService;
     }
 
     // ==================== 规则头 ====================
@@ -246,6 +244,62 @@ public class PlcRuleController {
     public Map<String, Object> fireStats() {
         try {
             return ok("data", fireHistoryService.getFireStats());
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 查询动作执行日志（按触发历史ID） */
+    @GetMapping("/action-log/{historyId}")
+    public Map<String, Object> actionLog(@PathVariable Long historyId) {
+        try {
+            List<PlcRuleActionLogEntity> list = actionLogService.getByHistoryId(historyId);
+            List<Map<String, Object>> data = new ArrayList<>();
+            for (PlcRuleActionLogEntity log : list) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", log.getId());
+                m.put("historyId", log.getHistoryId());
+                m.put("ruleCode", log.getRuleCode());
+                m.put("actionType", log.getActionType());
+                m.put("success", log.getSuccess());
+                m.put("durationMs", log.getDurationMs());
+                m.put("errorMessage", log.getErrorMessage());
+                m.put("actionSummary", log.getActionSummary());
+                m.put("createTime", log.getCreateTime() != null
+                        ? log.getCreateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                        : null);
+                data.add(m);
+            }
+            return ok("data", data);
+        } catch (Exception e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    /** 手动重试一条失败的动作（重试成功则更新原记录，失败不新增） */
+    @PostMapping("/action-log/{id}/retry")
+    public Map<String, Object> retryAction(@PathVariable Long id) {
+        try {
+            PlcRuleActionLogEntity original = actionLogService.getById(id);
+            if (original == null) {
+                return fail("动作日志不存在: " + id);
+            }
+            // 执行重试
+            Map<String, Object> retryResult = ruleEngine.retryAction(
+                    original.getRuleCode(), original.getActionType(), original.getActionSummary());
+            boolean success = (Boolean) retryResult.get("success");
+            Object dur = retryResult.get("durationMs");
+            if (success) {
+                // 重试成功：更新原记录为成功
+                original.setSuccess(true);
+                original.setDurationMs(dur instanceof Number ? ((Number) dur).longValue() : 0);
+                original.setErrorMessage(null);
+                actionLogService.update(original);
+                return ok("data", original);
+            } else {
+                // 重试失败：不新增记录，返回错误
+                return fail((String) retryResult.get("errorMessage"));
+            }
         } catch (Exception e) {
             return fail(e.getMessage());
         }

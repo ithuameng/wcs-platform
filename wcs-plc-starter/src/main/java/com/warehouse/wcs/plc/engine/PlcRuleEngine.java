@@ -8,6 +8,8 @@ import com.warehouse.wcs.plc.core.PlcRuleActionExecutor;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcRuleFireHistoryService;
 import com.warehouse.wcs.plc.entity.PlcRuleFireHistoryEntity;
+import com.warehouse.wcs.plc.service.PlcRuleActionLogService;
+import com.warehouse.wcs.plc.entity.PlcRuleActionLogEntity;
 import com.warehouse.wcs.plc.service.PlcRuleService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
@@ -58,6 +60,7 @@ public class PlcRuleEngine {
     private final PlcVariableService variableService;
     private final PlcIoRouter readWriteService;
     private final PlcRuleFireHistoryService fireHistoryService;
+    private final PlcRuleActionLogService actionLogService;
     private final Map<String, PlcRuleActionExecutor> executorMap = new ConcurrentHashMap<>();
 
     /** ruleCode → 上次是否有效成立（EDGE 去重用，含 hold 稳态） */
@@ -71,11 +74,13 @@ public class PlcRuleEngine {
                          PlcVariableService variableService,
                          PlcIoRouter readWriteService,
                          PlcRuleFireHistoryService fireHistoryService,
+                         PlcRuleActionLogService actionLogService,
                          List<PlcRuleActionExecutor> executors) {
         this.ruleService = ruleService;
         this.variableService = variableService;
         this.readWriteService = readWriteService;
         this.fireHistoryService = fireHistoryService;
+        this.actionLogService = actionLogService;
         for (PlcRuleActionExecutor ex : executors) {
             executorMap.put(ex.getActionType().toUpperCase(), ex);
         }
@@ -187,17 +192,19 @@ public class PlcRuleEngine {
         }
         if (fire) {
             lastFiredTime.put(rule.getRuleCode(), now);
-            if (fireIfMatch) {
-                fire(rule, captured);
-            }
         }
         lastSatisfied.put(rule.getRuleCode(), effective);
 
-        // 记录评估历史：触发时写一条 + 条件恢复时写一条（下降沿）
+        // 记录评估历史：先写历史（获取ID），再触发动作（动作日志关联historyId）
         boolean fireTrigger = fire && fireIfMatch;
         boolean recovery = !effective && prev;
+        Long historyId = null;
         if (fireTrigger || recovery) {
-            recordHistory(rule, conditions, logicTrue, fireTrigger, captured, detail, null);
+            historyId = recordHistory(rule, conditions, logicTrue, fireTrigger, captured, detail, null);
+        }
+        // 触发动作（此时 historyId 已生成，动作日志可关联）
+        if (fireTrigger) {
+            fire(rule, captured, historyId);
         }
 
         return new RuleEvalResult(logicTrue, captured, detail);
@@ -273,7 +280,7 @@ public class PlcRuleEngine {
         return (((v >> bit) & 1) != 0) ? 1 : 0;
     }
 
-    private void fire(PlcRuleEntity rule, Map<String, Object> captured) {
+    private void fire(PlcRuleEntity rule, Map<String, Object> captured, Long historyId) {
         String payload = resolveTemplate(rule.getPayloadTemplate(), captured);
         String types = rule.getActionType();
         if (types == null || types.trim().isEmpty()) {
@@ -286,19 +293,49 @@ public class PlcRuleEngine {
             PlcRuleActionExecutor ex = executorMap.get(tt);
             if (ex == null) {
                 log.warn("未找到动作执行器 actionType={}, rule={}", tt, rule.getRuleCode());
+                recordActionLog(rule.getRuleCode(), tt, false, 0, "未找到动作执行器: " + tt, payload, historyId);
                 continue;
             }
+            long start = System.currentTimeMillis();
             try {
                 ex.execute(rule, payload, captured);
+                long cost = System.currentTimeMillis() - start;
+                log.info("动作执行成功 {} rule={} cost={}ms", tt, rule.getRuleCode(), cost);
+                recordActionLog(rule.getRuleCode(), tt, true, cost, null, payload, historyId);
             } catch (Exception e) {
-                log.error("动作执行器异常 {} rule={} : {}", tt, rule.getRuleCode(), e.getMessage());
+                long cost = System.currentTimeMillis() - start;
+                String errMsg = e.getMessage();
+                log.error("动作执行器异常 {} rule={} : {}", tt, rule.getRuleCode(), errMsg);
+                recordActionLog(rule.getRuleCode(), tt, false, cost, errMsg, payload, historyId);
             }
         }
-        log.info("PLC 规则触发 rule={} payload={}", rule.getRuleCode(), payload);
+    }
+
+    /** 记录动作执行日志 */
+    private void recordActionLog(String ruleCode, String actionType, boolean success,
+                                  long durationMs, String errorMessage, String payload, Long historyId) {
+        try {
+            PlcRuleActionLogEntity log = new PlcRuleActionLogEntity();
+            log.setRuleCode(ruleCode);
+            log.setActionType(actionType);
+            log.setSuccess(success);
+            log.setDurationMs(durationMs);
+            log.setErrorMessage(errorMessage);
+            log.setHistoryId(historyId);
+            log.setActionSummary(truncate(payload, 200));
+            actionLogService.insert(log);
+        } catch (Exception e) {
+            log.warn("记录动作执行日志失败 rule={} action={}: {}", ruleCode, actionType, e.getMessage());
+        }
+    }
+
+    /** 截断长字符串 */
+    private static String truncate(String s, int max) {
+        return s != null && s.length() > max ? s.substring(0, max) + "..." : s;
     }
 
     /** 记录规则评估历史（异步写入数据库，不阻塞主流程） */
-    private void recordHistory(PlcRuleEntity rule, List<PlcRuleConditionEntity> conditions,
+    private Long recordHistory(PlcRuleEntity rule, List<PlcRuleConditionEntity> conditions,
                                boolean satisfied, boolean triggered,
                                Map<String, Object> captured,
                                List<ConditionResult> detail,
@@ -329,9 +366,45 @@ public class PlcRuleEngine {
             h.setActionType(triggered ? rule.getActionType() : null);
             h.setPayload(null);
             fireHistoryService.insert(h);
+            return h.getId();
         } catch (Exception e) {
             log.warn("记录规则评估历史失败 rule={}: {}", rule.getRuleCode(), e.getMessage());
+            return null;
         }
+    }
+
+    /** 手动重试单条动作——根据 actionLog 信息重新执行动作 */
+    public Map<String, Object> retryAction(String ruleCode, String actionType, String payload) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        PlcRuleEntity rule = ruleService.getByCode(ruleCode);
+        if (rule == null) {
+            result.put("success", false);
+            result.put("errorMessage", "规则不存在: " + ruleCode);
+            return result;
+        }
+        String tt = actionType.toUpperCase();
+        PlcRuleActionExecutor ex = executorMap.get(tt);
+        if (ex == null) {
+            result.put("success", false);
+            result.put("errorMessage", "未找到动作执行器: " + tt);
+            return result;
+        }
+        Map<String, Object> emptyCaptured = new HashMap<>();
+        long start = System.currentTimeMillis();
+        try {
+            ex.execute(rule, payload, emptyCaptured);
+            long cost = System.currentTimeMillis() - start;
+            log.info("重试成功 {} rule={} cost={}ms", tt, ruleCode, cost);
+            result.put("success", true);
+            result.put("durationMs", cost);
+        } catch (Exception e) {
+            long cost = System.currentTimeMillis() - start;
+            log.error("重试失败 {} rule={} : {}", tt, ruleCode, e.getMessage());
+            result.put("success", false);
+            result.put("durationMs", cost);
+            result.put("errorMessage", e.getMessage());
+        }
+        return result;
     }
 
     // ==================== 取值 / 求值 ====================

@@ -264,6 +264,20 @@ export function getFireStats(): Promise<{ ruleCode: string; fireCount: number; l
   return http.get("/plc/rule/fire-history/stats").then(unwrap);
 }
 
+/** 查询动作执行日志（按触发历史ID） */
+export function getActionLogs(historyId: number): Promise<{
+  id: number; historyId: number; ruleCode: string; actionType: string;
+  success: boolean; durationMs: number; errorMessage: string | null;
+  actionSummary: string | null; createTime: string;
+}[]> {
+  return http.get(`/plc/rule/action-log/${historyId}`).then(unwrap);
+}
+
+/** 重试一条失败的动作 */
+export function retryAction(logId: number): Promise<any> {
+  return http.post(`/plc/rule/action-log/${logId}/retry`).then((r) => r.data);
+}
+
 // ==================== 变量值历史 ====================
 export function getVariableHistory(params: {
   deviceCode: string;

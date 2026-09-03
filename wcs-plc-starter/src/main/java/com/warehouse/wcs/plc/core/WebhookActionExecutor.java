@@ -84,6 +84,7 @@ public class WebhookActionExecutor implements PlcRuleActionExecutor {
         } catch (Exception e) {
             System.err.println("[WebhookActionExecutor] 规则 " + rule.getRuleCode()
                     + " Webhook 推送失败: " + e.getMessage());
+            throw new RuntimeException("Webhook 推送失败: " + rule.getRuleCode() + " -> " + e.getMessage(), e);
         }
     }
 
