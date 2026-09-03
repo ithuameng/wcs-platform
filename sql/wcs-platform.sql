@@ -11,7 +11,7 @@
  Target Server Version : 50744
  File Encoding         : 65001
 
- Date: 03/09/2026 09:17:52
+ Date: 03/09/2026 13:25:18
 */
 
 SET NAMES utf8mb4;
@@ -391,7 +391,7 @@ CREATE TABLE `t_audit_log`  (
   INDEX `idx_operate_type`(`operate_type`) USING BTREE,
   INDEX `idx_target_type`(`target_type`) USING BTREE,
   INDEX `idx_create_time`(`create_time`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 120 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '操作审计日志表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 134 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '操作审计日志表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_audit_log
@@ -515,6 +515,20 @@ INSERT INTO `t_audit_log` VALUES (116, 'anonymous', 'WRITE_VAR', 'VARIABLE', NUL
 INSERT INTO `t_audit_log` VALUES (117, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-S7-02\",\"varName\":\"conveyorFwd\",\"value\":false}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 3, '2026-09-01 13:43:03');
 INSERT INTO `t_audit_log` VALUES (118, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-S7-02\",\"varName\":\"conveyorFwd\",\"value\":false}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 3, '2026-09-01 13:43:04');
 INSERT INTO `t_audit_log` VALUES (119, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-S7-02\",\"varName\":\"conveyorFwd\",\"value\":false}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 5, '2026-09-01 13:43:04');
+INSERT INTO `t_audit_log` VALUES (120, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-IO-02\",\"varName\":\"dock01\",\"value\":false}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 17, '2026-09-03 09:19:17');
+INSERT INTO `t_audit_log` VALUES (121, 'anonymous', 'SAVE', 'VARIABLE', NULL, NULL, '保存变量', '{\"entity\":{\"id\":18,\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"varAddress\":\"4x100\",\"dataType\":\"REAL\",\"readWrite\":\"READ_WRITE\",\"writeVerify\":false,\"pollEnable\":false,\"pollInterval\":1000,\"strLength\":0,\"remark\":\"空气压力 MPa\",\"createTime\":null,\"updateTime\":null}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 9, '2026-09-03 09:51:30');
+INSERT INTO `t_audit_log` VALUES (122, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":3}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 5, '2026-09-03 09:51:43');
+INSERT INTO `t_audit_log` VALUES (123, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":3}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 5, '2026-09-03 09:52:48');
+INSERT INTO `t_audit_log` VALUES (124, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":7}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 3, '2026-09-03 09:53:03');
+INSERT INTO `t_audit_log` VALUES (125, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":3}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 3, '2026-09-03 09:53:13');
+INSERT INTO `t_audit_log` VALUES (126, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":33}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 3, '2026-09-03 09:53:33');
+INSERT INTO `t_audit_log` VALUES (127, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":12}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 3, '2026-09-03 10:02:30');
+INSERT INTO `t_audit_log` VALUES (128, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":2}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 5, '2026-09-03 10:41:08');
+INSERT INTO `t_audit_log` VALUES (129, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":23}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 4, '2026-09-03 10:41:45');
+INSERT INTO `t_audit_log` VALUES (130, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":3}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 2, '2026-09-03 10:42:13');
+INSERT INTO `t_audit_log` VALUES (131, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":6}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 11, '2026-09-03 11:25:44');
+INSERT INTO `t_audit_log` VALUES (132, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":1}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 5, '2026-09-03 11:25:51');
+INSERT INTO `t_audit_log` VALUES (133, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"DEV-MB-02\",\"varName\":\"airPressure\",\"value\":0}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 10, '2026-09-03 11:30:47');
 
 -- ----------------------------
 -- Table structure for t_custom_strategy
@@ -1804,7 +1818,7 @@ CREATE TABLE `t_plc_device_stats`  (
   UNIQUE INDEX `uk_device_date`(`device_code`, `stat_date`) USING BTREE,
   INDEX `idx_device_code`(`device_code`) USING BTREE,
   INDEX `idx_status`(`current_status`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 32 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备运行统计表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 34 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备运行统计表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_device_stats
@@ -1840,6 +1854,8 @@ INSERT INTO `t_plc_device_stats` VALUES (28, 'DEV-MB-02', '2026-09-01', 0, 1, 2,
 INSERT INTO `t_plc_device_stats` VALUES (29, 'DEV-IO-02', '2026-09-01', 0, 1, 0, 0, 14, 8, NULL, '2026-09-01 13:41:44', 'OFFLINE', '2026-09-01 11:30:54', '2026-09-01 11:30:54');
 INSERT INTO `t_plc_device_stats` VALUES (30, 'DEV-S7-02', '2026-09-01', 0, 1, 0, 0, 102, 85, NULL, '2026-09-01 13:41:43', 'OFFLINE', '2026-09-01 13:13:39', '2026-09-01 13:13:39');
 INSERT INTO `t_plc_device_stats` VALUES (31, 'DEV-S7-02', '2026-09-03', 0, 0, 24, 24, 0, 0, NULL, NULL, 'ONLINE', '2026-09-03 09:01:14', '2026-09-03 09:01:14');
+INSERT INTO `t_plc_device_stats` VALUES (32, 'DEV-IO-02', '2026-09-03', 0, 0, 0, 0, 1, 1, NULL, NULL, 'OFFLINE', '2026-09-03 09:19:17', '2026-09-03 09:19:17');
+INSERT INTO `t_plc_device_stats` VALUES (33, 'DEV-MB-02', '2026-09-03', 0, 0, 1192, 1192, 12, 12, NULL, NULL, 'ONLINE', '2026-09-03 09:51:34', '2026-09-03 09:51:34');
 
 -- ----------------------------
 -- Table structure for t_plc_product
@@ -1943,9 +1959,34 @@ CREATE TABLE `t_plc_rule`  (
 -- ----------------------------
 -- Records of t_plc_rule
 -- ----------------------------
-INSERT INTO `t_plc_rule` VALUES (1, 'RULE-PRESSURE-LOW', '空压机气压过低告警', 0, 'EDGE', 0, NULL, 0, 10000, 'FAIL', 'ALARM_NATIVE', '{\"alarmLevel\":\"CRITICAL\",\"alarmType\":\"OVER_LIMIT\",\"message\":\"设备 {deviceCode} 气压过低: ${press}MPa\"}', '{\"deviceCode\":\"${deviceCode}\",\"press\":${press}}', '空压机压力 < 6.0 MPa 触发本地告警', '2026-08-09 09:00:00', '2026-09-03 09:06:42');
+INSERT INTO `t_plc_rule` VALUES (1, 'RULE-PRESSURE-LOW', '空压机气压过低告警', 0, 'EDGE', 0, NULL, 0, 10000, 'FAIL', 'ALARM_NATIVE', '{\"alarmLevel\":\"CRITICAL\",\"alarmType\":\"OVER_LIMIT\",\"message\":\"设备 {deviceCode} 气压过低: ${press}MPa\"}', '{\"deviceCode\":\"${deviceCode}\",\"press\":${press}}', '空压机压力 < 6.0 MPa 触发本地告警', '2026-08-09 09:00:00', '2026-09-03 10:01:01');
 INSERT INTO `t_plc_rule` VALUES (2, 'RULE-STACK-LEVEL', '堆高超限停输送', 0, 'EDGE', 0, NULL, 0, 5000, 'FAIL', 'WRITE,EVENT', '{\"url\":\"http://localhost:8080/api/wcs/stack/callback\",\"method\":\"POST\"}', '{\"deviceCode\":\"${deviceCode}\",\"height\":${height}}', '堆高 > 12 层 → 写停止输送 + 通知业务', '2026-08-09 09:00:00', '2026-08-12 09:07:17');
-INSERT INTO `t_plc_rule` VALUES (3, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 0, 'LEVEL', 1000, NULL, 2000, 0, 'SKIP', 'WEBHOOK', '{\"url\":\"http://localhost:8080/api/wcs/dock/occupied\",\"method\":\"POST\"}', '{\"deviceCode\":\"${deviceCode}\",\"occupied\":${occupied}}', '出库口1光电遮挡持续2秒 → 上报占用', '2026-08-09 09:00:00', '2026-09-01 13:01:26');
+INSERT INTO `t_plc_rule` VALUES (3, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 0, 'EDGE', 1000, '', 0, 0, 'SKIP', 'WEBHOOK', '{\"url\":\"http://localhost:8080/api/wcs/dock/occupied\",\"method\":\"POST\"}', '{\"deviceCode\":\"${deviceCode}\",\"occupied\":${occupied}}', '出库口1光电遮挡持续2秒 → 上报占用', '2026-08-09 09:00:00', '2026-09-03 13:22:05');
+
+-- ----------------------------
+-- Table structure for t_plc_rule_action_log
+-- ----------------------------
+DROP TABLE IF EXISTS `t_plc_rule_action_log`;
+CREATE TABLE `t_plc_rule_action_log`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `history_id` bigint(20) NULL DEFAULT NULL COMMENT '关联触发历史ID',
+  `rule_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '规则编码',
+  `action_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '动作类型',
+  `success` tinyint(1) NULL DEFAULT 0 COMMENT '是否成功',
+  `duration_ms` bigint(20) NULL DEFAULT 0 COMMENT '执行耗时(ms)',
+  `error_message` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '错误信息',
+  `action_summary` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '动作参数摘要',
+  `create_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_rule_code`(`rule_code`) USING BTREE,
+  INDEX `idx_history_id`(`history_id`) USING BTREE,
+  INDEX `idx_create_time`(`create_time`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 137 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '规则动作执行日志' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_plc_rule_action_log
+-- ----------------------------
+INSERT INTO `t_plc_rule_action_log` VALUES (136, 117, 'RULE-DOCK-OCCUPIED', 'WEBHOOK', 0, 42, 'Webhook 推送失败: RULE-DOCK-OCCUPIED -> I/O error on POST request for \"http://localhost:8080/api/wcs/dock/occupied\": Connection refused: connect', '{\"deviceCode\":\"${deviceCode}\",\"occupied\":${occupied}}', '2026-09-03 12:55:44');
 
 -- ----------------------------
 -- Table structure for t_plc_rule_condition
@@ -1996,11 +2037,59 @@ CREATE TABLE `t_plc_rule_fire_history`  (
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_rule_code`(`rule_code`) USING BTREE,
   INDEX `idx_create_time`(`create_time`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '规则触发历史记录' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 118 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '规则触发历史记录' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_rule_fire_history
 -- ----------------------------
+INSERT INTO `t_plc_rule_fire_history` VALUES (70, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 5}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 5, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:43:55');
+INSERT INTO `t_plc_rule_fire_history` VALUES (71, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 5}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 5, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:43:55');
+INSERT INTO `t_plc_rule_fire_history` VALUES (72, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 5}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 5, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:43:55');
+INSERT INTO `t_plc_rule_fire_history` VALUES (73, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 5}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 5, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:43:56');
+INSERT INTO `t_plc_rule_fire_history` VALUES (74, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 5}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 5, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:43:56');
+INSERT INTO `t_plc_rule_fire_history` VALUES (75, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 5}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 5, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:43:56');
+INSERT INTO `t_plc_rule_fire_history` VALUES (76, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 5}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 5, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:43:56');
+INSERT INTO `t_plc_rule_fire_history` VALUES (77, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 5}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 5, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:43:56');
+INSERT INTO `t_plc_rule_fire_history` VALUES (78, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:50:48');
+INSERT INTO `t_plc_rule_fire_history` VALUES (79, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 3}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 3, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:52:01');
+INSERT INTO `t_plc_rule_fire_history` VALUES (80, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 09:52:20');
+INSERT INTO `t_plc_rule_fire_history` VALUES (81, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 09:52:21');
+INSERT INTO `t_plc_rule_fire_history` VALUES (82, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 09:52:22');
+INSERT INTO `t_plc_rule_fire_history` VALUES (83, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 09:52:23');
+INSERT INTO `t_plc_rule_fire_history` VALUES (84, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 09:52:24');
+INSERT INTO `t_plc_rule_fire_history` VALUES (85, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 09:52:25');
+INSERT INTO `t_plc_rule_fire_history` VALUES (86, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 0, 0, '{\"press\": 7}', '[{\"ok\": false, \"alias\": \"press\", \"error\": null, \"value\": 7, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 09:53:03');
+INSERT INTO `t_plc_rule_fire_history` VALUES (87, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 3}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 3, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 09:53:14');
+INSERT INTO `t_plc_rule_fire_history` VALUES (88, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 0, 0, '{\"press\": 33}', '[{\"ok\": false, \"alias\": \"press\", \"error\": null, \"value\": 33, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:01:23');
+INSERT INTO `t_plc_rule_fire_history` VALUES (89, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": null}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": null, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:01:30');
+INSERT INTO `t_plc_rule_fire_history` VALUES (90, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": null}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": null, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:01:31');
+INSERT INTO `t_plc_rule_fire_history` VALUES (91, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 0, 0, '{\"press\": 6}', '[{\"ok\": false, \"alias\": \"press\", \"error\": null, \"value\": 6, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:01:48');
+INSERT INTO `t_plc_rule_fire_history` VALUES (92, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 0, 0, '{\"press\": 6}', '[{\"ok\": false, \"alias\": \"press\", \"error\": null, \"value\": 6, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:01:50');
+INSERT INTO `t_plc_rule_fire_history` VALUES (93, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": null}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": null, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:02:39');
+INSERT INTO `t_plc_rule_fire_history` VALUES (94, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 0, 0, '{\"press\": 6}', '[{\"ok\": false, \"alias\": \"press\", \"error\": null, \"value\": 6, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:04:25');
+INSERT INTO `t_plc_rule_fire_history` VALUES (95, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 2}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 2, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:04:26');
+INSERT INTO `t_plc_rule_fire_history` VALUES (96, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 10:04:49');
+INSERT INTO `t_plc_rule_fire_history` VALUES (97, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 0, 0, '{\"press\": 6}', '[{\"ok\": false, \"alias\": \"press\", \"error\": null, \"value\": 6, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:36:29');
+INSERT INTO `t_plc_rule_fire_history` VALUES (98, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 2}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 2, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:37:36');
+INSERT INTO `t_plc_rule_fire_history` VALUES (99, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": null}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": null, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:37:39');
+INSERT INTO `t_plc_rule_fire_history` VALUES (100, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 0, 0, '{\"press\": 7}', '[{\"ok\": false, \"alias\": \"press\", \"error\": null, \"value\": 7, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:37:45');
+INSERT INTO `t_plc_rule_fire_history` VALUES (101, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 2}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 2, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 10:41:16');
+INSERT INTO `t_plc_rule_fire_history` VALUES (102, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 0, 0, '{\"press\": 23}', '[{\"ok\": false, \"alias\": \"press\", \"error\": null, \"value\": 23, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:41:53');
+INSERT INTO `t_plc_rule_fire_history` VALUES (103, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 0, '{\"press\": 2}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 2, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 10:42:02');
+INSERT INTO `t_plc_rule_fire_history` VALUES (104, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 3}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 3, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 10:42:13');
+INSERT INTO `t_plc_rule_fire_history` VALUES (105, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 10:52:59');
+INSERT INTO `t_plc_rule_fire_history` VALUES (106, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 11:07:22');
+INSERT INTO `t_plc_rule_fire_history` VALUES (107, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 11:11:36');
+INSERT INTO `t_plc_rule_fire_history` VALUES (108, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 11:23:50');
+INSERT INTO `t_plc_rule_fire_history` VALUES (109, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 0, 0, '{\"press\": 6}', '[{\"ok\": false, \"alias\": \"press\", \"error\": null, \"value\": 6, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', NULL, NULL, '2026-09-03 11:25:45');
+INSERT INTO `t_plc_rule_fire_history` VALUES (110, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 1}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 1, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 11:25:52');
+INSERT INTO `t_plc_rule_fire_history` VALUES (111, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 11:26:35');
+INSERT INTO `t_plc_rule_fire_history` VALUES (112, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 11:29:08');
+INSERT INTO `t_plc_rule_fire_history` VALUES (113, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 11:32:08');
+INSERT INTO `t_plc_rule_fire_history` VALUES (114, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 11:36:21');
+INSERT INTO `t_plc_rule_fire_history` VALUES (115, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 11:40:27');
+INSERT INTO `t_plc_rule_fire_history` VALUES (116, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 12:54:34');
+INSERT INTO `t_plc_rule_fire_history` VALUES (117, 'RULE-DOCK-OCCUPIED', '出库口占用通知', 'DEV-MB-02', 1, 1, '{\"press\": 0}', '[{\"ok\": true, \"alias\": \"press\", \"error\": null, \"value\": 0, \"varName\": \"airPressure\", \"operator\": \"LT\", \"deviceCode\": \"DEV-MB-02\", \"varAddress\": \"4x100\", \"expectedValue\": \"6.0\"}]', 'WEBHOOK', NULL, '2026-09-03 12:55:44');
 
 -- ----------------------------
 -- Table structure for t_plc_rule_write
@@ -2068,7 +2157,7 @@ INSERT INTO `t_plc_variable` VALUES (14, 'DEV-S7-03', 'sysReady', 'M0.0', 'BOOL'
 INSERT INTO `t_plc_variable` VALUES (15, 'DEV-S7-03', 'startCmd', 'DB1.DBX1.0', 'BOOL', 'WRITE', 0, 1000, 0, 1, '启动命令(写后校验)', '2026-08-09 09:00:00', '2026-08-09 09:00:00');
 INSERT INTO `t_plc_variable` VALUES (16, 'DEV-S7-03', 'stopCmd', 'DB1.DBX1.1', 'BOOL', 'WRITE', 0, 1000, 0, 1, '停止命令(写后校验)', '2026-08-09 09:00:00', '2026-08-09 09:00:00');
 INSERT INTO `t_plc_variable` VALUES (17, 'DEV-S7-03', 'speedSet', 'DB1.DBD12', 'REAL', 'WRITE', 0, 1000, 0, 0, '速度设定', '2026-08-09 09:00:00', '2026-08-09 09:00:00');
-INSERT INTO `t_plc_variable` VALUES (18, 'DEV-MB-02', 'airPressure', '4x100', 'REAL', 'READ', 0, 1000, 0, 0, '空气压力 MPa', '2026-08-09 09:00:00', '2026-08-09 09:00:00');
+INSERT INTO `t_plc_variable` VALUES (18, 'DEV-MB-02', 'airPressure', '4x100', 'REAL', 'READ_WRITE', 0, 1000, 0, 0, '空气压力 MPa', '2026-08-09 09:00:00', '2026-09-03 09:51:30');
 INSERT INTO `t_plc_variable` VALUES (19, 'DEV-MB-02', 'runHours', '4x102', 'REAL', 'READ', 0, 1000, 0, 0, '累计运行小时', '2026-08-09 09:00:00', '2026-08-09 09:00:00');
 INSERT INTO `t_plc_variable` VALUES (20, 'DEV-MB-02', 'motorFreq', '4x104', 'REAL', 'READ', 0, 1000, 0, 0, '运行频率 Hz', '2026-08-09 09:00:00', '2026-08-09 09:00:00');
 INSERT INTO `t_plc_variable` VALUES (21, 'DEV-MB-02', 'startStopCmd', '0x0', 'BOOL', 'WRITE', 0, 1000, 0, 0, '启停命令(0停1启)', '2026-08-09 09:00:00', '2026-08-09 09:00:00');
@@ -2379,7 +2468,7 @@ CREATE TABLE `t_plc_variable_record_202609`  (
   `record_time` datetime(0) NOT NULL COMMENT '采集时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_dev_var_time`(`device_code`, `var_name`, `record_time`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 317 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量值历史记录(按月分表 t_plc_variable_record_YYYYMM)' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 516 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量值历史记录(按月分表 t_plc_variable_record_YYYYMM)' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_variable_record_202609
@@ -2700,6 +2789,205 @@ INSERT INTO `t_plc_variable_record_202609` VALUES (313, 'DEV-S7-02', 'liftDownDo
 INSERT INTO `t_plc_variable_record_202609` VALUES (314, 'DEV-S7-02', 'liftUpDone', 'false', '2026-09-03 09:01:14');
 INSERT INTO `t_plc_variable_record_202609` VALUES (315, 'DEV-S7-02', 'stackHeight', '0', '2026-09-03 09:01:14');
 INSERT INTO `t_plc_variable_record_202609` VALUES (316, 'DEV-S7-02', 'flowRate', '0.0', '2026-09-03 09:01:14');
+INSERT INTO `t_plc_variable_record_202609` VALUES (317, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 09:18:26');
+INSERT INTO `t_plc_variable_record_202609` VALUES (318, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 09:18:26');
+INSERT INTO `t_plc_variable_record_202609` VALUES (319, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 09:18:26');
+INSERT INTO `t_plc_variable_record_202609` VALUES (320, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 09:18:26');
+INSERT INTO `t_plc_variable_record_202609` VALUES (321, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 09:18:26');
+INSERT INTO `t_plc_variable_record_202609` VALUES (322, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 09:18:26');
+INSERT INTO `t_plc_variable_record_202609` VALUES (323, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 09:18:26');
+INSERT INTO `t_plc_variable_record_202609` VALUES (324, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 09:18:26');
+INSERT INTO `t_plc_variable_record_202609` VALUES (325, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 09:18:26');
+INSERT INTO `t_plc_variable_record_202609` VALUES (326, 'DEV-IO-02', 'dock01', 'false', '2026-09-03 09:19:17');
+INSERT INTO `t_plc_variable_record_202609` VALUES (327, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 09:20:17');
+INSERT INTO `t_plc_variable_record_202609` VALUES (328, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 09:39:13');
+INSERT INTO `t_plc_variable_record_202609` VALUES (329, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 09:39:13');
+INSERT INTO `t_plc_variable_record_202609` VALUES (330, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 09:39:13');
+INSERT INTO `t_plc_variable_record_202609` VALUES (331, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 09:39:13');
+INSERT INTO `t_plc_variable_record_202609` VALUES (332, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 09:39:13');
+INSERT INTO `t_plc_variable_record_202609` VALUES (333, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 09:39:13');
+INSERT INTO `t_plc_variable_record_202609` VALUES (334, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 09:39:13');
+INSERT INTO `t_plc_variable_record_202609` VALUES (335, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 09:39:13');
+INSERT INTO `t_plc_variable_record_202609` VALUES (336, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 09:39:13');
+INSERT INTO `t_plc_variable_record_202609` VALUES (337, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 09:43:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (338, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 09:43:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (339, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 09:43:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (340, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 09:43:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (341, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 09:43:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (342, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 09:43:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (343, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 09:43:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (344, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 09:43:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (345, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 09:43:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (346, 'DEV-MB-02', 'airPressure', '0.0', '2026-09-03 09:51:34');
+INSERT INTO `t_plc_variable_record_202609` VALUES (347, 'DEV-MB-02', 'airPressure', '3.0', '2026-09-03 09:51:44');
+INSERT INTO `t_plc_variable_record_202609` VALUES (348, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 09:52:15');
+INSERT INTO `t_plc_variable_record_202609` VALUES (349, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 09:52:15');
+INSERT INTO `t_plc_variable_record_202609` VALUES (350, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 09:52:15');
+INSERT INTO `t_plc_variable_record_202609` VALUES (351, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 09:52:15');
+INSERT INTO `t_plc_variable_record_202609` VALUES (352, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 09:52:15');
+INSERT INTO `t_plc_variable_record_202609` VALUES (353, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 09:52:15');
+INSERT INTO `t_plc_variable_record_202609` VALUES (354, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 09:52:15');
+INSERT INTO `t_plc_variable_record_202609` VALUES (355, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 09:52:15');
+INSERT INTO `t_plc_variable_record_202609` VALUES (356, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 09:52:15');
+INSERT INTO `t_plc_variable_record_202609` VALUES (357, 'DEV-MB-02', 'airPressure', '0.0', '2026-09-03 09:52:17');
+INSERT INTO `t_plc_variable_record_202609` VALUES (358, 'DEV-MB-02', 'airPressure', '3.0', '2026-09-03 09:52:48');
+INSERT INTO `t_plc_variable_record_202609` VALUES (359, 'DEV-MB-02', 'airPressure', '7.0', '2026-09-03 09:53:04');
+INSERT INTO `t_plc_variable_record_202609` VALUES (360, 'DEV-MB-02', 'airPressure', '3.0', '2026-09-03 09:53:14');
+INSERT INTO `t_plc_variable_record_202609` VALUES (361, 'DEV-MB-02', 'airPressure', '33.0', '2026-09-03 09:53:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (362, 'DEV-MB-02', 'airPressure', '12.0', '2026-09-03 10:02:30');
+INSERT INTO `t_plc_variable_record_202609` VALUES (363, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (364, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (365, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (366, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (367, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (368, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (369, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (370, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (371, 'DEV-IO-02', 'dock01', 'false', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (372, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (373, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 10:04:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (374, 'DEV-MB-02', 'airPressure', '0.0', '2026-09-03 10:04:49');
+INSERT INTO `t_plc_variable_record_202609` VALUES (375, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 10:07:43');
+INSERT INTO `t_plc_variable_record_202609` VALUES (376, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 10:07:43');
+INSERT INTO `t_plc_variable_record_202609` VALUES (377, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 10:07:43');
+INSERT INTO `t_plc_variable_record_202609` VALUES (378, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 10:07:43');
+INSERT INTO `t_plc_variable_record_202609` VALUES (379, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 10:07:43');
+INSERT INTO `t_plc_variable_record_202609` VALUES (380, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 10:07:43');
+INSERT INTO `t_plc_variable_record_202609` VALUES (381, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 10:07:43');
+INSERT INTO `t_plc_variable_record_202609` VALUES (382, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 10:07:43');
+INSERT INTO `t_plc_variable_record_202609` VALUES (383, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 10:07:43');
+INSERT INTO `t_plc_variable_record_202609` VALUES (384, 'DEV-MB-02', 'airPressure', '0.0', '2026-09-03 10:07:45');
+INSERT INTO `t_plc_variable_record_202609` VALUES (385, 'DEV-MB-02', 'airPressure', '2.0', '2026-09-03 10:41:08');
+INSERT INTO `t_plc_variable_record_202609` VALUES (386, 'DEV-MB-02', 'airPressure', '23.0', '2026-09-03 10:41:46');
+INSERT INTO `t_plc_variable_record_202609` VALUES (387, 'DEV-MB-02', 'airPressure', '3.0', '2026-09-03 10:42:14');
+INSERT INTO `t_plc_variable_record_202609` VALUES (388, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 10:52:55');
+INSERT INTO `t_plc_variable_record_202609` VALUES (389, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 10:52:55');
+INSERT INTO `t_plc_variable_record_202609` VALUES (390, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 10:52:55');
+INSERT INTO `t_plc_variable_record_202609` VALUES (391, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 10:52:55');
+INSERT INTO `t_plc_variable_record_202609` VALUES (392, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 10:52:55');
+INSERT INTO `t_plc_variable_record_202609` VALUES (393, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 10:52:55');
+INSERT INTO `t_plc_variable_record_202609` VALUES (394, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 10:52:55');
+INSERT INTO `t_plc_variable_record_202609` VALUES (395, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 10:52:55');
+INSERT INTO `t_plc_variable_record_202609` VALUES (396, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 10:52:56');
+INSERT INTO `t_plc_variable_record_202609` VALUES (397, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 10:52:56');
+INSERT INTO `t_plc_variable_record_202609` VALUES (398, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (399, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (400, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (401, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (402, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (403, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (404, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (405, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (406, 'DEV-IO-02', 'dock01', 'false', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (407, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (408, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (409, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:03:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (410, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 11:11:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (411, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 11:11:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (412, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:11:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (413, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:11:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (414, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 11:11:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (415, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 11:11:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (416, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 11:11:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (417, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 11:11:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (418, 'DEV-IO-02', 'dock01', 'false', '2026-09-03 11:11:34');
+INSERT INTO `t_plc_variable_record_202609` VALUES (419, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 11:11:34');
+INSERT INTO `t_plc_variable_record_202609` VALUES (420, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:11:34');
+INSERT INTO `t_plc_variable_record_202609` VALUES (421, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:11:34');
+INSERT INTO `t_plc_variable_record_202609` VALUES (422, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:22:14');
+INSERT INTO `t_plc_variable_record_202609` VALUES (423, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (424, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (425, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (426, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (427, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (428, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (429, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (430, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (431, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (432, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:26:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (433, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (434, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (435, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (436, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (437, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (438, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (439, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (440, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (441, 'DEV-IO-02', 'dock01', 'false', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (442, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (443, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:29:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (444, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 11:32:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (445, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 11:32:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (446, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:32:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (447, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:32:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (448, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 11:32:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (449, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 11:32:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (450, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 11:32:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (451, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 11:32:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (452, 'DEV-IO-02', 'dock01', 'false', '2026-09-03 11:32:06');
+INSERT INTO `t_plc_variable_record_202609` VALUES (453, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:32:06');
+INSERT INTO `t_plc_variable_record_202609` VALUES (454, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (455, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (456, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (457, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (458, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (459, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (460, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (461, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (462, 'DEV-IO-02', 'dock01', 'false', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (463, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:36:18');
+INSERT INTO `t_plc_variable_record_202609` VALUES (464, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 11:40:24');
+INSERT INTO `t_plc_variable_record_202609` VALUES (465, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 11:40:24');
+INSERT INTO `t_plc_variable_record_202609` VALUES (466, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:40:24');
+INSERT INTO `t_plc_variable_record_202609` VALUES (467, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:40:24');
+INSERT INTO `t_plc_variable_record_202609` VALUES (468, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 11:40:24');
+INSERT INTO `t_plc_variable_record_202609` VALUES (469, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 11:40:24');
+INSERT INTO `t_plc_variable_record_202609` VALUES (470, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 11:40:24');
+INSERT INTO `t_plc_variable_record_202609` VALUES (471, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 11:40:24');
+INSERT INTO `t_plc_variable_record_202609` VALUES (472, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 11:40:25');
+INSERT INTO `t_plc_variable_record_202609` VALUES (473, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:40:25');
+INSERT INTO `t_plc_variable_record_202609` VALUES (474, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 11:41:02');
+INSERT INTO `t_plc_variable_record_202609` VALUES (475, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 11:41:02');
+INSERT INTO `t_plc_variable_record_202609` VALUES (476, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:41:02');
+INSERT INTO `t_plc_variable_record_202609` VALUES (477, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:41:02');
+INSERT INTO `t_plc_variable_record_202609` VALUES (478, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 11:41:02');
+INSERT INTO `t_plc_variable_record_202609` VALUES (479, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 11:41:02');
+INSERT INTO `t_plc_variable_record_202609` VALUES (480, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 11:41:02');
+INSERT INTO `t_plc_variable_record_202609` VALUES (481, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 11:41:02');
+INSERT INTO `t_plc_variable_record_202609` VALUES (482, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 11:41:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (483, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:41:03');
+INSERT INTO `t_plc_variable_record_202609` VALUES (484, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 11:43:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (485, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 11:43:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (486, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:43:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (487, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:43:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (488, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 11:43:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (489, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 11:43:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (490, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 11:43:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (491, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 11:43:32');
+INSERT INTO `t_plc_variable_record_202609` VALUES (492, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 11:43:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (493, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 11:43:33');
+INSERT INTO `t_plc_variable_record_202609` VALUES (494, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (495, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (496, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (497, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (498, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (499, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (500, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (501, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (502, 'DEV-IO-02', 'dock01', 'false', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (503, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (504, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 12:47:16');
+INSERT INTO `t_plc_variable_record_202609` VALUES (505, 'DEV-IO-02', 'dock01', 'true', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (506, 'DEV-IO-02', 'CH-02', 'false', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (507, 'DEV-IO-02', 'CH-03', 'true', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (508, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (509, 'DEV-IO-02', 'CH-05', 'false', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (510, 'DEV-IO-02', 'CH-06', 'false', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (511, 'DEV-IO-02', 'CH-07', 'false', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (512, 'DEV-IO-02', 'CH-08', 'false', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (513, 'DEV-IO-02', 'dock01', 'false', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (514, 'DEV-IO-02', 'CH-02', 'true', '2026-09-03 12:55:41');
+INSERT INTO `t_plc_variable_record_202609` VALUES (515, 'DEV-IO-02', 'CH-03', 'false', '2026-09-03 12:55:41');
 
 -- ----------------------------
 -- Table structure for t_pooled_order
