@@ -430,11 +430,16 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
                 // 回滚到蓄单池（追加到列表末尾，不参与重排，让其他订单优先编排）
                 orderPoolService.rollbackOrchestration(order.getTaskNo());
 
-                // 安全阀：连续失败次数过多，避免无限循环
+                // 安全阀：连续失败次数过多，跳过当前巷道，让 enterWaitingOrSwitch 切换到下一个巷道处理
                 if (consecutiveFailCount >= MAX_CONSECUTIVE_FAIL) {
-                    log.error("[蓄单编排器] 巷道 {} 连续编排失败 {} 次，暂停本轮编排等待资源释放",
+                    log.error("[蓄单编排器] 巷道 {} 连续编排失败 {} 次，跳过该巷道，失败订单留在池中等待后续重试",
                             aisle, consecutiveFailCount);
-                    break;
+                    // 用 return 替代 break：break 只跳出 while，enterWaitingOrSwitch 检测到
+                    // 还有 FAILED 订单会继续编排当前巷道，导致死循环。
+                    // return 后 doOrchestrate → enterWaitingOrSwitch 发现当前巷道无 POOLING 订单
+                    // （只有 FAILED），hasPending=false，从而切换到下一个巷道。
+                    // 失败订单在超时检查或新人订单入池后有机会被重新编排。
+                    return new int[]{successCount, failCount};
                 }
 
                 // 失败后等待一段时间再重试（不切换巷道）
