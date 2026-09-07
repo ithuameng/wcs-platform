@@ -356,7 +356,7 @@ function escapeCsv(val: string | number | null | undefined): string {
 }
 
 function downloadCSV() {
-  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "状态", "锁定任务", "托盘码"];
+  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "状态", "锁定任务", "锁前状态", "托盘码"];
   const rows = filtered.value.map((p) => [
     p.code,
     p.zoneDesc || "",
@@ -366,6 +366,7 @@ function downloadCSV() {
     p.level ?? "",
     p.statusText || "",
     p.lockTask || "",
+    p.preLockState ? (POSITION_STATE_TEXT[p.preLockState as PositionState] ?? p.preLockState) : "",
     p.trayCode || "",
   ]);
 
@@ -506,6 +507,7 @@ onMounted(() => {
             <th class="num">层</th>
             <th>状态</th>
             <th>锁定任务</th>
+            <th>锁前状态</th>
             <th>托盘码</th>
             <th class="op">操作</th>
           </tr>
@@ -522,6 +524,7 @@ onMounted(() => {
               <span class="badge" :class="'s-' + p.state.toLowerCase()">{{ p.statusText }}</span>
             </td>
             <td class="mono small">{{ p.lockTask || "—" }}</td>
+            <td class="mono small">{{ p.preLockState ? (POSITION_STATE_TEXT[p.preLockState as PositionState] ?? p.preLockState) : "—" }}</td>
             <td class="mono small">{{ p.trayCode || "—" }}</td>
             <td class="op">
               <button class="btn-mini" @click="openEdit(p)">编辑</button>

@@ -1151,6 +1151,10 @@ function genMock(): Position[] {
           <label>锁定任务</label>
           <b class="mono">{{ selected?.lockTask ?? "—" }}</b>
         </div>
+        <div v-if="selected?.preLockState">
+          <label>锁前状态</label>
+          <b class="mono">{{ POSITION_STATE_TEXT[selected.preLockState as PositionState] ?? selected.preLockState }}</b>
+        </div>
       </div>
 
       <template #footer>

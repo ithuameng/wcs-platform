@@ -18,6 +18,7 @@ export interface PositionRaw {
   layer?: number | null;
   state?: string | null; // FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED
   lockedByTask?: string | null;
+  preLockState?: string | null;
   palletCode?: string | null;
   [k: string]: any;
 }
@@ -35,6 +36,7 @@ export interface Position {
   statusText: string;
   locked: boolean;
   lockTask: string | null;
+  preLockState: string | null;
   trayCode: string | null;
   /** 网格空位标记（非真实库位） */
   _empty?: boolean;

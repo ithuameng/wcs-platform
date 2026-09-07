@@ -233,6 +233,8 @@ public class DashboardController {
             m.put("layer", p.getLayerNo());
             m.put("state", p.getState().name());
             m.put("lockedByTask", p.getLockedByTask());
+            PositionState preLockState = p.getPreLockState();
+            m.put("preLockState", preLockState != null ? preLockState.name() : null);
             m.put("palletCode", p.getPalletCode());
             all.add(m);
         }
