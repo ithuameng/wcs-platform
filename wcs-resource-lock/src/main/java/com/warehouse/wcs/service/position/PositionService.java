@@ -718,11 +718,16 @@ public class PositionService implements PositionRollback {
         Position pos = positionMap.get(code);
         if (pos == null || pos.getState() != PositionState.LOCKED) return false;
 
-        // 直接清除锁状态并设为 FREE
-        pos.updateState(PositionState.FREE);
+        // 用 preLockState 恢复锁前状态，preLockState 为 null 时兜底为 FREE
+        PositionState restoreState = pos.getPreLockState();
+        if (restoreState == null) {
+            restoreState = PositionState.FREE;
+        }
+        // 释放锁并恢复到锁前状态（updateState 内部会清空 lockedByTask/lockedAt/preLockState）
+        pos.updateState(restoreState);
         syncStateToDb(pos);
-        log.info("强制解锁: {} LOCKED → FREE (原锁定者={}, 锁定时长={}ms)",
-                code, pos.getLockedByTask(), System.currentTimeMillis() - pos.getLockedAt());
+        log.info("强制解锁: {} LOCKED → {} (原锁定者={}, 锁定时长={}ms)",
+                code, restoreState.getDesc(), pos.getLockedByTask(), System.currentTimeMillis() - pos.getLockedAt());
         return true;
     }
 
