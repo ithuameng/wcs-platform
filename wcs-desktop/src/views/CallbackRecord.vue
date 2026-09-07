@@ -204,8 +204,8 @@
         <div v-if="detailTab === 'payload'">
           <pre v-if="payloadJson" class="code-block">{{ payloadJson }}</pre>
           <div v-else class="empty-sm">无请求体数据</div>
-          <button v-if="payloadJson" class="btn btn-sm btn-ghost" @click="copy(payloadJson)">
-            <Copy :size="13" /> 复制
+          <button v-if="payloadJson" class="btn btn-sm btn-ghost" @click="copyText(payloadJson)">
+            <component :is="copied ? Check : Copy" :size="13" /> {{ copied ? '已复制' : '复制' }}
           </button>
         </div>
         <div v-if="detailTab === 'error'">
@@ -232,13 +232,16 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from "vue";
-import { Search, RotateCcw, RefreshCw, Copy, FileText, RotateCw } from "lucide-vue-next";
+import { Search, RotateCcw, RefreshCw, Copy, FileText, RotateCw, Check } from "lucide-vue-next";
 import { getCallbacks, resetCallbackRetry } from "@/api/ops";
 import type { CallbackItem, CallbackResponse } from "@/types";
 import { CALLBACK_STATUS_MAP } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
+import { useCopy } from "@/composables/useCopy";
+
+const { copied, copy: copyText } = useCopy();
 
 // ==================== 筛选 ====================
 const keyword = ref("");
@@ -403,10 +406,6 @@ function pct(count: number): number {
 
 function today(): string {
   return new Date().toISOString().substring(0, 10);
-}
-
-function copy(text: string) {
-  navigator.clipboard.writeText(text).then(() => alert("已复制"));
 }
 
 function resetFilter() {
@@ -805,8 +804,8 @@ function demoData(): CallbackResponse {
 }
 
 .code-block {
-  background: #1e293b;
-  color: #e2e8f0;
+  background: var(--surface-3);
+  color: var(--text);
   padding: 14px;
   border-radius: 8px;
   font-size: 12px;
@@ -815,6 +814,7 @@ function demoData(): CallbackResponse {
   max-height: 400px;
   white-space: pre-wrap;
   word-break: break-all;
+  border: 1px solid var(--border);
 }
 .code-block-err { background: #7f1d1d; color: #fca5a5; }
 .empty-sm { padding: 30px 0; text-align: center; color: var(--text-muted); font-size: 13px; }
