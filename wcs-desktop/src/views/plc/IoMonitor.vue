@@ -42,7 +42,7 @@ const usagePct = computed(() =>
 // 机架通道：由 engine.stations 提供（value/occupied/index）
 const rack = computed(() => {
   const arr: { idx: number; value: boolean | null; occupied: boolean; station?: string }[] = [];
-  const st = engine.value?.stations ?? {};
+  const st = engine.value?.stations ?? {} as Record<number, any>;
   const n = totalChannels.value;
   for (let i = 0; i < n; i++) {
     const s = st[i];

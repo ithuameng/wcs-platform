@@ -724,7 +724,6 @@ async function activateScene(code: string) {
 }
 
 function scrollTo(pos: "top" | "bottom") {
-  const el = pos === "top" ? document.querySelector(".detail-layout") : document.querySelector(".detail-layout :last-child");
   if (pos === "top") {
     document.querySelector(".detail-head")?.scrollIntoView({ behavior: "smooth" });
   } else {

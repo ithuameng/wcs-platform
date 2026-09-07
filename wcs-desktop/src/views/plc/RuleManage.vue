@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { LineChart, BarChart } from "echarts/charts";
@@ -423,7 +423,7 @@ async function onChartPointClick(historyId: number) {
     toast("info", "该触发点没有动作记录");
     return;
   }
-  const firstFailed = logs.find((a: any) => !a.success);
+  const firstFailed = logs.find((a: any) => !a.success) as any;
   if (!firstFailed) {
     toast("success", "所有动作均已成功");
     return;
@@ -1026,7 +1026,7 @@ function formatTime(t?: string | null): string {
       <!-- 模拟执行：mock 值输入 -->
       <div v-if="evalMode === 'simulate'" class="mock-section">
         <div class="mock-grid">
-          <div v-for="(val, key) in mockValues" :key="key" class="mock-field">
+          <div v-for="(_val, key) in mockValues" :key="key" class="mock-field">
             <span class="mock-label mono">{{ key }}</span>
             <input v-model="mockValues[key]" class="input mono" placeholder="输入模拟值" />
           </div>

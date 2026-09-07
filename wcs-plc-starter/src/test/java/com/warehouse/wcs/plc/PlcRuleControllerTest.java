@@ -6,6 +6,8 @@ import com.warehouse.wcs.plc.controller.PlcRuleController;
 import com.warehouse.wcs.plc.engine.PlcRuleEngine;
 import com.warehouse.wcs.plc.service.PlcRuleService;
 import com.warehouse.wcs.plc.service.PlcRuleWriteService;
+import com.warehouse.wcs.plc.service.PlcRuleFireHistoryService;
+import com.warehouse.wcs.plc.service.PlcRuleActionLogService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,8 @@ class PlcRuleControllerTest {
     private PlcRuleService ruleService;
     private PlcRuleEngine ruleEngine;
     private PlcRuleWriteService writeService;
+    private PlcRuleFireHistoryService fireHistoryService;
+    private PlcRuleActionLogService actionLogService;
     private PlcRuleController controller;
 
     @BeforeEach
@@ -28,7 +32,9 @@ class PlcRuleControllerTest {
         ruleService = mock(PlcRuleService.class);
         ruleEngine = mock(PlcRuleEngine.class);
         writeService = mock(PlcRuleWriteService.class);
-        controller = new PlcRuleController(ruleService, ruleEngine, writeService);
+        fireHistoryService = mock(PlcRuleFireHistoryService.class);
+        actionLogService = mock(PlcRuleActionLogService.class);
+        controller = new PlcRuleController(ruleService, ruleEngine, writeService, fireHistoryService, actionLogService);
     }
 
     @SuppressWarnings("unchecked")

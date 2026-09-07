@@ -7,6 +7,8 @@ import com.warehouse.wcs.plc.entity.PlcRuleEntity;
 import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcRuleService;
+import com.warehouse.wcs.plc.service.PlcRuleFireHistoryService;
+import com.warehouse.wcs.plc.service.PlcRuleActionLogService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +19,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import org.junit.jupiter.api.DisplayName;
 
 /**
  * {@link PlcRuleEngine} 单测（不依赖真实 PLC 连接）：
@@ -31,7 +34,8 @@ class PlcRuleEngineTest {
 
     private PlcRuleEngine engineWith(PlcRuleActionExecutor... executors) {
         return new PlcRuleEngine(mock(PlcRuleService.class), mock(PlcVariableService.class),
-                mock(PlcIoRouter.class), java.util.Arrays.asList(executors));
+                mock(PlcIoRouter.class), mock(PlcRuleFireHistoryService.class),
+                mock(PlcRuleActionLogService.class), java.util.Arrays.asList(executors));
     }
 
     private PlcRuleEntity rule(String code, String triggerMode) {
@@ -70,7 +74,8 @@ class PlcRuleEngineTest {
         PlcIoRouter io = mock(PlcIoRouter.class);
         when(io.read(eq("D1"), eq("DB1.DBX0.0"), eq(PlcDataType.BOOL), any())).thenReturn(Boolean.TRUE);
 
-        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, Collections.emptyList());
+        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, mock(PlcRuleFireHistoryService.class),
+                mock(PlcRuleActionLogService.class), Collections.emptyList());
         PlcRuleEngine.RuleEvalResult r = engine.evaluate(rule, false);
 
         assertThat(r.isSatisfied()).isTrue();
@@ -88,7 +93,8 @@ class PlcRuleEngineTest {
         PlcIoRouter io = mock(PlcIoRouter.class);
         when(io.read(any(), any(), any(), any())).thenReturn(Boolean.TRUE);
 
-        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, Collections.emptyList());
+        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, mock(PlcRuleFireHistoryService.class),
+                mock(PlcRuleActionLogService.class), Collections.emptyList());
         PlcRuleEngine.RuleEvalResult r = engine.evaluate(rule, false);
 
         assertThat(r.isSatisfied()).isFalse();
@@ -106,7 +112,8 @@ class PlcRuleEngineTest {
         PlcIoRouter io = mock(PlcIoRouter.class);
         when(io.read(any(), any(), any(), any())).thenReturn(20);
 
-        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, Collections.emptyList());
+        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, mock(PlcRuleFireHistoryService.class),
+                mock(PlcRuleActionLogService.class), Collections.emptyList());
         PlcRuleEngine.RuleEvalResult r = engine.evaluate(rule, false);
 
         assertThat(r.isSatisfied()).isTrue();
@@ -125,7 +132,8 @@ class PlcRuleEngineTest {
         PlcIoRouter io = mock(PlcIoRouter.class);
         when(io.read(any(), any(), any(), any())).thenReturn(Boolean.TRUE);
 
-        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, Collections.emptyList());
+        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, mock(PlcRuleFireHistoryService.class),
+                mock(PlcRuleActionLogService.class), Collections.emptyList());
         PlcRuleEngine.RuleEvalResult r = engine.evaluate(rule, false);
 
         assertThat(r.isSatisfied()).isTrue(); // a=true, b=false → a OR b = true
@@ -144,7 +152,8 @@ class PlcRuleEngineTest {
         PlcRuleActionExecutor exec = mock(PlcRuleActionExecutor.class);
         when(exec.getActionType()).thenReturn("EVENT");
 
-        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, Collections.singletonList(exec));
+        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, mock(PlcRuleFireHistoryService.class),
+                mock(PlcRuleActionLogService.class), Collections.singletonList(exec));
         engine.evaluate(rule, true);
         engine.evaluate(rule, true);
 
@@ -165,7 +174,8 @@ class PlcRuleEngineTest {
         PlcRuleActionExecutor exec = mock(PlcRuleActionExecutor.class);
         when(exec.getActionType()).thenReturn("EVENT");
 
-        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, Collections.singletonList(exec));
+        PlcRuleEngine engine = new PlcRuleEngine(rs, vs, io, mock(PlcRuleFireHistoryService.class),
+                mock(PlcRuleActionLogService.class), Collections.singletonList(exec));
         engine.evaluate(rule, true);
         engine.evaluate(rule, true);
 
