@@ -9,6 +9,7 @@ import com.warehouse.wcs.service.task.step.LockHandler;
 import com.warehouse.wcs.service.task.step.StepHandler;
 import com.warehouse.wcs.service.task.step.ValidateHandler;
 import com.warehouse.wcs.spi.AgvDriver;
+import com.warehouse.wcs.utils.SnowflakeIdGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -426,11 +427,23 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             return;
         }
 
-        log.info("重试步骤: {} #{}, taskNo={}", step.getStepId(), step.getStepNo(), step.getTaskNo());
+        // 生成新 stepId，更新 requestData 中的 batchNumber
+        String oldStepId = step.getStepId();
+        String newStepId = SnowflakeIdGenerator.nextStepId();
+        String newRequestData = step.getRequestData().replace(
+                "\"batchNumber\":\"" + oldStepId + "\"",
+                "\"batchNumber\":\"" + newStepId + "\"");
 
+        log.info("重试步骤: {} → {}, taskNo={}, stepNo=#{}", oldStepId, newStepId, step.getTaskNo(), step.getStepNo());
+
+        step.setStepId(newStepId);
+        step.setRequestData(newRequestData);
         step.setStatus(StepStatus.PENDING);
         step.setFailReason(null);
         step.setAgvCommandId(null);
+
+        // 持久化：删除旧 DB 记录 + 插入新记录 + 更新计划状态为 CREATED
+        taskPlanStore.replaceStepId(step, oldStepId);
         taskPlanStore.onStepResetToPending(step);
 
         agvTaskQueue.submit(step.getStepType(), step);

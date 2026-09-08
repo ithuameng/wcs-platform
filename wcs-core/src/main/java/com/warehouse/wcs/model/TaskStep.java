@@ -15,7 +15,7 @@ import com.warehouse.wcs.utils.SnowflakeIdGenerator;
  *     afterFrom=HAS_RACK,        afterTo=null
  */
 public class TaskStep {
-    private final String stepId;          // 步骤唯一ID
+    private String stepId;          // 步骤唯一ID
     private final String taskNo;          // 任务单号
     private final int stepNo;             // 步骤序号，从1开始
     private final StepType stepType;      // LATENT_AGV / CARRY_AGV
@@ -92,6 +92,7 @@ public class TaskStep {
     // ---------- Getter / Setter ----------
 
     public String getStepId() { return stepId; }
+    public void setStepId(String stepId) { this.stepId = stepId; }
     public String getTaskNo() { return taskNo; }
     public int getStepNo() { return stepNo; }
     public StepType getStepType() { return stepType; }

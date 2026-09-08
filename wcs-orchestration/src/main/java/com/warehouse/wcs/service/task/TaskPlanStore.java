@@ -522,6 +522,22 @@ public class TaskPlanStore {
     }
 
     /**
+     * 替换步骤 ID：删除旧 DB 记录，插入新记录（stepId 已变更）。
+     * 由 StepExecutor.retryFailedStep() 调用
+     */
+    public void replaceStepId(TaskStep step, String oldStepId) {
+        try {
+            taskStepMapper.delete(
+                    new LambdaQueryWrapper<TaskStepEntity>()
+                            .eq(TaskStepEntity::getStepId, oldStepId));
+            taskStepMapper.insert(toStepEntity(step));
+            log.info("步骤ID替换: {} → {}", oldStepId, step.getStepId());
+        } catch (Exception e) {
+            log.error("步骤ID替换失败: oldStepId={}, newStepId={}", oldStepId, step.getStepId(), e);
+        }
+    }
+
+    /**
      * 步骤重试时调用：重置为 PENDING 并持久化
      * 由 StepExecutor.retryFailedStep() 调用
      */
