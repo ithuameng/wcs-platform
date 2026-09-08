@@ -601,7 +601,7 @@ onUnmounted(() => {
   <div v-else-if="!setupCheckDone" class="loading-splash">
     <WcsLogo :size="72" class="splash-logo" />
     <div class="splash-brand">
-      <span class="splash-name"><i class="en">ZCNEST</i><i class="cn">众仓</i></span>
+      <span class="splash-name"><i class="en">Z</i><i class="accent">C</i><i class="en">NEST</i><i class="cn">众仓</i></span>
       <span class="splash-sub">智能仓储控制系统</span>
     </div>
     <div class="splash-status">
@@ -618,7 +618,7 @@ onUnmounted(() => {
       <div class="brand" role="button" title="回到首页" @click="navigateTo('home')">
         <div class="logo"><WcsLogo :size="36" /></div>
         <div class="brand-txt">
-          <strong><i class="en">ZCNEST</i><i class="cn">众仓</i></strong>
+          <strong><i class="en">Z</i><i class="accent">C</i><i class="en">NEST</i><i class="cn">众仓</i></strong>
           <span>智能仓储控制系统</span>
         </div>
       </div>
@@ -833,16 +833,22 @@ onUnmounted(() => {
 .brand-txt strong {
   display: inline-flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 0;
   font-size: 15px;
   font-weight: 700;
   line-height: 1;
-  color: #f97316;
+  color: var(--text);
 }
 .brand-txt strong i {
   font-style: normal;
 }
 .brand-txt strong .en {
+  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--text);
+}
+.brand-txt strong .accent {
   font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
   font-size: 16px;
   font-weight: 900;
@@ -852,6 +858,8 @@ onUnmounted(() => {
   font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
   font-weight: 700;
   letter-spacing: 1px;
+  color: #f97316;
+  margin-left: 5px;
 }
 .brand-txt span {
   font-size: 10.5px;
@@ -1369,16 +1377,22 @@ onUnmounted(() => {
 .splash-name {
   display: inline-flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 0;
   font-size: 21px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: #f97316;
+  color: var(--text);
 }
 .splash-name i {
   font-style: normal;
 }
 .splash-name .en {
+  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 23px;
+  font-weight: 900;
+  color: var(--text);
+}
+.splash-name .accent {
   font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
   font-size: 23px;
   font-weight: 900;
@@ -1388,6 +1402,8 @@ onUnmounted(() => {
   font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
   font-weight: 700;
   letter-spacing: 2px;
+  margin-left: 8px;
+  color: #f97316;
 }
 .splash-sub {
   font-size: 12px;

@@ -139,7 +139,7 @@ const gridSummary = computed(() => {
       <div class="setup-brand">
         <div class="setup-logo"><WcsLogo :size="28" /></div>
         <div class="setup-brand-txt">
-          <strong><i class="en">ZCNEST</i><i class="cn">众仓</i></strong>
+          <strong><i class="en">Z</i><i class="accent">C</i><i class="en">NEST</i><i class="cn">众仓</i></strong>
           <span>初始化向导 · 首次使用，几步完成配置</span>
         </div>
       </div>
@@ -388,14 +388,20 @@ const gridSummary = computed(() => {
 .setup-brand-txt strong {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 0;
   font-size: 16px;
-  color: #f97316;
+  color: var(--text);
 }
 .setup-brand-txt strong i {
   font-style: normal;
 }
 .setup-brand-txt strong .en {
+  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--text);
+}
+.setup-brand-txt strong .accent {
   font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
   font-size: 17px;
   font-weight: 900;
@@ -405,6 +411,8 @@ const gridSummary = computed(() => {
   font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
   font-weight: 700;
   letter-spacing: 1px;
+  color: #f97316;
+  margin-left: 6px;
 }
 .setup-brand-txt span {
   font-size: 12px;

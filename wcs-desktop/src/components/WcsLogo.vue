@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // 众仓 ZCNEST 品牌 LOGO
 // 设计概念：
-//  - "H" 形 = 货架立柱 + 天平衡杆（智能调度）
-//  - 中心同心亮点 = 仓储调度中枢
-//  - 底部轨道线 = AGV 行驶轨迹 / 仓库地面
-// 渐变采用主品牌色（橘黄 #f97316 → 琥珀 #f59e0b），深浅主题下均清晰。
+//  - "Z" 形 = ZCNEST 首字母，同时表现仓库货架结构（三横 = 层架，斜线 = 货物流动）
+//  - 深色底 + 白色 Z 标 = 简洁、现代、科技感
+//  - 橙色亮点 = 品牌色点缀，喻示智能调度中枢
+// 深浅主题下均清晰可辨。
 
 withDefaults(
   defineProps<{
@@ -13,7 +13,6 @@ withDefaults(
   { size: 24 }
 );
 
-// 为每个实例生成唯一渐变 id，避免多个 LOGO 同时渲染时引用冲突
 let seq = 0;
 const gid = `zcnest-${Date.now().toString(36)}-${seq++}`;
 </script>
@@ -29,39 +28,29 @@ const gid = `zcnest-${Date.now().toString(36)}-${seq++}`;
     aria-label="ZCNEST 众仓"
   >
     <defs>
-      <linearGradient :id="gid" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#f97316" />
-        <stop offset="1" stop-color="#f59e0b" />
+      <linearGradient :id="`${gid}-bg`" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#1e293b" />
+        <stop offset="100%" stop-color="#0f172a" />
       </linearGradient>
-      <linearGradient :id="`${gid}-h`" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#ffffff" />
-        <stop offset="1" stop-color="#ffedd5" />
+      <linearGradient :id="`${gid}-accent`" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#f97316" />
+        <stop offset="100%" stop-color="#ea580c" />
       </linearGradient>
     </defs>
 
-    <!-- 渐变底 -->
-    <rect x="2" y="2" width="44" height="44" rx="12" :fill="`url(#${gid})`" />
+    <!-- 深色科技感底色 -->
+    <rect x="2" y="2" width="44" height="44" rx="12" :fill="`url(#${gid}-bg)`" />
 
-    <!-- H 形：货架立柱 + 衡杆 -->
+    <!-- Z 形标志：ZCNEST 首字母，同时表现货架结构 -->
     <path
-      d="M15 33V16m0 8.5h18M33 16v17"
-      :stroke="`url(#${gid}-h)`"
-      stroke-width="4.6"
+      d="M14 16h20L14 32h20"
+      stroke="white"
+      stroke-width="4.5"
       stroke-linecap="round"
       stroke-linejoin="round"
     />
 
-    <!-- 枢轴亮点 -->
-    <circle cx="24" cy="24.5" r="4.4" fill="#fed7aa" />
-    <circle cx="24" cy="24.5" r="1.9" fill="#ffffff" />
-
-    <!-- AGV 轨道 -->
-    <path
-      d="M10 39h28"
-      :stroke="`url(#${gid}-h)`"
-      stroke-width="3.2"
-      stroke-linecap="round"
-      opacity="0.85"
-    />
+    <!-- 品牌色点缀：智能调度中枢 -->
+    <circle cx="34" cy="16" r="2.5" :fill="`url(#${gid}-accent)`" />
   </svg>
 </template>
