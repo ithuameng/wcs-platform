@@ -317,9 +317,6 @@ function rssiColor(val: number): string {
             <strong>暂无标签</strong>
             <span>RFID 读写器未检测到标签，或设备未连接</span>
           </div>
-          <button v-if="selectedCode" class="btn btn-primary" @click="triggerInventory" :disabled="inventorying">
-            <Zap :size="15" /> 触发盘点
-          </button>
         </div>
       </div>
 
