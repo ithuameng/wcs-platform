@@ -37,6 +37,7 @@ import {
   ChevronDown,
   ArrowRight,
   Keyboard,
+  Radio,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
 import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
@@ -61,6 +62,7 @@ import VariableManage from "@/views/plc/VariableManage.vue";
 import ProductManage from "@/views/plc/ProductManage.vue";
 import RuleManage from "@/views/plc/RuleManage.vue";
 import IoMonitor from "@/views/plc/IoMonitor.vue";
+import RfidMonitor from "@/views/plc/RfidMonitor.vue";
 import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import AuditLog from "@/views/plc/AuditLog.vue";
@@ -89,6 +91,7 @@ type PageKey =
   | "plcProduct"
   | "plcRule"
   | "plcIo"
+  | "plcRfid"
   | "plcAlarm"
   | "plcDashboard"
   | "auditLog"
@@ -197,6 +200,7 @@ const navGroups: NavGroup[] = [
       { key: "plcVariable", label: "变量点表", desc: "寄存器与点位映射", icon: ListTree, section: "管理" },
       { key: "plcRule", label: "规则引擎", desc: "告警与联动规则", icon: Workflow, section: "管理" },
       { key: "plcIo", label: "IO 监控", desc: "实时点位信号监控", icon: PlugZap, section: "运行监控" },
+      { key: "plcRfid", label: "RFID 监控", desc: "标签实时读取与盘点", icon: Radio, section: "运行监控" },
       { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard, section: "运行监控" },
       { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing, section: "运行监控" },
       { key: "auditLog", label: "审计日志", desc: "操作审计留痕", icon: FileClock, section: "运行监控" },
@@ -225,6 +229,7 @@ const pages: Record<PageKey, any> = {
   plcProduct: ProductManage,
   plcRule: RuleManage,
   plcIo: IoMonitor,
+  plcRfid: RfidMonitor,
   plcAlarm: AlarmCenter,
   plcDashboard: PlcDashboard,
   auditLog: AuditLog,

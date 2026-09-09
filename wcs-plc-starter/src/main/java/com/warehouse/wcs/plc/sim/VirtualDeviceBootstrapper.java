@@ -154,6 +154,9 @@ public class VirtualDeviceBootstrapper {
             case "MODBUS_IO":
                 createModbusEndpoint(dev, proto, vars);
                 break;
+            case "RFID":
+                createRfidEndpoint(dev, vars);
+                break;
             default:
                 throw new IllegalArgumentException("不支持的协议: " + proto);
         }
@@ -186,6 +189,14 @@ public class VirtualDeviceBootstrapper {
         ep.start();
         virtualPlcServer.register(ep);
         seed(dev, ep, vars);
+    }
+
+    private void createRfidEndpoint(PlcDeviceEntity dev, List<PlcVariableEntity> vars) {
+        int port = dev.getPort() != null ? dev.getPort() : 0; // RFID 仿真无实际 TCP 端口
+        RfidSimEndpoint ep = new RfidSimEndpoint(dev.getDeviceCode(), port);
+        ep.start();
+        virtualPlcServer.register(ep);
+        // RFID 仿真端点内部自动生成标签数据，无需预填
     }
 
     // ==================== 初始值预填 ====================

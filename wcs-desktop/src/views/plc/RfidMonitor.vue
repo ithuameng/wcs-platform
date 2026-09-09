@@ -1,0 +1,585 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import {
+  RefreshCw,
+  Radio,
+  Rss,
+  Antenna,
+  Tablet,
+  Hash,
+  Clock,
+  Scan,
+  Wifi,
+  WifiOff,
+  Activity,
+  Tags,
+  Search,
+  Zap,
+  Eye,
+  EyeOff,
+  Loader2,
+} from "lucide-vue-next";
+import type { PlcDevice, PlcVariable } from "@/types/plc";
+import { PLC_PROTOCOL_TEXT } from "@/types/plc";
+import { getDevices, getVariables, readVarsBatch, writeVar, readVar } from "@/api/plc";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
+
+// ==================== 设备选择 ====================
+const devices = ref<PlcDevice[]>([]);
+const selectedCode = ref("");
+const loading = ref(false);
+const connected = ref(false);
+const lastUpdate = ref("--");
+
+const selectedDevice = computed(() => devices.value.find((d) => d.deviceCode === selectedCode.value));
+
+// ==================== 变量数据 ====================
+const variables = ref<PlcVariable[]>([]);
+const varValues = ref<Record<string, any>>({});
+
+// 当前可见标签列表（从 ALL_EPCS 解析）
+const currentTags = ref<string[]>([]);
+const tagCount = ref(0);
+const epc = ref("");
+const antenna = ref(0);
+const rssi = ref(0);
+const lastReadTime = ref("--");
+
+// ==================== 标签历史 ====================
+interface TagHistoryItem {
+  epc: string;
+  firstSeen: string;
+  lastSeen: string;
+  count: number;
+  rssi: number;
+  antenna: number;
+}
+const tagHistory = ref<Map<string, TagHistoryItem>>(new Map());
+const tagHistoryList = computed(() => {
+  return Array.from(tagHistory.value.values()).sort((a, b) => b.count - a.count);
+});
+const totalUniqueTags = computed(() => tagHistory.value.size);
+
+// ==================== 盘点操作 ====================
+const inventorying = ref(false);
+
+async function triggerInventory() {
+  if (!selectedCode.value) return;
+  inventorying.value = true;
+  try {
+    await writeVar(selectedCode.value, "INVENTORY", true);
+    toast("success", "盘点指令已发送");
+    // 立即读取一次最新数据
+    await loadValues();
+  } catch (e: any) {
+    toast("error", e?.message || "盘点指令发送失败");
+  } finally {
+    inventorying.value = false;
+  }
+}
+
+// ==================== 数据加载 ====================
+async function loadDevices() {
+  try {
+    const all = await getDevices();
+    devices.value = all.filter((d) => d.protocol === "RFID");
+    if (!selectedCode.value && devices.value.length) {
+      selectedCode.value = devices.value[0].deviceCode;
+    }
+    if (selectedCode.value) await loadAll();
+  } catch (e: any) {
+    toast("error", e?.message || "加载 RFID 设备失败");
+  }
+}
+
+async function loadAll() {
+  if (!selectedCode.value) return;
+  loading.value = true;
+  try {
+    await loadVariables();
+    await loadValues();
+    lastUpdate.value = new Date().toLocaleTimeString();
+  } catch (e: any) {
+    toast("error", e?.message || "加载 RFID 数据失败");
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadVariables() {
+  if (!selectedCode.value) return;
+  try {
+    variables.value = await getVariables(selectedCode.value);
+  } catch (e: any) {
+    // 点表可能未配置，非致命
+    variables.value = [];
+  }
+}
+
+async function loadValues() {
+  if (!selectedCode.value) return;
+  try {
+    // 只读取启用了轮询的变量，避免 pullEnable=false 的变量也被轮询读取
+    const varNames = variables.value.filter((v) => v.pollEnable !== false).map((v) => v.varName);
+    if (varNames.length) {
+      const values = await readVarsBatch(selectedCode.value, varNames);
+      varValues.value = values;
+    }
+
+    // 更新关键字段 UI
+    epc.value = varValues.value["EPC"] ?? varValues.value["epc"] ?? "";
+    const allEpcs = varValues.value["ALL_EPCS"] ?? varValues.value["all_epcs"] ?? "";
+    currentTags.value = allEpcs ? String(allEpcs).split(",").filter(Boolean) : [];
+    tagCount.value = currentTags.value.length;
+    antenna.value = varValues.value["ANTENNA"] ?? varValues.value["antenna"] ?? 0;
+    rssi.value = varValues.value["RSSI"] ?? varValues.value["rssi"] ?? 0;
+    lastReadTime.value = varValues.value["LAST_READ_TIME"] ?? varValues.value["last_read_time"] ?? "--";
+    connected.value = true;
+
+    // 更新标签历史
+    const now = new Date().toLocaleTimeString();
+    for (const tag of currentTags.value) {
+      const existing = tagHistory.value.get(tag);
+      if (existing) {
+        existing.lastSeen = now;
+        existing.count++;
+        existing.rssi = rssi.value;
+        existing.antenna = antenna.value;
+      } else {
+        tagHistory.value.set(tag, {
+          epc: tag,
+          firstSeen: now,
+          lastSeen: now,
+          count: 1,
+          rssi: rssi.value,
+          antenna: antenna.value,
+        });
+      }
+    }
+  } catch (e: any) {
+    // 读取失败时保持旧数据
+    connected.value = false;
+  }
+}
+
+function selectDevice(code: string) {
+  selectedCode.value = code;
+  tagHistory.value.clear();
+  loadAll();
+}
+
+// ==================== 轮询 ====================
+const polling = ref<number>(2);
+let timer: any = null;
+function startPoll() {
+  stopPoll();
+  if (polling.value <= 0) return;
+  timer = setInterval(() => loadValues(), polling.value * 1000);
+}
+function stopPoll() {
+  if (timer) { clearInterval(timer); timer = null; }
+}
+onMounted(() => { loadDevices(); startPoll(); });
+onBeforeUnmount(stopPoll);
+watch(polling, () => startPoll());
+
+// ==================== 标签详情抽屉 ====================
+const detailOpen = ref(false);
+const detailTag = ref<TagHistoryItem | null>(null);
+
+function showTagDetail(tag: TagHistoryItem) {
+  detailTag.value = tag;
+  detailOpen.value = true;
+}
+
+// ==================== 清空历史 ====================
+function clearHistory() {
+  tagHistory.value.clear();
+  toast("success", "标签历史已清空");
+}
+
+// ==================== 信号强度等级 ====================
+function rssiLevel(val: number): string {
+  if (val >= -50) return "强";
+  if (val >= -70) return "中";
+  return "弱";
+}
+function rssiColor(val: number): string {
+  if (val >= -50) return "var(--success)";
+  if (val >= -70) return "var(--warning)";
+  return "var(--danger)";
+}
+</script>
+
+<template>
+  <div class="page">
+    <!-- 顶部 -->
+    <div class="head card">
+      <div class="stats">
+        <div class="stat" :class="connected ? 's-on' : 's-off'">
+          <span class="stat-ic"><Wifi :size="15" /></span>
+          <div class="stat-tx">
+            <span class="num">{{ connected ? "在线" : "离线" }}</span>
+            <span class="lbl">{{ selectedDevice ? selectedDevice.ip : "-" }}</span>
+          </div>
+        </div>
+        <div class="stat">
+          <span class="stat-ic"><Tags :size="15" /></span>
+          <div class="stat-tx">
+            <span class="num">{{ tagCount }}</span>
+            <span class="lbl">当前标签</span>
+          </div>
+        </div>
+        <div class="stat">
+          <span class="stat-ic"><Hash :size="15" /></span>
+          <div class="stat-tx">
+            <span class="num">{{ totalUniqueTags }}</span>
+            <span class="lbl">累计标签</span>
+          </div>
+        </div>
+        <div class="stat" :style="{ '--accent': rssiColor(rssi) }">
+          <span class="stat-ic" style="background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent);">
+            <Rss :size="15" />
+          </span>
+          <div class="stat-tx">
+            <span class="num" :style="{ color: rssiColor(rssi) }">{{ rssi }}<span class="num-sub">dBm</span></span>
+            <span class="lbl">信号强度 · {{ rssiLevel(rssi) }}</span>
+          </div>
+        </div>
+        <div class="stat">
+          <span class="stat-ic"><Antenna :size="15" /></span>
+          <div class="stat-tx">
+            <span class="num">{{ antenna }}</span>
+            <span class="lbl">天线端口</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="filters">
+        <select v-model="selectedCode" class="input sel-dev" @change="selectDevice(selectedCode)">
+          <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">
+            {{ d.deviceCode }}（{{ d.deviceName }}）
+          </option>
+          <option v-if="!devices.length" value="" disabled>暂无 RFID 设备</option>
+        </select>
+        <select v-model.number="polling" class="input sel-sm">
+          <option :value="0">不自动刷新</option>
+          <option :value="1">1s 刷新</option>
+          <option :value="2">2s 刷新</option>
+          <option :value="3">3s 刷新</option>
+          <option :value="5">5s 刷新</option>
+        </select>
+        <button class="btn btn-primary" :disabled="!selectedCode || inventorying" @click="triggerInventory">
+          <Zap :size="15" :class="{ spin: inventorying }" /> {{ inventorying ? "盘点中…" : "触发盘点" }}
+        </button>
+        <button class="btn" :disabled="loading" @click="loadAll">
+          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
+        </button>
+        <button class="btn btn-danger-soft" @click="clearHistory" :disabled="!tagHistory.size">
+          <EyeOff :size="15" /> 清空历史
+        </button>
+        <span class="upd mono">{{ lastUpdate }}</span>
+      </div>
+    </div>
+
+    <div class="body">
+      <!-- 左：当前标签列表 -->
+      <div class="main card">
+        <div class="panel-head">
+          <Radio :size="16" /><span>当前可见标签</span>
+          <span class="panel-sub">{{ selectedCode || "未选择设备" }} · {{ tagCount }} 个标签</span>
+        </div>
+
+        <div v-if="currentTags.length" class="tag-list">
+          <div
+            v-for="tag in currentTags"
+            :key="tag"
+            class="tag-card"
+            @click="showTagDetail(tagHistory.get(tag) ?? { epc: tag, firstSeen: '--', lastSeen: '--', count: 0, rssi, antenna })"
+          >
+            <div class="tag-top">
+              <span class="tag-ic"><Scan :size="14" /></span>
+              <span class="tag-epc mono">{{ tag }}</span>
+              <span class="tag-rssi" :style="{ color: rssiColor(rssi) }">
+                <Rss :size="11" /> {{ rssi }}dBm
+              </span>
+            </div>
+            <div class="tag-meta">
+              <span class="tag-meta-item">天线 CH{{ antenna }}</span>
+              <span class="tag-meta-item">{{ lastReadTime }}</span>
+            </div>
+          </div>
+        </div>
+        <div v-else class="empty">
+          <Radio :size="36" class="empty-ic" />
+          <div class="empty-tx">
+            <strong>暂无标签</strong>
+            <span>RFID 读写器未检测到标签，或设备未连接</span>
+          </div>
+          <button v-if="selectedCode" class="btn btn-primary" @click="triggerInventory" :disabled="inventorying">
+            <Zap :size="15" /> 触发盘点
+          </button>
+        </div>
+      </div>
+
+      <!-- 右：标签历史 -->
+      <div class="side card">
+        <div class="panel-head">
+          <Activity :size="16" /><span>标签历史</span>
+          <span class="panel-sub">累计 {{ totalUniqueTags }} 种</span>
+        </div>
+        <div class="history-list">
+          <div
+            v-for="item in tagHistoryList"
+            :key="item.epc"
+            class="history-item"
+            :class="{ active: currentTags.includes(item.epc) }"
+            @click="showTagDetail(item)"
+          >
+            <div class="his-top">
+              <span class="his-epc mono">{{ item.epc }}</span>
+              <span class="his-count">{{ item.count }}x</span>
+            </div>
+            <div class="his-meta">
+              <span class="his-meta-item">首次 {{ item.firstSeen }}</span>
+              <span class="his-meta-item">最近 {{ item.lastSeen }}</span>
+            </div>
+            <div class="his-bar">
+              <i class="his-bar-fill" :style="{ width: Math.min(100, item.count * 10) + '%' }"></i>
+            </div>
+          </div>
+          <div v-if="!tagHistoryList.length" class="empty-mini">暂无标签历史记录</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 变量原始值 -->
+    <div class="raw card" v-if="variables.length">
+      <div class="panel-head">
+        <Tablet :size="16" /><span>变量原始值</span>
+        <span class="panel-sub">RFID 变量点表实时数据</span>
+      </div>
+      <div class="raw-grid">
+        <div v-for="v in variables" :key="v.varName" class="raw-item">
+          <span class="raw-name">{{ v.varName }}</span>
+          <span class="raw-addr mono">{{ v.varAddress }}</span>
+          <span class="raw-val mono">{{ varValues[v.varName] ?? "-" }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 标签详情抽屉 -->
+    <div class="drawer-overlay" v-if="detailOpen" @click="detailOpen = false">
+      <div class="drawer-panel" @click.stop>
+        <div class="drawer-head">
+          <Scan :size="18" />
+          <span>标签详情</span>
+          <button class="drawer-close" @click="detailOpen = false">✕</button>
+        </div>
+        <div v-if="detailTag" class="drawer-body">
+          <div class="detail-row">
+            <span class="dl">EPC</span>
+            <span class="dv mono">{{ detailTag.epc }}</span>
+          </div>
+          <div class="detail-row">
+            <span class="dl">首次发现</span>
+            <span class="dv">{{ detailTag.firstSeen }}</span>
+          </div>
+          <div class="detail-row">
+            <span class="dl">最近读取</span>
+            <span class="dv">{{ detailTag.lastSeen }}</span>
+          </div>
+          <div class="detail-row">
+            <span class="dl">读取次数</span>
+            <span class="dv">{{ detailTag.count }}</span>
+          </div>
+          <div class="detail-row">
+            <span class="dl">信号强度</span>
+            <span class="dv" :style="{ color: rssiColor(detailTag.rssi) }">
+              {{ detailTag.rssi }} dBm
+              <span class="rssi-dot" :style="{ background: rssiColor(detailTag.rssi) }"></span>
+            </span>
+          </div>
+          <div class="detail-row">
+            <span class="dl">天线端口</span>
+            <span class="dv">CH{{ detailTag.antenna }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <ToastHost />
+  </div>
+</template>
+
+<style scoped>
+.page { display: flex; flex-direction: column; gap: 14px; }
+
+/* ===== 顶部统计 ===== */
+.head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.stats { display: flex; gap: 10px; flex-wrap: wrap; }
+.stat {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 10px; min-width: 118px; flex: 1 1 140px;
+  padding: 10px 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--surface), var(--surface-2));
+}
+.stat::before {
+  content: '';
+  position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--border-strong); opacity: .7;
+}
+.stat-ic {
+  width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+  display: grid; place-items: center;
+  background: var(--surface-3); color: var(--text-2);
+  transition: all .2s;
+}
+.stat-tx { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.stat .num { font-size: 21px; font-weight: 800; color: var(--text); font-family: var(--mono); letter-spacing: .5px; }
+.stat .num-sub { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.stat .lbl { font-size: 12px; color: var(--text-2); }
+
+.stat.s-on::before { background: var(--success); box-shadow: 0 0 8px var(--success); }
+.stat.s-on .stat-ic { background: var(--success-soft); color: var(--success); }
+.stat.s-on .num { color: var(--success); text-shadow: 0 0 14px var(--success-soft); }
+.stat.s-off::before { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+.stat.s-off .stat-ic { background: var(--danger-soft); color: var(--danger); }
+.stat.s-off .num { color: var(--danger); text-shadow: 0 0 14px var(--danger-soft); }
+
+.filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sel-dev { min-width: 220px; }
+.sel-sm { width: 110px; }
+.upd {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-muted);
+}
+.upd::before {
+  content: '';
+  width: 7px; height: 7px; border-radius: 50%; background: var(--success);
+  animation: updBlink 2.4s ease-in-out infinite;
+}
+@keyframes updBlink {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--success); }
+  50% { opacity: .45; box-shadow: 0 0 6px 2px transparent; }
+}
+.spin { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 1100px) { .body { grid-template-columns: 1fr; } }
+
+.panel-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px; border-bottom: 1px solid var(--border);
+  font-weight: 600; font-size: 14px; color: var(--text);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+}
+.panel-head > svg { color: var(--primary); }
+.panel-sub { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--text-muted); }
+
+.main, .side { display: flex; flex-direction: column; overflow: hidden; max-height: 480px; }
+
+/* ===== 当前标签列表 ===== */
+.tag-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; padding: 14px; overflow-y: auto; flex: 1; }
+.tag-card {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
+  background: linear-gradient(180deg, var(--surface), var(--surface-2));
+  cursor: pointer; transition: all .15s; overflow: hidden;
+}
+.tag-card:hover { border-color: var(--primary); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+.tag-top { display: flex; align-items: center; gap: 8px; }
+.tag-ic {
+  width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
+  display: grid; place-items: center;
+  background: var(--primary-soft); color: var(--primary);
+}
+.tag-epc { font-size: 13px; font-weight: 600; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tag-rssi {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 11px; font-weight: 600; flex-shrink: 0;
+}
+.tag-meta { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); padding-left: 36px; }
+.tag-meta-item { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ===== 标签历史 ===== */
+.history-list { display: flex; flex-direction: column; gap: 6px; padding: 12px; overflow-y: auto; flex: 1; }
+.history-item {
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); cursor: pointer; transition: all .15s;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.history-item:hover { border-color: var(--primary); background: var(--primary-soft); }
+.history-item.active { border-color: color-mix(in srgb, var(--success) 40%, var(--border)); background: var(--success-soft); }
+.his-top { display: flex; align-items: center; gap: 8px; }
+.his-epc { font-size: 12px; font-weight: 600; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.his-count { font-size: 11px; font-weight: 700; color: var(--primary); font-family: var(--mono); }
+.his-meta { display: flex; gap: 10px; font-size: 10.5px; color: var(--text-muted); }
+.his-bar { height: 3px; background: var(--surface-3); border-radius: 2px; overflow: hidden; }
+.his-bar-fill { display: block; height: 100%; background: var(--primary); border-radius: 2px; transition: width .3s; }
+
+/* ===== 变量原始值 ===== */
+.raw { display: flex; flex-direction: column; overflow: hidden; }
+.raw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; padding: 14px; }
+.raw-item {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-2);
+}
+.raw-name { font-size: 12px; font-weight: 600; color: var(--text); }
+.raw-addr { font-size: 10px; color: var(--text-muted); }
+.raw-val { font-size: 15px; font-weight: 700; color: var(--primary); margin-top: 2px; }
+
+/* ===== 空状态 ===== */
+.empty {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 40px 20px; text-align: center;
+}
+.empty-ic { color: var(--text-muted); opacity: .5; }
+.empty-tx { display: flex; flex-direction: column; gap: 4px; }
+.empty-tx strong { font-size: 15px; color: var(--text); }
+.empty-tx span { font-size: 13px; color: var(--text-muted); }
+.empty-mini {
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-muted); font-size: 13px; padding: 20px 0; text-align: center;
+}
+
+/* ===== 标签详情抽屉 ===== */
+.drawer-overlay {
+  position: fixed; inset: 0; z-index: 200;
+  background: rgba(0,0,0,0.3);
+  display: flex; justify-content: flex-end;
+}
+.drawer-panel {
+  width: 380px; max-width: 90vw; height: 100%;
+  background: var(--surface); display: flex; flex-direction: column;
+  box-shadow: -4px 0 20px rgba(0,0,0,0.1);
+}
+.drawer-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 18px; border-bottom: 1px solid var(--border);
+  font-size: 15px; font-weight: 700; color: var(--text);
+}
+.drawer-head > svg { color: var(--primary); }
+.drawer-close {
+  margin-left: auto; width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: 7px;
+  background: var(--surface-2); color: var(--text-2); cursor: pointer;
+  font-size: 14px; transition: all .15s;
+}
+.drawer-close:hover { color: var(--danger); border-color: var(--danger); }
+.drawer-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.detail-row { display: flex; flex-direction: column; gap: 4px; }
+.dl { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; }
+.dv { font-size: 14px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.rssi-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+</style>

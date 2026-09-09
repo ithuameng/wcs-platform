@@ -175,6 +175,15 @@ body {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.btn-danger-soft {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.btn-danger-soft:hover {
+  background: var(--danger);
+  color: #fff;
+}
 
 .badge {
   display: inline-flex;
