@@ -766,6 +766,7 @@ function genMock(): Position[] {
               st === "HAS_RACK_GOODS"
                 ? `P${5000 + Math.floor(Math.random() * 4999)}`
                 : null,
+            preLockState: null,
           });
         }
       }
@@ -801,6 +802,7 @@ function genMock(): Position[] {
           st === "HAS_RACK_GOODS"
             ? `P${5000 + Math.floor(Math.random() * 4999)}`
             : null,
+        preLockState: null,
       });
     }
   }

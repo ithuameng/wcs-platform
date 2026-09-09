@@ -428,6 +428,7 @@ function mk(
     locked: state === "LOCKED",
     lockTask: lock || null,
     trayCode: tray || null,
+    preLockState: null,
   };
 }
 
