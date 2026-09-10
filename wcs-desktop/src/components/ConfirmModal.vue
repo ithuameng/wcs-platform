@@ -74,7 +74,7 @@ function ok() {
   z-index: 3000;
 }
 .confirm-dialog {
-  width: 380px;
+  width: 440px;
   max-width: 90vw;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -124,8 +124,9 @@ function ok() {
 .confirm-body {
   font-size: 13.5px;
   color: var(--text-2);
-  line-height: 1.6;
+  line-height: 1.8;
   margin-bottom: 16px;
+  white-space: pre-line;
 }
 .confirm-foot {
   display: flex;

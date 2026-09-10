@@ -297,12 +297,12 @@ async function onPickup(s: TaskStep) {
 async function onComplete(s: TaskStep) {
   const isFailed = s.status === "FAILED";
   // 强制完成按取货状态分流：已取货只动目标位，未取货会一并处理源位
+  const failMsg = `步骤 ${s.stepId} 当前为异常状态\n原因：${s.failReason || "未知原因"}\n\n`;
+  const pickupMsg = s.pickupCompleted
+    ? "该步取货已完成，强制完成将：\n· 更新目标位状态\n· 转移托盘码\n· 源位保持取货后结果不变"
+    : "该步取货未完成，强制完成会同时按取货完成处理源位：\n· 释放源位\n· 完成时转移托盘码\n\n⚠ 若 AGV 实际未送达，请改用「重试」";
   const message = isFailed
-    ? `步骤 ${s.stepId} 当前为异常状态（${s.failReason || "未知原因"}）。` +
-      (s.pickupCompleted
-        ? "该步取货已完成：强制完成只更新目标位状态并转移托盘码，源位保持取货后的结果不变。"
-        : "该步取货未完成：强制完成会同时按取货完成处理源位（释放源位并在完成时转移托盘码）。") +
-      "若 AGV 实际未送达，请改用「重试」。确认强制完成？"
+    ? `${failMsg}${pickupMsg}`
     : `确认手动完成步骤 ${s.stepId}？`;
   const ok = await confirm({
     title: isFailed ? "强制完成异常步骤" : "手动完成",
