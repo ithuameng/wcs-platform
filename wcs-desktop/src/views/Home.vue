@@ -627,8 +627,11 @@ function fmtTime(v: any): string {
 .alarm-empty {
   font-size: 12.5px;
   color: var(--text-muted);
-  text-align: center;
-  padding: 24px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 80px;
 }
 .pool-body {
   position: relative;
