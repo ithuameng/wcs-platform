@@ -8,6 +8,7 @@ import VChart from "vue-echarts";
 import { Activity, BellRing, TrendingUp, Waves } from "lucide-vue-next";
 import { getTasks, getTaskHistory, getOrderPool } from "@/api/ops";
 import { getAlarmList } from "@/api/plc";
+import { getWsClient } from "@/services/websocket";
 import { ALARM_LEVEL_META, ALARM_STATUS_META } from "@/types/plc";
 import type { PlcAlarm } from "@/types/plc";
 import type { OrderPoolSnapshot } from "@/types";
@@ -191,25 +192,44 @@ async function refreshAll() {
   loadPool();
 }
 
-// ===== 轮询（后台标签页自动暂停） =====
-let timers: number[] = [];
-function startPolling() {
-  stopPolling();
-  timers.push(window.setInterval(loadTasks, 5000));
-  timers.push(window.setInterval(loadPool, 5000));
-  timers.push(window.setInterval(loadAlarms, 15000));
-  timers.push(window.setInterval(loadTrend, 15000));
+// ===== WebSocket + 降级轮询 =====
+let wsUnsub: (() => void) | null = null;
+let alarmTimer: number | null = null;
+let trendTimer: number | null = null;
+
+/** WS 事件驱动：任务/蓄单池有变化时立即刷新 */
+const wsClient = getWsClient();
+function handleWsPush(msg: any) {
+  if (!msg.topic || !msg.data) return;
+  if (msg.topic === "ops:tasks") loadTasks();
+  else if (msg.topic === "ops:pool") loadPool();
 }
-function stopPolling() {
-  timers.forEach((t) => window.clearInterval(t));
-  timers = [];
+
+function startWs() {
+  wsClient.subscribe("ops:tasks");
+  wsClient.subscribe("ops:pool");
+  wsUnsub = wsClient.on("push", handleWsPush);
+}
+
+function stopWs() {
+  wsClient.unsubscribe("ops:tasks");
+  wsClient.unsubscribe("ops:pool");
+  wsUnsub?.();
+  wsUnsub = null;
+}
+
+// 告警/趋势仍用低频轮询（无对应 WS 事件源）
+function startFallbackPolling() {
+  alarmTimer = window.setInterval(loadAlarms, 15000);
+  trendTimer = window.setInterval(loadTrend, 15000);
+}
+function stopFallbackPolling() {
+  if (alarmTimer) { window.clearInterval(alarmTimer); alarmTimer = null; }
+  if (trendTimer) { window.clearInterval(trendTimer); trendTimer = null; }
 }
 function onVisibility() {
-  if (document.hidden) stopPolling();
-  else {
-    refreshAll();
-    startPolling();
-  }
+  if (document.hidden) { stopFallbackPolling(); }
+  else { refreshAll(); startFallbackPolling(); }
 }
 
 function onThemeChange() {
@@ -219,12 +239,14 @@ function onThemeChange() {
 onMounted(() => {
   resolveColors();
   refreshAll();
-  startPolling();
+  startWs();
+  startFallbackPolling();
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("wcs-theme-changed", onThemeChange);
 });
 onUnmounted(() => {
-  stopPolling();
+  stopWs();
+  stopFallbackPolling();
   document.removeEventListener("visibilitychange", onVisibility);
   window.removeEventListener("wcs-theme-changed", onThemeChange);
 });

@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch, reactive, type Component } from "vue";
+import { getWsClient } from "@/services/websocket";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import CopyCode from "@/components/CopyCode.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import {
-  RefreshCw,
   Search,
   Layers3,
   Boxes,
-  CircleDot,
   LayoutGrid,
   Plus,
   X,
@@ -52,7 +51,6 @@ const loading = ref(false);
 const usingMock = ref(false);
 const search = ref("");
 const layer = ref(1);
-const autoRefresh = ref(true);
 const selected = ref<Position | null>(null);
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
@@ -485,7 +483,8 @@ const drawerOpen = computed({
   get: () => selected.value !== null,
   set: (v) => { if (!v) selected.value = null; },
 });
-let timer: number | undefined;
+let wsUnsub: (() => void) | null = null;
+const wsClient = getWsClient();
 
 const selectedZone = ref("");
 
@@ -688,28 +687,19 @@ const flatAisles = computed(() =>
   aisles.value.filter((a) => !aisleLayouts.value[a]?.hasCoords)
 );
 
-function toggleAuto() {
-  autoRefresh.value = !autoRefresh.value;
-  if (autoRefresh.value) startTimer();
-  else stopTimer();
-}
-function startTimer() {
-  stopTimer();
-  timer = window.setInterval(load, 4000);
-}
-function stopTimer() {
-  if (timer) window.clearInterval(timer);
-}
-
 onMounted(() => {
   loadZoneTypes();
   load();
   loadAgv();
-  if (autoRefresh.value) startTimer();
+  wsClient.subscribe("ops:location");
+  wsUnsub = wsClient.on("push", (msg) => {
+    if (msg.topic === "ops:location") load();
+  });
   document.addEventListener("keydown", onKeydown);
 });
 onBeforeUnmount(() => {
-  stopTimer();
+  wsClient.unsubscribe("ops:location");
+  wsUnsub?.();
   document.removeEventListener("keydown", onKeydown);
 });
 
@@ -854,16 +844,6 @@ function genMock(): Position[] {
           </button>
         </div>
 
-        <button
-          class="btn"
-          :class="{ 'btn-primary': autoRefresh }"
-          @click="toggleAuto"
-        >
-          <CircleDot :size="15" /> 自动刷新
-        </button>
-        <button class="btn btn-primary" :disabled="loading" @click="load">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
         <button
           class="btn task-create-btn"
           :class="{ on: creatingTask }"

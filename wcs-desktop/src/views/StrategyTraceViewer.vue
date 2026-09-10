@@ -14,17 +14,6 @@
       <div class="header-badges">
         <span class="capacity-badge">{{ records.length }}/{{ capacity }}</span>
         <div class="header-actions">
-          <div class="live-indicator" :class="{ active: autoRefresh }">
-            <span class="live-dot"></span>
-            <span class="live-text">{{ autoRefresh ? '自动刷新' : '已暂停' }}</span>
-          </div>
-          <button class="icon-btn" @click="toggleAutoRefresh" :title="autoRefresh ? '暂停刷新' : '启用自动刷新'">
-            <Pause v-if="autoRefresh" :size="18" />
-            <Play v-else :size="18" />
-          </button>
-          <button class="icon-btn" @click="refresh" title="立即刷新">
-            <RotateCw :size="18" :class="{ spin: loading }" />
-          </button>
           <button class="icon-btn danger" @click="clearTraces" title="清空记录">
             <Trash2 :size="18" />
           </button>
@@ -362,13 +351,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from "vue";
+import { ref, computed, onMounted, onUnmounted } from "vue";
+import { getWsClient } from "@/services/websocket";
 import {
-  Search, RotateCw, Trash2, ChevronDown,
+  Search, Trash2, ChevronDown,
   CheckCircle, XCircle, Clock, Loader,
   Activity, Database, TrendingUp, Timer, GitBranch,
   MapPin, ArrowRight, Layers, AlertTriangle, Gauge,
-  Target, Play, Pause, X
+  Target, X
 } from "lucide-vue-next";
 import http from "@/api/http";
 
@@ -414,9 +404,8 @@ const loading = ref(false);
 const error = ref("");
 const filterDirection = ref("");
 const filterTaskNo = ref("");
-const autoRefresh = ref(true);
 const capacity = 500;
-let refreshTimer: any = null;
+let wsUnsub: (() => void) | null = null;
 
 const filteredRecords = computed(() => {
   return records.value.filter((r) => {
@@ -457,9 +446,7 @@ function toggleDirection(dir: string) {
   filterDirection.value = filterDirection.value === dir ? "" : dir;
 }
 
-function toggleAutoRefresh() {
-  autoRefresh.value = !autoRefresh.value;
-}
+const wsClient = getWsClient();
 
 function refresh() {
   fetchTraces();
@@ -556,26 +543,21 @@ function formatNano(ns: number) {
   return (us / 1000).toFixed(2) + "ms";
 }
 
-watch(autoRefresh, (val) => {
-  if (val) {
-    refresh();
-    refreshTimer = setInterval(refresh, 3000);
-  } else {
-    clearInterval(refreshTimer);
-  }
-});
-
 watch([filterDirection, filterTaskNo], () => {
   fetchTraces();
 });
 
 onMounted(() => {
   refresh();
-  refreshTimer = setInterval(refresh, 3000);
+  wsClient.subscribe("ops:trace");
+  wsUnsub = wsClient.on("push", (msg) => {
+    if (msg.topic === "ops:trace") refresh();
+  });
 });
 
 onUnmounted(() => {
-  clearInterval(refreshTimer);
+  wsClient.unsubscribe("ops:trace");
+  wsUnsub?.();
 });
 </script>
 

@@ -272,6 +272,22 @@ const isDark = ref(false);
 const connected = ref(false);
 const checkingHealth = ref(true);
 
+// ===== WebSocket 连接状态 =====
+import { getWsClient } from "@/services/websocket";
+const wsClient = getWsClient();
+const wsConnected = ref(false);
+const wsConnecting = ref(false);
+function updateWsState(s: string) {
+  wsConnected.value = s === "CONNECTED";
+  wsConnecting.value = s === "CONNECTING" || s === "RECONNECTING";
+}
+updateWsState(wsClient.state);
+onMounted(() => {
+  wsClient.onEvent("connected", () => updateWsState("CONNECTED"));
+  wsClient.onEvent("disconnected", () => updateWsState("DISCONNECTED"));
+  wsClient.onEvent("reconnecting", () => updateWsState("RECONNECTING"));
+});
+
 
 // ===== 快捷键配置 =====
 const HOTKEY_STORAGE_KEY = "wcs-hotkey-mapping";
@@ -691,12 +707,20 @@ onUnmounted(() => {
       </nav>
 
       <div class="topnav-actions">
-        <span class="status-chip">
+        <span class="status-chip" title="后端服务状态">
           <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
           <span>
             <template v-if="checkingHealth">正在检测...</template>
             <template v-else-if="connected">服务连接正常</template>
             <template v-else>服务连接异常</template>
+          </span>
+        </span>
+        <span class="status-chip" title="WebSocket 实时连接状态">
+          <span class="dot" :class="{ on: wsConnected, off: !wsConnected && !wsConnecting, checking: wsConnecting }" />
+          <span>
+            <template v-if="wsConnecting">WebSocket 连接中...</template>
+            <template v-else-if="wsConnected">实时连接正常</template>
+            <template v-else>实时连接断开</template>
           </span>
         </span>
         <button class="act-btn" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">

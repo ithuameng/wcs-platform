@@ -2,9 +2,6 @@
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import CopyCode from "@/components/CopyCode.vue";
 import {
-  RefreshCw,
-  Pause,
-  Play,
   Search,
   XCircle,
   RotateCcw,
@@ -31,6 +28,7 @@ import { STEP_STATUS_TEXT } from "@/types";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
+import { getWsClient } from "@/services/websocket";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -209,10 +207,8 @@ function toggleCollapse(taskNo: string) {
   collapsed.value = s;
 }
 
-/* ================= 轮询 ================= */
-const autoRefresh = ref(true);
-const intervalMs = ref(2000);
-let timer: number | undefined;
+/* ================= WebSocket 事件驱动 ================= */
+let wsUnsub: (() => void) | null = null;
 
 async function refresh(silent = true) {
   if (!silent) loading.value = true;
@@ -236,25 +232,28 @@ async function refresh(silent = true) {
   }
 }
 
-function startTimer() {
-  stopTimer();
-  timer = window.setInterval(() => {
-    if (autoRefresh.value) refresh();
-  }, intervalMs.value);
+const wsClient = getWsClient();
+
+function startWs() {
+  wsClient.subscribe("ops:tasks");
+  wsUnsub = wsClient.on("push", (msg) => {
+    if (msg.topic === "ops:tasks") {
+      refresh();
+    }
+  });
 }
-function stopTimer() {
-  if (timer) window.clearInterval(timer);
-  timer = undefined;
-}
-function changeInterval() {
-  startTimer();
+
+function stopWs() {
+  wsClient.unsubscribe("ops:tasks");
+  wsUnsub?.();
+  wsUnsub = null;
 }
 
 onMounted(() => {
   refresh(false);
-  startTimer();
+  startWs();
 });
-onBeforeUnmount(stopTimer);
+onBeforeUnmount(stopWs);
 
 /* ================= 操作 ================= */
 const pendingOp = ref<Set<string>>(new Set());
@@ -532,18 +531,7 @@ function mockAgvs(): AgvStatus[] {
           <option value="ALL">全部类型</option>
           <option v-for="t in taskTypes" :key="t" :value="t">{{ t }}</option>
         </select>
-        <select v-model.number="intervalMs" class="input" @change="changeInterval">
-          <option :value="1000">1s 刷新</option>
-          <option :value="2000">2s 刷新</option>
-          <option :value="5000">5s 刷新</option>
-        </select>
-        <button class="btn" @click="autoRefresh = !autoRefresh">
-          <component :is="autoRefresh ? Pause : Play" :size="15" />
-          {{ autoRefresh ? "暂停" : "继续" }}
-        </button>
-        <button class="btn" :disabled="loading" @click="refresh(false)">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
+        
         <span class="upd mono">{{ lastUpdate }}</span>
       </div>
 

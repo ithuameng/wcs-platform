@@ -31,6 +31,7 @@ import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
+import { getWsClient } from "@/services/websocket";
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
 
@@ -142,76 +143,40 @@ const visibleWidgets = computed(() =>
 const onlineDevices = computed(() => devices.value.filter((d) => d.connected).length);
 const numWidgets = computed(() => widgets.value.filter((w) => ["card", "gauge", "switch", "chart"].includes(w.type)).length);
 
-// ==================== 轮询 ====================
-const NUMERIC_TYPES: WidgetType[] = ["card", "gauge", "switch", "chart"];
-let cardTimer: any = null;
-let statusTimer: any = null;
+// ==================== WebSocket + 告警轮询 ====================
 let alarmTimer: any = null;
+let wsUnsub: (() => void) | null = null;
 
 function clearTimers() {
-  [cardTimer, statusTimer, alarmTimer].forEach((t) => t && clearInterval(t));
-  cardTimer = statusTimer = alarmTimer = null;
+  if (alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; }
 }
 
-async function pollCards() {
-  const ws = visibleWidgets.value.filter((w) => NUMERIC_TYPES.includes(w.type));
-  if (!ws.length) return;
-  // 按设备分组，每设备一次批量读取，替代逐变量请求
-  const byDevice = new Map<string, Widget[]>();
-  for (const w of ws) {
-    const code = w.config?.deviceCode;
-    if (!code) continue;
-    const list = byDevice.get(code) || [];
-    list.push(w);
-    byDevice.set(code, list);
-  }
-  let updated = false;
-  for (const [code, list] of byDevice) {
-    const names = [...new Set(list.map((w) => w.config?.varName).filter(Boolean))] as string[];
-    if (!names.length) continue;
-    try {
-      const values = await readVarsBatch(code, names);
-      for (const w of list) {
-        const val = values[w.config?.varName];
-        const buf = buffers.value[w.id] || [];
-        buf.push({ ts: Date.now(), v: normVal(val) });
-        const max = w.config.sparklineCount || (w.type === "chart" ? 120 : 60);
-        while (buf.length > max) buf.shift();
-        buffers.value = { ...buffers.value, [w.id]: buf };
-      }
-      updated = true;
-    } catch {
-      // 该设备整组读取失败，保留旧值避免闪烁
-    }
-  }
-  if (updated) lastUpdate.value = new Date().toLocaleTimeString();
-}
+/** 处理 PLC 变量实时推送：更新对应仪表卡缓冲区 + 状态映射 */
+function handlePlcData(data: any) {
+  const { deviceCode, varName, value } = data;
 
-async function pollStatuses() {
-  const ws = visibleWidgets.value.filter((w) => w.type === "status");
-  for (const w of ws) {
-    const cfg = w.config;
-    const vars = varMap.value[cfg.deviceCode] || [];
-    if (!vars.length) {
-      await loadVars(cfg.deviceCode);
-      continue;
+  // 1. 更新仪表卡缓冲区（card / gauge / switch / chart）
+  for (const w of widgets.value) {
+    if (w.config?.deviceCode === deviceCode && w.config?.varName === varName) {
+      const buf = buffers.value[w.id] || [];
+      buf.push({ ts: Date.now(), v: normVal(value) });
+      const max = w.config.sparklineCount || (w.type === "chart" ? 120 : 60);
+      while (buf.length > max) buf.shift();
+      buffers.value = { ...buffers.value, [w.id]: buf };
     }
-    const toRead = vars.slice(0, 20);
-    try {
-      const values = await readVarsBatch(
-        cfg.deviceCode,
-        toRead.map((v) => v.varName)
-      );
-      const map: Record<string, any> = {};
-      for (const v of toRead) {
-        const val = values[v.varName];
-        map[v.varName] = val === null || val === undefined ? "ERR" : normVal(val);
-      }
+  }
+
+  // 2. 更新状态面板
+  for (const w of widgets.value) {
+    if (w.type !== "status") continue;
+    if (w.config?.deviceCode === deviceCode) {
+      const map = { ...(statusMap.value[w.id] || {}) };
+      map[varName] = value === null || value === undefined ? "ERR" : normVal(value);
       statusMap.value = { ...statusMap.value, [w.id]: map };
-    } catch {
-      // 整组失败保持旧值
     }
   }
+
+  lastUpdate.value = new Date().toLocaleTimeString();
 }
 
 async function pollAlarms() {
@@ -232,24 +197,31 @@ async function pollAlarms() {
   }
 }
 
-function startPolling() {
-  clearTimers();
-  cardTimer = setInterval(pollCards, 1500);
-  statusTimer = setInterval(pollStatuses, 3000);
-  alarmTimer = setInterval(pollAlarms, 5000);
-  pollCards();
-  pollStatuses();
-  pollAlarms();
-}
-
+const wsClient = getWsClient();
 const onThemeChanged = () => themeVer.value++;
+
 onMounted(async () => {
   loadStorage();
   await loadDevices();
-  startPolling();
+
+  // 告警仍用轮询（无事件源）
+  alarmTimer = setInterval(pollAlarms, 5000);
+  pollAlarms();
+
+  // PLC 变量实时推送：订阅 plc:data 主题
+  wsClient.subscribe("plc:data");
+  wsUnsub = wsClient.on("push", (msg) => {
+    if (msg.topic === "plc:data" && msg.data) {
+      handlePlcData(msg.data);
+    }
+  });
+
   window.addEventListener("wcs-theme-changed", onThemeChanged);
 });
+
 onBeforeUnmount(() => {
+  wsClient.unsubscribe("plc:data");
+  wsUnsub?.();
   clearTimers();
   window.removeEventListener("wcs-theme-changed", onThemeChanged);
 });

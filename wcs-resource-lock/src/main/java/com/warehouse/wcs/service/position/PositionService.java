@@ -5,12 +5,14 @@ import com.warehouse.wcs.entity.LocationEntity;
 import com.warehouse.wcs.entity.TaskStepEntity;
 import com.warehouse.wcs.mapper.LocationMapper;
 import com.warehouse.wcs.mapper.TaskStepMapper;
+import com.warehouse.wcs.event.PositionStateChangedEvent;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.ZoneType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import com.warehouse.wcs.spi.PositionRollback;
@@ -37,6 +39,10 @@ public class PositionService implements PositionRollback {
 
     private final LocationMapper locationMapper;
     private final TaskStepMapper taskStepMapper;
+
+    /** Spring 事件发布器（用于推送状态变更到 WebSocket） */
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     /** 空架模式提供者（可选，无空架场景下由 SceneRouter 注入）
      * 使用 @Lazy 打破循环依赖：positionService → sceneRouter → sceneConfigService → orderPoolService → positionService */
@@ -585,6 +591,22 @@ public class PositionService implements PositionRollback {
         return count;
     }
 
+    // ==================== WebSocket 事件推送 ====================
+
+    private void publishPositionEvent(PositionStateChangedEvent.Action action, String code,
+                                       PositionState oldState, PositionState newState, String taskNo) {
+        if (eventPublisher == null) return;
+        try {
+            eventPublisher.publishEvent(new PositionStateChangedEvent(
+                    action, code,
+                    oldState != null ? oldState.name() : null,
+                    newState != null ? newState.name() : null,
+                    taskNo));
+        } catch (Exception e) {
+            log.warn("[PositionService] 事件推送失败: action={}, code={}", action, code, e.getMessage());
+        }
+    }
+
     // ==================== 锁操作（CAS 语义，同步写 DB） ====================
 
     public boolean lockPosition(String code, PositionState expectedState, String taskId) {
@@ -597,6 +619,7 @@ public class PositionService implements PositionRollback {
         boolean ok = pos.casLock(expectedState, taskId);
         if (ok) {
             syncStateToDb(pos);
+            publishPositionEvent(PositionStateChangedEvent.Action.LOCK, code, expectedState, PositionState.LOCKED, taskId);
         }
         return ok;
     }
@@ -605,9 +628,11 @@ public class PositionService implements PositionRollback {
         if (code == null) return false;
         Position pos = positionMap.get(code);
         if (pos == null) return false;
+        PositionState oldState = pos.getState();
         boolean ok = pos.unlockAndSetState(newState, taskId);
         if (ok) {
             syncStateToDb(pos);
+            publishPositionEvent(PositionStateChangedEvent.Action.UNLOCK, code, oldState, newState, taskId);
         }
         return ok;
     }
@@ -687,7 +712,6 @@ public class PositionService implements PositionRollback {
             if (pos.getState() == PositionState.LOCKED && taskNo.equals(pos.getLockedByTask())) {
                 PositionState preState = pos.getPreLockState();
                 if (preState == null) {
-                    // 没有 preLockState 记录时降级为 FREE
                     preState = PositionState.FREE;
                     log.warn("回滚仓位 {} 无 preLockState，降级为 FREE", pos.getPositionCode());
                 }
@@ -695,6 +719,8 @@ public class PositionService implements PositionRollback {
                 if (ok) {
                     syncStateToDb(pos);
                     count++;
+                    publishPositionEvent(PositionStateChangedEvent.Action.ROLLBACK, pos.getPositionCode(),
+                            PositionState.LOCKED, preState, taskNo);
                     log.info("回滚仓位: {} LOCKED → {} (taskNo={})", pos.getPositionCode(), preState.getDesc(), taskNo);
                 } else {
                     log.error("回滚仓位失败: {} token 不匹配或状态非法 (期望 taskNo={}, 实际 lockedBy={})",
@@ -741,8 +767,12 @@ public class PositionService implements PositionRollback {
         int count = 0;
         for (Position pos : positionMap.values()) {
             if (pos.getState() == PositionState.LOCKED) {
+                PositionState oldState = pos.getState();
+                String code = pos.getPositionCode();
+                String lockedBy = pos.getLockedByTask();
                 pos.updateState(PositionState.FREE);
                 syncStateToDb(pos);
+                publishPositionEvent(PositionStateChangedEvent.Action.FORCE_UNLOCK, code, oldState, PositionState.FREE, lockedBy);
                 count++;
             }
         }
@@ -776,6 +806,7 @@ public class PositionService implements PositionRollback {
         }
         log.info("库位初始化完成: 共 {} 个库位已重置，其中出库空架缓存区 {} 个重置为 HAS_RACK，其余重置为 FREE",
                 count, rackBufferCount);
+        publishPositionEvent(PositionStateChangedEvent.Action.INITIALIZE, "*", null, null, null);
         return count;
     }
 
@@ -803,6 +834,7 @@ public class PositionService implements PositionRollback {
         pos.updateState(PositionState.HAS_RACK);
         syncStateToDb(pos);
         log.info("空架绑定成功: {} FREE → HAS_RACK", positionCode);
+        publishPositionEvent(PositionStateChangedEvent.Action.BIND_RACK, positionCode, PositionState.FREE, PositionState.HAS_RACK, null);
         return pos;
     }
 
@@ -845,6 +877,9 @@ public class PositionService implements PositionRollback {
         syncStateToDb(pos);
         log.info("托盘绑定成功: {} {} → HAS_RACK_GOODS, pallet={}",
                 positionCode, isNoRackMode() ? "FREE" : "HAS_RACK", palletCode);
+        publishPositionEvent(PositionStateChangedEvent.Action.BIND_PALLET, positionCode,
+                isNoRackMode() ? PositionState.FREE : PositionState.HAS_RACK,
+                PositionState.HAS_RACK_GOODS, null);
         return pos;
     }
 
@@ -876,6 +911,8 @@ public class PositionService implements PositionRollback {
         syncStateToDb(pos);
         log.info("托盘解绑成功: {} HAS_RACK_GOODS → {}, pallet={}",
                 positionCode, targetState.name(), palletCode);
+        publishPositionEvent(PositionStateChangedEvent.Action.UNBIND_PALLET, positionCode,
+                PositionState.HAS_RACK_GOODS, targetState, null);
         return pos;
     }
 
@@ -901,6 +938,8 @@ public class PositionService implements PositionRollback {
         pos.updateState(PositionState.FREE);
         syncStateToDb(pos);
         log.info("空架解绑成功: {} HAS_RACK → FREE", positionCode);
+        publishPositionEvent(PositionStateChangedEvent.Action.UNBIND_RACK, positionCode,
+                PositionState.HAS_RACK, PositionState.FREE, null);
         return pos;
     }
 
