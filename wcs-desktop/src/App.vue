@@ -272,23 +272,6 @@ const isDark = ref(false);
 const connected = ref(false);
 const checkingHealth = ref(true);
 
-// ===== 系统资源监控 =====
-const sysCpu = ref(0);
-const jvmHeap = ref(0);
-
-async function checkSysResource() {
-  try {
-    const res = await fetch("/api/system/resource");
-    if (!res.ok) return;
-    const body = await res.json();
-    if (body?.success && body?.data) {
-      sysCpu.value = body.data.processCpu ?? 0;
-      jvmHeap.value = body.data.heapPercent ?? 0;
-    }
-  } catch {
-    // 静默忽略，后端可能还不支持
-  }
-}
 
 // ===== 快捷键配置 =====
 const HOTKEY_STORAGE_KEY = "wcs-hotkey-mapping";
@@ -540,7 +523,6 @@ function onSetupDone() {
 }
 
 let healthTimer: ReturnType<typeof setInterval> | null = null;
-let sysResourceTimer: ReturnType<typeof setInterval> | null = null;
 
 function toggleTheme() {
   isDark.value = !isDark.value;
@@ -583,9 +565,6 @@ onMounted(() => {
   // 健康检查
   checkHealth();
   healthTimer = setInterval(checkHealth, 10000);
-  // 系统资源监控
-  checkSysResource();
-  sysResourceTimer = setInterval(checkSysResource, 5000);
   // 键盘事件
   document.addEventListener("keydown", onKeydown);
   // 点击外部关闭菜单
@@ -615,7 +594,6 @@ watch(
 onUnmounted(() => {
   clearInterval(timer);
   if (healthTimer) clearInterval(healthTimer);
-  if (sysResourceTimer) clearInterval(sysResourceTimer);
   document.removeEventListener("keydown", onKeydown);
   document.removeEventListener("click", onDocClick);
 });
@@ -720,12 +698,6 @@ onUnmounted(() => {
             <template v-else-if="connected">服务连接正常</template>
             <template v-else>服务连接异常</template>
           </span>
-        </span>
-        <span class="resource-chip" v-if="connected" :title="`JVM 堆内存使用率 ${jvmHeap}%`">
-          <Cpu :size="13" />
-          <span class="rc-val">CPU {{ sysCpu }}%</span>
-          <span class="rc-sep">|</span>
-          <span class="rc-val">MEM {{ jvmHeap }}%</span>
         </span>
         <button class="act-btn" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
           <Sun v-if="isDark" :size="16" />
@@ -1164,31 +1136,6 @@ onUnmounted(() => {
   box-shadow: 0 0 0 3px transparent;
   flex-shrink: 0;
   transition: all 0.3s;
-}
-
-/* 系统资源监控芯片（CPU + 内存） */
-.resource-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  font-size: 11.5px;
-  color: var(--text-2);
-  white-space: nowrap;
-  cursor: default;
-}
-.resource-chip .rc-val {
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  font-weight: 500;
-}
-.resource-chip .rc-sep {
-  color: var(--border-strong);
-  opacity: 0.4;
 }
 .dot.on {
   background: var(--success);
