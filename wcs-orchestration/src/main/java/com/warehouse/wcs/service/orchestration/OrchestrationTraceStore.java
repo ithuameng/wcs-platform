@@ -1,11 +1,8 @@
 package com.warehouse.wcs.service.orchestration;
 
-import com.warehouse.wcs.event.TraceChangedEvent;
 import com.warehouse.wcs.model.OrchestrationTraceRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -19,7 +16,6 @@ import java.util.stream.Collectors;
  *
  * 存储最近 N 条编排追踪记录，前端轮询查询。
  * 线程安全：ConcurrentLinkedDeque + AtomicInteger。
- * 每存入一条记录，推送 TraceChangedEvent → WebSocket 通知前端刷新。
  */
 @Component
 public class OrchestrationTraceStore {
@@ -37,9 +33,6 @@ public class OrchestrationTraceStore {
 
     /** 初始化时间 */
     private final long initTime;
-
-    @Autowired(required = false)
-    private ApplicationEventPublisher eventPublisher;
 
     public OrchestrationTraceStore() {
         this.records = new ConcurrentLinkedDeque<>();
@@ -85,16 +78,6 @@ public class OrchestrationTraceStore {
             records.pollLast();
         }
         totalCount.incrementAndGet();
-
-        // 推送 WS 事件，通知前端刷新追踪列表
-        if (eventPublisher != null) {
-            try {
-                eventPublisher.publishEvent(new TraceChangedEvent(
-                        record.getTraceId(), record.getTaskNo(), record.isSuccess()));
-            } catch (Exception e) {
-                log.warn("[OrchestrationTraceStore] 追踪事件发布失败: traceId={}", record.getTraceId(), e.getMessage());
-            }
-        }
     }
 
     /**

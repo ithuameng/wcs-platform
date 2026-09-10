@@ -8,7 +8,6 @@
  */
 import { ref, onMounted, onUnmounted } from "vue";
 import { Zap, AlertTriangle, Gauge, Activity, Play, WifiOff, Router, Clock, BookOpen } from "lucide-vue-next";
-import { getWsClient } from "@/services/websocket";
 import {
   getSimulationStatus, setSpeed, toggleFaultInject, injectFault,
   type SimulationStatus,
@@ -70,19 +69,12 @@ function showMsg(text: string) {
   setTimeout(() => { if (message.value === text) message.value = ""; }, 3000);
 }
 
-const wsClient = getWsClient();
-let wsUnsub: (() => void) | null = null;
-
 onMounted(() => {
   fetchStatus();
-  wsClient.subscribe("sim:status");
-  wsUnsub = wsClient.on("push", (msg) => {
-    if (msg.topic === "sim:status") fetchStatus();
-  });
+  timer = window.setInterval(fetchStatus, 2000);
 });
 onUnmounted(() => {
-  wsClient.unsubscribe("sim:status");
-  wsUnsub?.();
+  if (timer) { clearInterval(timer); timer = null; }
 });
 </script>
 

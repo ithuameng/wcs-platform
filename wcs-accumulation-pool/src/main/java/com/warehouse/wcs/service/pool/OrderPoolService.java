@@ -7,7 +7,6 @@ import com.warehouse.wcs.mapper.LocationMapper;
 import com.warehouse.wcs.mapper.PooledOrderMapper;
 import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.model.PooledOrder.OrderStatus;
-import com.warehouse.wcs.event.PoolStatusChangedEvent;
 import com.warehouse.wcs.spi.OrderAddedListener;
 import com.warehouse.wcs.spi.PositionRollback;
 import com.warehouse.wcs.spi.PoolStateProvider;
@@ -15,7 +14,6 @@ import com.warehouse.wcs.spi.PoolStateProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PostConstruct;
@@ -47,7 +45,6 @@ public class OrderPoolService implements PoolStateProvider {
     private AccumulationTimer accumulationTimer;
     private PositionRollback positionRollback;
     private OrderAddedListener orderAddedListener;
-    private ApplicationEventPublisher eventPublisher;
 
     /** 蓄单池：key=taskNo, value=PooledOrder */
     private final Map<String, PooledOrder> orderMap = new ConcurrentHashMap<>();
@@ -94,11 +91,6 @@ public class OrderPoolService implements PoolStateProvider {
     @org.springframework.context.annotation.Lazy
     public void setOrderAddedListener(OrderAddedListener listener) {
         this.orderAddedListener = listener;
-    }
-
-    @Autowired
-    public void setEventPublisher(ApplicationEventPublisher eventPublisher) {
-        this.eventPublisher = eventPublisher;
     }
 
     // ==================== 启动恢复 ====================
@@ -190,17 +182,6 @@ public class OrderPoolService implements PoolStateProvider {
         return totalPooledCount;
     }
 
-    // ==================== WebSocket 事件推送 ====================
-
-    private void publishPoolEvent(PoolStatusChangedEvent.Action action, String taskNo, String aisleCode) {
-        if (eventPublisher == null) return;
-        try {
-            eventPublisher.publishEvent(new PoolStatusChangedEvent(action, taskNo, aisleCode, orderMap.size()));
-        } catch (Exception e) {
-            log.warn("[蓄单池] WebSocket 事件推送失败: action={}, taskNo={}", action, taskNo, e.getMessage());
-        }
-    }
-
     // ==================== 入池 ====================
 
     /**
@@ -251,10 +232,6 @@ public class OrderPoolService implements PoolStateProvider {
                 log.warn("[蓄单池] 订单入池通知异常: taskNo={}", order.getTaskNo(), ex);
             }
         }
-
-        // 推送 WebSocket 事件
-        publishPoolEvent(PoolStatusChangedEvent.Action.ORDER_ADDED, order.getTaskNo(), order.getStorageAisleCode());
-
         return true;
     }
 
@@ -571,9 +548,6 @@ public class OrderPoolService implements PoolStateProvider {
             if (orderMap.isEmpty() && accumulationTimer != null) {
                 accumulationTimer.clear();
             }
-            // 推送 WebSocket 事件
-            publishPoolEvent(PoolStatusChangedEvent.Action.ORDER_REMOVED, taskNo, order.getStorageAisleCode());
-
             log.info("[蓄单池] 订单已取消 taskNo={}, type={}, 池内剩余={}", taskNo, order.getTaskType(), orderMap.size());
             return true;
         }
@@ -588,9 +562,6 @@ public class OrderPoolService implements PoolStateProvider {
             if (orchestratingOrder.isOutbound()) {
                 rollbackPositionsForCancel(taskNo, orchestratingOrder);
             }
-            // 推送 WebSocket 事件
-            publishPoolEvent(PoolStatusChangedEvent.Action.ORDER_REMOVED, taskNo, orchestratingOrder.getStorageAisleCode());
-
             log.info("[蓄单池] 编排中订单已取消 taskNo={}, type={}", taskNo, orchestratingOrder.getTaskType());
             return true;
         }

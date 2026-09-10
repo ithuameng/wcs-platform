@@ -49,10 +49,6 @@
             <groupId>com.warehouse</groupId>
             <artifactId>wcs-orchestration</artifactId>
         </dependency>
-        <dependency>
-            <groupId>com.warehouse</groupId>
-            <artifactId>wcs-websocket-starter</artifactId>
-        </dependency>
 
         <!-- Web / AOP / Actuator -->
         <dependency>

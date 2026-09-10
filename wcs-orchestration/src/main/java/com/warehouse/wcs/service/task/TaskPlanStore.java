@@ -8,7 +8,6 @@ import com.warehouse.wcs.entity.TaskStepEntity;
 import com.warehouse.wcs.mapper.TaskPlanMapper;
 import com.warehouse.wcs.mapper.TaskStepMapper;
 import com.warehouse.wcs.model.*;
-import com.warehouse.wcs.event.TaskStatusChangedEvent;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.spi.AisleTaskCompletionCallback;
@@ -17,7 +16,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
@@ -51,9 +49,6 @@ public class TaskPlanStore {
     private final TaskStepMapper taskStepMapper;
     private final AgvTaskQueue agvTaskQueue;
 
-    /** Spring 事件发布器（用于推送状态变更到 WebSocket） */
-    private final ApplicationEventPublisher eventPublisher;
-
     /** 任务状态通知 SPI（可选依赖，WMS 对接方注入；框架自身不依赖任何外部系统） */
     private TaskStatusNotifier taskStatusNotifier;
 
@@ -66,12 +61,10 @@ public class TaskPlanStore {
 
     public TaskPlanStore(TaskPlanMapper taskPlanMapper,
                          TaskStepMapper taskStepMapper,
-                         AgvTaskQueue agvTaskQueue,
-                         ApplicationEventPublisher eventPublisher) {
+                         AgvTaskQueue agvTaskQueue) {
         this.taskPlanMapper = taskPlanMapper;
         this.taskStepMapper = taskStepMapper;
         this.agvTaskQueue = agvTaskQueue;
-        this.eventPublisher = eventPublisher;
     }
 
     @Autowired(required = false)
@@ -86,24 +79,15 @@ public class TaskPlanStore {
         this.aisleTaskCompletionCallback = callback;
     }
 
-    /** 任务状态通知：通知 SPI + 推送 Spring 事件（WebSocket 桥接监听） */
+    /** 任务状态通知：有 SPI 实现则通知，无则跳过（框架可脱离 WMS 独立运行） */
     private void notifyStatus(TaskPlan plan, String status) {
-        // 1. 推送 Spring 事件（WebSocket 桥接）
-        try {
-            eventPublisher.publishEvent(new TaskStatusChangedEvent(
-                    plan.getTaskNo(), plan.getTaskType(), status));
-        } catch (Exception e) {
-            log.warn("任务状态事件发布失败: taskNo={}, status={}", plan.getTaskNo(), status, e.getMessage());
-        }
-
-        // 2. SPI 通知（WMS 回调）
         if (taskStatusNotifier == null) {
             return;
         }
         try {
             taskStatusNotifier.notifyStatus(plan, status);
         } catch (Exception e) {
-            log.warn("任务状态 SPI 通知失败: taskNo={}, status={}, error={}",
+            log.warn("任务状态通知失败: taskNo={}, status={}, error={}",
                     plan.getTaskNo(), status, e.getMessage());
         }
     }

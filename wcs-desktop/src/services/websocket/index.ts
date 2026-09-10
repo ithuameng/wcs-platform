@@ -1,5 +1,0 @@
-export { WebSocketClient } from './client'
-export { WebSocketPlugin, getWsClient, WS_CLIENT_KEY } from './plugin'
-export { useWebSocket } from './composables/useWebSocket'
-export { useTopic } from './composables/useTopic'
-export type * from './types'

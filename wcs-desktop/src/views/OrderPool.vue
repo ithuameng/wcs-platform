@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { RefreshCw, Search, Trash2, Zap, X, AlertTriangle, Filter, ArrowUp, ArrowDown, CheckSquare, Square } from "lucide-vue-next";
 import { getOrderPool, cancelPoolOrder, forceOrchestrate, clearPool } from "@/api/ops";
-import { getWsClient } from "@/services/websocket";
 import type { OrderPoolSnapshot, PooledOrder, OrderStatus } from "@/types";
 import { ORDER_STATUS_TEXT, ORDER_STATUS_ORDER } from "@/types";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -75,8 +74,10 @@ function cancelConfirm() {
   confirmAction = null;
 }
 
-// ===== WebSocket 事件驱动 =====
-let wsUnsub: (() => void) | null = null;
+// ===== 轮询 =====
+const interval = ref(2);
+const paused = ref(false);
+let timer: number | null = null;
 async function load() {
   loading.value = true;
   try {
@@ -85,6 +86,7 @@ async function load() {
     offline.value = false;
     lastError.value = null;
     lastUpdate.value = Date.now();
+    // 清理已不在池中的选中项
     const currentTaskNos = new Set(r.orders.map((o) => o.taskNo));
     for (const tno of [...selected.value]) {
       if (!currentTaskNos.has(tno)) selected.value.delete(tno);
@@ -97,19 +99,21 @@ async function load() {
     loading.value = false;
   }
 }
-
-const wsClient = getWsClient();
-function startWs() {
-  wsClient.subscribe("ops:pool");
-  wsUnsub = wsClient.on("push", (msg) => {
-    if (msg.topic === "ops:pool") load();
-  });
+function startTimer() {
+  stopTimer();
+  if (paused.value) return;
+  timer = window.setInterval(load, interval.value * 1000);
 }
-function stopWs() {
-  wsClient.unsubscribe("ops:pool");
-  wsUnsub?.();
-  wsUnsub = null;
+function stopTimer() {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
 }
+watch([interval, paused], () => {
+  if (paused.value) stopTimer();
+  else startTimer();
+});
 
 // ===== 每秒 tick（驱动相对时间与倒计时环平滑） =====
 const tick = ref(Date.now());
@@ -117,13 +121,13 @@ let tickTimer: number | null = null;
 
 onMounted(() => {
   load();
-  startWs();
+  startTimer();
   tickTimer = window.setInterval(() => {
     tick.value = Date.now();
   }, 1000);
 });
 onUnmounted(() => {
-  stopWs();
+  stopTimer();
   if (tickTimer) clearInterval(tickTimer);
 });
 
@@ -598,6 +602,17 @@ function demoData(): OrderPoolSnapshot {
               <span class="th-count">{{ filtered.length }} / {{ orders.length }}</span>
             </div>
             <div class="th-tools">
+              <select v-model="interval" :disabled="paused" title="刷新间隔">
+                <option :value="1">1s</option>
+                <option :value="2">2s</option>
+                <option :value="5">5s</option>
+              </select>
+              <button class="btn-mini" :class="{ active: paused }" @click="paused = !paused">
+                {{ paused ? "已暂停" : "自动" }}
+              </button>
+              <button class="btn-mini" :disabled="loading" @click="load()">
+                <RefreshCw :size="13" :class="{ spin: loading }" /> 刷新
+              </button>
               <span class="last-update">更新于 {{ fmtNow(lastUpdate) }}</span>
             </div>
           </div>

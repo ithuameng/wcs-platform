@@ -19,6 +19,10 @@
         <button class="tool-btn" @click="resetView"><Maximize :size="14" />重置视角</button>
         <button class="tool-btn" :class="{ active: explodeFactor > 0.5 }" @click="toggleExplode"><Layers :size="14" />爆炸视图</button>
         <button class="tool-btn" :class="{ active: autoOrbit }" @click="autoOrbit = !autoOrbit"><Orbit :size="14" />环绕</button>
+        <button class="tool-btn" @click="loadData" :disabled="loading"><RotateCw :size="14" :class="{ spin: loading }" />刷新</button>
+        <button class="tool-btn" :class="{ active: autoRefresh }" @click="autoRefresh = !autoRefresh">
+          <Play v-if="!autoRefresh" :size="14" /><Pause v-else :size="14" />自动刷新
+        </button>
       </div>
       <div class="flt-group filter-group">
         <button
@@ -77,11 +81,10 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from "vue";
-import { getWsClient } from "@/services/websocket";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { Loader2, Maximize, MousePointerClick, Orbit, Copy, Layers } from "lucide-vue-next";
+import { Loader2, Maximize, RotateCw, Pause, Play, MousePointerClick, Orbit, Copy, Layers } from "lucide-vue-next";
 import { getPositions } from "@/api/ops";
 import type { Position } from "@/types";
 
@@ -160,6 +163,7 @@ const positions = ref<Position[]>([]);
 const loading = ref(true);
 const errorText = ref("");
 const sceneReady = ref(false);
+const autoRefresh = ref(true);
 const autoOrbit = ref(false);
 const selected = ref<Position | null>(null);
 const tooltip = ref({ show: false, x: 0, y: 0, text: "" });
@@ -188,8 +192,8 @@ let controls: OrbitControls | null = null;
 let sceneRoot: THREE.Group | null = null;
 let raycaster = new THREE.Raycaster();
 let pointer = new THREE.Vector2();
+let autoTimer: ReturnType<typeof setInterval> | null = null;
 let firstLoadDone = false;
-let wsUnsub: (() => void) | null = null;
 
 interface CellItem {
   p: Position;
@@ -1052,15 +1056,13 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(() => onResize());
     resizeObserver.observe(canvasWrap.value);
   }
-  wsClient.subscribe("ops:location");
-  wsUnsub = wsClient.on("push", (msg) => {
-    if (msg.topic === "ops:location") loadData();
-  });
+  autoTimer = setInterval(() => {
+    if (autoRefresh.value) loadData();
+  }, 5000);
 });
 
 onUnmounted(() => {
-  wsClient.unsubscribe("ops:location");
-  wsUnsub?.();
+  if (autoTimer) clearInterval(autoTimer);
   window.removeEventListener("resize", onResize);
   if (resizeObserver) {
     resizeObserver.disconnect();

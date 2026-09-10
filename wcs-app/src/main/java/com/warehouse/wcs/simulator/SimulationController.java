@@ -1,12 +1,10 @@
 package com.warehouse.wcs.simulator;
 
-import com.warehouse.wcs.event.SimulationStatusChangedEvent;
 import com.warehouse.wcs.plc.sim.VirtualPlcServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -35,9 +33,6 @@ public class SimulationController {
     /** PLC 仿真服务器（wcs.plc.enabled=false 时为 null，属正常情况） */
     @Autowired(required = false)
     private VirtualPlcServer virtualPlcServer;
-
-    @Autowired(required = false)
-    private ApplicationEventPublisher eventPublisher;
 
     public SimulationController(VirtualAgvDriver virtualAgvDriver) {
         this.virtualAgvDriver = virtualAgvDriver;
@@ -69,7 +64,6 @@ public class SimulationController {
         result.put("success", true);
         result.put("speedMultiplier", virtualAgvDriver.getSpeedMultiplier());
         result.put("message", "仿真倍速已设置为 " + factor + "x");
-        publishSimEvent(SimulationStatusChangedEvent.Action.SPEED_CHANGED, "倍速调整为 " + factor + "x");
         return result;
     }
 
@@ -89,8 +83,6 @@ public class SimulationController {
         result.put("success", true);
         result.put("faultInjectEnabled", enabled);
         result.put("message", "故障注入已" + (enabled ? "启用" : "禁用"));
-        publishSimEvent(SimulationStatusChangedEvent.Action.FAULT_INJECTED,
-                "故障注入" + (enabled ? "启用" : "禁用"));
         return result;
     }
 
@@ -105,6 +97,7 @@ public class SimulationController {
 
         switch (type.toUpperCase()) {
             case "PLC_DISCONNECT": {
+                // PLC 断连故障注入：停止对应设备的虚拟协议服务器，驱动栈将读到连接失败
                 String deviceCode = "random".equalsIgnoreCase(targetId) ? null : targetId;
                 if (virtualPlcServer == null) {
                     result.put("message", "PLC 仿真未启用（wcs.plc.enabled=false 或未配置模拟设备）");
@@ -133,8 +126,6 @@ public class SimulationController {
                 result.put("message", "故障类型 " + type + " 未实现，已启用通用故障注入");
                 virtualAgvDriver.setFaultInjectEnabled(true);
         }
-        publishSimEvent(SimulationStatusChangedEvent.Action.FAULT_INJECTED,
-                "触发故障注入: type=" + type + ", target=" + targetId);
         return result;
     }
 
@@ -150,22 +141,6 @@ public class SimulationController {
         result.put("message", "仿真状态已重置");
         result.put("activeAgvCount", virtualAgvDriver.getActiveAgvCount());
         result.put("pendingTasks", virtualAgvDriver.getPendingTaskCount());
-        publishSimEvent(SimulationStatusChangedEvent.Action.RESET, "仿真已重置");
         return result;
-    }
-
-    // ==================== WebSocket 事件推送 ====================
-
-    private void publishSimEvent(SimulationStatusChangedEvent.Action action, String message) {
-        if (eventPublisher == null) return;
-        try {
-            eventPublisher.publishEvent(new SimulationStatusChangedEvent(
-                    action,
-                    virtualAgvDriver.getSpeedMultiplier(),
-                    virtualAgvDriver.isFaultInjectEnabled(),
-                    message));
-        } catch (Exception e) {
-            log.warn("仿真事件推送失败: action={}", action, e.getMessage());
-        }
     }
 }

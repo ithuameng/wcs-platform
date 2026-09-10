@@ -18,7 +18,6 @@ import type { PlcDevice, PlcVariable } from "@/types/plc";
 import { getDevices, getVariables, readVarsBatch, writeVar } from "@/api/plc";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
-import { getWsClient } from "@/services/websocket";
 
 // ==================== 设备选择 ====================
 const devices = ref<PlcDevice[]>([]);
@@ -164,76 +163,20 @@ function selectDevice(code: string) {
   loadAll();
 }
 
-// ==================== WebSocket ====================
-let wsUnsub: (() => void) | null = null;
-
-/** 处理 PLC 变量推送：更新 varValues + 标签 UI */
-function handlePlcData(data: any) {
-  if (data.deviceCode !== selectedCode.value) return;
-  const { varName, value } = data;
-
-  varValues.value = { ...varValues.value, [varName]: value };
-
-  // 更新关键字段
-  epc.value = varValues.value["EPC"] ?? varValues.value["epc"] ?? "";
-  const allEpcs = varValues.value["ALL_EPCS"] ?? varValues.value["all_epcs"] ?? "";
-  currentTags.value = allEpcs ? String(allEpcs).split(",").filter(Boolean) : [];
-  tagCount.value = currentTags.value.length;
-  antenna.value = varValues.value["ANTENNA"] ?? varValues.value["antenna"] ?? 0;
-  rssi.value = varValues.value["RSSI"] ?? varValues.value["rssi"] ?? 0;
-  lastReadTime.value = varValues.value["LAST_READ_TIME"] ?? varValues.value["last_read_time"] ?? "--";
-
-  // 更新标签历史
-  const now = new Date().toLocaleTimeString();
-  for (const tag of currentTags.value) {
-    const existing = tagHistory.value.get(tag);
-    if (existing) {
-      existing.lastSeen = now;
-      existing.count++;
-      existing.rssi = rssi.value;
-      existing.antenna = antenna.value;
-    } else {
-      tagHistory.value.set(tag, {
-        epc: tag,
-        firstSeen: now,
-        lastSeen: now,
-        count: 1,
-        rssi: rssi.value,
-        antenna: antenna.value,
-      });
-    }
-  }
-  lastUpdate.value = now;
-  connected.value = true;
+// ==================== 轮询 ====================
+const polling = ref<number>(2);
+let timer: any = null;
+function startPoll() {
+  stopPoll();
+  if (polling.value <= 0) return;
+  timer = setInterval(() => loadValues(), polling.value * 1000);
 }
-
-const wsClient = getWsClient();
-
-function startWs() {
-  wsClient.subscribe("plc:data");
-  wsUnsub = wsClient.on("push", (msg) => {
-    if (msg.topic === "plc:data" && msg.data) {
-      handlePlcData(msg.data);
-    }
-  });
+function stopPoll() {
+  if (timer) { clearInterval(timer); timer = null; }
 }
-
-function stopWs() {
-  wsClient.unsubscribe("plc:data");
-  wsUnsub?.();
-  wsUnsub = null;
-}
-
-onMounted(() => {
-  loadDevices();
-  startWs();
-});
-onBeforeUnmount(stopWs);
-// 切换设备时重新订阅（ws 按 deviceCode 过滤，无需重连）
-watch(selectedCode, () => {
-  tagHistory.value.clear();
-  loadAll();
-});
+onMounted(() => { loadDevices(); startPoll(); });
+onBeforeUnmount(stopPoll);
+watch(polling, () => startPoll());
 
 // ==================== 标签详情抽屉 ====================
 const detailOpen = ref(false);
@@ -313,6 +256,13 @@ function rssiColor(val: number): string {
             {{ d.deviceCode }}（{{ d.deviceName }}）
           </option>
           <option v-if="!devices.length" value="" disabled>暂无 RFID 设备</option>
+        </select>
+        <select v-model.number="polling" class="input sel-sm">
+          <option :value="0">不自动刷新</option>
+          <option :value="1">1s 刷新</option>
+          <option :value="2">2s 刷新</option>
+          <option :value="3">3s 刷新</option>
+          <option :value="5">5s 刷新</option>
         </select>
         <button class="btn btn-primary" :disabled="!selectedCode || inventorying" @click="triggerInventory">
           <Zap :size="15" :class="{ spin: inventorying }" /> {{ inventorying ? "盘点中…" : "触发盘点" }}
