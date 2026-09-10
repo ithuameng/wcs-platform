@@ -124,6 +124,69 @@ class StepExecutorRuntimeTest {
         verify(queue).onAgvIdle("AGV1");
     }
 
+
+    // ==================== 人工强制完成：异常兜底 ====================
+
+    @Test
+    void forceComplete_failedStep_completesWithoutDoubleReleasingAgv() {
+        TaskStep step = enterExecuting("T5", StepType.CARRY, "B1", "ST1",
+                PositionState.HAS_RACK_GOODS, null, PositionState.HAS_RACK, PositionState.HAS_RACK_GOODS,
+                pos("B1", ZoneType.INBOUND_BUFFER, PositionState.HAS_RACK_GOODS),
+                pos("ST1", ZoneType.STORAGE, PositionState.FREE));
+
+        executor.handleRcsCallback(step.getStepId(), 6, null); // 异常 → FAILED（已释放一次 AGV）
+        assertThat(step.getStatus()).isEqualTo(StepStatus.FAILED);
+        assertThat(step.isAgvReleased()).isTrue();
+
+        assertThat(executor.forceCompleteFailedStep(step)).isTrue();
+
+        assertThat(step.getStatus()).isEqualTo(StepStatus.DONE);
+        assertThat(step.getFailReason()).isNull();
+        // 已释放过的 AGV 不再二次释放（旧槽位模式下会导致同一台车重复分派）
+        verify(queue, times(1)).onAgvIdle("AGV1");
+    }
+
+    @Test
+    void forceComplete_failedStepWithPickupDone_doesNotTouchFromPosition() {
+        Position fromPos = pos("B1", ZoneType.INBOUND_BUFFER, PositionState.HAS_RACK_GOODS);
+        fromPos.setPalletCode("P9"); // FROM 位承载托盘
+
+        TaskStep step = enterExecuting("T7", StepType.CARRY, "B1", "ST1",
+                PositionState.HAS_RACK_GOODS, null, PositionState.HAS_RACK, PositionState.HAS_RACK_GOODS,
+                fromPos, pos("ST1", ZoneType.STORAGE, PositionState.FREE));
+        when(store.findStepByStepId(step.getStepId())).thenReturn(step); // 步骤在 planMap 中（生产实际）
+
+        executor.handleRcsCallback(step.getStepId(), 3, 3); // 取货完成：释放 FROM 位、暂存托盘码 P9
+        assertThat(step.isPickupCompleted()).isTrue();
+
+        executor.handleRcsCallback(step.getStepId(), 5, null); // 后续失败 → FAILED（内存标记被清理）
+        assertThat(step.getStatus()).isEqualTo(StepStatus.FAILED);
+        assertThat(executor.isPickupCompleted(step.getStepId())).isTrue(); // 内存标记已丢，但持久化标记仍在
+
+        assertThat(executor.forceCompleteFailedStep(step)).isTrue();
+
+        assertThat(step.getStatus()).isEqualTo(StepStatus.DONE);
+        // 取货已完成 → FROM 位严格保持取货后的结果：不得二次解锁、不得改写状态、不得再次清托盘码
+        verify(ps, times(1)).unlockPosition(eq("B1"), any(), anyString());
+        verify(ps, never()).updateState(eq("B1"), any());
+        verify(ps, times(1)).setPalletCode(eq("B1"), any());
+        // TO 位照常落位 + 托盘码转移
+        verify(ps).updateState("ST1", PositionState.HAS_RACK_GOODS);
+        verify(ps).setPalletCode("ST1", "P9");
+    }
+
+    @Test
+    void forceComplete_nonFailedStep_rejected() {
+        TaskStep step = enterExecuting("T6", StepType.CARRY, "B1", "ST1",
+                PositionState.HAS_RACK_GOODS, null, PositionState.HAS_RACK, PositionState.HAS_RACK_GOODS,
+                pos("B1", ZoneType.INBOUND_BUFFER, PositionState.HAS_RACK_GOODS),
+                pos("ST1", ZoneType.STORAGE, PositionState.FREE));
+
+        assertThat(executor.forceCompleteFailedStep(step)).isFalse();
+        assertThat(step.getStatus()).isEqualTo(StepStatus.EXECUTING);
+        assertThat(executor.isPickupCompleted(step.getStepId())).isFalse();
+    }
+
     // ==================== 状态一致性：TO 释放失败不阻断步骤完成 ====================
 
     @Test

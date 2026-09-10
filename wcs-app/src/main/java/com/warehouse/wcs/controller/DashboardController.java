@@ -519,9 +519,24 @@ public class DashboardController {
         }
     }
 
+    /**
+     * 手动完成步骤。
+     * EXECUTING：模拟 RCS 完成回调；
+     * FAILED：异常兜底，强制按「AGV 已送达」完成并推进任务（重试无效时使用）。
+     */
     @PostMapping("/tasks/{stepId}/complete")
     public Map<String, Object> manualComplete(@PathVariable("stepId") String stepId) {
         try {
+            TaskStep step = taskPlanStore.findStepByStepId(stepId);
+            if (step == null) {
+                return err("步骤不存在: " + stepId);
+            }
+            if (step.getStatus() == StepStatus.FAILED) {
+                if (!stepExecutor.forceCompleteFailedStep(step)) {
+                    return err("强制完成失败: 步骤状态为 " + step.getStatus() + "，需为 FAILED");
+                }
+                return ok("异常步骤已强制完成: " + stepId);
+            }
             stepExecutor.handleRcsCallback(stepId, 4, 3);
             return ok("手动完成已提交: " + stepId);
         } catch (Exception e) {

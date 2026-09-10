@@ -53,6 +53,9 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
     /** FROM 位已提前释放的步骤标记 */
     private final Map<String, Boolean> fromReleasedSteps = new ConcurrentHashMap<>();
 
+    /** RCS 异常 status=6 后等待恢复的步骤（key=batchNumber），status=4 可从此恢复 */
+    private final Map<String, TaskStep> recoverySteps = new ConcurrentHashMap<>();
+
     public StepExecutor(PositionService positionService,
                         AgvTaskQueue agvTaskQueue,
                         TaskPlanStore taskPlanStore,
@@ -147,9 +150,17 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
     /**
      * 释放 AGV（直通模式按类型通知空闲，旧模式按槽位释放）。
      * RCS 自主分配模式下 assignedAgvId 为 null，必须走类型级释放。
+     *
+     * <p>按步骤维度幂等：失败释放后又被人工强制完成时，不得二次释放
+     * （旧槽位模式下二次释放会把同一个 AGV 重复分配给下一个步骤）。</p>
      */
     private void releaseAgv(TaskStep step) {
         if (step == null) return;
+        if (step.isAgvReleased()) {
+            log.debug("AGV 已释放，跳过重复释放: stepId={}", step.getStepId());
+            return;
+        }
+        step.setAgvReleased(true);
         if (agvTaskQueue.isRcsAssign()) {
             agvTaskQueue.onAgvIdle(step.getStepType(), step.getTaskNo());
         } else {
@@ -167,7 +178,14 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
      * @param pickupCompleted AGV 是否已完成取货（仅 status=3 时有效，可为 null）
      */
     public void handleRcsCallback(String batchNumber, Integer status, Integer pickupCompleted) {
+        // 先查正常等待队列，再查异常恢复队列（RCS status=6 → failStep 后 status=4 恢复）
         TaskStep step = pendingSteps.remove(batchNumber);
+        if (step == null) {
+            step = recoverySteps.remove(batchNumber);
+            if (step != null) {
+                log.info("RCS异常恢复: batchNumber={}, status={}, stepNo=#{}", batchNumber, status, step.getStepNo());
+            }
+        }
 
         if (step == null) {
             log.warn("RCS回调未找到对应步骤: batchNumber={}, status={} (可能已被处理或超时)", batchNumber, status);
@@ -180,16 +198,26 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         step.setAgvStatus(status);
 
         if (status != null && status == 4) {
-            // 已完成：若取货未完成则先补做
-            if (!Boolean.TRUE.equals(fromReleasedSteps.get(batchNumber))) {
+            // 已完成：取货已完成（含失败前已取货、重启恢复）则直接进完成流程，严禁重复处理 FROM 位
+            if (isPickupDone(step)) {
+                fromReleasedSteps.put(step.getStepId(), true); // 补齐内存标记，供 onAgvCompleted 判断
+                log.info("status=4 且取货已完成，跳过取货补做: {}", batchNumber);
+            } else {
                 log.info("status=4 但取货尚未完成，自动补做取货: {}", batchNumber);
                 onPickupCompleted(step);
             }
             onAgvCompleted(step);
             fromReleasedSteps.remove(batchNumber);
-        } else if (status != null && (status == 5 || status == 6)) {
+        } else if (status != null && status == 5) {
+            // 已取消（终端状态，RCS 不会恢复）
             fromReleasedSteps.remove(batchNumber);
-            failStep(step, "RCS回调异常状态: status=" + status);
+            failStep(step, "RCS回调已取消: status=5");
+        } else if (status != null && status == 6) {
+            // 异常：标记 FAILED 给前端展示，同时放入恢复队列，RCS 自动恢复后 status=4 可重新完成
+            // 注意：不清除 fromReleasedSteps，保留取货完成标记，避免恢复后重复释放 FROM 位
+            failStep(step, "RCS回调异常: status=6");
+            recoverySteps.put(batchNumber, step);
+            log.warn("RCS回调异常 status=6，已标记FAILED，等待自动恢复: batchNumber={}, stepNo=#{}", batchNumber, step.getStepNo());
         } else {
             // 中间状态（0/1/2/3），持久化 agvStatus，继续等待
             taskPlanStore.onStepAgvStatusUpdate(step);
@@ -203,9 +231,22 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
 
     // ==================== 取货完成 ====================
 
+    /**
+     * 取货是否已处理过（FROM 位已在取货环节释放/改写）。
+     *
+     * <p>两个来源：内存 {@code fromReleasedSteps}（本进程已处理）与步骤持久化标记
+     * {@code pickupCompleted}（落库、重启可恢复）。二者必须都看——失败（status=5）时
+     * 内存标记会被清理，但库位状态早已按取货完成改写，再处理一次会二次解锁/改写 FROM 位
+     * 并误清该位托盘码。</p>
+     */
+    private boolean isPickupDone(TaskStep step) {
+        return Boolean.TRUE.equals(fromReleasedSteps.get(step.getStepId())) || step.isPickupCompleted();
+    }
+
     private void onPickupCompleted(TaskStep step) {
-        if (Boolean.TRUE.equals(fromReleasedSteps.get(step.getStepId()))) {
-            log.warn("FROM位已释放，跳过重复取货完成: {}", step.getStepId());
+        if (isPickupDone(step)) {
+            fromReleasedSteps.put(step.getStepId(), true); // 补齐内存标记
+            log.warn("取货已完成，跳过重复取货完成（不改写 FROM 位）: {}", step.getStepId());
             return;
         }
 
@@ -250,8 +291,19 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         taskPlanStore.persistPickupCompleted(step);
     }
 
+    /**
+     * 查询步骤取货是否已完成（对外口径，取消校验等使用）。
+     *
+     * <p>内存标记 {@code fromReleasedSteps} 在失败（status=5）/取消时会被清理，因此必须回查
+     * 步骤上的持久化标记 {@code pickupCompleted}（落库、重启可恢复），否则会漏判「已取货」。
+     * 与 {@link #isPickupDone} 口径一致：内存标记 ∪ 持久化标记。</p>
+     */
     public boolean isPickupCompleted(String stepId) {
-        return Boolean.TRUE.equals(fromReleasedSteps.get(stepId));
+        if (Boolean.TRUE.equals(fromReleasedSteps.get(stepId))) {
+            return true;
+        }
+        TaskStep step = taskPlanStore.findStepByStepId(stepId);
+        return step != null && step.isPickupCompleted();
     }
 
     // ==================== AGV 完成 ====================
@@ -259,7 +311,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
     private void onAgvCompleted(TaskStep step) {
         log.info("AGV回调处理: {} 完成", step.getStepId());
 
-        boolean fromAlreadyReleased = Boolean.TRUE.equals(fromReleasedSteps.get(step.getStepId()));
+        // 取货已完成（含失败/重启后持久化标记）→ FROM 位已在取货环节处理过，此处不得再动
+        boolean fromAlreadyReleased = isPickupDone(step);
         boolean fromOk = true;
         boolean toOk = true;
 
@@ -441,12 +494,50 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         step.setStatus(StepStatus.PENDING);
         step.setFailReason(null);
         step.setAgvCommandId(null);
+        step.setAgvReleased(false);    // 重新入队，需重新释放
+        step.setPickupCompleted(false); // 重试=整步重新执行，取货标记随新 stepId 归零（否则新一次取货不会被处理）
 
         // 持久化：删除旧 DB 记录 + 插入新记录 + 更新计划状态为 CREATED
         taskPlanStore.replaceStepId(step, oldStepId);
         taskPlanStore.onStepResetToPending(step);
 
         agvTaskQueue.submit(step.getStepType(), step);
+    }
+
+    // ==================== 人工强制完成（异常兜底） ====================
+
+    /**
+     * 人工强制完成 FAILED 步骤 —— 用于重试仍失败、需要人工确认「AGV 实际已送达」的异常场景。
+     *
+     * <p>复用 RCS status=4 完成链路，但按取货状态分流，避免重复处理 FROM 位：</p>
+     * <ul>
+     *   <li>取货已完成（{@code pickupCompleted} 持久化标记为真）：只更新 TO 位状态 + 转移托盘码，
+     *       FROM 位保持取货时的结果不动（{@link #isPickupDone}）；</li>
+     *   <li>取货未完成：先补做取货完成（释放 FROM 位、暂存托盘码），再走完成流程。</li>
+     * </ul>
+     * <p>随后步骤置 DONE 并推进下一步，末步完成时照常回调 WMS。</p>
+     *
+     * <p>与正常回调的差异：FAILED 步骤已从 {@code pendingSteps} 移除，这里重新注册后再触发，
+     * 使状态机与人工意图一致。TO 位/托盘将按「已送达」流转，不可撤销。</p>
+     *
+     * @return true=已受理；false=步骤不为 FAILED 状态，未做任何变更
+     */
+    public boolean forceCompleteFailedStep(TaskStep step) {
+        if (step == null || step.getStatus() != StepStatus.FAILED) {
+            log.warn("强制完成被拒绝: 步骤不是 FAILED 状态, step={}",
+                    step == null ? "null" : step.getStepId() + "/" + step.getStatus());
+            return false;
+        }
+
+        boolean pickupDone = isPickupDone(step);
+        log.warn("人工强制完成失败步骤: stepId={}, taskNo={}, stepNo=#{}, 取货已完成={} (FROM位将{})，原失败原因={}",
+                step.getStepId(), step.getTaskNo(), step.getStepNo(), pickupDone,
+                pickupDone ? "保持现状不改写" : "在取货环节释放", step.getFailReason());
+
+        step.setFailReason(null);
+        pendingSteps.put(step.getStepId(), step);
+        handleRcsCallback(step.getStepId(), 4, 3);
+        return true;
     }
 
     // ==================== RCS 取消 ====================

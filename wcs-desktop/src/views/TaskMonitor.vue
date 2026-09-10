@@ -295,10 +295,20 @@ async function onPickup(s: TaskStep) {
   runOp("pickup", s.stepId, () => pickupStep(s.stepId));
 }
 async function onComplete(s: TaskStep) {
+  const isFailed = s.status === "FAILED";
+  // 强制完成按取货状态分流：已取货只动目标位，未取货会一并处理源位
+  const message = isFailed
+    ? `步骤 ${s.stepId} 当前为异常状态（${s.failReason || "未知原因"}）。` +
+      (s.pickupCompleted
+        ? "该步取货已完成：强制完成只更新目标位状态并转移托盘码，源位保持取货后的结果不变。"
+        : "该步取货未完成：强制完成会同时按取货完成处理源位（释放源位并在完成时转移托盘码）。") +
+      "若 AGV 实际未送达，请改用「重试」。确认强制完成？"
+    : `确认手动完成步骤 ${s.stepId}？`;
   const ok = await confirm({
-    title: "手动完成",
-    message: `确认手动完成步骤 ${s.stepId}？`,
+    title: isFailed ? "强制完成异常步骤" : "手动完成",
+    message,
     danger: true,
+    confirmText: isFailed ? "确认强制完成" : "确认完成",
   });
   if (!ok) return;
   runOp("complete", s.stepId, () => completeStep(s.stepId));
@@ -672,15 +682,22 @@ function mockAgvs(): AgvStatus[] {
                         >
                           <PackageCheck :size="14" /> 取货完成
                         </button>
-                        <button
-                          class="btn"
-                          :disabled="isPending('complete', s.stepId)"
-                          title="模拟 RCS 任务完成回调"
-                          @click="onComplete(s)"
-                        >
-                          <CheckCircle2 :size="14" /> 手动完成
-                        </button>
                       </template>
+                      <!-- 手动完成：EXECUTING 模拟 RCS 完成回调；FAILED 为异常兜底（按 AGV 已送达处理） -->
+                      <button
+                        v-if="s.status === 'EXECUTING' || s.status === 'FAILED'"
+                        class="btn"
+                        :class="{ 'btn-force': s.status === 'FAILED' }"
+                        :disabled="isPending('complete', s.stepId)"
+                        :title="
+                          s.status === 'FAILED'
+                            ? '强制完成异常步骤（重试仍失败时使用，按 AGV 已送达处理并推进任务）'
+                            : '模拟 RCS 任务完成回调'
+                        "
+                        @click="onComplete(s)"
+                      >
+                        <CheckCircle2 :size="14" /> 手动完成
+                      </button>
                       <button
                         v-if="s.status === 'FAILED'"
                         class="btn btn-retry"
@@ -1391,6 +1408,11 @@ function mockAgvs(): AgvStatus[] {
   border-color: var(--warning);
   color: var(--warning);
   background: var(--warning-soft);
+}
+.btn-force:hover:not(:disabled) {
+  border-color: var(--success);
+  color: var(--success);
+  background: var(--success-soft);
 }
 
 /* ===== AGV 侧栏 ===== */
