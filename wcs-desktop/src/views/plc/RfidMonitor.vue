@@ -7,21 +7,15 @@ import {
   Antenna,
   Tablet,
   Hash,
-  Clock,
   Scan,
   Wifi,
-  WifiOff,
   Activity,
   Tags,
-  Search,
   Zap,
-  Eye,
   EyeOff,
-  Loader2,
 } from "lucide-vue-next";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
-import { PLC_PROTOCOL_TEXT } from "@/types/plc";
-import { getDevices, getVariables, readVarsBatch, writeVar, readVar } from "@/api/plc";
+import { getDevices, getVariables, readVarsBatch, writeVar } from "@/api/plc";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 
