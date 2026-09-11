@@ -713,37 +713,30 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", onKeydown);
 });
 
-// ===== 演示数据回退 =====
+// ===== 演示数据回退（精简版，避免密密麻麻） =====
 function genMock(): Position[] {
   const out: Position[] = [];
 
-  // 巷道内混合区域（让"全部区域"视图也能看出不同功能区）
-  const aisleList = ["A01", "A02", "A03", "A04", "A05", "A06"];
+  // 只生成少量巷道，每巷道少量列，展示布局即可
+  const aisleList = ["A01", "A02"];
   const pickState = (): Position["state"] => {
     const r = Math.random();
-    if (r < 0.52) return "FREE";
-    if (r < 0.78) return "HAS_RACK_GOODS";
-    if (r < 0.9) return "HAS_RACK";
+    if (r < 0.5) return "FREE";
+    if (r < 0.75) return "HAS_RACK_GOODS";
+    if (r < 0.88) return "HAS_RACK";
     return "LOCKED";
   };
   function pickZone(aisle: string, col: number): { zone: Position["zone"]; zoneDesc: string } {
-    // A01-A03：右侧两列为接驳区（模拟靠墙接驳位）
-    if (["A01", "A02", "A03"].includes(aisle) && col >= 25) {
+    if (aisle === "A02" && col >= 9) {
       return { zone: "DOCK", zoneDesc: "接驳区" };
-    }
-    // A04：前段入库缓存、中段出库缓存、后段出库空架缓存（模拟缓冲区并排）
-    if (aisle === "A04") {
-      if (col <= 8) return { zone: "INBOUND_BUFFER", zoneDesc: "入库缓存区" };
-      if (col <= 16) return { zone: "OUTBOUND_BUFFER", zoneDesc: "出库缓存区" };
-      if (col <= 24) return { zone: "OUTBOUND_RACK_BUFFER", zoneDesc: "出库空架缓存区" };
     }
     return { zone: "STORAGE", zoneDesc: "存储区" };
   }
   for (const a of aisleList) {
     for (let r = 1; r <= 2; r++) {
-      const cols = 26 + Math.floor(Math.random() * 6);
+      const cols = 10;
       for (let c = 1; c <= cols; c++) {
-        for (let l = 1; l <= 4; l++) {
+        for (let l = 1; l <= 2; l++) {
           const st = pickState();
           const z = pickZone(a, c);
           out.push({
@@ -773,12 +766,12 @@ function genMock(): Position[] {
     }
   }
 
-  // 缓存/接驳区（无排/列/层）
+  // 缓存/接驳区（少量即可）
   const buffers: { zone: Position["zone"]; zoneDesc: string; prefix: string; count: number }[] = [
-    { zone: "INBOUND_BUFFER", zoneDesc: "入库缓存区", prefix: "IB", count: 24 },
-    { zone: "OUTBOUND_BUFFER", zoneDesc: "出库缓存区", prefix: "OB", count: 24 },
-    { zone: "OUTBOUND_RACK_BUFFER", zoneDesc: "出库空架缓存区", prefix: "ORB", count: 16 },
-    { zone: "DOCK", zoneDesc: "接驳区", prefix: "DK", count: 12 },
+    { zone: "INBOUND_BUFFER", zoneDesc: "入库缓存区", prefix: "IB", count: 3 },
+    { zone: "OUTBOUND_BUFFER", zoneDesc: "出库缓存区", prefix: "OB", count: 3 },
+    { zone: "OUTBOUND_RACK_BUFFER", zoneDesc: "出库空架缓存区", prefix: "ORB", count: 2 },
+    { zone: "DOCK", zoneDesc: "接驳区", prefix: "DK", count: 2 },
   ];
   for (const b of buffers) {
     for (let i = 1; i <= b.count; i++) {
