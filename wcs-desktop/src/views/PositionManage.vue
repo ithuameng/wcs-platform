@@ -9,6 +9,7 @@ import {
   initializeLocations,
   batchGenerateLocations,
   previewGenerateLocations,
+  importLocations,
   getZoneTypes,
 } from "@/api/ops";
 import {
@@ -346,6 +347,98 @@ function toast(text: string, type: "ok" | "err" | "info" = "info") {
   }, 3200);
 }
 
+// ============ CSV 导入（上传弹窗 + 拖拽 + 模板下载） ============
+const importOpen = ref(false);
+const importBusy = ref(false);
+const importDragOver = ref(false);
+const importFileName = ref("");
+const importResult = ref<{ success: number; skip: number; fail: number; errors?: string[] } | null>(null);
+const importResultDrawer = ref(false);
+
+/** 打开导入弹窗 */
+function openImport() {
+  importOpen.value = true;
+  importBusy.value = false;
+  importDragOver.value = false;
+  importFileName.value = "";
+  importResult.value = null;
+}
+
+/** 下载导入模板（仅表头 + 一行示例，格式与导出一致） */
+function downloadTemplate() {
+  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "状态", "锁定任务", "锁前状态", "托盘码"];
+  const example = ["B01-01-01-01", "存储区", "01", "1", "1", "1", "空闲", "", "", ""];
+  const csv = "\uFEFF" + [headers, example].map((r) => r.join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "库位导入模板.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** 读取 CSV 文件内容并执行上传 */
+async function uploadCsv(file: File) {
+  importBusy.value = true;
+  importResult.value = null;
+  importFileName.value = file.name;
+  try {
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    // 检测 UTF-8 BOM → 按 UTF-8 解码；否则 Excel 另存为 CSV 默认 GBK
+    const text = (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)
+      ? new TextDecoder("utf-8").decode(buffer)
+      : new TextDecoder("gbk").decode(buffer);
+    const res = await importLocations(text);
+    if (res.success) {
+      const hasErrors = (res.errors?.length ?? 0) > 0;
+      importResult.value = {
+        success: res.successCount ?? 0,
+        skip: res.skipLockedCount ?? 0,
+        fail: res.errorCount ?? 0,
+        errors: res.errors,
+      };
+      if (hasErrors) importResultDrawer.value = true;
+      toast(res.message || "导入完成", "ok");
+      refresh();
+    } else {
+      toast(res.message || "导入失败", "err");
+    }
+  } catch (e: any) {
+    toast("导入失败: " + (e?.message || "未知错误"), "err");
+  } finally {
+    importBusy.value = false;
+  }
+}
+
+/** 点击选择文件 */
+function importPickFile() {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".csv";
+  input.onchange = (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (file) uploadCsv(file);
+  };
+  input.click();
+}
+
+/** 拖拽进入 */
+function onImportDragOver(e: DragEvent) {
+  e.preventDefault();
+  importDragOver.value = true;
+}
+function onImportDragLeave() {
+  importDragOver.value = false;
+}
+function onImportDrop(e: DragEvent) {
+  e.preventDefault();
+  importDragOver.value = false;
+  const file = e.dataTransfer?.files?.[0];
+  if (file) uploadCsv(file);
+}
+
 // ============ CSV 导出 ============
 function escapeCsv(val: string | number | null | undefined): string {
   const s = val == null ? "" : String(val);
@@ -472,6 +565,7 @@ onMounted(() => {
         <button class="btn-mini" @click="openGen()">批量生成</button>
         <button class="btn-mini danger" @click="askInit()">初始化</button>
         <span class="sep" />
+        <button class="btn-mini" @click="openImport()">导入</button>
         <button class="btn-mini" @click="downloadCSV()">导出</button>
         <button class="btn-mini" @click="refresh()">刷新</button>
       </div>
@@ -669,6 +763,61 @@ onMounted(() => {
         <button class="btn-mini ghost" @click="genOpen = false">取消</button>
         <button class="btn-mini ghost" @click="refreshPreview">刷新预览</button>
         <button class="btn-mini primary" @click="submitGen()">生成</button>
+      </template>
+    </Drawer>
+
+    <!-- 导入弹窗（拖拽上传 + 模板下载） -->
+    <Drawer v-model:open="importOpen" title="批量导入库位 (CSV)">
+      <div class="import-body">
+        <!-- 模板下载 -->
+        <div class="import-tip">
+          <span>📋 请准备 CSV 文件，格式与</span>
+          <a class="link" @click="downloadTemplate">下载导入模板</a>
+          <span>一致</span>
+        </div>
+
+        <!-- 拖拽区 -->
+        <div
+          class="drop-zone"
+          :class="{ 'drop-over': importDragOver, 'drop-busy': importBusy }"
+          @dragover="onImportDragOver"
+          @dragleave="onImportDragLeave"
+          @drop="onImportDrop"
+          @click="!importBusy && importPickFile()"
+        >
+          <template v-if="importBusy">
+            <div class="drop-icon">⏳</div>
+            <div class="drop-text">正在导入 "{{ importFileName }}" …</div>
+          </template>
+          <template v-else-if="importFileName">
+            <div class="drop-icon">✅</div>
+            <div class="drop-text" style="color:var(--accent)">{{ importFileName }} 已上传</div>
+          </template>
+          <template v-else>
+            <div class="drop-icon">📂</div>
+            <div class="drop-text">拖拽 CSV 文件到此处，或点击选择文件</div>
+            <div class="drop-hint">仅支持 .csv 格式（UTF-8 / GBK 自动识别）</div>
+          </template>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn-mini ghost" @click="importOpen = false">取消</button>
+        <button class="btn-mini primary" @click="downloadTemplate">下载模板</button>
+      </template>
+    </Drawer>
+
+    <!-- 导入结果详情 -->
+    <Drawer v-model:open="importResultDrawer" title="导入结果详情">
+      <div v-if="importResult" class="import-summary">
+        <div class="import-stat ok">✓ 成功 {{ importResult.success }} 条</div>
+        <div v-if="importResult.skip" class="import-stat skip">⏭ 跳过（锁定）{{ importResult.skip }} 条</div>
+        <div v-if="importResult.fail" class="import-stat err">✗ 失败 {{ importResult.fail }} 条</div>
+        <div v-if="importResult.errors?.length" class="import-errors">
+          <div v-for="(err, i) in importResult.errors" :key="i" class="import-err-row">{{ err }}</div>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn-mini primary" @click="importResult = null; importResultDrawer = false">关闭</button>
       </template>
     </Drawer>
 
@@ -1084,6 +1233,109 @@ onMounted(() => {
   color: var(--text-muted);
   text-align: center;
 }
+/* 导入弹窗 */
+.import-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 0;
+}
+.import-tip {
+  font-size: 13px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.import-tip .link {
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: 12px;
+  padding: 48px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: rgba(255,255,255,0.02);
+}
+.drop-zone:hover {
+  border-color: var(--accent);
+  background: rgba(99, 102, 241, 0.06);
+}
+.drop-zone.drop-over {
+  border-color: var(--accent);
+  background: rgba(99, 102, 241, 0.12);
+}
+.drop-zone.drop-busy {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+.drop-icon {
+  font-size: 40px;
+  line-height: 1;
+}
+.drop-text {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+}
+.drop-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+/* 导入结果 */
+.import-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.import-stat {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+.import-stat.ok {
+  background: rgba(22, 163, 74, 0.12);
+  color: #4ade80;
+}
+.import-stat.skip {
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+}
+.import-stat.err {
+  background: rgba(220, 38, 38, 0.12);
+  color: #f87171;
+}
+.import-errors {
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.import-err-row {
+  font-size: 12px;
+  color: #f87171;
+  font-family: ui-monospace, monospace;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.import-err-row:last-child {
+  border-bottom: none;
+}
+
 /* Toast */
 .toasts {
   position: fixed;

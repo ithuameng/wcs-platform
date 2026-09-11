@@ -587,6 +587,16 @@ public class DashboardController {
         }
     }
 
+    /** 批量导入 CSV 库位数据（新建或更新，LOCKED 跳过保护） */
+    @PostMapping("/locations/import")
+    public Map<String, Object> importLocations(@RequestBody Map<String, String> body) {
+        String csv = body.get("csv");
+        if (csv == null || csv.trim().isEmpty()) {
+            return err("CSV 内容为空");
+        }
+        return locationManageService.importLocations(csv);
+    }
+
     /** 成功结果封装 */
     private Map<String, Object> ok(String message) {
         Map<String, Object> m = new HashMap<>();

@@ -9,8 +9,8 @@ import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.ZoneType;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 库位管理：批量生成 + 单条 增 / 删 / 改。
@@ -25,7 +25,12 @@ import java.util.Map;
 @Service
 public class LocationManageService {
 
+    private static final int MAX_IMPORT_ERRORS = 50; // 导入时最多返回的错误行数
+
     private static final int MAX_GENERATE = 200_000; // 安全阀，防止误填超大范围
+
+    /** 中文区域名称 → 区域编码 */
+    private volatile Map<String, String> zoneTextToCode;
 
     private final PositionService positionService;
     private final LocationMapper locationMapper;
@@ -37,6 +42,22 @@ public class LocationManageService {
         this.positionService = positionService;
         this.locationMapper = locationMapper;
         this.zoneTypeConfigService = zoneTypeConfigService;
+        this.zoneTextToCode = buildZoneTextToCode();
+    }
+
+    /** 构建中文区域名称 → 区域编码映射（含系统枚举 + 数据库自定义区域） */
+    private Map<String, String> buildZoneTextToCode() {
+        Map<String, String> map = new HashMap<>();
+        // 系统枚举
+        for (ZoneType zt : ZoneType.values()) {
+            map.put(zt.getDesc(), zt.getCode());
+        }
+        // 数据库动态注册的区域
+        if (zoneTypeConfigService != null) {
+            zoneTypeConfigService.getAll().forEach(cfg ->
+                    map.put(cfg.getZoneName(), cfg.getZoneCode()));
+        }
+        return map;
     }
 
     // ============ 批量生成（新版：分段模板 + 可省略任意维度） ============
@@ -321,5 +342,188 @@ public class LocationManageService {
         m.put("success", false);
         m.put("message", msg);
         return m;
+    }
+
+    // ============ CSV 批量导入 ============
+
+    /** 中文状态名称 → PositionState */
+    private static final Map<String, PositionState> STATE_TEXT_MAP = new HashMap<>();
+
+    static {
+        STATE_TEXT_MAP.put("空闲", PositionState.FREE);
+        STATE_TEXT_MAP.put("空闲无空架", PositionState.FREE);
+        STATE_TEXT_MAP.put("有空架无货", PositionState.HAS_RACK);
+        STATE_TEXT_MAP.put("空架有货", PositionState.HAS_RACK_GOODS);
+        STATE_TEXT_MAP.put("有货", PositionState.HAS_RACK_GOODS);
+        STATE_TEXT_MAP.put("任务锁定中", PositionState.LOCKED);
+        STATE_TEXT_MAP.put("锁定", PositionState.LOCKED);
+    }
+
+    /**
+     * 批量导入 CSV 库位数据（新建或更新）。
+     * <p>
+     * CSV 列顺序（与前端导出一致）：
+     * 库位编码, 区域, 巷道, 排, 列, 层, 状态, 锁定任务, 锁前状态, 托盘码
+     */
+    public Map<String, Object> importLocations(String csv) {
+        if (csv == null || csv.trim().isEmpty()) {
+            return fail("CSV 内容为空");
+        }
+
+        // 剥离 UTF-8 BOM
+        String text = csv;
+        if (!text.isEmpty() && text.charAt(0) == '\uFEFF') {
+            text = text.substring(1);
+        }
+
+        String[] lines = text.split("\n");
+        if (lines.length < 2) {
+            return fail("CSV 至少需要 2 行（表头 + 数据）");
+        }
+
+        // 刷新区域名称映射（数据库区域可能在运行时变更 —— 正常不应，但防御性重刷无害）
+        this.zoneTextToCode = buildZoneTextToCode();
+
+        int success = 0, skipLocked = 0, error = 0;
+        List<String> errors = new ArrayList<>();
+
+        // 从第 1 行（索引 1）开始，跳过表头
+        for (int i = 1; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.isEmpty()) continue;
+
+            String[] cols = parseCsvLine(line);
+            if (cols.length < 7) {
+                error++;
+                collectError(errors, "第 " + (i + 1) + " 行列数不足（需 ≥7 列）");
+                continue;
+            }
+
+            String code = cols[0].trim();
+            String zoneText = cols[1].trim();
+            String aisle = cols[2].trim();
+            int row = parseInt(cols[3], 0);
+            int col = parseInt(cols[4], 0);
+            int layer = parseInt(cols[5], 0);
+            String stateText = cols[6].trim();
+            // cols[7] 锁定任务、cols[8] 锁前状态 — 导入时不处理（只读属性）
+            String trayCode = cols.length > 9 ? cols[9].trim() : "";
+
+            if (code.isEmpty()) {
+                error++;
+                collectError(errors, "第 " + (i + 1) + " 行库位编码为空");
+                continue;
+            }
+
+            // 解析区域编码
+            String zoneCode = zoneTextToCode.get(zoneText);
+            if (zoneCode == null) {
+                // 直接传入编码本身试试（用户可能直接导入了编码而非中文）
+                if (isValidZoneCode(zoneText)) {
+                    zoneCode = zoneText;
+                } else {
+                    error++;
+                    collectError(errors, "第 " + (i + 1) + " 行无法识别区域: " + zoneText);
+                    continue;
+                }
+            }
+
+            // 解析状态
+            PositionState state = STATE_TEXT_MAP.get(stateText);
+            if (state == null) {
+                // 可能是枚举值本身
+                try {
+                    state = PositionState.valueOf(stateText.toUpperCase());
+                } catch (Exception e) {
+                    error++;
+                    collectError(errors, "第 " + (i + 1) + " 行无法识别状态: " + stateText);
+                    continue;
+                }
+            }
+
+            Position existing = positionService.getPosition(code);
+            if (existing != null) {
+                if (existing.getState() == PositionState.LOCKED) {
+                    skipLocked++;
+                    continue; // LOCKED 跳过保护
+                }
+                // 更新
+                positionService.replacePosition(code,
+                        new Position(code, zoneCode, state, aisle, row, col, layer));
+                if (!trayCode.isEmpty()) {
+                    positionService.setPalletCode(code, trayCode);
+                }
+            } else {
+                // 新建
+                positionService.addPosition(
+                        new Position(code, zoneCode, state, aisle, row, col, layer));
+                if (!trayCode.isEmpty()) {
+                    positionService.setPalletCode(code, trayCode);
+                }
+            }
+            success++;
+        }
+
+        Map<String, Object> result = ok();
+        result.put("successCount", success);
+        result.put("skipLockedCount", skipLocked);
+        result.put("errorCount", error);
+        result.put("errors", errors);
+        String msg = "导入完成：" + success + " 条成功";
+        if (skipLocked > 0) msg += "，" + skipLocked + " 条跳过（锁定）";
+        if (error > 0) msg += "，" + error + " 条失败";
+        result.put("message", msg);
+        return result;
+    }
+
+    /** 收集错误详情，最多 MAX_IMPORT_ERRORS 条 */
+    private static void collectError(List<String> errors, String msg) {
+        if (errors.size() < MAX_IMPORT_ERRORS) {
+            errors.add(msg);
+        } else if (errors.size() == MAX_IMPORT_ERRORS) {
+            errors.add("…… 超出显示上限（" + MAX_IMPORT_ERRORS + " 条），其余已忽略");
+        }
+    }
+
+    /** 解析 CSV 单行，支持双引号转义 */
+    private static String[] parseCsvLine(String line) {
+        List<String> fields = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean inQuote = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (inQuote) {
+                if (c == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        cur.append('"');
+                        i++;
+                    } else {
+                        inQuote = false;
+                    }
+                } else {
+                    cur.append(c);
+                }
+            } else {
+                if (c == '"') {
+                    inQuote = true;
+                } else if (c == ',') {
+                    fields.add(cur.toString());
+                    cur.setLength(0);
+                } else {
+                    cur.append(c);
+                }
+            }
+        }
+        fields.add(cur.toString());
+        return fields.toArray(new String[0]);
+    }
+
+    private static int parseInt(String s, int def) {
+        if (s == null || s.isEmpty()) return def;
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (NumberFormatException e) {
+            return def;
+        }
     }
 }

@@ -120,6 +120,13 @@ export function previewGenerateLocations(form: BatchGenerateForm): Promise<OpRes
   return http.post("/ops/locations/batch-generate-preview", { ...form }).then((r) => r.data);
 }
 
+/** 批量导入 CSV 库位数据（新建或更新，LOCKED 跳过保护） */
+export function importLocations(csv: string): Promise<OpResult & {
+  successCount?: number; skipLockedCount?: number; errorCount?: number; errors?: string[]
+}> {
+  return http.post("/ops/locations/import", { csv }).then((r) => r.data);
+}
+
 // ===== 任务 =====
 export function getTasks(): Promise<TasksResponse> {
   return http.get("/ops/tasks").then(unwrap);
