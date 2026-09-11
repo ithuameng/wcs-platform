@@ -66,6 +66,11 @@ const crossCodes = computed(() => crossHL?.codes.value ?? new Set<string>());
 // 高亮关联的任务号
 const crossTaskNo = computed(() => crossHL?.taskNo.value);
 
+// 起点库位编码（用于显示"起"标记）
+const crossStartCode = computed(() => crossHL?.fromCode.value ?? null);
+// 终点库位编码（用于显示"终"标记）
+const crossEndCode = computed(() => crossHL?.toCode.value ?? null);
+
 // 统计：全部位置中有多少匹配高亮码
 const crossTotalInGrid = computed(() => {
   const codes = crossCodes.value;
@@ -1023,6 +1028,8 @@ function genMock(): Position[] {
                 isTaskSelected(cell) === 'start' ? 'task-start' : '',
                 isTaskSelected(cell) === 'end' ? 'task-end' : '',
                 crossCodes.has(cell.code) ? 'cross-hl' : '',
+                crossStartCode === cell.code ? 'cross-start' : '',
+                crossEndCode === cell.code ? 'cross-end' : '',
                 matchCodes && matchCodes.has(cell.code) ? 'hl' : '',
                 matchCodes && !matchCodes.has(cell.code) ? 'dim' : '',
               ]"
@@ -1058,6 +1065,8 @@ function genMock(): Position[] {
                 isTaskSelected(p) === 'start' ? 'task-start' : '',
                 isTaskSelected(p) === 'end' ? 'task-end' : '',
                 crossCodes.has(p.code) ? 'cross-hl' : '',
+                crossStartCode === p.code ? 'cross-start' : '',
+                crossEndCode === p.code ? 'cross-end' : '',
                 matchCodes && matchCodes.has(p.code) ? 'hl' : '',
                 matchCodes && !matchCodes.has(p.code) ? 'dim' : '',
               ]"
@@ -2270,6 +2279,35 @@ function genMock(): Position[] {
 .chip.cross-hl {
   z-index: 5;
   animation: cross-pulse 1.5s ease-in-out infinite;
+}
+
+/* 起点/终点标记：在 cell 左上角显示 "起"/"终" 小徽标 */
+.cell.cross-start::before,
+.cell.cross-end::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 9px;
+  font-weight: 800;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+.cell.cross-start::before {
+  content: "起";
+  background: var(--primary, #2563eb);
+}
+.cell.cross-end::before {
+  content: "终";
+  background: var(--success, #16a34a);
 }
 
 /* Toast */

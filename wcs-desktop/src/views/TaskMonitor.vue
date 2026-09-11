@@ -106,7 +106,7 @@ function locateTask(t: TaskPlan) {
     if (s.from) codes.push(s.from);
     if (s.to) codes.push(s.to);
   }
-  crossHL.set(t.taskNo, codes);
+  crossHL.set(t.taskNo, codes, t.fromCode, t.toCode);
 }
 /** 已完成/已取消的任务不应再显示 */
 function isTaskActive(t: TaskPlan): boolean {
