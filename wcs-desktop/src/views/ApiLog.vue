@@ -682,14 +682,14 @@ if (typeof window !== "undefined") {
 .table tbody tr.row-fail:hover { background: rgba(239, 68, 68, 0.08); }
 .empty-cell { padding: 40px !important; color: var(--text-muted); }
 
-.w-num { width: 42px; color: var(--text-muted); }
-.w-time { width: 120px; }
-.w-path { width: auto; text-align: left !important; }
+.w-num { width: 50px; color: var(--text-muted); }
+.w-time { width: 150px; }
+.w-path { width: 260px; }
 .w-desc { width: 110px; }
 .w-res { width: 90px; }
 .w-dur { width: 70px; }
-.w-req { width: 160px; text-align: left !important; }
-.w-err { width: 130px; text-align: left !important; }
+.w-req { width: 160px; }
+.w-err { width: 130px; }
 .w-op { width: 72px; }
 
 .mono { font-family: "SF Mono", "Cascadia Code", "Consolas", monospace; font-size: 12.5px; }
