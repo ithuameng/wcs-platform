@@ -934,6 +934,49 @@ onMounted(fetchList);
 .chk-card.st-locked.checked .chk-card-label     { color: #c2410c; }
 
 /* 暗色主题覆盖 */
+[data-theme="dark"] .stat-icon-wrap.total    { background: #1e293b; color: #60a5fa; }
+[data-theme="dark"] .stat-icon-wrap.buffer   { background: #422006; color: #fbbf24; }
+[data-theme="dark"] .stat-icon-wrap.dock     { background: #172554; color: #818cf8; }
+[data-theme="dark"] .stat-icon-wrap.storage  { background: #052e16; color: #34d399; }
+[data-theme="dark"] .stat-icon-wrap.enabled  { background: #052e16; color: #4ade80; }
+[data-theme="dark"] .stat-icon-wrap.disabled { background: #27272a; color: #71717a; }
+
+[data-theme="dark"] .cat-buffer  { background: #422006; color: #fbbf24; }
+[data-theme="dark"] .cat-dock    { background: #172554; color: #93c5fd; }
+[data-theme="dark"] .cat-storage { background: #052e16; color: #6ee7b7; }
+
+[data-theme="dark"] .st-free  { background: rgba(148,163,184,0.18); color: #94a3b8 !important; }
+[data-theme="dark"] .st-rack  { background: rgba(96,165,250,0.18); color: #93c5fd !important; }
+[data-theme="dark"] .st-goods { background: rgba(74,222,128,0.18); color: #6ee7b7 !important; }
+[data-theme="dark"] .st-locked{ background: rgba(251,146,60,0.18); color: #fb923c !important; }
+
+[data-theme="dark"] .toggle-dot.on {
+  background: rgba(74,222,128,0.20);
+  box-shadow: 0 0 0 2px rgba(74,222,128,0.20);
+}
+[data-theme="dark"] .toggle-dot.on::after { background: #4ade80; }
+[data-theme="dark"] .toggle-dot.off {
+  background: rgba(100,116,139,0.15);
+  box-shadow: 0 0 0 2px rgba(100,116,139,0.15);
+}
+[data-theme="dark"] .toggle-dot.off::after { background: #475569; }
+
+[data-theme="dark"] .ico-btn.del:hover {
+  color: #f87171;
+  border-color: #f87171;
+  background: rgba(248,113,113,0.12);
+}
+
+[data-theme="dark"] .form-err {
+  background: rgba(248,113,113,0.10);
+  color: #f87171;
+  border-color: rgba(248,113,113,0.25);
+}
+
+[data-theme="dark"] .tgl-knob { background: #374151; }
+[data-theme="dark"] .tgl-knob::after { background: #94a3b8; }
+[data-theme="dark"] .tgl input:checked + .tgl-knob { background: var(--primary); }
+
 [data-theme="dark"] .chk-card.st-free.checked       { background: rgba(148,163,184,0.20); border-color: #94a3b8; }
 [data-theme="dark"] .chk-card.st-free.checked .chk-card-label       { color: #94a3b8; }
 [data-theme="dark"] .chk-card.st-rack.checked       { background: rgba(96,165,250,0.20); border-color: #60a5fa; }
