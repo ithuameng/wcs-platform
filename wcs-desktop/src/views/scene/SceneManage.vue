@@ -9,7 +9,6 @@ import {
   Zap,
   X,
   Search,
-  Code2,
   CircleCheck,
   ChevronDown,
   Bot,
@@ -46,8 +45,6 @@ import ToastHost from "@/components/ToastHost.vue";
 import {
   STRATEGY_DESC,
   STRATEGY_META,
-  STRATEGY_PSEUDO,
-  customPseudo,
 } from "./strategyPseudo";
 import SceneCompare from "./SceneCompare.vue";
 
@@ -568,24 +565,6 @@ function addStrategyFromModal(name: string) {
   toast("success", `已添加策略: ${name}`);
 }
 
-const pseudoOpen = ref(false);
-const pseudoName = ref("");
-const pseudoHtml = computed(() => {
-  const name = pseudoName.value;
-  const item = strategies.value.find((s) => s.name === name);
-  const meta = metaOf(name);
-  const isCustom = item && !item.isBuiltin;
-  let code = STRATEGY_PSEUDO[name];
-  if (!code && isCustom && item) code = customPseudo(item.displayName || name, item);
-  if (!code) code = "// 暂无伪代码";
-  return { code, meta, isCustom, displayName: item?.displayName || name };
-});
-
-function openPseudocode(name: string) {
-  pseudoName.value = name;
-  pseudoOpen.value = true;
-}
-
 // ==================== 校验弹窗 ====================
 
 const validateOpen = ref(false);
@@ -768,8 +747,7 @@ function onKeydown(e: KeyboardEvent) {
     if ((isEditing.value || isNewScene.value) && view.value === "detail") saveSceneFn();
   }
   if (e.key === "Escape") {
-    if (pseudoOpen.value) pseudoOpen.value = false;
-    else if (strategyModalOpen.value) strategyModalOpen.value = false;
+    if (strategyModalOpen.value) strategyModalOpen.value = false;
     else if (validateOpen.value) validateOpen.value = false;
     else if (view.value === "detail" && isEditing.value) cancelEdit();
   }
@@ -1327,27 +1305,10 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
               </div>
             </div>
             <div class="s-actions">
-              <button class="btn btn-ghost btn-xs" @click="openPseudocode(item.name)"><Code2 :size="13" /> 逻辑</button>
               <button v-if="strategyModalTarget" class="btn btn-primary btn-xs" @click="addStrategyFromModal(item.name)"><Plus :size="13" /> 添加</button>
             </div>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- ===== 伪代码弹窗 ===== -->
-    <div v-if="pseudoOpen" class="modal-mask" @click.self="pseudoOpen = false">
-      <div class="modal-panel wide">
-        <div class="modal-head">
-          <span>{{ pseudoHtml.displayName }} <small class="muted">— 实现逻辑</small><span v-if="pseudoHtml.isCustom" class="s-custom">🧩 自定义策略</span></span>
-          <button class="icon-btn" @click="pseudoOpen = false"><X :size="16" /></button>
-        </div>
-        <div class="code-info">
-          <span class="step-badge">📐 {{ pseudoHtml.meta.steps }} 步</span>
-          <span class="step-badge">🚛 {{ pseudoHtml.meta.agvLabel }}</span>
-        </div>
-        <pre class="code-block"><code>{{ pseudoHtml.code }}</code></pre>
-        <div class="code-foot">💡 以上伪代码基于 Java 源码逻辑抽象，展示核心编排步骤和状态流转。</div>
       </div>
     </div>
 
