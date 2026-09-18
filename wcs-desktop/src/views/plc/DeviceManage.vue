@@ -671,10 +671,10 @@ async function applyGroup() {
 .chk { width: 36px; }
 .code { font-weight: 600; color: var(--text); }
 .muted { color: var(--text-muted); }
-.th-ops { text-align: right; }
+/* 操作列与其他列一致左对齐 */
 .row-ops {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 4px;
 }
 .op {

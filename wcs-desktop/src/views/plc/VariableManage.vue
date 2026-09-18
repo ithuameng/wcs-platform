@@ -1058,8 +1058,8 @@ const historyOption = computed(() => {
 .code { font-weight: 600; }
 .muted { color: var(--text-muted); }
 .ellipsis { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-.th-ops { text-align: right; }
-.row-ops { display: flex; justify-content: flex-end; gap: 4px; }
+/* 操作列与其他列一致左对齐 */
+.row-ops { display: flex; justify-content: flex-start; gap: 4px; }
 .op {
   width: 28px; height: 28px; display: grid; place-items: center;
   border: 1px solid var(--border); border-radius: var(--radius-sm);
