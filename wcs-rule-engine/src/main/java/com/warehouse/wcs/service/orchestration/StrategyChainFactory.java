@@ -1,8 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
-import com.warehouse.wcs.model.CustomStrategy;
 import com.warehouse.wcs.model.SceneConfig;
-import com.warehouse.wcs.service.config.spi.CustomStrategyProvider;
 import com.warehouse.wcs.strategy.sdk.StrategyCapability;
 import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
 import com.warehouse.wcs.strategy.sdk.StrategyPackRegistrar;
@@ -23,7 +21,6 @@ import java.util.concurrent.ConcurrentHashMap;
  *   - 按场景编码查找策略列表
  *   - 策略不存在时的安全降级
  *   - 策略注册与扩展
- *   - 自定义策略（低代码编排）动态注册
  */
 @Component
 public class StrategyChainFactory {
@@ -32,9 +29,6 @@ public class StrategyChainFactory {
 
     /** 策略注册表：策略名 → 策略实例 */
     private final Map<String, OrchestrationStrategy> strategyRegistry = new LinkedHashMap<>();
-
-    /** 自定义策略注册表（懒加载缓存） */
-    private final Map<String, DynamicCustomStrategy> customStrategyCache = new ConcurrentHashMap<>();
 
     /** 插件策略注册表（由 StrategyPackRegistrar 加载的外部 Jar，ConcurrentHashMap 支持与热重载并发读写） */
     private final Map<String, OrchestrationStrategy> pluginStrategyRegistry = new ConcurrentHashMap<>();
@@ -45,8 +39,6 @@ public class StrategyChainFactory {
     /** Jar 级插件加载器 */
     private final StrategyPackRegistrar packRegistrar = new StrategyPackRegistrar();
 
-    private CustomStrategyProvider customStrategyService;
-
     /**
      * Spring 自动注入所有 OrchestrationStrategy 实现类。
      *
@@ -56,8 +48,6 @@ public class StrategyChainFactory {
     public StrategyChainFactory(List<OrchestrationStrategy> strategies) {
         Map<String, StrategyCapability> caps = new LinkedHashMap<>();
         for (OrchestrationStrategy strategy : strategies) {
-            // 跳过 DynamicCustomStrategy，它是由 CustomStrategyService 动态创建的实例，不应注册为内置策略
-            if (strategy instanceof DynamicCustomStrategy) continue;
 
             // 优先取 @StrategyMetadata.name()，回退到 getSimpleName()
             String name = resolveStrategyName(strategy.getClass());
@@ -187,29 +177,6 @@ public class StrategyChainFactory {
     }
 
     /**
-     * 延迟注入 CustomStrategyService（避免循环依赖）
-     */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setCustomStrategyService(CustomStrategyProvider customStrategyService) {
-        this.customStrategyService = customStrategyService;
-    }
-
-    /**
-     * 刷新自定义策略缓存（保存自定义策略后调用）
-     */
-    public void refreshCustomStrategies() {
-        customStrategyCache.clear();
-        if (customStrategyService != null) {
-            List<CustomStrategy> customStrategies = customStrategyService.listEnabled();
-            for (CustomStrategy cs : customStrategies) {
-                DynamicCustomStrategy dcs = new DynamicCustomStrategy(cs.getStrategyName(), cs.getTaskType(), cs.getSteps());
-                customStrategyCache.put(cs.getStrategyName(), dcs);
-                log.info("注册自定义策略: {} (类型={})", cs.getStrategyName(), cs.getTaskType());
-            }
-        }
-    }
-
-    /**
      * 根据策略名称列表构建策略链
      *
      * @param strategyNames 策略类名列表，如 ["NormalInboundStrategy", "InboundWithClearStrategy"]
@@ -233,22 +200,6 @@ public class StrategyChainFactory {
             if (strategy != null) {
                 chain.add(strategy);
                 continue;
-            }
-            // 从自定义策略查找
-            DynamicCustomStrategy dcs = customStrategyCache.get(name);
-            if (dcs != null) {
-                chain.add(dcs);
-                continue;
-            }
-            // 懒加载：从数据库加载
-            if (customStrategyService != null) {
-                CustomStrategy cs = customStrategyService.getByName(name);
-                if (cs != null && cs.isEnabled() && cs.getSteps() != null && !cs.getSteps().isEmpty()) {
-                    dcs = new DynamicCustomStrategy(cs.getStrategyName(), cs.getTaskType(), cs.getSteps());
-                    customStrategyCache.put(name, dcs);
-                    chain.add(dcs);
-                    continue;
-                }
             }
             log.warn("策略 '{}' 未注册，跳过", name);
         }
@@ -284,19 +235,11 @@ public class StrategyChainFactory {
     }
 
     /**
-     * 获取所有已注册的策略名称（含内置 + 自定义）
+     * 获取所有已注册的策略名称（含内置 + 插件）
      */
     public Set<String> getRegisteredStrategyNames() {
         Set<String> all = new LinkedHashSet<>(strategyRegistry.keySet());
         all.addAll(pluginStrategyRegistry.keySet());
-        all.addAll(customStrategyCache.keySet());
-        if (customStrategyService != null) {
-            try {
-                customStrategyService.listEnabled().forEach(cs -> all.add(cs.getStrategyName()));
-            } catch (Exception e) {
-                log.warn("加载自定义策略列表失败: {}", e.getMessage());
-            }
-        }
         log.debug("当前可用策略: {}", all);
         return Collections.unmodifiableSet(all);
     }
@@ -307,9 +250,7 @@ public class StrategyChainFactory {
     public OrchestrationStrategy getStrategy(String name) {
         OrchestrationStrategy s = strategyRegistry.get(name);
         if (s != null) return s;
-        s = pluginStrategyRegistry.get(name);
-        if (s != null) return s;
-        return customStrategyCache.get(name);
+        return pluginStrategyRegistry.get(name);
     }
 
     /**
@@ -328,10 +269,8 @@ public class StrategyChainFactory {
         return null;
     }
 
-    // ==================== 策略兼容性校验 ====================
-
     /**
-     * 获取策略能力信息（内置策略从自声明获取，自定义策略从 DynamicCustomStrategy 推断）
+     * 获取策略能力信息（内置策略从自声明获取，插件策略从 getCapability() 获取）
      */
     public StrategyCapability getStrategyCapability(String name) {
         StrategyCapability cap = builtinCapabilities.get(name);
@@ -344,38 +283,10 @@ public class StrategyChainFactory {
             if (cap != null) return cap;
         }
 
-        // 从自定义策略推断
-        DynamicCustomStrategy dcs = customStrategyCache.get(name);
-        if (dcs != null) {
-            return inferCustomCapability(name, dcs);
-        }
-        // 懒加载
-        if (customStrategyService != null) {
-            CustomStrategy cs = customStrategyService.getByName(name);
-            if (cs != null && cs.getSteps() != null && !cs.getSteps().isEmpty()) {
-                dcs = new DynamicCustomStrategy(cs.getStrategyName(), cs.getTaskType(), cs.getSteps());
-                return inferCustomCapability(name, dcs);
-            }
-        }
         return null;
     }
 
-    private StrategyCapability inferCustomCapability(String name, DynamicCustomStrategy dcs) {
-        boolean latent = false, carry = false, needsDock = false;
-        if (dcs.getStepDefs() != null) {
-            for (CustomStrategy.StepDef step : dcs.getStepDefs()) {
-                if ("LATENT".equals(step.getStepType())) latent = true;
-                if ("CARRY".equals(step.getStepType())) carry = true;
-                // 从步骤配置的 fromZone/toZone 中推断是否需要接驳位
-                if ("DOCK".equalsIgnoreCase(step.getFromZone()) || "DOCK".equalsIgnoreCase(step.getToZone())) {
-                    needsDock = true;
-                }
-            }
-        }
-        String taskType = dcs.getTaskType();
-        return new StrategyCapability(name, latent, carry, needsDock, dcs.getStepCount(),
-                taskType != null ? taskType : "UNIVERSAL");
-    }
+    // ==================== 策略兼容性校验 ====================
 
     /**
      * 校验策略链与场景 AGV 能力的兼容性。

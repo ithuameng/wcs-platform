@@ -1,10 +1,8 @@
 package com.warehouse.wcs.controller;
 
 import com.warehouse.wcs.entity.SceneConfigEntity;
-import com.warehouse.wcs.model.CustomStrategy;
 import com.warehouse.wcs.model.DockStrategy;
 import com.warehouse.wcs.model.SceneConfig;
-import com.warehouse.wcs.service.config.CustomStrategyService;
 import com.warehouse.wcs.service.config.SceneConfigService;
 import com.warehouse.wcs.service.config.SceneSeedLoader;
 import com.warehouse.wcs.service.orchestration.StrategyChainFactory;
@@ -26,14 +24,11 @@ public class SceneConfigController {
 
     private final SceneConfigService sceneConfigService;
     private final StrategyChainFactory strategyChainFactory;
-    private final CustomStrategyService customStrategyService;
 
     public SceneConfigController(SceneConfigService sceneConfigService,
-                                 StrategyChainFactory strategyChainFactory,
-                                 CustomStrategyService customStrategyService) {
+                                 StrategyChainFactory strategyChainFactory) {
         this.sceneConfigService = sceneConfigService;
         this.strategyChainFactory = strategyChainFactory;
-        this.customStrategyService = customStrategyService;
     }
 
     /**
@@ -226,23 +221,6 @@ public class SceneConfigController {
                 meta.put("isBuiltin", "builtin".equals(pluginMeta.group()));
             }
 
-            // 尝试从自定义策略表获取元信息
-            if (customStrategyService != null) {
-                try {
-                    CustomStrategy cs = customStrategyService.getByName(name);
-                    if (cs != null) {
-                        meta.putIfAbsent("displayName", cs.getDisplayName());
-                        meta.putIfAbsent("description", cs.getDescription());
-                        meta.put("taskType", cs.getTaskType());
-                        meta.put("stepCount", cs.getSteps() != null ? cs.getSteps().size() : 0);
-                        // 推断 AGV 类型
-                        meta.put("agvTypes", inferAgvTypes(cs));
-                        // 步骤详情（供前端查看逻辑）
-                        meta.put("steps", buildStepInfo(cs));
-                    }
-                } catch (Exception ignored) { }
-            }
-
             // 补充策略能力信息（AGV 需求等）
             StrategyCapability cap = strategyChainFactory.getStrategyCapability(name);
             if (cap != null) {
@@ -414,36 +392,6 @@ public class SceneConfigController {
                 addIssue(allIssues, name, "[" + chainLabel + "] 策略 '" + name + "' 需要搬运AGV，但 dockStrategy=NO_DOCK 仅支持潜伏AGV", "warning");
             }
         }
-    }
-
-    /** 从自定义策略步骤中推断使用的 AGV 类型 */
-    private String inferAgvTypes(CustomStrategy cs) {
-        if (cs.getSteps() == null || cs.getSteps().isEmpty()) return "";
-        Set<String> types = new LinkedHashSet<>();
-        for (CustomStrategy.StepDef step : cs.getSteps()) {
-            if (step.getStepType() != null) types.add(step.getStepType());
-        }
-        return String.join("+", types);
-    }
-
-    /** 将自定义策略步骤转为前端可渲染的简略信息 */
-    private List<Map<String, Object>> buildStepInfo(CustomStrategy cs) {
-        if (cs.getSteps() == null) return Collections.emptyList();
-        List<Map<String, Object>> steps = new ArrayList<>();
-        for (CustomStrategy.StepDef def : cs.getSteps()) {
-            Map<String, Object> s = new LinkedHashMap<>();
-            s.put("stepNo", def.getStepNo());
-            s.put("stepType", def.getStepType());
-            s.put("fromZone", def.getFromZone());
-            s.put("fromExpect", def.getFromExpect());
-            s.put("fromAfter", def.getFromAfter());
-            s.put("toZone", def.getToZone());
-            s.put("toExpect", def.getToExpect());
-            s.put("toAfter", def.getToAfter());
-            s.put("label", def.getLabel());
-            steps.add(s);
-        }
-        return steps;
     }
 
     // ==================== 模型转换 ====================

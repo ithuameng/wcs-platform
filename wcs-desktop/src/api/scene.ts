@@ -136,46 +136,4 @@ export const validateScene = (data: any) =>
 export const compareScenes = (codeA: string, codeB: string) =>
   req<any>(http.get("/scene/compare", { params: { codeA, codeB } }));
 
-// ==================== 自定义策略 ====================
 
-export interface CustomStep {
-  stepNo: number;
-  stepType: string;
-  fromZone: string;
-  fromExpect: string;
-  fromAfter: string;
-  toZone: string;
-  toExpect: string;
-  toAfter: string;
-  label?: string;
-  usePrevToAsFrom?: boolean;
-  dynamicSourceAfter?: boolean;
-  excludeCodes?: string;
-  designatedCodes?: string;
-  primaryScope?: string;
-  fallbackSources?: { zone: string; expectState: string; scope: string; excludeCodes?: string; designatedCodes?: string }[];
-}
-
-export interface CustomStrategy {
-  id?: number;
-  strategyName: string;
-  displayName: string;
-  description?: string;
-  taskType?: string;
-  enabled?: boolean;
-  stepDefinitions?: string;
-  steps?: CustomStep[];
-  stepCount?: number;
-  createTime?: string;
-}
-
-export const listCustomStrategies = () => req<CustomStrategy[]>(http.get("/custom-strategy/list"));
-export const getCustomStrategy = (id: number) => req<CustomStrategy>(http.get(`/custom-strategy/${id}`));
-export const saveCustomStrategy = (data: any) =>
-  req<CustomStrategy>(http.post("/custom-strategy/save", data));
-export const deleteCustomStrategy = (id: number) =>
-  req<any>(http.post(`/custom-strategy/delete/${id}`));
-export const getStrategyAtoms = () =>
-  req<{ stepTypes: any[]; zoneTypes: any[]; positionStates: any[]; builtinStrategies: string[] }>(
-    http.get("/custom-strategy/atoms")
-  );

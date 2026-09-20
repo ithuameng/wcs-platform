@@ -631,28 +631,6 @@ INSERT INTO `t_audit_log` VALUES (193, 'anonymous', 'WRITE_VAR', 'VARIABLE', NUL
 INSERT INTO `t_audit_log` VALUES (194, 'anonymous', 'WRITE_VAR', 'VARIABLE', NULL, NULL, '手动写入变量', '{\"body\":{\"deviceCode\":\"RFD-IN-01\",\"varName\":\"INVENTORY\",\"value\":true}}', NULL, NULL, '0:0:0:0:0:0:0:1', 1, NULL, 4, '2026-09-09 17:18:31');
 
 -- ----------------------------
--- Table structure for t_custom_strategy
--- ----------------------------
-DROP TABLE IF EXISTS `t_custom_strategy`;
-CREATE TABLE `t_custom_strategy`  (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `strategy_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '策略唯一名称',
-  `display_name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '策略显示名称',
-  `description` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '策略描述',
-  `task_type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '适用任务类型: INBOUND/OUTBOUND/REPLENISH/MOVE',
-  `step_definitions` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT 'Step定义列表(JSON数组)',
-  `enabled` tinyint(1) NULL DEFAULT 1 COMMENT '是否启用',
-  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0),
-  `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0),
-  PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `uk_strategy_name`(`strategy_name`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '自定义策略表' ROW_FORMAT = Dynamic;
-
--- ----------------------------
--- Records of t_custom_strategy
--- ----------------------------
-
--- ----------------------------
 -- Table structure for t_location
 -- ----------------------------
 DROP TABLE IF EXISTS `t_location`;

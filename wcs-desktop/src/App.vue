@@ -32,7 +32,6 @@ import {
   FileClock,
   LayoutDashboard,
   Braces,
-  Puzzle,
   Cpu,
   ChevronDown,
   ArrowRight,
@@ -67,7 +66,6 @@ import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import AuditLog from "@/views/plc/AuditLog.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
-import CustomStrategy from "@/views/scene/CustomStrategy.vue";
 import { getSetupStatus } from "@/api/setup";
 
 type PageKey =
@@ -95,8 +93,7 @@ type PageKey =
   | "plcAlarm"
   | "plcDashboard"
   | "auditLog"
-  | "sceneManage"
-  | "customStrategy";
+  | "sceneManage";
 
 interface NavItem {
   key: PageKey;
@@ -184,7 +181,6 @@ const navGroups: NavGroup[] = [
     toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
-      { key: "customStrategy", label: "自定义策略", desc: "策略脚本编写", icon: Puzzle },
       { key: "plugin", label: "策略插件", desc: "插件化管理与部署", icon: Package },
     ],
   },
@@ -234,7 +230,6 @@ const pages: Record<PageKey, any> = {
   plcDashboard: PlcDashboard,
   auditLog: AuditLog,
   sceneManage: SceneManage,
-  customStrategy: CustomStrategy,
 };
 
 const active = ref<PageKey>("home");

@@ -157,7 +157,7 @@ WMS 下发入库/出库/移库/补货指令
 
 ### 任务编排
 - **场景配置化路由**：通过 `t_scene_config` 配置编排策略（入库/出库/移库/补货/VACATE），支持多场景切换
-- **策略链 SPI**：通过 `CustomStrategy` 扩展接口自定义编排步长，提供 `strategy-template` 独立模板工程
+- **策略链 SPI**：通过插件化 Jar 自定义编排步长，提供 `strategy-template` 独立模板工程
 - **蓄单池缓冲**：高峰任务积压时自动缓冲，按热力巷道权重排序，定时释放
 - **腾位兜底**：目标库位无空位时，自动生成 VACATE 任务挪出障碍托盘
 
@@ -230,7 +230,7 @@ WMS 下发入库/出库/移库/补货指令
 | **wcs-accumulation-pool** | 蓄单池框架（缓冲 + 热力排序 + 定时释放） | `OrderPoolService`, `OrderPoolOrchestrator` |
 | **wcs-resource-lock** | 库位 CAS 锁 + 状态机、位置回滚 | `PositionService` |
 | **wcs-rule-engine** | 场景路由 + 策略链 + 步骤构建 | `TaskOrchestrator`, `OrchestrationStrategy` |
-| **wcs-strategy-sdk** | 自定义策略 SPI + 编排上下文 | `CustomStrategy`, `OrchestrationContext` |
+| **wcs-strategy-sdk** | 插件策略 SPI + 编排上下文 | `OrchestrationContext` |
 | **wcs-plc-starter** | PLC 物联框架（4 层物模型 + 多协议 + 规则引擎 + 仿真） | `PlcPollEngine`, `PlcRuleEngine`, `VirtualPlcServer` |
 | **wcs-orchestration**（即将集成） | 编排调度引擎提取层 | `TaskOrchestrator`, `StepExecutor`, `TaskPlanStore` |
 | **wcs-app** | 业务应用主模块：REST API、WMS/RCS 协议层、模拟器、AOP、配置 | `WmsController`, `RcsController`, `DashboardController` |
@@ -295,12 +295,9 @@ npm run dev
 
 ## 🧪 开发指南
 
-### 扩展自定义策略
+### 扩展插件策略
 
-1. 克隆 `strategy-template` 模板工程
-2. 实现 `CustomStrategy` 接口
-3. 打包为 JAR 放置于 `plugins/` 目录
-4. 在 `t_custom_strategy` 表中注册后生效
+打包策略 Jar 放置于 `plugins/` 目录后自动加载生效。
 
 ### 扩展 PLC 协议
 
