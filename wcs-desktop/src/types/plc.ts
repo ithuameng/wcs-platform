@@ -249,29 +249,6 @@ export interface VariableHistoryResult {
   total: number;
 }
 
-// ===== 审计日志 =====
-export interface AuditLogItem {
-  id?: number;
-  operator?: string | null;
-  operateType?: string | null;
-  targetType?: string | null;
-  description?: string | null;
-  requestParams?: string | null;
-  afterData?: string | null;
-  success?: number; // 1=成功 0=失败
-  durationMs?: number;
-  errorMessage?: string | null;
-  clientIp?: string | null;
-  createTime?: any;
-}
-
-export interface AuditPageResult {
-  records: AuditLogItem[];
-  total: number;
-  page: number;
-  size: number;
-}
-
 // ==================== 常量 ====================
 export const PLC_PROTOCOLS = ["S7", "MODBUS_TCP", "MODBUS_IO", "RFID"] as const;
 export const PLC_PROTOCOL_TEXT: Record<string, string> = {
@@ -333,5 +310,3 @@ export const RULE_OPERATOR_TEXT: Record<string, string> = {
   FALSE: "为假",
 };
 
-export const AUDIT_OPERATE_TYPES = ["SAVE", "DELETE", "UPDATE", "IMPORT", "EXPORT", "WRITE", "WRITE_VAR", "GROUP", "CONNECT"] as const;
-export const AUDIT_TARGET_TYPES = ["DEVICE", "VARIABLE", "PRODUCT", "RULE", "OTHER"] as const;

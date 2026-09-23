@@ -29,7 +29,6 @@ import {
   Workflow,
   PlugZap,
   BellRing,
-  FileClock,
   LayoutDashboard,
   Braces,
   Cpu,
@@ -64,7 +63,6 @@ import IoMonitor from "@/views/plc/IoMonitor.vue";
 import RfidMonitor from "@/views/plc/RfidMonitor.vue";
 import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
-import AuditLog from "@/views/plc/AuditLog.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import { getSetupStatus } from "@/api/setup";
 
@@ -92,7 +90,6 @@ type PageKey =
   | "plcRfid"
   | "plcAlarm"
   | "plcDashboard"
-  | "auditLog"
   | "sceneManage";
 
 interface NavItem {
@@ -199,7 +196,6 @@ const navGroups: NavGroup[] = [
       { key: "plcRfid", label: "RFID 监控", desc: "标签实时读取与盘点", icon: Radio, section: "运行监控" },
       { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard, section: "运行监控" },
       { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing, section: "运行监控" },
-      { key: "auditLog", label: "审计日志", desc: "操作审计留痕", icon: FileClock, section: "运行监控" },
     ],
   },
 ];
@@ -228,7 +224,6 @@ const pages: Record<PageKey, any> = {
   plcRfid: RfidMonitor,
   plcAlarm: AlarmCenter,
   plcDashboard: PlcDashboard,
-  auditLog: AuditLog,
   sceneManage: SceneManage,
 };
 

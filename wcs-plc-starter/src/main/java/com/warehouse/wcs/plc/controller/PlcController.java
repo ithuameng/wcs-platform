@@ -1,6 +1,5 @@
 package com.warehouse.wcs.plc.controller;
 
-import com.warehouse.wcs.annotation.AuditOperation;
 import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
@@ -73,7 +72,6 @@ public class PlcController {
     // ==================== 设备管理 ====================
 
     @PostMapping("/device/save")
-    @AuditOperation(operateType = "SAVE", targetType = "DEVICE", description = "保存设备")
     public Map<String, Object> saveDevice(@RequestBody PlcDeviceEntity entity) {
         try {
             PlcDeviceEntity saved = deviceService.save(entity);
@@ -97,7 +95,6 @@ public class PlcController {
     }
 
     @PostMapping("/device/delete/{deviceCode}")
-    @AuditOperation(operateType = "DELETE", targetType = "DEVICE", description = "删除设备")
     public Map<String, Object> deleteDevice(@PathVariable String deviceCode) {
         try {
             boolean ok = deviceService.delete(deviceCode);
@@ -183,7 +180,6 @@ public class PlcController {
     // ==================== 变量点表 ====================
 
     @PostMapping("/variable/save")
-    @AuditOperation(operateType = "SAVE", targetType = "VARIABLE", description = "保存变量")
     public Map<String, Object> saveVariable(@RequestBody PlcVariableEntity entity) {
         try {
             PlcVariableEntity saved = variableService.save(entity);
@@ -222,7 +218,6 @@ public class PlcController {
     }
 
     @PostMapping("/variable/delete/{id}")
-    @AuditOperation(operateType = "DELETE", targetType = "VARIABLE", description = "删除变量")
     public Map<String, Object> deleteVariable(@PathVariable Long id) {
         try {
             boolean ok = variableService.delete(id);
@@ -302,7 +297,6 @@ public class PlcController {
      * 导入 Excel 点表到指定设备
      */
     @PostMapping("/variable/import/{deviceCode}")
-    @AuditOperation(operateType = "IMPORT", targetType = "VARIABLE", description = "批量导入变量点表")
     public Map<String, Object> importVariable(@PathVariable String deviceCode,
                                                @RequestParam("file") MultipartFile file) {
         try {
@@ -364,7 +358,6 @@ public class PlcController {
     }
 
     @PostMapping("/write")
-    @AuditOperation(operateType = "WRITE", targetType = "DEVICE", description = "手动写入PLC地址")
     public Map<String, Object> write(@RequestBody Map<String, Object> body) {
         try {
             String deviceCode = (String) body.get("deviceCode");
@@ -392,7 +385,6 @@ public class PlcController {
     }
 
     @PostMapping("/write-var")
-    @AuditOperation(operateType = "WRITE_VAR", targetType = "VARIABLE", description = "手动写入变量")
     public Map<String, Object> writeVar(@RequestBody Map<String, Object> body) {
         try {
             String deviceCode = (String) body.get("deviceCode");
@@ -444,7 +436,6 @@ public class PlcController {
 
     /** 批量设置设备分组 */
     @PostMapping("/device/group/set")
-    @AuditOperation(operateType = "GROUP", targetType = "DEVICE", description = "设置设备分组")
     public Map<String, Object> setDeviceGroup(@RequestBody Map<String, Object> body) {
         try {
             @SuppressWarnings("unchecked")
@@ -513,7 +504,6 @@ public class PlcController {
 
     /** 批量写值（向同一变量名的一组设备下发相同值） */
     @PostMapping("/device/batch-write")
-    @AuditOperation(operateType = "WRITE", targetType = "VARIABLE", description = "批量写变量")
     public Map<String, Object> batchWrite(@RequestBody Map<String, Object> body) {
         try {
             @SuppressWarnings("unchecked")

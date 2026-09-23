@@ -923,7 +923,7 @@ const historyOption = computed(() => {
         <div class="rw-result-val mono">{{ rwResult.value }}</div>
       </div>
       <p class="hint">
-        提示：BOOL 写入时 1/true 视为 true；数值类型自动转数字；写入会记录到审计日志。
+        提示：BOOL 写入时 1/true 视为 true；数值类型自动转数字。
       </p>
       <template #footer>
         <button class="btn" @click="rwOpen = false">关闭</button>

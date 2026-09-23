@@ -17,7 +17,6 @@ import type {
   PlcRuleFireHistory,
   IoDeviceInfo,
   IoEngineStatus,
-  AuditPageResult,
   VariableHistoryResult,
 } from "@/types/plc";
 
@@ -356,17 +355,4 @@ export function ioSaveStations(deviceCode: string, stations: string[]): Promise<
 
 export function ioEngineStatus(deviceCode?: string): Promise<IoEngineStatus> {
   return http.get("/io-module/engine", { params: { deviceCode } }).then(unwrap);
-}
-
-// ==================== 审计日志 ====================
-export function getAuditLogs(params: {
-  page?: number;
-  size?: number;
-  operator?: string;
-  operateType?: string;
-  targetType?: string;
-  startTime?: string;
-  endTime?: string;
-}): Promise<AuditPageResult> {
-  return http.get("/audit-log/list", { params }).then(unwrap);
 }
