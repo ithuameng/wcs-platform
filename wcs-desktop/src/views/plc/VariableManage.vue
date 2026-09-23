@@ -42,6 +42,8 @@ import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
+import { usePlcNav } from "@/composables/usePlcNav";
+const plcNav = usePlcNav();
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -120,6 +122,14 @@ onBeforeUnmount(stopPoll);
 watch(polling, () => startPoll());
 // 切设备时重置轮询周期，避免 watch 与 interval 连续触发双重刷新
 watch(deviceFilter, () => { stopPoll(); fetchData(); startPoll(); });
+
+// 从设备管理跳转过来时自动切换设备筛选
+watch(() => plcNav?.targetDeviceCode.value, (code) => {
+  if (code) {
+    deviceFilter.value = code;
+    plcNav?.clear();
+  }
+}, { immediate: true });
 
 // ==================== 统计 ====================
 const stats = computed(() => ({

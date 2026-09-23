@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
+import { providePlcNav } from "./composables/usePlcNav";
 
 import {
   LayoutGrid,
@@ -399,6 +400,9 @@ const isDragging = ref(false);
 
 // cross-highlight: 跨页面联动（TaskMonitor → PositionGrid）
 const crossHL = provideCrossHighlight();
+
+// plc-nav: 设备管理 → 变量点表 跳转
+const plcNav = providePlcNav(() => navigateTo("plcVariable"));
 
 // ===== 全屏模式 =====
 const isFullscreen = ref(false);

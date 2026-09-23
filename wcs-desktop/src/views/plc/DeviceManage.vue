@@ -13,6 +13,7 @@ import {
   Layers,
   Cpu,
   Link2,
+  ListTree,
 } from "lucide-vue-next";
 import type { PlcDevice } from "@/types/plc";
 import {
@@ -38,6 +39,8 @@ import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
+import { usePlcNav } from "@/composables/usePlcNav";
+const plcNav = usePlcNav();
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -150,6 +153,10 @@ function onDisconnect(d: PlcDevice) {
 }
 function onReconnect(d: PlcDevice) {
   runOp("recon", d.deviceCode, () => reconnectDevice(d.deviceCode));
+}
+
+function onViewVars(d: PlcDevice) {
+  plcNav?.navigateToDeviceVars(d.deviceCode);
 }
 
 async function onDelete(d: PlcDevice) {
@@ -417,6 +424,7 @@ async function applyGroup() {
                 <button v-else class="op op-conn" title="连接" :disabled="isBusy('conn', d.deviceCode)" @click="onConnect(d)">
                   <Wifi :size="14" />
                 </button>
+                <button class="op" title="查看点表" @click="onViewVars(d)"><ListTree :size="14" /></button>
                 <button class="op" title="编辑" @click="openEdit(d)"><Pencil :size="14" /></button>
                 <button class="op op-danger" title="删除" @click="onDelete(d)"><Trash2 :size="14" /></button>
               </div>
