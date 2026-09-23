@@ -35,10 +35,12 @@ import {
   ChevronDown,
   ArrowRight,
   Keyboard,
+  Eye,
   Radio,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
 import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
+import MenuConfigDrawer from "@/components/MenuConfigDrawer.vue";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
 import PositionManage from "@/views/PositionManage.vue";
@@ -293,13 +295,38 @@ function applyHotkeyMapping(mapping: Record<string, string>) {
   hotkeyMapping.value = { ...mapping };
 }
 
+// ===== 菜单显示配置 =====
+const HIDDEN_MENU_STORAGE_KEY = "wcs-hidden-menus";
+const hiddenMenus = ref<Set<string>>(new Set());
+const menuConfigOpen = ref(false);
+
+function loadHiddenMenus() {
+  try {
+    const saved = localStorage.getItem(HIDDEN_MENU_STORAGE_KEY);
+    hiddenMenus.value = new Set(saved ? (JSON.parse(saved) as string[]) : []);
+  } catch {
+    hiddenMenus.value = new Set();
+  }
+}
+
+function applyHiddenMenus(keys: string[]) {
+  hiddenMenus.value = new Set(keys);
+}
+
+/** 过滤隐藏菜单后的分组（保留原始分组引用，空分组整体隐藏） */
+const visibleNavGroups = computed(() =>
+  navGroups
+    .map(g => ({ g, items: g.items.filter(it => !hiddenMenus.value.has(it.key)) }))
+    .filter(x => x.items.length > 0)
+);
+
 // ===== 顶部一级/二级菜单 =====
 const openGroup = ref<string | null>(null);
 const menuRef = ref<HTMLElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
 const panelLeft = ref(0);
 const PANEL_W = 400;
-const menuPanel = computed(() => navGroups.find(g => g.title === openGroup.value) ?? null);
+const menuPanel = computed(() => visibleNavGroups.value.find(x => x.g.title === openGroup.value) ?? null);
 
 const activeGroup = computed(() =>
   navGroups.find(g => g.items.some(it => isNavActive(it.key))) ?? null
@@ -563,6 +590,8 @@ onMounted(() => {
   checkSetup();
   // 加载快捷键配置
   loadHotkeyMapping();
+  // 加载菜单显示配置
+  loadHiddenMenus();
 });
 
 // 页面记忆：保存变化
@@ -620,18 +649,18 @@ onUnmounted(() => {
 
       <nav ref="menuRef" class="topnav-menu" @mouseenter="clearMenuTimers" @mouseleave="scheduleClose">
         <button
-          v-for="g in navGroups"
-          :key="g.title"
+          v-for="x in visibleNavGroups"
+          :key="x.g.title"
           class="menu-trigger"
-          :class="{ active: activeGroup === g, open: openGroup === g.title }"
-          :style="activeGroup === g || openGroup === g.title
-            ? { '--tg': g.tone, '--tg2': g.tone2, '--tgs': g.toneSoft }
+          :class="{ active: activeGroup === x.g, open: openGroup === x.g.title }"
+          :style="activeGroup === x.g || openGroup === x.g.title
+            ? { '--tg': x.g.tone, '--tg2': x.g.tone2, '--tgs': x.g.toneSoft }
             : {}"
-          @click="toggleMenu(g.title, $event)"
-          @mouseenter="onTriggerEnter(g.title, $event)"
+          @click="toggleMenu(x.g.title, $event)"
+          @mouseenter="onTriggerEnter(x.g.title, $event)"
         >
-          <component :is="g.icon" :size="16" />
-          <span>{{ g.title }}</span>
+          <component :is="x.g.icon" :size="16" />
+          <span>{{ x.g.title }}</span>
           <ChevronDown :size="14" class="chev" />
         </button>
 
@@ -642,9 +671,9 @@ onUnmounted(() => {
             class="menu-panel"
             :style="{
               left: panelLeft + 'px',
-              '--accent': menuPanel.tone,
-              '--accent-2': menuPanel.tone2,
-              '--accent-soft': menuPanel.toneSoft,
+              '--accent': menuPanel.g.tone,
+              '--accent-2': menuPanel.g.tone2,
+              '--accent-soft': menuPanel.g.toneSoft,
             }"
           >
             <div class="menu-panel-grid" :class="{ 'two-col': menuPanel.items.length > 5 }">
@@ -699,6 +728,9 @@ onUnmounted(() => {
         <button class="act-btn" @click="toggleFullscreen" :title="isFullscreen ? '退出全屏 (F11)' : '全屏模式 (F11)'">
           <Minimize v-if="isFullscreen" :size="16" />
           <Maximize v-else :size="16" />
+        </button>
+        <button class="act-btn" @click="menuConfigOpen = true" title="菜单配置">
+          <Eye :size="16" />
         </button>
         <button class="act-btn" @click="hotkeyDrawerOpen = true" title="快捷键配置">
           <Keyboard :size="16" />
@@ -767,6 +799,13 @@ onUnmounted(() => {
       v-model:open="hotkeyDrawerOpen"
       :pages="allPageItems"
       @apply="applyHotkeyMapping"
+    />
+
+    <!-- 菜单显示配置抽屉 -->
+    <MenuConfigDrawer
+      v-model:open="menuConfigOpen"
+      :groups="navGroups"
+      @apply="applyHiddenMenus"
     />
 
   </div>
