@@ -76,3 +76,10 @@ yarn.lock
 
 *.db
 *.jar
+
+######################################################################
+# Frontend build artifacts (copied into Spring Boot static resources)
+**/src/main/resources/static/
+
+# Log directory
+/logs/
