@@ -78,8 +78,8 @@ public class PlcDeviceStatsService {
         stats.setReadCount(stats.getReadCount() == null ? 1 : stats.getReadCount() + 1);
         if (success) {
             stats.setReadSuccess(stats.getReadSuccess() == null ? 1 : stats.getReadSuccess() + 1);
+            stats.setCurrentStatus("ONLINE");
         }
-        stats.setCurrentStatus("ONLINE");
         statsMapper.updateById(stats);
     }
 

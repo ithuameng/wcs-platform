@@ -50,6 +50,9 @@ public class PlcIoRouter {
 
     /**
      * 按变量名读取（走设备→产品→协议链路）。
+     *
+     * <p>读出后应用点表级变换：byteOrder 字序重排 + scale/offset 工程量换算，
+     * 返回值为<b>工程值</b>（未配置则等于原始值）。
      */
     public Object readVar(String deviceCode, String varName) {
         PlcVariableEntity v = variableService.getByVarName(deviceCode, varName);
@@ -57,8 +60,9 @@ public class PlcIoRouter {
             throw new IllegalArgumentException("该设备下无此变量: " + deviceCode + "." + varName);
         }
         PlcDriver driver = driverRegistry.getDriverByDevice(deviceCode);
-        return driver.read(deviceCode, v.getVarAddress(),
+        Object raw = driver.read(deviceCode, v.getVarAddress(),
                 PlcDataType.of(v.getDataType()), v.getStrLength());
+        return PlcValueTransformer.transform(raw, v, PlcDataType.of(v.getDataType()));
     }
 
     /**
@@ -82,15 +86,18 @@ public class PlcIoRouter {
         }
         PlcDriver driver = driverRegistry.getDriverByDevice(deviceCode);
         PlcDataType type = PlcDataType.of(v.getDataType());
-        driver.write(deviceCode, v.getVarAddress(), type, value);
+        // 写入前把工程值逆变换回设备原始值（字序变换自逆、线性换算取逆），与读取对称
+        Object rawToWrite = PlcValueTransformer.reverse(value, v, type);
+        driver.write(deviceCode, v.getVarAddress(), type, rawToWrite);
 
         if (Boolean.TRUE.equals(v.getWriteVerify()) && isWritable(v.getReadWrite())
                 && !"MODBUS_IO".equalsIgnoreCase(driver.getProtocol())) {
+            // 回读拿到的是原始值，与实际下发的原始值比对
             Object actual = driver.read(deviceCode, v.getVarAddress(), type, v.getStrLength());
-            if (!canonicalEquals(type, value, actual)) {
+            if (!canonicalEquals(type, rawToWrite, actual)) {
                 throw new IllegalStateException(String.format(
                         "写后回读校验失败 device=%s var=%s 地址=%s 写入=%s 回读=%s",
-                        deviceCode, varName, v.getVarAddress(), value, actual));
+                        deviceCode, varName, v.getVarAddress(), rawToWrite, actual));
             }
             log.info("写后回读校验通过 device={} var={}", deviceCode, varName);
         }
@@ -158,10 +165,19 @@ public class PlcIoRouter {
 
     /**
      * 批量读取设备变量（轮询引擎调用）。
+     *
+     * <p>读出后逐变量应用字序重排与工程量换算，返回值为<b>工程值</b>。
      */
     public Map<String, Object> readVarsBatch(String deviceCode, List<PlcVariableEntity> vars) {
         PlcDriver driver = driverRegistry.getDriverByDevice(deviceCode);
-        return driver.readVarsBatch(deviceCode, vars);
+        Map<String, Object> raw = driver.readVarsBatch(deviceCode, vars);
+        Map<String, Object> result = new java.util.LinkedHashMap<>(raw.size());
+        for (PlcVariableEntity v : vars) {
+            Object value = raw.get(v.getVarName());
+            result.put(v.getVarName(), PlcValueTransformer.transform(
+                    value, v, PlcDataType.of(v.getDataType())));
+        }
+        return result;
     }
 
     /**

@@ -2,6 +2,7 @@ package com.warehouse.wcs.plc.engine;
 
 import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.entity.PlcVariableEntity;
+import com.warehouse.wcs.plc.core.DeviceOfflineDetector;
 import com.warehouse.wcs.plc.core.PlcDataEvent;
 import com.warehouse.wcs.plc.core.PlcDataPublisher;
 import com.warehouse.wcs.plc.enums.PlcDataType;
@@ -45,6 +46,8 @@ public class IoPollEngine {
     private PlcDeviceService deviceService;
     @Autowired
     private PlcVariableService variableService;
+    @Autowired
+    private DeviceOfflineDetector offlineDetector;
 
     private final long pollIntervalMs = 500;
 
@@ -96,11 +99,14 @@ public class IoPollEngine {
             }
             try {
                 pollDevice(dev);
+                offlineDetector.onSuccess(dev.getDeviceCode());
             } catch (Exception e) {
                 log.warn("IO 设备 {} 轮询异常: {}", dev.getDeviceCode(), e.getMessage());
                 DeviceRuntime rt = runtime.computeIfAbsent(dev.getDeviceCode(), k -> new DeviceRuntime());
                 rt.connected = false;
                 rt.lastError = e.getMessage();
+                // 连续失败达到阈值时发布 DeviceOfflineEvent（掉线不再是静默的）
+                offlineDetector.onFailure(dev.getDeviceCode(), e.getMessage());
             }
         }
     }

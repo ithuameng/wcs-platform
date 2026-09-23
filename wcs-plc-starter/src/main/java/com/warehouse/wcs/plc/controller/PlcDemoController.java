@@ -25,12 +25,14 @@ import java.util.*;
  *   2. 手动读一个地址 / 一个变量
  *   3. 向一个变量写值（下发命令）
  *
+ * 通过 wcs.plc.demo.enabled=true 显式开启（默认关闭，生产环境不注册本 Controller）。
+ *
  * 轮询发布链路：启动后开启轮询的变量一旦值变化，会在后台日志打印
  * "[PLC订阅示例] ..."，即 DemoPlcDataListener 已收到事件。
  */
 @RestController
 @RequestMapping("/api/plc-demo")
-@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "wcs.plc.demo", name = "enabled", havingValue = "true")
 public class PlcDemoController {
 
     private final PlcDeviceService deviceService;

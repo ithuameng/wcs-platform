@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 /**
  * IO 模块数据订阅【示例】（订阅 IO 轮询引擎发布的事件）
  *
- * <p>当 wcs.io-module.enabled=true 时生效。IoPollEngine 后台轮询所有 MODBUS_IO 设备的 8 路通道，
+ * <p>当 wcs.plc.demo.enabled=true 时生效（默认关闭）。IoPollEngine 后台轮询所有 MODBUS_IO 设备的 8 路通道，
  * 每路通道值变化时通过 Spring {@code ApplicationEventPublisher} 发布 {@link PlcDataEvent}，
  * 本监听器用 {@code @EventListener} 统一接收。
  *
@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "wcs.io-module", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "wcs.plc.demo", name = "enabled", havingValue = "true")
 public class DemoIoDataListener {
 
     @Autowired(required = false)

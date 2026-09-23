@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
  *     判定需要发动作时才触发（复合条件场景）。
  *
  * 这是演示用的监听器，证明"规则满足 → 发布事件 → 上层业务收到"链路是通的。
- * 生产环境可删除本类，换成你自己的业务监听器。
+ * 通过 wcs.plc.demo.enabled=true 显式开启（默认关闭，生产环境不加载），
+ * 业务监听器请自行新建类，写法与本类一致。
  *
  * 写法要点：方法参数类型写 PlcRuleFiredEvent，加 @EventListener 即可，无需手动注册。
  *   - e.getRule()：触发规则实体（含 ruleCode / actionConfig 等）。
@@ -25,7 +26,7 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "wcs.plc.demo", name = "enabled", havingValue = "true")
 public class DemoRuleEventListener {
 
     @EventListener

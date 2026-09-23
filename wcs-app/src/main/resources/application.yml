@@ -101,6 +101,24 @@ wcs:
   # false = 不加载任何 PLC 相关 Bean：不轮询、不连接、不监听、不暴露 API，所有 PLC 代码零执行
   plc:
     enabled: true
+    # 演示代码独立开关（DemoPlcDataListener / DemoRuleEventListener / DemoIoDataListener / PlcDemoController）
+    # 默认关闭；开发联调需要"读地址/写值/概览"演示接口时置 true，生产环境保持 false
+    demo:
+      enabled: true
+    # 设备离线检测：连续 N 次读取失败判定离线（产生告警记录，掉线不再静默）
+    # 轮询节拍 500ms，10 次 ≈ 5~10 秒内感知掉线
+    offline:
+      fail-threshold: 10
+    # 钉钉机器人告警出口（DingTalkActionExecutor，actionType=DINGTALK）
+    # 默认关闭；开启后在规则的 actionConfig 里配置 accessToken/secret 即可推送告警到钉钉群
+    dingtalk:
+      enabled: false
+      # 全局机器人凭证：设备离线/恢复通知用（规则动作的 token 配在各自 actionConfig，不取这里）
+      # 配置后设备掉线会自动推送群通知；留空则离线只落告警表，不推钉钉
+      access-token: ""
+      secret: ""
+      # 设备离线是否推钉钉（需 dingtalk.enabled=true 且 access-token 非空）
+      device-offline-notify: true
 
   # ==========================================
   # IO 模块（光电传感器无线模块）后台轮询

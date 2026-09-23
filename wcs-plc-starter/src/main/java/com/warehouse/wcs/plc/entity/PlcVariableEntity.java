@@ -50,6 +50,28 @@ public class PlcVariableEntity {
     /** STRING 类型读取长度（0=按 S7 字符串协议自动解析） */
     private Integer strLength;
 
+    /**
+     * 工程量换算斜率：读出值 = 原始值 * scale + offset（null/0 视为不换算）。
+     * 例：设备读 3850 表示 38.5℃，配 scale=0.01。
+     */
+    private Double scale;
+
+    /** 工程量换算偏移：读出值 = 原始值 * scale + offset（null 视为 0） */
+    private Double offset;
+
+    /**
+     * 32/64 位数值的字节序（仅 Modbus 跨寄存器类型生效：DINT/UDINT/REAL/LREAL）。
+     * ABCD=默认大端不换；CDAB=字交换(寄存器顺序颠倒)；BADC=字内字节交换；DCBA=完全反转。
+     * 写入时自动做同样的逆变换（这几种变换均为自逆）。
+     */
+    private String byteOrder;
+
+    /**
+     * 模拟量死区：数值型变量 |当前值 - 上次上报值| < deadband 时不发布事件、不落历史，
+     * 用于过滤末位抖动噪声（null/0 视为不死区）。BOOL/STRING 等离散类型不适用。
+     */
+    private Double deadband;
+
     /** 备注 */
     private String remark;
 
