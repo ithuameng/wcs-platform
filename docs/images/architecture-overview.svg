@@ -1,136 +1,197 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" width="960" height="620" style="background:#fff">
-<filter id="sh" x="-4%" y="-8%" width="108%" height="120%"><feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="rgb(0 0 0 / 0.08)"/></filter>
-<defs>
-<marker id="a_amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#f59e0b"/></marker>
-<marker id="a_blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#3b82f6"/></marker>
-<marker id="a_teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#14b8a6"/></marker>
-<marker id="a_emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#10b981"/></marker>
-<marker id="a_sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#0ea5e9"/></marker>
-<marker id="a_violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#8b5cf6"/></marker>
-<marker id="a_purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#a855f7"/></marker>
-<marker id="a_rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#e11d48"/></marker>
-<marker id="a_slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#64748b"/></marker>
-</defs>
-<text x="480.0" y="30" text-anchor="middle" fill="#0f172a" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="20" font-weight="700">WCS Platform Architecture</text>
-<text x="480.0" y="52" text-anchor="middle" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="400">4-layer structure: External Systems to Infrastructure</text>
-<rect x="40" y="90" width="880" height="80" rx="8" fill="#fffbeb" stroke="#fde68a" stroke-width="1"/>
-<path d="M48,91 L912,91" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
-<text x="56" y="112" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">1. External Systems</text>
-<rect x="40" y="200" width="880" height="80" rx="8" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1"/>
-<path d="M48,201 L912,201" stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round"/>
-<text x="56" y="222" text-anchor="start" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">2. WCS Application Layer</text>
-<rect x="40" y="310" width="880" height="110" rx="8" fill="#ecfdf5" stroke="#a7f3d0" stroke-width="1"/>
-<path d="M48,311 L912,311" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
-<text x="56" y="332" text-anchor="start" fill="#065f46" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">3. Framework Module Layer</text>
-<rect x="40" y="450" width="880" height="80" rx="8" fill="#faf5ff" stroke="#d8b4fe" stroke-width="1"/>
-<path d="M48,451 L912,451" stroke="#a855f7" stroke-width="2.5" stroke-linecap="round"/>
-<text x="56" y="472" text-anchor="start" fill="#581c87" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">4. Infrastructure Layer</text>
-<g filter="url(#sh)">
-<rect x="160" y="108" width="180" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
-<rect x="162" y="113" width="4" height="34" rx="2" fill="#f59e0b"/>
-<text x="176" y="134.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WMS</text>
-</g>
-<g filter="url(#sh)">
-<rect x="620" y="108" width="180" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
-<rect x="622" y="113" width="4" height="34" rx="2" fill="#f59e0b"/>
-<text x="636" y="134.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">RCS</text>
-</g>
-<g filter="url(#sh)">
-<rect x="100" y="218" width="160" height="44" rx="6" fill="#fff" stroke="#93c5fd" stroke-width="1"/>
-<rect x="102" y="223" width="4" height="34" rx="2" fill="#3b82f6"/>
-<text x="116" y="244.0" text-anchor="start" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">API / Protocol</text>
-</g>
-<g filter="url(#sh)">
-<rect x="400" y="218" width="160" height="44" rx="6" fill="#fff" stroke="#93c5fd" stroke-width="1"/>
-<rect x="402" y="223" width="4" height="34" rx="2" fill="#3b82f6"/>
-<text x="416" y="244.0" text-anchor="start" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Dashboard</text>
-</g>
-<g filter="url(#sh)">
-<rect x="650" y="218" width="200" height="44" rx="6" fill="#fff" stroke="#93c5fd" stroke-width="1"/>
-<rect x="652" y="223" width="4" height="34" rx="2" fill="#3b82f6"/>
-<text x="666" y="244.0" text-anchor="start" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Audit / API Log AOP</text>
-</g>
-<g filter="url(#sh)">
-<rect x="60" y="330" width="190" height="40" rx="6" fill="#fff" stroke="#7dd3fc" stroke-width="1"/>
-<rect x="62" y="335" width="4" height="30" rx="2" fill="#0ea5e9"/>
-<text x="76" y="354.0" text-anchor="start" fill="#0c4a6e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Orchestration Engine</text>
-<text x="76" y="368.0" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="400">TaskOrch / StepExec</text>
-</g>
-<g filter="url(#sh)">
-<rect x="290" y="330" width="150" height="40" rx="6" fill="#fff" stroke="#6ee7b7" stroke-width="1"/>
-<rect x="292" y="335" width="4" height="30" rx="2" fill="#10b981"/>
-<text x="306" y="354.0" text-anchor="start" fill="#065f46" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Rule Engine</text>
-<text x="306" y="368.0" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="400">Scene Route / SPI</text>
-</g>
-<g filter="url(#sh)">
-<rect x="470" y="330" width="150" height="40" rx="6" fill="#fff" stroke="#6ee7b7" stroke-width="1"/>
-<rect x="472" y="335" width="4" height="30" rx="2" fill="#10b981"/>
-<text x="486" y="354.0" text-anchor="start" fill="#065f46" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Resource Lock</text>
-<text x="486" y="368.0" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="400">Location CAS</text>
-</g>
-<g filter="url(#sh)">
-<rect x="650" y="330" width="130" height="40" rx="6" fill="#fff" stroke="#6ee7b7" stroke-width="1"/>
-<rect x="652" y="335" width="4" height="30" rx="2" fill="#10b981"/>
-<text x="666" y="354.0" text-anchor="start" fill="#065f46" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">AgvTaskQueue</text>
-<text x="666" y="368.0" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="400">Multi-aisle</text>
-</g>
-<g filter="url(#sh)">
-<rect x="810" y="330" width="100" height="40" rx="6" fill="#fff" stroke="#6ee7b7" stroke-width="1"/>
-<rect x="812" y="335" width="4" height="30" rx="2" fill="#10b981"/>
-<text x="826" y="354.0" text-anchor="start" fill="#065f46" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">PLC IoT</text>
-<text x="826" y="368.0" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="400">S7/Modbus</text>
-</g>
-<g filter="url(#sh)">
-<rect x="100" y="388" width="140" height="36" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
-<rect x="102" y="393" width="4" height="26" rx="2" fill="#14b8a6"/>
-<text x="116" y="410.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Acc Pool</text>
-<text x="116" y="424.0" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="400">Buffer/Sort</text>
-</g>
-<g filter="url(#sh)">
-<rect x="280" y="388" width="150" height="36" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
-<rect x="282" y="393" width="4" height="26" rx="2" fill="#14b8a6"/>
-<text x="296" y="410.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Reliable Callback</text>
-<text x="296" y="424.0" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="400">Backoff</text>
-</g>
-<g filter="url(#sh)">
-<rect x="470" y="388" width="150" height="36" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
-<rect x="472" y="393" width="4" height="26" rx="2" fill="#14b8a6"/>
-<text x="486" y="410.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Strategy SDK</text>
-<text x="486" y="424.0" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="400">Plugin SPI</text>
-</g>
-<g filter="url(#sh)">
-<rect x="660" y="388" width="130" height="36" rx="6" fill="#fff" stroke="#7dd3fc" stroke-width="1"/>
-<rect x="662" y="393" width="4" height="26" rx="2" fill="#0ea5e9"/>
-<text x="676" y="410.0" text-anchor="start" fill="#0c4a6e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">wcs-core</text>
-<text x="676" y="424.0" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="400">Shared / Utils</text>
-</g>
-<g filter="url(#sh)">
-<rect x="180" y="468" width="160" height="44" rx="6" fill="#fff" stroke="#c084fc" stroke-width="1"/>
-<rect x="182" y="473" width="4" height="34" rx="2" fill="#a855f7"/>
-<text x="196" y="494.0" text-anchor="start" fill="#581c87" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">MySQL</text>
-</g>
-<g filter="url(#sh)">
-<rect x="560" y="468" width="220" height="44" rx="6" fill="#fff" stroke="#c084fc" stroke-width="1"/>
-<rect x="562" y="473" width="4" height="34" rx="2" fill="#a855f7"/>
-<text x="576" y="494.0" text-anchor="start" fill="#581c87" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">AGV Fleet / PLC / Sensors</text>
-</g>
-<path d="M250,152 L222.0,152 L222.0,218 L180,218" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a_slate)"/>
-<path d="M260,240 L480,240" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#a_slate)"/>
-<path d="M180,262 L180,289.2 L155,289.2 L155,330" fill="none" stroke="#10b981" stroke-width="1.5" marker-end="url(#a_emerald)"/>
-<path d="M260,240 L260,284.0 L365,284.0 L365,350" fill="none" stroke="#10b981" stroke-width="1.5" marker-end="url(#a_emerald)"/>
-<path d="M260,240 L374.0,240 L374.0,350 L545,350" fill="none" stroke="#10b981" stroke-width="1.5" marker-end="url(#a_emerald)"/>
-<path d="M260,240 L442.0,240 L442.0,350 L715,350" fill="none" stroke="#10b981" stroke-width="1.5" marker-end="url(#a_emerald)"/>
-<path d="M260,240 L500.0,240 L500.0,350 L860,350" fill="none" stroke="#10b981" stroke-width="1.5" marker-end="url(#a_emerald)"/>
-<path d="M260,240 L440.0,240 L440.0,152 L710,152" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/><rect x="453.0" y="187.0" width="64.0" height="18" rx="9" fill="#fff" stroke="#f59e0b" stroke-width="0.5"/><text x="485.0" y="200.0" text-anchor="middle" fill="#f59e0b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="600">dispatch</text>
-<path d="M170,424 L170,402.4 L155,402.4 L155,370" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
-<path d="M355,424 L313.0,424 L313.0,370 L250,370" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
-<path d="M545,424 L503.0,424 L503.0,370 L440,370" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
-<path d="M365,370 L545,370" fill="none" stroke="#10b981" stroke-width="1.5" marker-end="url(#a_emerald)"/>
-<path d="M725,424 L535.0,424 L535.0,370 L250,370" fill="none" stroke="#0ea5e9" stroke-width="1.5" marker-end="url(#a_sky)"/>
-<path d="M660,424 L740.0,424 L740.0,370 L860,370" fill="none" stroke="#0ea5e9" stroke-width="1.5" marker-end="url(#a_sky)"/>
-<path d="M545,370 L431.0,370 L431.0,490 L260,490" fill="none" stroke="#a855f7" stroke-width="1.5" marker-end="url(#a_purple)"/>
-<path d="M860,370 L784.0,370 L784.0,490 L670,490" fill="none" stroke="#a855f7" stroke-width="1.5" marker-end="url(#a_purple)"/>
-<path d="M715,370 L715,282.8 L710,282.8 L710,152" fill="none" stroke="#10b981" stroke-width="1.5" marker-end="url(#a_emerald)"/>
-<path d="M155,370 L235.0,370 L235.0,424 L355,424" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
-<rect x="340.0" y="580" width="280" height="26" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.5"/><path d="M350.0,591 L370.0,591" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/><text x="376.0" y="594" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Control flow</text><path d="M480.0,591 L500.0,591" stroke="#10b981" stroke-width="1.5" marker-end="url(#a_emerald)"/><text x="506.0" y="594" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Intra-layer</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" width="960" height="620" style="background:#fef9f5">
+  <defs>
+    <!-- Soft shadow filter -->
+    <filter id="soft-shadow" x="-4%" y="-4%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#f472b6" flood-opacity="0.08"/>
+    </filter>
+    <filter id="card-shadow" x="-4%" y="-4%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#f472b6" flood-opacity="0.06"/>
+    </filter>
+    <!-- Arrow marker - coral -->
+    <marker id="a_end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#f472b6"/>
+    </marker>
+    <!-- Dashed arrow marker -->
+    <marker id="a_dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#22d3ee"/>
+    </marker>
+    <!-- Gradients for layer backgrounds -->
+    <linearGradient id="layer1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fdf2f8"/>
+      <stop offset="100%" stop-color="#fce7f3"/>
+    </linearGradient>
+    <linearGradient id="layer2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff7ed"/>
+      <stop offset="100%" stop-color="#ffedd5"/>
+    </linearGradient>
+    <linearGradient id="layer3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f0fdf4"/>
+      <stop offset="100%" stop-color="#dcfce7"/>
+    </linearGradient>
+    <linearGradient id="layer4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5f3ff"/>
+      <stop offset="100%" stop-color="#ede9fe"/>
+    </linearGradient>
+    <!-- Gradient for accent cards -->
+    <linearGradient id="primary-card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f472b6"/>
+      <stop offset="100%" stop-color="#ec4899"/>
+    </linearGradient>
+    <linearGradient id="teal-card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Title area with cute decoration -->
+  <rect x="0" y="0" width="960" height="62" fill="#ffffff" rx="0"/>
+  <line x1="0" y1="62" x2="960" y2="62" stroke="#fce7f3" stroke-width="1"/>
+  
+  <!-- Title decorative elements -->
+  <circle cx="40" cy="31" r="4" fill="#f472b6" opacity="0.7"/>
+  <circle cx="52" cy="31" r="2.5" fill="#2dd4bf" opacity="0.7"/>
+  
+  <text x="70" y="35" text-anchor="start" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="20" font-weight="700">WCS Platform Architecture</text>
+  <text x="70" y="53" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="400">4-layer structure: External Systems to Infrastructure</text>
+
+  <!-- ===== LAYER 1: External Systems ===== -->
+  <rect x="40" y="85" width="880" height="85" rx="14" fill="url(#layer1)" stroke="#fbcfe8" stroke-width="1.5"/>
+  <rect x="40" y="85" width="200" height="28" rx="14" fill="#f472b6" opacity="0.15"/>
+  <text x="48" y="103" text-anchor="start" fill="#be185d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">LAYER 1</text>
+  <text x="100" y="103" text-anchor="start" fill="#be185d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">External Systems</text>
+
+  <!-- WMS box -->
+  <rect x="160" y="108" width="180" height="46" rx="10" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="250" y="135" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600">WMS</text>
+  <text x="250" y="148" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="400">仓储管理系统</text>
+
+  <!-- RCS box -->
+  <rect x="620" y="108" width="180" height="46" rx="10" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="710" y="135" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600">RCS</text>
+  <text x="710" y="148" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="400">AGV 调度系统</text>
+
+  <!-- ===== LAYER 2: WCS Application Layer ===== -->
+  <rect x="40" y="195" width="880" height="85" rx="14" fill="url(#layer2)" stroke="#fed7aa" stroke-width="1.5"/>
+  <rect x="40" y="195" width="200" height="28" rx="14" fill="#f97316" opacity="0.12"/>
+  <text x="48" y="213" text-anchor="start" fill="#c2410c" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">LAYER 2</text>
+  <text x="100" y="213" text-anchor="start" fill="#c2410c" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">WCS Application Layer</text>
+
+  <!-- WMS Controller -->
+  <rect x="100" y="220" width="160" height="46" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="180" y="247" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">WMS Controller</text>
+
+  <!-- Orchestration API -->
+  <rect x="320" y="220" width="160" height="46" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="400" y="247" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">Orchestration API</text>
+
+  <!-- Dashboard -->
+  <rect x="540" y="220" width="160" height="46" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="620" y="247" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">Dashboard</text>
+
+  <!-- RCS Controller -->
+  <rect x="700" y="220" width="178" height="46" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="789" y="247" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">RCS Controller</text>
+
+  <!-- ===== LAYER 3: Framework Module Layer ===== -->
+  <rect x="40" y="305" width="880" height="105" rx="14" fill="url(#layer3)" stroke="#bbf7d0" stroke-width="1.5"/>
+  <rect x="40" y="305" width="200" height="28" rx="14" fill="#22c55e" opacity="0.12"/>
+  <text x="48" y="323" text-anchor="start" fill="#15803d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">LAYER 3</text>
+  <text x="100" y="323" text-anchor="start" fill="#15803d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Framework Module Layer</text>
+
+  <!-- Boxes row 1 -->
+  <rect x="60" y="336" width="130" height="34" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="125" y="357" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-core</text>
+
+  <rect x="210" y="336" width="130" height="34" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="275" y="357" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-rule-engine</text>
+
+  <rect x="360" y="336" width="130" height="34" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="425" y="357" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-orchestration</text>
+
+  <rect x="510" y="336" width="130" height="34" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="575" y="357" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-resource-lock</text>
+
+  <rect x="660" y="336" width="130" height="34" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="725" y="357" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-accumulation-pool</text>
+
+  <!-- Boxes row 2 -->
+  <rect x="135" y="375" width="130" height="28" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="200" y="393" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-reliable-callback</text>
+
+  <rect x="285" y="375" width="130" height="28" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="350" y="393" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-plc-starter</text>
+
+  <rect x="435" y="375" width="130" height="28" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="500" y="393" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-robot-task-queue</text>
+
+  <rect x="585" y="375" width="130" height="28" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="650" y="393" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-strategy-sdk</text>
+
+  <rect x="735" y="375" width="130" height="28" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="800" y="393" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="600">wcs-app</text>
+
+  <!-- ===== LAYER 4: Infrastructure Layer ===== -->
+  <rect x="40" y="435" width="880" height="85" rx="14" fill="url(#layer4)" stroke="#c4b5fd" stroke-width="1.5"/>
+  <rect x="40" y="435" width="200" height="28" rx="14" fill="#8b5cf6" opacity="0.1"/>
+  <text x="48" y="453" text-anchor="start" fill="#6d28d9" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">LAYER 4</text>
+  <text x="100" y="453" text-anchor="start" fill="#6d28d9" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Infrastructure Layer</text>
+
+  <!-- MySQL -->
+  <rect x="160" y="460" width="180" height="46" rx="10" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="250" y="487" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600">MySQL</text>
+  <text x="250" y="500" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="400">数据持久化</text>
+
+  <!-- AGV Fleet / PLC / Sensors -->
+  <rect x="620" y="460" width="180" height="46" rx="10" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="710" y="487" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">AGV · PLC · Sensors</text>
+  <text x="710" y="500" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="400">硬件设备层</text>
+
+  <!-- ===== ARROWS ===== -->
+  <!-- WMS → WMS Controller -->
+  <path d="M250,154 L250,175 Q250,195 180,195 L180,220" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  
+  <!-- WMS Controller → Orchestration API (internal) -->
+  <path d="M260,243 L320,243" fill="none" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#a_dash)"/>
+  
+  <!-- WMS Controller → Framework Layer -->
+  <path d="M180,266 L180,290 Q180,305 125,305 L125,336" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  
+  <!-- Orchestration API → RCS (dispatch) -->
+  <path d="M400,220 L400,195 Q400,175 710,175 L710,154" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <rect x="433" y="178" width="66" height="18" rx="9" fill="#fdf2f8" stroke="#f472b6" stroke-width="1"/>
+  <text x="466" y="190" text-anchor="middle" fill="#f472b6" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="600">dispatch</text>
+  
+  <!-- RCS → Framework Layer (callback) -->
+  <path d="M710,154 L710,175 Q710,280 425,280 L425,336" fill="none" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a_dash)"/>
+  
+  <!-- WMS Controller → MySQL -->
+  <path d="M180,266 L180,290 Q250,290 250,460" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  
+  <!-- Framework Layer → MySQL -->
+  <path d="M660,370 L710,370 Q710,400 710,460" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  
+  <!-- Dashboard → RCS Controller → RCS -->
+  <path d="M700,243 L710,243 Q710,175 710,154" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+
+  <!-- Framework internal arrows (horizontal flow) -->
+  <path d="M190,353 L210,353" fill="none" stroke="#22d3ee" stroke-width="1.2" marker-end="url(#a_dash)"/>
+  <path d="M340,353 L360,353" fill="none" stroke="#22d3ee" stroke-width="1.2" marker-end="url(#a_dash)"/>
+  <path d="M490,353 L510,353" fill="none" stroke="#22d3ee" stroke-width="1.2" marker-end="url(#a_dash)"/>
+  <path d="M640,353 L660,353" fill="none" stroke="#22d3ee" stroke-width="1.2" marker-end="url(#a_dash)"/>
+
+  <!-- ===== LEGEND ===== -->
+  <rect x="320" y="575" width="320" height="30" rx="12" fill="#ffffff" stroke="#fce7f3" stroke-width="1" filter="url(#card-shadow)"/>
+  
+  <!-- Sync flow -->
+  <line x1="335" y1="590" x2="360" y2="590" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <text x="367" y="594" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500">Sync</text>
+  
+  <!-- Async flow -->
+  <line x1="425" y1="590" x2="455" y2="590" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_dash)"/>
+  <text x="462" y="594" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500">Async</text>
+  
+  <!-- Decorative dots -->
+  <circle cx="530" cy="590" r="4" fill="#f472b6" opacity="0.5"/>
+  <circle cx="545" cy="590" r="2.5" fill="#22d3ee" opacity="0.5"/>
+  <text x="555" y="594" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500">WCS Platform v3.0</text>
 </svg>

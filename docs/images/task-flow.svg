@@ -1,120 +1,213 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" width="960" height="700" style="background:#fff">
-<filter id="sh" x="-4%" y="-8%" width="108%" height="120%"><feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="rgb(0 0 0 / 0.08)"/></filter>
-<defs>
-<marker id="a_amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#f59e0b"/></marker>
-<marker id="a_blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#3b82f6"/></marker>
-<marker id="a_teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#14b8a6"/></marker>
-<marker id="a_emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#10b981"/></marker>
-<marker id="a_sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#0ea5e9"/></marker>
-<marker id="a_violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#8b5cf6"/></marker>
-<marker id="a_purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#a855f7"/></marker>
-<marker id="a_rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#e11d48"/></marker>
-<marker id="a_slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#64748b"/></marker>
-</defs>
-<text x="480.0" y="30" text-anchor="middle" fill="#0f172a" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="20" font-weight="700">Task Dispatch Flow</text>
-<text x="480.0" y="52" text-anchor="middle" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="400">4-stage pipeline: WMS command to AGV execution and callback</text>
-<rect x="40" y="90" width="880" height="80" rx="8" fill="#fff1f2" stroke="#fecdd3" stroke-width="1"/>
-<path d="M48,91 L912,91" stroke="#e11d48" stroke-width="2.5" stroke-linecap="round"/>
-<text x="56" y="112" text-anchor="start" fill="#881337" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">Phase 1: Task Receiving</text>
-<rect x="40" y="200" width="880" height="100" rx="8" fill="#fffbeb" stroke="#fde68a" stroke-width="1"/>
-<path d="M48,201 L912,201" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
-<text x="56" y="222" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">Phase 2: Orchestration &amp; Dispatch</text>
-<rect x="40" y="330" width="880" height="140" rx="8" fill="#f0fdfa" stroke="#ccfbf1" stroke-width="1"/>
-<path d="M48,331 L912,331" stroke="#14b8a6" stroke-width="2.5" stroke-linecap="round"/>
-<text x="56" y="352" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">Phase 3: Step Execution (5-stage)</text>
-<rect x="40" y="500" width="880" height="100" rx="8" fill="#f5f3ff" stroke="#ddd6fe" stroke-width="1"/>
-<path d="M48,501 L912,501" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round"/>
-<text x="56" y="522" text-anchor="start" fill="#4c1d95" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">Phase 4: Callback &amp; Completion</text>
-<g filter="url(#sh)">
-<rect x="80" y="108" width="160" height="44" rx="6" fill="#fff" stroke="#fda4af" stroke-width="1"/>
-<rect x="82" y="113" width="4" height="34" rx="2" fill="#e11d48"/>
-<text x="96" y="134.0" text-anchor="start" fill="#881337" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WMS Command</text>
-</g>
-<g filter="url(#sh)">
-<rect x="320" y="108" width="180" height="44" rx="6" fill="#fff" stroke="#fda4af" stroke-width="1"/>
-<rect x="322" y="113" width="4" height="34" rx="2" fill="#e11d48"/>
-<text x="336" y="134.0" text-anchor="start" fill="#881337" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WmsTaskService</text>
-</g>
-<g filter="url(#sh)">
-<rect x="580" y="108" width="180" height="44" rx="6" fill="#fff" stroke="#fda4af" stroke-width="1"/>
-<rect x="582" y="113" width="4" height="34" rx="2" fill="#e11d48"/>
-<text x="596" y="134.0" text-anchor="start" fill="#881337" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">TaskCommandService</text>
-</g>
-<g filter="url(#sh)">
-<rect x="80" y="225" width="150" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
-<rect x="82" y="230" width="4" height="34" rx="2" fill="#f59e0b"/>
-<text x="96" y="251.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Accumulation Pool</text>
-</g>
-<g filter="url(#sh)">
-<rect x="300" y="225" width="180" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
-<rect x="302" y="230" width="4" height="34" rx="2" fill="#f59e0b"/>
-<text x="316" y="251.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">TaskOrchestrator</text>
-</g>
-<g filter="url(#sh)">
-<rect x="560" y="225" width="160" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
-<rect x="562" y="230" width="4" height="34" rx="2" fill="#f59e0b"/>
-<text x="576" y="251.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Location Lock (CAS)</text>
-</g>
-<g filter="url(#sh)">
-<rect x="760" y="225" width="140" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
-<rect x="762" y="230" width="4" height="34" rx="2" fill="#f59e0b"/>
-<text x="776" y="251.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">AgvTaskQueue</text>
-</g>
-<g filter="url(#sh)">
-<rect x="90" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
-<rect x="92" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
-<text x="106" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Validate</text>
-</g>
-<g filter="url(#sh)">
-<rect x="210" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
-<rect x="212" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
-<text x="226" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Lock</text>
-</g>
-<g filter="url(#sh)">
-<rect x="330" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
-<rect x="332" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
-<text x="346" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Dispatch</text>
-</g>
-<g filter="url(#sh)">
-<rect x="450" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
-<rect x="452" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
-<text x="466" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Wait</text>
-</g>
-<g filter="url(#sh)">
-<rect x="570" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
-<rect x="572" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
-<text x="586" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Callback</text>
-</g>
-<g filter="url(#sh)">
-<rect x="80" y="525" width="180" height="44" rx="6" fill="#fff" stroke="#a78bfa" stroke-width="1"/>
-<rect x="82" y="530" width="4" height="34" rx="2" fill="#8b5cf6"/>
-<text x="96" y="551.0" text-anchor="start" fill="#4c1d95" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">RCS Callback Handler</text>
-</g>
-<g filter="url(#sh)">
-<rect x="340" y="525" width="180" height="44" rx="6" fill="#fff" stroke="#a78bfa" stroke-width="1"/>
-<rect x="342" y="530" width="4" height="34" rx="2" fill="#8b5cf6"/>
-<text x="356" y="551.0" text-anchor="start" fill="#4c1d95" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WmsCallbackService</text>
-</g>
-<g filter="url(#sh)">
-<rect x="600" y="525" width="160" height="44" rx="6" fill="#fff" stroke="#a78bfa" stroke-width="1"/>
-<rect x="602" y="530" width="4" height="34" rx="2" fill="#8b5cf6"/>
-<text x="616" y="551.0" text-anchor="start" fill="#4c1d95" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Notify WMS</text>
-</g>
-<path d="M160,152 L224.0,152 L224.0,130 L320,130" fill="none" stroke="#e11d48" stroke-width="1.5" marker-end="url(#a_rose)"/>
-<path d="M410,130 L580,130" fill="none" stroke="#e11d48" stroke-width="1.5" marker-end="url(#a_rose)"/>
-<path d="M670,152 L464.0,152 L464.0,225 L155,225" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_amber)"/><rect x="387.0" y="179.5" width="51.0" height="18" rx="9" fill="#fff" stroke="#f59e0b" stroke-width="0.5"/><text x="412.5" y="192.5" text-anchor="middle" fill="#f59e0b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="600">buffer</text>
-<path d="M670,130 L558.0,130 L558.0,225 L390,225" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/><rect x="501.25" y="168.5" width="57.5" height="18" rx="9" fill="#fff" stroke="#f59e0b" stroke-width="0.5"/><text x="530.0" y="181.5" text-anchor="middle" fill="#f59e0b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="600">instant</text>
-<path d="M155,269 L249.0,269 L249.0,225 L390,225" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_amber)"/><rect x="243.75" y="238.0" width="57.5" height="18" rx="9" fill="#fff" stroke="#f59e0b" stroke-width="0.5"/><text x="272.5" y="251.0" text-anchor="middle" fill="#f59e0b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="600">release</text>
-<path d="M390,269 L458.0,269 L458.0,247 L560,247" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/>
-<path d="M390,269 L538.0,269 L538.0,247 L760,247" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/>
-<path d="M760,269 L510.0,269 L510.0,368 L135,368" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
-<path d="M180,385 L210,385" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
-<path d="M300,385 L330,385" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
-<path d="M420,385 L450,385" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
-<path d="M540,385 L570,385" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
-<path d="M615,402 L437.0,402 L437.0,525 L170,525" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/>
-<path d="M260,547 L340,547" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/>
-<path d="M520,547 L600,547" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/>
-<path d="M680,569 L472.0,569 L472.0,152 L160,152" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/><rect x="388.0" y="351.5" width="64.0" height="18" rx="9" fill="#fff" stroke="#8b5cf6" stroke-width="0.5"/><text x="420.0" y="364.5" text-anchor="middle" fill="#8b5cf6" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="600">complete</text>
-<rect x="275.0" y="660" width="410" height="26" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.5"/><path d="M285.0,671 L305.0,671" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/><text x="311.0" y="674" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Control flow</text><path d="M415.0,671 L435.0,671" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_amber)"/><text x="441.0" y="674" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Async flow</text><path d="M545.0,671 L565.0,671" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/><text x="571.0" y="674" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Feedback</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" width="960" height="660" style="background:#fef9f5">
+  <defs>
+    <filter id="soft-shadow" x="-4%" y="-4%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#f472b6" flood-opacity="0.08"/>
+    </filter>
+    <filter id="card-shadow" x="-4%" y="-4%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#f472b6" flood-opacity="0.06"/>
+    </filter>
+    <!-- Arrow markers -->
+    <marker id="a_end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#f472b6"/>
+    </marker>
+    <marker id="a_dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#22d3ee"/>
+    </marker>
+    <marker id="a_feed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#eab308"/>
+    </marker>
+    <!-- Phase gradients -->
+    <linearGradient id="phase1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fdf2f8"/>
+      <stop offset="100%" stop-color="#fce7f3"/>
+    </linearGradient>
+    <linearGradient id="phase2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f0fdf4"/>
+      <stop offset="100%" stop-color="#dcfce7"/>
+    </linearGradient>
+    <linearGradient id="phase3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff7ed"/>
+      <stop offset="100%" stop-color="#ffedd5"/>
+    </linearGradient>
+    <linearGradient id="phase4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5f3ff"/>
+      <stop offset="100%" stop-color="#ede9fe"/>
+    </linearGradient>
+    <!-- Step card highlight -->
+    <linearGradient id="step-highlight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f472b6"/>
+      <stop offset="100%" stop-color="#ec4899"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Title area -->
+  <rect x="0" y="0" width="960" height="62" fill="#ffffff" rx="0"/>
+  <line x1="0" y1="62" x2="960" y2="62" stroke="#fce7f3" stroke-width="1"/>
+  
+  <circle cx="40" cy="31" r="4" fill="#f472b6" opacity="0.7"/>
+  <circle cx="52" cy="31" r="2.5" fill="#2dd4bf" opacity="0.7"/>
+  
+  <text x="70" y="35" text-anchor="start" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="20" font-weight="700">Task Dispatch Flow</text>
+  <text x="70" y="53" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="400">4-stage pipeline: WMS command to AGV execution and callback</text>
+
+  <!-- ===== PHASE 1: Task Receiving ===== -->
+  <rect x="40" y="85" width="880" height="80" rx="14" fill="url(#phase1)" stroke="#fbcfe8" stroke-width="1.5"/>
+  <rect x="40" y="85" width="200" height="26" rx="13" fill="#f472b6" opacity="0.15"/>
+  <text x="48" y="101" text-anchor="start" fill="#be185d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">PHASE 1</text>
+  <text x="105" y="101" text-anchor="start" fill="#be185d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Task Receiving</text>
+
+  <!-- Step 1.1: WMS Command -->
+  <rect x="70" y="112" width="150" height="42" rx="10" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="145" y="137" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">WMS Command</text>
+
+  <!-- Step 1.2: WmsTaskService -->
+  <rect x="280" y="112" width="170" height="42" rx="10" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="365" y="137" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">WmsTaskService</text>
+
+  <!-- Step 1.3: OrderPool -->
+  <rect x="510" y="112" width="170" height="42" rx="10" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="595" y="137" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">Order Pool</text>
+
+  <!-- Step 1.4: Scene Router -->
+  <rect x="730" y="112" width="150" height="42" rx="10" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="805" y="137" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">Scene Router</text>
+
+  <!-- Phase 1 arrows -->
+  <path d="M220,133 L280,133" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M450,133 L510,133" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M680,133 L730,133" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+
+  <!-- ===== PHASE 2: Orchestration & Dispatch ===== -->
+  <rect x="40" y="190" width="880" height="95" rx="14" fill="url(#phase2)" stroke="#bbf7d0" stroke-width="1.5"/>
+  <rect x="40" y="190" width="200" height="26" rx="13" fill="#22c55e" opacity="0.12"/>
+  <text x="48" y="206" text-anchor="start" fill="#15803d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">PHASE 2</text>
+  <text x="105" y="206" text-anchor="start" fill="#15803d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Orchestration &amp; Dispatch</text>
+
+  <!-- Step 2.1: TaskOrchestrator -->
+  <rect x="70" y="220" width="170" height="50" rx="10" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="155" y="244" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">TaskOrchestrator</text>
+  <text x="155" y="260" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">编排策略链</text>
+
+  <!-- Step 2.2: Strategy Chain -->
+  <rect x="290" y="220" width="170" height="50" rx="10" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="375" y="244" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">Strategy Chain</text>
+  <text x="375" y="260" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">场景策略解析</text>
+
+  <!-- Step 2.3: StepExecutor -->
+  <rect x="510" y="220" width="170" height="50" rx="10" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="595" y="244" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">StepExecutor</text>
+  <text x="595" y="260" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">步骤执行引擎</text>
+
+  <!-- Step 2.4: RCS Dispatch -->
+  <rect x="730" y="220" width="150" height="50" rx="10" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="805" y="244" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">RCS Dispatch</text>
+  <text x="805" y="260" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">AGV 任务下发</text>
+
+  <!-- Phase 2 arrows -->
+  <path d="M240,245 L290,245" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M460,245 L510,245" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M680,245 L730,245" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+
+  <!-- Phase 1 → Phase 2 arrow -->
+  <path d="M805,154 L805,220" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+
+  <!-- ===== PHASE 3: Step Execution (5-stage) ===== -->
+  <rect x="40" y="315" width="880" height="130" rx="14" fill="url(#phase3)" stroke="#fed7aa" stroke-width="1.5"/>
+  <rect x="40" y="315" width="200" height="26" rx="13" fill="#f97316" opacity="0.12"/>
+  <text x="48" y="331" text-anchor="start" fill="#c2410c" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">PHASE 3</text>
+  <text x="105" y="331" text-anchor="start" fill="#c2410c" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Step Execution (5-stage)</text>
+
+  <!-- 5 stage boxes -->
+  <rect x="55" y="358" width="140" height="50" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="125" y="380" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">① Validate</text>
+  <text x="125" y="396" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">前置校验</text>
+
+  <rect x="215" y="358" width="140" height="50" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="285" y="380" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">② Lock</text>
+  <text x="285" y="396" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">CAS 库位锁定</text>
+
+  <rect x="375" y="358" width="140" height="50" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="445" y="380" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">③ Dispatch</text>
+  <text x="445" y="396" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">RCS 任务下发</text>
+
+  <rect x="535" y="358" width="140" height="50" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="605" y="380" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">④ Wait</text>
+  <text x="605" y="396" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">异步等待回调</text>
+
+  <rect x="695" y="358" width="140" height="50" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="765" y="380" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">⑤ Callback</text>
+  <text x="765" y="396" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">状态更新 &amp; 解锁</text>
+
+  <!-- Phase 3 arrows between stages -->
+  <path d="M195,383 L215,383" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M355,383 L375,383" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M515,383 L535,383" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M675,383 L695,383" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+
+  <!-- Stage number indicators -->
+  <rect x="55" y="352" width="22" height="16" rx="5" fill="url(#step-highlight)"/>
+  <text x="66" y="364" text-anchor="middle" fill="#ffffff" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="9" font-weight="700">1</text>
+  <rect x="215" y="352" width="22" height="16" rx="5" fill="url(#step-highlight)"/>
+  <text x="226" y="364" text-anchor="middle" fill="#ffffff" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="9" font-weight="700">2</text>
+  <rect x="375" y="352" width="22" height="16" rx="5" fill="url(#step-highlight)"/>
+  <text x="386" y="364" text-anchor="middle" fill="#ffffff" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="9" font-weight="700">3</text>
+  <rect x="535" y="352" width="22" height="16" rx="5" fill="url(#step-highlight)"/>
+  <text x="546" y="364" text-anchor="middle" fill="#ffffff" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="9" font-weight="700">4</text>
+  <rect x="695" y="352" width="22" height="16" rx="5" fill="url(#step-highlight)"/>
+  <text x="706" y="364" text-anchor="middle" fill="#ffffff" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="9" font-weight="700">5</text>
+
+  <!-- Phase 2 → Phase 3 arrow -->
+  <path d="M805,270 L805,315" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+
+  <!-- ===== PHASE 4: Callback & Completion ===== -->
+  <rect x="40" y="475" width="880" height="95" rx="14" fill="url(#phase4)" stroke="#c4b5fd" stroke-width="1.5"/>
+  <rect x="40" y="475" width="200" height="26" rx="13" fill="#8b5cf6" opacity="0.1"/>
+  <text x="48" y="491" text-anchor="start" fill="#6d28d9" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">PHASE 4</text>
+  <text x="105" y="491" text-anchor="start" fill="#6d28d9" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Callback &amp; Completion</text>
+
+  <!-- Step 4.1: WMS Callback -->
+  <rect x="80" y="510" width="200" height="46" rx="10" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="180" y="534" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">WMS Callback</text>
+  <text x="180" y="548" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">出站通知落库</text>
+
+  <!-- Step 4.2: Position Unlock -->
+  <rect x="340" y="510" width="200" height="46" rx="10" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="440" y="534" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">Position Unlock</text>
+  <text x="440" y="548" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">库位解锁 &amp; 回滚</text>
+
+  <!-- Step 4.3: Complete -->
+  <rect x="600" y="510" width="200" height="46" rx="10" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.5" filter="url(#card-shadow)"/>
+  <text x="700" y="534" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">Task Complete</text>
+  <text x="700" y="548" text-anchor="middle" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="400">任务完成</text>
+
+  <!-- Phase 4 arrows -->
+  <path d="M280,533 L340,533" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M540,533 L600,533" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+
+  <!-- Phase 3 → Phase 4 arrow -->
+  <path d="M765,408 L765,475" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+
+  <!-- ===== FEEDBACK FLOWS ===== -->
+  <!-- Feedback: Phase 3 Stage 5 → Phase 4 Complete → Phase 1 (loop) -->
+  <path d="M765,358 L765,345 Q765,330 880,330 L880,540 Q880,556 800,556 L800,556" fill="none" stroke="#eab308" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a_feed)"/>
+  <rect x="832" y="405" width="75" height="18" rx="9" fill="#fef9c3" stroke="#eab308" stroke-width="1"/>
+  <text x="870" y="417" text-anchor="middle" fill="#a16207" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="9" font-weight="600">feedback</text>
+
+  <!-- ===== LEGEND ===== -->
+  <rect x="215" y="605" width="530" height="30" rx="12" fill="#ffffff" stroke="#fce7f3" stroke-width="1" filter="url(#card-shadow)"/>
+  
+  <line x1="230" y1="620" x2="255" y2="620" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <text x="262" y="624" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500">Sync flow</text>
+  
+  <line x1="355" y1="620" x2="385" y2="620" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_dash)"/>
+  <text x="392" y="624" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500">Async flow</text>
+  
+  <line x1="490" y1="620" x2="520" y2="620" stroke="#eab308" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_feed)"/>
+  <text x="527" y="624" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500">Feedback</text>
+
+  <!-- Decorative dots -->
+  <circle cx="635" cy="620" r="3.5" fill="#f472b6" opacity="0.5"/>
+  <circle cx="648" cy="620" r="2.5" fill="#22d3ee" opacity="0.5"/>
+  <circle cx="661" cy="620" r="3.5" fill="#eab308" opacity="0.5"/>
+  <text x="672" y="624" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500">WCS Platform v3.0</text>
 </svg>
