@@ -1,249 +1,189 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" width="960" height="660" style="background:#080818">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" style="background:#ffffff">
   <defs>
-    <radialGradient id="bg-glow" cx="50%" cy="30%" r="75%">
-      <stop offset="0%" stop-color="#1a0a2e"/>
-      <stop offset="60%" stop-color="#0d0d24"/>
-      <stop offset="100%" stop-color="#080818"/>
-    </radialGradient>
-
-    <filter id="glow-pink" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-    </filter>
-    <filter id="glow-cyan" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-    </filter>
-    <filter id="glow-gold" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-    </filter>
-    <filter id="card-glow" x="-10%" y="-10%" width="120%" height="130%">
-      <feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#ff2d78" flood-opacity="0.1"/>
-      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#000" flood-opacity="0.3"/>
-    </filter>
-    <filter id="phase-glow" x="-5%" y="-5%" width="110%" height="115%">
-      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#ff2d78" flood-opacity="0.04"/>
+    <filter id="card-shadow" x="-5%" y="-5%" width="115%" height="120%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#000" flood-opacity="0.06"/>
     </filter>
 
-    <marker id="a_pink" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="5" markerHeight="5" orient="auto">
-      <path d="M0,0 L12,6 L0,12 Z" fill="#ff2d78"/>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#6b7280"/>
     </marker>
-    <marker id="a_cyan" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="5" markerHeight="5" orient="auto">
-      <path d="M0,0 L12,6 L0,12 Z" fill="#00f5ff"/>
-    </marker>
-    <marker id="a_gold" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="5" markerHeight="5" orient="auto">
-      <path d="M0,0 L12,6 L0,12 Z" fill="#ffd700"/>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#f59e0b"/>
     </marker>
 
-    <linearGradient id="phase1-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1a0a2e" stop-opacity="0.5"/>
-      <stop offset="100%" stop-color="#2a1040" stop-opacity="0.25"/>
-    </linearGradient>
-    <linearGradient id="phase2-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0a2e1a" stop-opacity="0.5"/>
-      <stop offset="100%" stop-color="#10402a" stop-opacity="0.25"/>
-    </linearGradient>
-    <linearGradient id="phase3-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0a1a2e" stop-opacity="0.5"/>
-      <stop offset="100%" stop-color="#102840" stop-opacity="0.25"/>
-    </linearGradient>
-    <linearGradient id="phase4-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1e0a2e" stop-opacity="0.5"/>
-      <stop offset="100%" stop-color="#301040" stop-opacity="0.25"/>
-    </linearGradient>
-
-    <linearGradient id="card-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="rgba(255,255,255,0.08)"/>
-      <stop offset="100%" stop-color="rgba(255,255,255,0.02)"/>
-    </linearGradient>
-    
-    <linearGradient id="step-grad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ff2d78"/>
-      <stop offset="100%" stop-color="#ff6ba6"/>
+    <linearGradient id="header-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
     </linearGradient>
   </defs>
 
-  <rect x="0" y="0" width="960" height="660" fill="url(#bg-glow)"/>
-
-  <!-- Grid -->
-  <g opacity="0.02">
-    <line x1="0" y1="100" x2="960" y2="100" stroke="#fff" stroke-width="0.5"/>
-    <line x1="0" y1="200" x2="960" y2="200" stroke="#fff" stroke-width="0.5"/>
-    <line x1="0" y1="300" x2="960" y2="300" stroke="#fff" stroke-width="0.5"/>
-    <line x1="0" y1="400" x2="960" y2="400" stroke="#fff" stroke-width="0.5"/>
-    <line x1="0" y1="500" x2="960" y2="500" stroke="#fff" stroke-width="0.5"/>
-    <line x1="0" y1="600" x2="960" y2="600" stroke="#fff" stroke-width="0.5"/>
-  </g>
-
-  <!-- Title -->
-  <rect x="0" y="0" width="960" height="62" fill="rgba(255,255,255,0.02)"/>
-  <line x1="0" y1="62" x2="960" y2="62" stroke="rgba(255,45,120,0.2)" stroke-width="1"/>
+  <!-- Title bar -->
+  <rect x="0" y="0" width="960" height="56" fill="url(#header-grad)"/>
+  <line x1="0" y1="56" x2="960" y2="56" stroke="#e2e8f0" stroke-width="1"/>
   
-  <circle cx="38" cy="31" r="4" fill="#ff2d78" filter="url(#glow-pink)"/>
-  <circle cx="52" cy="31" r="2.5" fill="#00f5ff" filter="url(#glow-cyan)"/>
+  <circle cx="30" cy="28" r="5" fill="#3b82f6"/>
+  <circle cx="44" cy="28" r="3" fill="#8b5cf6"/>
+  <circle cx="56" cy="28" r="3" fill="#10b981"/>
   
-  <text x="70" y="35" text-anchor="start" fill="#ffffff" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="20" font-weight="700" letter-spacing="1">TASK DISPATCH FLOW</text>
-  <text x="70" y="53" text-anchor="start" fill="rgba(255,255,255,0.45)" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="400" letter-spacing="1">4-STAGE PIPELINE · WMS COMMAND → AGV EXECUTION → CALLBACK</text>
+  <text x="72" y="33" text-anchor="start" fill="#1e293b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="18" font-weight="700" letter-spacing="0.5">Task Dispatch Flow</text>
+  <text x="72" y="49" text-anchor="start" fill="#94a3b8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="400">4-Stage Pipeline · WMS Command → AGV Execution → Callback</text>
 
   <!-- ===== PHASE 1: Task Receiving ===== -->
-  <rect x="40" y="85" width="880" height="80" rx="16" fill="url(#phase1-bg)" stroke="rgba(255,45,120,0.2)" stroke-width="1" filter="url(#phase-glow)"/>
-  <rect x="40" y="85" width="880" height="2" rx="1" fill="#ff2d78"/>
-  <rect x="40" y="85" width="160" height="26" rx="13" fill="rgba(255,45,120,0.12)"/>
-  <text x="48" y="101" text-anchor="start" fill="#ff6ba6" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">PHASE 01</text>
-  <text x="122" y="101" text-anchor="start" fill="#ff2d78" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Task Receiving</text>
+  <rect x="30" y="80" width="900" height="90" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="30" y="80" width="900" height="2" rx="1" fill="#3b82f6"/>
+  <rect x="30" y="80" width="100" height="24" rx="0" fill="#eff6ff"/>
+  <text x="38" y="95" text-anchor="start" fill="#3b82f6" font-family="system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">PHASE 01</text>
+  <text x="108" y="95" text-anchor="start" fill="#1e293b" font-family="system-ui,sans-serif" font-size="11" font-weight="600">Task Receiving</text>
 
-  <rect x="70" y="112" width="150" height="42" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="70" y="112" width="3" height="42" rx="1.5" fill="#ff2d78"/>
-  <text x="145" y="137" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">WMS Command</text>
+  <rect x="50" y="112" width="140" height="44" rx="6" fill="#ffffff" stroke="#dbeafe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="50" y="112" width="3" height="44" rx="1.5" fill="#3b82f6"/>
+  <text x="120" y="138" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">WMS Command</text>
 
-  <rect x="280" y="112" width="170" height="42" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="280" y="112" width="3" height="42" rx="1.5" fill="#ff2d78"/>
-  <text x="365" y="137" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">WmsTaskService</text>
+  <rect x="240" y="112" width="160" height="44" rx="6" fill="#ffffff" stroke="#dbeafe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="240" y="112" width="3" height="44" rx="1.5" fill="#3b82f6"/>
+  <text x="320" y="138" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">WmsTaskService</text>
 
-  <rect x="510" y="112" width="170" height="42" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="510" y="112" width="3" height="42" rx="1.5" fill="#ff2d78"/>
-  <text x="595" y="137" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Order Pool</text>
+  <rect x="450" y="112" width="160" height="44" rx="6" fill="#ffffff" stroke="#dbeafe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="450" y="112" width="3" height="44" rx="1.5" fill="#3b82f6"/>
+  <text x="530" y="138" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Order Pool</text>
 
-  <rect x="730" y="112" width="150" height="42" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="730" y="112" width="3" height="42" rx="1.5" fill="#ff2d78"/>
-  <text x="805" y="137" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Scene Router</text>
+  <rect x="660" y="112" width="160" height="44" rx="6" fill="#ffffff" stroke="#dbeafe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="660" y="112" width="3" height="44" rx="1.5" fill="#3b82f6"/>
+  <text x="740" y="138" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Scene Router</text>
 
-  <path d="M220,133 L280,133" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M450,133 L510,133" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M680,133 L730,133" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M190,134 L240,134" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M400,134 L450,134" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M610,134 L660,134" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
   <!-- ===== PHASE 2: Orchestration & Dispatch ===== -->
-  <rect x="40" y="190" width="880" height="95" rx="16" fill="url(#phase2-bg)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#phase-glow)"/>
-  <rect x="40" y="190" width="880" height="2" rx="1" fill="#00ff64"/>
-  <rect x="40" y="190" width="160" height="26" rx="13" fill="rgba(0,255,100,0.1)"/>
-  <text x="48" y="206" text-anchor="start" fill="#4dff8a" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">PHASE 02</text>
-  <text x="122" y="206" text-anchor="start" fill="#00ff64" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Orchestration &amp; Dispatch</text>
+  <rect x="30" y="195" width="900" height="90" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="30" y="195" width="900" height="2" rx="1" fill="#8b5cf6"/>
+  <rect x="30" y="195" width="100" height="24" rx="0" fill="#f5f3ff"/>
+  <text x="38" y="210" text-anchor="start" fill="#8b5cf6" font-family="system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">PHASE 02</text>
+  <text x="108" y="210" text-anchor="start" fill="#1e293b" font-family="system-ui,sans-serif" font-size="11" font-weight="600">Orchestration &amp; Dispatch</text>
 
-  <rect x="70" y="220" width="170" height="50" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="70" y="220" width="3" height="50" rx="1.5" fill="#00ff64"/>
-  <text x="155" y="244" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">TaskOrchestrator</text>
-  <text x="155" y="260" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">编排策略链</text>
+  <rect x="50" y="227" width="170" height="46" rx="6" fill="#ffffff" stroke="#ede9fe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="50" y="227" width="3" height="46" rx="1.5" fill="#8b5cf6"/>
+  <text x="135" y="250" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">TaskOrchestrator</text>
+  <text x="135" y="264" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">编排策略链</text>
 
-  <rect x="290" y="220" width="170" height="50" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="290" y="220" width="3" height="50" rx="1.5" fill="#00ff64"/>
-  <text x="375" y="244" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Strategy Chain</text>
-  <text x="375" y="260" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">场景策略解析</text>
+  <rect x="260" y="227" width="170" height="46" rx="6" fill="#ffffff" stroke="#ede9fe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="260" y="227" width="3" height="46" rx="1.5" fill="#8b5cf6"/>
+  <text x="345" y="250" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Strategy Chain</text>
+  <text x="345" y="264" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">场景策略解析</text>
 
-  <rect x="510" y="220" width="170" height="50" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="510" y="220" width="3" height="50" rx="1.5" fill="#00ff64"/>
-  <text x="595" y="244" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">StepExecutor</text>
-  <text x="595" y="260" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">步骤执行引擎</text>
+  <rect x="470" y="227" width="170" height="46" rx="6" fill="#ffffff" stroke="#ede9fe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="470" y="227" width="3" height="46" rx="1.5" fill="#8b5cf6"/>
+  <text x="555" y="250" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">StepExecutor</text>
+  <text x="555" y="264" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">步骤执行引擎</text>
 
-  <rect x="730" y="220" width="150" height="50" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="730" y="220" width="3" height="50" rx="1.5" fill="#00ff64"/>
-  <text x="805" y="244" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">RCS Dispatch</text>
-  <text x="805" y="260" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">AGV 任务下发</text>
+  <rect x="680" y="227" width="200" height="46" rx="6" fill="#ffffff" stroke="#ede9fe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="680" y="227" width="3" height="46" rx="1.5" fill="#8b5cf6"/>
+  <text x="780" y="250" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">RCS Dispatch</text>
+  <text x="780" y="264" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">AGV 任务下发</text>
 
-  <path d="M240,245 L290,245" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M460,245 L510,245" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M680,245 L730,245" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M220,250 L260,250" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M430,250 L470,250" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M640,250 L680,250" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <path d="M805,154 L805,220" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M740,156 L740,195" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
   <!-- ===== PHASE 3: Step Execution ===== -->
-  <rect x="40" y="315" width="880" height="130" rx="16" fill="url(#phase3-bg)" stroke="rgba(0,245,255,0.2)" stroke-width="1" filter="url(#phase-glow)"/>
-  <rect x="40" y="315" width="880" height="2" rx="1" fill="#00f5ff"/>
-  <rect x="40" y="315" width="160" height="26" rx="13" fill="rgba(0,245,255,0.1)"/>
-  <text x="48" y="331" text-anchor="start" fill="#4df8ff" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">PHASE 03</text>
-  <text x="122" y="331" text-anchor="start" fill="#00f5ff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Step Execution (5-stage)</text>
+  <rect x="30" y="310" width="900" height="115" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="30" y="310" width="900" height="2" rx="1" fill="#10b981"/>
+  <rect x="30" y="310" width="100" height="24" rx="0" fill="#ecfdf5"/>
+  <text x="38" y="325" text-anchor="start" fill="#10b981" font-family="system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">PHASE 03</text>
+  <text x="108" y="325" text-anchor="start" fill="#1e293b" font-family="system-ui,sans-serif" font-size="11" font-weight="600">Step Execution (5-stage)</text>
 
-  <!-- 5 stages -->
-  <rect x="55" y="358" width="140" height="50" rx="10" fill="url(#card-grad)" stroke="rgba(0,245,255,0.18)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="55" y="358" width="3" height="22" rx="1.5" fill="#00f5ff"/>
-  <text x="125" y="380" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Validate</text>
-  <text x="125" y="396" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">前置校验</text>
+  <!-- Stage boxes -->
+  <rect x="50" y="348" width="148" height="56" rx="6" fill="#ffffff" stroke="#d1fae5" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="50" y="348" width="3" height="26" rx="1.5" fill="#10b981"/>
+  <text x="124" y="372" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Validate</text>
+  <text x="124" y="390" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">前置校验</text>
 
-  <rect x="215" y="358" width="140" height="50" rx="10" fill="url(#card-grad)" stroke="rgba(0,245,255,0.18)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="215" y="358" width="3" height="22" rx="1.5" fill="#00f5ff"/>
-  <text x="285" y="380" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Lock</text>
-  <text x="285" y="396" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">CAS 库位锁定</text>
+  <rect x="218" y="348" width="148" height="56" rx="6" fill="#ffffff" stroke="#d1fae5" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="218" y="348" width="3" height="26" rx="1.5" fill="#10b981"/>
+  <text x="292" y="372" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Lock</text>
+  <text x="292" y="390" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">CAS 库位锁定</text>
 
-  <rect x="375" y="358" width="140" height="50" rx="10" fill="url(#card-grad)" stroke="rgba(0,245,255,0.18)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="375" y="358" width="3" height="22" rx="1.5" fill="#00f5ff"/>
-  <text x="445" y="380" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Dispatch</text>
-  <text x="445" y="396" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">RCS 任务下发</text>
+  <rect x="386" y="348" width="148" height="56" rx="6" fill="#ffffff" stroke="#d1fae5" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="386" y="348" width="3" height="26" rx="1.5" fill="#10b981"/>
+  <text x="460" y="372" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Dispatch</text>
+  <text x="460" y="390" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">RCS 任务下发</text>
 
-  <rect x="535" y="358" width="140" height="50" rx="10" fill="url(#card-grad)" stroke="rgba(0,245,255,0.18)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="535" y="358" width="3" height="22" rx="1.5" fill="#00f5ff"/>
-  <text x="605" y="380" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Wait</text>
-  <text x="605" y="396" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">异步等待回调</text>
+  <rect x="554" y="348" width="148" height="56" rx="6" fill="#ffffff" stroke="#d1fae5" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="554" y="348" width="3" height="26" rx="1.5" fill="#10b981"/>
+  <text x="628" y="372" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Wait</text>
+  <text x="628" y="390" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">异步等待回调</text>
 
-  <rect x="695" y="358" width="140" height="50" rx="10" fill="url(#card-grad)" stroke="rgba(0,245,255,0.18)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="695" y="358" width="3" height="22" rx="1.5" fill="#00f5ff"/>
-  <text x="765" y="380" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Callback</text>
-  <text x="765" y="396" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">状态更新 &amp; 解锁</text>
+  <rect x="722" y="348" width="148" height="56" rx="6" fill="#ffffff" stroke="#d1fae5" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="722" y="348" width="3" height="26" rx="1.5" fill="#10b981"/>
+  <text x="796" y="372" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Callback</text>
+  <text x="796" y="390" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">状态更新 &amp; 解锁</text>
 
-  <!-- Neon stage numbers -->
-  <rect x="55" y="352" width="22" height="16" rx="4" fill="url(#step-grad)"/>
-  <text x="66" y="364" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">1</text>
-  <rect x="215" y="352" width="22" height="16" rx="4" fill="url(#step-grad)"/>
-  <text x="226" y="364" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">2</text>
-  <rect x="375" y="352" width="22" height="16" rx="4" fill="url(#step-grad)"/>
-  <text x="386" y="364" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">3</text>
-  <rect x="535" y="352" width="22" height="16" rx="4" fill="url(#step-grad)"/>
-  <text x="546" y="364" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">4</text>
-  <rect x="695" y="352" width="22" height="16" rx="4" fill="url(#step-grad)"/>
-  <text x="706" y="364" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">5</text>
+  <!-- Stage numbers -->
+  <rect x="50" y="340" width="20" height="16" rx="3" fill="#10b981"/>
+  <text x="60" y="352" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">1</text>
+  <rect x="218" y="340" width="20" height="16" rx="3" fill="#10b981"/>
+  <text x="228" y="352" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">2</text>
+  <rect x="386" y="340" width="20" height="16" rx="3" fill="#10b981"/>
+  <text x="396" y="352" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">3</text>
+  <rect x="554" y="340" width="20" height="16" rx="3" fill="#10b981"/>
+  <text x="564" y="352" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">4</text>
+  <rect x="722" y="340" width="20" height="16" rx="3" fill="#10b981"/>
+  <text x="732" y="352" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="9" font-weight="700">5</text>
 
-  <path d="M195,383 L215,383" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M355,383 L375,383" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M515,383 L535,383" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M675,383 L695,383" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M198,376 L218,376" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M366,376 L386,376" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M534,376 L554,376" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M702,376 L722,376" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <path d="M805,270 L805,315" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M780,273 L780,310" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
   <!-- ===== PHASE 4: Callback & Completion ===== -->
-  <rect x="40" y="475" width="880" height="95" rx="16" fill="url(#phase4-bg)" stroke="rgba(180,77,255,0.25)" stroke-width="1" filter="url(#phase-glow)"/>
-  <rect x="40" y="475" width="880" height="2" rx="1" fill="#b44dff"/>
-  <rect x="40" y="475" width="160" height="26" rx="13" fill="rgba(180,77,255,0.12)"/>
-  <text x="48" y="491" text-anchor="start" fill="#cc7aff" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">PHASE 04</text>
-  <text x="122" y="491" text-anchor="start" fill="#b44dff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Callback &amp; Completion</text>
+  <rect x="30" y="450" width="900" height="90" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="30" y="450" width="900" height="2" rx="1" fill="#f59e0b"/>
+  <rect x="30" y="450" width="100" height="24" rx="0" fill="#fffbeb"/>
+  <text x="38" y="465" text-anchor="start" fill="#f59e0b" font-family="system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">PHASE 04</text>
+  <text x="108" y="465" text-anchor="start" fill="#1e293b" font-family="system-ui,sans-serif" font-size="11" font-weight="600">Callback &amp; Completion</text>
 
-  <rect x="80" y="510" width="200" height="46" rx="10" fill="url(#card-grad)" stroke="rgba(180,77,255,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="80" y="510" width="3" height="46" rx="1.5" fill="#b44dff"/>
-  <text x="180" y="534" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">WMS Callback</text>
-  <text x="180" y="548" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">出站通知落库</text>
+  <rect x="100" y="482" width="200" height="46" rx="6" fill="#ffffff" stroke="#fef3c7" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="100" y="482" width="3" height="46" rx="1.5" fill="#f59e0b"/>
+  <text x="200" y="506" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">WMS Callback</text>
+  <text x="200" y="520" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">出站通知落库</text>
 
-  <rect x="340" y="510" width="200" height="46" rx="10" fill="url(#card-grad)" stroke="rgba(180,77,255,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="340" y="510" width="3" height="46" rx="1.5" fill="#b44dff"/>
-  <text x="440" y="534" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Position Unlock</text>
-  <text x="440" y="548" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">库位解锁 &amp; 回滚</text>
+  <rect x="350" y="482" width="200" height="46" rx="6" fill="#ffffff" stroke="#fef3c7" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="350" y="482" width="3" height="46" rx="1.5" fill="#f59e0b"/>
+  <text x="450" y="506" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Position Unlock</text>
+  <text x="450" y="520" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">库位解锁 &amp; 回滚</text>
 
-  <rect x="600" y="510" width="200" height="46" rx="10" fill="url(#card-grad)" stroke="rgba(180,77,255,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="600" y="510" width="3" height="46" rx="1.5" fill="#b44dff"/>
-  <text x="700" y="534" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Task Complete</text>
-  <text x="700" y="548" text-anchor="middle" fill="rgba(255,255,255,0.35)" font-family="system-ui,sans-serif" font-size="9">任务完成</text>
+  <rect x="600" y="482" width="200" height="46" rx="6" fill="#ffffff" stroke="#fef3c7" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="600" y="482" width="3" height="46" rx="1.5" fill="#f59e0b"/>
+  <text x="700" y="506" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Task Complete</text>
+  <text x="700" y="520" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="9">任务完成</text>
 
-  <path d="M280,533 L340,533" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M540,533 L600,533" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M300,505 L350,505" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M550,505 L600,505" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <path d="M765,408 L765,475" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M796,404 L796,450" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <!-- ===== FEEDBACK LOOP ===== -->
-  <path d="M765,358 L765,345 Q880,345 880,540 Q880,556 800,556 L800,556" fill="none" stroke="#ffd700" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a_gold)" filter="url(#glow-gold)"/>
-  <rect x="832" y="405" width="75" height="18" rx="9" fill="rgba(255,215,0,0.12)" stroke="rgba(255,215,0,0.3)" stroke-width="1"/>
-  <text x="870" y="417" text-anchor="middle" fill="#ffd700" font-family="system-ui,sans-serif" font-size="9" font-weight="600" filter="url(#glow-gold)">FEEDBACK</text>
+  <!-- ===== Feedback Loop (dashed amber) ===== -->
+  <path d="M796,348 L796,330 Q920,330 920,505 Q920,528 800,528 L800,528" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-amber)"/>
+  <rect x="858" y="410" width="55" height="18" rx="9" fill="#fffbeb" stroke="#fde68a" stroke-width="1"/>
+  <text x="886" y="423" text-anchor="middle" fill="#d97706" font-family="system-ui,sans-serif" font-size="9" font-weight="600">FEEDBACK</text>
 
-  <!-- ===== LEGEND ===== -->
-  <rect x="195" y="610" width="570" height="34" rx="14" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
-  
-  <line x1="210" y1="627" x2="235" y2="627" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <text x="242" y="631" text-anchor="start" fill="rgba(255,255,255,0.45)" font-family="system-ui,sans-serif" font-size="10" letter-spacing="1">SYNC</text>
-  
-  <line x1="330" y1="627" x2="360" y2="627" stroke="#00f5ff" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_cyan)"/>
-  <text x="367" y="631" text-anchor="start" fill="rgba(255,255,255,0.45)" font-family="system-ui,sans-serif" font-size="10" letter-spacing="1">ASYNC</text>
-  
-  <line x1="465" y1="627" x2="495" y2="627" stroke="#ffd700" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_gold)"/>
-  <text x="502" y="631" text-anchor="start" fill="rgba(255,255,255,0.45)" font-family="system-ui,sans-serif" font-size="10" letter-spacing="1">FEEDBACK</text>
-
-  <circle cx="610" cy="627" r="3.5" fill="#ff2d78" filter="url(#glow-pink)"/>
-  <circle cx="623" cy="627" r="2.5" fill="#00f5ff" filter="url(#glow-cyan)"/>
-  <circle cx="636" cy="627" r="3.5" fill="#ffd700" filter="url(#glow-gold)"/>
-  <text x="648" y="631" text-anchor="start" fill="rgba(255,255,255,0.3)" font-family="system-ui,sans-serif" font-size="9" letter-spacing="1">WCS v3.0</text>
+  <!-- ===== Legend ===== -->
+  <rect x="155" y="560" width="650" height="28" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="170" y1="574" x2="195" y2="574" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="202" y="578" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="10" letter-spacing="0.5">SYNC</text>
+  <line x1="280" y1="574" x2="310" y2="574" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow-amber)"/>
+  <text x="317" y="578" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="10" letter-spacing="0.5">FEEDBACK</text>
+  <circle cx="420" cy="574" r="3" fill="#3b82f6"/>
+  <text x="428" y="578" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="10">Phase 01</text>
+  <circle cx="510" cy="574" r="3" fill="#8b5cf6"/>
+  <text x="518" y="578" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="10">Phase 02</text>
+  <circle cx="600" cy="574" r="3" fill="#10b981"/>
+  <text x="608" y="578" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="10">Phase 03</text>
+  <circle cx="690" cy="574" r="3" fill="#f59e0b"/>
+  <text x="698" y="578" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="10">Phase 04</text>
 </svg>

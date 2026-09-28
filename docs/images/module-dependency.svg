@@ -1,179 +1,127 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" style="background:#080818">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" width="960" height="480" style="background:#ffffff">
   <defs>
-    <radialGradient id="bg-glow" cx="50%" cy="25%" r="75%">
-      <stop offset="0%" stop-color="#1a0a2e"/>
-      <stop offset="60%" stop-color="#0d0d24"/>
-      <stop offset="100%" stop-color="#080818"/>
-    </radialGradient>
-    
-    <filter id="glow-pink" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-    </filter>
-    <filter id="glow-cyan" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="3" result="blur"/>
-      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-    </filter>
-    <filter id="card-glow" x="-10%" y="-10%" width="120%" height="130%">
-      <feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#ff2d78" flood-opacity="0.12"/>
-      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#000" flood-opacity="0.3"/>
-    </filter>
-    <filter id="layer-glow" x="-5%" y="-5%" width="110%" height="115%">
-      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#ff2d78" flood-opacity="0.05"/>
+    <filter id="card-shadow" x="-5%" y="-5%" width="115%" height="120%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#000" flood-opacity="0.06"/>
     </filter>
 
-    <marker id="a_pink" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="4.5" markerHeight="4.5" orient="auto">
-      <path d="M0,0 L12,6 L0,12 Z" fill="#ff2d78"/>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#6b7280"/>
     </marker>
 
-    <!-- Layer backgrounds -->
-    <linearGradient id="bg-foundation" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1a0a2e" stop-opacity="0.5"/>
-      <stop offset="100%" stop-color="#2a1040" stop-opacity="0.25"/>
-    </linearGradient>
-    <linearGradient id="bg-domain" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0a2e1a" stop-opacity="0.5"/>
-      <stop offset="100%" stop-color="#10402a" stop-opacity="0.25"/>
-    </linearGradient>
-    <linearGradient id="bg-orch" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0a1a2e" stop-opacity="0.5"/>
-      <stop offset="100%" stop-color="#102840" stop-opacity="0.25"/>
-    </linearGradient>
-    <linearGradient id="bg-app" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1e0a2e" stop-opacity="0.5"/>
-      <stop offset="100%" stop-color="#301040" stop-opacity="0.25"/>
-    </linearGradient>
-
-    <linearGradient id="card-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="rgba(255,255,255,0.08)"/>
-      <stop offset="100%" stop-color="rgba(255,255,255,0.02)"/>
+    <linearGradient id="header-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
     </linearGradient>
   </defs>
 
-  <!-- Background -->
-  <rect x="0" y="0" width="960" height="500" fill="url(#bg-glow)"/>
-
-  <!-- Grid lines -->
-  <g opacity="0.02">
-    <line x1="0" y1="100" x2="960" y2="100" stroke="#fff" stroke-width="0.5"/>
-    <line x1="0" y1="200" x2="960" y2="200" stroke="#fff" stroke-width="0.5"/>
-    <line x1="0" y1="300" x2="960" y2="300" stroke="#fff" stroke-width="0.5"/>
-    <line x1="0" y1="400" x2="960" y2="400" stroke="#fff" stroke-width="0.5"/>
-  </g>
-
-  <!-- Title -->
-  <rect x="0" y="0" width="960" height="62" fill="rgba(255,255,255,0.02)"/>
-  <line x1="0" y1="62" x2="960" y2="62" stroke="rgba(255,45,120,0.2)" stroke-width="1"/>
+  <!-- Title bar -->
+  <rect x="0" y="0" width="960" height="56" fill="url(#header-grad)"/>
+  <line x1="0" y1="56" x2="960" y2="56" stroke="#e2e8f0" stroke-width="1"/>
   
-  <circle cx="38" cy="31" r="4" fill="#ff2d78" filter="url(#glow-pink)"/>
-  <circle cx="52" cy="31" r="2.5" fill="#00f5ff" filter="url(#glow-cyan)"/>
+  <circle cx="30" cy="28" r="5" fill="#3b82f6"/>
+  <circle cx="44" cy="28" r="3" fill="#10b981"/>
   
-  <text x="70" y="35" text-anchor="start" fill="#ffffff" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="20" font-weight="700" letter-spacing="1">MODULE DEPENDENCY GRAPH</text>
-  <text x="70" y="53" text-anchor="start" fill="rgba(255,255,255,0.45)" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="400" letter-spacing="1">9 SUB-MODULES + STRATEGY SDK · CLEAN DEPENDENCY DIRECTION</text>
+  <text x="62" y="33" text-anchor="start" fill="#1e293b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="18" font-weight="700" letter-spacing="0.5">Module Dependency Graph</text>
+  <text x="62" y="49" text-anchor="start" fill="#94a3b8" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="400">9 Sub-Modules · Dependency Direction: Arrow → Depends On</text>
 
-  <!-- ===== Foundation Layer ===== -->
-  <rect x="40" y="85" width="440" height="115" rx="16" fill="url(#bg-foundation)" stroke="rgba(255,45,120,0.2)" stroke-width="1" filter="url(#layer-glow)"/>
-  <rect x="40" y="85" width="440" height="2" rx="1" fill="#ff2d78"/>
-  <rect x="40" y="85" width="160" height="28" rx="14" fill="rgba(255,45,120,0.12)"/>
-  <text x="48" y="103" text-anchor="start" fill="#ff6ba6" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">FOUNDATION</text>
-  <text x="135" y="103" text-anchor="start" fill="#ff2d78" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Foundation Layer</text>
+  <!-- ===== Foundation Group (Blue) ===== -->
+  <rect x="40" y="80" width="420" height="104" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="40" y="80" width="420" height="2" rx="1" fill="#3b82f6"/>
+  <rect x="40" y="80" width="90" height="22" rx="0" fill="#eff6ff"/>
+  <text x="48" y="94" text-anchor="start" fill="#3b82f6" font-family="system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">FOUNDATION</text>
 
-  <rect x="55" y="118" width="180" height="36" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="55" y="118" width="3" height="36" rx="1.5" fill="#ff2d78"/>
-  <text x="145" y="140" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-core</text>
+  <rect x="54" y="108" width="178" height="36" rx="6" fill="#ffffff" stroke="#dbeafe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="54" y="108" width="3" height="36" rx="1.5" fill="#3b82f6"/>
+  <text x="143" y="131" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-core</text>
 
-  <rect x="260" y="118" width="190" height="36" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="260" y="118" width="3" height="36" rx="1.5" fill="#ff2d78"/>
-  <text x="355" y="140" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-reliable-callback</text>
+  <rect x="252" y="108" width="190" height="36" rx="6" fill="#ffffff" stroke="#dbeafe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="252" y="108" width="3" height="36" rx="1.5" fill="#3b82f6"/>
+  <text x="347" y="131" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-reliable-callback</text>
 
-  <rect x="55" y="162" width="180" height="30" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.2)" stroke-width="1"/>
-  <text x="145" y="181" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-resource-lock</text>
+  <rect x="54" y="152" width="178" height="26" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="143" y="169" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-resource-lock</text>
 
-  <rect x="260" y="162" width="190" height="30" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.2)" stroke-width="1"/>
-  <text x="355" y="181" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-strategy-sdk</text>
+  <rect x="252" y="152" width="190" height="26" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="347" y="169" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-strategy-sdk</text>
 
-  <!-- ===== Domain Layer ===== -->
-  <rect x="520" y="85" width="400" height="115" rx="16" fill="url(#bg-domain)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#layer-glow)"/>
-  <rect x="520" y="85" width="400" height="2" rx="1" fill="#00ff64"/>
-  <rect x="520" y="85" width="160" height="28" rx="14" fill="rgba(0,255,100,0.1)"/>
-  <text x="528" y="103" text-anchor="start" fill="#4dff8a" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">DOMAIN</text>
-  <text x="615" y="103" text-anchor="start" fill="#00ff64" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Domain Module Layer</text>
+  <!-- ===== Domain Group (Green) ===== -->
+  <rect x="500" y="80" width="420" height="104" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="500" y="80" width="420" height="2" rx="1" fill="#10b981"/>
+  <rect x="500" y="80" width="90" height="22" rx="0" fill="#ecfdf5"/>
+  <text x="508" y="94" text-anchor="start" fill="#10b981" font-family="system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">DOMAIN</text>
 
-  <rect x="535" y="118" width="170" height="36" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="535" y="118" width="3" height="36" rx="1.5" fill="#00ff64"/>
-  <text x="620" y="140" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-rule-engine</text>
+  <rect x="514" y="108" width="185" height="36" rx="6" fill="#ffffff" stroke="#d1fae5" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="514" y="108" width="3" height="36" rx="1.5" fill="#10b981"/>
+  <text x="607" y="131" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-rule-engine</text>
 
-  <rect x="725" y="118" width="170" height="36" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="725" y="118" width="3" height="36" rx="1.5" fill="#00ff64"/>
-  <text x="810" y="140" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-accumulation-pool</text>
+  <rect x="719" y="108" width="185" height="36" rx="6" fill="#ffffff" stroke="#d1fae5" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="719" y="108" width="3" height="36" rx="1.5" fill="#10b981"/>
+  <text x="812" y="131" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-accumulation-pool</text>
 
-  <rect x="535" y="162" width="170" height="30" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.15)" stroke-width="1"/>
-  <text x="620" y="181" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-plc-starter</text>
+  <rect x="514" y="152" width="185" height="26" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="607" y="169" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-plc-starter</text>
 
-  <rect x="725" y="162" width="170" height="30" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.15)" stroke-width="1"/>
-  <text x="810" y="181" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-robot-task-queue</text>
+  <rect x="719" y="152" width="185" height="26" rx="6" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="812" y="169" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-robot-task-queue</text>
 
-  <!-- ===== Orchestration Layer ===== -->
-  <rect x="200" y="230" width="560" height="80" rx="16" fill="url(#bg-orch)" stroke="rgba(0,245,255,0.2)" stroke-width="1" filter="url(#layer-glow)"/>
-  <rect x="200" y="230" width="560" height="2" rx="1" fill="#00f5ff"/>
-  <rect x="200" y="230" width="160" height="28" rx="14" fill="rgba(0,245,255,0.1)"/>
-  <text x="208" y="248" text-anchor="start" fill="#4df8ff" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">ORCHESTRATION</text>
-  <text x="295" y="248" text-anchor="start" fill="#00f5ff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Orchestration Layer</text>
+  <!-- ===== Orchestration (Purple) ===== -->
+  <rect x="180" y="215" width="600" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="180" y="215" width="600" height="2" rx="1" fill="#8b5cf6"/>
+  <rect x="180" y="215" width="110" height="22" rx="0" fill="#f5f3ff"/>
+  <text x="188" y="229" text-anchor="start" fill="#8b5cf6" font-family="system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">ORCHESTRATION</text>
 
-  <rect x="290" y="260" width="380" height="40" rx="12" fill="url(#card-grad)" stroke="rgba(0,245,255,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="290" y="260" width="380" height="3" rx="1.5" fill="#00f5ff"/>
-  <text x="480" y="285" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="14" font-weight="700" letter-spacing="1">wcs-orchestration</text>
+  <rect x="290" y="241" width="380" height="36" rx="8" fill="#ffffff" stroke="#ede9fe" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="290" y="241" width="3" height="36" rx="1.5" fill="#8b5cf6"/>
+  <text x="480" y="264" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="14" font-weight="700">wcs-orchestration</text>
 
-  <!-- ===== Application Layer ===== -->
-  <rect x="340" y="340" width="280" height="80" rx="16" fill="url(#bg-app)" stroke="rgba(180,77,255,0.25)" stroke-width="1" filter="url(#layer-glow)"/>
-  <rect x="340" y="340" width="280" height="2" rx="1" fill="#b44dff"/>
-  <rect x="340" y="340" width="160" height="28" rx="14" fill="rgba(180,77,255,0.12)"/>
-  <text x="348" y="358" text-anchor="start" fill="#cc7aff" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">APPLICATION</text>
-  <text x="435" y="358" text-anchor="start" fill="#b44dff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Application Layer</text>
+  <!-- ===== Application (Amber) ===== -->
+  <rect x="320" y="316" width="320" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="320" y="316" width="320" height="2" rx="1" fill="#f59e0b"/>
+  <rect x="320" y="316" width="100" height="22" rx="0" fill="#fffbeb"/>
+  <text x="328" y="330" text-anchor="start" fill="#f59e0b" font-family="system-ui,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">APPLICATION</text>
 
-  <rect x="380" y="370" width="200" height="40" rx="12" fill="url(#card-grad)" stroke="rgba(180,77,255,0.25)" stroke-width="1" filter="url(#card-glow)"/>
-  <rect x="380" y="370" width="200" height="3" rx="1.5" fill="#b44dff"/>
-  <text x="480" y="395" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="14" font-weight="700" letter-spacing="1">wcs-app</text>
+  <rect x="380" y="342" width="200" height="36" rx="8" fill="#ffffff" stroke="#fef3c7" stroke-width="1" filter="url(#card-shadow)"/>
+  <rect x="380" y="342" width="3" height="36" rx="1.5" fill="#f59e0b"/>
+  <text x="480" y="365" text-anchor="middle" fill="#1e293b" font-family="system-ui,sans-serif" font-size="14" font-weight="700">wcs-app</text>
 
-  <!-- ===== DEPENDENCY ARROWS ===== -->
+  <!-- ===== Dependency Arrows ===== -->
   <!-- Core → Resource-Lock -->
-  <path d="M235,154 L235,145 Q145,145 145,162" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  
+  <path d="M232,144 L232,135 Q143,135 143,152" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
   <!-- Core → Strategy-SDK -->
-  <path d="M235,154 L235,145 Q355,145 355,162" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  
+  <path d="M232,144 L232,135 Q347,135 347,152" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
   <!-- Core → Reliable-Callback -->
-  <path d="M355,118 L355,110 Q145,110 145,118" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  
+  <path d="M347,108 L347,100 Q143,100 143,108" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
   <!-- Core → Rule-Engine -->
-  <path d="M235,154 L235,200 Q535,200 620,140" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  
+  <path d="M232,144 L232,195 Q480,195 607,130" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
   <!-- Core → Plc-Starter -->
-  <path d="M235,154 L235,145 Q535,145 535,162" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  
+  <path d="M232,144 L232,135 Q607,135 607,152" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
   <!-- Core → Robot-Task-Queue -->
-  <path d="M235,154 L235,145 Q725,145 725,162" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  
+  <path d="M232,144 L232,135 Q812,135 812,152" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
   <!-- Rule-Engine → Accumulation-Pool -->
-  <path d="M620,136 L725,136" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-
+  <path d="M699,126 L719,126" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
   <!-- Reliable-Callback → Strategy-SDK -->
-  <path d="M355,136 L260,136" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M347,126 L347,120 Q252,120 252,126" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
   <!-- Various → Orchestration -->
-  <path d="M145,192 L145,220 Q290,220 290,260" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M355,192 L355,220 Q290,220 290,260" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M620,192 L620,220 Q480,220 480,260" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <path d="M810,192 L810,220 Q480,220 480,260" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  
+  <path d="M143,178 L143,200 Q290,200 290,241" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M347,178 L347,200 Q480,200 480,241" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M607,178 L607,200 Q480,200 480,241" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M812,178 L812,200 Q480,200 480,241" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
+
   <!-- Orchestration → App -->
-  <path d="M480,300 L480,340" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M480,277 L480,316" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
   <!-- App → Plc-Starter -->
-  <path d="M580,380 L620,380 Q620,200 620,192" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M580,360 L607,360 Q607,200 607,178" fill="none" stroke="#6b7280" stroke-width="1.5" marker-end="url(#arrow)"/>
 
-  <!-- ===== LEGEND ===== -->
-  <rect x="315" y="450" width="330" height="34" rx="14" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
-  <line x1="330" y1="467" x2="360" y2="467" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
-  <text x="367" y="471" text-anchor="start" fill="rgba(255,255,255,0.45)" font-family="system-ui,sans-serif" font-size="10" letter-spacing="1">DEPENDENCY (ARROW = DEPENDS ON)</text>
+  <!-- Legend -->
+  <rect x="300" y="415" width="360" height="40" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+  <circle cx="322" cy="435" r="3" fill="#3b82f6"/>
+  <text x="330" y="439" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">Foundation</text>
+  <circle cx="415" cy="435" r="3" fill="#10b981"/>
+  <text x="423" y="439" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">Domain</text>
+  <circle cx="508" cy="435" r="3" fill="#8b5cf6"/>
+  <text x="516" y="439" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">Orchestration</text>
+  <circle cx="610" cy="435" r="3" fill="#f59e0b"/>
+  <text x="618" y="439" text-anchor="start" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">Application</text>
 </svg>
