@@ -1,142 +1,179 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" style="background:#fef9f5">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 500" width="960" height="500" style="background:#080818">
   <defs>
-    <filter id="soft-shadow" x="-4%" y="-4%" width="108%" height="116%">
-      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#f472b6" flood-opacity="0.08"/>
+    <radialGradient id="bg-glow" cx="50%" cy="25%" r="75%">
+      <stop offset="0%" stop-color="#1a0a2e"/>
+      <stop offset="60%" stop-color="#0d0d24"/>
+      <stop offset="100%" stop-color="#080818"/>
+    </radialGradient>
+    
+    <filter id="glow-pink" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
     </filter>
-    <filter id="card-shadow" x="-4%" y="-4%" width="108%" height="116%">
-      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#f472b6" flood-opacity="0.06"/>
+    <filter id="glow-cyan" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
     </filter>
-    <!-- Arrow marker -->
-    <marker id="a_end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-      <path d="M0,0 L10,5 L0,10 Z" fill="#f472b6"/>
+    <filter id="card-glow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#ff2d78" flood-opacity="0.12"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#000" flood-opacity="0.3"/>
+    </filter>
+    <filter id="layer-glow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#ff2d78" flood-opacity="0.05"/>
+    </filter>
+
+    <marker id="a_pink" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="4.5" markerHeight="4.5" orient="auto">
+      <path d="M0,0 L12,6 L0,12 Z" fill="#ff2d78"/>
     </marker>
-    <!-- Layer gradients -->
-    <linearGradient id="layer-foundation" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#fdf2f8"/>
-      <stop offset="100%" stop-color="#fce7f3"/>
+
+    <!-- Layer backgrounds -->
+    <linearGradient id="bg-foundation" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1a0a2e" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#2a1040" stop-opacity="0.25"/>
     </linearGradient>
-    <linearGradient id="layer-domain" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f0fdf4"/>
-      <stop offset="100%" stop-color="#dcfce7"/>
+    <linearGradient id="bg-domain" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a2e1a" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#10402a" stop-opacity="0.25"/>
     </linearGradient>
-    <linearGradient id="layer-orch" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#fff7ed"/>
-      <stop offset="100%" stop-color="#ffedd5"/>
+    <linearGradient id="bg-orch" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a1a2e" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#102840" stop-opacity="0.25"/>
     </linearGradient>
-    <linearGradient id="layer-app" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f5f3ff"/>
-      <stop offset="100%" stop-color="#ede9fe"/>
+    <linearGradient id="bg-app" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e0a2e" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#301040" stop-opacity="0.25"/>
     </linearGradient>
-    <!-- Card gradient (highlight) -->
-    <linearGradient id="primary-grad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f472b6"/>
-      <stop offset="100%" stop-color="#ec4899"/>
+
+    <linearGradient id="card-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.08)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0.02)"/>
     </linearGradient>
   </defs>
 
-  <!-- Title area -->
-  <rect x="0" y="0" width="960" height="62" fill="#ffffff" rx="0"/>
-  <line x1="0" y1="62" x2="960" y2="62" stroke="#fce7f3" stroke-width="1"/>
+  <!-- Background -->
+  <rect x="0" y="0" width="960" height="500" fill="url(#bg-glow)"/>
+
+  <!-- Grid lines -->
+  <g opacity="0.02">
+    <line x1="0" y1="100" x2="960" y2="100" stroke="#fff" stroke-width="0.5"/>
+    <line x1="0" y1="200" x2="960" y2="200" stroke="#fff" stroke-width="0.5"/>
+    <line x1="0" y1="300" x2="960" y2="300" stroke="#fff" stroke-width="0.5"/>
+    <line x1="0" y1="400" x2="960" y2="400" stroke="#fff" stroke-width="0.5"/>
+  </g>
+
+  <!-- Title -->
+  <rect x="0" y="0" width="960" height="62" fill="rgba(255,255,255,0.02)"/>
+  <line x1="0" y1="62" x2="960" y2="62" stroke="rgba(255,45,120,0.2)" stroke-width="1"/>
   
-  <circle cx="40" cy="31" r="4" fill="#f472b6" opacity="0.7"/>
-  <circle cx="52" cy="31" r="2.5" fill="#2dd4bf" opacity="0.7"/>
+  <circle cx="38" cy="31" r="4" fill="#ff2d78" filter="url(#glow-pink)"/>
+  <circle cx="52" cy="31" r="2.5" fill="#00f5ff" filter="url(#glow-cyan)"/>
   
-  <text x="70" y="35" text-anchor="start" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="20" font-weight="700">Module Dependency Graph</text>
-  <text x="70" y="53" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="400">9 sub-modules + Strategy SDK - clean dependency direction</text>
+  <text x="70" y="35" text-anchor="start" fill="#ffffff" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="20" font-weight="700" letter-spacing="1">MODULE DEPENDENCY GRAPH</text>
+  <text x="70" y="53" text-anchor="start" fill="rgba(255,255,255,0.45)" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="400" letter-spacing="1">9 SUB-MODULES + STRATEGY SDK · CLEAN DEPENDENCY DIRECTION</text>
 
   <!-- ===== Foundation Layer ===== -->
-  <rect x="40" y="85" width="440" height="115" rx="14" fill="url(#layer-foundation)" stroke="#fbcfe8" stroke-width="1.5"/>
-  <rect x="40" y="85" width="180" height="28" rx="14" fill="#f472b6" opacity="0.12"/>
-  <text x="48" y="103" text-anchor="start" fill="#be185d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">FOUNDATION</text>
-  <text x="130" y="103" text-anchor="start" fill="#be185d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Foundation Layer</text>
+  <rect x="40" y="85" width="440" height="115" rx="16" fill="url(#bg-foundation)" stroke="rgba(255,45,120,0.2)" stroke-width="1" filter="url(#layer-glow)"/>
+  <rect x="40" y="85" width="440" height="2" rx="1" fill="#ff2d78"/>
+  <rect x="40" y="85" width="160" height="28" rx="14" fill="rgba(255,45,120,0.12)"/>
+  <text x="48" y="103" text-anchor="start" fill="#ff6ba6" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">FOUNDATION</text>
+  <text x="135" y="103" text-anchor="start" fill="#ff2d78" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Foundation Layer</text>
 
-  <rect x="55" y="118" width="180" height="36" rx="9" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="145" y="140" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">wcs-core</text>
+  <rect x="55" y="118" width="180" height="36" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.25)" stroke-width="1" filter="url(#card-glow)"/>
+  <rect x="55" y="118" width="3" height="36" rx="1.5" fill="#ff2d78"/>
+  <text x="145" y="140" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-core</text>
 
-  <rect x="260" y="118" width="190" height="36" rx="9" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="355" y="140" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">wcs-reliable-callback</text>
+  <rect x="260" y="118" width="190" height="36" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.25)" stroke-width="1" filter="url(#card-glow)"/>
+  <rect x="260" y="118" width="3" height="36" rx="1.5" fill="#ff2d78"/>
+  <text x="355" y="140" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-reliable-callback</text>
 
-  <rect x="55" y="162" width="180" height="30" rx="9" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="145" y="181" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">wcs-resource-lock</text>
+  <rect x="55" y="162" width="180" height="30" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.2)" stroke-width="1"/>
+  <text x="145" y="181" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-resource-lock</text>
 
-  <rect x="260" y="162" width="190" height="30" rx="9" fill="#ffffff" stroke="#fbcfe8" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="355" y="181" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">wcs-strategy-sdk</text>
+  <rect x="260" y="162" width="190" height="30" rx="10" fill="url(#card-grad)" stroke="rgba(255,45,120,0.2)" stroke-width="1"/>
+  <text x="355" y="181" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-strategy-sdk</text>
 
-  <!-- ===== Domain Module Layer ===== -->
-  <rect x="520" y="85" width="400" height="115" rx="14" fill="url(#layer-domain)" stroke="#bbf7d0" stroke-width="1.5"/>
-  <rect x="520" y="85" width="180" height="28" rx="14" fill="#22c55e" opacity="0.12"/>
-  <text x="528" y="103" text-anchor="start" fill="#15803d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">DOMAIN</text>
-  <text x="610" y="103" text-anchor="start" fill="#15803d" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Domain Module Layer</text>
+  <!-- ===== Domain Layer ===== -->
+  <rect x="520" y="85" width="400" height="115" rx="16" fill="url(#bg-domain)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#layer-glow)"/>
+  <rect x="520" y="85" width="400" height="2" rx="1" fill="#00ff64"/>
+  <rect x="520" y="85" width="160" height="28" rx="14" fill="rgba(0,255,100,0.1)"/>
+  <text x="528" y="103" text-anchor="start" fill="#4dff8a" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">DOMAIN</text>
+  <text x="615" y="103" text-anchor="start" fill="#00ff64" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Domain Module Layer</text>
 
-  <rect x="535" y="118" width="170" height="36" rx="9" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="620" y="140" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">wcs-rule-engine</text>
+  <rect x="535" y="118" width="170" height="36" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#card-glow)"/>
+  <rect x="535" y="118" width="3" height="36" rx="1.5" fill="#00ff64"/>
+  <text x="620" y="140" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-rule-engine</text>
 
-  <rect x="725" y="118" width="170" height="36" rx="9" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="810" y="140" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600">wcs-accumulation-pool</text>
+  <rect x="725" y="118" width="170" height="36" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.2)" stroke-width="1" filter="url(#card-glow)"/>
+  <rect x="725" y="118" width="3" height="36" rx="1.5" fill="#00ff64"/>
+  <text x="810" y="140" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">wcs-accumulation-pool</text>
 
-  <rect x="535" y="162" width="170" height="30" rx="9" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="620" y="181" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">wcs-plc-starter</text>
+  <rect x="535" y="162" width="170" height="30" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.15)" stroke-width="1"/>
+  <text x="620" y="181" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-plc-starter</text>
 
-  <rect x="725" y="162" width="170" height="30" rx="9" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="810" y="181" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">wcs-robot-task-queue</text>
+  <rect x="725" y="162" width="170" height="30" rx="10" fill="url(#card-grad)" stroke="rgba(0,255,100,0.15)" stroke-width="1"/>
+  <text x="810" y="181" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-family="system-ui,sans-serif" font-size="11" font-weight="500">wcs-robot-task-queue</text>
 
   <!-- ===== Orchestration Layer ===== -->
-  <rect x="200" y="230" width="560" height="80" rx="14" fill="url(#layer-orch)" stroke="#fed7aa" stroke-width="1.5"/>
-  <rect x="200" y="230" width="180" height="28" rx="14" fill="#f97316" opacity="0.12"/>
-  <text x="208" y="248" text-anchor="start" fill="#c2410c" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">ORCHESTRATION</text>
-  <text x="290" y="248" text-anchor="start" fill="#c2410c" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Orchestration Layer</text>
+  <rect x="200" y="230" width="560" height="80" rx="16" fill="url(#bg-orch)" stroke="rgba(0,245,255,0.2)" stroke-width="1" filter="url(#layer-glow)"/>
+  <rect x="200" y="230" width="560" height="2" rx="1" fill="#00f5ff"/>
+  <rect x="200" y="230" width="160" height="28" rx="14" fill="rgba(0,245,255,0.1)"/>
+  <text x="208" y="248" text-anchor="start" fill="#4df8ff" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">ORCHESTRATION</text>
+  <text x="295" y="248" text-anchor="start" fill="#00f5ff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Orchestration Layer</text>
 
-  <rect x="290" y="260" width="380" height="40" rx="10" fill="#ffffff" stroke="#fed7aa" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="480" y="285" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600">wcs-orchestration</text>
+  <rect x="290" y="260" width="380" height="40" rx="12" fill="url(#card-grad)" stroke="rgba(0,245,255,0.25)" stroke-width="1" filter="url(#card-glow)"/>
+  <rect x="290" y="260" width="380" height="3" rx="1.5" fill="#00f5ff"/>
+  <text x="480" y="285" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="14" font-weight="700" letter-spacing="1">wcs-orchestration</text>
 
   <!-- ===== Application Layer ===== -->
-  <rect x="340" y="340" width="280" height="80" rx="14" fill="url(#layer-app)" stroke="#c4b5fd" stroke-width="1.5"/>
-  <rect x="340" y="340" width="180" height="28" rx="14" fill="#8b5cf6" opacity="0.1"/>
-  <text x="348" y="358" text-anchor="start" fill="#6d28d9" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="11" font-weight="700">APPLICATION</text>
-  <text x="430" y="358" text-anchor="start" fill="#6d28d9" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="12" font-weight="600">Application Layer</text>
+  <rect x="340" y="340" width="280" height="80" rx="16" fill="url(#bg-app)" stroke="rgba(180,77,255,0.25)" stroke-width="1" filter="url(#layer-glow)"/>
+  <rect x="340" y="340" width="280" height="2" rx="1" fill="#b44dff"/>
+  <rect x="340" y="340" width="160" height="28" rx="14" fill="rgba(180,77,255,0.12)"/>
+  <text x="348" y="358" text-anchor="start" fill="#cc7aff" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="2">APPLICATION</text>
+  <text x="435" y="358" text-anchor="start" fill="#b44dff" font-family="system-ui,sans-serif" font-size="12" font-weight="600">Application Layer</text>
 
-  <rect x="380" y="370" width="200" height="40" rx="10" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.5" filter="url(#card-shadow)"/>
-  <text x="480" y="395" text-anchor="middle" fill="#2d1b1b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600">wcs-app</text>
+  <rect x="380" y="370" width="200" height="40" rx="12" fill="url(#card-grad)" stroke="rgba(180,77,255,0.25)" stroke-width="1" filter="url(#card-glow)"/>
+  <rect x="380" y="370" width="200" height="3" rx="1.5" fill="#b44dff"/>
+  <text x="480" y="395" text-anchor="middle" fill="#ffffff" font-family="system-ui,sans-serif" font-size="14" font-weight="700" letter-spacing="1">wcs-app</text>
 
-  <!-- ===== ARROWS (dependency direction) ===== -->
+  <!-- ===== DEPENDENCY ARROWS ===== -->
   <!-- Core → Resource-Lock -->
-  <path d="M235,154 L235,145 Q235,140 145,140 L145,162" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M235,154 L235,145 Q145,145 145,162" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
   
   <!-- Core → Strategy-SDK -->
-  <path d="M235,154 L235,145 Q355,145 355,162" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M235,154 L235,145 Q355,145 355,162" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
   
   <!-- Core → Reliable-Callback -->
-  <path d="M355,118 L355,110 Q145,110 145,118" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M355,118 L355,110 Q145,110 145,118" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
   
   <!-- Core → Rule-Engine -->
-  <path d="M235,154 L235,200 Q535,200 620,140" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M235,154 L235,200 Q535,200 620,140" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
   
   <!-- Core → Plc-Starter -->
-  <path d="M235,154 L235,145 Q535,145 535,162" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M235,154 L235,145 Q535,145 535,162" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
   
   <!-- Core → Robot-Task-Queue -->
-  <path d="M235,154 L235,145 Q725,145 725,162" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M235,154 L235,145 Q725,145 725,162" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
   
   <!-- Rule-Engine → Accumulation-Pool -->
-  <path d="M620,136 L725,136" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M620,136 L725,136" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
 
   <!-- Reliable-Callback → Strategy-SDK -->
-  <path d="M355,136 L260,136" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M355,136 L260,136" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
 
   <!-- Various → Orchestration -->
-  <path d="M145,192 L145,220 Q290,220 290,260" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
-  <path d="M355,192 L355,220 Q290,220 290,260" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
-  <path d="M620,192 L620,220 Q480,220 480,260" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
-  <path d="M810,192 L810,220 Q480,220 480,260" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M145,192 L145,220 Q290,220 290,260" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M355,192 L355,220 Q290,220 290,260" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M620,192 L620,220 Q480,220 480,260" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <path d="M810,192 L810,220 Q480,220 480,260" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
   
   <!-- Orchestration → App -->
-  <path d="M480,300 L480,340" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <path d="M480,300 L480,340" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
 
-  <!-- App back to Plc-Starter -->
-  <path d="M580,380 L620,380 Q620,200 620,192" fill="none" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
+  <!-- App → Plc-Starter -->
+  <path d="M580,380 L620,380 Q620,200 620,192" fill="none" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
 
   <!-- ===== LEGEND ===== -->
-  <rect x="355" y="450" width="250" height="32" rx="12" fill="#ffffff" stroke="#fce7f3" stroke-width="1" filter="url(#card-shadow)"/>
-  <line x1="370" y1="466" x2="395" y2="466" stroke="#f472b6" stroke-width="1.5" marker-end="url(#a_end)"/>
-  <text x="402" y="470" text-anchor="start" fill="#a08080" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif" font-size="10" font-weight="500">Dependency (arrow = depends on)</text>
+  <rect x="315" y="450" width="330" height="34" rx="14" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+  <line x1="330" y1="467" x2="360" y2="467" stroke="#ff2d78" stroke-width="1.5" marker-end="url(#a_pink)"/>
+  <text x="367" y="471" text-anchor="start" fill="rgba(255,255,255,0.45)" font-family="system-ui,sans-serif" font-size="10" letter-spacing="1">DEPENDENCY (ARROW = DEPENDS ON)</text>
 </svg>
