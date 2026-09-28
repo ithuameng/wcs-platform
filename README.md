@@ -38,60 +38,17 @@
 
 ## 🏗 架构设计
 
-```
-┌─────────────────────────────────────────────────┐
-│                    WMS 系统                        │
-│         入库单 / 出库单 / 移库 / 补货               │
-└──────────────────┬──────────────────────────────┘
-                   │ HTTP REST API
-                   ▼
-┌─────────────────────────────────────────────────┐
-│              WCS Platform (端口 12000)            │
-│                                                   │
-│  ┌──────────┐  ┌──────────┐  ┌────────────────┐ │
-│  │ WMS 协议层 │  │ RCS 协议层│  │ Dashboard/监控 │ │
-│  └─────┬────┘  └─────┬────┘  └───────┬────────┘ │
-│        │              │               │           │
-│  ┌─────▼──────────────▼───────────────▼────────┐ │
-│  │             编排调度引擎 (Orchestrator)        │ │
-│  │  场景路由 → 策略链 → 步骤构建 → 任务下发      │ │
-│  └─────┬──────────────┬───────────────┬────────┘ │
-│        │              │               │           │
-│  ┌─────▼────┐  ┌──────▼──────┐  ┌────▼────────┐ │
-│  │ 蓄单池    │  │ 资源锁      │  │ AGV 任务队列 │ │
-│  │ (缓冲)   │  │ (库位CAS)   │  │ (多巷道优先级)│ │
-│  └──────────┘  └─────────────┘  └─────────────┘ │
-│                                                   │
-│  ┌─────────────────────────────────────────────┐ │
-│  │            PLC 物联接入框架                    │ │
-│  │  S7 / Modbus / IO / RFID  ·  四层物模型      │ │
-│  │  规则引擎 · 可视化调试 · 虚拟仿真              │ │
-│  └─────────────────────────────────────────────┘ │
-└──────────────────┬──────────────────────────────┘
-                   │ HTTP + TCP
-                   ▼
-┌─────────────────────────────────────────────────┐
-│            RCS / 输送线 / 堆垛机 / RFID            │
-│             AGV 车队 · PLC · 传感器                │
-└─────────────────────────────────────────────────┘
-```
+<p align="center">
+  <img src="docs/images/architecture-overview.svg" alt="系统架构总览" width="100%">
+</p>
 
-### 分层架构（9 子模块）
+### 分层架构（10 子模块）
 
-```
-wcs-app                → 业务应用层（REST API + 模拟器）
-wcs-orchestration      → 编排调度引擎（待集成入 pom）
-wcs-rule-engine        → 场景规则引擎（策略链）
-wcs-accumulation-pool  → 蓄单池框架
-wcs-resource-lock      → 库位资源锁
-wcs-robot-task-queue   → 多 AGV 任务队列
-wcs-reliable-callback  → 可靠回调框架
-wcs-strategy-sdk       → 策略插件 SDK（SPI）
-wcs-plc-starter        → PLC 物联接入框架
-wcs-core               → 共享领域模型 + SPI + 工具
-```
+<p align="center">
+  <img src="docs/images/module-dependency.svg" alt="模块依赖图谱" width="100%">
+</p>
 
-依赖方向：`accumulation-pool → orchestration → rule-engine → resource-lock / strategy-sdk`，`reliable-callback` 只依赖 `core`，无循环依赖。
+依赖方向：`wcs-accumulation-pool → wcs-orchestration → wcs-rule-engine → wcs-resource-lock / wcs-strategy-sdk`，`wcs-reliable-callback` 只依赖 `wcs-core`，全系统无循环依赖。
 
 ---
 
@@ -99,43 +56,9 @@ wcs-core               → 共享领域模型 + SPI + 工具
 
 ### 任务调度全景
 
-```
-WMS 下发入库/出库/移库/补货指令
-       │
-       ▼
-  WmsController → WmsTaskService → TaskCommandService
-       │
-       ├──→ 蓄单池（积压时缓冲，按热力巷道加权排序）
-       │         └──→ AccumulationTimer 定时释放 → TaskOrchestrator
-       │
-       └──→ 即时执行 → TaskOrchestrator
-                         │
-                    ┌────┴────┐
-                    │         │
-              场景路由    策略链(SPI)
-                    │         │
-                    └────┬────┘
-                         │
-                   位置锁 CAS
-                    (resource-lock)
-                         │
-                   TaskPlanStore
-                   内存+DB 双写
-                         │
-                   AgvTaskQueue
-                 (巷道优先级调度)
-                         │
-                   StepExecutor
-                 ┌─────┼─────┐
-                 │     │     │
-           Validate Lock Dispatch
-                 │     │     │
-           ┌──────┴─────┴─────┴──────┐
-           │     等待 RCS 回调        │
-           └──────────┬──────────────┘
-                      │
-                 WmsCallbackService → 通知 WMS
-```
+<p align="center">
+  <img src="docs/images/task-flow.svg" alt="任务调度流程" width="100%">
+</p>
 
 ### 5 阶段步骤执行
 
