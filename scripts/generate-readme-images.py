@@ -1,157 +1,144 @@
 #!/usr/bin/env python3
-"""Generate clean SVG diagrams for WCS Platform README."""
-import os, math
+"""Generate polished SVG diagrams for WCS Platform README — v2 modern card style."""
+import os
 
 OUT = r"e:/wcs-platform/docs/images"
 os.makedirs(OUT, exist_ok=True)
 
-# === Style constants (Notion Clean, blue-white) ===
 F = "system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
-C = {
-    "bg": "#fafbfc",
-    "border": "#dfe3e8",
-    "text": "#1f2937",
-    "sub": "#6b7280",
-    "sect_bg": "#f3f4f6",
-    "sect_border": "#e5e7eb",
-    "sect_label": "#374151",
-    "node": "#ffffff",
-    "node_border": "#93c5fd",
-    "node_text": "#1e40af",
-    "accent": "#2563eb",
-    "arrow": "#3b82f6",
-    "arrow_async": "#9ca3af",
-    "arrow_fb": "#8b5cf6",
+
+# === Modern color palette (Tailwind-inspired, one hue per layer) ===
+P = {
+    #         bg-light        border-light    accent       title           text            card-border   card-text
+    "amber":  ("#fffbeb",     "#fde68a",      "#f59e0b",   "#92400e",      "#b45309",      "#fbbf24",     "#92400e"),
+    "blue":   ("#eff6ff",     "#bfdbfe",      "#3b82f6",   "#1e40af",      "#2563eb",      "#93c5fd",     "#1e40af"),
+    "teal":   ("#f0fdfa",     "#ccfbf1",      "#14b8a6",   "#115e59",      "#0d9488",      "#5eead4",     "#115e59"),
+    "emerald":("#ecfdf5",     "#a7f3d0",      "#10b981",   "#065f46",      "#059669",      "#6ee7b7",     "#065f46"),
+    "sky":    ("#f0f9ff",     "#bae6fd",      "#0ea5e9",   "#0c4a6e",      "#0284c7",      "#7dd3fc",     "#0c4a6e"),
+    "violet": ("#f5f3ff",     "#ddd6fe",      "#8b5cf6",   "#4c1d95",      "#7c3aed",      "#a78bfa",     "#4c1d95"),
+    "purple": ("#faf5ff",     "#d8b4fe",      "#a855f7",   "#581c87",      "#9333ea",      "#c084fc",     "#581c87"),
+    "rose":   ("#fff1f2",     "#fecdd3",      "#e11d48",   "#881337",      "#be123c",      "#fda4af",     "#881337"),
+    "slate":  ("#f1f5f9",     "#cbd5e1",      "#64748b",   "#1e293b",      "#475569",      "#94a3b8",     "#1e293b"),
 }
 
+SUB = "#64748b"
+TITLE = "#0f172a"
+
 def esc(t):
-    """Escape text for SVG XML."""
-    return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return str(t).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
 
-def mk_rect(x, y, w, h, rx=6, fill=None, stroke=None, sw=1.5):
-    f = fill or C["node"]
-    s = stroke or C["node_border"]
-    return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{f}" stroke="{s}" stroke-width="{sw}"/>'
+def shadow_filter():
+    return (
+        '<filter id="sh" x="-4%" y="-8%" width="108%" height="120%">'
+        '<feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="rgb(0 0 0 / 0.08)"/>'
+        '</filter>'
+    )
 
-def mk_text(x, y, t, size=13, weight="600", color=None, anchor="middle"):
-    c = color or C["node_text"]
-    return f'<text x="{x}" y="{y}" text-anchor="{anchor}" fill="{c}" font-family="{F}" font-size="{size}" font-weight="{weight}">{esc(t)}</text>'
+def arrow_markers():
+    return (
+        '<defs>\n'
+        + '\n'.join(
+            f'<marker id="a_{k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">'
+            f'<path d="M0,0 L10,5 L0,10 Z" fill="{v[2]}"/></marker>'
+            for k, v in P.items()
+        )
+        + '\n</defs>'
+    )
 
-def mk_container(x, y, w, h, label):
+def card(x, y, w, h, pal_key, label, sub=""):
+    """Card with left accent bar and shadow."""
+    p = P[pal_key]
     parts = [
-        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{C["sect_bg"]}" stroke="{C["sect_border"]}" stroke-width="1"/>',
-        f'<rect x="{x+1}" y="{y+1}" width="8" height="18" rx="3" fill="{C["accent"]}"/>',
-        mk_text(x + 20, y + 16, label, 11, "700", C["sect_label"], "start"),
+        '<g filter="url(#sh)">',
+        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="#fff" stroke="{p[5]}" stroke-width="1"/>',
+        f'<rect x="{x+2}" y="{y+5}" width="4" height="{h-10}" rx="2" fill="{p[2]}"/>',
+        f'<text x="{x+16}" y="{y+h/2+4}" text-anchor="start" fill="{p[6]}" font-family="{F}" font-size="13" font-weight="600">{esc(label)}</text>',
     ]
-    return "\n".join(parts)
+    if sub:
+        parts.append(f'<text x="{x+16}" y="{y+h/2+18}" text-anchor="start" fill="{SUB}" font-family="{F}" font-size="10" font-weight="400">{esc(sub)}</text>')
+    parts.append('</g>')
+    return '\n'.join(parts)
 
-def mk_arrow(x1, y1, x2, y2, label="", color=None, dash=None):
-    """Generate an orthogonal arrow path. Supports horizontal, vertical, L-shaped."""
-    color = color or C["arrow"]
-    dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
-    marker = "url(#mk_a)" if color == C["arrow"] else "url(#mk_async)"
-    if color == C["arrow_fb"]:
-        marker = "url(#mk_fb)"
+def container(x, y, w, h, label, pal_key):
+    """Layer container: light tinted bg + thin top accent line."""
+    p = P[pal_key]
+    return '\n'.join([
+        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{p[0]}" stroke="{p[1]}" stroke-width="1"/>',
+        f'<path d="M{x+8},{y+1} L{x+w-8},{y+1}" stroke="{p[2]}" stroke-width="2.5" stroke-linecap="round"/>',
+        f'<text x="{x+16}" y="{y+22}" text-anchor="start" fill="{p[3]}" font-family="{F}" font-size="12" font-weight="700">{esc(label)}</text>',
+    ])
 
-    dx = x2 - x1
-    dy = y2 - y1
-    pad = 10  # minimum straight segment
-
-    parts = []
+def arrow(x1, y1, x2, y2, label="", pal_key="amber", dash=""):
+    """Orthogonal arrow with pill label."""
+    p = P[pal_key]
+    c = p[2]
+    mid = f'url(#a_{pal_key})'
+    dash_a = f' stroke-dasharray="{dash}"' if dash else ""
+    dx, dy = x2 - x1, y2 - y1
     if abs(dx) < 2:
-        # Vertical
-        parts.append(f'M{x1},{y1} L{x2},{y2}')
+        path = f'M{x1},{y1} L{x2},{y2}'
     elif abs(dy) < 2:
-        # Horizontal
-        parts.append(f'M{x1},{y1} L{x2},{y2}')
+        path = f'M{x1},{y1} L{x2},{y2}'
     else:
         mx = (x1 + x2) / 2
         if abs(dy) > abs(dx):
-            # Vertical dominant: L-shape
             mp = y1 + dy * 0.4
-            parts.append(f'M{x1},{y1} L{x1},{mp} L{x2},{mp} L{x2},{y2}')
+            path = f'M{x1},{y1} L{x1},{mp} L{x2},{mp} L{x2},{y2}'
         else:
-            # Horizontal dominant: L-shape
             mp = x1 + dx * 0.4
-            parts.append(f'M{x1},{y1} L{mp},{y1} L{mp},{y2} L{x2},{y2}')
-
-    svg = f'<path d="{" ".join(parts)}" fill="none" stroke="{color}" stroke-width="1.5"{dash_attr} marker-end="{marker}"/>'
+            path = f'M{x1},{y1} L{mp},{y1} L{mp},{y2} L{x2},{y2}'
+    svg = f'<path d="{path}" fill="none" stroke="{c}" stroke-width="1.5"{dash_a} marker-end="{mid}"/>'
     if label:
         mx = (x1 + x2) / 2
         my = (y1 + y2) / 2
-        # Background pill for label
-        tw = len(label) * 6.5 + 10
-        svg += f'<rect x="{mx - tw/2}" y="{my - 8}" width="{tw}" height="16" rx="8" fill="{C["bg"]}" stroke="{C["border"]}" stroke-width="0.5"/>'
-        svg += mk_text(mx, my + 3, label, 9, "500", color)
+        tw = len(label) * 6.5 + 12
+        svg += f'<rect x="{mx-tw/2}" y="{my-9}" width="{tw}" height="18" rx="9" fill="#fff" stroke="{c}" stroke-width="0.5"/>'
+        svg += f'<text x="{mx}" y="{my+4}" text-anchor="middle" fill="{c}" font-family="{F}" font-size="9" font-weight="600">{esc(label)}</text>'
     return svg
 
-def mk_legend(items, x, y):
-    """Render legend items horizontally."""
-    svg = '<rect x="{}" y="{}" width="{}" height="26" rx="6" fill="{}" stroke="{}" stroke-width="0.5"/>'.format(
-        x - 10, y - 5, sum(180 for _ in items) + 20, C["bg"], C["border"])
+def legend(items, x, y):
+    """Compact legend row."""
+    total_w = sum(130 for _ in items) + 20
+    svg = f'<rect x="{x-10}" y="{y-5}" width="{total_w}" height="26" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.5"/>'
     cx = x
     for item in items:
-        dash_attr = f' stroke-dasharray="{item.get("dash","")}"' if item.get("dash") else ""
-        marker = f'url(#mk_{item.get("mid","a")})'
-        svg += f'<path d="M{cx},{y+6} L{cx+24},{y+6}" stroke="{item["c"]}" stroke-width="1.5"{dash_attr} marker-end="{marker}"/>'
-        svg += mk_text(cx + 30, y + 9, item["t"], 10, "500", C["sub"], "start")
-        cx += 180
+        p = P[item.get("pk", "amber")]
+        c = p[2]
+        d = f' stroke-dasharray="{item.get("d","")}"' if item.get("d") else ""
+        m = f'url(#a_{item.get("pk","amber")})'
+        svg += f'<path d="M{cx},{y+6} L{cx+20},{y+6}" stroke="{c}" stroke-width="1.5"{d} marker-end="{m}"/>'
+        svg += f'<text x="{cx+26}" y="{y+9}" text-anchor="start" fill="{SUB}" font-family="{F}" font-size="10" font-weight="500">{item["t"]}</text>'
+        cx += 130
     return svg
 
-def write_svg(name, title, subtitle, w, h, containers, nodes, arrows, legend_items, node_details=None):
-    """Assemble full SVG."""
-    markers = f'''<defs>
-    <marker id="mk_a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0,0 L10,5 L0,10 Z" fill="{C["arrow"]}"/>
-    </marker>
-    <marker id="mk_async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0,0 L10,5 L0,10 Z" fill="{C["arrow_async"]}"/>
-    </marker>
-    <marker id="mk_fb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0,0 L10,5 L0,10 Z" fill="{C["arrow_fb"]}"/>
-    </marker>
-    <filter id="shadow" x="-2%" y="-2%" width="104%" height="108%">
-      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-opacity="0.08"/>
-    </filter>
-  </defs>'''
-
+def write_svg(name, title, subtitle, w, h, containers, nodes, arrows, legend_items, hl_nodes=None, hl_pk="sky"):
+    """Assemble full SVG with all components."""
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" style="background:{C["bg"]}">',
-        markers,
-        mk_text(w / 2, 32, title, 20, "700", C["text"]),
-        mk_text(w / 2, 54, subtitle, 13, "500", C["sub"]),
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" style="background:#fff">',
+        shadow_filter(),
+        arrow_markers(),
+        f'<text x="{w/2}" y="30" text-anchor="middle" fill="{TITLE}" font-family="{F}" font-size="20" font-weight="700">{esc(title)}</text>',
+        f'<text x="{w/2}" y="52" text-anchor="middle" fill="{SUB}" font-family="{F}" font-size="13" font-weight="400">{esc(subtitle)}</text>',
     ]
-
-    # Draw containers
     for con in containers:
-        parts.append(mk_container(con[0], con[1], con[2], con[3], con[4]))
+        parts.append(container(*con))
 
-    # Draw nodes
-    nd = node_details or {}
+    hl = hl_nodes or set()
     for n in nodes:
-        nid, x, y, nw, nh, lab = n[0], n[1], n[2], n[3], n[4], n[5]
-        sub = n[6] if len(n) > 6 else None
-        fill = nd.get(nid, {}).get("fill", C["node"])
-        parts.append(f'<g filter="url(#shadow)">')
-        parts.append(mk_rect(x, y, nw, nh, 5, fill))
-        parts.append(mk_text(x + nw / 2, y + nh / 2 + 4, lab, 12 if sub else 13))
-        if sub:
-            parts.append(mk_text(x + nw / 2, y + nh + 13, sub, 9, "400", C["sub"]))
-        parts.append("</g>")
+        nid = n[0]
+        pk = n[6] if len(n) > 6 else (hl_pk if nid in hl else None)
+        pk = pk or "slate"
+        parts.append(card(n[1], n[2], n[3], n[4], pk, n[5], n[7] if len(n) > 7 else ""))
 
-    # Draw arrows
     for a in arrows:
-        if len(a) >= 6:
-            parts.append(mk_arrow(a[0], a[1], a[2], a[3], a[4], a[5], a[6] if len(a) > 6 else None))
-        elif len(a) >= 5:
-            parts.append(mk_arrow(a[0], a[1], a[2], a[3], a[4]))
-        else:
-            parts.append(mk_arrow(a[0], a[1], a[2], a[3]))
+        ao = a[4] if len(a) > 4 else ""
+        ap = a[5] if len(a) > 5 else "slate"
+        ad = a[6] if len(a) > 6 else ""
+        parts.append(arrow(a[0], a[1], a[2], a[3], ao, ap, ad))
 
-    # Legend
     if legend_items:
-        lx = w / 2 - (len(legend_items) * 180) / 2
-        parts.append(mk_legend(legend_items, lx, h - 35))
+        lx = w / 2 - (len(legend_items) * 130) / 2
+        parts.append(legend(legend_items, lx, h - 35))
 
     parts.append("</svg>")
     svg = "\n".join(parts)
@@ -166,94 +153,63 @@ def write_svg(name, title, subtitle, w, h, containers, nodes, arrows, legend_ite
 # =====================================================================
 # DIAGRAM 1: System Architecture Overview
 # =====================================================================
-def container_center(con_x, con_w, content_w):
-    """Center content horizontally within a container."""
-    return con_x + (con_w - content_w) / 2
-
 W1, H1 = 960, 620
 
 con1 = [
-    (40, 90, 880, 80, "1. External Systems"),
-    (40, 200, 880, 80, "2. WCS Application Layer"),
-    (40, 310, 880, 110, "3. Framework Module Layer"),
-    (40, 450, 880, 80, "4. Infrastructure Layer"),
+    (40, 90, 880, 80, "1. External Systems", "amber"),
+    (40, 200, 880, 80, "2. WCS Application Layer", "blue"),
+    (40, 310, 880, 110, "3. Framework Module Layer", "emerald"),
+    (40, 450, 880, 80, "4. Infrastructure Layer", "purple"),
 ]
 
-nd1 = []
-# Layer 1: Ext
-nd1.append(("wms", 160, 108, 180, 44, "WMS"))
-nd1.append(("rcs", 620, 108, 180, 44, "RCS"))
-# Layer 2: App
-nd1.append(("api", 100, 218, 160, 44, "API / Protocol"))
-nd1.append(("dash", 400, 218, 160, 44, "Dashboard"))
-nd1.append(("aop", 650, 218, 200, 44, "Audit / API Log AOP"))
-# Layer 3: Framework
-nd1.append(("orch", 60, 330, 190, 40, "Orchestration Engine", "TaskOrch / StepExec"))
-nd1.append(("rule", 290, 330, 150, 40, "Rule Engine", "Scene Route / SPI"))
-nd1.append(("lock", 470, 330, 150, 40, "Resource Lock", "Location CAS"))
-nd1.append(("queue", 650, 330, 130, 40, "AgvTaskQueue", "Multi-aisle"))
-nd1.append(("plc", 810, 330, 100, 40, "PLC IoT", "S7/Modbus"))
-nd1.append(("pool", 100, 388, 140, 36, "Acc Pool", "Buffer/Sort"))
-nd1.append(("cb", 280, 388, 150, 36, "Reliable Callback", "Backoff"))
-nd1.append(("sdk", 470, 388, 150, 36, "Strategy SDK", "Plugin SPI"))
-nd1.append(("core", 660, 388, 130, 36, "wcs-core", "Shared / Utils"))
-# Layer 4: Infra
-nd1.append(("db", 180, 468, 160, 44, "MySQL"))
-nd1.append(("devices", 560, 468, 220, 44, "AGV Fleet / PLC / Sensors"))
+nd1 = [
+    ("wms",    160, 108, 180, 44, "WMS",           "amber"),
+    ("rcs",    620, 108, 180, 44, "RCS",           "amber"),
+    ("api",    100, 218, 160, 44, "API / Protocol", "blue"),
+    ("dash",   400, 218, 160, 44, "Dashboard",      "blue"),
+    ("aop",    650, 218, 200, 44, "Audit / API Log AOP", "blue"),
+    ("orch",   60, 330, 190, 40, "Orchestration Engine", "sky",    "TaskOrch / StepExec"),
+    ("rule",   290, 330, 150, 40, "Rule Engine",     "emerald", "Scene Route / SPI"),
+    ("lock",   470, 330, 150, 40, "Resource Lock",   "emerald", "Location CAS"),
+    ("queue",  650, 330, 130, 40, "AgvTaskQueue",    "emerald", "Multi-aisle"),
+    ("plc",    810, 330, 100, 40, "PLC IoT",         "emerald", "S7/Modbus"),
+    ("pool",   100, 388, 140, 36, "Acc Pool",        "teal",    "Buffer/Sort"),
+    ("cb",     280, 388, 150, 36, "Reliable Callback", "teal",  "Backoff"),
+    ("sdk",    470, 388, 150, 36, "Strategy SDK",    "teal",    "Plugin SPI"),
+    ("core",   660, 388, 130, 36, "wcs-core",        "sky",     "Shared / Utils"),
+    ("db",     180, 468, 160, 44, "MySQL",           "purple"),
+    ("devices",560, 468, 220, 44, "AGV Fleet / PLC / Sensors", "purple"),
+]
 
 arr1 = [
-    # WMS -> API
-    (250, 152, 180, 218),
-    # API -> Dashboard
-    (260, 240, 480, 240),
-    # API -> Orchestration
-    (180, 262, 155, 330),
-    # API -> Rule
-    (260, 240, 365, 350),
-    # API -> Lock
-    (260, 240, 545, 350),
-    # API -> Queue
-    (260, 240, 715, 350),
-    # API -> PLC
-    (260, 240, 860, 350),
-    # API -> RCS
-    (260, 240, 710, 152, "dispatch", C["arrow"]),
-    # Pool -> Orch
-    (170, 424, 155, 370),
-    # CB -> Orch
-    (355, 424, 250, 370),
-    # SDK -> Rule
-    (545, 424, 440, 370),
-    # Rule -> Lock
-    (365, 370, 545, 370),
-    # Core -> Orch
-    (725, 424, 250, 370),
-    # Core -> PLC
-    (660, 424, 860, 370),
-    # Lock -> DB
-    (545, 370, 260, 490),
-    # PLC -> Devices
-    (860, 370, 670, 490),
-    # Queue -> RCS
-    (715, 370, 710, 152),
-    # Orch -> CB
-    (155, 370, 355, 424),
+    (250, 152, 180, 218),                      # WMS -> API
+    (260, 240, 480, 240),                      # API -> Dashboard
+    (180, 262, 155, 330, "", "emerald"),       # API -> Orch
+    (260, 240, 365, 350, "", "emerald"),       # API -> Rule
+    (260, 240, 545, 350, "", "emerald"),       # API -> Lock
+    (260, 240, 715, 350, "", "emerald"),       # API -> Queue
+    (260, 240, 860, 350, "", "emerald"),       # API -> PLC
+    (260, 240, 710, 152, "dispatch", "amber"), # API -> RCS
+    (170, 424, 155, 370, "", "teal"),          # Pool -> Orch
+    (355, 424, 250, 370, "", "teal"),          # CB -> Orch
+    (545, 424, 440, 370, "", "teal"),          # SDK -> Rule
+    (365, 370, 545, 370, "", "emerald"),       # Rule -> Lock
+    (725, 424, 250, 370, "", "sky"),           # Core -> Orch
+    (660, 424, 860, 370, "", "sky"),           # Core -> PLC
+    (545, 370, 260, 490, "", "purple"),        # Lock -> DB
+    (860, 370, 670, 490, "", "purple"),        # PLC -> Devices
+    (715, 370, 710, 152, "", "emerald"),       # Queue -> RCS
+    (155, 370, 355, 424, "", "teal"),          # Orch -> CB
 ]
 
-# Highlight orchestration & core
-d1 = {
-    "orch": {"fill": "#eff6ff"},
-    "core": {"fill": "#eff6ff"},
-}
-
 l1 = [
-    {"t": "Control flow", "c": C["arrow"], "mid": "a"},
-    {"t": "Intra-layer", "c": C["arrow_async"], "mid": "async", "dash": "5,3"},
+    {"t": "Control flow", "pk": "amber"},
+    {"t": "Intra-layer", "pk": "emerald"},
 ]
 
 write_svg("architecture-overview.svg", "WCS Platform Architecture",
           "4-layer structure: External Systems to Infrastructure", W1, H1,
-          con1, nd1, arr1, l1, d1)
+          con1, nd1, arr1, l1, hl_nodes={"orch","core"}, hl_pk="sky")
 
 
 # =====================================================================
@@ -262,59 +218,58 @@ write_svg("architecture-overview.svg", "WCS Platform Architecture",
 W2, H2 = 960, 700
 
 con2 = [
-    (40, 90, 880, 80, "Phase 1: Task Receiving"),
-    (40, 200, 880, 100, "Phase 2: Orchestration & Dispatch"),
-    (40, 330, 880, 140, "Phase 3: Step Execution (5-stage)"),
-    (40, 500, 880, 100, "Phase 4: Callback & Completion"),
+    (40, 90, 880, 80, "Phase 1: Task Receiving", "rose"),
+    (40, 200, 880, 100, "Phase 2: Orchestration & Dispatch", "amber"),
+    (40, 330, 880, 140, "Phase 3: Step Execution (5-stage)", "teal"),
+    (40, 500, 880, 100, "Phase 4: Callback & Completion", "violet"),
 ]
 
 nd2 = [
-    ("wms_in", 80, 108, 160, 44, "WMS Command"),
-    ("wms_svc", 320, 108, 180, 44, "WmsTaskService"),
-    ("cmd_svc", 580, 108, 180, 44, "TaskCommandService"),
-    ("pool", 80, 225, 150, 44, "Accumulation Pool"),
-    ("orch2", 300, 225, 180, 44, "TaskOrchestrator"),
-    ("loc2", 560, 225, 160, 44, "Location Lock (CAS)"),
-    ("queue2", 760, 225, 140, 44, "AgvTaskQueue"),
-    ("s1", 90, 368, 90, 34, "Validate"),
-    ("s2", 210, 368, 90, 34, "Lock"),
-    ("s3", 330, 368, 90, 34, "Dispatch"),
-    ("s4", 450, 368, 90, 34, "Wait"),
-    ("s5", 570, 368, 90, 34, "Callback"),
-    ("rcb", 80, 525, 180, 44, "RCS Callback Handler"),
-    ("wcb", 340, 525, 180, 44, "WmsCallbackService"),
-    ("done", 600, 525, 160, 44, "Notify WMS"),
+    ("wms_in",  80, 108, 160, 44, "WMS Command",        "rose"),
+    ("wms_svc", 320, 108, 180, 44, "WmsTaskService",     "rose"),
+    ("cmd_svc", 580, 108, 180, 44, "TaskCommandService",  "rose"),
+    ("pool",    80, 225, 150, 44, "Accumulation Pool",   "amber"),
+    ("orch2",   300, 225, 180, 44, "TaskOrchestrator",   "amber"),
+    ("loc2",    560, 225, 160, 44, "Location Lock (CAS)", "amber"),
+    ("queue2",  760, 225, 140, 44, "AgvTaskQueue",       "amber"),
+    ("s1",      90, 368, 90, 34, "Validate",             "teal"),
+    ("s2",      210, 368, 90, 34, "Lock",                "teal"),
+    ("s3",      330, 368, 90, 34, "Dispatch",            "teal"),
+    ("s4",      450, 368, 90, 34, "Wait",                "teal"),
+    ("s5",      570, 368, 90, 34, "Callback",            "teal"),
+    ("rcb",     80, 525, 180, 44, "RCS Callback Handler", "violet"),
+    ("wcb",     340, 525, 180, 44, "WmsCallbackService",  "violet"),
+    ("done",    600, 525, 160, 44, "Notify WMS",          "violet"),
 ]
 
 arr2 = [
-    (160, 152, 320, 130), (410, 130, 580, 130),
-    (670, 152, 155, 225, "buffer", C["arrow_async"], "5,3"),
-    (670, 130, 390, 225, "instant"),
-    (155, 269, 390, 225, "release", C["arrow_async"], "5,3"),
-    (390, 269, 560, 247), (390, 269, 760, 247),
-    (760, 269, 135, 368), (180, 385, 210, 385),
-    (300, 385, 330, 385), (420, 385, 450, 385),
-    (540, 385, 570, 385),
-    (615, 402, 170, 525), (260, 547, 340, 547),
-    (520, 547, 600, 547),
-    (680, 569, 160, 152, "complete", C["arrow_fb"]),
+    (160, 152, 320, 130, "", "rose"),
+    (410, 130, 580, 130, "", "rose"),
+    (670, 152, 155, 225, "buffer", "amber", "5,3"),
+    (670, 130, 390, 225, "instant", "amber"),
+    (155, 269, 390, 225, "release", "amber", "5,3"),
+    (390, 269, 560, 247, "", "amber"),
+    (390, 269, 760, 247, "", "amber"),
+    (760, 269, 135, 368, "", "teal"),
+    (180, 385, 210, 385, "", "teal"),
+    (300, 385, 330, 385, "", "teal"),
+    (420, 385, 450, 385, "", "teal"),
+    (540, 385, 570, 385, "", "teal"),
+    (615, 402, 170, 525, "", "violet"),
+    (260, 547, 340, 547, "", "violet"),
+    (520, 547, 600, 547, "", "violet"),
+    (680, 569, 160, 152, "complete", "violet"),
 ]
 
-# Highlight the queue and orch
-d2 = {
-    "orch2": {"fill": "#eff6ff"},
-    "queue2": {"fill": "#eff6ff"},
-}
-
 l2 = [
-    {"t": "Control flow", "c": C["arrow"], "mid": "a"},
-    {"t": "Async flow", "c": C["arrow_async"], "mid": "async", "dash": "5,3"},
-    {"t": "Feedback", "c": C["arrow_fb"], "mid": "fb"},
+    {"t": "Control flow", "pk": "amber"},
+    {"t": "Async flow",   "pk": "amber", "d": "5,3"},
+    {"t": "Feedback",     "pk": "violet"},
 ]
 
 write_svg("task-flow.svg", "Task Dispatch Flow",
           "4-stage pipeline: WMS command to AGV execution and callback", W2, H2,
-          con2, nd2, arr2, l2, d2)
+          con2, nd2, arr2, l2)
 
 
 # =====================================================================
@@ -323,61 +278,49 @@ write_svg("task-flow.svg", "Task Dispatch Flow",
 W3, H3 = 960, 520
 
 con3 = [
-    (40, 90, 440, 120, "Foundation Layer"),
-    (520, 90, 400, 120, "Domain Module Layer"),
-    (180, 240, 580, 80, "Orchestration Layer"),
-    (320, 350, 320, 80, "Application Layer"),
+    (40, 90, 440, 120, "Foundation Layer", "slate"),
+    (520, 90, 400, 120, "Domain Module Layer", "emerald"),
+    (180, 240, 580, 80, "Orchestration Layer", "blue"),
+    (320, 350, 320, 80, "Application Layer", "amber"),
 ]
 
 nd3 = [
-    ("core_m", 50, 108, 200, 36, "wcs-core"),
-    ("sdk_m", 290, 160, 160, 36, "wcs-strategy-sdk"),
-    ("lock_m", 70, 160, 160, 36, "wcs-resource-lock"),
-    ("cb_m", 290, 108, 170, 36, "wcs-reliable-callback"),
-    ("re_m", 540, 108, 160, 36, "wcs-rule-engine"),
-    ("ap_m", 730, 108, 160, 36, "wcs-accumulation-pool"),
-    ("pl_m", 555, 160, 140, 36, "wcs-plc-starter"),
-    ("rq_m", 730, 160, 160, 36, "wcs-robot-task-queue"),
-    ("or_m", 280, 258, 280, 42, "wcs-orchestration"),
-    ("app_m", 380, 368, 200, 42, "wcs-app"),
+    ("core_m", 50, 108, 200, 36, "wcs-core",           "sky"),
+    ("sdk_m",  290, 160, 160, 36, "wcs-strategy-sdk",  "slate"),
+    ("lock_m", 70, 160, 160, 36, "wcs-resource-lock",  "slate"),
+    ("cb_m",   290, 108, 170, 36, "wcs-reliable-callback", "slate"),
+    ("re_m",   540, 108, 160, 36, "wcs-rule-engine",   "emerald"),
+    ("ap_m",   730, 108, 160, 36, "wcs-accumulation-pool", "emerald"),
+    ("pl_m",   555, 160, 140, 36, "wcs-plc-starter",   "emerald"),
+    ("rq_m",   730, 160, 160, 36, "wcs-robot-task-queue", "emerald"),
+    ("or_m",   280, 258, 280, 42, "wcs-orchestration", "blue"),
+    ("app_m",  380, 368, 200, 42, "wcs-app",           "amber"),
 ]
 
 arr3 = [
-    # -> core
-    (230, 196, 250, 126),  # lock -> core
-    (460, 126, 250, 126),  # cb -> core
-    (540, 126, 250, 126),  # re -> core
-    (730, 126, 250, 126),  # ap -> core
-    (695, 196, 250, 162),  # pl -> core
-    (730, 196, 250, 162),  # rq -> core
-    # -> sdk
-    (620, 144, 450, 178),  # re -> sdk
-    # -> lock (from re)
-    (540, 144, 230, 178),
-    # -> or (domain modules depend on or)
-    (730, 144, 420, 258),  # ap -> or
-    (540, 144, 420, 258),  # re -> or
-    (730, 196, 420, 258),  # rq -> or
-    (460, 144, 420, 258),  # cb -> or
-    (230, 196, 420, 258),  # lock -> or
-    # app -> or
-    (480, 368, 420, 300),
-    # app -> pl
-    (580, 368, 695, 196),
+    (230, 196, 250, 126, "", "slate"),
+    (460, 126, 250, 126, "", "slate"),
+    (540, 126, 250, 126, "", "slate"),
+    (730, 126, 250, 126, "", "slate"),
+    (695, 196, 250, 162, "", "slate"),
+    (730, 196, 250, 162, "", "slate"),
+    (620, 144, 450, 178, "", "emerald"),
+    (540, 144, 230, 178, "", "emerald"),
+    (730, 144, 420, 258, "", "emerald"),
+    (540, 144, 420, 258, "", "emerald"),
+    (730, 196, 420, 258, "", "emerald"),
+    (460, 144, 420, 258, "", "slate"),
+    (230, 196, 420, 258, "", "slate"),
+    (480, 368, 420, 300, "", "blue"),
+    (580, 368, 695, 196, "", "amber"),
 ]
 
-d3 = {
-    "core_m": {"fill": "#dbeafe"},
-    "or_m": {"fill": "#dbeafe"},
-    "app_m": {"fill": "#fef3c7"},
-}
-
 l3 = [
-    {"t": "Dependency (arrow = depends on)", "c": C["arrow"], "mid": "a"},
+    {"t": "Dependency (arrow = depends on)", "pk": "emerald"},
 ]
 
 write_svg("module-dependency.svg", "Module Dependency Graph",
           "9 sub-modules + Strategy SDK - clean dependency direction", W3, H3,
-          con3, nd3, arr3, l3, d3)
+          con3, nd3, arr3, l3)
 
 print("\n=== ALL 3 DIAGRAMS GENERATED ===")

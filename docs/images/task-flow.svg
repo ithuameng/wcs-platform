@@ -1,107 +1,120 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" width="960" height="700" style="background:#fafbfc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" width="960" height="700" style="background:#fff">
+<filter id="sh" x="-4%" y="-8%" width="108%" height="120%"><feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="rgb(0 0 0 / 0.08)"/></filter>
 <defs>
-    <marker id="mk_a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0,0 L10,5 L0,10 Z" fill="#3b82f6"/>
-    </marker>
-    <marker id="mk_async" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0,0 L10,5 L0,10 Z" fill="#9ca3af"/>
-    </marker>
-    <marker id="mk_fb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0,0 L10,5 L0,10 Z" fill="#8b5cf6"/>
-    </marker>
-    <filter id="shadow" x="-2%" y="-2%" width="104%" height="108%">
-      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-opacity="0.08"/>
-    </filter>
-  </defs>
-<text x="480.0" y="32" text-anchor="middle" fill="#1f2937" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="20" font-weight="700">Task Dispatch Flow</text>
-<text x="480.0" y="54" text-anchor="middle" fill="#6b7280" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="500">4-stage pipeline: WMS command to AGV execution and callback</text>
-<rect x="40" y="90" width="880" height="80" rx="8" fill="#f3f4f6" stroke="#e5e7eb" stroke-width="1"/>
-<rect x="41" y="91" width="8" height="18" rx="3" fill="#2563eb"/>
-<text x="60" y="106" text-anchor="start" fill="#374151" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="11" font-weight="700">Phase 1: Task Receiving</text>
-<rect x="40" y="200" width="880" height="100" rx="8" fill="#f3f4f6" stroke="#e5e7eb" stroke-width="1"/>
-<rect x="41" y="201" width="8" height="18" rx="3" fill="#2563eb"/>
-<text x="60" y="216" text-anchor="start" fill="#374151" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="11" font-weight="700">Phase 2: Orchestration &amp; Dispatch</text>
-<rect x="40" y="330" width="880" height="140" rx="8" fill="#f3f4f6" stroke="#e5e7eb" stroke-width="1"/>
-<rect x="41" y="331" width="8" height="18" rx="3" fill="#2563eb"/>
-<text x="60" y="346" text-anchor="start" fill="#374151" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="11" font-weight="700">Phase 3: Step Execution (5-stage)</text>
-<rect x="40" y="500" width="880" height="100" rx="8" fill="#f3f4f6" stroke="#e5e7eb" stroke-width="1"/>
-<rect x="41" y="501" width="8" height="18" rx="3" fill="#2563eb"/>
-<text x="60" y="516" text-anchor="start" fill="#374151" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="11" font-weight="700">Phase 4: Callback &amp; Completion</text>
-<g filter="url(#shadow)">
-<rect x="80" y="108" width="160" height="44" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="160.0" y="134.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WMS Command</text>
+<marker id="a_amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#f59e0b"/></marker>
+<marker id="a_blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#3b82f6"/></marker>
+<marker id="a_teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#14b8a6"/></marker>
+<marker id="a_emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#10b981"/></marker>
+<marker id="a_sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#0ea5e9"/></marker>
+<marker id="a_violet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#8b5cf6"/></marker>
+<marker id="a_purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#a855f7"/></marker>
+<marker id="a_rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#e11d48"/></marker>
+<marker id="a_slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 Z" fill="#64748b"/></marker>
+</defs>
+<text x="480.0" y="30" text-anchor="middle" fill="#0f172a" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="20" font-weight="700">Task Dispatch Flow</text>
+<text x="480.0" y="52" text-anchor="middle" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="400">4-stage pipeline: WMS command to AGV execution and callback</text>
+<rect x="40" y="90" width="880" height="80" rx="8" fill="#fff1f2" stroke="#fecdd3" stroke-width="1"/>
+<path d="M48,91 L912,91" stroke="#e11d48" stroke-width="2.5" stroke-linecap="round"/>
+<text x="56" y="112" text-anchor="start" fill="#881337" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">Phase 1: Task Receiving</text>
+<rect x="40" y="200" width="880" height="100" rx="8" fill="#fffbeb" stroke="#fde68a" stroke-width="1"/>
+<path d="M48,201 L912,201" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
+<text x="56" y="222" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">Phase 2: Orchestration &amp; Dispatch</text>
+<rect x="40" y="330" width="880" height="140" rx="8" fill="#f0fdfa" stroke="#ccfbf1" stroke-width="1"/>
+<path d="M48,331 L912,331" stroke="#14b8a6" stroke-width="2.5" stroke-linecap="round"/>
+<text x="56" y="352" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">Phase 3: Step Execution (5-stage)</text>
+<rect x="40" y="500" width="880" height="100" rx="8" fill="#f5f3ff" stroke="#ddd6fe" stroke-width="1"/>
+<path d="M48,501 L912,501" stroke="#8b5cf6" stroke-width="2.5" stroke-linecap="round"/>
+<text x="56" y="522" text-anchor="start" fill="#4c1d95" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="12" font-weight="700">Phase 4: Callback &amp; Completion</text>
+<g filter="url(#sh)">
+<rect x="80" y="108" width="160" height="44" rx="6" fill="#fff" stroke="#fda4af" stroke-width="1"/>
+<rect x="82" y="113" width="4" height="34" rx="2" fill="#e11d48"/>
+<text x="96" y="134.0" text-anchor="start" fill="#881337" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WMS Command</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="320" y="108" width="180" height="44" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="410.0" y="134.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WmsTaskService</text>
+<g filter="url(#sh)">
+<rect x="320" y="108" width="180" height="44" rx="6" fill="#fff" stroke="#fda4af" stroke-width="1"/>
+<rect x="322" y="113" width="4" height="34" rx="2" fill="#e11d48"/>
+<text x="336" y="134.0" text-anchor="start" fill="#881337" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WmsTaskService</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="580" y="108" width="180" height="44" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="670.0" y="134.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">TaskCommandService</text>
+<g filter="url(#sh)">
+<rect x="580" y="108" width="180" height="44" rx="6" fill="#fff" stroke="#fda4af" stroke-width="1"/>
+<rect x="582" y="113" width="4" height="34" rx="2" fill="#e11d48"/>
+<text x="596" y="134.0" text-anchor="start" fill="#881337" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">TaskCommandService</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="80" y="225" width="150" height="44" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="155.0" y="251.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Accumulation Pool</text>
+<g filter="url(#sh)">
+<rect x="80" y="225" width="150" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
+<rect x="82" y="230" width="4" height="34" rx="2" fill="#f59e0b"/>
+<text x="96" y="251.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Accumulation Pool</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="300" y="225" width="180" height="44" rx="5" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="390.0" y="251.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">TaskOrchestrator</text>
+<g filter="url(#sh)">
+<rect x="300" y="225" width="180" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
+<rect x="302" y="230" width="4" height="34" rx="2" fill="#f59e0b"/>
+<text x="316" y="251.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">TaskOrchestrator</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="560" y="225" width="160" height="44" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="640.0" y="251.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Location Lock (CAS)</text>
+<g filter="url(#sh)">
+<rect x="560" y="225" width="160" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
+<rect x="562" y="230" width="4" height="34" rx="2" fill="#f59e0b"/>
+<text x="576" y="251.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Location Lock (CAS)</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="760" y="225" width="140" height="44" rx="5" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="830.0" y="251.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">AgvTaskQueue</text>
+<g filter="url(#sh)">
+<rect x="760" y="225" width="140" height="44" rx="6" fill="#fff" stroke="#fbbf24" stroke-width="1"/>
+<rect x="762" y="230" width="4" height="34" rx="2" fill="#f59e0b"/>
+<text x="776" y="251.0" text-anchor="start" fill="#92400e" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">AgvTaskQueue</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="90" y="368" width="90" height="34" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="135.0" y="389.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Validate</text>
+<g filter="url(#sh)">
+<rect x="90" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
+<rect x="92" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
+<text x="106" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Validate</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="210" y="368" width="90" height="34" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="255.0" y="389.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Lock</text>
+<g filter="url(#sh)">
+<rect x="210" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
+<rect x="212" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
+<text x="226" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Lock</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="330" y="368" width="90" height="34" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="375.0" y="389.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Dispatch</text>
+<g filter="url(#sh)">
+<rect x="330" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
+<rect x="332" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
+<text x="346" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Dispatch</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="450" y="368" width="90" height="34" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="495.0" y="389.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Wait</text>
+<g filter="url(#sh)">
+<rect x="450" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
+<rect x="452" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
+<text x="466" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Wait</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="570" y="368" width="90" height="34" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="615.0" y="389.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Callback</text>
+<g filter="url(#sh)">
+<rect x="570" y="368" width="90" height="34" rx="6" fill="#fff" stroke="#5eead4" stroke-width="1"/>
+<rect x="572" y="373" width="4" height="24" rx="2" fill="#14b8a6"/>
+<text x="586" y="389.0" text-anchor="start" fill="#115e59" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Callback</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="80" y="525" width="180" height="44" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="170.0" y="551.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">RCS Callback Handler</text>
+<g filter="url(#sh)">
+<rect x="80" y="525" width="180" height="44" rx="6" fill="#fff" stroke="#a78bfa" stroke-width="1"/>
+<rect x="82" y="530" width="4" height="34" rx="2" fill="#8b5cf6"/>
+<text x="96" y="551.0" text-anchor="start" fill="#4c1d95" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">RCS Callback Handler</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="340" y="525" width="180" height="44" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="430.0" y="551.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WmsCallbackService</text>
+<g filter="url(#sh)">
+<rect x="340" y="525" width="180" height="44" rx="6" fill="#fff" stroke="#a78bfa" stroke-width="1"/>
+<rect x="342" y="530" width="4" height="34" rx="2" fill="#8b5cf6"/>
+<text x="356" y="551.0" text-anchor="start" fill="#4c1d95" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">WmsCallbackService</text>
 </g>
-<g filter="url(#shadow)">
-<rect x="600" y="525" width="160" height="44" rx="5" fill="#ffffff" stroke="#93c5fd" stroke-width="1.5"/>
-<text x="680.0" y="551.0" text-anchor="middle" fill="#1e40af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Notify WMS</text>
+<g filter="url(#sh)">
+<rect x="600" y="525" width="160" height="44" rx="6" fill="#fff" stroke="#a78bfa" stroke-width="1"/>
+<rect x="602" y="530" width="4" height="34" rx="2" fill="#8b5cf6"/>
+<text x="616" y="551.0" text-anchor="start" fill="#4c1d95" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">Notify WMS</text>
 </g>
-<path d="M160,152 L224.0,152 L224.0,130 L320,130" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M410,130 L580,130" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M670,152 L464.0,152 L464.0,225 L155,225" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#mk_async)"/><rect x="388.0" y="180.5" width="49.0" height="16" rx="8" fill="#fafbfc" stroke="#dfe3e8" stroke-width="0.5"/><text x="412.5" y="191.5" text-anchor="middle" fill="#9ca3af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="500">buffer</text>
-<path d="M670,130 L558.0,130 L558.0,225 L390,225" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/><rect x="502.25" y="169.5" width="55.5" height="16" rx="8" fill="#fafbfc" stroke="#dfe3e8" stroke-width="0.5"/><text x="530.0" y="180.5" text-anchor="middle" fill="#3b82f6" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="500">instant</text>
-<path d="M155,269 L249.0,269 L249.0,225 L390,225" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#mk_async)"/><rect x="244.75" y="239.0" width="55.5" height="16" rx="8" fill="#fafbfc" stroke="#dfe3e8" stroke-width="0.5"/><text x="272.5" y="250.0" text-anchor="middle" fill="#9ca3af" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="500">release</text>
-<path d="M390,269 L458.0,269 L458.0,247 L560,247" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M390,269 L538.0,269 L538.0,247 L760,247" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M760,269 L510.0,269 L510.0,368 L135,368" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M180,385 L210,385" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M300,385 L330,385" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M420,385 L450,385" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M540,385 L570,385" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M615,402 L437.0,402 L437.0,525 L170,525" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M260,547 L340,547" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M520,547 L600,547" fill="none" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/>
-<path d="M680,569 L472.0,569 L472.0,152 L160,152" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#mk_fb)"/><rect x="389.0" y="352.5" width="62.0" height="16" rx="8" fill="#fafbfc" stroke="#dfe3e8" stroke-width="0.5"/><text x="420.0" y="363.5" text-anchor="middle" fill="#8b5cf6" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="500">complete</text>
-<rect x="200.0" y="660" width="560" height="26" rx="6" fill="#fafbfc" stroke="#dfe3e8" stroke-width="0.5"/><path d="M210.0,671 L234.0,671" stroke="#3b82f6" stroke-width="1.5" marker-end="url(#mk_a)"/><text x="240.0" y="674" text-anchor="start" fill="#6b7280" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Control flow</text><path d="M390.0,671 L414.0,671" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#mk_async)"/><text x="420.0" y="674" text-anchor="start" fill="#6b7280" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Async flow</text><path d="M570.0,671 L594.0,671" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#mk_fb)"/><text x="600.0" y="674" text-anchor="start" fill="#6b7280" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Feedback</text>
+<path d="M160,152 L224.0,152 L224.0,130 L320,130" fill="none" stroke="#e11d48" stroke-width="1.5" marker-end="url(#a_rose)"/>
+<path d="M410,130 L580,130" fill="none" stroke="#e11d48" stroke-width="1.5" marker-end="url(#a_rose)"/>
+<path d="M670,152 L464.0,152 L464.0,225 L155,225" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_amber)"/><rect x="387.0" y="179.5" width="51.0" height="18" rx="9" fill="#fff" stroke="#f59e0b" stroke-width="0.5"/><text x="412.5" y="192.5" text-anchor="middle" fill="#f59e0b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="600">buffer</text>
+<path d="M670,130 L558.0,130 L558.0,225 L390,225" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/><rect x="501.25" y="168.5" width="57.5" height="18" rx="9" fill="#fff" stroke="#f59e0b" stroke-width="0.5"/><text x="530.0" y="181.5" text-anchor="middle" fill="#f59e0b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="600">instant</text>
+<path d="M155,269 L249.0,269 L249.0,225 L390,225" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_amber)"/><rect x="243.75" y="238.0" width="57.5" height="18" rx="9" fill="#fff" stroke="#f59e0b" stroke-width="0.5"/><text x="272.5" y="251.0" text-anchor="middle" fill="#f59e0b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="600">release</text>
+<path d="M390,269 L458.0,269 L458.0,247 L560,247" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/>
+<path d="M390,269 L538.0,269 L538.0,247 L760,247" fill="none" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/>
+<path d="M760,269 L510.0,269 L510.0,368 L135,368" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
+<path d="M180,385 L210,385" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
+<path d="M300,385 L330,385" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
+<path d="M420,385 L450,385" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
+<path d="M540,385 L570,385" fill="none" stroke="#14b8a6" stroke-width="1.5" marker-end="url(#a_teal)"/>
+<path d="M615,402 L437.0,402 L437.0,525 L170,525" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/>
+<path d="M260,547 L340,547" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/>
+<path d="M520,547 L600,547" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/>
+<path d="M680,569 L472.0,569 L472.0,152 L160,152" fill="none" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/><rect x="388.0" y="351.5" width="64.0" height="18" rx="9" fill="#fff" stroke="#8b5cf6" stroke-width="0.5"/><text x="420.0" y="364.5" text-anchor="middle" fill="#8b5cf6" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="9" font-weight="600">complete</text>
+<rect x="275.0" y="660" width="410" height="26" rx="6" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.5"/><path d="M285.0,671 L305.0,671" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#a_amber)"/><text x="311.0" y="674" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Control flow</text><path d="M415.0,671 L435.0,671" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a_amber)"/><text x="441.0" y="674" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Async flow</text><path d="M545.0,671 L565.0,671" stroke="#8b5cf6" stroke-width="1.5" marker-end="url(#a_violet)"/><text x="571.0" y="674" text-anchor="start" fill="#64748b" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="10" font-weight="500">Feedback</text>
 </svg>
