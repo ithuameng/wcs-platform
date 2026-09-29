@@ -402,7 +402,7 @@ const isDragging = ref(false);
 const crossHL = provideCrossHighlight();
 
 // plc-nav: 设备管理 → 变量点表 跳转
-const plcNav = providePlcNav(() => navigateTo("plcVariable"));
+providePlcNav(() => navigateTo("plcVariable"));
 
 // ===== 全屏模式 =====
 const isFullscreen = ref(false);
