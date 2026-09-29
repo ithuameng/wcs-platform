@@ -98,6 +98,7 @@ async function loadAll() {
     toast("error", e?.message || "加载 RFID 数据失败");
   } finally {
     loading.value = false;
+    startPoll(); // 加载完成后恢复轮询
   }
 }
 
@@ -112,14 +113,20 @@ async function loadVariables() {
 }
 
 async function loadValues() {
-  if (!selectedCode.value) return;
+  const code = selectedCode.value;
+  if (!code) return;
   try {
     // 只读取启用了轮询的变量，避免 pullEnable=false 的变量也被轮询读取
     const varNames = variables.value.filter((v) => v.pollEnable !== false).map((v) => v.varName);
     if (varNames.length) {
-      const values = await readVarsBatch(selectedCode.value, varNames);
+      const values = await readVarsBatch(code, varNames);
+      // 异步完成后设备已被切换 → 丢弃过期响应，防止飞行中旧请求覆盖新数据
+      if (selectedCode.value !== code) return;
       varValues.value = values;
     }
+
+    // 异步完成后设备已被切换 → 丢弃
+    if (selectedCode.value !== code) return;
 
     // 更新关键字段 UI
     epc.value = varValues.value["EPC"] ?? varValues.value["epc"] ?? "";
@@ -152,14 +159,25 @@ async function loadValues() {
       }
     }
   } catch (e: any) {
-    // 读取失败时保持旧数据
+    // 异步失败且设备已被切换 → 丢弃
+    if (selectedCode.value !== code) return;
     connected.value = false;
   }
 }
 
 function selectDevice(code: string) {
+  stopPoll(); // 停掉旧轮询，防止飞行中请求回来覆盖数据
   selectedCode.value = code;
   tagHistory.value.clear();
+  // 立即清空上一台设备的数据
+  varValues.value = {};
+  epc.value = "";
+  currentTags.value = [];
+  tagCount.value = 0;
+  antenna.value = 0;
+  rssi.value = 0;
+  lastReadTime.value = "--";
+  connected.value = false;
   loadAll();
 }
 
@@ -251,7 +269,7 @@ function rssiColor(val: number): string {
       </div>
 
       <div class="filters">
-        <select v-model="selectedCode" class="input sel-dev" @change="selectDevice(selectedCode)">
+        <select :value="selectedCode" class="input sel-dev" @change="selectDevice(($event.target as HTMLSelectElement).value)">
           <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">
             {{ d.deviceCode }}（{{ d.deviceName }}）
           </option>
