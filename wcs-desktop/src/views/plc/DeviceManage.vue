@@ -161,9 +161,13 @@ function onViewVars(d: PlcDevice) {
 }
 
 async function onDelete(d: PlcDevice) {
+  if (d.enabled) {
+    toast("error", `设备 ${d.deviceCode}（${d.deviceName}）仍处于启用状态，请先停用后再删除`);
+    return;
+  }
   const ok = await confirm({
     title: "删除设备",
-    message: `确定删除设备 ${d.deviceCode}（${d.deviceName}）？其变量点表不会被自动删除。`,
+    message: `确定删除设备 ${d.deviceCode}（${d.deviceName}）？其关联的变量点表数据将一并删除，且不可恢复。`,
     danger: true,
     confirmText: "确认删除",
   });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, onMounted, watch } from "vue";
 import {
   Plus,
   RefreshCw,
@@ -62,19 +62,7 @@ async function fetchData() {
 const protocolFilter = ref("");
 watch(protocolFilter, () => { fetchData(); });
 
-const polling = ref<number>(0);
-let timer: any = null;
-function startPoll() {
-  stopPoll();
-  if (polling.value <= 0) return;
-  timer = setInterval(fetchData, polling.value * 1000);
-}
-function stopPoll() {
-  if (timer) { clearInterval(timer); timer = null; }
-}
-onMounted(() => { fetchData(); startPoll(); });
-onBeforeUnmount(stopPoll);
-watch(polling, () => startPoll());
+onMounted(fetchData);
 
 function deviceCount(productCode: string) {
   return devices.value.filter((d) => d.productCode === productCode).length;
@@ -302,10 +290,6 @@ function totalDiffCount(): number {
         <select v-model="protocolFilter" class="input">
           <option value="">全部协议</option>
           <option v-for="p in PLC_PROTOCOLS" :key="p" :value="p">{{ PLC_PROTOCOL_TEXT[p] }}</option>
-        </select>
-        <select v-model.number="polling" class="input sel-sm">
-          <option :value="0">不自动刷新</option>
-          <option :value="5">5s 刷新</option>
         </select>
         <button class="btn" :disabled="loading" @click="fetchData">
           <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
@@ -575,7 +559,6 @@ function totalDiffCount(): number {
 .stat.s-dev .num { color: var(--info); }
 .stat .lbl { font-size: 12px; color: var(--text-2); }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sel-sm { width: 120px; }
 .upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }

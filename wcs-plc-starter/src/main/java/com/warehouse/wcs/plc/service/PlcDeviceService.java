@@ -312,12 +312,22 @@ public class PlcDeviceService {
     }
 
     public boolean delete(String deviceCode) {
+        PlcDeviceEntity entity = getByDeviceCode(deviceCode);
+        if (entity == null) {
+            return false;
+        }
+        // 校验：启用中的设备必须先停用才能删除
+        if (Boolean.TRUE.equals(entity.getEnabled())) {
+            throw new IllegalArgumentException("设备仍处于启用状态，请先停用后再删除: " + deviceCode);
+        }
         LambdaQueryWrapper<PlcDeviceEntity> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(PlcDeviceEntity::getDeviceCode, deviceCode);
         int rows = mapper.delete(wrapper);
         if (rows > 0) {
             cache.remove(deviceCode);
-            log.info("PLC 设备已删除: {}", deviceCode);
+            // 联动删除该设备关联的变量点表
+            int varRows = variableService.deleteByDeviceCode(deviceCode);
+            log.info("PLC 设备已删除: {}, 联动删除变量点表 {} 条", deviceCode, varRows);
             return true;
         }
         return false;

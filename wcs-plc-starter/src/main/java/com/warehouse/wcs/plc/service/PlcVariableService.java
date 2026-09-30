@@ -98,6 +98,18 @@ public class PlcVariableService {
         return false;
     }
 
+    /** 删除某设备下的全部变量点表（删除设备时联动清理） */
+    public int deleteByDeviceCode(String deviceCode) {
+        LambdaQueryWrapper<PlcVariableEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(PlcVariableEntity::getDeviceCode, deviceCode);
+        int rows = mapper.delete(wrapper);
+        if (rows > 0) {
+            reloadCache();
+            log.info("PLC 变量已按设备删除: deviceCode={}, count={}", deviceCode, rows);
+        }
+        return rows;
+    }
+
     /** 更新已有变量（按 id） */
     public void update(PlcVariableEntity entity) {
         mapper.updateById(entity);
