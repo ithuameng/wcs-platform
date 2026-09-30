@@ -104,7 +104,7 @@ public class PlcPollEngine {
             // IO 设备（MODBUS_IO）由 IoPollEngine 统一轮询，这里跳过避免重复读取/重复事件
             // RFID 设备（RFID_MODBUS）的 EPC/盘点读取是"动作"而非"点位"：每次读都会触发一次
             // 完整盘点（阻塞且耗时），高频后台轮询会压垮真实读写器并阻塞本引擎的全局调度，
-            // 盘点由 RfidAutoPollEngine 独立线程按 wcs.plc.rfid.auto-poll-interval-ms 持续自动执行，
+            // 盘点由 RfidAutoPollEngine 独立线程按 wcs.rfid.auto-poll-interval-ms 持续自动执行，
             // 这里同样跳过，避免与自动盘点引擎重复触发
             PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
             if (dev != null && ("MODBUS_IO".equalsIgnoreCase(dev.getProtocol())

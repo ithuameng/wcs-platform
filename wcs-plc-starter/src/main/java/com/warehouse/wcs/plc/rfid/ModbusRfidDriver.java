@@ -54,7 +54,7 @@ public class ModbusRfidDriver implements PlcDriver {
     private final long snapshotFreshMs;
 
     public ModbusRfidDriver(RfidInventoryService inventoryService, RfidRegisterAccessor accessor,
-                            @Value("${wcs.plc.rfid.snapshot-fresh-ms:2000}") long snapshotFreshMs) {
+                            @Value("${wcs.rfid.snapshot-fresh-ms:2000}") long snapshotFreshMs) {
         this.inventoryService = inventoryService;
         this.accessor = accessor;
         this.snapshotFreshMs = Math.max(0, snapshotFreshMs);

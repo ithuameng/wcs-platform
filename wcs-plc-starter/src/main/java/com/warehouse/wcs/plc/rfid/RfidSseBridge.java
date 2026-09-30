@@ -4,6 +4,7 @@ import com.warehouse.wcs.plc.core.DeviceOfflineDetector;
 import com.warehouse.wcs.plc.core.PlcDataEvent;
 import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.enums.PlcDataType;
+import com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.sse.SsePushService;
 import org.slf4j.Logger;
@@ -49,6 +50,8 @@ public class RfidSseBridge {
     private final ModbusRfidDriver rfidDriver;
     private final PlcDeviceService deviceService;
     private final DeviceOfflineDetector offlineDetector;
+    /** RFID Modbus TCP 连接管理器：connected 判定以真实 socket 连接状态为准 */
+    private final ModbusRfidConnectionManager connectionManager;
 
     /** deviceCode → 最近一次盘点 payload（含 EPC 串与辅助字段），供连接快照使用 */
     private final ConcurrentHashMap<String, Map<String, Object>> latestByDevice = new ConcurrentHashMap<>();
@@ -56,11 +59,13 @@ public class RfidSseBridge {
     public RfidSseBridge(SsePushService ssePush,
                          ModbusRfidDriver rfidDriver,
                          PlcDeviceService deviceService,
-                         DeviceOfflineDetector offlineDetector) {
+                         DeviceOfflineDetector offlineDetector,
+                         ModbusRfidConnectionManager connectionManager) {
         this.ssePush = ssePush;
         this.rfidDriver = rfidDriver;
         this.deviceService = deviceService;
         this.offlineDetector = offlineDetector;
+        this.connectionManager = connectionManager;
         // 连接快照：监控页建立 SSE 连接时立即补发全部 RFID 设备现状
         ssePush.registerSnapshotProvider(TOPIC, this::buildSnapshot);
         log.info("RFID → SSE 桥接已启动，推送 topic={}，连接快照提供者已注册", TOPIC);
@@ -94,14 +99,16 @@ public class RfidSseBridge {
         m.put("antenna", readInt("ANTENNA", deviceCode));
         m.put("rssi", readInt("RSSI", deviceCode));
         m.put("lastReadTime", readString("LAST_READ_TIME", deviceCode));
-        m.put("connected", !offlineDetector.isOffline(deviceCode));
+        // connected = TCP 连接真实存活 && 未被连续失败判定离线。
+        // 只用 !isOffline 有缺陷：auto-poll 关闭时无人上报成功/失败，isOffline 恒 false → 离线设备显示在线
+        m.put("connected", connectionManager.isConnected(deviceCode) && !offlineDetector.isOffline(deviceCode));
         m.put("timestamp", timestamp);
         return m;
     }
 
     /**
      * 连接快照：返回全部启用 RFID 设备的当前最新状态。
-     * 从未收到过事件的设备返回空快照占位（value 为空串，connected 取离线检测器状态）。
+     * 从未收到过事件的设备返回空快照占位（value 为空串，connected 取 TCP 连接状态 + 离线检测器状态）。
      */
     private Map<String, Object> buildSnapshot(String topic) {
         List<Map<String, Object>> devices = new ArrayList<>();

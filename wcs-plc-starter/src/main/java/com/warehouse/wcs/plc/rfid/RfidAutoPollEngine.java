@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
  * {@link com.warehouse.wcs.plc.engine.PlcPollEngine} 全局 500ms 单线程调度的问题
  * （一次盘点会把整条 PLC 轮询线程堵死，导致所有 S7/MODBUS 设备停摆）。
  *
- * <p>本引擎独立线程池 + 独立盘点间隔（{@code wcs.plc.rfid.auto-poll-interval-ms}，默认 2000ms），
+ * <p>本引擎独立线程池 + 独立盘点间隔（{@code wcs.rfid.auto-poll-interval-ms}，默认 2000ms），
  * 遍历所有 protocol=RFID_MODBUS 且启用的设备，周期性触发一次完整盘点：
  * <ul>
  *   <li>结果写入 {@link ModbusRfidDriver} 快照缓存——监控页/规则引擎读语义变量时
@@ -38,10 +38,10 @@ import java.util.stream.Collectors;
  * </ul>
  *
  * <p>开启后 RFID 数据读取完全由后端驱动，不依赖监控页面是否打开。
- * 可通过 {@code wcs.plc.rfid.auto-poll=false} 关闭（退化为仅手动触发盘点）。
+ * 可通过 {@code wcs.rfid.auto-poll=false} 关闭（退化为仅手动触发盘点）。
  */
 @Component
-@ConditionalOnProperty(prefix = "wcs.plc.rfid", name = "auto-poll", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(prefix = "wcs.rfid", name = "auto-poll", havingValue = "true", matchIfMissing = true)
 public class RfidAutoPollEngine {
 
     private static final Logger log = LoggerFactory.getLogger(RfidAutoPollEngine.class);
@@ -62,7 +62,7 @@ public class RfidAutoPollEngine {
                               PlcDataPublisher eventPublisher,
                               PlcDeviceService deviceService,
                               DeviceOfflineDetector offlineDetector,
-                              @Value("${wcs.plc.rfid.auto-poll-interval-ms:2000}") long pollIntervalMs) {
+                              @Value("${wcs.rfid.auto-poll-interval-ms:2000}") long pollIntervalMs) {
         this.rfidDriver = rfidDriver;
         this.eventPublisher = eventPublisher;
         this.deviceService = deviceService;
