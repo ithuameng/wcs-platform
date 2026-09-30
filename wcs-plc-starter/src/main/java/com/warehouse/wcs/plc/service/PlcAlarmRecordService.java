@@ -109,6 +109,22 @@ public class PlcAlarmRecordService {
     }
 
     /**
+     * 根据规则编码关闭该规则下所有活动告警（服务重启后状态机失同步的兜底恢复）
+     */
+    public int closeByRule(String ruleCode) {
+        LambdaQueryWrapper<PlcAlarmRecordEntity> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(PlcAlarmRecordEntity::getRuleCode, ruleCode)
+               .in(PlcAlarmRecordEntity::getAlarmStatus, "ACTIVE", "ACK");
+        List<PlcAlarmRecordEntity> activeAlarms = alarmMapper.selectList(wrapper);
+        for (PlcAlarmRecordEntity alarm : activeAlarms) {
+            alarm.setAlarmStatus("CLOSED");
+            alarm.setRecoveredAt(LocalDateTime.now());
+            alarmMapper.updateById(alarm);
+        }
+        return activeAlarms.size();
+    }
+
+    /**
      * 分页查询告警记录
      */
     public Map<String, Object> pageQuery(int page, int size, String deviceCode,

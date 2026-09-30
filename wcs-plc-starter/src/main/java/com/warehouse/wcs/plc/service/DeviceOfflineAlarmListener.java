@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -88,6 +89,24 @@ public class DeviceOfflineAlarmListener {
             log.error("设备恢复告警关闭失败 {}: {}", deviceCode, e.getMessage());
         }
         pushDingTalk(String.format("【WCS设备恢复】%s 已恢复在线，采集已自动恢复", deviceCode));
+    }
+
+    /**
+     * 服务重启兜底：离线判定状态机（offline/failCount）是进程内存，随重启清空。
+     * 重启后设备连上会走"全新在线"路径（prev=null），不再触发 DeviceOnlineEvent，
+     * 数据库遗留的 DEVICE_OFFLINE 活动告警因此无法自动恢复。
+     * 此处启动完成后统一关闭；若设备实际仍离线，轮询引擎会在 fail-threshold 次失败后重新建告警，闭环不破。
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+        try {
+            int closed = alarmService.closeByRule(RULE_CODE);
+            if (closed > 0) {
+                log.info("启动兜底：关闭 {} 条遗留设备离线活动告警（服务重启导致状态机失同步）", closed);
+            }
+        } catch (Exception e) {
+            log.error("启动兜底关闭遗留离线告警失败: {}", e.getMessage());
+        }
     }
 
     private void pushDingTalk(String message) {
