@@ -582,7 +582,7 @@ function totalDiffCount(): number {
 
 .body {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: 340px minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
@@ -611,11 +611,17 @@ function totalDiffCount(): number {
 }
 .prod.active .prod-ic { background: var(--primary); color: #fff; }
 .prod-main { flex: 1; min-width: 0; }
-.prod-code { font-size: 13px; font-weight: 700; color: var(--text); }
+.prod-code {
+  font-size: 13px; font-weight: 700; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .prod-name { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.prod-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.prod-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex-shrink: 0; }
 .prod-count { font-size: 11px; color: var(--text-muted); }
-.prod-ops { display: flex; gap: 3px; opacity: 0; transition: opacity 0.15s; }
+.prod-ops {
+  position: absolute; right: 8px; top: 8px;
+  display: flex; gap: 3px; opacity: 0; transition: opacity 0.15s;
+}
 .prod:hover .prod-ops { opacity: 1; }
 .op {
   width: 24px; height: 24px; display: grid; place-items: center;
