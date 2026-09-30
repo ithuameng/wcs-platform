@@ -250,12 +250,12 @@ export interface VariableHistoryResult {
 }
 
 // ==================== 常量 ====================
-export const PLC_PROTOCOLS = ["S7", "MODBUS_TCP", "MODBUS_IO", "RFID"] as const;
+export const PLC_PROTOCOLS = ["S7", "MODBUS_TCP", "MODBUS_IO", "RFID_MODBUS"] as const;
 export const PLC_PROTOCOL_TEXT: Record<string, string> = {
   S7: "西门子 S7",
   MODBUS_TCP: "Modbus TCP",
   MODBUS_IO: "IO 模块",
-  RFID: "RFID 读写器",
+  RFID_MODBUS: "RFID 读写器 (Modbus)",
 };
 
 export const PLC_TYPES = ["S7-1200", "S7-1500", "S7-300", "S7-400", "S7-200", "S7-200_SMART"] as const;

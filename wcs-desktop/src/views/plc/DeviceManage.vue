@@ -264,8 +264,7 @@ function openEdit(d: PlcDevice) {
 
 watch(() => form.value.protocol, (p) => {
   if (p === "S7" && form.value.port == null) form.value.port = 102;
-  if (p === "RFID") form.value.port = 0;
-  if (p !== "S7" && p !== "RFID" && form.value.port == null) form.value.port = 502;
+  if (p !== "S7" && form.value.port == null) form.value.port = 502;
 });
 
 async function saveForm() {
@@ -393,7 +392,7 @@ async function applyGroup() {
             <td class="mono code">{{ d.deviceCode }}</td>
             <td>{{ d.deviceName }}</td>
             <td>
-              <span class="badge" :class="d.protocol === 'S7' ? 'badge-primary' : d.protocol === 'MODBUS_IO' ? 'badge-info' : d.protocol === 'RFID' ? 'badge-success' : 'badge-warning'">
+              <span class="badge" :class="d.protocol === 'S7' ? 'badge-primary' : d.protocol === 'MODBUS_IO' ? 'badge-info' : d.protocol === 'RFID_MODBUS' ? 'badge-success' : 'badge-warning'">
                 {{ PLC_PROTOCOL_TEXT[d.protocol] || d.protocol }}
               </span>
             </td>
@@ -495,7 +494,7 @@ async function applyGroup() {
             <input v-model.number="form.slot" type="number" class="input" />
           </label>
         </template>
-        <template v-else-if="form.protocol !== 'RFID'">
+        <template v-else>
           <label class="field">
             <span class="field-lbl">Modbus 从站地址</span>
             <input v-model.number="form.modbusUnitId" type="number" class="input" />

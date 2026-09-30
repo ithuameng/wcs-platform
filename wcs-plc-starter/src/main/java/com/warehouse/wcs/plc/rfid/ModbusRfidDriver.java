@@ -1,0 +1,265 @@
+package com.warehouse.wcs.plc.rfid;
+
+import com.warehouse.wcs.plc.core.PlcDriver;
+import com.warehouse.wcs.plc.entity.PlcVariableEntity;
+import com.warehouse.wcs.plc.enums.PlcDataType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Modbus TCP RFID 读写器驱动（协议标识 {@code RFID_MODBUS}）。
+ *
+ * <p>在 {@link RfidRegisterAccessor} + {@link RfidInventoryService} 之上实现 {@link PlcDriver} 接口，
+ * 由 DriverRegistry 按协议自动注册（协议标识 {@code RFID_MODBUS}）。
+ *
+ * <p>变量地址约定（对应 t_plc_variable.var_address，
+ * 使前端 RfidMonitor.vue 无感切换）：
+ * <pre>
+ *   EPC           → 触发一次盘点，返回第一个标签的 EPC（STRING）
+ *   ALL_EPCS      → 触发一次盘点，返回全部标签 EPC 逗号分隔（STRING）
+ *   ANTENNA       → 最近一次盘点第一标签的天线 ID（INT）
+ *   RSSI          → 最近一次盘点第一标签的信号强度（INT）
+ *   TAG_COUNT     → 最近一次盘点标签数量（INT，缓存为空时触发一次盘点）
+ *   LAST_READ_EPC → 最近一次盘点第一个 EPC（STRING）
+ *   LAST_READ_TIME → 最近一次盘点时间（STRING，格式 HH:mm:ss.SSS）
+ *   INVENTORY     → 写 true 触发一次盘点；读返回最近一次标签数量（INT）
+ * </pre>
+ *
+ * <p>除此之外的 var_address 解析为寄存器地址（支持 {@code 0x0190} 十六进制或 {@code 400} 十进制），
+ * 走单寄存器直读/直写，用于操作状态、GPI、天线端口等只读寄存器的监控。
+ */
+@Component
+@ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
+public class ModbusRfidDriver implements PlcDriver {
+
+    private static final Logger log = LoggerFactory.getLogger(ModbusRfidDriver.class);
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
+
+    /** 最近一次盘点结果快照（deviceCode → snapshot），供 ANTENNA/RSSI/LAST_READ_* 读取 */
+    private final ConcurrentHashMap<String, InventorySnapshot> lastInventory = new ConcurrentHashMap<>();
+
+    private final RfidInventoryService inventoryService;
+    private final RfidRegisterAccessor accessor;
+
+    public ModbusRfidDriver(RfidInventoryService inventoryService, RfidRegisterAccessor accessor) {
+        this.inventoryService = inventoryService;
+        this.accessor = accessor;
+    }
+
+    @Override
+    public String getProtocol() {
+        return "RFID_MODBUS";
+    }
+
+    @Override
+    public Object read(String deviceCode, String address, PlcDataType type, Integer strLength) {
+        String addr = address == null ? "" : address.trim().toUpperCase();
+
+        // ============ 语义变量 ============
+        switch (addr) {
+            case "EPC":
+            case "ALL_EPCS":
+                return readAllEpc(deviceCode, addr);
+            case "TAG_COUNT":
+                return readTagCount(deviceCode);
+            case "ANTENNA":
+                return readFirstField(deviceCode, "ANTENNA", 0);
+            case "RSSI":
+                return readFirstField(deviceCode, "RSSI", 0);
+            case "LAST_READ_EPC":
+                return readLastEpc(deviceCode);
+            case "LAST_READ_TIME":
+                return readLastTime(deviceCode);
+            case "INVENTORY":
+                return readTagCount(deviceCode);
+            default:
+                break;
+        }
+
+        // ============ 寄存器直读 ============
+        int reg = parseAddress(addr);
+        int value = accessor.readRegister(deviceCode, reg);
+        return convert(value, type);
+    }
+
+    @Override
+    public void write(String deviceCode, String address, PlcDataType type, Object rawValue) {
+        String addr = address == null ? "" : address.trim().toUpperCase();
+
+        if ("INVENTORY".equals(addr)) {
+            // 写 true（或任意非零/布尔 true）触发一次盘点
+            if (toBoolean(rawValue)) {
+                inventoryService.inventory(deviceCode);
+                log.info("RFID_MODBUS INVENTORY 触发盘点 device={}", deviceCode);
+            }
+            return;
+        }
+
+        // 寄存器直写
+        int reg = parseAddress(addr);
+        int value = toRegisterValue(rawValue, type);
+        accessor.writeRegister(deviceCode, reg, value);
+        log.debug("RFID_MODBUS 写寄存器 device={} addr=0x{} value={}", deviceCode, addr, value);
+    }
+
+    @Override
+    public Map<String, Object> readVarsBatch(String deviceCode, List<PlcVariableEntity> vars) {
+        Map<String, Object> result = new HashMap<>();
+        if (vars == null) {
+            return result;
+        }
+        for (PlcVariableEntity v : vars) {
+            try {
+                Object value = read(deviceCode, v.getVarAddress(),
+                        PlcDataType.of(v.getDataType()), v.getStrLength());
+                result.put(v.getVarName(), value);
+            } catch (Exception e) {
+                log.warn("RFID_MODBUS 批量读取失败 varName={}: {}", v.getVarName(), e.getMessage());
+                result.put(v.getVarName(), null);
+            }
+        }
+        return result;
+    }
+
+    // ==================== 语义变量实现 ====================
+
+    /**
+     * 触发一次盘点；EPC 场景返回第一个标签 EPC，ALL_EPCS 返回逗号分隔全部 EPC。
+     */
+    private String readAllEpc(String deviceCode, String addr) {
+        List<TagData> tags = inventoryService.inventory(deviceCode);
+        lastInventory.put(deviceCode, new InventorySnapshot(tags, LocalTime.now()));
+        if (tags.isEmpty()) {
+            return "";
+        }
+        if ("EPC".equals(addr)) {
+            return tags.get(0).getEpcHex();
+        }
+        StringBuilder sb = new StringBuilder();
+        for (TagData t : tags) {
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(t.getEpcHex());
+        }
+        return sb.toString();
+    }
+
+    private int readTagCount(String deviceCode) {
+        InventorySnapshot snapshot = lastInventory.get(deviceCode);
+        if (snapshot == null) {
+            // 缓存为空：触发一次盘点
+            List<TagData> tags = inventoryService.inventory(deviceCode);
+            lastInventory.put(deviceCode, new InventorySnapshot(tags, LocalTime.now()));
+            return tags.size();
+        }
+        return snapshot.tags.size();
+    }
+
+    private int readFirstField(String deviceCode, String field, int def) {
+        InventorySnapshot snapshot = lastInventory.get(deviceCode);
+        if (snapshot == null || snapshot.tags.isEmpty()) {
+            return def;
+        }
+        TagData first = snapshot.tags.get(0);
+        return "RSSI".equals(field) ? first.getRssi() : first.getAntennaId();
+    }
+
+    private String readLastEpc(String deviceCode) {
+        InventorySnapshot snapshot = lastInventory.get(deviceCode);
+        if (snapshot == null || snapshot.tags.isEmpty()) {
+            return "";
+        }
+        return snapshot.tags.get(0).getEpcHex();
+    }
+
+    private String readLastTime(String deviceCode) {
+        InventorySnapshot snapshot = lastInventory.get(deviceCode);
+        return snapshot == null ? "" : snapshot.time.format(TIME_FMT);
+    }
+
+    // ==================== 工具 ====================
+
+    /**
+     * 解析寄存器地址：{@code 0x0190} 十六进制 / {@code 0190}、{@code 400} 十进制。
+     */
+    public static int parseAddress(String address) {
+        if (address == null || address.trim().isEmpty()) {
+            throw new IllegalArgumentException("寄存器地址不能为空");
+        }
+        String s = address.trim();
+        if (s.startsWith("0X") || s.startsWith("0x")) {
+            return Integer.parseInt(s.substring(2), 16);
+        }
+        return Integer.parseInt(s, 10);
+    }
+
+    /**
+     * 按 PLC 数据类型转换寄存器值。
+     */
+    private static Object convert(int value, PlcDataType type) {
+        if (type == null) {
+            return value;
+        }
+        switch (type) {
+            case BOOL:
+                return value != 0;
+            case BYTE:
+                return value & 0xFF;
+            case INT:
+                return (short) value;
+            case DINT:
+                return value;
+            default:
+                return value; // UINT/UDINT/REAL/LREAL/STRING 保留原始无符号值
+        }
+    }
+
+    private static int toRegisterValue(Object rawValue, PlcDataType type) {
+        if (rawValue == null) {
+            return 0;
+        }
+        if (rawValue instanceof Number) {
+            return ((Number) rawValue).intValue() & 0xFFFF;
+        }
+        return Integer.parseInt(String.valueOf(rawValue).trim());
+    }
+
+    private static boolean toBoolean(Object rawValue) {
+        if (rawValue == null) {
+            return false;
+        }
+        if (rawValue instanceof Boolean) {
+            return (Boolean) rawValue;
+        }
+        if (rawValue instanceof Number) {
+            return ((Number) rawValue).intValue() != 0;
+        }
+        String s = String.valueOf(rawValue).trim();
+        return "true".equalsIgnoreCase(s) || "1".equals(s);
+    }
+
+    // ==================== 内部快照 ====================
+
+    /**
+     * 一次盘点结果快照。
+     */
+    private static class InventorySnapshot {
+        final List<TagData> tags;
+        final LocalTime time;
+
+        InventorySnapshot(List<TagData> tags, LocalTime time) {
+            this.tags = tags;
+            this.time = time;
+        }
+    }
+}

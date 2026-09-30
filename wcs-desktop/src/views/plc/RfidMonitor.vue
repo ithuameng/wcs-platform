@@ -45,13 +45,16 @@ interface TagHistoryItem {
   epc: string;
   firstSeen: string;
   lastSeen: string;
+  firstSeenTs: number;
+  lastSeenTs: number;
   count: number;
   rssi: number;
   antenna: number;
 }
 const tagHistory = ref<Map<string, TagHistoryItem>>(new Map());
 const tagHistoryList = computed(() => {
-  return Array.from(tagHistory.value.values()).sort((a, b) => b.count - a.count);
+  // 默认按时间降序：最近读取到的标签排最前
+  return Array.from(tagHistory.value.values()).sort((a, b) => b.lastSeenTs - a.lastSeenTs);
 });
 const totalUniqueTags = computed(() => tagHistory.value.size);
 
@@ -77,7 +80,7 @@ async function triggerInventory() {
 async function loadDevices() {
   try {
     const all = await getDevices();
-    devices.value = all.filter((d) => d.protocol === "RFID");
+    devices.value = all.filter((d) => d.protocol === "RFID_MODBUS");
     if (!selectedCode.value && devices.value.length) {
       selectedCode.value = devices.value[0].deviceCode;
     }
@@ -112,12 +115,18 @@ async function loadVariables() {
   }
 }
 
+// 监控页显式读取的变量清单（收敛为单一盘点触发点，避免一次刷新触发多次盘点）：
+// ALL_EPCS 触发盘点并返回全部标签，ANTENNA/RSSI/LAST_READ_TIME 读取同一次盘点快照
+const RFID_WATCH_VARS = ["ALL_EPCS", "ANTENNA", "RSSI", "LAST_READ_TIME"];
+
 async function loadValues() {
   const code = selectedCode.value;
   if (!code) return;
   try {
-    // 只读取启用了轮询的变量，避免 pullEnable=false 的变量也被轮询读取
-    const varNames = variables.value.filter((v) => v.pollEnable !== false).map((v) => v.varName);
+    // 显式读取监控所需变量，不依赖 pollEnable 过滤（点表已全量关闭后台轮询，
+    // PlcPollEngine 也不轮询 RFID 设备，盘点只由此处按需发起）
+    const available = new Set(variables.value.map((v) => v.varName));
+    const varNames = RFID_WATCH_VARS.filter((n) => available.has(n));
     if (varNames.length) {
       const values = await readVarsBatch(code, varNames);
       // 异步完成后设备已被切换 → 丢弃过期响应，防止飞行中旧请求覆盖新数据
@@ -140,10 +149,12 @@ async function loadValues() {
 
     // 更新标签历史
     const now = new Date().toLocaleTimeString();
+    const nowTs = Date.now();
     for (const tag of currentTags.value) {
       const existing = tagHistory.value.get(tag);
       if (existing) {
         existing.lastSeen = now;
+        existing.lastSeenTs = nowTs;
         existing.count++;
         existing.rssi = rssi.value;
         existing.antenna = antenna.value;
@@ -152,6 +163,8 @@ async function loadValues() {
           epc: tag,
           firstSeen: now,
           lastSeen: now,
+          firstSeenTs: nowTs,
+          lastSeenTs: nowTs,
           count: 1,
           rssi: rssi.value,
           antenna: antenna.value,
@@ -308,7 +321,7 @@ function rssiColor(val: number): string {
             v-for="tag in currentTags"
             :key="tag"
             class="tag-card"
-            @click="showTagDetail(tagHistory.get(tag) ?? { epc: tag, firstSeen: '--', lastSeen: '--', count: 0, rssi, antenna })"
+            @click="showTagDetail(tagHistory.get(tag) ?? { epc: tag, firstSeen: '--', lastSeen: '--', firstSeenTs: 0, lastSeenTs: 0, count: 0, rssi, antenna })"
           >
             <div class="tag-top">
               <span class="tag-ic"><Scan :size="14" /></span>
