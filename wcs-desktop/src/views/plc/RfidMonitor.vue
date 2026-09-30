@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import {
   RefreshCw,
   Radio,
@@ -14,32 +14,160 @@ import {
   Zap,
   EyeOff,
   Copy,
+  Pause,
+  Play,
 } from "lucide-vue-next";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
-import { getDevices, getVariables, readVarsBatch, writeVar, getDeviceStatus } from "@/api/plc";
+import { getDevices, getVariables, writeVar } from "@/api/plc";
+import { createEventSource } from "@/api/sse";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 
 // ==================== 设备选择 ====================
 const devices = ref<PlcDevice[]>([]);
 const selectedCode = ref("");
-const loading = ref(false);
 const connected = ref(false);
 const lastUpdate = ref("--");
 
 const selectedDevice = computed(() => devices.value.find((d) => d.deviceCode === selectedCode.value));
 
-// ==================== 变量数据 ====================
-const variables = ref<PlcVariable[]>([]);
-const varValues = ref<Record<string, any>>({});
+// ==================== 实时推送（SSE） ====================
+/** 后端推送的单台设备盘点结果（EPC 事件与 SNAPSHOT 快照共用此结构） */
+interface DevicePayload {
+  deviceCode: string;
+  varName: string;
+  value: string;
+  prev: string;
+  tagCount: number;
+  antenna: number;
+  rssi: number;
+  lastReadTime: string;
+  connected: boolean;
+  timestamp: number;
+}
+/** deviceCode → 最近一次推送（切换设备时直接渲染缓存，无需等待下一轮） */
+const live = ref<Record<string, DevicePayload>>({});
+/** 推送连接状态：connected 已连接 / reconnecting 重连中 / paused 已暂停 */
+const pushState = ref<"connected" | "reconnecting" | "paused">("connected");
+let es: EventSource | null = null;
 
+function connectSse() {
+  closeSse();
+  es = createEventSource(["rfid"], (type, data) => {
+    if (type === "EPC") {
+      applyPayload(data as DevicePayload);
+    } else if (type === "SNAPSHOT" && Array.isArray(data?.devices)) {
+      data.devices.forEach(applyPayload);
+    }
+  }, ["EPC", "SNAPSHOT"]);
+  es.onopen = () => {
+    pushState.value = "connected";
+  };
+  es.onerror = () => {
+    pushState.value = "reconnecting";
+  };
+}
+function closeSse() {
+  if (es) {
+    es.close();
+    es = null;
+  }
+}
+/** 暂停 / 恢复实时推送 */
+function toggleLive() {
+  if (pushState.value === "paused") {
+    connectSse();
+  } else {
+    closeSse();
+    pushState.value = "paused";
+  }
+}
+
+// ==================== 变量点表 ====================
+const variables = ref<PlcVariable[]>([]);
+
+async function loadVariables() {
+  if (!selectedCode.value) return;
+  try {
+    variables.value = await getVariables(selectedCode.value);
+  } catch (e: any) {
+    // 点表可能未配置，非致命
+    variables.value = [];
+  }
+}
+
+// ==================== 数据渲染 ====================
 // 当前可见标签列表（从 ALL_EPCS 解析）
 const currentTags = ref<string[]>([]);
 const tagCount = ref(0);
-const epc = ref("");
 const antenna = ref(0);
 const rssi = ref(0);
 const lastReadTime = ref("--");
+
+/** 记录一条推送（无论是否选中该设备都缓存），选中设备则同时渲染 */
+function applyPayload(p: DevicePayload) {
+  if (!p?.deviceCode) return;
+  live.value[p.deviceCode] = p;
+  if (p.deviceCode === selectedCode.value) renderPayload(p);
+}
+
+/** 将一条设备推送渲染到当前 UI */
+function renderPayload(p: DevicePayload) {
+  connected.value = p.connected;
+  lastUpdate.value = new Date().toLocaleTimeString();
+  const allEpcs = p.value ?? "";
+  currentTags.value = allEpcs ? String(allEpcs).split(",").filter(Boolean) : [];
+  tagCount.value = p.tagCount ?? currentTags.value.length;
+  antenna.value = p.antenna ?? 0;
+  rssi.value = p.rssi ?? 0;
+  lastReadTime.value = p.lastReadTime || "--";
+
+  // 更新标签历史
+  const now = new Date().toLocaleTimeString();
+  const nowTs = Date.now();
+  for (const tag of currentTags.value) {
+    const existing = tagHistory.value.get(tag);
+    if (existing) {
+      existing.lastSeen = now;
+      existing.lastSeenTs = nowTs;
+      existing.count++;
+      existing.rssi = rssi.value;
+      existing.antenna = antenna.value;
+    } else {
+      tagHistory.value.set(tag, {
+        epc: tag,
+        firstSeen: now,
+        lastSeen: now,
+        firstSeenTs: nowTs,
+        lastSeenTs: nowTs,
+        count: 1,
+        rssi: rssi.value,
+        antenna: antenna.value,
+      });
+    }
+  }
+  trimHistory();
+}
+
+function selectDevice(code: string) {
+  selectedCode.value = code;
+  tagHistory.value.clear();
+  // 立即用缓存的最新推送渲染，无需等待下一轮数据
+  const p = live.value[code];
+  if (p) {
+    renderPayload(p);
+  } else {
+    resetUi();
+  }
+}
+function resetUi() {
+  connected.value = false;
+  currentTags.value = [];
+  tagCount.value = 0;
+  antenna.value = 0;
+  rssi.value = 0;
+  lastReadTime.value = "--";
+}
 
 // ==================== 标签历史 ====================
 interface TagHistoryItem {
@@ -81,8 +209,9 @@ async function triggerInventory() {
   try {
     await writeVar(selectedCode.value, "INVENTORY", true);
     toast("success", "盘点指令已发送");
-    // 立即读取一次最新数据
-    await loadValues();
+    // 盘点结果由后端自动推送（EPC 变化时）；立即用缓存渲染一次最新数据
+    const p = live.value[selectedCode.value];
+    if (p) renderPayload(p);
   } catch (e: any) {
     toast("error", e?.message || "盘点指令发送失败");
   } finally {
@@ -90,7 +219,7 @@ async function triggerInventory() {
   }
 }
 
-// ==================== 数据加载 ====================
+// ==================== 设备加载 ====================
 async function loadDevices() {
   try {
     const all = await getDevices();
@@ -98,136 +227,16 @@ async function loadDevices() {
     if (!selectedCode.value && devices.value.length) {
       selectedCode.value = devices.value[0].deviceCode;
     }
-    if (selectedCode.value) await loadAll();
+    await loadVariables();
+    // 数据完全由后端自动盘点 + SSE 推送驱动，前端只被动接收
+    connectSse();
   } catch (e: any) {
     toast("error", e?.message || "加载 RFID 设备失败");
   }
 }
 
-async function loadAll() {
-  if (!selectedCode.value) return;
-  loading.value = true;
-  try {
-    await loadVariables();
-    await loadValues();
-    lastUpdate.value = new Date().toLocaleTimeString();
-  } catch (e: any) {
-    toast("error", e?.message || "加载 RFID 数据失败");
-  } finally {
-    loading.value = false;
-    startPoll(); // 加载完成后恢复轮询
-  }
-}
-
-async function loadVariables() {
-  if (!selectedCode.value) return;
-  try {
-    variables.value = await getVariables(selectedCode.value);
-  } catch (e: any) {
-    // 点表可能未配置，非致命
-    variables.value = [];
-  }
-}
-
-// 监控页显式读取的变量清单（收敛为单一盘点触发点，避免一次刷新触发多次盘点）：
-// ALL_EPCS 触发盘点并返回全部标签，ANTENNA/RSSI/LAST_READ_TIME 读取同一次盘点快照
-const RFID_WATCH_VARS = ["ALL_EPCS", "ANTENNA", "RSSI", "LAST_READ_TIME"];
-
-async function loadValues() {
-  const code = selectedCode.value;
-  if (!code) return;
-  try {
-    // 设备真实连接状态由后端维护：离线时 read-batch 仍会 200 返回 null，
-    // 因此以 /device/status 为准，避免设备已离线却显示在线
-    const status = await getDeviceStatus();
-    if (selectedCode.value !== code) return;
-    connected.value = Boolean(status[code]?.connected);
-
-    // 显式读取监控所需变量，不依赖 pollEnable 过滤（点表已全量关闭后台轮询，
-    // PlcPollEngine 也不轮询 RFID 设备，盘点只由此处按需发起）
-    const available = new Set(variables.value.map((v) => v.varName));
-    const varNames = RFID_WATCH_VARS.filter((n) => available.has(n));
-    if (varNames.length) {
-      const values = await readVarsBatch(code, varNames);
-      // 异步完成后设备已被切换 → 丢弃过期响应，防止飞行中旧请求覆盖新数据
-      if (selectedCode.value !== code) return;
-      varValues.value = values;
-    }
-
-    // 异步完成后设备已被切换 → 丢弃
-    if (selectedCode.value !== code) return;
-
-    // 更新关键字段 UI
-    epc.value = varValues.value["EPC"] ?? varValues.value["epc"] ?? "";
-    const allEpcs = varValues.value["ALL_EPCS"] ?? varValues.value["all_epcs"] ?? "";
-    currentTags.value = allEpcs ? String(allEpcs).split(",").filter(Boolean) : [];
-    tagCount.value = currentTags.value.length;
-    antenna.value = varValues.value["ANTENNA"] ?? varValues.value["antenna"] ?? 0;
-    rssi.value = varValues.value["RSSI"] ?? varValues.value["rssi"] ?? 0;
-    lastReadTime.value = varValues.value["LAST_READ_TIME"] ?? varValues.value["last_read_time"] ?? "--";
-
-    // 更新标签历史
-    const now = new Date().toLocaleTimeString();
-    const nowTs = Date.now();
-    for (const tag of currentTags.value) {
-      const existing = tagHistory.value.get(tag);
-      if (existing) {
-        existing.lastSeen = now;
-        existing.lastSeenTs = nowTs;
-        existing.count++;
-        existing.rssi = rssi.value;
-        existing.antenna = antenna.value;
-      } else {
-        tagHistory.value.set(tag, {
-          epc: tag,
-          firstSeen: now,
-          lastSeen: now,
-          firstSeenTs: nowTs,
-          lastSeenTs: nowTs,
-          count: 1,
-          rssi: rssi.value,
-          antenna: antenna.value,
-        });
-      }
-    }
-    trimHistory();
-  } catch (e: any) {
-    // 异步失败且设备已被切换 → 丢弃
-    if (selectedCode.value !== code) return;
-    connected.value = false;
-  }
-}
-
-function selectDevice(code: string) {
-  stopPoll(); // 停掉旧轮询，防止飞行中请求回来覆盖数据
-  selectedCode.value = code;
-  tagHistory.value.clear();
-  // 立即清空上一台设备的数据
-  varValues.value = {};
-  epc.value = "";
-  currentTags.value = [];
-  tagCount.value = 0;
-  antenna.value = 0;
-  rssi.value = 0;
-  lastReadTime.value = "--";
-  connected.value = false;
-  loadAll();
-}
-
-// ==================== 轮询 ====================
-const polling = ref<number>(2);
-let timer: any = null;
-function startPoll() {
-  stopPoll();
-  if (polling.value <= 0) return;
-  timer = setInterval(() => loadValues(), polling.value * 1000);
-}
-function stopPoll() {
-  if (timer) { clearInterval(timer); timer = null; }
-}
-onMounted(() => { loadDevices(); startPoll(); });
-onBeforeUnmount(stopPoll);
-watch(polling, () => startPoll());
+onMounted(loadDevices);
+onBeforeUnmount(closeSse);
 
 // ==================== 标签详情抽屉 ====================
 const detailOpen = ref(false);
@@ -253,6 +262,27 @@ async function copyValue(name: string, value: unknown) {
     toast("success", `已复制 ${name}`);
   } catch {
     toast("error", "复制失败，请手动选择复制");
+  }
+}
+
+// ==================== 变量原始值 ====================
+/** 变量原始值区：从最近一次推送的 payload 取值 */
+function rawValue(name: string): string {
+  const p = live.value[selectedCode.value];
+  if (!p) return "-";
+  switch (name) {
+    case "ALL_EPCS":
+      return p.value || "-";
+    case "TAG_COUNT":
+      return p.tagCount != null ? String(p.tagCount) : "-";
+    case "ANTENNA":
+      return p.antenna != null ? String(p.antenna) : "-";
+    case "RSSI":
+      return p.rssi != null ? String(p.rssi) : "-";
+    case "LAST_READ_TIME":
+      return p.lastReadTime || "-";
+    default:
+      return (p as Record<string, any>)[name] ?? "-";
   }
 }
 
@@ -320,18 +350,20 @@ function rssiColor(val: number): string {
           </option>
           <option v-if="!devices.length" value="" disabled>暂无 RFID 设备</option>
         </select>
-        <select v-model.number="polling" class="input sel-sm">
-          <option :value="0">不自动刷新</option>
-          <option :value="1">1s 刷新</option>
-          <option :value="2">2s 刷新</option>
-          <option :value="3">3s 刷新</option>
-          <option :value="5">5s 刷新</option>
-        </select>
+        <span class="push-state" :class="'ps-' + pushState">
+          <i class="ps-dot"></i>
+          <span>{{ pushState === "connected" ? "实时推送中" : pushState === "reconnecting" ? "推送重连中" : "推送已暂停" }}</span>
+        </span>
+        <button class="btn" @click="toggleLive">
+          <Pause :size="15" v-if="pushState !== 'paused'" />
+          <Play :size="15" v-else />
+          {{ pushState === "paused" ? "恢复推送" : "暂停" }}
+        </button>
+        <button class="btn" :disabled="pushState === 'paused'" @click="connectSse">
+          <RefreshCw :size="15" /> 重新连接
+        </button>
         <button class="btn btn-primary" :disabled="!selectedCode || inventorying" @click="triggerInventory">
           <Zap :size="15" :class="{ spin: inventorying }" /> {{ inventorying ? "盘点中…" : "触发盘点" }}
-        </button>
-        <button class="btn" :disabled="loading" @click="loadAll">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
         </button>
         <button class="btn btn-danger-soft" @click="clearHistory" :disabled="!tagHistory.size">
           <EyeOff :size="15" /> 清空历史
@@ -418,8 +450,8 @@ function rssiColor(val: number): string {
         <div v-for="v in variables" :key="v.varName" class="raw-item">
           <span class="raw-name">{{ v.varName }}</span>
           <span class="raw-addr mono">{{ v.varAddress }}</span>
-          <span class="raw-val mono" :title="String(varValues[v.varName] ?? '')">{{ varValues[v.varName] ?? "-" }}</span>
-          <button class="raw-copy" title="复制值" @click="copyValue(v.varName, varValues[v.varName])">
+          <span class="raw-val mono" :title="rawValue(v.varName)">{{ rawValue(v.varName) }}</span>
+          <button class="raw-copy" title="复制值" @click="copyValue(v.varName, rawValue(v.varName))">
             <Copy :size="12" />
           </button>
         </div>
@@ -509,6 +541,15 @@ function rssiColor(val: number): string {
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sel-dev { min-width: 220px; }
 .sel-sm { width: 110px; }
+/* ===== SSE 推送状态 ===== */
+.push-state {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-2); white-space: nowrap;
+}
+.ps-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
+.ps-reconnecting .ps-dot { background: var(--warning); animation: updBlink 1.2s ease-in-out infinite; }
+.ps-paused .ps-dot { background: var(--text-muted); }
+.ps-paused { color: var(--text-muted); }
 .upd {
   margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
   font-size: 12px; color: var(--text-muted);

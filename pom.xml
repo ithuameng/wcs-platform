@@ -35,6 +35,7 @@
     <!-- 子模块：wcs-core（共享领域/工具） + wcs-plc-starter（PLC接入框架） + wcs-app（业务应用） -->
     <modules>
         <module>wcs-core</module>
+        <module>wcs-sse</module>
         <module>wcs-reliable-callback</module>
         <module>wcs-robot-task-queue</module>
         <module>wcs-accumulation-pool</module>
@@ -53,6 +54,11 @@
             <dependency>
                 <groupId>com.warehouse</groupId>
                 <artifactId>wcs-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-sse</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
