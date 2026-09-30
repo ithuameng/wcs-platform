@@ -11,7 +11,7 @@
  Target Server Version : 50744
  File Encoding         : 65001
 
- Date: 30/09/2026 09:48:09
+ Date: 30/09/2026 14:59:10
 */
 
 SET NAMES utf8mb4;
@@ -1600,11 +1600,14 @@ CREATE TABLE `t_plc_alarm_record`  (
   INDEX `idx_status`(`alarm_status`) USING BTREE,
   INDEX `idx_rule_device`(`rule_code`, `device_code`) USING BTREE,
   INDEX `idx_create_time`(`create_time`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 12 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC告警记录表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 15 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC告警记录表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_alarm_record
 -- ----------------------------
+INSERT INTO `t_plc_alarm_record` VALUES (12, 'DEVICE_OFFLINE', 'RDR-MULTI-01', NULL, 'CRITICAL', 'DEVICE_OFFLINE', 'ACTIVE', '【设备离线】RDR-MULTI-01 连续 10 次读取失败，已停止采集：RFID Modbus 连接失败: RDR-MULTI-01 -> Modbus TCP 连接失败 127.0.0.1:5033 unitId=0x1 -> Connection refused: getsockopt', '{}', '{}', NULL, NULL, NULL, NULL, '2026-09-30 14:38:26', '2026-09-30 14:38:26');
+INSERT INTO `t_plc_alarm_record` VALUES (13, 'DEVICE_OFFLINE', 'GATE-IN-01', NULL, 'CRITICAL', 'DEVICE_OFFLINE', 'ACTIVE', '【设备离线】GATE-IN-01 连续 10 次读取失败，已停止采集：RFID Modbus 连接失败: GATE-IN-01 -> Modbus TCP 连接失败 127.0.0.1:5031 unitId=0x1 -> Connection refused: getsockopt', '{}', '{}', NULL, NULL, NULL, NULL, '2026-09-30 14:38:26', '2026-09-30 14:38:26');
+INSERT INTO `t_plc_alarm_record` VALUES (14, 'DEVICE_OFFLINE', 'GATE-OUT-01', NULL, 'CRITICAL', 'DEVICE_OFFLINE', 'ACTIVE', '【设备离线】GATE-OUT-01 连续 10 次读取失败，已停止采集：RFID Modbus 连接失败: GATE-OUT-01 -> Modbus TCP 连接失败 127.0.0.1:5032 unitId=0x1 -> Connection refused: getsockopt', '{}', '{}', NULL, NULL, NULL, NULL, '2026-09-30 14:38:26', '2026-09-30 14:38:26');
 
 -- ----------------------------
 -- Table structure for t_plc_device
@@ -1632,11 +1635,14 @@ CREATE TABLE `t_plc_device`  (
   `station_mapping` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'IO工位映射(逗号分隔,8路)',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_device_code`(`device_code`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 12 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备配置表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 15 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备配置表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_device
 -- ----------------------------
+INSERT INTO `t_plc_device` VALUES (12, 'GATE-IN-01', '入库通道门 RFID 读写器', '127.0.0.1', 5031, 0, 1, NULL, 3000, 3000, 1, '入库通道门，双向天线盘点入站托盘标签', '2026-09-30 10:18:10', '2026-09-30 10:18:10', 'RFID_MODBUS', 1, 'RFID-MODBUS-STD', '入库区', NULL);
+INSERT INTO `t_plc_device` VALUES (13, 'GATE-OUT-01', '出库通道门 RFID 读写器', '127.0.0.1', 5032, 0, 1, NULL, 3000, 3000, 1, '出库通道门，双向天线盘点出站托盘标签', '2026-09-30 10:18:10', '2026-09-30 10:18:10', 'RFID_MODBUS', 1, 'RFID-MODBUS-STD', '出库区', NULL);
+INSERT INTO `t_plc_device` VALUES (14, 'RDR-MULTI-01', '多通道式读卡器', '127.0.0.1', 5033, 0, 1, NULL, 3000, 3000, 1, '4 通道（4 天线）式 UHF 读卡器，ANTENNA 返回通道号', '2026-09-30 10:18:10', '2026-09-30 10:18:10', 'RFID_MODBUS', 1, 'RFID-MODBUS-STD', '分拣区', NULL);
 
 -- ----------------------------
 -- Table structure for t_plc_device_stats
@@ -1661,12 +1667,15 @@ CREATE TABLE `t_plc_device_stats`  (
   UNIQUE INDEX `uk_device_date`(`device_code`, `stat_date`) USING BTREE,
   INDEX `idx_device_code`(`device_code`) USING BTREE,
   INDEX `idx_status`(`current_status`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 46 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备运行统计表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 49 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备运行统计表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_device_stats
 -- ----------------------------
 INSERT INTO `t_plc_device_stats` VALUES (45, 'DEV-RFID-MB-01', '2026-09-30', 0, 0, 78, 78, 0, 0, NULL, NULL, 'ONLINE', '2026-09-30 09:47:30', '2026-09-30 09:47:30');
+INSERT INTO `t_plc_device_stats` VALUES (46, 'RDR-MULTI-01', '2026-09-30', 3, 4, 0, 0, 11, 11, '2026-09-30 10:20:14', '2026-09-30 11:39:56', 'OFFLINE', '2026-09-30 10:19:05', '2026-09-30 10:19:05');
+INSERT INTO `t_plc_device_stats` VALUES (47, 'GATE-IN-01', '2026-09-30', 1, 1, 0, 0, 0, 0, '2026-09-30 10:20:21', '2026-09-30 11:39:44', 'OFFLINE', '2026-09-30 10:20:21', '2026-09-30 10:20:21');
+INSERT INTO `t_plc_device_stats` VALUES (48, 'GATE-OUT-01', '2026-09-30', 1, 1, 0, 0, 0, 0, '2026-09-30 10:20:22', '2026-09-30 11:39:44', 'OFFLINE', '2026-09-30 10:20:22', '2026-09-30 10:20:22');
 
 -- ----------------------------
 -- Table structure for t_plc_product
@@ -1691,11 +1700,12 @@ CREATE TABLE `t_plc_product`  (
   `version` int(11) NULL DEFAULT 1 COMMENT '物模型版本号，点表变更后自增，用于差量同步追溯',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_product_code`(`product_code`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 7 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC产品模板表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 8 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC产品模板表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_product
 -- ----------------------------
+INSERT INTO `t_plc_product` VALUES (7, 'RFID-MODBUS-STD', 'UHF RFID 读写器标准版(RTU-over-TCP)', 'RFID_MODBUS', NULL, NULL, 5031, 0, 1, 1, 1000, 1, '适用于通道门/多通道式 UHF 读写器，寄存器盘点语义（RTU 帧 + TCP 传输）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', 5);
 
 -- ----------------------------
 -- Table structure for t_plc_product_variable
@@ -1717,11 +1727,19 @@ CREATE TABLE `t_plc_product_variable`  (
   `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_product_var`(`product_code`, `var_name`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 73 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC产品物模型点表(设备从这里继承)' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 113 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC产品物模型点表(设备从这里继承)' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_product_variable
 -- ----------------------------
+INSERT INTO `t_plc_product_variable` VALUES (105, 'RFID-MODBUS-STD', 'EPC', 'EPC', 'STRING', 'READ', 0, 1000, 0, 0, '当前读取到的标签 EPC（单标签，读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
+INSERT INTO `t_plc_product_variable` VALUES (106, 'RFID-MODBUS-STD', 'ALL_EPCS', 'ALL_EPCS', 'STRING', 'READ', 0, 1000, 0, 0, '全部可见标签 EPC，逗号分隔（读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
+INSERT INTO `t_plc_product_variable` VALUES (107, 'RFID-MODBUS-STD', 'ANTENNA', 'ANTENNA', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的天线/通道号（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
+INSERT INTO `t_plc_product_variable` VALUES (108, 'RFID-MODBUS-STD', 'RSSI', 'RSSI', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的信号强度 dBm（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
+INSERT INTO `t_plc_product_variable` VALUES (109, 'RFID-MODBUS-STD', 'TAG_COUNT', 'TAG_COUNT', 'INT', 'READ', 0, 1000, 0, 0, '最近一次盘点标签数量（缓存为空时触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
+INSERT INTO `t_plc_product_variable` VALUES (110, 'RFID-MODBUS-STD', 'LAST_READ_EPC', 'LAST_READ_EPC', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点首个 EPC（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
+INSERT INTO `t_plc_product_variable` VALUES (111, 'RFID-MODBUS-STD', 'LAST_READ_TIME', 'LAST_READ_TIME', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点时间 HH:mm:ss.SSS（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
+INSERT INTO `t_plc_product_variable` VALUES (112, 'RFID-MODBUS-STD', 'INVENTORY', 'INVENTORY', 'BOOL', 'READ_WRITE', 0, 1000, 0, 0, '写 true 触发一次盘点；读返回最近标签数', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
 
 -- ----------------------------
 -- Table structure for t_plc_rule
@@ -1876,11 +1894,35 @@ CREATE TABLE `t_plc_variable`  (
   `deadband` double NULL DEFAULT NULL COMMENT '模拟量死区: |当前-上次上报|<死区时不发布事件不落历史',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_device_var`(`device_code`, `var_name`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 58 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量点表配置' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 103 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量点表配置' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_variable
 -- ----------------------------
+INSERT INTO `t_plc_variable` VALUES (58, 'GATE-IN-01', 'EPC', 'EPC', 'STRING', 'READ', 0, 1000, 0, 0, '当前读取到的标签 EPC（单标签，读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (59, 'GATE-IN-01', 'ALL_EPCS', 'ALL_EPCS', 'STRING', 'READ', 1, 1000, 0, 0, '全部可见标签 EPC，逗号分隔（读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 14:51:58', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (60, 'GATE-IN-01', 'ANTENNA', 'ANTENNA', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的天线/通道号（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (61, 'GATE-IN-01', 'RSSI', 'RSSI', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的信号强度 dBm（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (62, 'GATE-IN-01', 'TAG_COUNT', 'TAG_COUNT', 'INT', 'READ', 0, 1000, 0, 0, '最近一次盘点标签数量（缓存为空时触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (63, 'GATE-IN-01', 'LAST_READ_EPC', 'LAST_READ_EPC', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点首个 EPC（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (64, 'GATE-IN-01', 'LAST_READ_TIME', 'LAST_READ_TIME', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点时间 HH:mm:ss.SSS（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (65, 'GATE-IN-01', 'INVENTORY', 'INVENTORY', 'BOOL', 'READ_WRITE', 0, 1000, 0, 0, '写 true 触发一次盘点；读返回最近标签数', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (73, 'GATE-OUT-01', 'EPC', 'EPC', 'STRING', 'READ', 0, 1000, 0, 0, '当前读取到的标签 EPC（单标签，读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (74, 'GATE-OUT-01', 'ALL_EPCS', 'ALL_EPCS', 'STRING', 'READ', 1, 1000, 0, 0, '全部可见标签 EPC，逗号分隔（读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 14:51:58', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (75, 'GATE-OUT-01', 'ANTENNA', 'ANTENNA', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的天线/通道号（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (76, 'GATE-OUT-01', 'RSSI', 'RSSI', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的信号强度 dBm（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (77, 'GATE-OUT-01', 'TAG_COUNT', 'TAG_COUNT', 'INT', 'READ', 0, 1000, 0, 0, '最近一次盘点标签数量（缓存为空时触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (78, 'GATE-OUT-01', 'LAST_READ_EPC', 'LAST_READ_EPC', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点首个 EPC（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (79, 'GATE-OUT-01', 'LAST_READ_TIME', 'LAST_READ_TIME', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点时间 HH:mm:ss.SSS（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (80, 'GATE-OUT-01', 'INVENTORY', 'INVENTORY', 'BOOL', 'READ_WRITE', 0, 1000, 0, 0, '写 true 触发一次盘点；读返回最近标签数', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (88, 'RDR-MULTI-01', 'EPC', 'EPC', 'STRING', 'READ', 0, 1000, 0, 0, '当前读取到的标签 EPC（单标签，读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (89, 'RDR-MULTI-01', 'ALL_EPCS', 'ALL_EPCS', 'STRING', 'READ', 1, 1000, 0, 0, '全部可见标签 EPC，逗号分隔（读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 14:51:58', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (90, 'RDR-MULTI-01', 'ANTENNA', 'ANTENNA', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的天线/通道号（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (91, 'RDR-MULTI-01', 'RSSI', 'RSSI', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的信号强度 dBm（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (92, 'RDR-MULTI-01', 'TAG_COUNT', 'TAG_COUNT', 'INT', 'READ', 0, 1000, 0, 0, '最近一次盘点标签数量（缓存为空时触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (93, 'RDR-MULTI-01', 'LAST_READ_EPC', 'LAST_READ_EPC', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点首个 EPC（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (94, 'RDR-MULTI-01', 'LAST_READ_TIME', 'LAST_READ_TIME', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点时间 HH:mm:ss.SSS（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (95, 'RDR-MULTI-01', 'INVENTORY', 'INVENTORY', 'BOOL', 'READ_WRITE', 0, 1000, 0, 0, '写 true 触发一次盘点；读返回最近标签数', '2026-09-30 10:18:10', '2026-09-30 10:18:10', NULL, NULL, NULL, NULL);
 
 -- ----------------------------
 -- Table structure for t_plc_variable_record
@@ -1890,7 +1932,7 @@ CREATE TABLE `t_plc_variable_record`  (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
   `device_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '设备编码',
   `var_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '变量名',
-  `value` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '变量值(文本化: 布尔true/false、数字字符串、STRING原文、RFID ALL_EPCS逗号分隔串)',
+  `value` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
   `record_time` datetime(0) NOT NULL COMMENT '采集时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_dev_var_time`(`device_code`, `var_name`, `record_time`) USING BTREE
@@ -1899,6 +1941,33 @@ CREATE TABLE `t_plc_variable_record`  (
 -- ----------------------------
 -- Records of t_plc_variable_record
 -- ----------------------------
+
+-- ----------------------------
+-- Table structure for t_plc_variable_record_202609
+-- ----------------------------
+DROP TABLE IF EXISTS `t_plc_variable_record_202609`;
+CREATE TABLE `t_plc_variable_record_202609`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `device_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '设备编码',
+  `var_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '变量名',
+  `value` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
+  `record_time` datetime(0) NOT NULL COMMENT '采集时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_dev_var_time`(`device_code`, `var_name`, `record_time`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 4564 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量值历史记录(按月分表 t_plc_variable_record_YYYYMM)' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_plc_variable_record_202609
+-- ----------------------------
+INSERT INTO `t_plc_variable_record_202609` VALUES (4555, 'RDR-MULTI-01', 'ALL_EPCS', 'E200413044498134F2E37642,E2004172CC7F1B095860EBBA,E200419586808DA0C9753D09,E200414EDE07756F5A40EDAA,E20041B0A8907B3096CDAA3B', '2026-09-30 14:59:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (4556, 'GATE-IN-01', 'ALL_EPCS', 'E20041F457E689748684820D', '2026-09-30 14:59:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (4557, 'GATE-OUT-01', 'ALL_EPCS', 'E20041C4CBBB3D874156E668,E2004168C13F57C727B3CF03,E200412BACD0898028F83379,E20041D62411A067E6520E99', '2026-09-30 14:59:05');
+INSERT INTO `t_plc_variable_record_202609` VALUES (4558, 'RDR-MULTI-01', 'ALL_EPCS', 'E200412D51A84F54D68E5865', '2026-09-30 14:59:07');
+INSERT INTO `t_plc_variable_record_202609` VALUES (4559, 'GATE-IN-01', 'ALL_EPCS', 'E20041A1BF8908131891D873,E200418544BC7E7D435352DC,E200416CDC6BF665F3E85A10,E200419C9A88B9B54B4B0081', '2026-09-30 14:59:07');
+INSERT INTO `t_plc_variable_record_202609` VALUES (4560, 'GATE-OUT-01', 'ALL_EPCS', 'E200410877F4AAB53DA83A83,E2004199E65528C1A0932C47,E200419F8AAA40B12B398E3C', '2026-09-30 14:59:07');
+INSERT INTO `t_plc_variable_record_202609` VALUES (4561, 'RDR-MULTI-01', 'ALL_EPCS', 'E200412640663C63C16F1E46,E20041D7731ECCBEE2D2F740,E200416F96D3B444527E8BD0,E200412145EE26E183055B94', '2026-09-30 14:59:09');
+INSERT INTO `t_plc_variable_record_202609` VALUES (4562, 'GATE-IN-01', 'ALL_EPCS', 'E200414D5D5547EA7967E486,E200411F36C49B5E476B4837,E200417258CD9606E7036963,E200415950FCC4F1CB2863CC', '2026-09-30 14:59:09');
+INSERT INTO `t_plc_variable_record_202609` VALUES (4563, 'GATE-OUT-01', 'ALL_EPCS', 'E2004191FEED201E6360B583,E20041044E1D3C54926C8F82,E200419AA5741F52DB775478,E200412746DA7CB12C30D41E', '2026-09-30 14:59:09');
 
 -- ----------------------------
 -- Table structure for t_pooled_order
