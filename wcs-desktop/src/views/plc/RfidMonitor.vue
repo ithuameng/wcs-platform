@@ -13,6 +13,7 @@ import {
   Tags,
   Zap,
   EyeOff,
+  Copy,
 } from "lucide-vue-next";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
 import { getDevices, getVariables, readVarsBatch, writeVar } from "@/api/plc";
@@ -52,6 +53,15 @@ interface TagHistoryItem {
   antenna: number;
 }
 const tagHistory = ref<Map<string, TagHistoryItem>>(new Map());
+// 标签历史容量上限：超出后自动淘汰最近未读取到的旧标签
+const MAX_HISTORY = 200;
+function trimHistory() {
+  if (tagHistory.value.size <= MAX_HISTORY) return;
+  // 按 lastSeenTs 升序取最旧的，淘汰超出部分
+  const sorted = Array.from(tagHistory.value.entries()).sort((a, b) => a[1].lastSeenTs - b[1].lastSeenTs);
+  const overflow = sorted.length - MAX_HISTORY;
+  for (let i = 0; i < overflow; i++) tagHistory.value.delete(sorted[i][0]);
+}
 const tagHistoryList = computed(() => {
   // 默认按时间降序：最近读取到的标签排最前
   return Array.from(tagHistory.value.values()).sort((a, b) => b.lastSeenTs - a.lastSeenTs);
@@ -171,6 +181,7 @@ async function loadValues() {
         });
       }
     }
+    trimHistory();
   } catch (e: any) {
     // 异步失败且设备已被切换 → 丢弃
     if (selectedCode.value !== code) return;
@@ -222,6 +233,18 @@ function showTagDetail(tag: TagHistoryItem) {
 function clearHistory() {
   tagHistory.value.clear();
   toast("success", "标签历史已清空");
+}
+
+// ==================== 变量值复制 ====================
+async function copyValue(name: string, value: unknown) {
+  const text = String(value ?? "");
+  if (!text || text === "-") return;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("success", `已复制 ${name}`);
+  } catch {
+    toast("error", "复制失败，请手动选择复制");
+  }
 }
 
 // ==================== 信号强度等级 ====================
@@ -386,7 +409,10 @@ function rssiColor(val: number): string {
         <div v-for="v in variables" :key="v.varName" class="raw-item">
           <span class="raw-name">{{ v.varName }}</span>
           <span class="raw-addr mono">{{ v.varAddress }}</span>
-          <span class="raw-val mono">{{ varValues[v.varName] ?? "-" }}</span>
+          <span class="raw-val mono" :title="String(varValues[v.varName] ?? '')">{{ varValues[v.varName] ?? "-" }}</span>
+          <button class="raw-copy" title="复制值" @click="copyValue(v.varName, varValues[v.varName])">
+            <Copy :size="12" />
+          </button>
         </div>
       </div>
     </div>
@@ -554,11 +580,22 @@ function rssiColor(val: number): string {
 .raw-item {
   display: flex; flex-direction: column; gap: 3px;
   padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--surface-2); position: relative; min-width: 0;
 }
 .raw-name { font-size: 12px; font-weight: 600; color: var(--text); }
 .raw-addr { font-size: 10px; color: var(--text-muted); }
-.raw-val { font-size: 15px; font-weight: 700; color: var(--primary); margin-top: 2px; }
+.raw-val {
+  font-size: 15px; font-weight: 700; color: var(--primary); margin-top: 2px;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.raw-copy {
+  position: absolute; top: 8px; right: 8px;
+  width: 20px; height: 20px;
+  display: grid; place-items: center;
+  border: none; background: transparent; padding: 0;
+  color: var(--text-2); cursor: pointer; transition: color .15s;
+}
+.raw-copy:hover { color: var(--primary); }
 
 /* ===== 空状态 ===== */
 .empty {
