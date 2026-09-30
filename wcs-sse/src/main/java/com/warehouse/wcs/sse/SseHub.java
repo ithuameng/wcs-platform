@@ -179,16 +179,18 @@ public class SseHub {
         }
     }
 
-    /** 移除并关闭一条连接（幂等） */
+    /**
+     * 移除一条连接（幂等）。
+     *
+     * <p>注意：这里<b>不</b>再调用 {@code emitter.complete()}。本方法仅在连接已结束/已断开的
+     * 回调路径（onCompletion/onTimeout/onError、心跳或 send 失败）被调用，此时 response 已不可用，
+     * 主动 complete 会在 Tomcat 异步线程触发 {@code AsyncRequestNotUsableException} 刷屏；
+     * Spring 异步机制会自行完成请求收尾与资源释放。
+     */
     private void remove(String clientId) {
         SseSubscription sub = clients.remove(clientId);
         if (sub != null) {
             log.debug("SSE 客户端断开 id={} 当前连接数={}", clientId, clients.size());
-            try {
-                sub.emitter.complete();
-            } catch (Exception ignore) {
-                // 已关闭的连接忽略
-            }
         }
     }
 
