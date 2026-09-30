@@ -21,6 +21,15 @@ export interface PlcDevice {
   updateTime?: any;
 }
 
+// ===== 设备实时状态 =====
+export interface PlcDeviceStatus {
+  deviceCode: string;
+  ip: string;
+  port?: number;
+  connected: boolean;
+  lastError?: string | null;
+}
+
 // ===== 变量点表 =====
 export interface PlcVariable {
   id: number;

@@ -25,7 +25,7 @@ public interface PlcVariableRecordMapper {
             "  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',\n" +
             "  `device_code` varchar(64) NOT NULL COMMENT '设备编码',\n" +
             "  `var_name` varchar(128) NOT NULL COMMENT '变量名',\n" +
-            "  `value` varchar(64) DEFAULT NULL COMMENT '变量值(文本化)',\n" +
+            "  `value` TEXT DEFAULT NULL COMMENT '变量值(文本化；RFID 的 ALL_EPCS 为逗号分隔多标签串，容量需足够大)',\n" +
             "  `record_time` datetime NOT NULL COMMENT '采集时间',\n" +
             "  PRIMARY KEY (`id`),\n" +
             "  KEY `idx_dev_var_time` (`device_code`, `var_name`, `record_time`)\n" +

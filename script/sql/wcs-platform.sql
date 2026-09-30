@@ -1890,7 +1890,7 @@ CREATE TABLE `t_plc_variable_record`  (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
   `device_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '设备编码',
   `var_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '变量名',
-  `value` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '变量值(文本化: 布尔true/false、数字字符串、STRING原文)',
+  `value` TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '变量值(文本化: 布尔true/false、数字字符串、STRING原文、RFID ALL_EPCS逗号分隔串)',
   `record_time` datetime(0) NOT NULL COMMENT '采集时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_dev_var_time`(`device_code`, `var_name`, `record_time`) USING BTREE

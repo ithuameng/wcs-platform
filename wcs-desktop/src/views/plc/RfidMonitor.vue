@@ -16,7 +16,7 @@ import {
   Copy,
 } from "lucide-vue-next";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
-import { getDevices, getVariables, readVarsBatch, writeVar } from "@/api/plc";
+import { getDevices, getVariables, readVarsBatch, writeVar, getDeviceStatus } from "@/api/plc";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 
@@ -54,7 +54,7 @@ interface TagHistoryItem {
 }
 const tagHistory = ref<Map<string, TagHistoryItem>>(new Map());
 // 标签历史容量上限：超出后自动淘汰最近未读取到的旧标签
-const MAX_HISTORY = 200;
+const MAX_HISTORY = 50;
 function trimHistory() {
   if (tagHistory.value.size <= MAX_HISTORY) return;
   // 按 lastSeenTs 升序取最旧的，淘汰超出部分
@@ -62,9 +62,13 @@ function trimHistory() {
   const overflow = sorted.length - MAX_HISTORY;
   for (let i = 0; i < overflow; i++) tagHistory.value.delete(sorted[i][0]);
 }
+// 标签历史展示上限：默认仅展示最近 50 条，其余仍在内存中（受 MAX_HISTORY 淘汰）
+const DISPLAY_LIMIT = 50;
 const tagHistoryList = computed(() => {
   // 默认按时间降序：最近读取到的标签排最前
-  return Array.from(tagHistory.value.values()).sort((a, b) => b.lastSeenTs - a.lastSeenTs);
+  return Array.from(tagHistory.value.values())
+    .sort((a, b) => b.lastSeenTs - a.lastSeenTs)
+    .slice(0, DISPLAY_LIMIT);
 });
 const totalUniqueTags = computed(() => tagHistory.value.size);
 
@@ -133,6 +137,12 @@ async function loadValues() {
   const code = selectedCode.value;
   if (!code) return;
   try {
+    // 设备真实连接状态由后端维护：离线时 read-batch 仍会 200 返回 null，
+    // 因此以 /device/status 为准，避免设备已离线却显示在线
+    const status = await getDeviceStatus();
+    if (selectedCode.value !== code) return;
+    connected.value = Boolean(status[code]?.connected);
+
     // 显式读取监控所需变量，不依赖 pollEnable 过滤（点表已全量关闭后台轮询，
     // PlcPollEngine 也不轮询 RFID 设备，盘点只由此处按需发起）
     const available = new Set(variables.value.map((v) => v.varName));
@@ -155,7 +165,6 @@ async function loadValues() {
     antenna.value = varValues.value["ANTENNA"] ?? varValues.value["antenna"] ?? 0;
     rssi.value = varValues.value["RSSI"] ?? varValues.value["rssi"] ?? 0;
     lastReadTime.value = varValues.value["LAST_READ_TIME"] ?? varValues.value["last_read_time"] ?? "--";
-    connected.value = true;
 
     // 更新标签历史
     const now = new Date().toLocaleTimeString();
@@ -269,7 +278,7 @@ function rssiColor(val: number): string {
           <span class="stat-ic"><Wifi :size="15" /></span>
           <div class="stat-tx">
             <span class="num">{{ connected ? "在线" : "离线" }}</span>
-            <span class="lbl">{{ selectedDevice ? selectedDevice.ip : "-" }}</span>
+            <span class="lbl">{{ selectedDevice ? `${selectedDevice.ip}:${selectedDevice.port}` : "-" }}</span>
           </div>
         </div>
         <div class="stat">

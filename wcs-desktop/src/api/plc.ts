@@ -2,6 +2,7 @@ import http from "./http";
 import { unwrap } from "./http";
 import type {
   PlcDevice,
+  PlcDeviceStatus,
   PlcVariable,
   PlcProduct,
   PlcProductVariable,
@@ -45,11 +46,12 @@ export function reconnectDevice(deviceCode: string): Promise<any> {
   return http.post(`/plc/device/reconnect/${encodeURIComponent(deviceCode)}`).then((r) => r.data);
 }
 
-export function connectAllDevices(): Promise<Record<string, boolean>> {
+/** 全部连接：deviceCode → "connected" / "failed: ..." */
+export function connectAllDevices(): Promise<Record<string, string>> {
   return http.post("/plc/device/connect-all").then(unwrap);
 }
 
-export function getDeviceStatus(): Promise<Record<string, boolean>> {
+export function getDeviceStatus(): Promise<Record<string, PlcDeviceStatus>> {
   return http.get("/plc/device/status").then(unwrap);
 }
 

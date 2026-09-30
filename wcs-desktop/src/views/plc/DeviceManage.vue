@@ -179,8 +179,16 @@ async function onConnectAll() {
   if (!ok) return;
   try {
     const r = await connectAllDevices();
-    const n = Object.values(r).filter(Boolean).length;
-    toast("success", `连接完成：${n}/${Object.keys(r).length} 台在线`);
+    const entries = Object.entries(r);
+    const online = entries.filter(([, v]) => v === "connected").length;
+    const failed = entries.filter(([, v]) => v !== "connected");
+    if (failed.length) {
+      // 失败值形如 "failed: ..."，展示具体失败原因，避免误报在线
+      const reasons = failed.map(([code, v]) => `${code}: ${v}`).join("; ");
+      toast("error", `连接完成：${online}/${entries.length} 台在线，失败 ${failed.length} 台（${reasons}）`);
+    } else {
+      toast("success", `连接完成：${online}/${entries.length} 台在线`);
+    }
     await fetchData();
   } catch (e: any) {
     toast("error", e?.message || "连接失败");

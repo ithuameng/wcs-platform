@@ -5,6 +5,7 @@ import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -49,10 +50,14 @@ public class ModbusRfidDriver implements PlcDriver {
 
     private final RfidInventoryService inventoryService;
     private final RfidRegisterAccessor accessor;
+    /** 快照有效期(ms)：语义变量读取时若快照在有效期内直接返回缓存，过期才重新触发盘点（默认 2000） */
+    private final long snapshotFreshMs;
 
-    public ModbusRfidDriver(RfidInventoryService inventoryService, RfidRegisterAccessor accessor) {
+    public ModbusRfidDriver(RfidInventoryService inventoryService, RfidRegisterAccessor accessor,
+                            @Value("${wcs.plc.rfid.snapshot-fresh-ms:2000}") long snapshotFreshMs) {
         this.inventoryService = inventoryService;
         this.accessor = accessor;
+        this.snapshotFreshMs = Math.max(0, snapshotFreshMs);
     }
 
     @Override
@@ -133,11 +138,27 @@ public class ModbusRfidDriver implements PlcDriver {
     // ==================== 语义变量实现 ====================
 
     /**
-     * 触发一次盘点；EPC 场景返回第一个标签 EPC，ALL_EPCS 返回逗号分隔全部 EPC。
+     * 执行一次完整盘点并刷新快照缓存（后端自动盘点引擎 RfidAutoPollEngine 调用）。
+     *
+     * @param deviceCode 设备编码
+     * @return 本次盘点到的标签列表（可能为空）
      */
-    private String readAllEpc(String deviceCode, String addr) {
+    public List<TagData> inventoryAndCache(String deviceCode) {
         List<TagData> tags = inventoryService.inventory(deviceCode);
         lastInventory.put(deviceCode, new InventorySnapshot(tags, LocalTime.now()));
+        return tags;
+    }
+
+    /**
+     * 读 EPC/ALL_EPCS：优先返回有效期内的盘点快照（避免每次读都触发一次完整盘点，
+     * 自动盘点引擎在后台持续刷新快照）；快照缺失或过期才主动触发一次盘点。
+     * EPC 场景返回第一个标签 EPC，ALL_EPCS 返回逗号分隔全部 EPC。
+     */
+    private String readAllEpc(String deviceCode, String addr) {
+        List<TagData> tags = snapshotTags(deviceCode);
+        if (tags == null) {
+            tags = inventoryAndCache(deviceCode);
+        }
         if (tags.isEmpty()) {
             return "";
         }
@@ -155,14 +176,21 @@ public class ModbusRfidDriver implements PlcDriver {
     }
 
     private int readTagCount(String deviceCode) {
-        InventorySnapshot snapshot = lastInventory.get(deviceCode);
-        if (snapshot == null) {
-            // 缓存为空：触发一次盘点
-            List<TagData> tags = inventoryService.inventory(deviceCode);
-            lastInventory.put(deviceCode, new InventorySnapshot(tags, LocalTime.now()));
-            return tags.size();
+        List<TagData> tags = snapshotTags(deviceCode);
+        if (tags == null) {
+            // 快照缺失或过期：触发一次盘点
+            tags = inventoryAndCache(deviceCode);
         }
-        return snapshot.tags.size();
+        return tags.size();
+    }
+
+    /** 取快照标签列表；快照缺失或超过有效期返回 null（调用方决定是否触发盘点） */
+    private List<TagData> snapshotTags(String deviceCode) {
+        InventorySnapshot snapshot = lastInventory.get(deviceCode);
+        if (snapshot != null && System.currentTimeMillis() - snapshot.ts <= snapshotFreshMs) {
+            return snapshot.tags;
+        }
+        return null;
     }
 
     private int readFirstField(String deviceCode, String field, int def) {
@@ -256,10 +284,13 @@ public class ModbusRfidDriver implements PlcDriver {
     private static class InventorySnapshot {
         final List<TagData> tags;
         final LocalTime time;
+        /** 盘点完成时刻(ms)，用于快照有效期判断 */
+        final long ts;
 
         InventorySnapshot(List<TagData> tags, LocalTime time) {
             this.tags = tags;
             this.time = time;
+            this.ts = System.currentTimeMillis();
         }
     }
 }
