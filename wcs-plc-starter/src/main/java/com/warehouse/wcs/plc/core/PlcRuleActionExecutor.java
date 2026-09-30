@@ -23,4 +23,16 @@ public interface PlcRuleActionExecutor {
      * @param captured 本次捕获到的 PLC 值（alias → 值），便于执行器直接使用
      */
     void execute(PlcRuleEntity rule, String payload, Map<String, Object> captured);
+
+    /**
+     * 规则恢复回调：当规则从「成立」变为「不成立」（EDGE/LEVEL 状态跳变）时调用，默认空实现。
+     *
+     * 供有状态执行器使用，如 ALARM_NATIVE 需在条件恢复时关闭对应活动告警；
+     * 无状态执行器（WEBHOOK/EVENT/WRITE/DINGTALK）无需处理。
+     *
+     * @param rule 已恢复（条件不再成立）的规则
+     */
+    default void onRuleRecovered(PlcRuleEntity rule) {
+        // 无状态执行器无需处理
+    }
 }

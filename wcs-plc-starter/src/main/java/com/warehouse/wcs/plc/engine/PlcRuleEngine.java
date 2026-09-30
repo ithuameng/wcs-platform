@@ -205,6 +205,12 @@ public class PlcRuleEngine {
         // 触发动作（此时 historyId 已生成，动作日志可关联）
         if (fireTrigger) {
             fire(rule, captured, historyId);
+        } else if (recovery && fireIfMatch) {
+            // 条件从「成立」跳变回「不成立」：通知有状态执行器（如 ALARM_NATIVE 告警）恢复自动关闭。
+            // 受 fireIfMatch 保护，手动模拟评估（evaluate(rule, false)）不会产生关闭副作用。
+            for (PlcRuleActionExecutor ex : executorMap.values()) {
+                ex.onRuleRecovered(rule);
+            }
         }
 
         return new RuleEvalResult(logicTrue, captured, detail);

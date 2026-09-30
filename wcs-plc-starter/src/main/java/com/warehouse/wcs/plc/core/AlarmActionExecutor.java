@@ -6,6 +6,8 @@ import com.warehouse.wcs.plc.entity.PlcRuleConditionEntity;
 import com.warehouse.wcs.plc.entity.PlcRuleEntity;
 import com.warehouse.wcs.plc.service.PlcAlarmRecordService;
 import com.warehouse.wcs.plc.service.PlcRuleService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +36,7 @@ public class AlarmActionExecutor implements PlcRuleActionExecutor {
 
     private final PlcAlarmRecordService alarmService;
     private final PlcRuleService ruleService;
+    private static final Logger log = LoggerFactory.getLogger(AlarmActionExecutor.class);
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     public AlarmActionExecutor(PlcAlarmRecordService alarmService, PlcRuleService ruleService) {
@@ -90,10 +93,27 @@ public class AlarmActionExecutor implements PlcRuleActionExecutor {
     }
 
     /**
-     * 当变量值恢复到正常范围时，自动关闭相关告警
+     * 规则条件从「成立」变为「不成立」时，自动关闭该规则+设备的全部活动告警（ACTIVE/ACK）。
+     *
+     * 触发与恢复按同一归属规则解析：告警归属首个带设备编码的条件，恢复也关闭同一设备，
+     * 保证「触发-恢复」对称，不会误关其它设备的告警。
      */
-    public void closeAlarmsOnRecovery(String deviceCode, String ruleCode) {
-        alarmService.closeByRuleAndDevice(ruleCode, deviceCode);
+    @Override
+    public void onRuleRecovered(PlcRuleEntity rule) {
+        try {
+            String ruleCode = rule.getRuleCode();
+            if (ruleCode == null || ruleCode.isEmpty()) {
+                return;
+            }
+            String deviceCode = resolveDeviceCode(rule);
+            int closed = alarmService.closeByRuleAndDevice(ruleCode, deviceCode);
+            if (closed > 0) {
+                log.info("规则恢复，自动关闭告警 rule={} device={} 共{}条", ruleCode, deviceCode, closed);
+            }
+        } catch (Exception e) {
+            // 恢复关闭失败不应影响规则引擎主流程
+            log.warn("规则恢复关闭告警失败 rule={}: {}", rule.getRuleCode(), e.getMessage());
+        }
     }
 
     private String resolveDeviceCode(PlcRuleEntity rule) {
