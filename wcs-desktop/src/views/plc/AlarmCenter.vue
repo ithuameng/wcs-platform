@@ -8,6 +8,7 @@ import {
   CircleX,
   AlertTriangle,
   Bell,
+  Eye,
   Save,
 } from "lucide-vue-next";
 import type { PlcAlarm, PlcDevice } from "@/types/plc";
@@ -115,6 +116,14 @@ function fmtTime(t: any): string {
 }
 
 // ==================== 操作 ====================
+const detailOpen = ref(false);
+const detailAlarm = ref<PlcAlarm | null>(null);
+
+function openDetail(alarm: PlcAlarm) {
+  detailAlarm.value = alarm;
+  detailOpen.value = true;
+}
+
 const ackOpen = ref(false);
 const ackMode = ref<"single" | "batch">("single");
 const ackIds = ref<number[]>([]);
@@ -275,6 +284,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
             <td class="mono">{{ a.snapshotValue ?? "-" }}</td>
             <td class="mono">{{ fmtTime(a.createTime) }}</td>
             <td class="ops">
+              <button class="op" title="详情" @click="openDetail(a)"><Eye :size="13" /></button>
               <button class="op" title="确认" @click="openAck(a)"><CheckCheck :size="13" /></button>
               <button class="op" title="静默" @click="onShelve(a)"><BellOff :size="13" /></button>
               <button class="op op-danger" title="关闭" @click="onClose(a)"><CircleX :size="13" /></button>
@@ -312,6 +322,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
             <th>发生时间</th>
             <th>确认时间</th>
             <th>恢复时间</th>
+            <th>操作</th>
           </tr>
         </thead>
         <tbody>
@@ -331,9 +342,10 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
             <td class="mono">{{ fmtTime(a.createTime) }}</td>
             <td class="mono">{{ fmtTime(a.ackTime) }}</td>
             <td class="mono">{{ fmtTime(a.recoveredAt) }}</td>
+            <td class="ops"><button class="op" title="详情" @click="openDetail(a)"><Eye :size="13" /></button></td>
           </tr>
           <tr v-if="!history.length">
-            <td colspan="11" class="empty-cell">
+            <td colspan="12" class="empty-cell">
               <div class="empty-box">
                 <p>暂无符合条件的告警记录</p>
               </div>
@@ -352,6 +364,42 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
         </select>
       </div>
     </div>
+
+    <!-- 告警详情抽屉 -->
+    <Drawer v-model:open="detailOpen" title="告警详情" :width="560">
+      <div v-if="detailAlarm" class="detail">
+        <div class="detail-grid">
+          <div class="d-field"><span class="d-lbl">告警 ID</span><span class="mono">{{ detailAlarm.id }}</span></div>
+          <div class="d-field">
+            <span class="d-lbl">等级</span>
+            <span class="lv" :style="{ background: ALARM_LEVEL_META[detailAlarm.alarmLevel]?.soft, color: ALARM_LEVEL_META[detailAlarm.alarmLevel]?.color }">
+              {{ ALARM_LEVEL_META[detailAlarm.alarmLevel]?.label || detailAlarm.alarmLevel }}
+            </span>
+          </div>
+          <div class="d-field">
+            <span class="d-lbl">状态</span>
+            <span class="badge" :class="ALARM_STATUS_META[detailAlarm.alarmStatus]?.cls || 'badge-muted'">{{ ALARM_STATUS_META[detailAlarm.alarmStatus]?.label || detailAlarm.alarmStatus }}</span>
+          </div>
+          <div class="d-field"><span class="d-lbl">类型</span><span>{{ ALARM_TYPE_TEXT[detailAlarm.alarmType || ""] || detailAlarm.alarmType || "-" }}</span></div>
+          <div class="d-field"><span class="d-lbl">设备</span><span class="mono">{{ detailAlarm.deviceCode || "-" }}</span></div>
+          <div class="d-field"><span class="d-lbl">变量</span><span class="mono">{{ detailAlarm.varName || "-" }}</span></div>
+          <div class="d-field"><span class="d-lbl">规则编码</span><span class="mono">{{ detailAlarm.ruleCode || "-" }}</span></div>
+          <div class="d-field"><span class="d-lbl">快照值</span><span class="mono">{{ detailAlarm.snapshotValue ?? "-" }}</span></div>
+          <div class="d-field"><span class="d-lbl">发生时间</span><span class="mono">{{ fmtTime(detailAlarm.createTime) }}</span></div>
+          <div class="d-field"><span class="d-lbl">确认人</span><span class="mono">{{ detailAlarm.ackBy || "-" }}</span></div>
+          <div class="d-field"><span class="d-lbl">确认时间</span><span class="mono">{{ fmtTime(detailAlarm.ackTime) }}</span></div>
+          <div class="d-field"><span class="d-lbl">恢复时间</span><span class="mono">{{ fmtTime(detailAlarm.recoveredAt) }}</span></div>
+        </div>
+        <div class="d-block">
+          <span class="d-lbl">确认备注</span>
+          <div class="d-msg">{{ detailAlarm.ackRemark || "-" }}</div>
+        </div>
+        <div class="d-block">
+          <span class="d-lbl">告警消息（完整）</span>
+          <div class="d-msg pre">{{ detailAlarm.alarmMessage || "-" }}</div>
+        </div>
+      </div>
+    </Drawer>
 
     <!-- 确认抽屉 -->
     <Drawer v-model:open="ackOpen" title="告警确认" :width="480">
@@ -481,4 +529,12 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
   background: var(--info-soft); color: var(--info); font-size: 12.5px;
 }
 .ack-info.full { grid-column: 1 / -1; }
+.detail { display: flex; flex-direction: column; gap: 12px; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.d-field { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.d-field .d-lbl { font-size: 11px; color: var(--text-muted); }
+.d-field > span:last-child { font-size: 12.5px; color: var(--text); }
+.d-block { display: flex; flex-direction: column; gap: 6px; }
+.d-msg { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px; line-height: 1.6; color: var(--text); }
+.d-msg.pre { white-space: pre-wrap; word-break: break-all; font-family: var(--mono); max-height: 260px; overflow: auto; }
 </style>
