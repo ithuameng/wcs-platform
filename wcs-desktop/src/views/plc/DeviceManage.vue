@@ -15,7 +15,7 @@ import {
   Link2,
   ListTree,
 } from "lucide-vue-next";
-import type { PlcDevice } from "@/types/plc";
+import type { PlcDevice, PlcProduct } from "@/types/plc";
 import {
   PLC_PROTOCOLS,
   PLC_PROTOCOL_TEXT,
@@ -33,6 +33,7 @@ import {
   setDeviceGroup,
   batchConnect,
   batchDisconnect,
+  getProducts,
 } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -224,6 +225,31 @@ const drawerOpen = ref(false);
 const saving = ref(false);
 const editing = ref<PlcDevice | null>(null);
 const form = ref<Record<string, any>>({});
+const products = ref<PlcProduct[]>([]);
+
+/** 按设备协议过滤可关联的产品；编辑时强制保留当前值，避免产品协议变更后下拉丢选项 */
+const productOptions = computed(() => {
+  const list = products.value;
+  const current = form.value.productCode;
+  const filtered = list.filter(
+    (p) => !form.value.protocol || p.protocol === form.value.protocol
+  );
+  if (current && !filtered.some((p) => p.productCode === current)) {
+    const keep = list.find((p) => p.productCode === current);
+    if (keep) filtered.push(keep);
+  }
+  return filtered;
+});
+
+function loadProducts() {
+  getProducts()
+    .then((list) => {
+      products.value = list;
+    })
+    .catch(() => {
+      products.value = [];
+    });
+}
 
 function blankForm(): Record<string, any> {
   return {
@@ -247,10 +273,12 @@ function blankForm(): Record<string, any> {
 function openCreate() {
   editing.value = null;
   form.value = blankForm();
+  loadProducts();
   drawerOpen.value = true;
 }
 function openEdit(d: PlcDevice) {
   editing.value = d;
+  loadProducts();
   form.value = {
     deviceCode: d.deviceCode,
     deviceName: d.deviceName,
@@ -273,6 +301,13 @@ function openEdit(d: PlcDevice) {
 watch(() => form.value.protocol, (p) => {
   if (p === "S7" && form.value.port == null) form.value.port = 102;
   if (p !== "S7" && form.value.port == null) form.value.port = 502;
+  // 新增模式下切换协议时，清空不匹配协议的产品编码（编辑模式保留原值）
+  if (!editing.value && form.value.productCode) {
+    const matched = products.value.find(
+      (pr) => pr.productCode === form.value.productCode && pr.protocol === p
+    );
+    if (!matched) form.value.productCode = "";
+  }
 });
 
 async function saveForm() {
@@ -509,8 +544,18 @@ async function applyGroup() {
           </label>
         </template>
         <label class="field">
-          <span class="field-lbl">产品编码</span>
-          <input v-model="form.productCode" class="input" placeholder="关联产品模板编码" />
+          <span class="field-lbl">产品模板</span>
+          <select v-model="form.productCode" class="input">
+            <option value="">不关联产品模板</option>
+            <option
+              v-for="p in productOptions"
+              :key="p.productCode"
+              :value="p.productCode"
+              :title="p.productName || p.productCode"
+            >
+              {{ p.productCode }}
+            </option>
+          </select>
         </label>
         <label class="field">
           <span class="field-lbl">连接超时 (ms)</span>
@@ -778,6 +823,7 @@ async function applyGroup() {
   flex-direction: column;
   gap: 5px;
 }
+.field .input { width: 100%; }
 .field.full { grid-column: 1 / -1; }
 .field-lbl {
   font-size: 12px;
