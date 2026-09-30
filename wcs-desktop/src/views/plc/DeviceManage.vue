@@ -473,9 +473,11 @@ async function applyGroup() {
             </td>
           </tr>
           <tr v-if="!filtered.length">
-            <td colspan="10" class="empty">
-              <Cpu :size="30" />
-              {{ devices.length ? "没有符合筛选条件的设备" : "暂无设备，点击「新增设备」创建" }}
+            <td colspan="10" class="empty-cell">
+              <div class="empty">
+                <Cpu :size="30" />
+                {{ devices.length ? "没有符合筛选条件的设备" : "暂无设备，点击「新增设备」创建" }}
+              </div>
             </td>
           </tr>
         </tbody>
@@ -772,14 +774,17 @@ async function applyGroup() {
 .conn.off .dot { background: var(--text-muted); }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 
+td.empty-cell { padding: 0; }
 .empty {
   text-align: center;
-  padding: 44px 0;
+  padding: 24px 0;
   color: var(--text-muted);
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  min-height: 120px;
   white-space: normal;
 }
 

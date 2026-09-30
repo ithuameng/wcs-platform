@@ -520,5 +520,6 @@ async function saveStations() {
 .empty-mini {
   display: flex; align-items: center; justify-content: center;
   color: var(--text-muted); font-size: 13px; padding: 20px 0; text-align: center;
+  grid-column: 1 / -1; min-height: 64px;
 }
 </style>

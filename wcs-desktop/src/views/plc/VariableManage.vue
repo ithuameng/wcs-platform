@@ -809,9 +809,11 @@ const historyOption = computed(() => {
             </td>
           </tr>
           <tr v-if="!filtered.length">
-            <td colspan="11" class="empty">
-              <Zap :size="30" />
-              {{ variables.length ? "没有符合筛选条件的变量" : "暂无变量点表，可导入 Excel 或手动新增" }}
+            <td colspan="11" class="empty-cell">
+              <div class="empty">
+                <Zap :size="30" />
+                {{ variables.length ? "没有符合筛选条件的变量" : "暂无变量点表，可导入 Excel 或手动新增" }}
+              </div>
             </td>
           </tr>
         </tbody>
@@ -1104,9 +1106,11 @@ const historyOption = computed(() => {
 .switch.on .knob { left: 18px; background: #fff; }
 .switch:disabled { opacity: 0.5; cursor: wait; }
 
+td.empty-cell { padding: 0; }
 .empty {
-  text-align: center; padding: 44px 0; color: var(--text-muted);
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  text-align: center; padding: 24px 0; color: var(--text-muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  min-height: 120px;
 }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
