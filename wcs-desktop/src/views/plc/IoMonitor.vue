@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import {
   RefreshCw,
   Radio,
@@ -7,11 +7,14 @@ import {
   CircleDot,
   PlugZap,
   Pencil,
+  Pause,
+  Play,
   Waypoints,
   Activity,
 } from "lucide-vue-next";
 import type { IoDeviceInfo, IoEngineStatus } from "@/types/plc";
 import { ioDevices, ioPing, ioReadRaw, ioStations, ioSaveStations, ioEngineStatus } from "@/api/plc";
+import { createEventSource } from "@/api/sse";
 import Drawer from "@/components/Drawer.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
@@ -61,6 +64,8 @@ async function loadDevices() {
       selectedCode.value = devices.value[0].deviceCode;
     }
     if (selectedCode.value) await loadAll();
+    // 通道状态由后端轮询引擎 + SSE 推送驱动，前端被动接收；手动「刷新」按钮兜底拉全量
+    connectSse();
   } catch (e: any) {
     toast("error", e?.message || "加载 IO 设备失败");
   }
@@ -119,19 +124,53 @@ function selectCode(code: string) {
   loadAll();
 }
 
-const polling = ref<number>(0);
-let timer: any = null;
-function startPoll() {
-  stopPoll();
-  if (polling.value <= 0) return;
-  timer = setInterval(() => loadAll(), polling.value * 1000);
+// ==================== 实时推送（SSE） ====================
+/** 推送连接状态：connected 已连接 / reconnecting 重连中 / paused 已暂停 */
+const pushState = ref<"connected" | "reconnecting" | "paused">("connected");
+let es: EventSource | null = null;
+
+/** SSE payload 结构与 IoEngineStatus 对齐，直接灌入 engine 渲染 */
+function applyPush(data: any) {
+  if (!data || data.deviceCode !== selectedCode.value) return;
+  engine.value = data;
+  connected.value = !!data.connected;
+  lastUpdate.value = new Date().toLocaleTimeString();
 }
-function stopPoll() {
-  if (timer) { clearInterval(timer); timer = null; }
+
+function connectSse() {
+  closeSse();
+  es = createEventSource(["io"], (type, data) => {
+    if (type === "IO_STATE") {
+      applyPush(data);
+    } else if (type === "SNAPSHOT" && Array.isArray(data?.devices)) {
+      data.devices.forEach(applyPush);
+    }
+  }, ["IO_STATE", "SNAPSHOT"]);
+  es.onopen = () => {
+    pushState.value = "connected";
+  };
+  es.onerror = () => {
+    pushState.value = "reconnecting";
+  };
 }
-onMounted(() => { loadDevices(); startPoll(); });
-onBeforeUnmount(stopPoll);
-watch(polling, () => startPoll());
+function closeSse() {
+  if (es) {
+    es.close();
+    es = null;
+  }
+}
+/** 暂停 / 恢复实时推送 */
+function toggleLive() {
+  if (pushState.value === "paused") {
+    connectSse();
+  } else {
+    closeSse();
+    pushState.value = "paused";
+  }
+}
+
+onMounted(loadDevices);
+onBeforeUnmount(closeSse);
 
 // ==================== 通道编辑 ====================
 const editOpen = ref(false);
@@ -219,11 +258,18 @@ async function saveStations() {
         <select v-model="selectedCode" class="input sel-dev" @change="selectCode(selectedCode)">
           <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }}（{{ d.deviceName }}）</option>
         </select>
-        <select v-model.number="polling" class="input sel-sm">
-          <option :value="0">不自动刷新</option>
-          <option :value="1">1s 刷新</option>
-          <option :value="3">3s 刷新</option>
-        </select>
+        <span class="push-state" :class="pushState === 'paused' ? 'ps-paused' : pushState === 'reconnecting' ? 'ps-reconnecting' : ''">
+          <i class="ps-dot"></i>
+          <span>{{ pushState === "connected" ? "实时推送中" : pushState === "reconnecting" ? "推送重连中" : "推送已暂停" }}</span>
+        </span>
+        <button class="btn" @click="toggleLive">
+          <Pause :size="15" v-if="pushState !== 'paused'" />
+          <Play :size="15" v-else />
+          {{ pushState === "paused" ? "恢复推送" : "暂停" }}
+        </button>
+        <button class="btn" :disabled="pushState === 'paused'" @click="connectSse">
+          <RefreshCw :size="15" /> 重新连接
+        </button>
         <button class="btn" :disabled="loading" @click="loadAll">
           <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
         </button>
@@ -380,6 +426,15 @@ async function saveStations() {
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sel-dev { min-width: 220px; }
 .sel-sm { width: 110px; }
+/* ===== SSE 推送状态 ===== */
+.push-state {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-2); white-space: nowrap;
+}
+.ps-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
+.ps-reconnecting .ps-dot { background: var(--warning); animation: updBlink 1.2s ease-in-out infinite; }
+.ps-paused .ps-dot { background: var(--text-muted); }
+.ps-paused { color: var(--text-muted); }
 .upd {
   margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
   font-size: 12px; color: var(--text-muted);
