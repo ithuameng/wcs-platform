@@ -707,6 +707,49 @@ public class PositionService implements PositionRollback {
     }
 
     /**
+     * 回滚该任务锁定的所有仓位，但保留指定目标位（蓄单池预分配目标位）的锁。
+     * <p>
+     * 用于预热跳过等场景：订单回池后仍需保留蓄单池预分配的目标缓存位，
+     * 若此处误释放，目标位会被其他任务抢占，导致该订单回池重试时永久编排失败。
+     * <p>
+     * 仅当 {@code keepCode} 恰好被该任务锁定（LOCKED 且 lockedBy==taskNo）时才保留，
+     * 否则不影响其余仓位回滚，与 {@link #rollbackPositionsByTaskNo(String)} 行为一致。
+     *
+     * @param taskNo   任务号
+     * @param keepCode 需保留锁的仓位编码（通常为预分配目标位）；为 null 时等价于全量回滚
+     * @return 实际回滚的仓位数量
+     */
+    public int rollbackPositionsByTaskNoKeep(String taskNo, String keepCode) {
+        if (taskNo == null) return 0;
+        int count = 0;
+        for (Position pos : positionMap.values()) {
+            if (pos.getState() == PositionState.LOCKED && taskNo.equals(pos.getLockedByTask())) {
+                // 预分配目标位：保留锁，留给订单回池后的后续重试
+                if (keepCode != null && keepCode.equals(pos.getPositionCode())) {
+                    log.info("保留预分配目标位锁: {} (taskNo={})", pos.getPositionCode(), taskNo);
+                    continue;
+                }
+                PositionState preState = pos.getPreLockState();
+                if (preState == null) {
+                    preState = PositionState.FREE;
+                    log.warn("回滚仓位 {} 无 preLockState，降级为 FREE", pos.getPositionCode());
+                }
+                boolean ok = pos.unlockAndSetState(preState, taskNo);
+                if (ok) {
+                    syncStateToDb(pos);
+                    count++;
+                    log.info("回滚仓位: {} LOCKED → {} (taskNo={})", pos.getPositionCode(), preState.getDesc(), taskNo);
+                } else {
+                    log.error("回滚仓位失败: {} token 不匹配或状态非法 (期望 taskNo={}, 实际 lockedBy={})",
+                            pos.getPositionCode(), taskNo, pos.getLockedByTask());
+                }
+            }
+        }
+        log.info("任务 {} 回滚完成(保留目标位 {}): 共回滚 {} 个仓位", taskNo, keepCode, count);
+        return count;
+    }
+
+    /**
      * 强制解锁：将 LOCKED 库位恢复到 FREE 状态并清除锁信息。
      * 适用于人工干预场景，绕过 CAS token 校验直接复位。
      *

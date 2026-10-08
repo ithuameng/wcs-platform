@@ -770,6 +770,15 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
                 if (firstStep.getStepType() != expectedFirstStepType) {
                     log.info("[蓄单编排器] 预热跳过（首步类型不匹配）: taskNo={}, 首步={}, 空闲车={}",
                             taskNo, firstStep.getStepType().getDesc(), expectedFirstStepType.getDesc());
+                    // 出库任务必须保留蓄单池预分配的目标位锁：订单回池后正式编排仍需该目标位。
+                    // 此前误用全量回滚释放目标位锁，导致目标位被其他任务抢占后本订单永久编排失败
+                    //（现场事故：TSK261008000081 预热跳过释放 B04-02-20-01，被 TSK261008000141/172 抢占，
+                    //  反复失败约 190 次直至被取消）。
+                    if (order.isOutbound()) {
+                        positionService.rollbackPositionsByTaskNoKeep(taskNo, order.getToCode());
+                    } else {
+                        positionService.rollbackPositionsByTaskNo(taskNo);
+                    }
                     positionService.rollbackPositionsByTaskNo(taskNo);
                     order.setStatus(OrderStatus.POOLING);
                     return OrchestrateResult.skipped();
