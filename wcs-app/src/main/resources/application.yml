@@ -167,8 +167,9 @@ wcs:
       gpi-b-bit: 1                # 光电B 接入的 GPI 序号（Bit1=GPI2）
       active-high: true           # 光电遮挡电平：true=高电平表示遮挡，false=低电平表示遮挡
       gpo-light: true             # 判向后是否写 GPO 声光反馈（0x0082）
-      gpo-green-value: 1          # IN 绿灯值（默认 Bit0=1）
-      gpo-red-value: 2            # OUT 红灯值（默认 Bit1=2）
+      # 现场接线：GPO1=警告灯、GPO2=绿灯
+      gpo-green-value: 2          # IN 绿灯值（GPO2，Bit1=2）
+      gpo-red-value: 1            # OUT 警告灯值（GPO1，Bit0=1）
       gpo-hold-ms: 3000           # GPO 灯维持时长(ms)，到期自动熄灭
 
   # ==========================================

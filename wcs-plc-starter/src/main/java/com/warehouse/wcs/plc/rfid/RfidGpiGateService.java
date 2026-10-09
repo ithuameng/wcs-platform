@@ -119,8 +119,8 @@ public class RfidGpiGateService {
                               @Value("${wcs.rfid.gate.gpi-b-bit:1}") int gpiBBit,
                               @Value("${wcs.rfid.gate.active-high:true}") boolean activeHigh,
                               @Value("${wcs.rfid.gate.gpo-light:true}") boolean gpoLight,
-                              @Value("${wcs.rfid.gate.gpo-green-value:1}") int gpoGreenValue,
-                              @Value("${wcs.rfid.gate.gpo-red-value:2}") int gpoRedValue,
+                              @Value("${wcs.rfid.gate.gpo-green-value:2}") int gpoGreenValue,
+                              @Value("${wcs.rfid.gate.gpo-red-value:1}") int gpoRedValue,
                               @Value("${wcs.rfid.gate.gpo-hold-ms:3000}") long gpoHoldMs) {
         this.accessor = accessor;
         this.rfidDriver = rfidDriver;
