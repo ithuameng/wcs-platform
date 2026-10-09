@@ -111,7 +111,32 @@ public class PlcDeviceService {
     }
 
     public List<PlcDeviceEntity> listAll() {
-        return new ArrayList<>(cache.values());
+        List<PlcDeviceEntity> list = new ArrayList<>(cache.values());
+        list.sort((a, b) -> naturalCompare(String.valueOf(a.getDeviceCode()), String.valueOf(b.getDeviceCode())));
+        return list;
+    }
+
+    /** 数字感知排序：gate-2 排在 gate-10 之前 */
+    private static int naturalCompare(String a, String b) {
+        int i = 0, j = 0;
+        while (i < a.length() && j < b.length()) {
+            char ca = a.charAt(i), cb = b.charAt(j);
+            if (Character.isDigit(ca) && Character.isDigit(cb)) {
+                int si = i, sj = j;
+                while (i < a.length() && Character.isDigit(a.charAt(i))) i++;
+                while (j < b.length() && Character.isDigit(b.charAt(j))) j++;
+                String na = a.substring(si, i), nb = b.substring(sj, j);
+                int cmp = Integer.compare(na.length(), nb.length());
+                if (cmp == 0) cmp = na.compareTo(nb);
+                if (cmp != 0) return cmp;
+            } else {
+                int cmp = Character.compare(ca, cb);
+                if (cmp != 0) return cmp;
+                i++;
+                j++;
+            }
+        }
+        return Integer.compare(a.length() - i, b.length() - j);
     }
 
     /** 按产品编码列出设备（用于产品点表差量同步） */
