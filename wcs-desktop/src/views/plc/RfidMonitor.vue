@@ -223,7 +223,9 @@ async function triggerInventory() {
 async function loadDevices() {
   try {
     const all = await getDevices();
-    devices.value = all.filter((d) => d.protocol === "RFID_MODBUS");
+    devices.value = all
+      .filter((d) => d.protocol === "RFID_MODBUS")
+      .sort((a, b) => a.deviceCode.localeCompare(b.deviceCode, undefined, { numeric: true }));
     if (!selectedCode.value && devices.value.length) {
       selectedCode.value = devices.value[0].deviceCode;
     }
