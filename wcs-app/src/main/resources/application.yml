@@ -146,8 +146,30 @@ wcs:
   # EPC 列表变化时发布 PlcDataEvent(ALL_EPCS)，供历史落库与规则引擎消费。
   rfid:
     auto-poll: true               # 是否启用后端自动盘点（false=关闭，退化为仅手动触发盘点）
-    auto-poll-interval-ms: 2000   # 自动盘点间隔(ms)
-    snapshot-fresh-ms: 2000       # 快照有效期(ms)：语义变量读取时若快照在有效期内直接返回缓存，过期才重新盘点
+    auto-poll-interval-ms: 500    # 自动盘点间隔(ms)
+    snapshot-fresh-ms: 500        # 快照有效期(ms)：语义变量读取时若快照在有效期内直接返回缓存，过期才重新盘点
+
+    # ==========================================
+    # RFID 通道门光电判向（0x0080 GPI 时序判向，事件驱动）
+    # ==========================================
+    # 门的一侧前后间隔装两个光电：光电A(外侧/先进)→GPI1(Bit0)，光电B(内侧/后进)→GPI2(Bit1)。
+    # 先A后B=IN(入库)，先B后A=OUT(出库)。平时 200ms 低频巡检 0x0080，
+    # 捕获第一个光电沿后切换 20ms 快速采样，判向完成即恢复低频，开销远低于持续高频轮询。
+    gate:
+      enabled: true               # 判向引擎总开关（false=关闭判向与 GATE 事件）
+      idle-poll-ms: 200           # 空闲巡检间隔(ms)：平时读 GPI_STATUS 的频率
+      fast-poll-ms: 20            # 判向等待期快速采样间隔(ms)：需小于两光电遮挡起始时间差
+      timeout-ms: 1500            # 单光电触发后等待第二个沿的超时(ms)，超时无法判向
+      debounce-ms: 50             # 双沿间隔防抖(ms)：两光电几乎同时遮挡视为抖动无效
+      cooldown-ms: 800            # 判向成功后冷却(ms)：物体反向逗留/晃动不重复触发
+      inventory-delay-ms: 300     # 判向后延迟盘点(ms)：标签由门边缘光电区进入中心天线区的耗时
+      gpi-a-bit: 0                # 光电A 接入的 GPI 序号（Bit0=GPI1）
+      gpi-b-bit: 1                # 光电B 接入的 GPI 序号（Bit1=GPI2）
+      active-high: true           # 光电遮挡电平：true=高电平表示遮挡，false=低电平表示遮挡
+      gpo-light: true             # 判向后是否写 GPO 声光反馈（0x0082）
+      gpo-green-value: 1          # IN 绿灯值（默认 Bit0=1）
+      gpo-red-value: 2            # OUT 红灯值（默认 Bit1=2）
+      gpo-hold-ms: 3000           # GPO 灯维持时长(ms)，到期自动熄灭
 
   # ==========================================
   # 通用 SSE 服务端推送（wcs-sse 框架）

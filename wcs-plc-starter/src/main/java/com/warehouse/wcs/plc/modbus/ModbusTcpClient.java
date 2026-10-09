@@ -119,8 +119,21 @@ public class ModbusTcpClient {
      * @throws IOException 通信/校验失败
      */
     public int[] readRegisters(int startAddr, int quantity) throws IOException {
+        return readRegisters(startAddr, quantity, 0);
+    }
+
+    /**
+     * 读取保持寄存器（可覆盖本次调用的读超时）。
+     *
+     * @param startAddr     起始地址
+     * @param quantity      数量（1~125）
+     * @param readTimeoutMs 本次调用读超时 ms；&lt;=0 使用连接默认超时（RFID 盘点期间设备阻塞不回复，需按盘点耗时放宽）
+     * @return 寄存器值数组
+     * @throws IOException 通信/校验失败
+     */
+    public int[] readRegisters(int startAddr, int quantity, int readTimeoutMs) throws IOException {
         byte[] request = ModbusFrameCodec.encodeReadRequest(unitId, startAddr, quantity);
-        byte[] response = transceive(request);
+        byte[] response = transceive(request, readTimeoutMs);
         byte[] data;
         try {
             data = ModbusFrameCodec.decodeReadResponse(response, unitId);
@@ -173,16 +186,35 @@ public class ModbusTcpClient {
      * 发送请求并读取完整响应（串行化 + 断线自动重连一次）。
      */
     private byte[] transceive(byte[] request) throws IOException {
+        return transceive(request, 0);
+    }
+
+    /**
+     * 发送请求并读取完整响应（串行化 + 断线自动重连一次），可覆盖本次调用的读超时。
+     *
+     * @param readTimeoutMs 本次调用读超时 ms；&lt;=0 使用连接默认超时
+     */
+    private byte[] transceive(byte[] request, int readTimeoutMs) throws IOException {
         synchronized (lock) {
             IOException firstError = null;
             for (int attempt = 0; attempt < 2; attempt++) {
                 try {
                     ensureConnected();
                     Socket s = socket;
-                    OutputStream os = s.getOutputStream();
-                    os.write(request);
-                    os.flush();
-                    return readResponse(s);
+                    int prevTimeout = s.getSoTimeout();
+                    if (readTimeoutMs > 0) {
+                        s.setSoTimeout(readTimeoutMs);
+                    }
+                    try {
+                        OutputStream os = s.getOutputStream();
+                        os.write(request);
+                        os.flush();
+                        return readResponse(s);
+                    } finally {
+                        if (readTimeoutMs > 0) {
+                            s.setSoTimeout(prevTimeout);
+                        }
+                    }
                 } catch (IOException e) {
                     firstError = e;
                     log.warn("Modbus 通信失败 {}:{} -> {}，尝试重连", ip, port, e.getMessage());

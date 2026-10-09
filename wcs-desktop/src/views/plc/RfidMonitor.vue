@@ -16,6 +16,7 @@ import {
   Copy,
   Pause,
   Play,
+  MoveRight,
 } from "lucide-vue-next";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
 import { getDevices, getVariables, writeVar } from "@/api/plc";
@@ -58,8 +59,10 @@ function connectSse() {
       applyPayload(data as DevicePayload);
     } else if (type === "SNAPSHOT" && Array.isArray(data?.devices)) {
       data.devices.forEach(applyPayload);
+    } else if (type === "GATE") {
+      applyGate(data as GatePayload);
     }
-  }, ["EPC", "SNAPSHOT"]);
+  }, ["EPC", "SNAPSHOT", "GATE"]);
   es.onopen = () => {
     pushState.value = "connected";
   };
@@ -81,6 +84,27 @@ function toggleLive() {
     closeSse();
     pushState.value = "paused";
   }
+}
+
+// ==================== 通道门判向（GATE 事件） ====================
+/** 后端判向引擎推送的过门事件（direction=IN 先光电A后光电B / OUT 反之） */
+interface GatePayload {
+  deviceCode: string;
+  direction: "IN" | "OUT";
+  epcList: string[];
+  intervalMs: number;
+  light: "GREEN" | "RED";
+  edgeTime: number;
+  timestamp: number;
+}
+/** 当前设备最近一次判向方向：入 / 出 / 无 */
+const gateDirection = ref<"IN" | "OUT" | null>(null);
+const gateAt = ref("");
+function applyGate(g: GatePayload) {
+  if (!g?.deviceCode || !g.direction) return;
+  if (g.deviceCode !== selectedCode.value) return;
+  gateDirection.value = g.direction;
+  gateAt.value = new Date(g.timestamp || Date.now()).toLocaleTimeString();
 }
 
 // ==================== 变量点表 ====================
@@ -167,6 +191,8 @@ function resetUi() {
   antenna.value = 0;
   rssi.value = 0;
   lastReadTime.value = "--";
+  gateDirection.value = null;
+  gateAt.value = "";
 }
 
 // ==================== 标签历史 ====================
@@ -339,6 +365,13 @@ function rssiColor(val: number): string {
           <div class="stat-tx">
             <span class="num">{{ antenna }}</span>
             <span class="lbl">天线端口</span>
+          </div>
+        </div>
+        <div class="stat" :class="gateDirection === 'IN' ? 's-in' : gateDirection === 'OUT' ? 's-out' : 's-none'">
+          <span class="stat-ic"><MoveRight :size="15" /></span>
+          <div class="stat-tx">
+            <span class="num">{{ gateDirection === "IN" ? "入" : gateDirection === "OUT" ? "出" : "无" }}</span>
+            <span class="lbl">{{ gateAt ? `判向 ${gateAt}` : "通道门方向" }}</span>
           </div>
         </div>
       </div>
@@ -623,6 +656,16 @@ function rssiColor(val: number): string {
 .his-meta { display: flex; gap: 10px; font-size: 10.5px; color: var(--text-muted); }
 .his-bar { height: 3px; background: var(--surface-3); border-radius: 2px; overflow: hidden; }
 .his-bar-fill { display: block; height: 100%; background: var(--primary); border-radius: 2px; transition: width .3s; }
+
+/* ===== 通道门方向卡片 ===== */
+.stat.s-in::before { background: var(--success); box-shadow: 0 0 8px var(--success); }
+.stat.s-in .stat-ic { background: var(--success-soft); color: var(--success); }
+.stat.s-in .num { color: var(--success); text-shadow: 0 0 14px var(--success-soft); }
+.stat.s-out::before { background: var(--primary); box-shadow: 0 0 8px var(--primary); }
+.stat.s-out .stat-ic { background: var(--primary-soft); color: var(--primary); }
+.stat.s-out .num { color: var(--primary); text-shadow: 0 0 14px var(--primary-soft); }
+.stat.s-none .num { color: var(--text-muted); }
+.stat.s-none::before { background: var(--border-strong); opacity: .7; }
 
 /* ===== 变量原始值 ===== */
 .raw { display: flex; flex-direction: column; overflow: hidden; }

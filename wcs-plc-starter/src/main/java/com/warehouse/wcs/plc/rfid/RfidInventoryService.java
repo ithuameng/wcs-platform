@@ -74,15 +74,25 @@ public class RfidInventoryService {
                 }
             }
 
-            // 2. 读 0x0190 触发盘点，获取第一批数据总字节数 N
-            //    读超时需覆盖盘点耗时：max(盘点时长×天线数+500ms, 3000ms)
-            int n = accessor.readRegister(deviceCode, RfidRegisters.INVENTORY_DATA_LEN);
+            // 2. 计算触发盘点的读超时：盘点耗时 ≈ 盘点时长×天线数，期间设备阻塞不回复
+            int readTimeoutMs = computeInventoryReadTimeout(deviceCode, options);
+
+            // 3. 读 0x0190 触发盘点，获取第一批数据总字节数 N（阻塞至盘点完成，超时按盘点配置放宽）
+            int n = accessor.readRegister(deviceCode, RfidRegisters.INVENTORY_DATA_LEN, readTimeoutMs);
+
+            // 4. 检查 0x0191 盘点操作状态（协议要求：0=成功，其他值表示出错）
+            int status = accessor.readRegister(deviceCode, RfidRegisters.INVENTORY_STATUS);
+            if (status != 0) {
+                log.warn("RFID 盘点操作出错 device={} 状态码=0x{}（0x0191 寄存器）", deviceCode, Integer.toHexString(status));
+                return Collections.emptyList();
+            }
+
             if (n <= 0) {
                 log.debug("RFID 盘点无标签 device={}", deviceCode);
                 return Collections.emptyList();
             }
 
-            // 3-4. 循环读取 0x0200 批次数据
+            // 5-6. 循环读取 0x0200 批次数据（含 0x0201 续批判断）
             ByteArrayOutputStream allData = new ByteArrayOutputStream(Math.min(n + 64, 512));
             int tagCount = -1;
             int batches = 0;
@@ -111,13 +121,41 @@ public class RfidInventoryService {
                 log.warn("RFID 盘点批次超过 {} 上限，提前结束 device={}", MAX_BATCHES, deviceCode);
             }
 
-            // 5. 解析标签
+            // 7. 解析标签
             byte[] raw = allData.toByteArray();
             List<TagData> tags = TagDataParser.parse(raw, tagCount);
             log.info("RFID 盘点完成 device={} 批次={} 原始数据={}B 标签={}",
                     deviceCode, batches, raw.length, tags.size());
             return tags;
         }
+    }
+
+    /**
+     * 计算触发盘点（读 0x0190）的读超时。
+     *
+     * <p>协议文档：读 0x0190 会阻塞至本次盘点完成才回复，盘点耗时 ≈ 单个天线盘点时长 × 天线数量。
+     * 若沿用连接默认读超时（默认 3000ms），天线多或盘点时长调大时会在盘点完成前超时，被误判为断线重连。
+     *
+     * <p>优先使用本次盘点配置（options）计算；否则回读 0x0002/0x0003 当前值。
+     * 配置读取失败时回退默认值，不影响盘点主流程。
+     *
+     * @return 读超时 ms = max(盘点时长 × 天线数 + 500, 3000)
+     */
+    private int computeInventoryReadTimeout(String deviceCode, InventoryOptions options) {
+        int timeMs = 100;
+        int antennaCount = 1;
+        try {
+            timeMs = options != null && options.inventoryTimeMs != null
+                    ? options.inventoryTimeMs
+                    : accessor.readRegister(deviceCode, RfidRegisters.ANTENNA_INVENTORY_TIME);
+            int mask = options != null && options.antennaMask != null
+                    ? options.antennaMask
+                    : accessor.readRegister(deviceCode, RfidRegisters.ANTENNA_SELECTION);
+            antennaCount = Math.max(1, Integer.bitCount(mask & 0xFFFF));
+        } catch (Exception e) {
+            log.debug("RFID 盘点超时计算读取配置失败，使用默认值 device={}: {}", deviceCode, e.getMessage());
+        }
+        return Math.max(timeMs * antennaCount + 500, 3000);
     }
 
     /**

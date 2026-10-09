@@ -66,6 +66,39 @@ public class RfidRegisterAccessor {
     }
 
     /**
+     * 读取单个寄存器（可覆盖本次调用的读超时，用于 RFID 盘点期间设备阻塞不回复的场景）。
+     *
+     * @param deviceCode    设备编码
+     * @param address       寄存器地址（0~0xFFFF）
+     * @param readTimeoutMs 本次调用读超时 ms；&lt;=0 使用连接默认超时
+     * @return 寄存器值（0~0xFFFF）
+     */
+    public int readRegister(String deviceCode, int address, int readTimeoutMs) {
+        int[] values = readRegisters(deviceCode, address, 1, readTimeoutMs);
+        return values[0];
+    }
+
+    /**
+     * 读取连续寄存器（可覆盖本次调用的读超时，用于 RFID 盘点期间设备阻塞不回复的场景）。
+     *
+     * @param deviceCode    设备编码
+     * @param address       起始地址（0~0xFFFF）
+     * @param count         数量（1~125）
+     * @param readTimeoutMs 本次调用读超时 ms；&lt;=0 使用连接默认超时
+     * @return 寄存器值数组
+     */
+    public int[] readRegisters(String deviceCode, int address, int count, int readTimeoutMs) {
+        ModbusTcpClient client = connectionManager.getOrConnect(deviceCode);
+        try {
+            return client.readRegisters(address, count, readTimeoutMs);
+        } catch (IOException e) {
+            throw new RuntimeException("RFID 读寄存器失败 device=" + deviceCode
+                    + " addr=0x" + Integer.toHexString(address) + " count=" + count
+                    + " -> " + e.getMessage(), e);
+        }
+    }
+
+    /**
      * 写单个寄存器（功能码 0x06）。
      *
      * @param deviceCode 设备编码
