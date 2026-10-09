@@ -624,6 +624,7 @@ public class PlcController {
                         : isModbus(d.getDeviceCode())
                                 ? modbusConnectionManager.isConnected(d.getDeviceCode())
                                 : connectionManager.isConnected(d.getDeviceCode()));
+        m.put("groupName", d.getGroupName());
         m.put("remark", d.getRemark());
         return m;
     }

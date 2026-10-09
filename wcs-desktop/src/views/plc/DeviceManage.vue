@@ -94,15 +94,17 @@ const filterConn = ref("");
 
 const filtered = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
-  return devices.value.filter((d) => {
-    if (filterProtocol.value && d.protocol !== filterProtocol.value) return false;
-    if (filterGroup.value && (d.groupName ?? "未分组") !== filterGroup.value) return false;
-    if (filterConn.value === "on" && !d.connected) return false;
-    if (filterConn.value === "off" && d.connected) return false;
-    if (kw && !`${d.deviceCode} ${d.deviceName} ${d.ip} ${d.productCode || ""}`.toLowerCase().includes(kw))
-      return false;
-    return true;
-  });
+  return devices.value
+    .filter((d) => {
+      if (filterProtocol.value && d.protocol !== filterProtocol.value) return false;
+      if (filterGroup.value && (d.groupName ?? "未分组") !== filterGroup.value) return false;
+      if (filterConn.value === "on" && !d.connected) return false;
+      if (filterConn.value === "off" && d.connected) return false;
+      if (kw && !`${d.deviceCode} ${d.deviceName} ${d.ip} ${d.productCode || ""}`.toLowerCase().includes(kw))
+        return false;
+      return true;
+    })
+    .sort((a, b) => a.deviceCode.localeCompare(b.deviceCode, undefined, { numeric: true }));
 });
 
 // ==================== 选择 ====================
