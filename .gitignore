@@ -83,3 +83,6 @@ yarn.lock
 
 # Log directory
 /logs/
+
+.codebuddy
+.workbuddy
