@@ -1,5 +1,6 @@
 package com.warehouse.wcs.plc.modbus;
 
+import com.github.xingshuangs.iot.protocol.modbus.service.ModbusTcp;
 import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import org.slf4j.Logger;
@@ -14,13 +15,17 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 自定义 Modbus TCP 连接管理器（RFID 读写器专用）。
+ * Modbus TCP 连接管理器（RFID 读写器专用，标准 MBAP 头协议）。
  *
- * <p>与 {@link ModbusConnectionManager} 对等：以 deviceCode 为键维护 {@link ModbusTcpClient} 实例。
- * 区别在于本管理器承载的是「RTU 帧 + TCP 传输 + CRC16」的自定义帧格式客户端，
- * 而 {@link ModbusConnectionManager} 承载 iot-communication 标准 MBAP 头 Modbus TCP。
+ * <p>以 deviceCode 为键维护 {@link ModbusTcp}（iot-communication，标准 Modbus TCP / MBAP 头）实例，
+ * 与 {@link ModbusConnectionManager} 对等。
  *
- * <p>懒连接 + 断线自动重连（{@link ModbusTcpClient#readRegisters} 等操作内部已做一次重连兜底）。
+ * <p>协议说明：厂家文档（docs/modbus模式开发指南.docx）的寄存器/功能码部分有效，
+ * 但实测设备对外提供的是<b>标准 Modbus TCP（MBAP 头）</b>服务而非 RTU-over-TCP：
+ * 对 MBAP 请求正常响应（如读 0x0000 返回设备地址 0x02），对 RTU 裸帧（无 MBAP 头）不响应并断开连接。
+ * 因此本管理器承载 iot-communication 标准 MBAP 客户端。
+ *
+ * <p>懒连接 + 断线自动重连（客户端内置 {@code setEnableReconnect(true)}）。
  * 设备连接参数从 t_plc_device 读取：ip / port / modbusUnitId / connectTimeout / receiveTimeout。
  *
  * <p>RFID 读写器默认设备地址 0x02（协议文档），端口默认 502，均可通过设备配置覆盖。
@@ -35,7 +40,7 @@ public class ModbusRfidConnectionManager {
     public static final int DEFAULT_UNIT_ID = 0x02;
 
     private final PlcDeviceService deviceService;
-    private final ConcurrentHashMap<String, ModbusTcpClient> connections = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ModbusTcp> connections = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> lastError = new ConcurrentHashMap<>();
 
     public ModbusRfidConnectionManager(PlcDeviceService deviceService) {
@@ -45,12 +50,17 @@ public class ModbusRfidConnectionManager {
     /**
      * 获取（或懒创建）设备的 Modbus TCP 客户端。
      *
+     * <p>线程安全：整个检查-创建流程加锁，保证同一设备任何时刻最多只有一个
+     * {@link ModbusTcp} 实例返回给调用方。gate 判向轮询与 auto 盘点轮询
+     * 并发调用时共享同一条连接，请求经 {@link ModbusTcp#getObjLock()} 串行，
+     * 避免对半双工设备产生多连接并发请求导致设备断开（EOF）。
+     *
      * @param deviceCode 设备编码
      * @return 已连接的客户端（若断线会自动重连）
      */
-    public ModbusTcpClient getOrConnect(String deviceCode) {
-        ModbusTcpClient client = connections.get(deviceCode);
-        if (client != null && client.isConnected()) {
+    public synchronized ModbusTcp getOrConnect(String deviceCode) {
+        ModbusTcp client = connections.get(deviceCode);
+        if (client != null && client.checkConnected()) {
             return client;
         }
         PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
@@ -65,7 +75,7 @@ public class ModbusRfidConnectionManager {
      * 仅接受协议为 RFID_MODBUS（或后续兼容的 RFID 变体）的设备，避免误连。
      */
     public synchronized void connect(String deviceCode) {
-        if (connections.containsKey(deviceCode) && connections.get(deviceCode).isConnected()) {
+        if (connections.containsKey(deviceCode) && connections.get(deviceCode).checkConnected()) {
             return;
         }
         PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
@@ -108,14 +118,22 @@ public class ModbusRfidConnectionManager {
         connect(deviceCode);
     }
 
-    private synchronized ModbusTcpClient createAndConnect(PlcDeviceEntity dev) {
+    private synchronized ModbusTcp createAndConnect(PlcDeviceEntity dev) {
         String deviceCode = dev.getDeviceCode();
+        // 幂等：并发调用方可能在加锁等待期间已建好连接，直接复用，避免同设备多连接
+        ModbusTcp existing = connections.get(deviceCode);
+        if (existing != null && existing.checkConnected()) {
+            return existing;
+        }
         int unitId = dev.getModbusUnitId() != null ? dev.getModbusUnitId() : DEFAULT_UNIT_ID;
         int port = dev.getPort() != null ? dev.getPort() : 502;
         int connectTimeout = dev.getConnectTimeout() != null ? dev.getConnectTimeout() : 3000;
         int readTimeout = dev.getReceiveTimeout() != null ? dev.getReceiveTimeout() : 3000;
 
-        ModbusTcpClient client = new ModbusTcpClient(unitId, dev.getIp(), port, connectTimeout, readTimeout);
+        ModbusTcp client = new ModbusTcp(unitId, dev.getIp(), port);
+        client.setConnectTimeout(connectTimeout);
+        client.setReceiveTimeout(readTimeout);
+        client.setEnableReconnect(true);
         try {
             client.connect();
             connections.put(deviceCode, client);
@@ -131,7 +149,7 @@ public class ModbusRfidConnectionManager {
     }
 
     public void disconnect(String deviceCode) {
-        ModbusTcpClient c = connections.remove(deviceCode);
+        ModbusTcp c = connections.remove(deviceCode);
         if (c != null) {
             try {
                 c.close();
@@ -142,8 +160,8 @@ public class ModbusRfidConnectionManager {
     }
 
     public boolean isConnected(String deviceCode) {
-        ModbusTcpClient c = connections.get(deviceCode);
-        return c != null && c.isConnected();
+        ModbusTcp c = connections.get(deviceCode);
+        return c != null && c.checkConnected();
     }
 
     /**

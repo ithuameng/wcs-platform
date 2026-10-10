@@ -21,15 +21,17 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
- * 内嵌 RTU-over-TCP RFID 读写器仿真端点（协议标识 {@code RFID_MODBUS}）。
+ * 内嵌 Modbus TCP（标准 MBAP 头）RFID 读写器仿真端点（协议标识 {@code RFID_MODBUS}）。
  *
- * <p><b>帧格式说明</b>：与 {@link com.warehouse.wcs.plc.modbus.ModbusTcpClient} 完全对称 ——
- * 国产 RFID 读写器常见私有变体（RTU 帧 + TCP 传输，无 MBAP 头）：
+ * <p><b>帧格式说明</b>：与 {@link com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager}
+ * 承载的 iot-communication {@code ModbusTcp}（标准 MBAP 头）完全对称 —— 实测设备对外提供的是
+ * 标准 Modbus TCP 服务而非 RTU-over-TCP：
  * <pre>
- *   请求: [设备地址(1B)][功能码(1B)][数据(nB)][CRC低(1B)][CRC高(1B)]
+ *   请求: [事务ID(2B)][协议ID=0(2B)][长度(2B)][设备地址(1B)][功能码(1B)][数据(nB)]
+ *   响应: [事务ID(2B)][协议ID=0(2B)][长度(2B)][设备地址(1B)][功能码(1B)][数据(nB)][CRC低(1B)][CRC高(1B)]
  * </pre>
- * 因此本端点用自实现 TCP 服务器（ServerSocket + 帧编解码），而非 iot-communication 的
- * {@code ModbusTcpServer}（标准 MBAP 头，无法互通）。支持功能码 03/06/16。
+ * 本端点自实现 TCP 服务器（ServerSocket + MBAP 编解码，内部寄存器行为按 RTU 帧逻辑处理）。
+ * 支持功能码 03/06/16。
  *
  * <p>寄存器行为对齐协议文档：
  * <ul>
@@ -195,13 +197,13 @@ public class ModbusRfidSimEndpoint implements PlcSimEndpoint {
             DataInputStream in = new DataInputStream(client.getInputStream());
             OutputStream out = client.getOutputStream();
             while (!Thread.currentThread().isInterrupted()) {
-                byte[] frame = readFrame(in);
-                if (frame == null) {
+                MbapRequest req = readMbapRequest(in);
+                if (req == null) {
                     break; // 连接关闭
                 }
-                byte[] response = process(frame);
-                if (response != null) {
-                    out.write(response);
+                byte[] rtuResponse = process(req.body);
+                if (rtuResponse != null) {
+                    out.write(wrapMbap(req.transactionId, rtuResponse));
                     out.flush();
                 }
             }
@@ -218,42 +220,54 @@ public class ModbusRfidSimEndpoint implements PlcSimEndpoint {
     }
 
     /**
-     * 按 RTU-over-TCP 帧格式增量读取请求。
-     * 返回 null 表示对端关闭。
+     * 按标准 Modbus TCP（MBAP 头）格式增量读取请求。
+     * 返回 null 表示对端关闭或帧非法。
      */
-    private byte[] readFrame(DataInputStream in) throws IOException {
-        int unit;
-        int func;
+    private MbapRequest readMbapRequest(DataInputStream in) throws IOException {
+        byte[] head = new byte[6];
         try {
-            unit = in.readUnsignedByte();
-            func = in.readUnsignedByte();
+            in.readFully(head);
         } catch (EOFException e) {
             return null;
         }
-        byte[] head = new byte[]{(byte) unit, (byte) func};
+        int tid = ((head[0] & 0xFF) << 8) | (head[1] & 0xFF);
+        // head[2..3] 协议标识，应为 0x0000（不做强制校验）
+        int length = ((head[4] & 0xFF) << 8) | (head[5] & 0xFF);
+        if (length < 2 || length > 300) {
+            return null; // 非法长度，断开
+        }
+        byte[] body = new byte[length];
+        in.readFully(body);
+        return new MbapRequest(tid, body);
+    }
 
-        if (func == ModbusFrameCodec.FC_READ_HOLDING_REGISTERS
-                || func == ModbusFrameCodec.FC_WRITE_SINGLE_REGISTER) {
-            byte[] rest = new byte[6]; // addr(2) + data(2) + crc(2)
-            in.readFully(rest);
-            byte[] frame = concat(head, rest);
-            return ModbusCrc16Util.verifyCrc(frame) ? frame : null;
+    /** 将 RTU 响应帧包装为 MBAP 响应：请求体（unitId+func+data，无 CRC）按 RTU 帧回带 CRC 的完整帧 */
+    private static byte[] wrapMbap(int transactionId, byte[] rtuFrame) {
+        byte[] resp = new byte[6 + rtuFrame.length];
+        resp[0] = (byte) (transactionId >> 8);
+        resp[1] = (byte) transactionId;
+        resp[2] = 0x00;
+        resp[3] = 0x00; // 协议标识
+        resp[4] = (byte) (rtuFrame.length >> 8);
+        resp[5] = (byte) rtuFrame.length;
+        System.arraycopy(rtuFrame, 0, resp, 6, rtuFrame.length);
+        return resp;
+    }
+
+    /** MBAP 请求：事务ID + PDU（unitId + 功能码 + 数据，无 CRC） */
+    private static class MbapRequest {
+        final int transactionId;
+        final byte[] body;
+
+        MbapRequest(int transactionId, byte[] body) {
+            this.transactionId = transactionId;
+            this.body = body;
         }
-        if (func == ModbusFrameCodec.FC_WRITE_MULTIPLE_REGISTERS) {
-            byte[] addrQty = new byte[4];
-            in.readFully(addrQty);
-            int byteCount = in.readUnsignedByte();
-            byte[] dataAndCrc = new byte[byteCount + 2];
-            in.readFully(dataAndCrc);
-            byte[] frame = concat(concat(head, addrQty), concat(new byte[]{(byte) byteCount}, dataAndCrc));
-            return ModbusCrc16Util.verifyCrc(frame) ? frame : null;
-        }
-        // 未知功能码：直接断开（无法确定帧长）
-        return null;
     }
 
     /**
-     * 处理单帧请求，返回响应帧。
+     * 处理单帧 PDU（unitId + 功能码 + 数据，MBAP 解包后无 CRC 部分），
+     * 返回带 CRC 的 RTU 响应帧（后续由 {@link #wrapMbap} 包成 MBAP 响应）。
      */
     private byte[] process(byte[] frame) {
         int unit = frame[0] & 0xFF;
@@ -341,13 +355,6 @@ public class ModbusRfidSimEndpoint implements PlcSimEndpoint {
     /** 构造异常响应 [unitId][func|0x80][exceptionCode][crc] */
     private byte[] exceptionFrame(int unit, int func, int code) {
         return buildResponse(unit, func | 0x80, new byte[]{(byte) code});
-    }
-
-    private static byte[] concat(byte[] a, byte[] b) {
-        byte[] r = new byte[a.length + b.length];
-        System.arraycopy(a, 0, r, 0, a.length);
-        System.arraycopy(b, 0, r, a.length, b.length);
-        return r;
     }
 
     // ==================== 标签生成与刷新 ====================

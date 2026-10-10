@@ -1,8 +1,8 @@
 package com.warehouse.wcs.plc.rfid;
 
+import com.github.xingshuangs.iot.protocol.modbus.service.ModbusTcp;
 import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager;
-import com.warehouse.wcs.plc.modbus.ModbusTcpClient;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.sim.ModbusRfidSimEndpoint;
 import org.junit.jupiter.api.AfterAll;
@@ -68,7 +68,23 @@ class RfidInventoryIntegrationTest {
 
         ModbusRfidConnectionManager cm = new ModbusRfidConnectionManager(mockDeviceService(port));
         RfidRegisterAccessor accessor = new RfidRegisterAccessor(cm);
-        return new RfidInventoryService(accessor);
+        return new RfidInventoryService(accessor, cm);
+    }
+
+    /** 读单个保持寄存器（0x03） */
+    private static int readU16(ModbusTcp client, int addr) {
+        byte[] d = client.readHoldRegister(client.getUnitId(), addr, 1);
+        return ((d[0] & 0xFF) << 8) | (d[1] & 0xFF);
+    }
+
+    /** 读连续保持寄存器（0x03） */
+    private static int[] readU16s(ModbusTcp client, int addr, int count) {
+        byte[] d = client.readHoldRegister(client.getUnitId(), addr, count);
+        int[] out = new int[count];
+        for (int i = 0; i < count; i++) {
+            out[i] = ((d[i * 2] & 0xFF) << 8) | (d[i * 2 + 1] & 0xFF);
+        }
+        return out;
     }
 
     // ==================== 盘点主链路 ====================
@@ -114,13 +130,11 @@ class RfidInventoryIntegrationTest {
 
         inventoryService.inventory(DEVICE_CODE, new RfidInventoryService.InventoryOptions(500, 0x0003));
 
-        ModbusTcpClient client = new ModbusTcpClient(0x02, "127.0.0.1", port);
+        ModbusTcp client = new ModbusTcp(0x02, "127.0.0.1", port);
         client.connect();
         try {
-            int[] time = client.readRegisters(RfidRegisters.ANTENNA_INVENTORY_TIME, 1);
-            int[] mask = client.readRegisters(RfidRegisters.ANTENNA_SELECTION, 1);
-            assertThat(time[0]).isEqualTo(500);
-            assertThat(mask[0]).isEqualTo(0x0003);
+            assertThat(readU16(client, RfidRegisters.ANTENNA_INVENTORY_TIME)).isEqualTo(500);
+            assertThat(readU16(client, RfidRegisters.ANTENNA_SELECTION)).isEqualTo(0x0003);
         } finally {
             client.close();
         }
@@ -133,22 +147,22 @@ class RfidInventoryIntegrationTest {
         int port = freePort();
         buildStack(port);
 
-        ModbusTcpClient client = new ModbusTcpClient(0x02, "127.0.0.1", port);
+        ModbusTcp client = new ModbusTcp(0x02, "127.0.0.1", port);
         client.connect();
         try {
             // 03 读：初始寄存器可读（帧层 unitId 独立，0x0000 寄存器默认值为 0）
-            assertThat(client.readRegisters(RfidRegisters.DEVICE_ADDRESS, 1)).hasSize(1);
+            assertThat(readU16(client, RfidRegisters.DEVICE_ADDRESS)).isEqualTo(0);
 
             // 06 写单寄存器 → 读回
-            client.writeSingleRegister(RfidRegisters.ANTENNA_INVENTORY_TIME, 500);
-            assertThat(client.readRegisters(RfidRegisters.ANTENNA_INVENTORY_TIME, 1)[0]).isEqualTo(500);
+            client.writeUInt16(client.getUnitId(), RfidRegisters.ANTENNA_INVENTORY_TIME, 500);
+            assertThat(readU16(client, RfidRegisters.ANTENNA_INVENTORY_TIME)).isEqualTo(500);
 
             // 16 写多寄存器 → 读回
-            client.writeMultipleRegisters(0x0100, new int[]{1, 2, 3});
-            assertThat(client.readRegisters(0x0100, 3)).containsExactly(1, 2, 3);
+            client.writeHoldRegister(client.getUnitId(), 0x0100, List.of(1, 2, 3));
+            assertThat(readU16s(client, 0x0100, 3)).containsExactly(1, 2, 3);
 
             // 0x0190 盘点触发返回 N>0
-            int n = client.readRegisters(RfidRegisters.INVENTORY_DATA_LEN, 1)[0];
+            int n = readU16(client, RfidRegisters.INVENTORY_DATA_LEN);
             assertThat(n).isGreaterThan(0);
         } finally {
             client.close();
@@ -161,7 +175,7 @@ class RfidInventoryIntegrationTest {
     void inventory_deviceNotFound_throws() {
         PlcDeviceService empty = mock(PlcDeviceService.class);
         ModbusRfidConnectionManager cm = new ModbusRfidConnectionManager(empty);
-        RfidInventoryService inventoryService = new RfidInventoryService(new RfidRegisterAccessor(cm));
+        RfidInventoryService inventoryService = new RfidInventoryService(new RfidRegisterAccessor(cm), cm);
 
         assertThat(org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> inventoryService.inventory("NO-SUCH-DEVICE"))).hasMessageContaining("PLC 设备不存在");

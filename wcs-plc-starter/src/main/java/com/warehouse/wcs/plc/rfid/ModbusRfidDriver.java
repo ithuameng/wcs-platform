@@ -47,17 +47,23 @@ public class ModbusRfidDriver implements PlcDriver {
 
     /** 最近一次盘点结果快照（deviceCode → snapshot），供 ANTENNA/RSSI/LAST_READ_* 读取 */
     private final ConcurrentHashMap<String, InventorySnapshot> lastInventory = new ConcurrentHashMap<>();
+    /** deviceCode → 最近一次盘点触发时刻，用于最小触发间隔限速 */
+    private final ConcurrentHashMap<String, Long> lastInventoryTs = new ConcurrentHashMap<>();
 
     private final RfidInventoryService inventoryService;
     private final RfidRegisterAccessor accessor;
     /** 快照有效期(ms)：语义变量读取时若快照在有效期内直接返回缓存，过期才重新触发盘点（默认 2000） */
     private final long snapshotFreshMs;
+    /** 最短盘点触发间隔(ms)：防止高频连续触发导致设备不稳定（默认 10000） */
+    private final long minInventoryIntervalMs;
 
     public ModbusRfidDriver(RfidInventoryService inventoryService, RfidRegisterAccessor accessor,
-                            @Value("${wcs.rfid.snapshot-fresh-ms:2000}") long snapshotFreshMs) {
+                            @Value("${wcs.rfid.snapshot-fresh-ms:500}") long snapshotFreshMs,
+                            @Value("${wcs.rfid.min-inventory-interval-ms:10000}") long minInventoryIntervalMs) {
         this.inventoryService = inventoryService;
         this.accessor = accessor;
         this.snapshotFreshMs = Math.max(0, snapshotFreshMs);
+        this.minInventoryIntervalMs = Math.max(3000, minInventoryIntervalMs);
     }
 
     @Override
@@ -138,15 +144,47 @@ public class ModbusRfidDriver implements PlcDriver {
     // ==================== 语义变量实现 ====================
 
     /**
-     * 执行一次完整盘点并刷新快照缓存（后端自动盘点引擎 RfidAutoPollEngine 调用）。
+     * 执行一次完整盘点并刷新快照缓存（受最小触发间隔限速）。
      *
      * @param deviceCode 设备编码
-     * @return 本次盘点到的标签列表（可能为空）
+     * @return 本次（或缓存）盘点到的标签列表
+     * @see #inventoryAndCache(String, boolean)
      */
     public List<TagData> inventoryAndCache(String deviceCode) {
-        List<TagData> tags = inventoryService.inventory(deviceCode);
-        lastInventory.put(deviceCode, new InventorySnapshot(tags, LocalTime.now()));
-        return tags;
+        return inventoryAndCache(deviceCode, false);
+    }
+
+    /**
+     * 执行一次完整盘点并刷新快照缓存。
+     *
+     * <p>{@code force=true} 跳过最小触发间隔检查，用于通道门判向盘点等对时效性有要求的场景。
+     * auto 盘点引擎（{@link RfidAutoPollEngine}）调用时 {@code force=false}，受间隔限速保护，
+     * 避免高频连续触发导致设备不稳定（实测该读写器固件在连续盘点时不回复并主动断开连接）。
+     *
+     * @param deviceCode 设备编码
+     * @param force      true=强制触发（跳过间隔检查）
+     * @return 本次（或缓存）盘点到的标签列表
+     */
+    public List<TagData> inventoryAndCache(String deviceCode, boolean force) {
+        if (!force) {
+            Long last = lastInventoryTs.get(deviceCode);
+            long now = System.currentTimeMillis();
+            if (last != null && (now - last) < minInventoryIntervalMs) {
+                log.trace("RFID 盘点跳过触发 device={}: 距上次 {}ms < 最小间隔 {}ms",
+                        deviceCode, now - last, minInventoryIntervalMs);
+                InventorySnapshot snap = lastInventory.get(deviceCode);
+                return snap == null ? List.of() : snap.tags;
+            }
+        }
+        try {
+            List<TagData> tags = inventoryService.inventory(deviceCode);
+            lastInventory.put(deviceCode, new InventorySnapshot(tags, LocalTime.now()));
+            return tags;
+        } finally {
+            // 无论成功还是失败都记录触发时刻，防止失败风暴（失败后依然受最短间隔限速，
+            // 否则 auto 盘点引擎每 pollIntervalMs 都会再次真正触发，把设备打到不稳定）。
+            lastInventoryTs.put(deviceCode, System.currentTimeMillis());
+        }
     }
 
     /**

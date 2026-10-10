@@ -122,8 +122,8 @@ public final class RfidRegisters {
     public static final int BATCH_HEADER_REGISTERS = 2;
     /** 默认单个天线盘点时长（ms） */
     public static final int DEFAULT_INVENTORY_TIME_MS = 100;
-    /** 默认盘点天线选择：天线 1（Bit0） */
-    public static final int DEFAULT_ANTENNA_MASK = 0x0001;
+    /** 默认盘点天线选择：Bit0-Bit3 对应天线 1-4（该设备为 4 天线读写器，全选） */
+    public static final int DEFAULT_ANTENNA_MASK = 0x000F;
     /** 默认标签读写超时（ms） */
     public static final int DEFAULT_TAG_ACCESS_TIMEOUT = 1000;
 }

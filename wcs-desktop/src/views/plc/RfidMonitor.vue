@@ -87,13 +87,13 @@ function toggleLive() {
 }
 
 // ==================== 通道门判向（GATE 事件） ====================
-/** 后端判向引擎推送的过门事件（direction=IN 先光电A后光电B / OUT 反之） */
+/** 后端判向引擎推送的过门事件（direction=IN 先光电A后光电B / OUT 反之 / null 光电全通复位） */
 interface GatePayload {
   deviceCode: string;
-  direction: "IN" | "OUT";
+  direction: "IN" | "OUT" | null;
   epcList: string[];
   intervalMs: number;
-  light: "GREEN" | "RED";
+  light: "GREEN" | "RED" | null;
   edgeTime: number;
   timestamp: number;
 }
@@ -101,8 +101,14 @@ interface GatePayload {
 const gateDirection = ref<"IN" | "OUT" | null>(null);
 const gateAt = ref("");
 function applyGate(g: GatePayload) {
-  if (!g?.deviceCode || !g.direction) return;
+  if (!g?.deviceCode) return;
   if (g.deviceCode !== selectedCode.value) return;
+  if (!g.direction) {
+    // 复位事件：两个判向光电均已恢复通光，回到"无状态"
+    gateDirection.value = null;
+    gateAt.value = "";
+    return;
+  }
   gateDirection.value = g.direction;
   gateAt.value = new Date(g.timestamp || Date.now()).toLocaleTimeString();
 }

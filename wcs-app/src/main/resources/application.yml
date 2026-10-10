@@ -146,26 +146,29 @@ wcs:
   # EPC 列表变化时发布 PlcDataEvent(ALL_EPCS)，供历史落库与规则引擎消费。
   rfid:
     auto-poll: true               # 是否启用后端自动盘点（false=关闭，退化为仅手动触发盘点）
-    auto-poll-interval-ms: 500    # 自动盘点间隔(ms)
-    snapshot-fresh-ms: 500        # 快照有效期(ms)：语义变量读取时若快照在有效期内直接返回缓存，过期才重新盘点
+    # 注意：实测该 RFID 读写器固件对高频连续盘点不稳定（~1s 内连续触发会异常码/主动断开）。
+    # 自动盘点间隔必须放宽（≥10s），驱动层另有 min-inventory-interval-ms 最短间隔兜底。
+    auto-poll-interval-ms: 10000  # 自动盘点间隔(ms)：实测固件对高频连续盘点不稳定，必须放宽 ≥10s
+    snapshot-fresh-ms: 10000      # 快照有效期(ms)：与盘点间隔一致，避免语义变量读取叠加触发盘点
+    soft-restart-wait-ms: 15000   # 盘点失败自动软重启后等待设备恢复的时长(ms)。实测该设备软重启约 10~15s
 
     # ==========================================
     # RFID 通道门光电判向（0x0080 GPI 时序判向，事件驱动）
     # ==========================================
-    # 门的一侧前后间隔装两个光电：光电A(外侧/先进)→GPI1(Bit0)，光电B(内侧/后进)→GPI2(Bit1)。
-    # 先A后B=IN(入库)，先B后A=OUT(出库)。平时 200ms 低频巡检 0x0080，
-    # 捕获第一个光电沿后切换 20ms 快速采样，判向完成即恢复低频，开销远低于持续高频轮询。
+    # 判向光电接入 GPI：A 光电(GPI2/Bit1)先遮挡、B 光电(GPI1/Bit0)后遮挡→IN(入库)；
+    # B 先遮挡、A 后遮挡→OUT(出库)。双沿顺序确认，一趟通过只判向一次。
+    # 平时按 idle-poll-ms 低频巡检 0x0080，见首个遮挡沿后按 fast-poll-ms 快采等待第二个沿。
     gate:
       enabled: true               # 判向引擎总开关（false=关闭判向与 GATE 事件）
-      idle-poll-ms: 200           # 空闲巡检间隔(ms)：平时读 GPI_STATUS 的频率
-      fast-poll-ms: 20            # 判向等待期快速采样间隔(ms)：需小于两光电遮挡起始时间差
-      timeout-ms: 1500            # 单光电触发后等待第二个沿的超时(ms)，超时无法判向
-      debounce-ms: 50             # 双沿间隔防抖(ms)：两光电几乎同时遮挡视为抖动无效
-      cooldown-ms: 800            # 判向成功后冷却(ms)：物体反向逗留/晃动不重复触发
+      idle-poll-ms: 100           # 空闲/冷却期巡检间隔(ms)：低频读 GPI_STATUS，判向响应≈此间隔
+      fast-poll-ms: 20            # 等待第二光电沿期间的快速采样间隔(ms)：保证通过中判向及时
+      timeout-ms: 5000            # 两光电沿最大间隔(ms)：超过则判向超时重置，防半途误判
+      debounce-ms: 50             # 已不生效：抖动由"同侧沿忽略+冷却"承担，保留仅为兼容旧配置
+      cooldown-ms: 800            # 判向成功后冷却(ms)：物体逗留/晃动不重复触发
       inventory-delay-ms: 300     # 判向后延迟盘点(ms)：标签由门边缘光电区进入中心天线区的耗时
-      gpi-a-bit: 0                # 光电A 接入的 GPI 序号（Bit0=GPI1）
-      gpi-b-bit: 1                # 光电B 接入的 GPI 序号（Bit1=GPI2）
-      active-high: true           # 光电遮挡电平：true=高电平表示遮挡，false=低电平表示遮挡
+      gpi-a-bit: 1                # 光电A=入库方向先遮挡者=GPI2(Bit1)。实测：先遮 Bit1(data=13)→IN
+      gpi-b-bit: 0                # 光电B=入库方向后遮挡者=GPI1(Bit0)。实测：先遮 Bit0(data=14)→OUT
+      active-high: false          # 光电遮挡电平：false=低电平表示遮挡。实测该设备通光=1、遮挡=0，必须为 false，否则判向发生在松开沿
       gpo-light: true             # 判向后是否写 GPO 声光反馈（0x0082）
       # 现场接线：GPO1=警告灯、GPO2=绿灯
       gpo-green-value: 2          # IN 绿灯值（GPO2，Bit1=2）

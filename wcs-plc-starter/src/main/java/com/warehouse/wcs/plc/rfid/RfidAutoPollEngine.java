@@ -62,7 +62,7 @@ public class RfidAutoPollEngine {
                               PlcDataPublisher eventPublisher,
                               PlcDeviceService deviceService,
                               DeviceOfflineDetector offlineDetector,
-                              @Value("${wcs.rfid.auto-poll-interval-ms:2000}") long pollIntervalMs) {
+                              @Value("${wcs.rfid.auto-poll-interval-ms:500}") long pollIntervalMs) {
         this.rfidDriver = rfidDriver;
         this.eventPublisher = eventPublisher;
         this.deviceService = deviceService;

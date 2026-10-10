@@ -7,6 +7,7 @@ import com.warehouse.wcs.plc.core.PlcIoRouter;
 import com.warehouse.wcs.plc.engine.IoPollEngine;
 import com.warehouse.wcs.plc.modbus.IoModuleDriver;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
+import com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager;
 import com.warehouse.wcs.plc.s7.S7ConnectionManager;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcDeviceStatsService;
@@ -30,6 +31,7 @@ class PlcControllerTest {
     private PlcDeviceStatsService statsService;
     private S7ConnectionManager connectionManager;
     private ModbusConnectionManager modbusConnectionManager;
+    private ModbusRfidConnectionManager rfidConnectionManager;
     private PlcIoRouter ioRouter;
     private IoModuleDriver ioModuleDriver;
     private IoPollEngine ioPollEngine;
@@ -51,13 +53,16 @@ class PlcControllerTest {
         statsService = mock(PlcDeviceStatsService.class);
         connectionManager = mock(S7ConnectionManager.class);
         modbusConnectionManager = mock(ModbusConnectionManager.class);
+        rfidConnectionManager = mock(ModbusRfidConnectionManager.class);
         ioRouter = mock(PlcIoRouter.class);
         ioModuleDriver = mock(IoModuleDriver.class);
         ioPollEngine = mock(IoPollEngine.class);
         controller = new PlcController(deviceService, variableService, variableExcelService,
-                statsService, connectionManager, modbusConnectionManager, ioRouter, ioModuleDriver, ioPollEngine);
+                statsService, connectionManager, modbusConnectionManager, rfidConnectionManager,
+                ioRouter, ioModuleDriver, ioPollEngine);
         when(connectionManager.isConnected(any())).thenReturn(false);
         when(modbusConnectionManager.isConnected(any())).thenReturn(false);
+        when(rfidConnectionManager.isConnected(any())).thenReturn(false);
     }
 
     @SuppressWarnings("unchecked")

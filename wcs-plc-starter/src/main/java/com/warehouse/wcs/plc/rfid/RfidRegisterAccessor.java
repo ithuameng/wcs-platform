@@ -1,26 +1,28 @@
 package com.warehouse.wcs.plc.rfid;
 
+import com.github.xingshuangs.iot.protocol.modbus.service.ModbusTcp;
 import com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager;
-import com.warehouse.wcs.plc.modbus.ModbusTcpClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * RFID 读写器寄存器读写访问器。
  *
- * <p>在 {@link ModbusRfidConnectionManager} 之上封装寄存器级操作：
+ * <p>在 {@link ModbusRfidConnectionManager} 之上封装寄存器级操作，走标准 Modbus TCP（MBAP 头）：
  * <ul>
- *   <li>{@link #readRegister(deviceCode, addr)}      读单个寄存器</li>
- *   <li>{@link #readRegisters(deviceCode, addr, count)}  读连续寄存器</li>
+ *   <li>{@link #readRegister(deviceCode, addr)}      读单个寄存器（功能码 0x03）</li>
+ *   <li>{@link #readRegisters(deviceCode, addr, count)}  读连续寄存器（功能码 0x03）</li>
  *   <li>{@link #writeRegister(deviceCode, addr, value)}  写单个寄存器（功能码 0x06）</li>
  *   <li>{@link #writeRegisters(deviceCode, addr, values)} 批量写寄存器（功能码 0x10）</li>
  * </ul>
  *
- * <p>连接为懒连接 + 断线自动重连（{@link ModbusTcpClient#transceive} 内置一次重连兜底）。
+ * <p>并发安全：gate 判向轮询与 auto 盘点轮询共享同一条连接，读写器为半双工设备，
+ * 所有寄存器操作在客户端实例锁内串行执行，避免请求交叠导致设备不响应。
  */
 @Component
 @ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
@@ -55,10 +57,12 @@ public class RfidRegisterAccessor {
      * @return 寄存器值数组
      */
     public int[] readRegisters(String deviceCode, int address, int count) {
-        ModbusTcpClient client = connectionManager.getOrConnect(deviceCode);
+        ModbusTcp client = connectionManager.getOrConnect(deviceCode);
         try {
-            return client.readRegisters(address, count);
-        } catch (IOException e) {
+            synchronized (client) {
+                return toRegisterValues(client.readHoldRegister(client.getUnitId(), address, count));
+            }
+        } catch (Exception e) {
             throw new RuntimeException("RFID 读寄存器失败 device=" + deviceCode
                     + " addr=0x" + Integer.toHexString(address) + " count=" + count
                     + " -> " + e.getMessage(), e);
@@ -88,10 +92,21 @@ public class RfidRegisterAccessor {
      * @return 寄存器值数组
      */
     public int[] readRegisters(String deviceCode, int address, int count, int readTimeoutMs) {
-        ModbusTcpClient client = connectionManager.getOrConnect(deviceCode);
+        ModbusTcp client = connectionManager.getOrConnect(deviceCode);
         try {
-            return client.readRegisters(address, count, readTimeoutMs);
-        } catch (IOException e) {
+            synchronized (client) {
+                if (readTimeoutMs > 0) {
+                    int prev = client.getReceiveTimeout();
+                    client.setReceiveTimeout(readTimeoutMs);
+                    try {
+                        return toRegisterValues(client.readHoldRegister(client.getUnitId(), address, count));
+                    } finally {
+                        client.setReceiveTimeout(prev);
+                    }
+                }
+                return toRegisterValues(client.readHoldRegister(client.getUnitId(), address, count));
+            }
+        } catch (Exception e) {
             throw new RuntimeException("RFID 读寄存器失败 device=" + deviceCode
                     + " addr=0x" + Integer.toHexString(address) + " count=" + count
                     + " -> " + e.getMessage(), e);
@@ -106,12 +121,14 @@ public class RfidRegisterAccessor {
      * @param value      值（0~0xFFFF）
      */
     public void writeRegister(String deviceCode, int address, int value) {
-        ModbusTcpClient client = connectionManager.getOrConnect(deviceCode);
+        ModbusTcp client = connectionManager.getOrConnect(deviceCode);
         try {
-            client.writeSingleRegister(address, value);
-            log.debug("RFID 写单寄存器 device={} addr=0x{} value=0x{}",
-                    deviceCode, Integer.toHexString(address), Integer.toHexString(value));
-        } catch (IOException e) {
+            synchronized (client) {
+                client.writeUInt16(client.getUnitId(), address, value);
+                log.debug("RFID 写单寄存器 device={} addr=0x{} value=0x{}",
+                        deviceCode, Integer.toHexString(address), Integer.toHexString(value));
+            }
+        } catch (Exception e) {
             throw new RuntimeException("RFID 写寄存器失败 device=" + deviceCode
                     + " addr=0x" + Integer.toHexString(address) + " value=" + value
                     + " -> " + e.getMessage(), e);
@@ -126,15 +143,30 @@ public class RfidRegisterAccessor {
      * @param values     值数组（1~123 个）
      */
     public void writeRegisters(String deviceCode, int address, int[] values) {
-        ModbusTcpClient client = connectionManager.getOrConnect(deviceCode);
+        ModbusTcp client = connectionManager.getOrConnect(deviceCode);
         try {
-            client.writeMultipleRegisters(address, values);
-            log.debug("RFID 写多寄存器 device={} addr=0x{} count={}",
-                    deviceCode, Integer.toHexString(address), values.length);
-        } catch (IOException e) {
+            synchronized (client) {
+                List<Integer> list = new ArrayList<>(values.length);
+                for (int v : values) {
+                    list.add(v & 0xFFFF);
+                }
+                client.writeHoldRegister(client.getUnitId(), address, list);
+                log.debug("RFID 写多寄存器 device={} addr=0x{} count={}",
+                        deviceCode, Integer.toHexString(address), values.length);
+            }
+        } catch (Exception e) {
             throw new RuntimeException("RFID 批量写寄存器失败 device=" + deviceCode
                     + " addr=0x" + Integer.toHexString(address) + " count=" + values.length
                     + " -> " + e.getMessage(), e);
         }
+    }
+
+    /** 字节数组（每寄存器 2 字节、高字节在前）→ 无符号寄存器值数组 */
+    private static int[] toRegisterValues(byte[] data) {
+        int[] values = new int[data.length / 2];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = ((data[i * 2] & 0xFF) << 8) | (data[i * 2 + 1] & 0xFF);
+        }
+        return values;
     }
 }

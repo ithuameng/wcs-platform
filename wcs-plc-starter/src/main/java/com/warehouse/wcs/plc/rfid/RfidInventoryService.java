@@ -2,8 +2,11 @@ package com.warehouse.wcs.plc.rfid;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+
+import com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager;
 
 import java.io.ByteArrayOutputStream;
 import java.util.Collections;
@@ -38,10 +41,16 @@ public class RfidInventoryService {
     private static final int MAX_BATCHES = 50;
 
     private final RfidRegisterAccessor accessor;
+    private final ModbusRfidConnectionManager connectionManager;
     private final ConcurrentHashMap<String, Object> deviceLocks = new ConcurrentHashMap<>();
 
-    public RfidInventoryService(RfidRegisterAccessor accessor) {
+    /** 软重启等待时长（ms）：设备重启期间旧连接断开，需等待重启完成再重建连接 */
+    @Value("${wcs.rfid.soft-restart-wait-ms:15000}")
+    private long restartWaitMs = 15000;
+
+    public RfidInventoryService(RfidRegisterAccessor accessor, ModbusRfidConnectionManager connectionManager) {
         this.accessor = accessor;
+        this.connectionManager = connectionManager;
     }
 
     /**
@@ -64,69 +73,149 @@ public class RfidInventoryService {
     public List<TagData> inventory(String deviceCode, InventoryOptions options) {
         Object lock = deviceLocks.computeIfAbsent(deviceCode, k -> new Object());
         synchronized (lock) {
-            // 1. 写配置（可选）
-            if (options != null) {
-                if (options.inventoryTimeMs != null) {
-                    accessor.writeRegister(deviceCode, RfidRegisters.ANTENNA_INVENTORY_TIME, options.inventoryTimeMs);
+            // 1. 写配置：盘点前强制写天线选择，确保天线掩码不为 0。
+            //    实测该设备固件在异常/重启后 0x0003 会被复位为 0，此时触发盘点必返回
+            //    slave device failure（"没有选择任何天线"），因此每次盘点前都要确保天线已选。
+            //    options 未指定时使用默认值（天线 1-4 全选，DEFAULT_ANTENNA_MASK=0x000F）。
+            int antennaMask = options != null && options.antennaMask != null
+                    ? options.antennaMask : RfidRegisters.DEFAULT_ANTENNA_MASK;
+            int inventoryTimeMs = options != null && options.inventoryTimeMs != null
+                    ? options.inventoryTimeMs : RfidRegisters.DEFAULT_INVENTORY_TIME_MS;
+
+            try {
+                // 盘点前强制写天线配置 + 执行盘点，任一环节失败均进入自愈分支
+                writeInventoryConfig(deviceCode, inventoryTimeMs, antennaMask);
+                return doInventory(deviceCode, options);
+            } catch (Exception e) {
+                // 2. 盘点失败自动自愈：软重启设备（写 0x0086=1）后重试一次。
+                //    设备固件在持续高频盘点触发下会进入错误状态（0x0088 非 0，0x0190 返回
+                //    slave device failure），软重启是唯一可靠恢复手段（厂家工具也依赖此复位）。
+                //    仅重试一次，避免反复重启造成设备长时间不可用。
+                log.warn("RFID 盘点失败 device={}: {}，尝试软重启设备后重试", deviceCode, e.getMessage());
+                boolean restarted = softRestart(deviceCode);
+                if (!restarted) {
+                    log.error("RFID 软重启失败或超时 device={}，放弃本次盘点", deviceCode);
+                    throw e;
                 }
-                if (options.antennaMask != null) {
-                    accessor.writeRegister(deviceCode, RfidRegisters.ANTENNA_SELECTION, options.antennaMask);
-                }
+                writeInventoryConfig(deviceCode, inventoryTimeMs, antennaMask);
+                return doInventory(deviceCode, options);
             }
+        }
+    }
 
-            // 2. 计算触发盘点的读超时：盘点耗时 ≈ 盘点时长×天线数，期间设备阻塞不回复
-            int readTimeoutMs = computeInventoryReadTimeout(deviceCode, options);
+    /**
+     * 盘点前写配置寄存器：盘点时长（0x0002）+ 天线选择（0x0003）。
+     * 单独成方法以便盘点失败自愈后复用（软重启会复位天线选择）。
+     */
+    private void writeInventoryConfig(String deviceCode, int inventoryTimeMs, int antennaMask) {
+        accessor.writeRegister(deviceCode, RfidRegisters.ANTENNA_INVENTORY_TIME, inventoryTimeMs);
+        accessor.writeRegister(deviceCode, RfidRegisters.ANTENNA_SELECTION, antennaMask);
+    }
 
-            // 3. 读 0x0190 触发盘点，获取第一批数据总字节数 N（阻塞至盘点完成，超时按盘点配置放宽）
-            int n = accessor.readRegister(deviceCode, RfidRegisters.INVENTORY_DATA_LEN, readTimeoutMs);
+    /**
+     * 执行一次完整盘点（不含写配置与自愈逻辑）。
+     *
+     * <p>协议文档 2.4 节盘点流程：
+     * <pre>
+     *   1. 读 0x0190 → 触发盘点，返回第一批标签数据总字节数 N（含 0x0200/0x0201 头 4B）
+     *      - N=0：无标签，结束
+     *   2. 读 0x0200 起始 N/2 个寄存器：
+     *      - reg[0] = 0x0200 = 标签个数（第一批有效）
+     *      - reg[1] = 0x0201 = 下一批字节数 M（0=最后一批）
+     *      - reg[2..] = 标签字节流
+     *   3. 若 M>0：N=M，回到步骤 2（单批最多 125 寄存器，N 最大 250 需两批）
+     *   4. 拼接所有标签字节流 → {@link TagDataParser} 解析
+     * </pre>
+     */
+    private List<TagData> doInventory(String deviceCode, InventoryOptions options) {
+        // 1. 计算触发盘点的读超时：盘点耗时 ≈ 盘点时长×天线数，期间设备阻塞不回复
+        int readTimeoutMs = computeInventoryReadTimeout(deviceCode, options);
 
-            // 4. 检查 0x0191 盘点操作状态（协议要求：0=成功，其他值表示出错）
-            int status = accessor.readRegister(deviceCode, RfidRegisters.INVENTORY_STATUS);
+        // 2. 读 0x0190 触发盘点，获取第一批数据总字节数 N（阻塞至盘点完成，超时按盘点配置放宽）
+        int n = accessor.readRegister(deviceCode, RfidRegisters.INVENTORY_DATA_LEN, readTimeoutMs);
+
+        // 3. 检查 0x0191 盘点操作状态（协议要求：0=成功，其他值表示出错）。
+        //    实测部分设备固件未实现 0x0191（返回 illegal data address），容错视为成功，不阻断盘点主流程。
+        int status = 0;
+        try {
+            status = accessor.readRegister(deviceCode, RfidRegisters.INVENTORY_STATUS);
+        } catch (Exception e) {
+            log.debug("RFID 设备未实现 0x0191 状态寄存器，忽略 device={}: {}", deviceCode, e.getMessage());
+        }
+        if (status != 0) {
+            log.warn("RFID 盘点操作出错 device={} 状态码=0x{}（0x0191 寄存器）", deviceCode, Integer.toHexString(status));
+            return Collections.emptyList();
+        }
+
+        if (n <= 0) {
+            log.debug("RFID 盘点无标签 device={}", deviceCode);
+            return Collections.emptyList();
+        }
+
+        // 4-5. 循环读取 0x0200 批次数据（含 0x0201 续批判断）
+        ByteArrayOutputStream allData = new ByteArrayOutputStream(Math.min(n + 64, 512));
+        int tagCount = -1;
+        int batches = 0;
+        while (n > 0 && batches++ < MAX_BATCHES) {
+            // 单批最多 125 寄存器（Modbus 协议上限），N 最大 250 → N/2 最大 125
+            int qty = Math.max(1, Math.min(n / 2, 125));
+            int[] regs = accessor.readRegisters(deviceCode, RfidRegisters.TAG_COUNT_REGISTER, qty);
+
+            // 头寄存器：reg[0]=标签个数（第一批有效）、reg[1]=下一批字节数 M
+            if (qty >= 2) {
+                if (tagCount < 0) {
+                    tagCount = regs[0];
+                }
+                n = regs[1];
+                // 标签数据 = 2*qty - 4 字节
+                for (int i = 2; i < qty; i++) {
+                    allData.write((regs[i] >> 8) & 0xFF);
+                    allData.write(regs[i] & 0xFF);
+                }
+            } else {
+                // 兜底：N 异常小（<4）时退出
+                n = 0;
+            }
+        }
+        if (batches >= MAX_BATCHES) {
+            log.warn("RFID 盘点批次超过 {} 上限，提前结束 device={}", MAX_BATCHES, deviceCode);
+        }
+
+        // 6. 解析标签
+        byte[] raw = allData.toByteArray();
+        List<TagData> tags = TagDataParser.parse(raw, tagCount);
+        log.info("RFID 盘点完成 device={} 批次={} 原始数据={}B 标签={}",
+                deviceCode, batches, raw.length, tags.size());
+        return tags;
+    }
+
+    /**
+     * 软重启设备：写 0x0086=1 → 等待设备重启完成（期间旧连接断开）→ 重建连接。
+     *
+     * <p>实测设备软重启恢复时间约 10~15s（厂家工具盘点前同样依赖此复位）。
+     * 重启期间 Modbus 请求会失败/超时，属正常现象。
+     *
+     * @return true=重启成功且连接已恢复
+     */
+    private boolean softRestart(String deviceCode) {
+        try {
+            accessor.writeRegister(deviceCode, RfidRegisters.RESTART_REGISTER, 1);
+            log.info("RFID 设备软重启已触发 device={}（0x0086=1），等待恢复…", deviceCode);
+            // 等待设备重启完成（软重启期间 TCP 连接会断开）
+            Thread.sleep(restartWaitMs);
+            // 强制重建连接（旧连接已被设备断开）
+            connectionManager.reconnect(deviceCode);
+            // 重启后读操作状态码 0x0088：0=正常，非 0=设备仍处于错误状态
+            int status = accessor.readRegister(deviceCode, RfidRegisters.OPERATION_STATUS);
             if (status != 0) {
-                log.warn("RFID 盘点操作出错 device={} 状态码=0x{}（0x0191 寄存器）", deviceCode, Integer.toHexString(status));
-                return Collections.emptyList();
+                log.warn("RFID 软重启后操作状态码仍非 0 device={} 0x0088=0x{}", deviceCode, Integer.toHexString(status));
+                return false;
             }
-
-            if (n <= 0) {
-                log.debug("RFID 盘点无标签 device={}", deviceCode);
-                return Collections.emptyList();
-            }
-
-            // 5-6. 循环读取 0x0200 批次数据（含 0x0201 续批判断）
-            ByteArrayOutputStream allData = new ByteArrayOutputStream(Math.min(n + 64, 512));
-            int tagCount = -1;
-            int batches = 0;
-            while (n > 0 && batches++ < MAX_BATCHES) {
-                // 单批最多 125 寄存器（Modbus 协议上限），N 最大 250 → N/2 最大 125
-                int qty = Math.max(1, Math.min(n / 2, 125));
-                int[] regs = accessor.readRegisters(deviceCode, RfidRegisters.TAG_COUNT_REGISTER, qty);
-
-                // 头寄存器：reg[0]=标签个数（第一批有效）、reg[1]=下一批字节数 M
-                if (qty >= 2) {
-                    if (tagCount < 0) {
-                        tagCount = regs[0];
-                    }
-                    n = regs[1];
-                    // 标签数据 = 2*qty - 4 字节
-                    for (int i = 2; i < qty; i++) {
-                        allData.write((regs[i] >> 8) & 0xFF);
-                        allData.write(regs[i] & 0xFF);
-                    }
-                } else {
-                    // 兜底：N 异常小（<4）时退出
-                    n = 0;
-                }
-            }
-            if (batches >= MAX_BATCHES) {
-                log.warn("RFID 盘点批次超过 {} 上限，提前结束 device={}", MAX_BATCHES, deviceCode);
-            }
-
-            // 7. 解析标签
-            byte[] raw = allData.toByteArray();
-            List<TagData> tags = TagDataParser.parse(raw, tagCount);
-            log.info("RFID 盘点完成 device={} 批次={} 原始数据={}B 标签={}",
-                    deviceCode, batches, raw.length, tags.size());
-            return tags;
+            log.info("RFID 设备软重启完成 device={} 操作状态码=0x0", deviceCode);
+            return true;
+        } catch (Exception e) {
+            log.warn("RFID 软重启异常 device={}: {}", deviceCode, e.getMessage());
+            return false;
         }
     }
 
@@ -155,7 +244,7 @@ public class RfidInventoryService {
         } catch (Exception e) {
             log.debug("RFID 盘点超时计算读取配置失败，使用默认值 device={}: {}", deviceCode, e.getMessage());
         }
-        return Math.max(timeMs * antennaCount + 500, 3000);
+        return Math.max(timeMs * antennaCount + 3000, 5000);
     }
 
     /**
