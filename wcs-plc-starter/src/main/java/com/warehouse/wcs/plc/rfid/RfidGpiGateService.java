@@ -48,8 +48,8 @@ import java.util.stream.Collectors;
  *
  * <p>判向完成后：
  * <ol>
- *   <li>立即写 GPO（{@code 0x0082}，绿灯=IN/红灯=OUT），声光反馈不等待盘点，维持
- *       {@code gpo-hold-ms} 后自动熄灭；</li>
+ *   <li>立即输出 GPO 声光（IOSET 通道，绿灯=IN/红灯=OUT，实测 0x0082 寄存器不驱动物理 GPO），
+ *       声光反馈不等待盘点，维持 {@code gpo-hold-ms} 后自动熄灭；</li>
  *   <li>延迟 {@code inventory-delay-ms}（标签由门边缘光电区进入中心天线区的耗时）触发
  *       一次完整盘点，取回此刻在天线区的 EPC 集合，与方向绑定后发布事件：</li>
  *   <li>发布 {@link PlcDataEvent}（varName={@code GATE}）+ SSE 推送（topic {@code rfid}，
@@ -76,6 +76,7 @@ public class RfidGpiGateService {
     public static final String SSE_EVENT = "GATE";
 
     private final RfidRegisterAccessor accessor;
+    private final RfidIosetClient iosetClient;
     private final ModbusRfidDriver rfidDriver;
     private final PlcDataPublisher eventPublisher;
     private final PlcDeviceService deviceService;
@@ -104,6 +105,7 @@ public class RfidGpiGateService {
     private final ConcurrentHashMap<String, DeviceState> states = new ConcurrentHashMap<>();
 
     public RfidGpiGateService(RfidRegisterAccessor accessor,
+                              RfidIosetClient iosetClient,
                               ModbusRfidDriver rfidDriver,
                               PlcDataPublisher eventPublisher,
                               PlcDeviceService deviceService,
@@ -124,6 +126,7 @@ public class RfidGpiGateService {
                               @Value("${wcs.rfid.gate.gpo-red-value:1}") int gpoRedValue,
                               @Value("${wcs.rfid.gate.gpo-hold-ms:3000}") long gpoHoldMs) {
         this.accessor = accessor;
+        this.iosetClient = iosetClient;
         this.rfidDriver = rfidDriver;
         this.eventPublisher = eventPublisher;
         this.deviceService = deviceService;
@@ -297,8 +300,7 @@ public class RfidGpiGateService {
 
         // 1. GPO 声光反馈（不等待盘点，立即响应）
         if (gpoLight) {
-            int value = "IN".equals(direction) ? gpoGreenValue : gpoRedValue;
-            writeGpo(deviceCode, value);
+            writeGpo(deviceCode, direction, true);
         }
 
         // 2. 延迟盘点（标签由光电区进入天线区需要时间），盘点完成统一发布事件
@@ -316,19 +318,23 @@ public class RfidGpiGateService {
 
     // ==================== GPO 声光输出 ====================
 
-    private void writeGpo(String deviceCode, int value) {
-        try {
-            accessor.writeRegister(deviceCode, RfidRegisters.GPO_STATUS, value);
-            // 维持 gpoHoldMs 后自动熄灭（写 0 幂等，多次调度无副作用）
-            taskScheduler.schedule(() -> {
-                try {
-                    accessor.writeRegister(deviceCode, RfidRegisters.GPO_STATUS, 0);
-                } catch (Exception e) {
-                    log.debug("RFID GPO 熄灭失败 device={}: {}", deviceCode, e.getMessage());
-                }
-            }, gpoHoldMs, TimeUnit.MILLISECONDS);
-        } catch (Exception e) {
-            log.debug("RFID GPO 写入失败 device={}: {}", deviceCode, e.getMessage());
+    /**
+     * 判向声光反馈：IN→绿灯、OUT→红灯（IOSET 通道输出，实测 0x0082 寄存器不驱动物理 GPO）。
+     *
+     * <p>现场接线：GPO1=警告灯/红灯、GPO2=绿灯。配置 gpo-green-value/gpo-red-value
+     * 即 IOSET 通道号（2=GPO2 绿灯、1=GPO1 红灯），与寄存器位值语义一致，直接复用。
+     */
+    private void writeGpo(String deviceCode, String direction, boolean on) {
+        int channel = "IN".equals(direction) ? gpoGreenValue : gpoRedValue;
+        boolean ok = iosetClient.write(deviceCode, channel, on);
+        if (!ok) {
+            log.debug("RFID GPO 输出失败 device={} direction={} ch={} on={}", deviceCode, direction, channel, on);
+            return;
+        }
+        // 维持 gpoHoldMs 后自动熄灭（IOSET 写 0 幂等，多次调度无副作用）
+        if (on) {
+            taskScheduler.schedule(() -> iosetClient.write(deviceCode, channel, false),
+                    gpoHoldMs, TimeUnit.MILLISECONDS);
         }
     }
 
