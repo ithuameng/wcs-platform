@@ -5,6 +5,7 @@ import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -42,6 +43,10 @@ public class ModbusRfidConnectionManager {
     private final PlcDeviceService deviceService;
     private final ConcurrentHashMap<String, ModbusTcp> connections = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> lastError = new ConcurrentHashMap<>();
+
+    /** 仿真模式开关（--spring.profiles.active=simulator + wcs.simulation.enabled=true 时由 application-simulator.yml 注入） */
+    @Value("${wcs.simulation.enabled:false}")
+    private boolean simulationEnabled;
 
     public ModbusRfidConnectionManager(PlcDeviceService deviceService) {
         this.deviceService = deviceService;
@@ -130,7 +135,8 @@ public class ModbusRfidConnectionManager {
         int connectTimeout = dev.getConnectTimeout() != null ? dev.getConnectTimeout() : 3000;
         int readTimeout = dev.getReceiveTimeout() != null ? dev.getReceiveTimeout() : 3000;
 
-        ModbusTcp client = new ModbusTcp(unitId, dev.getIp(), port);
+        String ip = resolveConnectIp(dev);
+        ModbusTcp client = new ModbusTcp(unitId, ip, port);
         client.setConnectTimeout(connectTimeout);
         client.setReceiveTimeout(readTimeout);
         client.setEnableReconnect(true);
@@ -139,7 +145,7 @@ public class ModbusRfidConnectionManager {
             connections.put(deviceCode, client);
             lastError.remove(deviceCode);
             log.info("RFID Modbus 连接成功: device={}, ip={}:{}, unitId=0x{}",
-                    deviceCode, dev.getIp(), port, Integer.toHexString(unitId));
+                    deviceCode, ip, port, Integer.toHexString(unitId));
             return client;
         } catch (Exception e) {
             lastError.put(deviceCode, e.getMessage());
@@ -182,6 +188,25 @@ public class ModbusRfidConnectionManager {
             result.put(dev.getDeviceCode(), item);
         }
         return result;
+    }
+
+    /**
+     * 解析连接地址。
+     *
+     * <ul>
+     *   <li>仿真模式（wcs.simulation.enabled=true）：强制 127.0.0.1，连接
+     *       {@link com.warehouse.wcs.plc.sim.VirtualDeviceBootstrapper} 在进程内启动的
+     *       虚拟设备端点（端口沿用设备配置），忽略 t_plc_device 配置的真实 IP。</li>
+     *   <li>非仿真模式：使用 t_plc_device 配置的真实设备 IP。</li>
+     * </ul>
+     */
+    private String resolveConnectIp(PlcDeviceEntity dev) {
+        if (simulationEnabled) {
+            log.info("仿真模式：RFID 设备 {} 连接本机虚拟端点 127.0.0.1:{}（配置 ip={} 被忽略）",
+                    dev.getDeviceCode(), dev.getPort() != null ? dev.getPort() : 502, dev.getIp());
+            return "127.0.0.1";
+        }
+        return dev.getIp();
     }
 
     // ==================== 静态工具 ====================
