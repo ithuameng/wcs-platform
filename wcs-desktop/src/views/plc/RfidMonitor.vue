@@ -54,8 +54,10 @@ function connectSse() {
       data.devices.forEach(applyPayload);
     } else if (type === "GATE") {
       applyGate(data as GatePayload);
+    } else if (type === "CHECK") {
+      applyCheck(data as CheckPayload);
     }
-  }, ["EPC", "SNAPSHOT", "GATE"]);
+  }, ["EPC", "SNAPSHOT", "GATE", "CHECK"]);
   es.onopen = () => {
     pushState.value = "connected";
   };
@@ -106,6 +108,27 @@ function applyGate(g: GatePayload) {
   gateAt.value = new Date(g.timestamp || Date.now()).toLocaleTimeString();
 }
 
+// ==================== 过门校验结果（CHECK 事件：WCS→WMS 校验后回推） ====================
+/** WCS RfidWmsForwarder 转发 WMS 校验后推送的过门校验结果 */
+interface CheckPayload {
+  deviceCode: string;
+  direction: "IN" | "OUT";
+  eventId: string;
+  pass: boolean;
+  passEpcs: string[];
+  failEpcs: { epc: string; reason: string }[];
+  matchedDocNumber?: string;
+  message?: string;
+  timestamp: number;
+}
+/** 最近一次过门校验结果（PASS 绿 3s / FAIL 红 3s，展示失败原因） */
+const checkResult = ref<CheckPayload | null>(null);
+function applyCheck(c: CheckPayload) {
+  if (!c?.deviceCode) return;
+  if (c.deviceCode !== selectedCode.value) return;
+  checkResult.value = c;
+}
+
 // ==================== 数据渲染 ====================
 // 当前可见标签列表（从 ALL_EPCS 解析）
 const currentTags = ref<string[]>([]);
@@ -152,6 +175,7 @@ function resetUi() {
   lastReadTime.value = "--";
   gateDirection.value = null;
   gateAt.value = "";
+  checkResult.value = null;
 }
 
 // ==================== 盘点操作 ====================
@@ -296,6 +320,22 @@ function rssiColor(val: number): string {
           <Zap :size="15" :class="{ spin: inventorying }" /> {{ inventorying ? "盘点中…" : "触发盘点" }}
         </button>
         <span class="upd mono">{{ lastUpdate }}</span>
+      </div>
+
+      <!-- 过门校验结果（WCS→WMS 校验后回推） -->
+      <div v-if="checkResult" class="check-banner" :class="checkResult.pass ? 'cb-pass' : 'cb-fail'">
+        <span class="cb-badge">{{ checkResult.pass ? "PASS" : "FAIL" }}</span>
+        <span class="cb-meta mono">#{{ checkResult.eventId }}</span>
+        <span v-if="checkResult.pass" class="cb-tx">
+          通过 {{ checkResult.passEpcs.length }} 个标签
+          <template v-if="checkResult.matchedDocNumber"> · 匹配单据 <b>{{ checkResult.matchedDocNumber }}</b></template>
+        </span>
+        <span v-else class="cb-tx">
+          <template v-if="checkResult.failEpcs.length">
+            <span v-for="f in checkResult.failEpcs" :key="f.epc" class="cb-fail-item mono">{{ f.epc }}：{{ f.reason }}</span>
+          </template>
+          <template v-else>{{ checkResult.message || "校验未通过" }}</template>
+        </span>
       </div>
     </div>
 
@@ -447,6 +487,30 @@ function rssiColor(val: number): string {
 }
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ===== 过门校验结果横幅 ===== */
+.check-banner {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); font-size: 13px;
+  animation: cbIn .25s ease-out;
+}
+@keyframes cbIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.cb-pass { background: linear-gradient(180deg, var(--success-soft), var(--surface)); border-color: color-mix(in srgb, var(--success) 35%, var(--border)); }
+.cb-fail { background: linear-gradient(180deg, var(--danger-soft), var(--surface)); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
+.cb-badge {
+  flex-shrink: 0; padding: 3px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 800; letter-spacing: 1px;
+  color: #fff; background: var(--success); box-shadow: 0 0 10px var(--success-soft);
+}
+.cb-fail .cb-badge { background: var(--danger); box-shadow: 0 0 10px var(--danger-soft); }
+.cb-meta { font-size: 11.5px; color: var(--text-muted); }
+.cb-tx { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text-2); font-weight: 600; }
+.cb-tx b { color: var(--text); font-family: var(--mono); }
+.cb-fail-item {
+  padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  color: var(--danger); background: var(--danger-soft);
+}
 
 .body {
   flex: 1;

@@ -25,8 +25,11 @@ public class WmsCallbackRetryEntity {
      *  与 task_no 组成唯一键 uk_taskno_status，保证每个 (taskNo, status) 只回调一次 */
     private String taskStatus;
 
-    /** 回调请求体 JSON（仅含 taskNo 和 status） */
+    /** 回调请求体 JSON（含 taskNo/status 与附加业务字段） */
     private String payloadJson;
+
+    /** 回调目标 URL（为空则用全局配置 url，用于多端点可靠回调） */
+    private String url;
 
     /** 已重试次数 */
     private Integer retryCount;

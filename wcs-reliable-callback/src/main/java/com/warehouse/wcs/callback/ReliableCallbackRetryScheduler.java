@@ -91,11 +91,17 @@ public class ReliableCallbackRetryScheduler {
 
     private boolean retrySingle(WmsCallbackRetryEntity record) {
         try {
-            log.info("[可靠回调重试] 第{}/{}次: taskNo={}, status={}",
+            // 目标地址：优先记录自身 URL（多端点回调），缺省回落全局配置
+            String targetUrl = (record.getUrl() != null && !record.getUrl().isEmpty())
+                    ? record.getUrl() : config.getUrl();
+            if (targetUrl == null || targetUrl.isEmpty()) {
+                throw new IllegalStateException("回调URL未配置，无法重试");
+            }
+            log.info("[可靠回调重试] 第{}/{}次: taskNo={}, status={}, url={}",
                     record.getRetryCount() + 1, record.getMaxRetries(),
-                    record.getTaskNo(), record.getTaskStatus());
+                    record.getTaskNo(), record.getTaskStatus(), targetUrl);
 
-            HttpClientUtils.sendPost(config.getUrl(),
+            HttpClientUtils.sendPost(targetUrl,
                     record.getPayloadJson(), config.getTimeOut());
 
             updateStatus(record.getId(), WmsCallbackRetryEntity.STATUS_SUCCESS, null);

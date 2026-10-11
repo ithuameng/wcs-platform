@@ -75,7 +75,10 @@ public class ReliableCallbackService {
         if (!Boolean.TRUE.equals(config.getEnabled())) {
             return;
         }
-        if (config.getUrl() == null || config.getUrl().isEmpty()) {
+        // 目标地址：单次请求可覆盖，缺省回落全局配置
+        final String targetUrl = (req.getUrl() != null && !req.getUrl().isEmpty())
+                ? req.getUrl() : config.getUrl();
+        if (targetUrl == null || targetUrl.isEmpty()) {
             log.warn("[可靠回调] 回调URL未配置，跳过: taskNo={}, status={}", req.getTaskNo(), req.getStatus());
             return;
         }
@@ -89,9 +92,13 @@ public class ReliableCallbackService {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("taskNo", taskNo);
             payload.put("status", req.getStatus());
-            payload.put("taskType", req.getTaskType());
+            if (req.getTaskType() != null) payload.put("taskType", req.getTaskType());
             if (req.getFromCode() != null) payload.put("fromCode", req.getFromCode());
             if (req.getToCode() != null) payload.put("toCode", req.getToCode());
+            // 附加业务字段（RFID 过门等通用场景），键冲突时以附加字段为准
+            if (req.getExtraPayload() != null) {
+                payload.putAll(req.getExtraPayload());
+            }
             payloadJson = objectMapper.writeValueAsString(payload);
         } catch (Exception e) {
             log.error("[可靠回调] payload序列化失败，跳过: taskNo={}, status={}, error={}",
@@ -102,7 +109,7 @@ public class ReliableCallbackService {
         // 幂等占位：(taskNo, status) 已存在则跳过，保证只回调一次
         final Long recordId;
         try {
-            recordId = reserveRecord(taskNo, req.getStatus(), payloadJson, maxRetries);
+            recordId = reserveRecord(taskNo, req.getStatus(), payloadJson, maxRetries, targetUrl);
         } catch (DuplicateKeyException dup) {
             log.info("[可靠回调] 幂等跳过（(taskNo,status)已回调过）: taskNo={}, status={}", taskNo, req.getStatus());
             return;
@@ -114,9 +121,9 @@ public class ReliableCallbackService {
 
         executor.submit(() -> {
             try {
-                log.info("[可靠回调] 发送 {} -> {}, payload={}", taskNo, req.getStatus(), payloadJson);
+                log.info("[可靠回调] 发送 {} -> {}, url={}, payload={}", taskNo, req.getStatus(), targetUrl, payloadJson);
                 String response = HttpClientUtils.sendPost(
-                        config.getUrl(), payloadJson, config.getTimeOut());
+                        targetUrl, payloadJson, config.getTimeOut());
                 log.info("[可靠回调] {} -> {} 响应: {}", taskNo, req.getStatus(), response);
 
                 // 解析WMS响应，判断业务是否成功
@@ -144,11 +151,12 @@ public class ReliableCallbackService {
     }
 
     /** 幂等占位：插入一条 SENDING 状态记录 */
-    private Long reserveRecord(String taskNo, String status, String payloadJson, int maxRetries) {
+    private Long reserveRecord(String taskNo, String status, String payloadJson, int maxRetries, String targetUrl) {
         WmsCallbackRetryEntity entity = new WmsCallbackRetryEntity();
         entity.setTaskNo(taskNo);
         entity.setTaskStatus(status);
         entity.setPayloadJson(payloadJson);
+        entity.setUrl(targetUrl);
         entity.setRetryCount(0);
         entity.setMaxRetries(maxRetries);
         entity.setRetryStatus(WmsCallbackRetryEntity.STATUS_SENDING);
@@ -188,9 +196,12 @@ public class ReliableCallbackService {
     }
 
     /**
-     * 解析WMS响应，判断业务是否成功。
+     * 解析回调响应，判断业务是否成功。
      *
-     * @return WMS返回的失败原因（success=false时），成功返回null
+     * <p>兼容两种通用包装：WCS 风格 {@code {success:false,message}} 与
+     * RuoYi 风格 {@code {code:200,msg}}（code != 200 视为业务失败）。
+     *
+     * @return 返回失败原因，成功返回 null
      */
     private String parseWmsResponse(String response) {
         if (response == null || response.isEmpty()) {
@@ -204,8 +215,20 @@ public class ReliableCallbackService {
                 com.fasterxml.jackson.databind.JsonNode messageNode = root.get("message");
                 return messageNode != null ? messageNode.asText() : "WMS返回success=false";
             }
+            // RuoYi 风格：code 非 200/0 视为业务失败（message 字段在 msg/message 中）
+            com.fasterxml.jackson.databind.JsonNode codeNode = root.get("code");
+            if (codeNode != null && codeNode.isNumber()) {
+                int code = codeNode.asInt();
+                if (code != 200 && code != 0) {
+                    com.fasterxml.jackson.databind.JsonNode msgNode = root.get("msg");
+                    if (msgNode == null) {
+                        msgNode = root.get("message");
+                    }
+                    return msgNode != null ? msgNode.asText() : ("回调业务失败 code=" + code);
+                }
+            }
         } catch (Exception e) {
-            log.warn("[可靠回调] 解析WMS响应失败: {}, response={}", e.getMessage(), response);
+            log.warn("[可靠回调] 解析回调响应失败: {}, response={}", e.getMessage(), response);
         }
         return null;
     }

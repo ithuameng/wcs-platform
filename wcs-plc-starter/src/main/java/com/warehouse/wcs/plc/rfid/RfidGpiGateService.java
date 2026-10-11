@@ -48,13 +48,15 @@ import java.util.stream.Collectors;
  *
  * <p>判向完成后：
  * <ol>
- *   <li>立即输出 GPO 声光（IOSET 通道，绿灯=IN/红灯=OUT，实测 0x0082 寄存器不驱动物理 GPO），
- *       声光反馈不等待盘点，维持 {@code gpo-hold-ms} 后自动熄灭；</li>
  *   <li>延迟 {@code inventory-delay-ms}（标签由门边缘光电区进入中心天线区的耗时）触发
  *       一次完整盘点，取回此刻在天线区的 EPC 集合，与方向绑定后发布事件：</li>
  *   <li>发布 {@link PlcDataEvent}（varName={@code GATE}）+ SSE 推送（topic {@code rfid}，
  *       event {@code GATE}），供业务方与前端监控页消费。</li>
  * </ol>
+ *
+ * <p>判向本身<b>不输出 GPO 声光</b>：声光联动改由 WMS 校验结果驱动
+ * （{@code RfidWmsForwarder} 收到 WMS 校验响应后 PASS→绿灯/FAIL→红灯，维持
+ * {@code gpo-hold-ms} 后自动熄灭）。
  *
  * <p>边界处理：两光电几乎同时触发（同时遮挡/抖动）无法判向，忽略；第二沿到达时首沿
  * 必须仍处于遮挡（同一物体连续通过，如 AGV 拖货），首沿中途松开视为折返不判向；
@@ -76,7 +78,6 @@ public class RfidGpiGateService {
     public static final String SSE_EVENT = "GATE";
 
     private final RfidRegisterAccessor accessor;
-    private final RfidIosetClient iosetClient;
     private final ModbusRfidDriver rfidDriver;
     private final PlcDataPublisher eventPublisher;
     private final PlcDeviceService deviceService;
@@ -94,10 +95,6 @@ public class RfidGpiGateService {
     private final int gpiABit;
     private final int gpiBBit;
     private final boolean activeHigh;
-    private final boolean gpoLight;
-    private final int gpoGreenValue;
-    private final int gpoRedValue;
-    private final long gpoHoldMs;
 
     private ScheduledExecutorService pollScheduler;
     private ScheduledExecutorService taskScheduler;
@@ -105,7 +102,6 @@ public class RfidGpiGateService {
     private final ConcurrentHashMap<String, DeviceState> states = new ConcurrentHashMap<>();
 
     public RfidGpiGateService(RfidRegisterAccessor accessor,
-                              RfidIosetClient iosetClient,
                               ModbusRfidDriver rfidDriver,
                               PlcDataPublisher eventPublisher,
                               PlcDeviceService deviceService,
@@ -120,13 +116,8 @@ public class RfidGpiGateService {
                               @Value("${wcs.rfid.gate.inventory-delay-ms:300}") long inventoryDelayMs,
                               @Value("${wcs.rfid.gate.gpi-a-bit:0}") int gpiABit,
                               @Value("${wcs.rfid.gate.gpi-b-bit:1}") int gpiBBit,
-                              @Value("${wcs.rfid.gate.active-high:true}") boolean activeHigh,
-                              @Value("${wcs.rfid.gate.gpo-light:true}") boolean gpoLight,
-                              @Value("${wcs.rfid.gate.gpo-green-value:2}") int gpoGreenValue,
-                              @Value("${wcs.rfid.gate.gpo-red-value:1}") int gpoRedValue,
-                              @Value("${wcs.rfid.gate.gpo-hold-ms:3000}") long gpoHoldMs) {
+                              @Value("${wcs.rfid.gate.active-high:true}") boolean activeHigh) {
         this.accessor = accessor;
-        this.iosetClient = iosetClient;
         this.rfidDriver = rfidDriver;
         this.eventPublisher = eventPublisher;
         this.deviceService = deviceService;
@@ -142,10 +133,6 @@ public class RfidGpiGateService {
         this.gpiABit = 1 << gpiABit;
         this.gpiBBit = 1 << gpiBBit;
         this.activeHigh = activeHigh;
-        this.gpoLight = gpoLight;
-        this.gpoGreenValue = gpoGreenValue & 0xFFFF;
-        this.gpoRedValue = gpoRedValue & 0xFFFF;
-        this.gpoHoldMs = Math.max(100, gpoHoldMs);
     }
 
     @PostConstruct
@@ -156,7 +143,7 @@ public class RfidGpiGateService {
             t.setDaemon(true);
             return t;
         });
-        // 任务线程：盘点延迟触发 + GPO 灯延时熄灭（不与主节拍互相阻塞）
+        // 任务线程：盘点延迟触发（不与主节拍互相阻塞）
         taskScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "rfid-gate-task");
             t.setDaemon(true);
@@ -164,10 +151,10 @@ public class RfidGpiGateService {
         });
         pollScheduler.scheduleAtFixedRate(this::tick, 500, fastPollMs, TimeUnit.MILLISECONDS);
         log.info("RFID 通道门判向引擎已启动（双沿顺序判向）：idle={}ms fast={}ms timeout={}ms "
-                        + "cooldown={}ms GPI_A=bit{} GPI_B=bit{} activeHigh={} GPO={}",
+                        + "cooldown={}ms GPI_A=bit{} GPI_B=bit{} activeHigh={}（GPO 声光由 WMS 校验结果驱动）",
                 idlePollMs, fastPollMs, timeoutMs, cooldownMs,
                 Integer.numberOfTrailingZeros(gpiABit), Integer.numberOfTrailingZeros(gpiBBit),
-                activeHigh, gpoLight);
+                activeHigh);
     }
 
     @PreDestroy
@@ -286,7 +273,7 @@ public class RfidGpiGateService {
 
     /**
      * 双沿确认完成 → 判向成功。
-     * 立即响应 GPO 灯，延迟盘点后统一发布 GATE 事件。
+     * 不输出 GPO 声光（由 WMS 校验结果驱动），延迟盘点后统一发布 GATE 事件。
      */
     private void finish(String deviceCode, DeviceState st, String direction, long now) {
         st.state = State.COOLDOWN; // 冷却期内忽略新的光电沿
@@ -295,15 +282,10 @@ public class RfidGpiGateService {
         long intervalMs = now - firstEdgeTs; // 两个光电沿的时间间隔
         st.firstEdgeTs = now; // 冷却从判向完成时刻起算，而非首沿时刻（两沿间隔长时冷却不被压缩）
 
-        log.info("RFID 通道门判向成功 device={} direction={} 两沿间隔={}ms",
+        log.info("RFID 通道门判向成功 device={} direction={} 两沿间隔={}ms（不联动 GPO，待 WMS 校验结果）",
                 deviceCode, direction, intervalMs);
 
-        // 1. GPO 声光反馈（不等待盘点，立即响应）
-        if (gpoLight) {
-            writeGpo(deviceCode, direction, true);
-        }
-
-        // 2. 延迟盘点（标签由光电区进入天线区需要时间），盘点完成统一发布事件
+        // 延迟盘点（标签由光电区进入天线区需要时间），盘点完成统一发布事件
         taskScheduler.schedule(() -> {
             try {
                 List<TagData> tags = rfidDriver.inventoryAndCache(deviceCode, true);
@@ -318,28 +300,6 @@ public class RfidGpiGateService {
                 publishGate(deviceCode, direction, java.util.Collections.emptyList(), intervalMs, firstEdgeTs);
             }
         }, inventoryDelayMs, TimeUnit.MILLISECONDS);
-    }
-
-    // ==================== GPO 声光输出 ====================
-
-    /**
-     * 判向声光反馈：IN→绿灯、OUT→红灯（IOSET 通道输出，实测 0x0082 寄存器不驱动物理 GPO）。
-     *
-     * <p>现场接线：GPO1=警告灯/红灯、GPO2=绿灯。配置 gpo-green-value/gpo-red-value
-     * 即 IOSET 通道号（2=GPO2 绿灯、1=GPO1 红灯），与寄存器位值语义一致，直接复用。
-     */
-    private void writeGpo(String deviceCode, String direction, boolean on) {
-        int channel = "IN".equals(direction) ? gpoGreenValue : gpoRedValue;
-        boolean ok = iosetClient.write(deviceCode, channel, on);
-        if (!ok) {
-            log.debug("RFID GPO 输出失败 device={} direction={} ch={} on={}", deviceCode, direction, channel, on);
-            return;
-        }
-        // 维持 gpoHoldMs 后自动熄灭（IOSET 写 0 幂等，多次调度无副作用）
-        if (on) {
-            taskScheduler.schedule(() -> iosetClient.write(deviceCode, channel, false),
-                    gpoHoldMs, TimeUnit.MILLISECONDS);
-        }
     }
 
     // ==================== GATE 事件发布 ====================
@@ -395,6 +355,28 @@ public class RfidGpiGateService {
             log.info("RFID 通道门状态已复位 device={}（光电全通）", deviceCode);
         } catch (Exception e) {
             log.error("RFID GATE 复位事件发布失败 device={}: {}", deviceCode, e.getMessage());
+        }
+    }
+
+    // ==================== 光电状态查询（供 GPO 声光联动） ====================
+
+    /**
+     * 查询通道门当前是否处于"光电全通"（两个判向光电均无遮挡，物体已完全离开）。
+     *
+     * <p>供 {@link RfidWmsForwarder} 在 WMS 校验结果返回时判断是否需要点亮 GPO 校验灯：
+     * 若此刻光电已全通（物体已离开），说明复位事件（{@link #publishClear}）必然早于亮灯
+     * 先发出，此时再亮灯将无人看到、且永远等不到复位熄灭 → 应直接保持熄灭。
+     * <p>实时读取寄存器（与判向轮询共享连接、客户端锁内串行，线程安全）；
+     * 读取失败视为"仍遮挡"，宁亮勿灭（设备通信异常时灯由复位事件兜底熄灭）。
+     */
+    public boolean isPhotoGateClear(String deviceCode) {
+        try {
+            int gpi = accessor.readRegister(deviceCode, RfidRegisters.GPI_STATUS);
+            int active = activeHigh ? gpi : (~gpi & 0xFFFF);
+            return (active & (gpiABit | gpiBBit)) == 0;
+        } catch (Exception e) {
+            log.debug("RFID 通道门 GPI 读取失败 device={}: {}", deviceCode, e.getMessage());
+            return false;
         }
     }
 

@@ -56,6 +56,11 @@ wms:
     retry-enabled: true       # 是否启用失败重试机制
     max-retries: 3            # 最大重试次数，超出标记为 ABANDONED
     retry-backoff-sec: 30,60,120  # 退避间隔（秒），第1次等待30s，第2次60s...
+  rfid:
+    enabled: true             # 是否启用 RFID 过门校验转发（WCS 主动 REST 回调 WMS）
+    gate-url: http://localhost:18100/conn/rfid/gate   # WMS 过门校验接口
+    time-out: 3000            # 校验调用超时(ms)
+    max-retries: 3            # 转发失败时可靠回调的最大重试次数
 
 rcs:
   enabled: false
@@ -177,11 +182,13 @@ wcs:
       gpi-a-bit: 1                # 光电A=入库方向先遮挡者=GPI2(Bit1)。实测：先遮 Bit1(data=13)→IN
       gpi-b-bit: 0                # 光电B=入库方向后遮挡者=GPI1(Bit0)。实测：先遮 Bit0(data=14)→OUT
       active-high: false          # 光电遮挡电平：false=低电平表示遮挡。实测该设备通光=1、遮挡=0，必须为 false，否则判向发生在松开沿
-      gpo-light: true             # 判向后是否输出 GPO 声光反馈（IOSET 指令，实测 0x0082 写寄存器不驱动物理 GPO）
+      gpo-light: true             # 是否在 WMS 校验结果返回时输出 GPO 声光（判向本身不输出；IOSET 指令，实测 0x0082 写寄存器不驱动物理 GPO）
       # 现场接线：GPO1=警告灯(红灯)、GPO2=绿灯。值即 IOSET 通道号：2=GPO2 绿灯、1=GPO1 红灯
       gpo-green-value: 2          # IN 绿灯 IOSET 通道号（GPO2）
       gpo-red-value: 1            # OUT 警告灯 IOSET 通道号（GPO1）
-      gpo-hold-ms: 3000           # GPO 灯维持时长(ms)，到期自动熄灭
+      # 熄灭方式（2026-10-11 起不再延时自动熄灭）：PASS→绿 / FAIL→红 点亮后保持，
+      # 由判向光电全通复位事件熄灭（物体离开闸门），红灯+蜂鸣可持续提醒到工作人员处理完。
+      # 亮灯前现读 GPI：物体已离开则本轮不亮灯，避免复位事件早于校验响应的异步时序造成常亮。
 
   # ==========================================
   # 通用 SSE 服务端推送（wcs-sse 框架）
