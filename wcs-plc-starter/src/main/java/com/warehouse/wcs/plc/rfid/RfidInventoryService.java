@@ -11,6 +11,7 @@ import com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager;
 import java.io.ByteArrayOutputStream;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -43,10 +44,16 @@ public class RfidInventoryService {
     private final RfidRegisterAccessor accessor;
     private final ModbusRfidConnectionManager connectionManager;
     private final ConcurrentHashMap<String, Object> deviceLocks = new ConcurrentHashMap<>();
+    /** 已确认未实现 0x0191 状态寄存器的设备（仅首次提示一次，避免 DEBUG 级别下每次盘点刷屏） */
+    private final Set<String> statusUnsupportedNotified = ConcurrentHashMap.newKeySet();
 
     /** 软重启等待时长（ms）：设备重启期间旧连接断开，需等待重启完成再重建连接 */
     @Value("${wcs.rfid.soft-restart-wait-ms:15000}")
     private long restartWaitMs = 15000;
+
+    /** 默认单个天线盘点时长（ms）：盘点标签过多时调大此值可显著提升单次清点数量 */
+    @Value("${wcs.rfid.inventory-time-ms:100}")
+    private int defaultInventoryTimeMs = RfidRegisters.DEFAULT_INVENTORY_TIME_MS;
 
     public RfidInventoryService(RfidRegisterAccessor accessor, ModbusRfidConnectionManager connectionManager) {
         this.accessor = accessor;
@@ -80,7 +87,7 @@ public class RfidInventoryService {
             int antennaMask = options != null && options.antennaMask != null
                     ? options.antennaMask : RfidRegisters.DEFAULT_ANTENNA_MASK;
             int inventoryTimeMs = options != null && options.inventoryTimeMs != null
-                    ? options.inventoryTimeMs : RfidRegisters.DEFAULT_INVENTORY_TIME_MS;
+                    ? options.inventoryTimeMs : defaultInventoryTimeMs;
 
             try {
                 // 盘点前强制写天线配置 + 执行盘点，任一环节失败均进入自愈分支
@@ -140,7 +147,11 @@ public class RfidInventoryService {
         try {
             status = accessor.readRegister(deviceCode, RfidRegisters.INVENTORY_STATUS);
         } catch (Exception e) {
-            log.debug("RFID 设备未实现 0x0191 状态寄存器，忽略 device={}: {}", deviceCode, e.getMessage());
+            // 该设备固件未实现 0x0191（模拟器与部分真实读写器均如此），读取必失败且无害。
+            // 每个设备仅首次提示一次，后续盘点静默跳过，避免 DEBUG 级别下每次盘点刷屏。
+            if (statusUnsupportedNotified.add(deviceCode)) {
+                log.warn("RFID 设备未实现 0x0191 状态寄存器，跳过后续检查 device={}: {}", deviceCode, e.getMessage());
+            }
         }
         if (status != 0) {
             log.warn("RFID 盘点操作出错 device={} 状态码=0x{}（0x0191 寄存器）", deviceCode, Integer.toHexString(status));

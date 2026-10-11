@@ -1,5 +1,7 @@
 package com.warehouse.wcs.plc.rfid;
 
+import com.warehouse.wcs.plc.core.PlcDataEvent;
+import com.warehouse.wcs.plc.core.PlcDataPublisher;
 import com.warehouse.wcs.plc.core.PlcDriver;
 import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.enums.PlcDataType;
@@ -15,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * Modbus TCP RFID 读写器驱动（协议标识 {@code RFID_MODBUS}）。
@@ -52,16 +55,21 @@ public class ModbusRfidDriver implements PlcDriver {
 
     private final RfidInventoryService inventoryService;
     private final RfidRegisterAccessor accessor;
+    private final PlcDataPublisher eventPublisher;
     /** 快照有效期(ms)：语义变量读取时若快照在有效期内直接返回缓存，过期才重新触发盘点（默认 2000） */
     private final long snapshotFreshMs;
     /** 最短盘点触发间隔(ms)：防止高频连续触发导致设备不稳定（默认 10000） */
     private final long minInventoryIntervalMs;
+    /** deviceCode → 上次推送的 EPC 逗号分隔串（EPC 变化检测，用于 SSE 事件发布） */
+    private final ConcurrentHashMap<String, String> lastEpcValue = new ConcurrentHashMap<>();
 
     public ModbusRfidDriver(RfidInventoryService inventoryService, RfidRegisterAccessor accessor,
+                            PlcDataPublisher eventPublisher,
                             @Value("${wcs.rfid.snapshot-fresh-ms:500}") long snapshotFreshMs,
                             @Value("${wcs.rfid.min-inventory-interval-ms:10000}") long minInventoryIntervalMs) {
         this.inventoryService = inventoryService;
         this.accessor = accessor;
+        this.eventPublisher = eventPublisher;
         this.snapshotFreshMs = Math.max(0, snapshotFreshMs);
         this.minInventoryIntervalMs = Math.max(3000, minInventoryIntervalMs);
     }
@@ -107,10 +115,13 @@ public class ModbusRfidDriver implements PlcDriver {
         String addr = address == null ? "" : address.trim().toUpperCase();
 
         if ("INVENTORY".equals(addr)) {
-            // 写 true（或任意非零/布尔 true）触发一次盘点
+            // 写 true（或任意非零/布尔 true）触发一次真实盘点
             if (toBoolean(rawValue)) {
-                inventoryService.inventory(deviceCode);
-                log.info("RFID_MODBUS INVENTORY 触发盘点 device={}", deviceCode);
+                // force=true：跳过最小触发间隔限速，确保"手动触发"就是立即盘点；
+                // 盘点结果回灌快照缓存（供语义变量/变量点表读取），并按 EPC 变化发布 SSE 事件（驱动监控页实时刷新）。
+                List<TagData> tags = inventoryAndCache(deviceCode, true);
+                publishEpcIfChanged(deviceCode, tags);
+                log.info("RFID_MODBUS INVENTORY 触发盘点 device={} 标签数={}", deviceCode, tags.size());
             }
             return;
         }
@@ -251,6 +262,25 @@ public class ModbusRfidDriver implements PlcDriver {
     private String readLastTime(String deviceCode) {
         InventorySnapshot snapshot = lastInventory.get(deviceCode);
         return snapshot == null ? "" : snapshot.time.format(TIME_FMT);
+    }
+
+    // ==================== EPC 变化事件发布 ====================
+
+    /**
+     * 盘点后对比上次 EPC 列表，有变化则发布 {@code PlcDataEvent(ALL_EPCS)}（SSE 桥监听后推送监控页）。
+     * 自动盘点引擎与手动触发盘点共用此方法，保证"手动盘点结果实时推送到前端"。
+     */
+    public void publishEpcIfChanged(String deviceCode, List<TagData> tags) {
+        String allEpc = tags.stream()
+                .map(TagData::getEpcHex)
+                .collect(Collectors.joining(","));
+        String prev = lastEpcValue.get(deviceCode);
+        if (!allEpc.equals(prev)) {
+            lastEpcValue.put(deviceCode, allEpc);
+            eventPublisher.publish(new PlcDataEvent(
+                    deviceCode, "ALL_EPCS", "ALL_EPCS", PlcDataType.STRING, allEpc, prev, System.currentTimeMillis()));
+            log.info("RFID 盘点变化 device={} 标签数={} prev=[{}] cur=[{}]", deviceCode, tags.size(), prev, allEpc);
+        }
     }
 
     // ==================== 工具 ====================

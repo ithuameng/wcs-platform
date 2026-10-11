@@ -1,10 +1,7 @@
 package com.warehouse.wcs.plc.rfid;
 
 import com.warehouse.wcs.plc.core.DeviceOfflineDetector;
-import com.warehouse.wcs.plc.core.PlcDataEvent;
-import com.warehouse.wcs.plc.core.PlcDataPublisher;
 import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
-import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -15,7 +12,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -49,22 +45,17 @@ public class RfidAutoPollEngine {
     public static final String PROTOCOL = "RFID_MODBUS";
 
     private final ModbusRfidDriver rfidDriver;
-    private final PlcDataPublisher eventPublisher;
     private final PlcDeviceService deviceService;
     private final DeviceOfflineDetector offlineDetector;
     private final long pollIntervalMs;
 
     private ScheduledExecutorService scheduler;
-    /** deviceCode → 上次盘点 EPC 逗号分隔串（变化检测用） */
-    private final ConcurrentHashMap<String, String> lastEpcValue = new ConcurrentHashMap<>();
 
     public RfidAutoPollEngine(ModbusRfidDriver rfidDriver,
-                              PlcDataPublisher eventPublisher,
                               PlcDeviceService deviceService,
                               DeviceOfflineDetector offlineDetector,
                               @Value("${wcs.rfid.auto-poll-interval-ms:500}") long pollIntervalMs) {
         this.rfidDriver = rfidDriver;
-        this.eventPublisher = eventPublisher;
         this.deviceService = deviceService;
         this.offlineDetector = offlineDetector;
         this.pollIntervalMs = Math.max(500, pollIntervalMs);
@@ -111,16 +102,8 @@ public class RfidAutoPollEngine {
         try {
             List<TagData> tags = rfidDriver.inventoryAndCache(deviceCode);
             offlineDetector.onSuccess(deviceCode);
-            String allEpc = tags.stream()
-                    .map(TagData::getEpcHex)
-                    .collect(Collectors.joining(","));
-            String prev = lastEpcValue.get(deviceCode);
-            if (!allEpc.equals(prev)) {
-                lastEpcValue.put(deviceCode, allEpc);
-                eventPublisher.publish(new PlcDataEvent(
-                        deviceCode, "ALL_EPCS", "ALL_EPCS", PlcDataType.STRING, allEpc, prev, System.currentTimeMillis()));
-                log.info("RFID 自动盘点变化 device={} 标签数={} prev=[{}] cur=[{}]", deviceCode, tags.size(), prev, allEpc);
-            }
+            // 统一走驱动的事件发布：EPC 变化才推 SSE（与手动触发盘点共用同一变化检测）
+            rfidDriver.publishEpcIfChanged(deviceCode, tags);
         } catch (Exception e) {
             log.warn("RFID 自动盘点失败 device={} : {}", deviceCode, e.getMessage());
             offlineDetector.onFailure(deviceCode, e.getMessage());
