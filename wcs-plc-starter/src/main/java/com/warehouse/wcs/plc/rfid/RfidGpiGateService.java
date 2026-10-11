@@ -377,6 +377,9 @@ public class RfidGpiGateService {
 
     /** 推送判向复位事件（direction=null）：光电全通，前端恢复"无状态"，WMS 可视为一次过门结束 */
     private void publishClear(String deviceCode, long now) {
+        // 物体已完全离开：清空判向盘点写入的"当前可见标签"快照，避免监控页/语义变量
+        // 继续显示这趟过门的旧标签（标签不随 GATE 复位自动消失，会滞留到下一次真实盘点）。
+        rfidDriver.clearSnapshot(deviceCode);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("deviceCode", deviceCode);
         payload.put("direction", null);

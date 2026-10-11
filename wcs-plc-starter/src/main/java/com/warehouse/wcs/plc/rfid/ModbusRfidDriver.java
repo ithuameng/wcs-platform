@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -269,8 +270,12 @@ public class ModbusRfidDriver implements PlcDriver {
     /**
      * 盘点后对比上次 EPC 列表，有变化则发布 {@code PlcDataEvent(ALL_EPCS)}（SSE 桥监听后推送监控页）。
      * 自动盘点引擎与手动触发盘点共用此方法，保证"手动盘点结果实时推送到前端"。
+     *
+     * <p>synchronized：auto-poll 与判向盘点在不同线程并发调用，必须串行化
+     * {@code lastEpcValue} 的"读旧值-比对-写新值"序列，否则并发时两个线程读到同一旧值，
+     * 后写者把先写者的结果覆盖回旧值，导致 EPC 变化事件丢失或监控页残留旧标签。
      */
-    public void publishEpcIfChanged(String deviceCode, List<TagData> tags) {
+    public synchronized void publishEpcIfChanged(String deviceCode, List<TagData> tags) {
         String allEpc = tags.stream()
                 .map(TagData::getEpcHex)
                 .collect(Collectors.joining(","));
@@ -280,6 +285,29 @@ public class ModbusRfidDriver implements PlcDriver {
             eventPublisher.publish(new PlcDataEvent(
                     deviceCode, "ALL_EPCS", "ALL_EPCS", PlcDataType.STRING, allEpc, prev, System.currentTimeMillis()));
             log.info("RFID 盘点变化 device={} 标签数={} prev=[{}] cur=[{}]", deviceCode, tags.size(), prev, allEpc);
+        }
+    }
+
+    /**
+     * 清空设备"当前可见标签"（判向复位/物体完全离开光电区时调用）。
+     *
+     * <p>判向盘点会把过门标签写入快照缓存并推送 {@code ALL_EPCS}，监控页"当前可见标签"
+     * 随之显示这批标签。物体离开后若不主动清空，快照（snapshot-fresh-ms 内）与 SSE 桥的
+     * 最近一次 payload 会继续展示这些"实际上已不存在的旧标签"。本方法：
+     * <ol>
+     *   <li>快照置空（语义变量读取立即返回无标签）；</li>
+     *   <li>清空 EPC 变化基线；</li>
+     *   <li>发布 {@code ALL_EPCS=""} 事件，SSE 桥收到后监控页立即清空显示。</li>
+     * </ol>
+     * 仅当上次确实有非空标签才发布清空事件，避免无谓刷屏。
+     */
+    public synchronized void clearSnapshot(String deviceCode) {
+        lastInventory.put(deviceCode, new InventorySnapshot(Collections.emptyList(), LocalTime.now()));
+        String prev = lastEpcValue.put(deviceCode, "");
+        if (prev != null && !prev.isEmpty()) {
+            eventPublisher.publish(new PlcDataEvent(
+                    deviceCode, "ALL_EPCS", "ALL_EPCS", PlcDataType.STRING, "", prev, System.currentTimeMillis()));
+            log.info("RFID 当前可见标签已清空 device={} prev=[{}]", deviceCode, prev);
         }
     }
 

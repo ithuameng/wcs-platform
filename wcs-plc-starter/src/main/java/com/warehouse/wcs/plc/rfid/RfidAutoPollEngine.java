@@ -100,7 +100,11 @@ public class RfidAutoPollEngine {
     private void pollDevice(PlcDeviceEntity dev) {
         String deviceCode = dev.getDeviceCode();
         try {
-            List<TagData> tags = rfidDriver.inventoryAndCache(deviceCode);
+            // force=true：auto-poll 自身就是低频（默认 12s 一次），必须真实清点当前场内标签。
+            // 否则判向盘点（force=true）会刷新 min-inventory-interval-ms 限速时钟，把 auto-poll
+            // 压成"距上次盘点 < 间隔 → 直接返回判向快照"，导致自动盘点显示的是过门时的旧标签
+            // 而非当下场内实况（无标签时反而显示有标签）。真实清点结果必然反映当下现场。
+            List<TagData> tags = rfidDriver.inventoryAndCache(deviceCode, true);
             offlineDetector.onSuccess(deviceCode);
             // 统一走驱动的事件发布：EPC 变化才推 SSE（与手动触发盘点共用同一变化检测）
             rfidDriver.publishEpcIfChanged(deviceCode, tags);
