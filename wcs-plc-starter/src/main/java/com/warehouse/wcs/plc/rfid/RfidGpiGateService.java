@@ -41,9 +41,10 @@ import java.util.stream.Collectors;
  *   <li>主循环 20ms 节拍遍历设备，但仅对<b>到期</b>设备发起 Modbus 请求；</li>
  *   <li>空闲/冷却期按 {@code idle-poll-ms}（默认 500ms）低频读 {@code GPI_STATUS}，
  *       平时对连接与自动盘点零干扰；</li>
- *   <li>检测到首个光电沿后进入等待态，按 {@code fast-poll-ms}（默认 50ms）快速采样
- *       等待第二个沿，保证通过中的判向及时性；</li>
- *   <li>等待超过 {@code timeout-ms}（默认 1500ms）未等到第二沿，回空闲重来。</li>
+ *   <li>检测到首个光电沿后先经 {@code debounce-ms}（默认 50ms）去抖确认（防触点抖动
+ *       误判），再按 {@code fast-poll-ms}（默认 50ms）快速采样等待第二个沿，保证通过中的
+ *       判向及时性；</li>
+ *   <li>等待超过 {@code timeout-ms}（默认 5000ms）未等到第二沿，回空闲重来。</li>
  * </ul>
  *
  * <p>判向完成后：
@@ -150,9 +151,9 @@ public class RfidGpiGateService {
             return t;
         });
         pollScheduler.scheduleAtFixedRate(this::tick, 500, fastPollMs, TimeUnit.MILLISECONDS);
-        log.info("RFID 通道门判向引擎已启动（双沿顺序判向）：idle={}ms fast={}ms timeout={}ms "
+        log.info("RFID 通道门判向引擎已启动（双沿顺序判向）：idle={}ms fast={}ms debounce={}ms timeout={}ms "
                         + "cooldown={}ms GPI_A=bit{} GPI_B=bit{} activeHigh={}（GPO 声光由 WMS 校验结果驱动）",
-                idlePollMs, fastPollMs, timeoutMs, cooldownMs,
+                idlePollMs, fastPollMs, debounceMs, timeoutMs, cooldownMs,
                 Integer.numberOfTrailingZeros(gpiABit), Integer.numberOfTrailingZeros(gpiBBit),
                 activeHigh);
     }
@@ -192,9 +193,10 @@ public class RfidGpiGateService {
         }
     }
 
-    /** 自适应采样间隔：等待第二沿期间用 fast，其余用 idle */
+    /** 自适应采样间隔：首沿去抖/等待第二沿期间用 fast，其余用 idle */
     private long pollInterval(DeviceState st) {
-        return (st.state == State.WAIT_A || st.state == State.WAIT_B) ? fastPollMs : idlePollMs;
+        return (st.state == State.WAIT_A || st.state == State.WAIT_B || st.state == State.DEBOUNCE)
+                ? fastPollMs : idlePollMs;
     }
 
     /** 所有启用中的 RFID_MODBUS 设备 */
@@ -239,15 +241,38 @@ public class RfidGpiGateService {
                     log.debug("RFID 通道门两光电同时触发 device={}，视为抖动忽略", deviceCode);
                     return;
                 }
-                // 首个遮挡沿：进入等待对侧沿的状态
+                // 首个遮挡沿：先经去抖确认（防触点抖动误判），再进入等待对侧沿
                 if (aEdge) {
-                    st.state = State.WAIT_B; // 首沿 A → 等待 B → IN（入库）
+                    st.state = State.DEBOUNCE; // 首沿 A → 去抖 → WAIT_B → IN（入库）
                     st.firstEdgeTs = now;
+                    st.pendingMask = gpiABit;
                 } else if (bEdge) {
-                    st.state = State.WAIT_A; // 首沿 B → 等待 A → OUT（出库）
+                    st.state = State.DEBOUNCE; // 首沿 B → 去抖 → WAIT_A → OUT（出库）
                     st.firstEdgeTs = now;
+                    st.pendingMask = gpiBBit;
                 }
                 return;
+            case DEBOUNCE: {
+                // 去抖确认：首沿持续保持 debounce-ms 视为真实沿；期间消失视为抖动回空闲。
+                // 去抖未满但对侧沿已出现且首沿保持 → 双沿齐备直接判向（不等待窗口结束）。
+                long otherMask = (st.pendingMask == gpiABit) ? gpiBBit : gpiABit;
+                boolean firstHold = (active & st.pendingMask) != 0;
+                if (now - st.firstEdgeTs >= debounceMs) {
+                    st.state = firstHold
+                            ? ((st.pendingMask == gpiABit) ? State.WAIT_B : State.WAIT_A)
+                            : State.IDLE;
+                } else if ((active & otherMask) != 0) {
+                    if (firstHold) {
+                        finish(deviceCode, st,
+                                (st.pendingMask == gpiABit) ? "IN" : "OUT", now);
+                    } else {
+                        st.state = State.IDLE;
+                    }
+                } else if (!firstHold) {
+                    st.state = State.IDLE;
+                }
+                return;
+            }
             case WAIT_B:
                 // 已见 A 沿，等待 B 沿：判 IN 要求 B 沿到达时 A 仍处于遮挡（同一物体连续通过）
                 if (bEdge && (active & gpiABit) != 0) {
@@ -382,10 +407,12 @@ public class RfidGpiGateService {
 
     // ==================== 内部状态 ====================
 
-    /** 判向状态机：IDLE → 等待对侧沿 → 判向完成/超时重置 */
+    /** 判向状态机：IDLE → 去抖 → 等待对侧沿 → 判向完成/超时重置 */
     private enum State {
         /** 空闲：等待首个遮挡沿 */
         IDLE,
+        /** 首沿去抖确认中：防触点抖动误判，确认后进入等待对侧沿 */
+        DEBOUNCE,
         /** 已见 A 沿，等待 B 沿（A 先 B 后 → IN） */
         WAIT_B,
         /** 已见 B 沿，等待 A 沿（B 先 A 后 → OUT） */
@@ -401,8 +428,10 @@ public class RfidGpiGateService {
         int lastActive;
         /** 下次轮询时刻 */
         long nextPollAt;
-        /** 首个遮挡沿时刻（等待超时/冷却计时用） */
+        /** 首个遮挡沿时刻（去抖/等待超时/冷却计时用） */
         long firstEdgeTs;
+        /** 去抖中的首个遮挡沿掩码（gpiABit/gpiBBit） */
+        int pendingMask;
         /** 本趟已判向完成，等待光电全通后推送复位事件 */
         boolean pendingClear;
     }
