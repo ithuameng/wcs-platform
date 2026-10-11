@@ -307,6 +307,10 @@ public class RfidGpiGateService {
         taskScheduler.schedule(() -> {
             try {
                 List<TagData> tags = rfidDriver.inventoryAndCache(deviceCode, true);
+                // 判向盘点（force=true）不走 auto-poll 链路，若不主动发布 EPC 事件，
+                // 前端监控页"当前可见标签"永远停留在 auto-poll/手动盘点的空闲结果（唤醒子集）。
+                // 这里将判向盘点全量标签同步推送，保证过门判向后前端实时显示完整标签列表。
+                rfidDriver.publishEpcIfChanged(deviceCode, tags);
                 List<String> epcs = tags.stream().map(TagData::getEpcHex).collect(Collectors.toList());
                 publishGate(deviceCode, direction, epcs, intervalMs, firstEdgeTs);
             } catch (Exception e) {

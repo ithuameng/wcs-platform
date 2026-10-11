@@ -9,8 +9,11 @@ import org.springframework.stereotype.Service;
 import com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager;
 
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -163,22 +166,20 @@ public class RfidInventoryService {
             return Collections.emptyList();
         }
 
-        // 4-5. 循环读取 0x0200 批次数据（含 0x0201 续批判断）
+        // 4-5. 循环读取 0x0200 批次数据（含 0x0201 续批判断）。
+        //      协议实测：0x0190 返回第一批字节数（≤250），0x0201 返回下一批字节数，
+        //      批次数据连续拼接即完整标签数据区（"连续一块地址"，可远超 250B）。
         ByteArrayOutputStream allData = new ByteArrayOutputStream(Math.min(n + 64, 512));
-        int tagCount = -1;
         int batches = 0;
         while (n > 0 && batches++ < MAX_BATCHES) {
             // 单批最多 125 寄存器（Modbus 协议上限），N 最大 250 → N/2 最大 125
             int qty = Math.max(1, Math.min(n / 2, 125));
             int[] regs = accessor.readRegisters(deviceCode, RfidRegisters.TAG_COUNT_REGISTER, qty);
 
-            // 头寄存器：reg[0]=标签个数（第一批有效）、reg[1]=下一批字节数 M
+            // 头寄存器：reg[0]=本批标签个数（多批时仅第一批有效）、reg[1]=下一批字节数 M
             if (qty >= 2) {
-                if (tagCount < 0) {
-                    tagCount = regs[0];
-                }
                 n = regs[1];
-                // 标签数据 = 2*qty - 4 字节
+                // 标签数据 = 2*qty - 4 字节（跳过本批头寄存器）
                 for (int i = 2; i < qty; i++) {
                     allData.write((regs[i] >> 8) & 0xFF);
                     allData.write(regs[i] & 0xFF);
@@ -192,11 +193,20 @@ public class RfidInventoryService {
             log.warn("RFID 盘点批次超过 {} 上限，提前结束 device={}", MAX_BATCHES, deviceCode);
         }
 
-        // 6. 解析标签
+        // 6. 解析标签。
+        //    注意：0x0200 的"标签个数"只在单批（数据 ≤250B）时代表总数；多批连续数据
+        //    （0x0201 续批，实测 6 批共 896B ≈ 56 条记录）时它仅代表第一批的记录数，
+        //    若用它截断解析会把后续批次的标签全部丢弃（实测 896B 只解析出 11 个）。
+        //    因此：流式解析全部记录 + 按 EPC 去重（清点会重复唤醒同一标签，readCount 递增）。
         byte[] raw = allData.toByteArray();
-        List<TagData> tags = TagDataParser.parse(raw, tagCount);
-        log.info("RFID 盘点完成 device={} 批次={} 原始数据={}B 标签={}",
-                deviceCode, batches, raw.length, tags.size());
+        List<TagData> parsed = TagDataParser.parse(raw, 0);
+        Map<String, TagData> unique = new LinkedHashMap<>();
+        for (TagData t : parsed) {
+            unique.putIfAbsent(t.getEpcHex(), t);
+        }
+        List<TagData> tags = new ArrayList<>(unique.values());
+        log.info("RFID 盘点完成 device={} 批次={} 原始数据={}B 原始记录={} 去重标签={}",
+                deviceCode, batches, raw.length, parsed.size(), tags.size());
         return tags;
     }
 

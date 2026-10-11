@@ -419,24 +419,22 @@ function rssiColor(val: number): string {
           <span class="panel-sub">{{ selectedCode || "未选择设备" }} · {{ tagCount }} 个标签</span>
         </div>
 
+        <div v-if="currentTags.length" class="tag-head">
+          <span class="tag-head-item">天线 <b>CH{{ antenna }}</b></span>
+          <span class="tag-head-item" :style="{ color: rssiColor(rssi) }">信号 <b>{{ rssi }}dBm</b></span>
+          <span class="tag-head-item">最近读取 <b>{{ lastReadTime }}</b></span>
+        </div>
         <div v-if="currentTags.length" class="tag-list">
           <div
-            v-for="tag in currentTags"
+            v-for="(tag, i) in currentTags"
             :key="tag"
             class="tag-card"
+            :title="tag"
             @click="showTagDetail(tagHistory.get(tag) ?? { epc: tag, firstSeen: '--', lastSeen: '--', firstSeenTs: 0, lastSeenTs: 0, count: 0, rssi, antenna })"
           >
-            <div class="tag-top">
-              <span class="tag-ic"><Scan :size="14" /></span>
-              <span class="tag-epc mono">{{ tag }}</span>
-              <span class="tag-rssi" :style="{ color: rssiColor(rssi) }">
-                <Rss :size="11" /> {{ rssi }}dBm
-              </span>
-            </div>
-            <div class="tag-meta">
-              <span class="tag-meta-item">天线 CH{{ antenna }}</span>
-              <span class="tag-meta-item">{{ lastReadTime }}</span>
-            </div>
+            <span class="tag-idx">{{ String(i + 1).padStart(2, "0") }}</span>
+            <span class="tag-dot" :style="{ background: rssiColor(rssi) }"></span>
+            <span class="tag-epc mono">{{ tag }}</span>
           </div>
         </div>
         <div v-else class="empty">
@@ -625,27 +623,27 @@ function rssiColor(val: number): string {
 .main, .side { display: flex; flex-direction: column; overflow: hidden; max-height: 480px; }
 
 /* ===== 当前标签列表 ===== */
-.tag-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; padding: 14px; overflow-y: auto; flex: 1; }
+.tag-head {
+  display: flex; align-items: center; gap: 16px;
+  padding: 8px 14px 0; font-size: 12px; color: var(--text-2);
+}
+.tag-head-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.tag-head-item b { color: var(--text); font-family: var(--mono); font-weight: 600; }
+.tag-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; padding: 12px 14px; overflow-y: auto; flex: 1; align-content: start; }
 .tag-card {
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px;
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px;
   background: linear-gradient(180deg, var(--surface), var(--surface-2));
   cursor: pointer; transition: all .15s; overflow: hidden;
 }
 .tag-card:hover { border-color: var(--primary); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
-.tag-top { display: flex; align-items: center; gap: 8px; }
-.tag-ic {
-  width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
-  display: grid; place-items: center;
-  background: var(--primary-soft); color: var(--primary);
+.tag-idx { font-size: 10px; font-weight: 700; color: var(--text-muted); font-family: var(--mono); flex-shrink: 0; }
+.tag-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.tag-epc {
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+  font-family: var(--mono);
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.tag-epc { font-size: 13px; font-weight: 600; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tag-rssi {
-  display: inline-flex; align-items: center; gap: 3px;
-  font-size: 11px; font-weight: 600; flex-shrink: 0;
-}
-.tag-meta { display: flex; gap: 12px; font-size: 11px; color: var(--text-muted); padding-left: 36px; }
-.tag-meta-item { display: inline-flex; align-items: center; gap: 4px; }
 
 /* ===== 标签历史 ===== */
 .history-list { display: flex; flex-direction: column; gap: 6px; padding: 12px; overflow-y: auto; flex: 1; }
