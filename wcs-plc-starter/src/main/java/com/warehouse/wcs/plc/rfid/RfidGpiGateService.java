@@ -363,7 +363,7 @@ public class RfidGpiGateService {
     /**
      * 查询通道门当前是否处于"光电全通"（两个判向光电均无遮挡，物体已完全离开）。
      *
-     * <p>供 {@link RfidWmsForwarder} 在 WMS 校验结果返回时判断是否需要点亮 GPO 校验灯：
+     * <p>供 {@code RfidWmsForwarder} 在 WMS 校验结果返回时判断是否需要点亮 GPO 校验灯：
      * 若此刻光电已全通（物体已离开），说明复位事件（{@link #publishClear}）必然早于亮灯
      * 先发出，此时再亮灯将无人看到、且永远等不到复位熄灭 → 应直接保持熄灭。
      * <p>实时读取寄存器（与判向轮询共享连接、客户端锁内串行，线程安全）；
