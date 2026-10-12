@@ -38,7 +38,8 @@ import java.util.stream.Collectors;
  *
  * <p>资源开销（自适应轮询，开销远低于持续高频轮询）：
  * <ul>
- *   <li>主循环 20ms 节拍遍历设备，但仅对<b>到期</b>设备发起 Modbus 请求；</li>
+ *   <li>主循环按 {@code fast-poll-ms}（默认 50ms）节拍遍历设备，但仅对<b>到期</b>设备发起
+ *       Modbus 请求；</li>
  *   <li>空闲/冷却期按 {@code idle-poll-ms}（默认 500ms）低频读 {@code GPI_STATUS}，
  *       平时对连接与自动盘点零干扰；</li>
  *   <li>检测到首个光电沿后先经 {@code debounce-ms}（默认 50ms）去抖确认（防触点抖动
@@ -138,7 +139,7 @@ public class RfidGpiGateService {
 
     @PostConstruct
     public void start() {
-        // 主轮询线程：20ms 节拍，仅对到期的设备发 Modbus 请求（自适应轮询）
+        // 主轮询线程：fastPollMs 节拍，仅对到期的设备发 Modbus 请求（自适应轮询）
         pollScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "rfid-gate-poll");
             t.setDaemon(true);
