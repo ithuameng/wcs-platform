@@ -434,6 +434,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             agvTaskQueue.submit(nextStep.getStepType(), nextStep);
         } else {
             log.info("========== 任务单完成: {} ==========", plan.getTaskNo());
+            // 任务整体完成，释放任务失败时挂起的补偿锁（位置仍由本任务持有时才释放）
+            releaseCompensatedPositions(plan.getTaskNo());
             printPlanSummary(plan);
         }
 
@@ -470,6 +472,70 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         step.setFailReason(reason);
         taskPlanStore.onStepFailed(step);
         releaseAgv(step);
+        // 任务失败补偿：本任务内已释放 FROM 位的位置重新锁定，防止"状态已置空但物理未完成"
+        // 的位置被后续任务的预分配误选中（现场事故：TSK261013000071 失败后
+        // B04-02-21-01 仍为"空闲无空架"，被 075/077 连续预分配为目标位）
+        compensateReleasedPositions(step);
+    }
+
+    /**
+     * 任务失败补偿：遍历任务计划，对已取货完成并释放过 FROM 位的步骤，
+     * 将这些位置重新锁定（LOCKED by 本任务），避免状态失真位置被其他任务误分配。
+     * <p>补偿锁在任务整体完成时由 {@link #releaseCompensatedPositions} 自动释放，
+     * 若任务未恢复则需人工核对后解锁（日志已 WARN 提示）。</p>
+     */
+    private void compensateReleasedPositions(TaskStep failedStep) {
+        try {
+            TaskPlan plan = taskPlanStore.getPlan(failedStep.getTaskNo());
+            if (plan == null || plan.getAllSteps() == null || plan.getAllSteps().isEmpty()) {
+                return;
+            }
+            for (TaskStep s : plan.getAllSteps()) {
+                if (!isPickupDone(s)) {
+                    continue;
+                }
+                if (s.getFromPosition() == null || s.getAfterFromState() == null) {
+                    continue;
+                }
+                String code = s.getFromPosition();
+                PositionState after = s.getAfterFromState();
+                if (positionService.lockPosition(code, after, failedStep.getTaskNo())) {
+                    log.warn("[任务失败补偿] 已释放的FROM位重新锁定待核对: taskNo={}, stepNo={}, 位置={}, 期望状态={}",
+                            failedStep.getTaskNo(), s.getStepNo(), code, after.getDesc());
+                } else {
+                    log.info("[任务失败补偿] FROM位补偿锁定失败(已被占用或状态变化)，跳过: taskNo={}, 位置={}",
+                            failedStep.getTaskNo(), code);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[任务失败补偿] 补偿锁定异常: taskNo={}", failedStep.getTaskNo(), e);
+        }
+    }
+
+    /**
+     * 任务整体完成后释放失败补偿锁（位置仍由本任务锁定时才释放，否则说明已被其他任务占用，跳过）。
+     */
+    private void releaseCompensatedPositions(String taskNo) {
+        try {
+            TaskPlan plan = taskPlanStore.getPlan(taskNo);
+            if (plan == null || plan.getAllSteps() == null) {
+                return;
+            }
+            for (TaskStep s : plan.getAllSteps()) {
+                if (!isPickupDone(s)) {
+                    continue;
+                }
+                if (s.getFromPosition() == null || s.getAfterFromState() == null) {
+                    continue;
+                }
+                if (positionService.unlockPosition(s.getFromPosition(), s.getAfterFromState(), taskNo)) {
+                    log.info("[任务完成补偿] 已释放失败补偿锁: taskNo={}, 位置={} → {}",
+                            taskNo, s.getFromPosition(), s.getAfterFromState().getDesc());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[任务完成补偿] 释放补偿锁异常: taskNo={}", taskNo, e);
+        }
     }
 
     // ==================== GUI 重试 ====================

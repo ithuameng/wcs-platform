@@ -12,9 +12,9 @@ public class PooledOrder {
 
     private final String taskNo;
     private final String taskType;          // INBOUND / OUTBOUND
-    private final TaskSource source;         // 任务来源：WMS（WMS下发）/ SYSTEM（系统内部）
+    private final TaskSource source;        // 任务来源：WMS（WMS下发）/ SYSTEM（系统内部）
     private final String fromCode;
-    private final String toCode;
+    private final String toCode;            // 出库预分配目标位（已返回 WMS，出池编排必须死守）
     private final String storageAisleCode;  // 所属通道（巷道），入库=目标存储位巷道，出库=源存储位巷道
     private final int priority;             // 优先级，数值越小越优先（默认 99）
     private final Integer maxHeight;        // 入库最大堆高（仅入库单有值，单位按 WMS 约定）

@@ -738,6 +738,8 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             if (order.isInbound()) {
                 plan = taskOrchestrator.buildInboundPlan(taskNo, order.getFromCode(), order.getToCode());
             } else if (order.isOutbound()) {
+                // 目标位（toCode）在入池时预分配并已随任务信息返回给 WMS，出池编排必须死守该目标位，
+                // 锁定失败则回池等下一轮（等目标位锁释放/冲突消除），绝不私自换位（WMS 端会不一致）。
                 plan = taskOrchestrator.buildOutboundPlan(taskNo, order.getFromCode(), order.getToCode());
             } else if (order.isMove()) {
                 plan = taskOrchestrator.buildMovePlan(taskNo, order.getFromCode(), order.getToCode());
