@@ -42,6 +42,8 @@ import { toast } from "@/composables/useToast";
 import { confirm, useConfirm } from "@/composables/useConfirm";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import DropdownSelect from "@/components/DropdownSelect.vue";
+import { ZONE_OPTIONS, POSITION_STATE_OPTIONS, POSITION_STATE_TEXT } from "@/types";
 import {
   STRATEGY_DESC,
   STRATEGY_META,
@@ -67,6 +69,24 @@ const isNewScene = ref(false);
 const form = reactive<Record<string, any>>(blankForm());
 const flowRules = reactive<Record<string, FlowRule>>({});
 const inboundLabels = reactive<Record<string, string>>({});
+
+// 任务流向规则：区域下拉选项（ZoneType 枚举）与状态下拉选项（货位状态枚举）
+const zoneOptions = computed(() => ZONE_OPTIONS.map((z) => ({ value: z.code, label: z.label })));
+const STATE_COLORS: Record<string, string> = {
+  FREE: "#9ca3af", // 空闲-灰
+  HAS_RACK: "#3b82f6", // 有空架无货-蓝
+  HAS_RACK_GOODS: "#22c55e", // 有货-绿
+  LOCKED: "#f59e0b", // 锁定-橘黄
+};
+const stateOptions = computed(() =>
+  POSITION_STATE_OPTIONS.map((s) => ({ value: s, label: POSITION_STATE_TEXT[s], color: STATE_COLORS[s] }))
+);
+
+function setFlowRule(tt: string, key: keyof FlowRule, val: string | string[]) {
+  const rule = flowRules[tt];
+  if (!rule) return;
+  (rule as any)[key] = val;
+}
 
 // ==================== 数据加载 ====================
 
@@ -1133,41 +1153,47 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                 <div class="flow-rule-title">{{ tt === 'INBOUND' ? '📥 入库' : tt === 'OUTBOUND' ? '📤 出库' : tt === 'REPLENISH' ? '🔄 补空架' : '↔️ 移库' }} 流向</div>
                 <div class="form-row">
                   <label class="field">
-                    <span class="field-lbl">源位区域 (逗号分隔)</span>
-                    <input
-                      class="input"
+                    <span class="field-lbl">源位区域</span>
+                    <DropdownSelect
+                      multiple
+                      :options="zoneOptions"
+                      :model-value="flowRules[tt]?.sourceZones || []"
                       :disabled="!isEditing && !isNewScene"
-                      :value="(flowRules[tt]?.sourceZones || []).join(', ')"
-                      @change="flowRules[tt].sourceZones = ($event.target as HTMLInputElement).value.split(',').map(s => s.trim()).filter(Boolean)"
+                      placeholder="选择源位区域（可多选）"
+                      @update:model-value="setFlowRule(tt, 'sourceZones', $event)"
                     />
                   </label>
                   <label class="field">
-                    <span class="field-lbl">目标区域 (逗号分隔)</span>
-                    <input
-                      class="input"
+                    <span class="field-lbl">目标区域</span>
+                    <DropdownSelect
+                      multiple
+                      :options="zoneOptions"
+                      :model-value="flowRules[tt]?.targetZones || []"
                       :disabled="!isEditing && !isNewScene"
-                      :value="(flowRules[tt]?.targetZones || []).join(', ')"
-                      @change="flowRules[tt].targetZones = ($event.target as HTMLInputElement).value.split(',').map(s => s.trim()).filter(Boolean)"
+                      placeholder="选择目标区域（可多选）"
+                      @update:model-value="setFlowRule(tt, 'targetZones', $event)"
                     />
                   </label>
                 </div>
                 <div class="form-row">
                   <label class="field">
                     <span class="field-lbl">源位期望状态</span>
-                    <input
-                      class="input"
+                    <DropdownSelect
+                      :options="stateOptions"
+                      :model-value="flowRules[tt]?.sourceExpect || ''"
                       :disabled="!isEditing && !isNewScene"
-                      :value="flowRules[tt]?.sourceExpect || ''"
-                      @change="flowRules[tt].sourceExpect = ($event.target as HTMLInputElement).value.trim()"
+                      placeholder="选择源位期望状态"
+                      @update:model-value="setFlowRule(tt, 'sourceExpect', $event)"
                     />
                   </label>
                   <label class="field">
                     <span class="field-lbl">目标期望状态</span>
-                    <input
-                      class="input"
+                    <DropdownSelect
+                      :options="stateOptions"
+                      :model-value="flowRules[tt]?.targetExpect || ''"
                       :disabled="!isEditing && !isNewScene"
-                      :value="flowRules[tt]?.targetExpect || ''"
-                      @change="flowRules[tt].targetExpect = ($event.target as HTMLInputElement).value.trim()"
+                      placeholder="选择目标期望状态"
+                      @update:model-value="setFlowRule(tt, 'targetExpect', $event)"
                     />
                   </label>
                 </div>
