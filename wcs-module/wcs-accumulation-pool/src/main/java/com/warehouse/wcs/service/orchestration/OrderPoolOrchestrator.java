@@ -761,6 +761,15 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
                     reason = "编排失败，无可用的 AGV / 接驳位 / 存储位资源";
                 }
                 log.warn("[蓄单编排器] 编排失败: {} → {}", taskNo, reason);
+                // 出库任务保留蓄单池预分配的目标位锁（toCode 已返回 WMS，锁需随订单回池继续保留，
+                // 否则目标位被其他任务抢占后本订单重试时与 WMS 承诺不一致）。
+                // buildWithStrategies 内部已按 targetWasPreLocked 保留目标位锁，此处兜底防御
+                // buildOutboundPlan 未来新增提前 return 的路径误释放目标位锁。
+                if (order.isOutbound()) {
+                    positionService.rollbackPositionsByTaskNoKeep(taskNo, order.getToCode());
+                } else {
+                    positionService.rollbackPositionsByTaskNo(taskNo);
+                }
                 order.setFailReason(reason);
                 order.setStatus(OrderStatus.FAILED);
                 return OrchestrateResult.fail(reason);
@@ -791,7 +800,13 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             if (!taskPlanStore.savePlan(plan)) {
                 String reason = "任务计划持久化失败";
                 log.error("[蓄单编排器] {}: {}", reason, taskNo);
-                positionService.rollbackPositionsByTaskNo(taskNo);
+                // 出库任务保留蓄单池预分配的目标位锁（toCode 已返回 WMS，锁需随订单回池继续保留，
+                // 否则目标位被其他任务抢占后本订单重试时与 WMS 承诺不一致）
+                if (order.isOutbound()) {
+                    positionService.rollbackPositionsByTaskNoKeep(taskNo, order.getToCode());
+                } else {
+                    positionService.rollbackPositionsByTaskNo(taskNo);
+                }
                 order.setFailReason(reason);
                 order.setStatus(OrderStatus.FAILED);
                 return OrchestrateResult.fail(reason);
@@ -809,7 +824,12 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             String reason = "编排异常: " + e.getMessage();
             log.error("[蓄单编排器] 编排异常: {}", taskNo, e);
             try {
-                positionService.rollbackPositionsByTaskNo(taskNo);
+                // 出库任务保留蓄单池预分配的目标位锁，防止目标位被抢占导致与 WMS 的 toCode 承诺不一致
+                if (order.isOutbound()) {
+                    positionService.rollbackPositionsByTaskNoKeep(taskNo, order.getToCode());
+                } else {
+                    positionService.rollbackPositionsByTaskNo(taskNo);
+                }
             } catch (Exception ex) {
                 log.warn("[蓄单编排器] 回滚异常: {}", taskNo, ex);
             }
