@@ -7,23 +7,20 @@
 
     <parent>
         <groupId>com.warehouse</groupId>
-        <artifactId>wcs-platform</artifactId>
+        <artifactId>wcs-module</artifactId>
         <version>3.0.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>wcs-robot-task-queue</artifactId>
+    <artifactId>wcs-sse</artifactId>
     <packaging>jar</packaging>
-    <name>WCS Robot Task Queue</name>
-    <description>多 AGV 任务队列框架：按巷道优先级调度、防饥饿、多实例负载均衡；依赖 wcs-core 的领域模型</description>
+    <name>WCS SSE</name>
+    <description>通用 SSE 服务端推送框架（Spring Boot 自动装配，引入即用）：Topic 订阅过滤 + 心跳保活 + 连接快照补发 + 线程安全广播。可独立复用于任意需要服务端主动推送的 Web 项目</description>
 
     <dependencies>
-        <dependency>
-            <groupId>com.warehouse</groupId>
-            <artifactId>wcs-core</artifactId>
-        </dependency>
+        <!-- SseEmitter 位于 spring-web（starter-web 已内置），本模块不引入任何 websocket 依赖 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter</artifactId>
+            <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
