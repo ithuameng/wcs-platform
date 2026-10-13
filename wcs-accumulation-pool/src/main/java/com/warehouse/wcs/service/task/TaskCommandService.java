@@ -351,6 +351,22 @@ public class TaskCommandService {
         return activeScene != null && activeScene.isOrderPoolEnabled();
     }
 
+    /**
+     * 是否允许出库缓存区腾位（VACATE）兜底。
+     * <p>腾位兜底是"移动空架仓库"场景独享能力：出库缓存区无 FREE 位置时，将缓存区内的
+     * 可移动空架（HAS_RACK）搬到其它区域腾出位置。无空架模式下（无接驳位 NO_DOCK /
+     * 固定支架 noRackMode=true）仓库不存在可搬走的空架，腾位无意义，不应触发。</p>
+     */
+    private boolean isOutboundVacateEnabled() {
+        SceneConfig activeScene = sceneConfigProvider != null ? sceneConfigProvider.getActiveScene() : null;
+        if (activeScene == null) {
+            // 无场景配置时保持旧行为（允许腾位兜底）
+            return true;
+        }
+        // 与 SceneRouter.isNoRackMode() 语义一致：isNoDock() || isNoRackMode() → 无空架 → 禁止腾位
+        return !activeScene.isNoDock() && !activeScene.isNoRackMode();
+    }
+
     // ── 蓄单池入池逻辑 ──
 
     private Map<String, Object> inboundToPool(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
@@ -458,10 +474,13 @@ public class TaskCommandService {
         } else {
             targetCode = taskOrchestrator.preAllocateOutboundBuffer(fromCode, taskNo);
             if (targetCode == null) {
-                // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务
-                Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
-                if (vacateResult != null) {
-                    return vacateResult;
+                // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务。
+                // 该能力仅移动空架仓库场景支持（固定支架/无接驳位场景无空架可搬，直接报错）
+                if (isOutboundVacateEnabled()) {
+                    Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
+                    if (vacateResult != null) {
+                        return vacateResult;
+                    }
                 }
                 throw new RuntimeException("出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
             }
@@ -518,10 +537,11 @@ public class TaskCommandService {
         TaskPlan plan = taskOrchestrator.buildOutboundPlan(taskNo, fromCode, toCode);
         if (plan == null) {
             String detail = taskOrchestrator.getLastFailureSummary();
-            // 腾位兜底：仅当自动分配出库缓存区无可用位置时才生成腾位任务。
+            // 腾位兜底：仅当自动分配出库缓存区无可用位置且当前场景支持腾位（移动空架仓库）时才生成腾位任务。
             // WMS 指定 toCode 时校验失败（区域/状态不符）不属于无位置，直接报错不触发腾位。
-            if (StringUtils.isBlank(toCode) && detail != null && (detail.contains("自动分配出库缓存区失败")
-                    || detail.contains("自动分配目标缓存区失败"))) {
+            if (StringUtils.isBlank(toCode)
+                    && isOutboundVacateEnabled()
+                    && taskOrchestrator.isLastOutboundTargetNoFree()) {
                 Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
                 if (vacateResult != null) {
                     return vacateResult;

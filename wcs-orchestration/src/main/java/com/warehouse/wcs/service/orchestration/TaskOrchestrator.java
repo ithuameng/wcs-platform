@@ -35,6 +35,13 @@ public class TaskOrchestrator {
     /** 最近一次编排的失败原因（供外部查询） */
     private volatile List<String> lastFailureReasons = Collections.emptyList();
 
+    /**
+     * 最近一次出库编排是否因"自动分配出库缓存区/目标缓存区无位置可用"而失败。
+     * <p>供 {@code TaskCommandService} 判断是否需要触发腾位（VACATE）兜底，
+     * 避免依赖失败文案字符串匹配。</p>
+     */
+    private volatile boolean lastOutboundTargetNoFree = false;
+
     /** AGV 车队配置（可选注入：点对点指定车任务按 robotId 解析车辆类型） */
     private AgvFleetConfig agvFleetConfig;
 
@@ -180,6 +187,8 @@ public class TaskOrchestrator {
      * 所有区域映射从 SceneConfig.taskFlowRules 读取。
      */
     public TaskPlan buildOutboundPlan(String taskNo, String storageCode, String targetBufferCode) {
+        // 重置"目标无位置"标记（供调用方判断是否需要腾位兜底）
+        lastOutboundTargetNoFree = false;
         // 场景权限校验
         if (sceneRouter != null) {
             sceneRouter.checkOutboundAllowed();
@@ -278,6 +287,7 @@ public class TaskOrchestrator {
                 }
                 if (autoBuffer == null) {
                     log.error("[出库-直运] 自动分配{}失败：无 {} 位置可用", targetZoneCode, targetState.name());
+                    lastOutboundTargetNoFree = true;
                     lastFailureReasons = Collections.singletonList("自动分配目标缓存区失败：无 " + targetState.name() + " 位置可用");
                     return null;
                 }
@@ -319,6 +329,7 @@ public class TaskOrchestrator {
                     targetZone, targetExpect, taskNo, null);
             if (autoBuffer == null) {
                 log.error("[出库] 自动分配{}失败：无 {} 位置可用", targetZoneCode, targetExpect.name());
+                lastOutboundTargetNoFree = true;
                 lastFailureReasons = Collections.singletonList("自动分配出库缓存区失败：无 " + targetExpect.name() + " 位置可用");
                 return null;
             }
@@ -887,6 +898,14 @@ public class TaskOrchestrator {
             sb.append(i + 1).append(". ").append(lastFailureReasons.get(i));
         }
         return sb.toString();
+    }
+
+    /**
+     * 最近一次出库编排是否因"自动分配出库缓存区/目标缓存区无位置可用"而失败。
+     * <p>用于调用方判断是否需要触发腾位（VACATE）兜底，避免依赖失败文案字符串匹配。</p>
+     */
+    public boolean isLastOutboundTargetNoFree() {
+        return lastOutboundTargetNoFree;
     }
 
     // ==================== 工具方法 ====================

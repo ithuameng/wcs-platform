@@ -164,6 +164,21 @@ public class SceneRouter implements HotAisleProvider, RackModeProvider {
         return scene.isNoDock() || scene.isNoRackMode();
     }
 
+    /**
+     * 是否允许出库缓存区腾位（VACATE）兜底。
+     * <p>腾位兜底语义：出库缓存区（OUTBOUND_BUFFER）无 FREE 位置时，将缓存区内可移动空架
+     * （HAS_RACK）搬到其它区域腾出位置。该能力仅在仓库存在"可移动空架"时才有意义，
+     * 因此与无空架模式互斥：
+     * <ul>
+     *   <li>移动支架场景（STANDARD）：允许腾位</li>
+     *   <li>直接搬运场景（DIRECT_CARRY_NO_RACK / NO_DOCK）：无空架，禁止腾位</li>
+     *   <li>固定支架场景（FIXED_DOCK / noRackMode=true）：支架常驻，禁止腾位</li>
+     * </ul>
+     */
+    public boolean isOutboundVacateEnabled() {
+        return !isNoRackMode();
+    }
+
     // ==================== 热力巷道 ====================
 
     /**
