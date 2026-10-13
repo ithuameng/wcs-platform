@@ -790,7 +790,6 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
                     } else {
                         positionService.rollbackPositionsByTaskNo(taskNo);
                     }
-                    positionService.rollbackPositionsByTaskNo(taskNo);
                     order.setStatus(OrderStatus.POOLING);
                     return OrchestrateResult.skipped();
                 }
