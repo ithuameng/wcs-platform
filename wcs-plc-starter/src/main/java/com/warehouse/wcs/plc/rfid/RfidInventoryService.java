@@ -97,18 +97,26 @@ public class RfidInventoryService {
                 writeInventoryConfig(deviceCode, inventoryTimeMs, antennaMask);
                 return doInventory(deviceCode, options);
             } catch (Exception e) {
-                // 2. 盘点失败自动自愈：软重启设备（写 0x0086=1）后重试一次。
-                //    设备固件在持续高频盘点触发下会进入错误状态（0x0088 非 0，0x0190 返回
-                //    slave device failure），软重启是唯一可靠恢复手段（厂家工具也依赖此复位）。
-                //    仅重试一次，避免反复重启造成设备长时间不可用。
-                log.warn("RFID 盘点失败 device={}: {}，尝试软重启设备后重试", deviceCode, e.getMessage());
-                boolean restarted = softRestart(deviceCode);
-                if (!restarted) {
-                    log.error("RFID 软重启失败或超时 device={}，放弃本次盘点", deviceCode);
-                    throw e;
+                // 2. 自愈分层（避免每次失败都走 15s 软重启终极大招，过度放大不可用窗口）：
+                //    ① 轻量重连后重试一次——覆盖网络抖动/固件瞬断/盘点窗口冲突等瞬态错误；
+                //    ② 重试仍失败才软重启设备（写 0x0086=1）——设备固件在持续高频盘点触发下
+                //       会进入错误状态（0x0088 非 0，0x0190 返回 slave device failure），
+                //       软重启是唯一可靠恢复手段（厂家工具也依赖此复位），仅重试一次。
+                log.warn("RFID 盘点失败 device={}: {}，轻量重连后重试一次", deviceCode, e.getMessage());
+                try {
+                    connectionManager.reconnect(deviceCode);
+                    writeInventoryConfig(deviceCode, inventoryTimeMs, antennaMask);
+                    return doInventory(deviceCode, options);
+                } catch (Exception e2) {
+                    log.warn("RFID 盘点重连重试仍失败 device={}: {}，尝试软重启设备后重试", deviceCode, e2.getMessage());
+                    boolean restarted = softRestart(deviceCode);
+                    if (!restarted) {
+                        log.error("RFID 软重启失败或超时 device={}，放弃本次盘点", deviceCode);
+                        throw e2;
+                    }
+                    writeInventoryConfig(deviceCode, inventoryTimeMs, antennaMask);
+                    return doInventory(deviceCode, options);
                 }
-                writeInventoryConfig(deviceCode, inventoryTimeMs, antennaMask);
-                return doInventory(deviceCode, options);
             }
         }
     }
@@ -211,29 +219,42 @@ public class RfidInventoryService {
     }
 
     /**
-     * 软重启设备：写 0x0086=1 → 等待设备重启完成（期间旧连接断开）→ 重建连接。
+     * 软重启设备：写 0x0086=1 → 轮询等待设备恢复（连接可建 + 0x0088 归零）。
      *
-     * <p>实测设备软重启恢复时间约 10~15s（厂家工具盘点前同样依赖此复位）。
-     * 重启期间 Modbus 请求会失败/超时，属正常现象。
+     * <p>实测设备软重启恢复时间约 5~15s（厂家工具盘点前同样依赖此复位）。
+     * 采用轮询等待而非固定 {@code sleep(restartWaitMs)}：
+     * <ul>
+     *   <li>设备恢复快（实测 ~5s）即提前继续，避免拖长不可用窗口；</li>
+     *   <li>用 {@code getOrConnect}（复用已有连接）而非 {@code reconnect}（断开重建）——
+     *       软重启期间 gate 轮询等其他线程可能已抢建连接，断开重建会二次中断设备通信；</li>
+     *   <li>等待期间 Modbus 请求失败/超时属正常现象，静默轮询直至设备就绪。</li>
+     * </ul>
      *
-     * @return true=重启成功且连接已恢复
+     * @return true=重启成功且连接已恢复（操作状态码 0x0088=0）
      */
     private boolean softRestart(String deviceCode) {
         try {
             accessor.writeRegister(deviceCode, RfidRegisters.RESTART_REGISTER, 1);
             log.info("RFID 设备软重启已触发 device={}（0x0086=1），等待恢复…", deviceCode);
-            // 等待设备重启完成（软重启期间 TCP 连接会断开）
-            Thread.sleep(restartWaitMs);
-            // 强制重建连接（旧连接已被设备断开）
-            connectionManager.reconnect(deviceCode);
-            // 重启后读操作状态码 0x0088：0=正常，非 0=设备仍处于错误状态
-            int status = accessor.readRegister(deviceCode, RfidRegisters.OPERATION_STATUS);
-            if (status != 0) {
-                log.warn("RFID 软重启后操作状态码仍非 0 device={} 0x0088=0x{}", deviceCode, Integer.toHexString(status));
-                return false;
+            long deadline = System.currentTimeMillis() + restartWaitMs;
+            while (System.currentTimeMillis() < deadline) {
+                Thread.sleep(Math.min(500, Math.max(100, restartWaitMs / 20)));
+                try {
+                    // 复用已有连接：软重启期间其他线程可能已重建连接，勿主动断开
+                    connectionManager.getOrConnect(deviceCode);
+                    // 重启后读操作状态码 0x0088：0=正常，非 0=设备仍处于错误状态
+                    int status = accessor.readRegister(deviceCode, RfidRegisters.OPERATION_STATUS);
+                    if (status == 0) {
+                        log.info("RFID 设备软重启完成 device={} 操作状态码=0x0", deviceCode);
+                        return true;
+                    }
+                    log.debug("RFID 软重启恢复中 device={} 0x0088=0x{}", deviceCode, Integer.toHexString(status));
+                } catch (Exception ignored) {
+                    // 设备尚未恢复连接/未就绪，继续轮询
+                }
             }
-            log.info("RFID 设备软重启完成 device={} 操作状态码=0x0", deviceCode);
-            return true;
+            log.warn("RFID 软重启等待超时 device={}（{}ms），放弃本次盘点", deviceCode, restartWaitMs);
+            return false;
         } catch (Exception e) {
             log.warn("RFID 软重启异常 device={}: {}", deviceCode, e.getMessage());
             return false;

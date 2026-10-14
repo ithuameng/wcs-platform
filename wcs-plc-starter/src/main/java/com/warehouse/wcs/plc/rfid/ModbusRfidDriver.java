@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -61,18 +62,22 @@ public class ModbusRfidDriver implements PlcDriver {
     private final long snapshotFreshMs;
     /** 最短盘点触发间隔(ms)：防止高频连续触发导致设备不稳定（默认 10000） */
     private final long minInventoryIntervalMs;
+    /** EPC 前缀白名单（已大写化，配置逗号分隔）：非空时仅保留 EPC 以任一前缀开头的标签，其余过滤丢弃；空=不过滤 */
+    private final List<String> tagFilterPrefixes;
     /** deviceCode → 上次推送的 EPC 逗号分隔串（EPC 变化检测，用于 SSE 事件发布） */
     private final ConcurrentHashMap<String, String> lastEpcValue = new ConcurrentHashMap<>();
 
     public ModbusRfidDriver(RfidInventoryService inventoryService, RfidRegisterAccessor accessor,
                             PlcDataPublisher eventPublisher,
                             @Value("${wcs.rfid.snapshot-fresh-ms:500}") long snapshotFreshMs,
-                            @Value("${wcs.rfid.min-inventory-interval-ms:10000}") long minInventoryIntervalMs) {
+                            @Value("${wcs.rfid.min-inventory-interval-ms:10000}") long minInventoryIntervalMs,
+                            @Value("${wcs.rfid.tag-filter-prefixes:}") String tagFilterPrefixes) {
         this.inventoryService = inventoryService;
         this.accessor = accessor;
         this.eventPublisher = eventPublisher;
         this.snapshotFreshMs = Math.max(0, snapshotFreshMs);
         this.minInventoryIntervalMs = Math.max(3000, minInventoryIntervalMs);
+        this.tagFilterPrefixes = parsePrefixes(tagFilterPrefixes);
     }
 
     @Override
@@ -163,7 +168,7 @@ public class ModbusRfidDriver implements PlcDriver {
      * @see #inventoryAndCache(String, boolean)
      */
     public List<TagData> inventoryAndCache(String deviceCode) {
-        return inventoryAndCache(deviceCode, false);
+        return inventoryAndCache(deviceCode, false, null);
     }
 
     /**
@@ -178,6 +183,23 @@ public class ModbusRfidDriver implements PlcDriver {
      * @return 本次（或缓存）盘点到的标签列表
      */
     public List<TagData> inventoryAndCache(String deviceCode, boolean force) {
+        return inventoryAndCache(deviceCode, force, null);
+    }
+
+    /**
+     * 执行一次完整盘点并刷新快照缓存（可携带盘点参数）。
+     *
+     * <p>通道门过门盘点（{@code RfidGpiGateService}）通过此重载传入 {@code gate.inventory-time-ms}，
+     * 使用比全场盘点更短的清点时长（过门标签量远小于全场 100+，无需 500ms/天线×4 天线=2s 清点），
+     * 显著缩短"光电触发 → GATE 事件 → WMS 校验 → GPO 声光"的链路延迟。</p>
+     *
+     * @param deviceCode 设备编码
+     * @param force      true=强制触发（跳过间隔检查）
+     * @param options    盘点参数（可为 null，使用全局 wcs.rfid.inventory-time-ms 与全天线）
+     * @return 本次（或缓存）盘点到的标签列表
+     */
+    public List<TagData> inventoryAndCache(String deviceCode, boolean force,
+                                           RfidInventoryService.InventoryOptions options) {
         if (!force) {
             Long last = lastInventoryTs.get(deviceCode);
             long now = System.currentTimeMillis();
@@ -189,7 +211,18 @@ public class ModbusRfidDriver implements PlcDriver {
             }
         }
         try {
-            List<TagData> tags = inventoryService.inventory(deviceCode);
+            List<TagData> tags = inventoryService.inventory(deviceCode, options);
+            if (!tagFilterPrefixes.isEmpty()) {
+                int before = tags.size();
+                List<TagData> kept = tags.stream()
+                        .filter(t -> matchesTagPrefix(t.getEpcHex()))
+                        .collect(Collectors.toList());
+                if (kept.size() != before) {
+                    log.info("RFID 标签过滤 device={} 保留 {}/{}（前缀白名单={}）",
+                            deviceCode, kept.size(), before, tagFilterPrefixes);
+                }
+                tags = kept;
+            }
             lastInventory.put(deviceCode, new InventorySnapshot(tags, LocalTime.now()));
             return tags;
         } finally {
@@ -232,6 +265,33 @@ public class ModbusRfidDriver implements PlcDriver {
             tags = inventoryAndCache(deviceCode);
         }
         return tags.size();
+    }
+
+    // ==================== 缓存快照读取（供光电触发复用，0ms 无阻塞） ====================
+
+    /**
+     * 读取最近一次盘点快照的标签列表（不触发盘点，0ms 无阻塞）。
+     *
+     * <p>供通道门光电触发引擎直接复用自动盘点缓存：auto-poll 对门洞设备按
+     * {@code wcs.rfid.gate.auto-poll-interval-ms}（默认 1s）高频短清点持续刷新，
+     * 光电沿触发时读此缓存即可拿到"此刻门洞读区标签"，省掉一次实时清点阻塞，
+     * GPO 声光响应最快。缓存标签 = 最近一次清点完成时刻的读区实况。
+     *
+     * @return 快照标签列表；从未盘点过返回 {@code null}（调用方应回退实时清点）
+     */
+    public List<TagData> getLatestSnapshotTags(String deviceCode) {
+        InventorySnapshot snapshot = lastInventory.get(deviceCode);
+        return snapshot == null ? null : snapshot.tags;
+    }
+
+    /**
+     * 最近一次盘点快照的完成时刻(ms)，供调用方判断缓存新鲜度。
+     *
+     * @return 快照完成时刻；从未盘点过返回 0
+     */
+    public long getLatestSnapshotTs(String deviceCode) {
+        InventorySnapshot snapshot = lastInventory.get(deviceCode);
+        return snapshot == null ? 0L : snapshot.ts;
     }
 
     /** 取快照标签列表；快照缺失或超过有效期返回 null（调用方决定是否触发盘点） */
@@ -312,6 +372,31 @@ public class ModbusRfidDriver implements PlcDriver {
     }
 
     // ==================== 工具 ====================
+
+    /**
+     * 解析 EPC 前缀白名单配置（逗号分隔，统一转大写；空串/空白=空列表=不过滤）。
+     */
+    private static List<String> parsePrefixes(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(String::toUpperCase)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 判断 EPC（大写化）是否匹配任一前缀。null/空 EPC 一律视为不匹配（丢弃）。
+     */
+    private boolean matchesTagPrefix(String epcHex) {
+        if (epcHex == null || epcHex.isEmpty()) {
+            return false;
+        }
+        String upper = epcHex.toUpperCase();
+        return tagFilterPrefixes.stream().anyMatch(upper::startsWith);
+    }
 
     /**
      * 解析寄存器地址：{@code 0x0190} 十六进制 / {@code 0190}、{@code 400} 十进制。

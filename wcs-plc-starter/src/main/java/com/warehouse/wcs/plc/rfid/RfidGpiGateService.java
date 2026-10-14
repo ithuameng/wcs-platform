@@ -26,15 +26,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * RFID 通道门光电判向引擎（GPI 时序判向，事件驱动）。
+ * RFID 通道门光电触发引擎（GPI 沿触发，事件驱动）。
  *
- * <p>原理：判向光电接入读写器 GPI（{@code 0x0080}）。<b>双沿顺序判向</b>——按两个
- * 光电遮挡的先后顺序判定方向：
- * <pre>
- *   A 光电（{@code gpi-a-bit}）先被遮挡、B 光电（{@code gpi-b-bit}）后被遮挡 → IN（入库）
- *   B 光电先被遮挡、A 光电后被遮挡                          → OUT（出库）
- * </pre>
- * 一趟货物/AGV 连续通过只判向一次，不会因中途遮挡第二个光电再触发反方向。
+ * <p>原理：判向光电接入读写器 GPI（{@code 0x0080}）。<b>单光电沿触发</b>——任一
+ * 判向光电被遮挡产生上升沿即触发一次过门盘点，<b>不判定方向</b>：
+ * <ul>
+ *   <li>方向语义由 WMS 业务状态判定（先试探入库单、再试探出库单，见 WMS
+ *       {@code /conn/rfid/gate} 校验逻辑），WCS 侧不再依赖双光电时序判向；</li>
+ *   <li>一趟货物/AGV 连续通过只触发一次（去抖 + 冷却 + 光电复位复位状态），
+ *       不会因物体逗留/晃动重复触发。</li>
+ * </ul>
  *
  * <p>资源开销（自适应轮询，开销远低于持续高频轮询）：
  * <ul>
@@ -42,27 +43,26 @@ import java.util.stream.Collectors;
  *       Modbus 请求；</li>
  *   <li>空闲/冷却期按 {@code idle-poll-ms}（默认 500ms）低频读 {@code GPI_STATUS}，
  *       平时对连接与自动盘点零干扰；</li>
- *   <li>检测到首个光电沿后先经 {@code debounce-ms}（默认 50ms）去抖确认（防触点抖动
- *       误判），再按 {@code fast-poll-ms}（默认 50ms）快速采样等待第二个沿，保证通过中的
- *       判向及时性；</li>
- *   <li>等待超过 {@code timeout-ms}（默认 5000ms）未等到第二沿，回空闲重来。</li>
+ *   <li>检测到光电遮挡沿后经 {@code debounce-ms}（默认 50ms）去抖确认（防触点抖动误判），
+ *       期间按 {@code fast-poll-ms}（默认 50ms）快速采样；</li>
+ *   <li>去抖期间遮挡持续保持则确认触发，期间消失视为抖动回空闲重来。</li>
  * </ul>
  *
- * <p>判向完成后：
+ * <p>触发完成后：
  * <ol>
  *   <li>延迟 {@code inventory-delay-ms}（标签由门边缘光电区进入中心天线区的耗时）触发
- *       一次完整盘点，取回此刻在天线区的 EPC 集合，与方向绑定后发布事件：</li>
+ *       一次完整盘点，取回此刻在天线区的 EPC 集合后发布事件：</li>
  *   <li>发布 {@link PlcDataEvent}（varName={@code GATE}）+ SSE 推送（topic {@code rfid}，
- *       event {@code GATE}），供业务方与前端监控页消费。</li>
+ *       event {@code GATE}，eventType=TRIGGER），供业务方与前端监控页消费。</li>
  * </ol>
  *
- * <p>判向本身<b>不输出 GPO 声光</b>：声光联动改由 WMS 校验结果驱动
- * （{@code RfidWmsForwarder} 收到 WMS 校验响应后 PASS→绿灯/FAIL→红灯，维持
- * {@code gpo-hold-ms} 后自动熄灭）。
+ * <p>触发引擎本身<b>不输出 GPO 声光、不判定方向</b>：方向与声光联动改由 WMS 校验
+ * 结果驱动（{@code RfidWmsForwarder} 收到 WMS 校验响应后 PASS→绿灯/FAIL→红灯，
+ * 光电复位时熄灭）。
  *
- * <p>边界处理：两光电几乎同时触发（同时遮挡/抖动）无法判向，忽略；第二沿到达时首沿
- * 必须仍处于遮挡（同一物体连续通过，如 AGV 拖货），首沿中途松开视为折返不判向；
- * 判向成功后进入 {@code cooldown-ms} 冷却，物体逗留/晃动不会重复触发。
+ * <p>边界处理：任一光电产生上升沿即进入去抖确认（防触点抖动误判），确认后触发盘点；
+ * 触发成功后进入 {@code cooldown-ms} 冷却，物体逗留/晃动不会重复触发；光电全通
+ * （两个判向光电均无遮挡）后复位，恢复接收下一次触发。
  *
  * <p>开关：{@code wcs.rfid.gate.enabled=true}（默认开）。GPI 极性与接线位可通过
  * {@code gpi-a-bit / gpi-b-bit / active-high} 调整。
@@ -78,6 +78,10 @@ public class RfidGpiGateService {
     /** SSE 推送主题（与 RfidSseBridge 共用 rfid 主题） */
     public static final String SSE_TOPIC = "rfid";
     public static final String SSE_EVENT = "GATE";
+    /** 触发事件类型：光电沿触发盘点完成（方向由 WMS 业务判定） */
+    public static final String EVENT_TYPE_TRIGGER = "TRIGGER";
+    /** 复位事件类型：光电全通，物体已完全离开闸门 */
+    public static final String EVENT_TYPE_CLEAR = "CLEAR";
 
     private final RfidRegisterAccessor accessor;
     private final ModbusRfidDriver rfidDriver;
@@ -94,13 +98,21 @@ public class RfidGpiGateService {
     private final long debounceMs;
     private final long cooldownMs;
     private final long inventoryDelayMs;
+    /** 过门盘点单天线时长(ms)：独立于全场盘点(500ms×4天线=2s)，过门标签少用短清点缩短 GPO 响应 */
+    private final int gateInventoryTimeMs;
+    /** 过门盘点天线选择(0=null 全选，见 RfidRegisters.DEFAULT_ANTENNA_MASK)；门洞仅 2 根天线时设掩码使清点减半 */
+    private final int gateAntennaMask;
     private final int gpiABit;
     private final int gpiBBit;
     private final boolean activeHigh;
+    /** 光电触发时直接复用自动盘点缓存（0ms 无阻塞，跳过实时清点），GPO 声光响应最快；false=始终实时清点 */
+    private final boolean useAutoCache;
+    /** 缓存最大可接受年龄(ms)：1s 刷新周期+短清点耗时+余量；缓存超龄视为失效，回退一次实时清点兜底 */
+    private final long cacheMaxAgeMs;
 
     private ScheduledExecutorService pollScheduler;
     private ScheduledExecutorService taskScheduler;
-    /** deviceCode → 判向状态机 */
+    /** deviceCode → 触发状态机 */
     private final ConcurrentHashMap<String, DeviceState> states = new ConcurrentHashMap<>();
 
     public RfidGpiGateService(RfidRegisterAccessor accessor,
@@ -116,9 +128,13 @@ public class RfidGpiGateService {
                               @Value("${wcs.rfid.gate.debounce-ms:50}") long debounceMs,
                               @Value("${wcs.rfid.gate.cooldown-ms:800}") long cooldownMs,
                               @Value("${wcs.rfid.gate.inventory-delay-ms:300}") long inventoryDelayMs,
+                              @Value("${wcs.rfid.gate.inventory-time-ms:200}") int gateInventoryTimeMs,
+                              @Value("${wcs.rfid.gate.antenna-mask:0}") int gateAntennaMask,
                               @Value("${wcs.rfid.gate.gpi-a-bit:0}") int gpiABit,
                               @Value("${wcs.rfid.gate.gpi-b-bit:1}") int gpiBBit,
-                              @Value("${wcs.rfid.gate.active-high:true}") boolean activeHigh) {
+                              @Value("${wcs.rfid.gate.active-high:true}") boolean activeHigh,
+                              @Value("${wcs.rfid.gate.use-auto-cache:true}") boolean useAutoCache,
+                              @Value("${wcs.rfid.gate.cache-max-age-ms:2500}") long cacheMaxAgeMs) {
         this.accessor = accessor;
         this.rfidDriver = rfidDriver;
         this.eventPublisher = eventPublisher;
@@ -132,9 +148,13 @@ public class RfidGpiGateService {
         this.debounceMs = Math.max(10, debounceMs);
         this.cooldownMs = Math.max(200, cooldownMs);
         this.inventoryDelayMs = Math.max(0, inventoryDelayMs);
+        this.gateInventoryTimeMs = Math.max(50, gateInventoryTimeMs);
+        this.gateAntennaMask = gateAntennaMask & 0xFFFF;
         this.gpiABit = 1 << gpiABit;
         this.gpiBBit = 1 << gpiBBit;
         this.activeHigh = activeHigh;
+        this.useAutoCache = useAutoCache;
+        this.cacheMaxAgeMs = Math.max(500, cacheMaxAgeMs);
     }
 
     @PostConstruct
@@ -152,8 +172,8 @@ public class RfidGpiGateService {
             return t;
         });
         pollScheduler.scheduleAtFixedRate(this::tick, 500, fastPollMs, TimeUnit.MILLISECONDS);
-        log.info("RFID 通道门判向引擎已启动（双沿顺序判向）：idle={}ms fast={}ms debounce={}ms timeout={}ms "
-                        + "cooldown={}ms GPI_A=bit{} GPI_B=bit{} activeHigh={}（GPO 声光由 WMS 校验结果驱动）",
+        log.info("RFID 通道门触发引擎已启动（单光电沿触发，方向由 WMS 业务判定）：idle={}ms fast={}ms debounce={}ms "
+                        + "timeout={}ms cooldown={}ms GPI_A=bit{} GPI_B=bit{} activeHigh={}（GPO 声光由 WMS 校验结果驱动）",
                 idlePollMs, fastPollMs, debounceMs, timeoutMs, cooldownMs,
                 Integer.numberOfTrailingZeros(gpiABit), Integer.numberOfTrailingZeros(gpiBBit),
                 activeHigh);
@@ -184,20 +204,28 @@ public class RfidGpiGateService {
             try {
                 int gpi = accessor.readRegister(code, RfidRegisters.GPI_STATUS);
                 offlineDetector.onSuccess(code);
+                st.failStreak = 0;
                 processSample(code, st, gpi, now);
             } catch (Exception e) {
                 offlineDetector.onFailure(code, e.getMessage());
                 log.debug("RFID 通道门 GPI 读取失败 device={}: {}", code, e.getMessage());
-                // 失败退避：设备不可用期间放慢巡检节奏，避免每轮一次断线重建造成连接风暴
-                st.nextPollAt = now + Math.max(idlePollMs * 4, 3000);
+                // 失败退避（2026-10-14 现场修复"灯灭后快速折返不触发"）：
+                // 沿检测是状态对比式（edges=active & ~lastActive），退避期间不采样，
+                // 快速折返的"遮挡→离开"完整过程若落入采样空洞 → 沿永久丢失 → GATE 不发 → 灯不亮。
+                // 曾固定退避 3s→1s：1s 仍可能吞掉 <1s 的快速折返。改为快速重试 + 指数拉长：
+                // 前 2 次失败 200ms 重试（空洞 <300ms，折返过门不丢沿；偶发断连 1~2s 也能跨过恢复），
+                // 持续断连才指数拉长至 ≤1s（防连接风暴，连续失败离线判定由 DeviceOfflineDetector 兜底）。
+                st.failStreak++;
+                long backoff = st.failStreak <= 2 ? 200L
+                        : Math.min(1000L, 200L << (st.failStreak - 2));
+                st.nextPollAt = now + backoff;
             }
         }
     }
 
-    /** 自适应采样间隔：首沿去抖/等待第二沿期间用 fast，其余用 idle */
+    /** 自适应采样间隔：首沿去抖确认期间用 fast，其余用 idle */
     private long pollInterval(DeviceState st) {
-        return (st.state == State.WAIT_A || st.state == State.WAIT_B || st.state == State.DEBOUNCE)
-                ? fastPollMs : idlePollMs;
+        return st.state == State.DEBOUNCE ? fastPollMs : idlePollMs;
     }
 
     /** 所有启用中的 RFID_MODBUS 设备 */
@@ -208,7 +236,7 @@ public class RfidGpiGateService {
                 .collect(Collectors.toList());
     }
 
-    // ==================== 判向状态机（双沿顺序判向） ====================
+    // ==================== 触发状态机（单光电沿触发，不判向） ====================
 
     private void processSample(String deviceCode, DeviceState st, int gpi, long now) {
         // 极性归一化：activeHigh=true 遮挡=1，false 遮挡=0，统一按"遮挡出现沿"判定
@@ -216,12 +244,13 @@ public class RfidGpiGateService {
         int edges = active & ~st.lastActive;
         st.lastActive = active;
 
-        boolean aEdge = (edges & gpiABit) != 0;
-        boolean bEdge = (edges & gpiBBit) != 0;
+        // 任一判向光电被遮挡 → 触发信号（不区分 A/B 先后，方向由 WMS 业务判定）
+        boolean anyEdge = (edges & (gpiABit | gpiBBit)) != 0;
+        boolean anyHold = (active & (gpiABit | gpiBBit)) != 0;
 
         switch (st.state) {
             case COOLDOWN:
-                // 判向成功后冷却：忽略一切新沿，到期回 IDLE
+                // 触发成功后冷却：忽略一切新沿，到期回 IDLE
                 if (now - st.firstEdgeTs > cooldownMs) {
                     st.state = State.IDLE;
                     // 物体已完全离开（光电全通）→ 立即推送复位；未全通则等 IDLE 分支继续等
@@ -232,63 +261,33 @@ public class RfidGpiGateService {
                 }
                 return;
             case IDLE:
-                // 复位：上一趟判向完成后光电恢复全通 → 推送"无状态"，再接收新沿
+                // 复位：上一趟触发完成后光电恢复全通 → 推送"无状态"，再接收新沿
                 if (st.pendingClear && isAllClear(active)) {
                     st.pendingClear = false;
                     publishClear(deviceCode, now);
                 }
-                // 两光电几乎同时触发（同时遮挡/抖动），无先后语义，无法判向
-                if (aEdge && bEdge) {
-                    log.debug("RFID 通道门两光电同时触发 device={}，视为抖动忽略", deviceCode);
-                    return;
-                }
-                // 首个遮挡沿：先经去抖确认（防触点抖动误判），再进入等待对侧沿
-                if (aEdge) {
-                    st.state = State.DEBOUNCE; // 首沿 A → 去抖 → WAIT_B → IN（入库）
+                // 任一光电遮挡上升沿 → 去抖确认（防触点抖动误判）
+                if (anyEdge) {
+                    st.state = State.DEBOUNCE;
                     st.firstEdgeTs = now;
-                    st.pendingMask = gpiABit;
-                } else if (bEdge) {
-                    st.state = State.DEBOUNCE; // 首沿 B → 去抖 → WAIT_A → OUT（出库）
-                    st.firstEdgeTs = now;
-                    st.pendingMask = gpiBBit;
+                    // 关键（2026-10-14 链路耗时优化）：进入去抖确认后立即切 fast 采样节拍。
+                    // 否则下一次采样按上一个 IDLE 周期排期（空闲节拍数百 ms），
+                    // 去抖确认被白白拖长（实测"光电沿→触发"278ms，其中大部分是这一个等待）。
+                    st.nextPollAt = now + fastPollMs;
+                    // 打点：光电沿采样时刻（2026-10-14 链路耗时排查：edgeTs → GATE 事件 → GPO 指令）
+                    log.info("RFID 通道门光电沿检测 device={} edgeTs={}（gpi=0x{}，进入去抖确认，fast 采样 {}ms 后确认）",
+                            deviceCode, now, Integer.toHexString(gpi & 0xFFFF), fastPollMs);
                 }
                 return;
-            case DEBOUNCE: {
-                // 去抖确认：首沿持续保持 debounce-ms 视为真实沿；期间消失视为抖动回空闲。
-                // 去抖未满但对侧沿已出现且首沿保持 → 双沿齐备直接判向（不等待窗口结束）。
-                long otherMask = (st.pendingMask == gpiABit) ? gpiBBit : gpiABit;
-                boolean firstHold = (active & st.pendingMask) != 0;
+            case DEBOUNCE:
+                // 去抖确认：任一光电持续遮挡 debounce-ms 视为真实触发；期间消失视为抖动回空闲
                 if (now - st.firstEdgeTs >= debounceMs) {
-                    st.state = firstHold
-                            ? ((st.pendingMask == gpiABit) ? State.WAIT_B : State.WAIT_A)
-                            : State.IDLE;
-                } else if ((active & otherMask) != 0) {
-                    if (firstHold) {
-                        finish(deviceCode, st,
-                                (st.pendingMask == gpiABit) ? "IN" : "OUT", now);
+                    if (anyHold) {
+                        trigger(deviceCode, st, now);
                     } else {
                         st.state = State.IDLE;
                     }
-                } else if (!firstHold) {
-                    st.state = State.IDLE;
-                }
-                return;
-            }
-            case WAIT_B:
-                // 已见 A 沿，等待 B 沿：判 IN 要求 B 沿到达时 A 仍处于遮挡（同一物体连续通过）
-                if (bEdge && (active & gpiABit) != 0) {
-                    finish(deviceCode, st, "IN", now);
-                } else if (now - st.firstEdgeTs > timeoutMs) {
-                    log.debug("RFID 通道门等待 B 光电超时 device={}，重置判向", deviceCode);
-                    st.state = State.IDLE;
-                }
-                return;
-            case WAIT_A:
-                // 已见 B 沿，等待 A 沿：判 OUT 要求 A 沿到达时 B 仍处于遮挡（同一物体连续通过）
-                if (aEdge && (active & gpiBBit) != 0) {
-                    finish(deviceCode, st, "OUT", now);
-                } else if (now - st.firstEdgeTs > timeoutMs) {
-                    log.debug("RFID 通道门等待 A 光电超时 device={}，重置判向", deviceCode);
+                } else if (!anyHold) {
                     st.state = State.IDLE;
                 }
                 return;
@@ -298,46 +297,67 @@ public class RfidGpiGateService {
     }
 
     /**
-     * 双沿确认完成 → 判向成功。
-     * 不输出 GPO 声光（由 WMS 校验结果驱动），延迟盘点后统一发布 GATE 事件。
+     * 光电沿去抖确认完成 → 触发一次过门盘点。
+     * 不判定方向、不输出 GPO 声光（方向与声光由 WMS 校验结果驱动），延迟盘点后统一发布 GATE 事件。
      */
-    private void finish(String deviceCode, DeviceState st, String direction, long now) {
+    private void trigger(String deviceCode, DeviceState st, long now) {
         st.state = State.COOLDOWN; // 冷却期内忽略新的光电沿
-        st.pendingClear = true; // 判向完成，等待光电全通后推送复位事件
+        st.pendingClear = true; // 触发完成，等待光电全通后推送复位事件
         long firstEdgeTs = st.firstEdgeTs;
-        long intervalMs = now - firstEdgeTs; // 两个光电沿的时间间隔
-        st.firstEdgeTs = now; // 冷却从判向完成时刻起算，而非首沿时刻（两沿间隔长时冷却不被压缩）
+        st.firstEdgeTs = now; // 冷却从触发完成时刻起算
 
-        log.info("RFID 通道门判向成功 device={} direction={} 两沿间隔={}ms（不联动 GPO，待 WMS 校验结果）",
-                deviceCode, direction, intervalMs);
+        log.info("RFID 通道门触发盘点 device={}（单光电沿触发，方向由 WMS 业务校验判定，不联动 GPO）", deviceCode);
 
         // 延迟盘点（标签由光电区进入天线区需要时间），盘点完成统一发布事件
         taskScheduler.schedule(() -> {
             try {
-                List<TagData> tags = rfidDriver.inventoryAndCache(deviceCode, true);
-                // 判向盘点（force=true）不走 auto-poll 链路，若不主动发布 EPC 事件，
+                // 优先直接复用自动盘点缓存（0ms 无阻塞）：auto-poll 对门洞设备按
+                // wcs.rfid.gate.auto-poll-interval-ms（默认 1s）高频短清点持续刷新缓存，
+                // 缓存非空且足够新鲜时即代表"此刻门洞读区标签"，跳过实时清点，GPO 响应最快。
+                if (useAutoCache) {
+                    List<TagData> cached = rfidDriver.getLatestSnapshotTags(deviceCode);
+                    long cacheTs = rfidDriver.getLatestSnapshotTs(deviceCode);
+                    long cacheAge = cacheTs == 0 ? Long.MAX_VALUE : System.currentTimeMillis() - cacheTs;
+                    if (cached != null && !cached.isEmpty() && cacheAge <= cacheMaxAgeMs) {
+                        log.info("RFID 通道门触发 device={} 复用自动盘点缓存（0ms 清点，缓存年龄 {}ms，标签 {}）",
+                                deviceCode, cacheAge, cached.size());
+                        rfidDriver.publishEpcIfChanged(deviceCode, cached);
+                        List<String> epcs = cached.stream().map(TagData::getEpcHex).collect(Collectors.toList());
+                        publishGate(deviceCode, epcs, firstEdgeTs);
+                        return;
+                    }
+                    log.info("RFID 通道门触发 device={} 缓存不可用（cached={} 年龄={}ms）回退实时清点",
+                            deviceCode, cached == null ? "null" : cached.size(),
+                            cacheAge == Long.MAX_VALUE ? -1 : cacheAge);
+                }
+                // 回退路径：实时清点（原逻辑）。过门盘点使用独立短清点时长
+                // （gate.inventory-time-ms，默认 150ms×单天线），避免复用全场 500ms×4≈2s。
+                Integer mask = gateAntennaMask > 0 ? gateAntennaMask : null;
+                RfidInventoryService.InventoryOptions gateOpts =
+                        new RfidInventoryService.InventoryOptions(gateInventoryTimeMs, mask);
+                List<TagData> tags = rfidDriver.inventoryAndCache(deviceCode, true, gateOpts);
+                // 触发盘点（force=true）不走 auto-poll 链路，若不主动发布 EPC 事件，
                 // 前端监控页"当前可见标签"永远停留在 auto-poll/手动盘点的空闲结果（唤醒子集）。
-                // 这里将判向盘点全量标签同步推送，保证过门判向后前端实时显示完整标签列表。
+                // 这里将触发盘点全量标签同步推送，保证过门后前端实时显示完整标签列表。
                 rfidDriver.publishEpcIfChanged(deviceCode, tags);
                 List<String> epcs = tags.stream().map(TagData::getEpcHex).collect(Collectors.toList());
-                publishGate(deviceCode, direction, epcs, intervalMs, firstEdgeTs);
+                publishGate(deviceCode, epcs, firstEdgeTs);
             } catch (Exception e) {
-                log.warn("RFID 通道门判向后盘点失败 device={} direction={}: {}", deviceCode, direction, e.getMessage());
-                publishGate(deviceCode, direction, java.util.Collections.emptyList(), intervalMs, firstEdgeTs);
+                log.warn("RFID 通道门触发后盘点失败 device={}: {}", deviceCode, e.getMessage());
+                publishGate(deviceCode, java.util.Collections.emptyList(), firstEdgeTs);
             }
         }, inventoryDelayMs, TimeUnit.MILLISECONDS);
     }
 
     // ==================== GATE 事件发布 ====================
 
-    private void publishGate(String deviceCode, String direction, List<String> epcs,
-                             long intervalMs, long edgeTs) {
+    private void publishGate(String deviceCode, List<String> epcs, long edgeTs) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("deviceCode", deviceCode);
-        payload.put("direction", direction);
+        payload.put("eventType", EVENT_TYPE_TRIGGER);
+        payload.put("direction", null); // 方向由 WMS 业务判定，WCS 不预置
         payload.put("epcList", epcs);
-        payload.put("intervalMs", intervalMs);
-        payload.put("light", "IN".equals(direction) ? "GREEN" : "RED");
+        payload.put("light", null); // 声光由 WMS 校验结果驱动
         payload.put("edgeTime", edgeTs);
         payload.put("timestamp", System.currentTimeMillis());
 
@@ -347,8 +367,8 @@ public class RfidGpiGateService {
                     deviceCode, EVENT_VAR, "GPI_GATE", PlcDataType.STRING,
                     json, null, System.currentTimeMillis()));
             ssePush.publish(SSE_TOPIC, SSE_EVENT, payload);
-            log.info("RFID 通道门事件已发布 device={} direction={} 标签={} epc={}",
-                    deviceCode, direction, epcs.size(), String.join(",", epcs));
+            log.info("RFID 通道门触发事件已发布 device={} edgeTs={} 事件链路耗时={}ms 标签={} epc={}（方向待 WMS 校验）",
+                    deviceCode, edgeTs, System.currentTimeMillis() - edgeTs, epcs.size(), String.join(",", epcs));
         } catch (Exception e) {
             log.error("RFID GATE 事件发布失败 device={}: {}", deviceCode, e.getMessage());
         }
@@ -361,13 +381,14 @@ public class RfidGpiGateService {
         return (active & (gpiABit | gpiBBit)) == 0;
     }
 
-    /** 推送判向复位事件（direction=null）：光电全通，前端恢复"无状态"，WMS 可视为一次过门结束 */
+    /** 推送复位事件（eventType=CLEAR）：光电全通，前端恢复"无状态"，WMS 可视为一次过门结束 */
     private void publishClear(String deviceCode, long now) {
-        // 物体已完全离开：清空判向盘点写入的"当前可见标签"快照，避免监控页/语义变量
+        // 物体已完全离开：清空触发盘点写入的"当前可见标签"快照，避免监控页/语义变量
         // 继续显示这趟过门的旧标签（标签不随 GATE 复位自动消失，会滞留到下一次真实盘点）。
         rfidDriver.clearSnapshot(deviceCode);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("deviceCode", deviceCode);
+        payload.put("eventType", EVENT_TYPE_CLEAR);
         payload.put("direction", null);
         payload.put("epcList", java.util.Collections.emptyList());
         payload.put("light", null);
@@ -408,32 +429,28 @@ public class RfidGpiGateService {
 
     // ==================== 内部状态 ====================
 
-    /** 判向状态机：IDLE → 去抖 → 等待对侧沿 → 判向完成/超时重置 */
+    /** 触发状态机：IDLE → 去抖 → 触发/冷却 → IDLE */
     private enum State {
-        /** 空闲：等待首个遮挡沿 */
+        /** 空闲：等待任一光电遮挡沿 */
         IDLE,
-        /** 首沿去抖确认中：防触点抖动误判，确认后进入等待对侧沿 */
+        /** 遮挡沿去抖确认中：防触点抖动误判，确认后触发盘点 */
         DEBOUNCE,
-        /** 已见 A 沿，等待 B 沿（A 先 B 后 → IN） */
-        WAIT_B,
-        /** 已见 B 沿，等待 A 沿（B 先 A 后 → OUT） */
-        WAIT_A,
-        /** 判向完成冷却：忽略新沿，到期回 IDLE */
+        /** 触发完成冷却：忽略新沿，到期回 IDLE */
         COOLDOWN
     }
 
-    /** 单设备判向状态（线程内单写、无并发竞争） */
+    /** 单设备触发状态（线程内单写、无并发竞争） */
     private static class DeviceState {
         State state = State.IDLE;
         /** 归一化后的上一个遮挡状态（沿检测用） */
         int lastActive;
         /** 下次轮询时刻 */
         long nextPollAt;
-        /** 首个遮挡沿时刻（去抖/等待超时/冷却计时用） */
+        /** 首个遮挡沿时刻（去抖/冷却计时用） */
         long firstEdgeTs;
-        /** 去抖中的首个遮挡沿掩码（gpiABit/gpiBBit） */
-        int pendingMask;
-        /** 本趟已判向完成，等待光电全通后推送复位事件 */
+        /** 本趟已触发完成，等待光电全通后推送复位事件 */
         boolean pendingClear;
+        /** 连续 GPI 读取失败次数（失败退避指数拉长用，成功清零） */
+        int failStreak;
     }
 }
