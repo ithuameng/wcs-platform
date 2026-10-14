@@ -817,9 +817,15 @@ public class TaskOrchestrator {
                 }
             }
 
-            // 目标位若是蓄单池预分配的（已由本任务预锁），不释放，保留给下一轮重试
-            if (targetWasPreLocked && targetCode != null && sourceExpect != null) {
-                positionService.unlockPosition(sourceCode, sourceExpect, taskNo);
+            // 目标位若是蓄单池预分配的（已由本任务预锁），不释放，保留给下一轮重试。
+            // 注意：不能以 sourceExpect != null 作为前置条件——出库规则未配置源位期望状态时
+            // parseState 返回 null，若因此走全量回滚会把预分配目标位锁释放，
+            // 导致其他订单抢占同一 toCode（现场事故：TSK261014000201/219 同抢 B04-02-24-01）。
+            if (targetWasPreLocked && targetCode != null) {
+                // 源位若已被本任务锁定则一并回滚（sourceExpect 为 null 表示源位无需校验、未锁定）
+                if (sourceExpect != null && sourceCode != null) {
+                    positionService.unlockPosition(sourceCode, sourceExpect, taskNo);
+                }
                 log.info("[{}] 编排失败，仅回滚源位预锁 {}，保留预分配目标位锁: {}",
                         taskTypeLabel, sourceCode, targetCode);
             } else {

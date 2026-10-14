@@ -488,7 +488,15 @@ public class TaskCommandService {
 
         PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, targetCode, aisleCode, 99, source);
         if (!orderPoolService.addOrder(order)) {
-            positionService.rollbackPositionsByTaskNo(taskNo);
+            // 只回滚本次 preAllocate 锁到的目标位。不能按 taskNo 全量回滚：
+            // 并发下同 taskNo 的另一个请求可能已先入池成功并持有目标位锁，
+            // 全量回滚会误释放先到者的锁，导致其回池重试时目标位被他人抢占。
+            Position targetPos = positionService.getPosition(targetCode);
+            if (targetPos != null && targetPos.getState() == PositionState.LOCKED
+                    && taskNo.equals(targetPos.getLockedByTask())) {
+                PositionState preState = targetPos.getPreLockState();
+                positionService.unlockPosition(targetCode, preState != null ? preState : PositionState.FREE, taskNo);
+            }
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
         }
 
