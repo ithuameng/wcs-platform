@@ -64,6 +64,7 @@ import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import { getSetupStatus } from "@/api/setup";
+import { fetchPrefs, savePrefs } from "@/api/prefs";
 
 type PageKey =
   | "home"
@@ -544,26 +545,9 @@ function toggleTheme() {
 
 onMounted(() => {
   // 主题
-  const saved = localStorage.getItem("wcs-theme");
-  if (saved === "dark") {
-    isDark.value = true;
-    document.documentElement.setAttribute("data-theme", "dark");
-  }
+  applyThemeFromStorage();
   // 页面记忆：恢复上次的页面和分屏状态
-  const pageState = localStorage.getItem(PAGE_STORAGE_KEY);
-  if (pageState) {
-    try {
-      const s = JSON.parse(pageState);
-      if (s.active && pages[s.active as PageKey]) active.value = s.active;
-      if (s.splitMode) {
-        splitMode.value = true;
-        if (s.leftActive && pages[s.leftActive as PageKey]) leftActive.value = s.leftActive;
-        if (s.rightActive && pages[s.rightActive as PageKey]) rightActive.value = s.rightActive;
-        if (s.activePane === "left" || s.activePane === "right") activePane.value = s.activePane;
-        if (typeof s.splitRatio === "number") splitRatio.value = s.splitRatio;
-      }
-    } catch { /* ignore corrupt state */ }
-  }
+  applyPageStateFromStorage();
   // 时钟
   timer = setInterval(() => {
     const d = new Date();
@@ -586,7 +570,79 @@ onMounted(() => {
   loadHotkeyMapping();
   // 加载菜单显示配置
   loadHiddenMenus();
+  // 从后端恢复偏好（清缓存/换机器后自动恢复）
+  restorePrefs();
 });
+
+// ===== 前端偏好云端同步（清缓存自动恢复） =====
+const SYNC_PREF_KEYS = ["wcs-hotkey-mapping", "wcs-hidden-menus", "wcs-theme", "wcs-page-state"];
+let prefsSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 防抖：把 localStorage 中的偏好全量同步到后端 */
+function schedulePrefsSync() {
+  if (prefsSyncTimer) clearTimeout(prefsSyncTimer);
+  prefsSyncTimer = setTimeout(() => {
+    const prefs: Record<string, string> = {};
+    for (const k of SYNC_PREF_KEYS) {
+      const v = localStorage.getItem(k);
+      if (v != null) prefs[k] = v;
+    }
+    savePrefs(prefs).catch(() => { /* 后端不可用时静默，本地照常工作 */ });
+  }, 800);
+}
+
+/** 从 localStorage 应用主题到页面 */
+function applyThemeFromStorage() {
+  const saved = localStorage.getItem("wcs-theme");
+  const dark = saved === "dark";
+  if (dark !== isDark.value) {
+    isDark.value = dark;
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    window.dispatchEvent(new CustomEvent("wcs-theme-changed"));
+  }
+}
+
+/** 从 localStorage 恢复上次的页面和分屏状态 */
+function applyPageStateFromStorage() {
+  const pageState = localStorage.getItem(PAGE_STORAGE_KEY);
+  if (!pageState) return;
+  try {
+    const s = JSON.parse(pageState);
+    if (s.active && pages[s.active as PageKey]) active.value = s.active;
+    if (s.splitMode) {
+      splitMode.value = true;
+      if (s.leftActive && pages[s.leftActive as PageKey]) leftActive.value = s.leftActive;
+      if (s.rightActive && pages[s.rightActive as PageKey]) rightActive.value = s.rightActive;
+      if (s.activePane === "left" || s.activePane === "right") activePane.value = s.activePane;
+      if (typeof s.splitRatio === "number") splitRatio.value = s.splitRatio;
+    }
+  } catch { /* ignore corrupt state */ }
+}
+
+/** 启动时从后端拉取偏好并应用到本地（清缓存/换机器后自动恢复） */
+async function restorePrefs() {
+  try {
+    const remote = await fetchPrefs();
+    if (Object.keys(remote).length === 0) {
+      // 后端还没有任何偏好 → 上传本地已有配置
+      schedulePrefsSync();
+      return;
+    }
+    let changed = false;
+    for (const [k, v] of Object.entries(remote)) {
+      if (localStorage.getItem(k) !== v) {
+        localStorage.setItem(k, v);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    // 远端配置覆盖本地后，重新应用到响应式状态
+    applyThemeFromStorage();
+    loadHotkeyMapping();
+    loadHiddenMenus();
+    applyPageStateFromStorage();
+  } catch { /* 后端不可用：维持本地 */ }
+}
 
 // 页面记忆：保存变化
 watch(
@@ -601,6 +657,13 @@ watch(
       splitRatio: splitRatio.value,
     }));
   },
+  { deep: true }
+);
+
+// 偏好自动同步：界面配置变化（快捷键/隐藏菜单/主题/页面布局）防抖同步到后端
+watch(
+  [hotkeyMapping, hiddenMenus, isDark, active, splitMode, leftActive, rightActive, activePane, splitRatio],
+  () => schedulePrefsSync(),
   { deep: true }
 );
 
