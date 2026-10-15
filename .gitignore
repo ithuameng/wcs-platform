@@ -86,3 +86,5 @@ yarn.lock
 
 .codebuddy
 .workbuddy
+
+/data/
