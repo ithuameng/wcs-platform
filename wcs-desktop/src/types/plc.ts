@@ -9,7 +9,7 @@ export interface PlcDevice {
   rack?: number | null;
   slot?: number | null;
   plcType?: string | null;
-  protocol: string; // S7 / MODBUS_TCP / MODBUS_IO
+  protocol: string; // S7 / MODBUS_TCP
   modbusUnitId?: number | null;
   connectTimeout?: number | null;
   receiveTimeout?: number | null;
@@ -222,29 +222,6 @@ export interface PlcHealth {
   healthScore?: number;
 }
 
-// ===== IO 模块 =====
-export interface IoDeviceInfo {
-  deviceCode: string;
-  deviceName: string;
-  ip: string;
-  port: number;
-  modbusUnitId?: number | null;
-  stationMapping: string[];
-}
-
-export interface IoEngineStatus {
-  deviceCode: string;
-  ip?: string;
-  port?: number;
-  connected: boolean;
-  lastPollTime?: any;
-  lastError?: string | null;
-  stations: { index: number; value: boolean | null; occupied: boolean; station: string }[];
-  totalChannels: number;
-  occupiedChannels: number;
-  idleChannels: number;
-}
-
 // ===== 变量值历史 =====
 export interface VariableHistoryPoint {
   time: string;
@@ -259,12 +236,10 @@ export interface VariableHistoryResult {
 }
 
 // ==================== 常量 ====================
-export const PLC_PROTOCOLS = ["S7", "MODBUS_TCP", "MODBUS_IO", "RFID_MODBUS"] as const;
+export const PLC_PROTOCOLS = ["S7", "MODBUS_TCP"] as const;
 export const PLC_PROTOCOL_TEXT: Record<string, string> = {
   S7: "西门子 S7",
   MODBUS_TCP: "Modbus TCP",
-  MODBUS_IO: "IO 模块",
-  RFID_MODBUS: "RFID 读写器 (Modbus)",
 };
 
 export const PLC_TYPES = ["S7-1200", "S7-1500", "S7-300", "S7-400", "S7-200", "S7-200_SMART"] as const;

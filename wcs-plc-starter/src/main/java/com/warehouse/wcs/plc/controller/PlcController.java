@@ -3,10 +3,8 @@ package com.warehouse.wcs.plc.controller;
 import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
-import com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager;
 import com.warehouse.wcs.plc.s7.S7ConnectionManager;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
-import com.warehouse.wcs.plc.engine.IoPollEngine;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcDeviceStatsService;
@@ -46,10 +44,7 @@ public class PlcController {
     private final PlcDeviceStatsService statsService;
     private final S7ConnectionManager connectionManager;
     private final ModbusConnectionManager modbusConnectionManager;
-    private final ModbusRfidConnectionManager rfidConnectionManager;
     private final PlcIoRouter ioRouter;
-    private final com.warehouse.wcs.plc.modbus.IoModuleDriver ioModuleDriver;
-    private final IoPollEngine ioPollEngine;
 
     public PlcController(PlcDeviceService deviceService,
                          PlcVariableService variableService,
@@ -57,20 +52,14 @@ public class PlcController {
                          PlcDeviceStatsService statsService,
                          S7ConnectionManager connectionManager,
                          ModbusConnectionManager modbusConnectionManager,
-                         ModbusRfidConnectionManager rfidConnectionManager,
-                         PlcIoRouter ioRouter,
-                         com.warehouse.wcs.plc.modbus.IoModuleDriver ioModuleDriver,
-                         IoPollEngine ioPollEngine) {
+                         PlcIoRouter ioRouter) {
         this.deviceService = deviceService;
         this.variableService = variableService;
         this.variableExcelService = variableExcelService;
         this.statsService = statsService;
         this.connectionManager = connectionManager;
         this.modbusConnectionManager = modbusConnectionManager;
-        this.rfidConnectionManager = rfidConnectionManager;
         this.ioRouter = ioRouter;
-        this.ioModuleDriver = ioModuleDriver;
-        this.ioPollEngine = ioPollEngine;
     }
 
     // ==================== 设备管理 ====================
@@ -102,9 +91,7 @@ public class PlcController {
     public Map<String, Object> deleteDevice(@PathVariable String deviceCode) {
         try {
             boolean ok = deviceService.delete(deviceCode);
-            if (isRfid(deviceCode)) {
-                rfidConnectionManager.disconnect(deviceCode);
-            } else if (isModbus(deviceCode)) {
+            if (isModbus(deviceCode)) {
                 modbusConnectionManager.disconnect(deviceCode);
             } else {
                 connectionManager.disconnect(deviceCode);
@@ -138,9 +125,7 @@ public class PlcController {
     @PostMapping("/device/reconnect/{deviceCode}")
     public Map<String, Object> reconnect(@PathVariable String deviceCode) {
         try {
-            if (isRfid(deviceCode)) {
-                rfidConnectionManager.reconnect(deviceCode);
-            } else if (isModbus(deviceCode)) {
+            if (isModbus(deviceCode)) {
                 modbusConnectionManager.reconnect(deviceCode);
             } else {
                 connectionManager.reconnect(deviceCode);
@@ -157,7 +142,6 @@ public class PlcController {
             Map<String, Object> data = new LinkedHashMap<>();
             data.putAll(connectionManager.connectAllEnabled());
             data.putAll(modbusConnectionManager.connectAllEnabled());
-            data.putAll(rfidConnectionManager.connectAllEnabled());
             return ok("data", data);
         } catch (Exception e) {
             return fail(e.getMessage());
@@ -170,7 +154,6 @@ public class PlcController {
             Map<String, Object> data = new LinkedHashMap<>();
             data.putAll(connectionManager.status());
             data.putAll(modbusConnectionManager.status());
-            data.putAll(rfidConnectionManager.status());
             return ok("data", data);
         } catch (Exception e) {
             return fail(e.getMessage());
@@ -548,31 +531,18 @@ public class PlcController {
 
     /** 单设备连接逻辑（批量/单设备共用） */
     private void doConnect(String deviceCode) {
-        if (isRfid(deviceCode)) {
-            rfidConnectionManager.connect(deviceCode);
-        } else if (isModbus(deviceCode)) {
+        if (isModbus(deviceCode)) {
             modbusConnectionManager.connect(deviceCode);
         } else {
             connectionManager.connect(deviceCode);
-        }
-        if (ioPollEngine != null) {
-            ioPollEngine.resume(deviceCode);
         }
         statsService.recordConnect(deviceCode);
     }
 
     /** 单设备断开逻辑（批量/单设备共用） */
     private void doDisconnect(String deviceCode) {
-        if (isRfid(deviceCode)) {
-            rfidConnectionManager.disconnect(deviceCode);
-        } else if (isModbus(deviceCode)) {
+        if (isModbus(deviceCode)) {
             modbusConnectionManager.disconnect(deviceCode);
-            if ("MODBUS_IO".equalsIgnoreCase(deviceService.getByDeviceCode(deviceCode).getProtocol())) {
-                ioModuleDriver.disconnect(deviceCode);
-                if (ioPollEngine != null) {
-                    ioPollEngine.pause(deviceCode);
-                }
-            }
         } else {
             connectionManager.disconnect(deviceCode);
         }
@@ -586,19 +556,7 @@ public class PlcController {
         PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
         if (dev == null) return false;
         String proto = dev.getProtocol();
-        return "MODBUS_TCP".equalsIgnoreCase(proto) || "MODBUS_IO".equalsIgnoreCase(proto);
-    }
-
-    /** 判断是否为 RFID 读写器设备（路由 ModbusRfidConnectionManager 用） */
-    private boolean isRfid(String deviceCode) {
-        PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
-        return dev != null && "RFID_MODBUS".equalsIgnoreCase(dev.getProtocol());
-    }
-
-    /** 判断是否为 IO 模块设备（状态取 IO 轮询引擎，而非 Modbus 连接管理器） */
-    private boolean isModbusIo(String deviceCode) {
-        PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
-        return dev != null && "MODBUS_IO".equalsIgnoreCase(dev.getProtocol());
+        return "MODBUS_TCP".equalsIgnoreCase(proto);
     }
 
     private Map<String, Object> toDeviceMap(PlcDeviceEntity d) {
@@ -617,13 +575,9 @@ public class PlcController {
         m.put("connectTimeout", d.getConnectTimeout());
         m.put("receiveTimeout", d.getReceiveTimeout());
         m.put("enabled", d.getEnabled());
-        m.put("connected", isModbusIo(d.getDeviceCode())
-                ? (ioPollEngine != null && ioPollEngine.isConnected(d.getDeviceCode()))
-                : isRfid(d.getDeviceCode())
-                        ? rfidConnectionManager.isConnected(d.getDeviceCode())
-                        : isModbus(d.getDeviceCode())
-                                ? modbusConnectionManager.isConnected(d.getDeviceCode())
-                                : connectionManager.isConnected(d.getDeviceCode()));
+        m.put("connected", isModbus(d.getDeviceCode())
+                ? modbusConnectionManager.isConnected(d.getDeviceCode())
+                : connectionManager.isConnected(d.getDeviceCode()));
         m.put("groupName", d.getGroupName());
         m.put("remark", d.getRemark());
         return m;

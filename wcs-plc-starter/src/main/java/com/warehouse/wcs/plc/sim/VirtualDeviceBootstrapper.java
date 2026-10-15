@@ -24,9 +24,9 @@ import java.util.regex.Pattern;
  * 虚拟 PLC 设备启动装配器。
  *
  * <p>仿真模式下扫描 t_plc_device 的全部设备，为每台在进程内启动对应的协议服务器
- * （S7 → S7PlcSimEndpoint；MODBUS_TCP / MODBUS_IO → ModbusPlcSimEndpoint），
+ * （S7 → S7PlcSimEndpoint；MODBUS_TCP → ModbusPlcSimEndpoint），
  * 预填点表初始值，并启动 {@link VirtualSignalEngine} 持续生成信号。
- * 随后现有驱动栈（S7Driver/ModbusDriver/IoModuleDriver）通过 127.0.0.1:port 直连即可。
+ * 随后现有驱动栈（S7Driver/ModbusDriver）通过 127.0.0.1:port 直连即可。
  *
  * <p>开关：wcs.simulation.enabled=true 且 wcs.plc.enabled=true 时生效；
  * 可用 wcs.simulation.plc.enabled=false 单独关闭 PLC 仿真（AGV 仿真不受影响）。
@@ -151,11 +151,7 @@ public class VirtualDeviceBootstrapper {
                 createS7Endpoint(dev, vars);
                 break;
             case "MODBUS_TCP":
-            case "MODBUS_IO":
-                createModbusEndpoint(dev, proto, vars);
-                break;
-            case "RFID_MODBUS":
-                createModbusRfidEndpoint(dev, vars);
+                createModbusEndpoint(dev, vars);
                 break;
             default:
                 throw new IllegalArgumentException("不支持的协议: " + proto);
@@ -183,25 +179,12 @@ public class VirtualDeviceBootstrapper {
         seed(dev, ep, vars);
     }
 
-    private void createModbusEndpoint(PlcDeviceEntity dev, String proto, List<PlcVariableEntity> vars) {
+    private void createModbusEndpoint(PlcDeviceEntity dev, List<PlcVariableEntity> vars) {
         int port = dev.getPort() != null ? dev.getPort() : 502;
-        ModbusPlcSimEndpoint ep = new ModbusPlcSimEndpoint(dev.getDeviceCode(), port, proto, 2000);
+        ModbusPlcSimEndpoint ep = new ModbusPlcSimEndpoint(dev.getDeviceCode(), port, "MODBUS_TCP", 2000);
         ep.start();
         virtualPlcServer.register(ep);
         seed(dev, ep, vars);
-    }
-
-    /**
-     * Modbus TCP RFID 读写器仿真（RFID_MODBUS）：内嵌 ModbusTcpServer，
-     * 驱动栈经 127.0.0.1:port 直连，0x0190 读返回盘点字节数、0x0200 区返回标签流。
-     * 端口默认 502；与 MODBUS_TCP 仿真设备同机共存时请配置不同端口。
-     */
-    private void createModbusRfidEndpoint(PlcDeviceEntity dev, List<PlcVariableEntity> vars) {
-        int port = dev.getPort() != null ? dev.getPort() : 502;
-        ModbusRfidSimEndpoint ep = new ModbusRfidSimEndpoint(dev.getDeviceCode(), port);
-        ep.start();
-        virtualPlcServer.register(ep);
-        // 端点内部定时生成标签数据（寄存器语义），无需预填
     }
 
     // ==================== 初始值预填 ====================
@@ -229,13 +212,6 @@ public class VirtualDeviceBootstrapper {
         String name = v.getVarName() == null ? "" : v.getVarName().toLowerCase();
         String proto = protocol == null ? "S7" : protocol.toUpperCase();
 
-        if ("MODBUS_IO".equals(proto)) {
-            if (type == PlcDataType.BOOL) {
-                int idx = discreteIndex(v.getVarAddress());
-                return idx >= 0 && idx % 2 == 0; // 初始隔路通光，方便直接看到差异
-            }
-            return typeDefault(type);
-        }
         if (type == PlcDataType.BOOL) {
             if (name.contains("ready") || name.contains("run")) {
                 return true;
@@ -270,11 +246,4 @@ public class VirtualDeviceBootstrapper {
         }
     }
 
-    private int discreteIndex(String address) {
-        if (address == null) {
-            return -1;
-        }
-        Matcher m = Pattern.compile("^1[xX](\\d+)$").matcher(address.trim());
-        return m.matches() ? Integer.parseInt(m.group(1)) : -1;
-    }
 }

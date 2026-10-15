@@ -14,14 +14,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 虚拟信号引擎——按点表持续生成"像真实 PLC"的信号，驱动轮询/规则/事件链路。
  *
- * <p>纯内存动画，写入 {@link VirtualPlcServer} 管理的端点内存；驱动栈（PlcPollEngine /
- * IoPollEngine）读到变化后照常发布 PlcDataEvent，规则引擎照常评估。
+ * <p>纯内存动画，写入 {@link VirtualPlcServer} 管理的端点内存；驱动栈（PlcPollEngine）
+ * 读到变化后照常发布 PlcDataEvent，规则引擎照常评估。
  * 若业务把服务器 stop（故障注入），本引擎自动跳过该设备，驱动读到断连。
  *
  * <p>动画规则（按变量名关键词匹配，全部配置化无关）：
@@ -33,14 +31,12 @@ import java.util.regex.Pattern;
  *   ready   → 系统就绪恒 true
  *   run     → 输送线运行：startCmd 置 1 后为 true，stopCmd 置 1 后为 false
  *   arrived → AGV 到位：5s 置位 / 5s 复位 方波
- *   MODBUS_IO → 8 路光电离散输入按各自周期错相翻转
  * </pre>
  */
 public class VirtualSignalEngine {
 
     private static final Logger log = LoggerFactory.getLogger(VirtualSignalEngine.class);
 
-    private static final Pattern MB_BIT_ADDR = Pattern.compile("^1[xX](\\d+)$");
     private static final long TICK = 500;
 
     private final VirtualPlcServer plcServer;
@@ -139,16 +135,6 @@ public class VirtualSignalEngine {
         String name = v.getVarName() == null ? "" : v.getVarName().toLowerCase();
         PlcDataType type = PlcDataType.of(v.getDataType());
 
-        if ("MODBUS_IO".equals(proto)) {
-            int idx = discreteIndex(v.getVarAddress());
-            if (idx < 0 || type != PlcDataType.BOOL) {
-                return null;
-            }
-            long period = 3000L + idx * 700L;            // 每通道周期不同
-            long offset = idx * 1500L;                   // 错相，避免 8 路同时翻转
-            return ((t + offset) / period) % 2 == 0;
-        }
-
         if (type == PlcDataType.BOOL) {
             if (name.contains("run")) {
                 return computeRun(code, startCmd, stopCmd);
@@ -220,15 +206,6 @@ public class VirtualSignalEngine {
             }
         }
         return null;
-    }
-
-    /** MODBUS_IO 离散输入 1xN → N；非 1x 地址返回 -1 */
-    private int discreteIndex(String address) {
-        if (address == null) {
-            return -1;
-        }
-        Matcher m = MB_BIT_ADDR.matcher(address.trim());
-        return m.matches() ? Integer.parseInt(m.group(1)) : -1;
     }
 
     private Object quantize(double val, PlcDataType type) {

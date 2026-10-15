@@ -20,12 +20,11 @@ import java.util.Map;
  *
  * <p>相比旧版硬编码 if-else (S7 vs Modbus)：
  *   - 零分支：新增协议只需新增 PlcDriver 实现，无需改本类
- *   - 统一：S7、Modbus、Modbus IO 走同一路由入口
+ *   - 统一：S7、Modbus 走同一路由入口
  *
  * @see DriverRegistry
  * @see com.warehouse.wcs.plc.s7.S7Driver
  * @see com.warehouse.wcs.plc.modbus.ModbusDriver
- * @see com.warehouse.wcs.plc.modbus.IoModuleDriver
  */
 @Component
 @ConditionalOnProperty(prefix = "wcs.plc", name = "enabled", havingValue = "true", matchIfMissing = true)
@@ -70,8 +69,6 @@ public class PlcIoRouter {
      *
      * <p>若变量开启了 {@code writeVerify}，写入后回读比对；
      * 不一致则抛出 IllegalStateException，使调用方（控制器/规则引擎）感知写入未生效。
-     * 注意：MODBUS_IO 设备的 read 返回离散输入（只读），与写入的线圈并非同一地址空间，
-     * 回读校验无意义，故对该协议跳过。
      */
     public void writeVar(String deviceCode, String varName, Object value) {
         PlcVariableEntity v = variableService.getByVarName(deviceCode, varName);
@@ -90,8 +87,7 @@ public class PlcIoRouter {
         Object rawToWrite = PlcValueTransformer.reverse(value, v, type);
         driver.write(deviceCode, v.getVarAddress(), type, rawToWrite);
 
-        if (Boolean.TRUE.equals(v.getWriteVerify()) && isWritable(v.getReadWrite())
-                && !"MODBUS_IO".equalsIgnoreCase(driver.getProtocol())) {
+        if (Boolean.TRUE.equals(v.getWriteVerify()) && isWritable(v.getReadWrite())) {
             // 回读拿到的是原始值，与实际下发的原始值比对
             Object actual = driver.read(deviceCode, v.getVarAddress(), type, v.getStrLength());
             if (!canonicalEquals(type, rawToWrite, actual)) {

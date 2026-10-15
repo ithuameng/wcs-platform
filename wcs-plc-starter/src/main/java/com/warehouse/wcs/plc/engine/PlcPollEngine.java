@@ -1,7 +1,6 @@
 package com.warehouse.wcs.plc.engine;
 
 import com.warehouse.wcs.plc.core.DeviceOfflineDetector;
-import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.core.PlcDataEvent;
 import com.warehouse.wcs.plc.core.PlcDataPublisher;
@@ -54,7 +53,6 @@ public class PlcPollEngine {
     private final PlcVariableService variableService;
     private final PlcIoRouter readWriteService;
     private final PlcDataPublisher publisher;
-    private final PlcDeviceService deviceService;
     private final PlcDeviceStatsService statsService;
     private final DeviceOfflineDetector offlineDetector;
 
@@ -66,13 +64,11 @@ public class PlcPollEngine {
     public PlcPollEngine(PlcVariableService variableService,
                          PlcIoRouter readWriteService,
                          PlcDataPublisher publisher,
-                         PlcDeviceService deviceService,
                          PlcDeviceStatsService statsService,
                          DeviceOfflineDetector offlineDetector) {
         this.variableService = variableService;
         this.readWriteService = readWriteService;
         this.publisher = publisher;
-        this.deviceService = deviceService;
         this.statsService = statsService;
         this.offlineDetector = offlineDetector;
     }
@@ -101,16 +97,6 @@ public class PlcPollEngine {
         // 2) 每台设备一次批量读，把 N 个变量压缩为少量 PLC 请求
         for (Map.Entry<String, List<PlcVariableEntity>> e : byDevice.entrySet()) {
             String deviceCode = e.getKey();
-            // IO 设备（MODBUS_IO）由 IoPollEngine 统一轮询，这里跳过避免重复读取/重复事件
-            // RFID 设备（RFID_MODBUS）的 EPC/盘点读取是"动作"而非"点位"：每次读都会触发一次
-            // 完整盘点（阻塞且耗时），高频后台轮询会压垮真实读写器并阻塞本引擎的全局调度，
-            // 盘点由 RfidAutoPollEngine 独立线程按 wcs.rfid.auto-poll-interval-ms 持续自动执行，
-            // 这里同样跳过，避免与自动盘点引擎重复触发
-            PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
-            if (dev != null && ("MODBUS_IO".equalsIgnoreCase(dev.getProtocol())
-                    || "RFID_MODBUS".equalsIgnoreCase(dev.getProtocol()))) {
-                continue;
-            }
             List<PlcVariableEntity> devVars = e.getValue();
             try {
                 // 返回值已经过字序重排 + 工程量换算（工程值）

@@ -62,9 +62,6 @@ public class PlcDeviceEntity {
     /** 设备分组（如 入库区/出库区/输送线A段），用于批量管理和分组展示 */
     private String groupName;
 
-    /** IO 模块工位映射（MODBUS_IO 专用）：8 路工位名，逗号分隔，如 "dock01,dock02,dock03,dock04,CH-05,CH-06,CH-07,CH-08" */
-    private String stationMapping;
-
     /** 是否启用（1启用 0停用） */
     private Boolean enabled;
 

@@ -317,7 +317,7 @@ function totalDiffCount(): number {
               <div class="prod-name">{{ p.productName }}</div>
             </div>
             <div class="prod-side">
-              <span class="badge" :class="p.protocol === 'S7' ? 'badge-primary' : p.protocol === 'MODBUS_IO' ? 'badge-info' : p.protocol === 'RFID_MODBUS' ? 'badge-success' : 'badge-warning'">
+              <span class="badge" :class="p.protocol === 'S7' ? 'badge-primary' : 'badge-warning'">
                 {{ PLC_PROTOCOL_TEXT[p.protocol] || p.protocol }}
               </span>
               <span class="prod-count">{{ deviceCount(p.productCode) }} 台</span>

@@ -21,7 +21,7 @@ import java.util.Map;
  * <p>路径前缀：/api/simulation/plc
  *
  * <p>仅在 wcs.simulation.enabled=true 且 wcs.plc.enabled=true 时生效。
- * 与真实设备操作（PlcController/IoModuleController）互补：这里直接操作进程内虚拟 PLC
+ * 与真实设备操作（PlcController）互补：这里直接操作进程内虚拟 PLC
  * 内存与服务器生命周期，用于演示与联调。
  */
 @RestController

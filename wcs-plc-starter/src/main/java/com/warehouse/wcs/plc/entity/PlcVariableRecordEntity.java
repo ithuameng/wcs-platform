@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 /**
  * PLC 变量值历史记录实体 — 映射 t_plc_variable_record 表（按月分表 t_plc_variable_record_YYYYMM）
  *
- * 数据来源：{@code PlcPollEngine} / {@code IoPollEngine} 轮询到变量值发生变化时发布
+ * 数据来源：{@code PlcPollEngine} 轮询到变量值发生变化时发布
  * {@link com.warehouse.wcs.plc.core.PlcDataEvent}，由 {@code VariableHistoryListener} 落库。
  *
  * 设计要点：

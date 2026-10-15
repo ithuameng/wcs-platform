@@ -439,7 +439,7 @@ async function applyGroup() {
             <td class="mono code">{{ d.deviceCode }}</td>
             <td>{{ d.deviceName }}</td>
             <td>
-              <span class="badge" :class="d.protocol === 'S7' ? 'badge-primary' : d.protocol === 'MODBUS_IO' ? 'badge-info' : d.protocol === 'RFID_MODBUS' ? 'badge-success' : 'badge-warning'">
+              <span class="badge" :class="d.protocol === 'S7' ? 'badge-primary' : 'badge-warning'">
                 {{ PLC_PROTOCOL_TEXT[d.protocol] || d.protocol }}
               </span>
             </td>

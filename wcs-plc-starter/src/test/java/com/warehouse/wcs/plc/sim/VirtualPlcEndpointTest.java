@@ -155,20 +155,4 @@ class VirtualPlcEndpointTest {
             plc.close();
         }
     }
-
-    @Test
-    void modbusSimEndpoint_ioProtocol_discreteInputs() {
-        int port = freePort();
-        ModbusPlcSimEndpoint ep = new ModbusPlcSimEndpoint("DEV-IO-T", port, "MODBUS_IO");
-        ep.start();
-        MODBUS_ENDPOINTS.add(ep);
-
-        // 1x 离散输入（MODBUS_IO 8 路光电）：写 → 读 直接验证
-        ep.write("1x0", PlcDataType.BOOL, true);
-        assertThat(ep.read("1x0", PlcDataType.BOOL, null)).isEqualTo(true);
-        ep.write("1x1", PlcDataType.BOOL, false);
-        assertThat(ep.read("1x1", PlcDataType.BOOL, null)).isEqualTo(false);
-
-        assertThat(ep.getProtocol()).isEqualTo("MODBUS_IO");
-    }
 }

@@ -1304,7 +1304,6 @@ CREATE TABLE `t_plc_device`  (
   `modbus_unit_id` int(11) NULL DEFAULT 1 COMMENT 'Modbus从站地址(unitId), 仅 protocol=MODBUS_TCP 时生效',
   `product_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '关联产品编码(t_plc_product.product_code)',
   `group_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '设备分组（如 入库区/出库区/输送线A段）',
-  `station_mapping` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'IO工位映射(逗号分隔,8路)',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_device_code`(`device_code`) USING BTREE
 ) ENGINE = InnoDB AUTO_INCREMENT = 15 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备配置表' ROW_FORMAT = Dynamic;
@@ -1350,7 +1349,7 @@ CREATE TABLE `t_plc_product`  (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
   `product_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '产品编码(唯一)',
   `product_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '产品名称',
-  `protocol` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '协议: S7 / MODBUS_TCP / MODBUS_IO',
+  `protocol` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '协议: S7 / MODBUS_TCP',
   `plc_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'S7-1200' COMMENT 'PLC型号(仅S7有效): S7-1200/S7-1500/S7-300/S7-400/S7-200',
   `default_ip` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '默认设备IP',
   `default_port` int(11) NULL DEFAULT 102 COMMENT '默认端口',
@@ -1370,7 +1369,6 @@ CREATE TABLE `t_plc_product`  (
 -- ----------------------------
 -- Records of t_plc_product
 -- ----------------------------
-INSERT INTO `t_plc_product` VALUES (7, 'RFID-MODBUS-STD', 'UHF RFID 读写器标准版(RTU-over-TCP)', 'RFID_MODBUS', NULL, NULL, 5031, 0, 1, 1, 1000, 1, '适用于通道门/多通道式 UHF 读写器，寄存器盘点语义（RTU 帧 + TCP 传输）', '2026-09-30 10:18:10', '2026-09-30 10:18:10', 5);
 
 -- ----------------------------
 -- Table structure for t_plc_product_variable
@@ -1397,14 +1395,6 @@ CREATE TABLE `t_plc_product_variable`  (
 -- ----------------------------
 -- Records of t_plc_product_variable
 -- ----------------------------
-INSERT INTO `t_plc_product_variable` VALUES (105, 'RFID-MODBUS-STD', 'EPC', 'EPC', 'STRING', 'READ', 0, 1000, 0, 0, '当前读取到的标签 EPC（单标签，读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
-INSERT INTO `t_plc_product_variable` VALUES (106, 'RFID-MODBUS-STD', 'ALL_EPCS', 'ALL_EPCS', 'STRING', 'READ', 0, 1000, 0, 0, '全部可见标签 EPC，逗号分隔（读触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
-INSERT INTO `t_plc_product_variable` VALUES (107, 'RFID-MODBUS-STD', 'ANTENNA', 'ANTENNA', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的天线/通道号（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
-INSERT INTO `t_plc_product_variable` VALUES (108, 'RFID-MODBUS-STD', 'RSSI', 'RSSI', 'INT', 'READ', 0, 1000, 0, 0, '最近盘点首标签的信号强度 dBm（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
-INSERT INTO `t_plc_product_variable` VALUES (109, 'RFID-MODBUS-STD', 'TAG_COUNT', 'TAG_COUNT', 'INT', 'READ', 0, 1000, 0, 0, '最近一次盘点标签数量（缓存为空时触发盘点）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
-INSERT INTO `t_plc_product_variable` VALUES (110, 'RFID-MODBUS-STD', 'LAST_READ_EPC', 'LAST_READ_EPC', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点首个 EPC（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
-INSERT INTO `t_plc_product_variable` VALUES (111, 'RFID-MODBUS-STD', 'LAST_READ_TIME', 'LAST_READ_TIME', 'STRING', 'READ', 0, 1000, 0, 0, '最近盘点时间 HH:mm:ss.SSS（读快照）', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
-INSERT INTO `t_plc_product_variable` VALUES (112, 'RFID-MODBUS-STD', 'INVENTORY', 'INVENTORY', 'BOOL', 'READ_WRITE', 0, 1000, 0, 0, '写 true 触发一次盘点；读返回最近标签数', '2026-09-30 10:18:10', '2026-09-30 10:18:10');
 
 -- ----------------------------
 -- Table structure for t_plc_rule

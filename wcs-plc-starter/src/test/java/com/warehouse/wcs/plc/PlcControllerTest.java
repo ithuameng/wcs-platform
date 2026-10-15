@@ -4,10 +4,7 @@ import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.controller.PlcController;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
-import com.warehouse.wcs.plc.engine.IoPollEngine;
-import com.warehouse.wcs.plc.modbus.IoModuleDriver;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
-import com.warehouse.wcs.plc.modbus.ModbusRfidConnectionManager;
 import com.warehouse.wcs.plc.s7.S7ConnectionManager;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcDeviceStatsService;
@@ -31,10 +28,7 @@ class PlcControllerTest {
     private PlcDeviceStatsService statsService;
     private S7ConnectionManager connectionManager;
     private ModbusConnectionManager modbusConnectionManager;
-    private ModbusRfidConnectionManager rfidConnectionManager;
     private PlcIoRouter ioRouter;
-    private IoModuleDriver ioModuleDriver;
-    private IoPollEngine ioPollEngine;
     private PlcController controller;
 
     private PlcDeviceEntity dev(String code, String protocol) {
@@ -53,16 +47,11 @@ class PlcControllerTest {
         statsService = mock(PlcDeviceStatsService.class);
         connectionManager = mock(S7ConnectionManager.class);
         modbusConnectionManager = mock(ModbusConnectionManager.class);
-        rfidConnectionManager = mock(ModbusRfidConnectionManager.class);
         ioRouter = mock(PlcIoRouter.class);
-        ioModuleDriver = mock(IoModuleDriver.class);
-        ioPollEngine = mock(IoPollEngine.class);
         controller = new PlcController(deviceService, variableService, variableExcelService,
-                statsService, connectionManager, modbusConnectionManager, rfidConnectionManager,
-                ioRouter, ioModuleDriver, ioPollEngine);
+                statsService, connectionManager, modbusConnectionManager, ioRouter);
         when(connectionManager.isConnected(any())).thenReturn(false);
         when(modbusConnectionManager.isConnected(any())).thenReturn(false);
-        when(rfidConnectionManager.isConnected(any())).thenReturn(false);
     }
 
     @SuppressWarnings("unchecked")
@@ -85,7 +74,7 @@ class PlcControllerTest {
     @Test
     @DisplayName("设备列表：映射全部且带 connected 字段")
     void listDevice_mapsAll() {
-        when(deviceService.listAll()).thenReturn(Arrays.asList(dev("DEV1", "S7"), dev("DEV2", "MODBUS_IO")));
+        when(deviceService.listAll()).thenReturn(Arrays.asList(dev("DEV1", "S7"), dev("DEV2", "MODBUS_TCP")));
         when(deviceService.getByDeviceCode(any())).thenReturn(dev("X", "S7"));
 
         Map<String, Object> r = asMap(controller.listDevice());
@@ -96,7 +85,7 @@ class PlcControllerTest {
     @Test
     @DisplayName("删除 MODBUS 设备走 modbusConnectionManager.disconnect")
     void deleteDevice_modbus() {
-        when(deviceService.getByDeviceCode("DEV1")).thenReturn(dev("DEV1", "MODBUS_IO"));
+        when(deviceService.getByDeviceCode("DEV1")).thenReturn(dev("DEV1", "MODBUS_TCP"));
         when(deviceService.delete("DEV1")).thenReturn(true);
 
         Map<String, Object> r = asMap(controller.deleteDevice("DEV1"));
@@ -116,13 +105,12 @@ class PlcControllerTest {
     }
 
     @Test
-    @DisplayName("连接 MODBUS 设备：connect + ioPollEngine.resume")
+    @DisplayName("连接 MODBUS 设备：走 modbusConnectionManager.connect")
     void connect_modbus() {
-        when(deviceService.getByDeviceCode("DEV1")).thenReturn(dev("DEV1", "MODBUS_IO"));
+        when(deviceService.getByDeviceCode("DEV1")).thenReturn(dev("DEV1", "MODBUS_TCP"));
         Map<String, Object> r = asMap(controller.connect("DEV1"));
         assertThat(r.get("success")).isEqualTo(true);
         verify(modbusConnectionManager).connect("DEV1");
-        verify(ioPollEngine).resume("DEV1");
     }
 
     @Test
@@ -134,13 +122,11 @@ class PlcControllerTest {
     }
 
     @Test
-    @DisplayName("断开 MODBUS_IO 设备：同时清理 ioModuleDriver 与暂停轮询")
-    void disconnect_modbusIo() {
-        when(deviceService.getByDeviceCode("DEV1")).thenReturn(dev("DEV1", "MODBUS_IO"));
+    @DisplayName("断开 MODBUS 设备走 modbusConnectionManager.disconnect")
+    void disconnect_modbus() {
+        when(deviceService.getByDeviceCode("DEV1")).thenReturn(dev("DEV1", "MODBUS_TCP"));
         controller.disconnect("DEV1");
         verify(modbusConnectionManager).disconnect("DEV1");
-        verify(ioModuleDriver).disconnect("DEV1");
-        verify(ioPollEngine).pause("DEV1");
     }
 
     @Test

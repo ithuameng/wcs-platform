@@ -10,7 +10,7 @@ import com.warehouse.wcs.plc.enums.PlcDataType;
  *   <li>{@link S7PlcSimEndpoint}：内嵌 S7 协议服务器（继承 iot-communication 的 S7PLCServer），
  *       驱动栈的 S7Driver 经 127.0.0.1:102 等端口直连。</li>
  *   <li>{@link ModbusPlcSimEndpoint}：内嵌 Modbus-TCP 协议服务器（包装 ModbusTcpServer），
- *       供 MODBUS_TCP / MODBUS_IO（8 路光电离散输入）设备使用。</li>
+ *       供 MODBUS_TCP 设备使用。</li>
  * </ul>
  *
  * <p>业务链路零改动：DriverRegistry → PlcIoRouter → PlcPollEngine 等照常走真实驱动，
@@ -21,7 +21,7 @@ public interface PlcSimEndpoint {
     /** 被仿真设备的编码（t_plc_device.device_code） */
     String getDeviceCode();
 
-    /** 协议标识：S7 / MODBUS_TCP / MODBUS_IO */
+    /** 协议标识：S7 / MODBUS_TCP */
     String getProtocol();
 
     /** 监听端口 */

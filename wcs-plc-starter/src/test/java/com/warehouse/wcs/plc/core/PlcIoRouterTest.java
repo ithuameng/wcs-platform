@@ -14,7 +14,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * {@link PlcIoRouter} 单测：按变量路由到驱动、未知变量抛异常、写后回读校验
- * （一致通过 / 不一致抛异常 / MODBUS_IO 跳过校验）。
+ * （一致通过 / 不一致抛异常）。
  */
 class PlcIoRouterTest {
 
@@ -79,19 +79,4 @@ class PlcIoRouterTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
-    @Test
-    void writeVar_modbusIoSkipsVerify() {
-        PlcDriver driver = mock(PlcDriver.class);
-        when(driver.getProtocol()).thenReturn("MODBUS_IO");
-        PlcVariableService vs = mock(PlcVariableService.class);
-        when(vs.getByVarName("D1", "v1")).thenReturn(varOf("0.0", "BOOL", "WRITE", true));
-        // 即便回读不一致，MODBUS_IO 也应跳过校验，不应抛异常
-        when(driver.read(any(), any(), any(), any())).thenReturn(false);
-        DriverRegistry reg = mock(DriverRegistry.class);
-        when(reg.getDriverByDevice("D1")).thenReturn(driver);
-
-        PlcIoRouter router = new PlcIoRouter(reg, vs, mock(ModbusConnectionManager.class));
-        router.writeVar("D1", "v1", true);
-        verify(driver).write(any(), any(), any(), any());
-    }
 }

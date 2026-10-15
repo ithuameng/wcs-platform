@@ -16,8 +16,6 @@ import type {
   SyncDiff,
   RuleEvalResult,
   PlcRuleFireHistory,
-  IoDeviceInfo,
-  IoEngineStatus,
   VariableHistoryResult,
 } from "@/types/plc";
 
@@ -334,27 +332,4 @@ export function getAlarmTodayStats(): Promise<AlarmTodayStats> {
   return http.get("/plc/alarm/today-stats").then(unwrap);
 }
 
-// ==================== IO 模块 ====================
-export function ioPing(ip: string, port: number, unitId: number): Promise<{ reachable: boolean; ip: string; port: number }> {
-  return http.get("/io-module/ping", { params: { ip, port, unitId } }).then(unwrap);
-}
 
-export function ioReadRaw(ip: string, port: number, unitId: number): Promise<{ bits: number[]; hex: string; connected: boolean }> {
-  return http.get("/io-module/raw", { params: { ip, port, unitId } }).then(unwrap);
-}
-
-export function ioDevices(): Promise<IoDeviceInfo[]> {
-  return http.get("/io-module/devices").then(unwrap);
-}
-
-export function ioStations(deviceCode?: string): Promise<{ deviceCode: string; count: number; stations: string[] }> {
-  return http.get("/io-module/stations", { params: { deviceCode } }).then(unwrap);
-}
-
-export function ioSaveStations(deviceCode: string, stations: string[]): Promise<any> {
-  return http.post("/io-module/stations/save", { deviceCode, stations }).then((r) => r.data);
-}
-
-export function ioEngineStatus(deviceCode?: string): Promise<IoEngineStatus> {
-  return http.get("/io-module/engine", { params: { deviceCode } }).then(unwrap);
-}

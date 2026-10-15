@@ -28,10 +28,7 @@ public class PlcProductEntity {
     /** 产品名称 */
     private String productName;
 
-    /**
-     * 通信协议：S7 / MODBUS_TCP / MODBUS_IO
-     * MODBUS_IO 为专门处理离散输入/线圈的 IO 模块产品类型
-     */
+    /** 通信协议：S7 / MODBUS_TCP */
     private String protocol;
 
     /** PLC 型号（仅 S7 有效）：S7-1200/S7-1500/S7-300/S7-400/S7-200 */

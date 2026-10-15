@@ -56,11 +56,6 @@ wms:
     retry-enabled: true       # 是否启用失败重试机制
     max-retries: 3            # 最大重试次数，超出标记为 ABANDONED
     retry-backoff-sec: 30,60,120  # 退避间隔（秒），第1次等待30s，第2次60s...
-  rfid:
-    enabled: true             # 是否启用 RFID 过门校验转发（WCS 主动 REST 回调 WMS）
-    gate-url: http://localhost:18100/conn/rfid/gate   # WMS 过门校验接口
-    time-out: 3000            # 校验调用超时(ms)
-    max-retries: 3            # 转发失败时可靠回调的最大重试次数
 
 rcs:
   enabled: false
@@ -106,7 +101,7 @@ wcs:
   # false = 不加载任何 PLC 相关 Bean：不轮询、不连接、不监听、不暴露 API，所有 PLC 代码零执行
   plc:
     enabled: true
-    # 演示代码独立开关（DemoPlcDataListener / DemoRuleEventListener / DemoIoDataListener / PlcDemoController）
+    # 演示代码独立开关（DemoPlcDataListener / DemoRuleEventListener / PlcDemoController）
     # 默认关闭；开发联调需要"读地址/写值/概览"演示接口时置 true，生产环境保持 false
     demo:
       enabled: true
@@ -124,125 +119,6 @@ wcs:
       secret: ""
       # 设备离线是否推钉钉（需 dingtalk.enabled=true 且 access-token 非空）
       device-offline-notify: true
-
-  # ==========================================
-  # IO 模块（光电传感器无线模块）后台轮询
-  # ==========================================
-  # 启用后服务端定时轮询 8 路离散输入，状态变化时发布 PlcDataEvent，
-  # 业务侧通过 @EventListener(PlcDataEvent.class) 即可监听。
-  io-module:
-    # 启用后服务端定时轮询所有 protocol=MODBUS_IO 的设备（连接/IP 来自 t_plc_device，无需在此硬编码）
-    enabled: true
-    poll-interval-ms: 500
-    # 以下为可选默认值，仅当 t_plc_device 中缺省时使用；现代实践推荐设备信息入库
-    ip: 192.168.1.105
-    port: 10001
-    unit-id: 1
-    connect-timeout: 3000
-    read-timeout: 3000
-
-  # ==========================================
-  # RFID 读写器（RFID_MODBUS）后端自动盘点
-  # ==========================================
-  # RFID 读 EPC/ALL_EPCS 等语义变量 = 触发一次完整盘点（阻塞且耗时），
-  # 不能放进 PlcPollEngine 的全局 500ms 单线程调度（一次盘点会拖死所有 PLC 轮询），
-  # 因此这里独立线程 + 独立间隔，由后端持续自动盘点，不依赖监控页面是否打开。
-  # 结果写入驱动快照缓存：监控页/规则引擎读语义变量直接拿最新快照（snapshot-fresh-ms 内），
-  # EPC 列表变化时发布 PlcDataEvent(ALL_EPCS)，供历史落库与规则引擎消费。
-  rfid:
-    auto-poll: true               # 是否启用后端自动盘点（false=关闭，退化为仅手动触发盘点）
-    # 注意：实测该 RFID 读写器固件对高频连续盘点不稳定（~1s 内连续触发会异常码/主动断开）。
-    # 自动盘点间隔必须放宽（≥10s），驱动层另有 min-inventory-interval-ms 最短间隔兜底。
-    # 单次盘点阻塞时长 = inventory-time-ms × 天线数（0x0190 读等待），间隔须容纳它。
-    auto-poll-interval-ms: 12000  # 自动盘点间隔(ms)：容纳单次盘点阻塞（500ms×4 天线=2s）+ 防固件高频触发，≥10s
-    snapshot-fresh-ms: 12000      # 快照有效期(ms)：与盘点间隔一致，避免语义变量读取叠加触发盘点
-    soft-restart-wait-ms: 15000   # 盘点失败自动软重启后等待设备恢复的时长(ms)。实测该设备软重启约 10~15s
-    # 单个天线盘点时长(ms)——单次清点覆盖标签数的决定因素。
-    # 现场 100+ 标签同时在场时，100ms/天线×4 天线=400ms 清点只能随机唤醒 ~11 个（厂家工具
-    # 持续扫描 15s 等效拉长清点时间才全覆盖）。要单次盘点读全必须拉长此值：
-    # 500ms/天线×4 天线=2s 清点、1000ms/天线=4s 清点。代价：0x0190 读阻塞 = 时长×天线数，
-    # 超时已按此自动放宽（computeInventoryReadTimeout），自动盘点间隔需同步放宽。
-    # 若一次清点数据超 250B（0x0200 数据区上限），0x0201"下一批字节数"批次机制会自动连续分页读全。
-    # 注意：通道门过门盘点不走此值，独立用 gate.inventory-time-ms（过门标签少，短清点即可）。
-    inventory-time-ms: 500
-    # EPC 前缀白名单（逗号分隔，不区分大小写）：非空时所有盘点路径
-    # （auto-poll 自动盘点 / 通道门判向与触发盘点 / 手动触发盘点）读到的标签
-    # 仅保留 EPC 以任一前缀开头的，其余全部过滤丢弃（用于屏蔽其他系统的标签混入读区）。
-    # 空=不过滤，全部保留。注意：被过滤的标签等同于"没读到"——影响盘点缓存、SSE 事件与
-    # GATE 事件（过门若只剩被过滤标签，WMS 校验会按无有效标签处理）。
-    tag-filter-prefixes: "1000"
-
-    # ==========================================
-    # RFID 通道门光电判向（0x0080 GPI 时序判向，事件驱动）
-    # ==========================================
-    # 判向光电接入 GPI：A 光电(GPI2/Bit1)先遮挡、B 光电(GPI1/Bit0)后遮挡→IN(入库)；
-    # B 先遮挡、A 后遮挡→OUT(出库)。双沿顺序确认，一趟通过只判向一次。
-    # 平时按 idle-poll-ms 低频巡检 0x0080，见首个遮挡沿后按 fast-poll-ms 快采等待第二个沿。
-    gate:
-      enabled: true               # 判向引擎总开关（false=关闭判向与 GATE 事件）
-      idle-poll-ms: 50            # 空闲/冷却期巡检间隔(ms)：低频读 GPI_STATUS，光电遮挡检测响应≈此间隔（Modbus 单寄存器读，负载极低）
-      fast-poll-ms: 20            # 等待第二光电沿期间的快速采样间隔(ms)：保证通过中判向及时
-      timeout-ms: 5000            # 两光电沿最大间隔(ms)：超过则判向超时重置，防半途误判
-      debounce-ms: 50             # 已不生效：抖动由"同侧沿忽略+冷却"承担，保留仅为兼容旧配置
-      cooldown-ms: 800            # 判向成功后冷却(ms)：物体逗留/晃动不重复触发
-      # 判向后延迟盘点(ms)：0=光电沿确认后立即开始盘点。清点是设备端持续唤醒标签的过程
-      # （读 0x0190 阻塞=单天线时长×天线数），延迟只会让清点窗口晚开、标签进入天线区后
-      # 依然在窗口内被唤醒，故盘前空等无意义：设 0 让清点窗口尽早覆盖标签进入全过程。
-      inventory-delay-ms: 0
-      # 过门盘点单天线时长(ms)：过门标签量远小于全场盘点，独立配置避免复用全场 500ms×4 天线=2s
-      # 清点把 GPO 声光响应拖慢（GATE 事件滞后）。2026-10-14 曾压至 50ms×4=200ms 实测偶发漏读
-      # （50ms/天线不足以稳定唤醒标签）；100ms×4=400ms 仍偶发漏读 → 提至 150ms×4=600ms
-      # 清点窗口（标签稍晚进入天线区也能读到）+ 更高唤醒强度。仍漏读再回调大（200/250ms）。
-      inventory-time-ms: 150
-      # 过门盘点天线选择(0=全选 0x000F 四天线)：若现场门洞仅 2 根天线覆盖读区，
-      # 设 3(0x0003=天线1+2) 使清点=单天线时长×2 减半，GPO 反馈更快（需按现场天线号调整）。
-      # 2026-10-14 现场 4 根天线全布：原设 4(0x0004=仅天线3) 清点=150ms×1=150ms，
-      # 标签从天线1/2/4 读区经过时漏读 → 缓存常空、GPO 慢。改 0 全选 4 天线=600ms(稳定档)。
-      antenna-mask: 0
-      gpi-a-bit: 1                # 光电A=入库方向先遮挡者=GPI2(Bit1)。实测：先遮 Bit1(data=13)→IN
-      gpi-b-bit: 0                # 光电B=入库方向后遮挡者=GPI1(Bit0)。实测：先遮 Bit0(data=14)→OUT
-      active-high: false          # 光电遮挡电平：false=低电平表示遮挡。实测该设备通光=1、遮挡=0，必须为 false，否则判向发生在松开沿
-      # ===== 自动盘点缓存复用（GPO 响应加速，2026-10-14 新增）=====
-      # 光电触发时直接复用自动盘点缓存（0ms），不再阻塞实时清点，GPO 声光响应最快。
-      # auto-poll 对门洞设备（device-prefix 前缀）按 auto-poll-interval-ms 高频短清点持续刷新缓存，
-      # 缓存=最近一次清点时刻的门洞读区标签（1s 内），触发时缓存非空且新鲜（≤cache-max-age-ms）即直接采用。
-      # 残余风险（工程折中，需现场验证）：
-      #   ① 固件 1s 连续触发稳定性——短清点 + 兜底仅在缓存失效时触发，正常运行不叠加实时清点；
-      #   ② 标签进读区与 auto-poll 清点相位——1s 刷新已大幅降低概率，缓存失效即实时兜底；
-      #   ③ 短清点占 Modbus 总线约 1s 周期内 300ms——光电巡检平均延迟略增，净收益仍是省掉触发时一次实时清点阻塞。
-      # false=完全回退旧逻辑（触发时始终实时清点）。
-      use-auto-cache: true
-      cache-max-age-ms: 2500      # 缓存最大可接受年龄(ms)：2s 刷新周期+短清点耗时+余量；超龄视为失效回退实时清点
-      # 门洞设备自动盘点间隔(ms)：短清点(gate.inventory-time-ms×天线数)塞进周期，持续刷新缓存。
-      # 2026-10-14 曾设 200ms：auto-poll 用 force=true 绕过 min-inventory-interval-ms 兜底，
-      # 1s 内连发 5 次清点命令踩中固件"~1s 连续触发不稳定"禁区 → 设备主动断开 → 触发 15s 软重启窗口，
-      # 吞掉后续 GPO 输出与光电检测（详见 RfidAutoPollEngine / RfidInventoryService）。曾提至 1000ms
-      # 仍偶发断开（现场日志：写 0x0002 被设备主动中止→软重启循环），现提至 1500ms 留足余量。
-      # 2026-10-14 现场实测 mask=0 全选 4 天线后清点=150ms×4=600ms 仍被固件掐连接
-      # （3 分钟内 3 次 SocketException，含盘点中途断开），提至 2000ms 降命令频率；
-      # 若现场仍偶发断开，继续上调（2500）并同步放宽 cache-max-age-ms。
-      auto-poll-interval-ms: 2000
-      device-prefix: RFID-        # 门洞设备识别前缀（deviceCode 前缀）：仅此类设备走 1s 高频短清点，其余保持全场低频(12s)
-      gpo-light: true             # 是否在 WMS 校验结果返回时输出 GPO 声光（判向本身不输出；IOSET 指令，实测 0x0082 写寄存器不驱动物理 GPO）
-      # 现场接线：GPO1=警告灯(红灯)、GPO2=绿灯。值即 IOSET 通道号：2=GPO2 绿灯、1=GPO1 红灯
-      gpo-green-value: 2          # PASS 绿灯 IOSET 通道号（GPO2）
-      gpo-red-value: 1            # FAIL 红灯 IOSET 通道号（GPO1）
-      # 熄灭方式（2026-10-14 起定时自动熄灭）：PASS→亮绿 / FAIL→亮红，点亮后到期自动熄灭；
-      # 光电复位事件（CLEAR）仍会提前熄灭。亮灯前现读 GPI：物体已离开则本轮不亮灯。
-      gpo-green-hold-ms: 3000     # 绿灯保持时长(ms)：PASS 校验通过/无标签直放 均亮绿 3s
-      gpo-red-hold-ms: 3000      # 红灯保持时长(ms)：FAIL 校验失败亮红 3s
-      # 过门校验（2026-10-14 起还原为实时校验）：光电触发时同步 POST WMS 返回校验结果驱动 GPO。
-      # 已移除预校验结果缓存：auto-poll 周期重打 WMS 会让结果缓存按 EPC 停留最早一次 FAIL，
-      # 标签集合稳定后不刷新 → 触发永远红灯。还原后每次过门均实时校验，杜绝陈旧结果。
-
-    # ==========================================
-    # RFID 设备 HTTP 主动上报接入（POST /reader）
-    # ==========================================
-    # 适配支持 HTTP 上报模式的 RFID 读写器（与 ModbusRFID 轮询模式并存，互不影响）。
-    # 设备 POST /reader，body: {deviceCode?: '...', event_data: [{ep, bd, at, rc}]}，
-    # 标签数据解析后日志 + SSE 推送（topic=rfid, event=READER），供监控页实时展示。
-    http-push:
-      enabled: true                # 接收开关（false=接口 404）
 
   # ==========================================
   # 通用 SSE 服务端推送（wcs-sse 框架）

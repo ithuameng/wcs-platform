@@ -5,11 +5,9 @@ import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
 import com.warehouse.wcs.plc.s7.S7ConnectionManager;
-import com.warehouse.wcs.plc.engine.IoPollEngine;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
@@ -40,8 +38,6 @@ public class PlcDemoController {
     private final S7ConnectionManager connectionManager;
     private final ModbusConnectionManager modbusConnectionManager;
     private final PlcIoRouter ioRouter;
-    @Autowired(required = false)
-    private IoPollEngine ioPollEngine;
 
     public PlcDemoController(PlcDeviceService deviceService,
                              PlcVariableService variableService,
@@ -66,11 +62,9 @@ public class PlcDemoController {
             m.put("ip", d.getIp());
             m.put("plcType", d.getPlcType());
             m.put("enabled", d.getEnabled());
-            m.put("connected", isModbusIo(d.getDeviceCode())
-                    ? (ioPollEngine != null && ioPollEngine.isConnected(d.getDeviceCode()))
-                    : isModbus(d.getDeviceCode())
-                            ? modbusConnectionManager.isConnected(d.getDeviceCode())
-                            : connectionManager.isConnected(d.getDeviceCode()));
+            m.put("connected", isModbus(d.getDeviceCode())
+                    ? modbusConnectionManager.isConnected(d.getDeviceCode())
+                    : connectionManager.isConnected(d.getDeviceCode()));
             devices.add(m);
         }
         List<Map<String, Object>> vars = new ArrayList<>();
@@ -152,11 +146,5 @@ public class PlcDemoController {
     private boolean isModbus(String deviceCode) {
         PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
         return dev != null && "MODBUS_TCP".equalsIgnoreCase(dev.getProtocol());
-    }
-
-    /** 判断是否为 IO 模块设备（状态取 IO 轮询引擎） */
-    private boolean isModbusIo(String deviceCode) {
-        PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
-        return dev != null && "MODBUS_IO".equalsIgnoreCase(dev.getProtocol());
     }
 }

@@ -22,7 +22,6 @@ import java.util.Map;
  *
  * @see com.warehouse.wcs.plc.s7.S7Driver
  * @see com.warehouse.wcs.plc.modbus.ModbusDriver
- * @see com.warehouse.wcs.plc.modbus.IoModuleDriver
  */
 public interface PlcDriver {
 

@@ -16,11 +16,7 @@ import java.util.regex.Pattern;
 /**
  * 内嵌 Modbus-TCP 协议服务器端点（包装 iot-communication 的 {@link ModbusTcpServer}）。
  *
- * <p>同时服务两种设备类型：
- * <ul>
- *   <li>MODBUS_TCP：标准寄存器读写（0x线圈 / 1x离散输入 / 3x输入寄存器 / 4x保持寄存器）；</li>
- *   <li>MODBUS_IO：8 路光电传感器，走 1x 离散输入（功能码 02），由 IoModuleDriver 轮询。</li>
- * </ul>
+ * <p>服务 MODBUS_TCP 标准寄存器读写（0x线圈 / 1x离散输入 / 3x输入寄存器 / 4x保持寄存器）。
  *
  * <p>地址约定与 {@code ModbusPlcIoService} 完全一致：0x/1x/3x/4x + 0 基偏移。
  * 内存模型：coils / discreteInputs 为布尔列表；inputRegisters / holdRegisters 为
@@ -41,7 +37,7 @@ public class ModbusPlcSimEndpoint implements PlcSimEndpoint {
     /**
      * @param deviceCode 被仿真设备编码
      * @param port       监听端口
-     * @param protocol   MODBUS_TCP 或 MODBUS_IO
+     * @param protocol   MODBUS_TCP
      */
     public ModbusPlcSimEndpoint(String deviceCode, int port, String protocol) {
         this(deviceCode, port, protocol, DEFAULT_ITEMS);
