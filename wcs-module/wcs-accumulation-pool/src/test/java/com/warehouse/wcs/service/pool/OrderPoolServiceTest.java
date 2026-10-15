@@ -174,9 +174,9 @@ class OrderPoolServiceTest {
         pool.addOrder(out("OUT1", "A", 99));
         pool.pollByAisle("A"); // 移一个到暂存区
 
-        int cleared = pool.clearAll();
+        List<PooledOrder> cleared = pool.clearAll();
 
-        assertThat(cleared).isEqualTo(2);
+        assertThat(cleared).hasSize(2);
         assertThat(pool.getCurrentSize()).isEqualTo(0);
         verify(positionRollback, atLeastOnce()).rollbackPositionsByTaskNo("OUT1");
     }

@@ -1,5 +1,6 @@
 package com.warehouse.wcs.controller;
 
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.position.LocationManageService;
@@ -16,6 +17,8 @@ import com.warehouse.wcs.service.wms.ApiLogService;
 import com.warehouse.wcs.service.wms.WmsTaskService;
 import com.warehouse.wcs.service.wms.WmsCallbackService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -56,6 +59,8 @@ public class DashboardController {
     private final AutoReplenishScheduler autoReplenishScheduler;
     private final LocationManageService locationManageService;
     private final StepExecutor stepExecutor;
+
+    private static final Logger log = LoggerFactory.getLogger(DashboardController.class);
 
     /** RCS 自主分配模式开关（wcs.agv.rcs-assign）：为 true 时 WCS 不负责选车，隐藏 AGV 车队状态 */
     @org.springframework.beans.factory.annotation.Value("${wcs.agv.rcs-assign:false}")
@@ -387,22 +392,36 @@ public class DashboardController {
     @PostMapping("/order-pool/cancel")
     public Map<String, Object> cancelOrder(@RequestParam("taskNo") String taskNo) {
         try {
-            boolean removed = orderPoolService.cancelOrder(taskNo);
-            if (removed) return ok("订单已取消: " + taskNo);
-            return err("订单不存在或不可取消: " + taskNo);
+            // 委托统一取消入口：池内订单走 cancelPooledOrder（含 WMS 取消状态回执）
+            return wmsTaskService.cancelTask(taskNo);
         } catch (Exception e) {
             return err("取消失败: " + e.getMessage());
         }
     }
 
-    /** 清空蓄单池（订单 + 倒计时 + 通道管理器） */
+    /** 清空蓄单池（订单 + 倒计时 + 通道管理器），并对 WMS 下发订单回执取消状态 */
     @PostMapping("/order-pool/clear")
     public Map<String, Object> clearPool() {
         try {
-            int cleared = orderPoolService.clearAll();
+            List<PooledOrder> cleared = orderPoolService.clearAll();
             accumulationTimer.clear();
             activeChannelManager.reset();
-            return ok("蓄单池已清空，移除订单 " + cleared + " 条");
+            int notified = 0;
+            for (PooledOrder order : cleared) {
+                if (order.getSource() != TaskSource.WMS) {
+                    continue; // 仅回执 WMS 下发任务（SYSTEM 来源 WMS 无感知）
+                }
+                if (taskPlanStore.exists(order.getTaskNo())) {
+                    // 已生成任务计划并下发的订单不能直接回执取消，走统一取消链路
+                    log.warn("[清空蓄单池] taskNo={} 已下发执行，跳过 CANCELLED 回执，请使用任务取消", order.getTaskNo());
+                    continue;
+                }
+                wmsCallbackService.notifyPooledOrderStatus(
+                        order.getTaskNo(), "CANCELLED", order.getSource(),
+                        order.getTaskType(), order.getFromCode(), order.getToCode());
+                notified++;
+            }
+            return ok("蓄单池已清空，移除订单 " + cleared.size() + " 条，已回执 WMS " + notified + " 条");
         } catch (Exception e) {
             return err("清空失败: " + e.getMessage());
         }

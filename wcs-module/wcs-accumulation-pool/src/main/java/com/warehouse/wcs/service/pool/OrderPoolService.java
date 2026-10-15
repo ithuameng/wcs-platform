@@ -592,22 +592,22 @@ public class OrderPoolService implements PoolStateProvider {
 
     /**
      * 清空蓄单池（紧急重置用）
+     *
+     * @return 被清空的全部订单（主池 + 暂存区），供上层决定是否回执 WMS 取消状态
      */
-    public int clearAll() {
+    public List<PooledOrder> clearAll() {
+        List<PooledOrder> cleared = new ArrayList<>(orderMap.values());
+        cleared.addAll(orchestratingMap.values());
         int poolCount = orderMap.size();
         int stagingCount = orchestratingMap.size();
 
         // 收集所有出库订单的 taskNo（仅出库任务预占了接驳位，需释放）
         Set<String> outboundTaskNos = new java.util.LinkedHashSet<>();
-        for (PooledOrder order : orderMap.values()) {
+        for (PooledOrder order : cleared) {
             if (order.isOutbound()) {
                 outboundTaskNos.add(order.getTaskNo());
             }
-        }
-        for (PooledOrder order : orchestratingMap.values()) {
-            if (order.isOutbound()) {
-                outboundTaskNos.add(order.getTaskNo());
-            }
+            order.setStatus(OrderStatus.CANCELLED);
         }
 
         orderMap.clear();
@@ -628,11 +628,11 @@ public class OrderPoolService implements PoolStateProvider {
                 released += positionRollback.rollbackPositionsByTaskNo(taskNo);
             }
             log.info("[蓄单池] 已清空全部 {} 个订单（主池{} + 暂存区{}），释放 {} 个出库预占位置",
-                    poolCount + stagingCount, poolCount, stagingCount, released);
+                    cleared.size(), poolCount, stagingCount, released);
         } else {
-            log.info("[蓄单池] 已清空全部 {} 个订单（主池{} + 暂存区{}）", poolCount + stagingCount, poolCount, stagingCount);
+            log.info("[蓄单池] 已清空全部 {} 个订单（主池{} + 暂存区{}）", cleared.size(), poolCount, stagingCount);
         }
-        return poolCount + stagingCount;
+        return cleared;
     }
 
     // ==================== 统计 ====================
