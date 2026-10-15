@@ -11,6 +11,7 @@ import {
 } from "lucide-vue-next";
 import { getApiLogs } from "@/api/ops";
 import Drawer from "@/components/Drawer.vue";
+import DataTable, { type TableColumn } from "@/components/DataTable.vue";
 import {
   API_DESC_OPTIONS,
   type ApiLogItem,
@@ -69,6 +70,19 @@ const activeFilters = computed(() => {
   if (filter.startDate || filter.endDate) n++;
   return n;
 });
+
+// ==================== 表格列定义 ====================
+const logColumns: TableColumn[] = [
+  { key: "no", title: "#", width: "50px", align: "center" },
+  { key: "createTime", title: "调用时间", width: "150px", align: "center" },
+  { key: "apiPath", title: "API 路径", width: "260px", align: "center" },
+  { key: "apiDesc", title: "描述", width: "110px", align: "center" },
+  { key: "success", title: "结果", width: "90px", align: "center" },
+  { key: "durationMs", title: "耗时", width: "70px", align: "center" },
+  { key: "requestBody", title: "请求体", width: "160px", align: "center" },
+  { key: "errorMessage", title: "错误信息", width: "130px", align: "center" },
+  { key: "ops", title: "操作", width: "72px", align: "center" },
+];
 
 // ==================== 数据获取 ====================
 async function fetchData() {
@@ -282,19 +296,19 @@ if (typeof window !== "undefined") {
     <div class="kpi-row">
       <div class="kpi">
         <span class="kpi-label">总调用</span>
-        <span class="kpi-val">{{ total }}</span>
+        <span class="kpi-val num">{{ total }}</span>
       </div>
       <div class="kpi kpi-ok">
         <span class="kpi-label">成功</span>
-        <span class="kpi-val">{{ successCount }}</span>
+        <span class="kpi-val num">{{ successCount }}</span>
       </div>
       <div class="kpi kpi-fail">
         <span class="kpi-label">失败</span>
-        <span class="kpi-val">{{ failCount }}</span>
+        <span class="kpi-val num">{{ failCount }}</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">平均耗时</span>
-        <span class="kpi-val">{{ avgDuration }}<small>ms</small></span>
+        <span class="kpi-val num">{{ avgDuration }}<small>ms</small></span>
       </div>
     </div>
 
@@ -346,54 +360,47 @@ if (typeof window !== "undefined") {
 
     <!-- ====== 表格 ====== -->
     <div class="table-wrap">
-      <table class="table" :class="{ dim: loading }">
-        <thead>
-          <tr>
-            <th class="w-num">#</th>
-            <th class="w-time">调用时间</th>
-            <th class="w-path">API 路径</th>
-            <th class="w-desc">描述</th>
-            <th class="w-res">结果</th>
-            <th class="w-dur">耗时</th>
-            <th class="w-req">请求体</th>
-            <th class="w-err">错误信息</th>
-            <th class="w-op">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(row, idx) in pagedRows"
-            :key="row.id ?? idx"
-            :class="{ 'row-fail': row.success === 0 }"
-            @dblclick="openDetail(row)"
-          >
-            <td class="w-num mono">{{ (page - 1) * (pageSize || total) + idx + 1 }}</td>
-            <td class="w-time mono">{{ formatTime(row.createTime) }}</td>
-            <td class="w-path mono" :title="row.apiPath">{{ row.apiPath }}</td>
-            <td class="w-desc">{{ row.apiDesc }}</td>
-            <td class="w-res">
-              <span v-if="row.success === 1" class="badge badge-ok"><CheckCircle2 :size="12" /> 成功</span>
-              <span v-else class="badge badge-fail"><AlertCircle :size="12" /> 失败</span>
-            </td>
-            <td class="w-dur mono">
-              <span :class="'dur ' + durationClass(row.durationMs)">{{ row.durationMs }}ms</span>
-            </td>
-            <td class="w-req mono" :title="row.requestBody ?? ''">{{ truncate(row.requestBody, 55) }}</td>
-            <td class="w-err" :title="row.errorMessage ?? ''">
-              <span v-if="row.errorMessage" class="err-text">{{ truncate(row.errorMessage, 35) }}</span>
-              <span v-else>-</span>
-            </td>
-            <td class="w-op">
-              <button class="btn-sm" @click="openDetail(row)">
-                <Zap :size="12" /> 详情
-              </button>
-            </td>
-          </tr>
-          <tr v-if="pagedRows.length === 0 && !loading">
-            <td colspan="9" class="empty-cell">暂无数据</td>
-          </tr>
-        </tbody>
-      </table>
+      <DataTable
+        :columns="logColumns"
+        :rows="pagedRows"
+        :row-key="(r: any, idx: number) => r.id ?? idx"
+        :loading="loading"
+        sticky-header
+        :row-class="(r: any) => (r.success === 0 ? 'row-fail' : '')"
+        :empty-icon="Search"
+        empty-title="没有匹配的日志"
+        empty-hint="试试调整筛选条件或日期范围"
+        @row-dblclick="openDetail"
+      >
+        <template #cell-no="{ idx }">
+          <span class="mono">{{ (page - 1) * (pageSize || total) + idx + 1 }}</span>
+        </template>
+        <template #cell-createTime="{ row }">
+          <span class="mono">{{ formatTime(row.createTime) }}</span>
+        </template>
+        <template #cell-apiPath="{ row }">
+          <span class="mono" :title="row.apiPath">{{ row.apiPath }}</span>
+        </template>
+        <template #cell-success="{ row }">
+          <span v-if="row.success === 1" class="badge badge-ok"><CheckCircle2 :size="12" /> 成功</span>
+          <span v-else class="badge badge-fail"><AlertCircle :size="12" /> 失败</span>
+        </template>
+        <template #cell-durationMs="{ row }">
+          <span class="mono dur" :class="durationClass(row.durationMs)">{{ row.durationMs }}ms</span>
+        </template>
+        <template #cell-requestBody="{ row }">
+          <span class="mono" :title="row.requestBody ?? ''">{{ truncate(row.requestBody, 55) }}</span>
+        </template>
+        <template #cell-errorMessage="{ row }">
+          <span v-if="row.errorMessage" class="err-text">{{ truncate(row.errorMessage, 35) }}</span>
+          <span v-else>-</span>
+        </template>
+        <template #cell-ops="{ row }">
+          <button class="btn-sm" @click="openDetail(row)">
+            <Zap :size="12" /> 详情
+          </button>
+        </template>
+      </DataTable>
     </div>
 
     <!-- ====== 分页 ====== -->
@@ -646,51 +653,14 @@ if (typeof window !== "undefined") {
 
 /* ====== 表格 ====== */
 .table-wrap {
-  overflow-x: auto;
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
 }
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.table.dim { opacity: 0.6; pointer-events: none; }
-.table th {
-  text-align: center;
-  vertical-align: middle;
-  padding: 9px 10px;
-  color: var(--text-muted);
-  font-weight: 600;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  white-space: nowrap;
-}
-.table td {
-  text-align: center;
-  vertical-align: middle;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-.table tbody tr:hover { background: var(--surface-3); }
-.table tbody tr.row-fail { background: rgba(239, 68, 68, 0.04); }
-.table tbody tr.row-fail:hover { background: rgba(239, 68, 68, 0.08); }
-.empty-cell { padding: 40px !important; color: var(--text-muted); }
-
-.w-num { width: 50px; color: var(--text-muted); }
-.w-time { width: 150px; }
-.w-path { width: 260px; }
-.w-desc { width: 110px; }
-.w-res { width: 90px; }
-.w-dur { width: 70px; }
-.w-req { width: 160px; }
-.w-err { width: 130px; }
-.w-op { width: 72px; }
+/* 失败行高亮（DataTable 组件内行） */
+:deep(.dt-tbl tbody tr.row-fail) { background: rgba(239, 68, 68, 0.04); }
+:deep(.dt-tbl tbody tr.row-fail:hover) { background: rgba(239, 68, 68, 0.08); }
 
 .mono { font-family: "SF Mono", "Cascadia Code", "Consolas", monospace; font-size: 12.5px; }
 

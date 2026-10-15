@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, reactive, onMounted, onUnmounted } from "vue";
+import { ref, computed, onMounted, onUnmounted } from "vue";
 import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { LineChart, PieChart, BarChart } from "echarts/charts";
@@ -11,6 +11,7 @@ import { getAlarmList } from "@/api/plc";
 import { ALARM_LEVEL_META, ALARM_STATUS_META } from "@/types/plc";
 import type { PlcAlarm } from "@/types/plc";
 import type { OrderPoolSnapshot } from "@/types";
+import { useChartTheme, resolveCssVarRef } from "@/composables/useChartTheme";
 
 use([CanvasRenderer, LineChart, PieChart, BarChart, GridComponent, TooltipComponent, LegendComponent, GraphicComponent]);
 
@@ -47,51 +48,11 @@ function normalizeType(raw: any): string {
 }
 
 // ===== 主题色解析（echarts canvas 渲染不支持 CSS 变量，需解析为实际色值） =====
-const colors = reactive<Record<string, string>>({
-  primary: "#2563eb",
-  accent: "#06b6d4",
-  danger: "#ef4444",
-  warning: "#f59e0b",
-  success: "#10b981",
-  info: "#3b82f6",
-  text: "#0f172a",
-  text2: "#64748b",
-  muted: "#94a3b8",
-  border: "rgba(148,163,184,0.15)",
-  surface: "#ffffff",
-});
-function cssVar(name: string, fallback = ""): string {
-  try {
-    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return v || fallback;
-  } catch {
-    return fallback;
-  }
-}
-function resolveColors() {
-  const map: Record<string, string> = {
-    primary: "--primary",
-    accent: "--accent",
-    danger: "--danger",
-    warning: "--warning",
-    success: "--success",
-    info: "--info",
-    text: "--text",
-    text2: "--text-2",
-    muted: "--text-muted",
-    border: "--border",
-    surface: "--surface",
-  };
-  for (const k in map) {
-    const v = cssVar(map[k]);
-    if (v) colors[k] = v;
-  }
-}
+const { colors } = useChartTheme();
 function levelColor(lvl: string): string {
   const meta = ALARM_LEVEL_META[lvl] ?? ALARM_LEVEL_META.INFO;
   // meta.color 形如 "var(--danger)"，需提取变量名再解析为实际色值（canvas 渲染不支持 CSS 变量）
-  const m = /var\(\s*(--[^)]+)\s*\)/.exec(meta.color);
-  return m ? cssVar(m[1], "#94a3b8") : meta.color;
+  return resolveCssVarRef(meta.color);
 }
 
 // ===== 状态 =====
@@ -212,21 +173,14 @@ function onVisibility() {
   }
 }
 
-function onThemeChange() {
-  resolveColors();
-}
-
 onMounted(() => {
-  resolveColors();
   refreshAll();
   startPolling();
   document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("wcs-theme-changed", onThemeChange);
 });
 onUnmounted(() => {
   stopPolling();
   document.removeEventListener("visibilitychange", onVisibility);
-  window.removeEventListener("wcs-theme-changed", onThemeChange);
 });
 
 // ===== 图表配置 =====

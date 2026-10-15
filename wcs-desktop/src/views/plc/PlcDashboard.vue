@@ -29,10 +29,14 @@ import { getDevices, getVariables, readVarsBatch, writeVar, getActiveAlarms, get
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
+import { useChartTheme } from "@/composables/useChartTheme";
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
+
+const { cssVar, version: themeVer } = useChartTheme();
 
 type WidgetType = "card" | "status" | "gauge" | "switch" | "chart" | "alarm";
 interface Widget {
@@ -56,15 +60,7 @@ const statusMap = ref<Record<string, Record<string, any>>>({});
 const alarmMap = ref<Record<string, PlcAlarm[]>>({});
 const alarmCount = ref(0);
 
-// ECharts 颜色解析：canvas 不支持 CSS 变量，需解析为实际色值
-const themeVer = ref(0);
-function cssVar(name: string, fallback = ""): string {
-  try {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-  } catch {
-    return fallback;
-  }
-}
+// ECharts 颜色解析由 useChartTheme 统一提供（内部监听 wcs-theme-changed 自动刷新）
 
 // ==================== 持久化 ====================
 function loadStorage() {
@@ -242,16 +238,13 @@ function startPolling() {
   pollAlarms();
 }
 
-const onThemeChanged = () => themeVer.value++;
 onMounted(async () => {
   loadStorage();
   await loadDevices();
   startPolling();
-  window.addEventListener("wcs-theme-changed", onThemeChanged);
 });
 onBeforeUnmount(() => {
   clearTimers();
-  window.removeEventListener("wcs-theme-changed", onThemeChanged);
 });
 watch(filterDevice, async () => {
   if (filterDevice.value) await loadVars(filterDevice.value);
@@ -664,11 +657,12 @@ function fmtTime(v: any): string {
         <span class="panel-sub">拖拽卡片可排序 · 配置自动保存在本地</span>
       </div>
 
-      <div v-if="!visibleWidgets.length" class="empty-box">
-        <LayoutDashboard :size="40" />
-        <p>点击「添加卡片」创建监控卡片</p>
-        <p class="hint">支持实时数值 · 仪表盘 · 开关控制 · 趋势图 · 设备状态 · 实时告警</p>
-      </div>
+      <EmptyState
+        v-if="!visibleWidgets.length"
+        :icon="LayoutDashboard"
+        title="点击「添加卡片」创建监控卡片"
+        hint="支持实时数值 · 仪表盘 · 开关控制 · 趋势图 · 设备状态 · 实时告警"
+      />
 
       <div v-else class="dash-grid">
         <div
@@ -947,14 +941,6 @@ function fmtTime(v: any): string {
 }
 .ic-dash { color: var(--primary); }
 .panel-sub { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--text-muted); }
-
-.empty-box {
-  min-height: 260px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  color: var(--text-muted); font-size: 14px; text-align: center;
-}
-.empty-box p { margin: 0; }
-.empty-box .hint { font-size: 12px; color: var(--text-muted); }
 
 /* ==================== 卡片网格 ==================== */
 .dash-grid {

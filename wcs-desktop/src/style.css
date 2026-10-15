@@ -19,6 +19,9 @@
   --primary-soft: #e0ebff;
   --accent: #0891b2;
   --accent-soft: #d6f3f7;
+  --accent-brand: #f97316;
+  --accent-brand-600: #ea580c;
+  --accent-brand-soft: #ffedd5;
 
   --success: #16a34a;
   --success-soft: #dcfce7;
@@ -63,6 +66,9 @@
   --primary-soft: rgba(59, 130, 246, 0.15);
   --accent: #22d3ee;
   --accent-soft: rgba(34, 211, 238, 0.12);
+  --accent-brand: #fb923c;
+  --accent-brand-600: #f97316;
+  --accent-brand-soft: rgba(251, 146, 60, 0.14);
 
   --success: #4ade80;
   --success-soft: rgba(74, 222, 128, 0.12);
@@ -276,6 +282,83 @@ select:focus {
 
 .mono {
   font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* ===== 数字字体：监控数字用 tabular-nums，避免轮询刷新时宽度抖动 ===== */
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  letter-spacing: 0.02em;
+}
+
+/* ===== 键盘焦点可见性（无障碍） ===== */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.btn:focus-visible,
+.input:focus-visible,
+select:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ===== 骨架屏 ===== */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-3);
+  border-radius: 6px;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(148, 163, 184, 0.14),
+    transparent
+  );
+  animation: skeletonShimmer 1.4s infinite;
+}
+@keyframes skeletonShimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ===== 通用空状态 ===== */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.empty-state .empty-ic {
+  color: var(--border-strong);
+  margin-bottom: 4px;
+}
+.empty-state .empty-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  margin: 0;
+}
+.empty-state .empty-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0;
 }
 
 .fade-enter-active,
@@ -285,4 +368,16 @@ select:focus {
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+
+/* ===== 动效降级：尊重系统偏好 ===== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

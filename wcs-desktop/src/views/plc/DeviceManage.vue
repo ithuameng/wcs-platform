@@ -38,6 +38,7 @@ import {
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import DataTable, { type TableColumn } from "@/components/DataTable.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 import { usePlcNav } from "@/composables/usePlcNav";
@@ -106,19 +107,21 @@ const filtered = computed(() => {
 });
 
 // ==================== 选择 ====================
-const selected = ref<Set<string>>(new Set());
-function toggleSelect(code: string) {
-  const s = new Set(selected.value);
-  s.has(code) ? s.delete(code) : s.add(code);
-  selected.value = s;
-}
-const allChecked = computed(
-  () => filtered.value.length > 0 && filtered.value.every((d) => selected.value.has(d.deviceCode))
-);
-function toggleAll() {
-  if (allChecked.value) selected.value = new Set();
-  else selected.value = new Set(filtered.value.map((d) => d.deviceCode));
-}
+// 由 DataTable 组件内部管理选中集合，通过 v-model:selected 双向同步
+const selected = ref<Set<string | number>>(new Set());
+
+// ==================== 表格列定义 ====================
+const dmColumns: TableColumn[] = [
+  { key: "deviceCode", title: "设备编码", tdClass: "mono" },
+  { key: "deviceName", title: "名称" },
+  { key: "protocol", title: "协议" },
+  { key: "plcType", title: "型号" },
+  { key: "address", title: "地址", tdClass: "mono" },
+  { key: "productCode", title: "产品" },
+  { key: "groupName", title: "分组" },
+  { key: "status", title: "状态" },
+  { key: "ops", title: "操作" },
+];
 
 // ==================== 操作 ====================
 const busyOps = ref<Set<string>>(new Set());
@@ -203,7 +206,7 @@ async function onConnectAll() {
 async function onBatchConnect() {
   if (!selected.value.size) return toast("info", "请先勾选设备");
   runOp("batch", "conn", async () => {
-    const r = await batchConnect([...selected.value]);
+    const r = await batchConnect([...selected.value] as string[]);
     selected.value = new Set();
     if (r.failed?.length) {
       toast("info", `成功 ${r.success?.length ?? 0}，失败 ${r.failed.length}：${r.failed.join("; ")}`);
@@ -217,7 +220,7 @@ async function onBatchConnect() {
 async function onBatchDisconnect() {
   if (!selected.value.size) return toast("info", "请先勾选设备");
   runOp("batch", "disc", async () => {
-    const r = await batchDisconnect([...selected.value]);
+    const r = await batchDisconnect([...selected.value] as string[]);
     selected.value = new Set();
     toast("success", `已断开 ${r.success?.length ?? 0} 台设备`);
     return { success: true };
@@ -342,7 +345,7 @@ async function applyGroup() {
   if (!name) return toast("error", "请输入分组名称");
   groupSubmitting.value = true;
   try {
-    const r = await setDeviceGroup([...selected.value], name);
+    const r = await setDeviceGroup([...selected.value] as string[], name);
     if (r?.success === false) toast("error", r.message || "设置失败");
     else {
       toast("success", `已将 ${selected.value.size} 台设备归入「${name}」`);
@@ -417,75 +420,64 @@ async function applyGroup() {
     </div>
 
     <!-- 表格 -->
-    <div class="card table-wrap">
-      <table class="tbl">
-        <thead>
-          <tr>
-            <th class="chk"><input type="checkbox" :checked="allChecked" @change="toggleAll" /></th>
-            <th>设备编码</th>
-            <th>名称</th>
-            <th>协议</th>
-            <th>型号</th>
-            <th>地址</th>
-            <th>产品</th>
-            <th>分组</th>
-            <th>状态</th>
-            <th class="th-ops">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="d in filtered" :key="d.deviceCode" :class="{ selected: selected.has(d.deviceCode) }">
-            <td class="chk"><input type="checkbox" :checked="selected.has(d.deviceCode)" @change="toggleSelect(d.deviceCode)" /></td>
-            <td class="mono code">{{ d.deviceCode }}</td>
-            <td>{{ d.deviceName }}</td>
-            <td>
-              <span class="badge" :class="d.protocol === 'S7' ? 'badge-primary' : 'badge-warning'">
-                {{ PLC_PROTOCOL_TEXT[d.protocol] || d.protocol }}
-              </span>
-            </td>
-            <td class="muted">{{ d.plcType || "-" }}</td>
-            <td class="mono">{{ d.ip }}:{{ d.port }}</td>
-            <td class="muted">{{ d.productCode || "-" }}</td>
-            <td>
-              <span v-if="d.groupName" class="badge badge-muted">{{ d.groupName }}</span>
-              <span v-else class="muted">未分组</span>
-            </td>
-            <td>
-              <span class="conn" :class="d.connected ? 'on' : 'off'">
-                <span class="dot" />
-                {{ d.connected ? "在线" : "离线" }}
-              </span>
-              <span v-if="!d.enabled" class="badge badge-muted">停用</span>
-            </td>
-            <td class="th-ops">
-              <div class="row-ops">
-                <template v-if="d.connected">
-                  <button class="op" title="断开" :disabled="isBusy('disc', d.deviceCode)" @click="onDisconnect(d)">
-                    <WifiOff :size="14" />
-                  </button>
-                  <button class="op" title="重连" :disabled="isBusy('recon', d.deviceCode)" @click="onReconnect(d)">
-                    <RefreshCw :size="14" />
-                  </button>
-                </template>
-                <button v-else class="op op-conn" title="连接" :disabled="isBusy('conn', d.deviceCode)" @click="onConnect(d)">
-                  <Wifi :size="14" />
-                </button>
-                <button class="op" title="查看点表" @click="onViewVars(d)"><ListTree :size="14" /></button>
-                <button class="op" title="编辑" @click="openEdit(d)"><Pencil :size="14" /></button>
-                <button class="op op-danger" title="删除" @click="onDelete(d)"><Trash2 :size="14" /></button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="!filtered.length">
-            <td colspan="10" class="empty-cell">
-              <div class="empty">
-                <Cpu :size="30" />
-                {{ devices.length ? "没有符合筛选条件的设备" : "暂无设备，点击「新增设备」创建" }}
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="card">
+      <DataTable
+        :columns="dmColumns"
+        :rows="filtered"
+        :row-key="(d: any) => d.deviceCode"
+        selectable
+        v-model:selected="selected"
+        :loading="loading"
+        :empty-icon="Cpu"
+        :empty-title="devices.length ? '没有符合筛选条件的设备' : '暂无设备，点击「新增设备」创建'"
+      >
+        <template #cell-deviceCode="{ row }">
+          <span class="mono code">{{ row.deviceCode }}</span>
+        </template>
+        <template #cell-protocol="{ row }">
+          <span class="badge" :class="row.protocol === 'S7' ? 'badge-primary' : 'badge-warning'">
+            {{ PLC_PROTOCOL_TEXT[row.protocol] || row.protocol }}
+          </span>
+        </template>
+        <template #cell-plcType="{ row }">
+          <span class="muted">{{ row.plcType || "-" }}</span>
+        </template>
+        <template #cell-address="{ row }">
+          <span class="mono">{{ row.ip }}:{{ row.port }}</span>
+        </template>
+        <template #cell-productCode="{ row }">
+          <span class="muted">{{ row.productCode || "-" }}</span>
+        </template>
+        <template #cell-groupName="{ row }">
+          <span v-if="row.groupName" class="badge badge-muted">{{ row.groupName }}</span>
+          <span v-else class="muted">未分组</span>
+        </template>
+        <template #cell-status="{ row }">
+          <span class="conn" :class="row.connected ? 'on' : 'off'">
+            <span class="dot" />
+            {{ row.connected ? "在线" : "离线" }}
+          </span>
+          <span v-if="!row.enabled" class="badge badge-muted">停用</span>
+        </template>
+        <template #cell-ops="{ row }">
+          <div class="row-ops">
+            <template v-if="row.connected">
+              <button class="op" title="断开" :disabled="isBusy('disc', row.deviceCode)" @click="onDisconnect(row)">
+                <WifiOff :size="14" />
+              </button>
+              <button class="op" title="重连" :disabled="isBusy('recon', row.deviceCode)" @click="onReconnect(row)">
+                <RefreshCw :size="14" />
+              </button>
+            </template>
+            <button v-else class="op op-conn" title="连接" :disabled="isBusy('conn', row.deviceCode)" @click="onConnect(row)">
+              <Wifi :size="14" />
+            </button>
+            <button class="op" title="查看点表" @click="onViewVars(row)"><ListTree :size="14" /></button>
+            <button class="op" title="编辑" @click="openEdit(row)"><Pencil :size="14" /></button>
+            <button class="op op-danger" title="删除" @click="onDelete(row)"><Trash2 :size="14" /></button>
+          </div>
+        </template>
+      </DataTable>
     </div>
 
     <!-- 分组快捷面板 -->
@@ -711,30 +703,6 @@ async function applyGroup() {
 .btn-sm { padding: 4px 10px; font-size: 12.5px; }
 .btn-clear { color: var(--text-2); }
 
-.table-wrap { overflow: auto; }
-.tbl {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.tbl th {
-  text-align: left;
-  padding: 10px 12px;
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.tbl td {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-.tbl tbody tr:hover { background: var(--surface-2); }
-.tbl tbody tr.selected { background: var(--primary-soft); }
-.chk { width: 36px; }
 .code { font-weight: 600; color: var(--text); }
 .muted { color: var(--text-muted); }
 /* 操作列与其他列一致左对齐 */
@@ -777,20 +745,6 @@ async function applyGroup() {
 .conn.off { color: var(--text-muted); }
 .conn.off .dot { background: var(--text-muted); }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-
-td.empty-cell { padding: 0; }
-.empty {
-  text-align: center;
-  padding: 24px 0;
-  color: var(--text-muted);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 120px;
-  white-space: normal;
-}
 
 .group-strip {
   display: flex;
