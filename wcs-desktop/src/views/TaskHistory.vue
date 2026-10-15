@@ -328,9 +328,6 @@ onMounted(refresh);
         <button class="btn-mini" @click="onFilterChange">搜索</button>
         <button class="btn-mini ghost" @click="filterType = ''; filterStatus = ''; filterTaskNo = ''; refresh()">重置</button>
       </div>
-      <div class="actions">
-        <button class="btn-mini" @click="refresh()">刷新</button>
-      </div>
     </div>
 
     <div v-if="offline" class="offline-bar">
@@ -521,12 +518,6 @@ onMounted(refresh);
   align-items: center;
 }
 .filters {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.actions {
   display: flex;
   gap: 6px;
   align-items: center;
