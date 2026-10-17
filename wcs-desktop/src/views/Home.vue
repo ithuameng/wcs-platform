@@ -337,14 +337,6 @@ function drawBase(g: CanvasRenderingContext2D, t: number) {
     g.lineWidth = 1;
     rr(g, r.x, r.y + dy, r.w, r.h, 3);
     g.stroke();
-    g.strokeStyle = rgba(C.border, 0.6 * p);
-    for (let k = 1; k < 4; k++) {
-      const x = r.x + (r.w / 4) * k;
-      g.beginPath();
-      g.moveTo(x, r.y + dy + 4);
-      g.lineTo(x, r.y + dy + r.h - 4);
-      g.stroke();
-    }
   }
 
   // 4. 通道：沿路径"描"出来，笔尖带移动光点
