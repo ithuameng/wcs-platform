@@ -11,10 +11,6 @@ const FONT = 'system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-seri
 const wrapRef = ref<HTMLDivElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 
-// ==================== 欢迎语 ====================
-const BRAND_TITLE = "欢迎使用智能仓储控制系统";
-const BRAND_SUB = "Welcome to the Intelligent Warehouse Control System";
-
 let ctx: CanvasRenderingContext2D | null = null;
 let staticLayer: HTMLCanvasElement | null = null;
 let ro: ResizeObserver | null = null;
@@ -92,6 +88,10 @@ function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: num
 let warehouse: Rect = { x: 0, y: 0, w: 0, h: 0 };
 let pipeArea: Rect = { x: 0, y: 0, w: 0, h: 0 };
 let iotArea: Rect = { x: 0, y: 0, w: 0, h: 0 };
+/** 三个分区的外框（内容区在其内部再内缩） */
+let panels: { title: string; x: number; y: number; w: number; h: number }[] = [];
+/** 物联覆盖圈半径：按区域短边取，避免区域变高后被拉成细长椭圆 */
+let iotR = 0;
 
 let racks: Rect[] = [];
 let routes: Pt[][] = [];
@@ -122,27 +122,49 @@ function dist(a: Pt, b: Pt) {
 function buildScene() {
   seed = 20240917;
   const pad = 14;
-  const titleH = 18;
+  const headH = 24; // 面板标题条高度
+  const ipad = 10;  // 面板内边距
 
-  // 顶部为欢迎语让出空白，画面主体不与其重叠
-  const headSpace = H < 460 ? 70 : 90;
-  const avail = H - pad * 2 - headSpace - titleH * 2 - 20;
-  let bottomH = clamp(avail * 0.32, 92, 150);
-  let wh = avail - bottomH;
-  if (wh < 90) {
-    const d = 90 - wh;
-    wh = 90;
-    bottomH = Math.max(70, bottomH - d);
+  // 欢迎语已移除，顶部只留常规内边距，内容区向上顶满
+  const wy = pad;
+  const availH = Math.max(60, H - wy - pad);
+  const inner = Math.max(60, W - pad * 2);
+  const colGap = 16; // 左右两列间距
+  const rowGap = 14; // 左列内部：AGV 图与编排链路的间距
+
+  // 左列占一半：上为 AGV 路线图，下为任务编排链路；右列整列给设备物联
+  let leftW = (inner - colGap) * 0.5;
+  let rightW = inner - colGap - leftW;
+  // 容器极窄时等分退化，避免两列最小宽度相加后溢出
+  if (leftW < 80 || rightW < 80) {
+    leftW = Math.max(20, (inner - colGap) / 2);
+    rightW = leftW;
+  }
+  let bottomH = clamp(availH * 0.3, 92, 140);
+  let wh = availH - rowGap - bottomH;
+  if (wh < 120) {
+    bottomH = clamp(availH - rowGap - 120, 80, bottomH);
+    wh = Math.max(80, availH - rowGap - bottomH);
   }
 
-  const wy = pad + headSpace + titleH;
-  warehouse = { x: pad, y: wy, w: Math.max(60, W - pad * 2), h: wh };
-
-  const by = wy + wh + 20 + titleH;
-  const inner = Math.max(60, W - pad * 2);
-  const pw = inner * 0.56;
-  pipeArea = { x: pad, y: by, w: pw, h: bottomH };
-  iotArea = { x: pad + pw + 16, y: by, w: Math.max(60, inner - pw - 16), h: bottomH };
+  panels = [
+    { title: "仓储平面 · AGV 执行路径", x: pad, y: wy, w: leftW, h: wh },
+    { title: "任务编排链路", x: pad, y: wy + wh + rowGap, w: leftW, h: bottomH },
+    { title: "设备物联", x: pad + leftW + colGap, y: wy, w: rightW, h: availH },
+  ];
+  // 内容区：面板内缩，标题条占顶部
+  const inset = (i: number): Rect => {
+    const p = panels[i];
+    return {
+      x: p.x + ipad,
+      y: p.y + headH,
+      w: Math.max(40, p.w - ipad * 2),
+      h: Math.max(40, p.h - headH - ipad),
+    };
+  };
+  warehouse = inset(0);
+  pipeArea = inset(1);
+  iotArea = inset(2);
 
   // ---- 货架 ----
   racks = [];
@@ -224,16 +246,16 @@ function buildScene() {
   }
 
   // ---- IoT ----
+  // 右列是整列高度，覆盖圈按短边取值，避免区域变高后被拉成细长椭圆
   iotHub = { x: iotArea.x + iotArea.w / 2, y: iotArea.y + iotArea.h / 2 };
+  iotR = Math.max(26, Math.min(iotArea.w, iotArea.h) * 0.3);
   iotNodes = [];
-  const rx = iotArea.w * 0.34;
-  const ry = iotArea.h * 0.3;
-  for (let i = 0; i < 8; i++) {
-    const ang = (i / 8) * Math.PI * 2 + 0.25;
-    const k = 0.75 + rnd() * 0.35;
+  for (let i = 0; i < 10; i++) {
+    const ang = (i / 10) * Math.PI * 2 + 0.25;
+    const k = 0.78 + rnd() * 0.3;
     iotNodes.push({
-      x: iotHub.x + Math.cos(ang) * rx * k,
-      y: iotHub.y + Math.sin(ang) * ry * k,
+      x: iotHub.x + Math.cos(ang) * iotR * 1.12 * k,
+      y: iotHub.y + Math.sin(ang) * iotR * 1.04 * k,
       phase: rnd(),
     });
   }
@@ -241,7 +263,7 @@ function buildScene() {
 
 // ==================== 静态层（网格 / 货架 / 文字，只重建不重绘） ====================
 /** 入场总时长（秒）：分阶段把场景逐层"画"出来 */
-const INTRO_DUR = 3;
+const INTRO_DUR = 1.6;
 let introDone = false;
 
 function seg(t: number, start: number, dur: number): number {
@@ -291,21 +313,20 @@ function drawBase(g: CanvasRenderingContext2D, t: number) {
     }
   }
 
-  // 2. 区标题
-  const pTitle = seg(t, 0.3, 0.5);
-  if (pTitle > 0) {
+  // 2. 分区标题：面板底色和边框都不要，只留文字标签
+  const pPanel = easeOut(seg(t, 0.06, 0.34));
+  if (pPanel > 0) {
     g.font = `600 11px ${FONT}`;
     g.textAlign = "left";
+    g.textBaseline = "middle";
+    g.fillStyle = rgba(C.muted, 0.95 * pPanel);
+    for (const p of panels) g.fillText(p.title, p.x, p.y + 8);
     g.textBaseline = "alphabetic";
-    g.fillStyle = rgba(C.muted, 0.95 * pTitle);
-    g.fillText("仓储平面 · AGV 执行路径", warehouse.x + 2, warehouse.y - 6);
-    g.fillText("任务编排链路", pipeArea.x + 2, pipeArea.y - 6);
-    g.fillText("设备物联", iotArea.x + 2, iotArea.y - 6);
   }
 
-  // 3. 货架：逐块淡入 + 轻微上浮
+  // 3. 货架：逐块淡入 + 轻微上浮（左列起点，与右列同时开始）
   for (let i = 0; i < racks.length; i++) {
-    const p = easeOut(seg(t, 0.3 + i * 0.034, 0.4));
+    const p = easeOut(seg(t, 0.2 + i * 0.026, 0.34));
     if (p <= 0) continue;
     const r = racks[i];
     const dy = (1 - p) * 6;
@@ -329,7 +350,7 @@ function drawBase(g: CanvasRenderingContext2D, t: number) {
   // 4. 通道：沿路径"描"出来，笔尖带移动光点
   g.lineJoin = "round";
   for (let i = 0; i < routes.length; i++) {
-    const p = easeOut(seg(t, 0.95 + i * 0.12, 0.6));
+    const p = easeOut(seg(t, 0.5 + i * 0.055, 0.5));
     if (p <= 0) continue;
     g.strokeStyle = rgba(C.border, p);
     g.lineWidth = 1.4;
@@ -347,7 +368,7 @@ function drawBase(g: CanvasRenderingContext2D, t: number) {
 
   // 5. 接驳位
   for (let i = 0; i < docks.length; i++) {
-    const p = easeOut(seg(t, 1.4 + i * 0.06, 0.3));
+    const p = easeOut(seg(t, 0.74 + i * 0.028, 0.26));
     if (p <= 0) continue;
     const d = docks[i];
     g.fillStyle = rgba(C.muted, 0.6 * p);
@@ -355,12 +376,12 @@ function drawBase(g: CanvasRenderingContext2D, t: number) {
     g.fill();
   }
 
-  // 6. 编排节点
+  // 6. 编排节点（左列下半部分，与右列物联同时展开）
   g.font = `500 11px ${FONT}`;
   g.textAlign = "center";
   g.textBaseline = "middle";
   for (let i = 0; i < pipeNodes.length; i++) {
-    const p = easeOut(seg(t, 1.75 + i * 0.09, 0.35));
+    const p = easeOut(seg(t, 0.24 + i * 0.05, 0.34));
     if (p <= 0) continue;
     const nd = pipeNodes[i];
     const dy = (1 - p) * 6;
@@ -377,7 +398,7 @@ function drawBase(g: CanvasRenderingContext2D, t: number) {
 
   // 7. 编排连线：从左往右画出
   if (pipeNodes.length > 1) {
-    const p = easeOut(seg(t, 1.9, 0.45));
+    const p = easeOut(seg(t, 0.4, 0.38));
     if (p > 0) {
       const first = pipeNodes[0];
       const last = pipeNodes[pipeNodes.length - 1];
@@ -392,26 +413,32 @@ function drawBase(g: CanvasRenderingContext2D, t: number) {
     }
   }
 
-  // 8. IoT 覆盖范围圈：由内向外展开
-  const pRing = easeOut(seg(t, 2, 0.45));
+  // 8. IoT 覆盖范围圈：由内向外展开（右列，与左列编排链路同时开始）
+  const pRing = easeOut(seg(t, 0.24, 0.4));
   if (pRing > 0) {
     g.strokeStyle = rgba(C.border, 0.9 * pRing);
     g.lineWidth = 1;
     g.setLineDash([3, 5]);
     g.beginPath();
-    g.ellipse(iotHub.x, iotHub.y, iotArea.w * 0.42 * pRing, iotArea.h * 0.38 * pRing, 0, 0, Math.PI * 2);
+    g.ellipse(iotHub.x, iotHub.y, iotR * 1.5 * pRing, iotR * 1.4 * pRing, 0, 0, Math.PI * 2);
     g.stroke();
     g.setLineDash([]);
   }
 
   // 9. IoT 节点：从网关"弹出"到位
   for (let i = 0; i < iotNodes.length; i++) {
-    const p = easeOut(seg(t, 2 + i * 0.045, 0.28));
+    const p = easeOut(seg(t, 0.3 + i * 0.026, 0.26));
     if (p <= 0) continue;
     const nd = iotNodes[i];
     g.fillStyle = rgba(C.accent, 0.5 * p);
     g.beginPath();
-    g.arc(iotHub.x + (nd.x - iotHub.x) * p, iotHub.y + (nd.y - iotHub.y) * p, 2.3, 0, Math.PI * 2);
+    g.arc(
+      iotHub.x + (nd.x - iotHub.x) * p,
+      iotHub.y + (nd.y - iotHub.y) * p,
+      clamp(iotR * 0.075, 2, 3.6) * p,
+      0,
+      Math.PI * 2,
+    );
     g.fill();
   }
 }
@@ -536,21 +563,24 @@ function drawPipeline(t: number) {
 
 function drawIot(t: number) {
   if (!ctx) return;
+  // 网关脉冲与节点尺寸都跟着 iotR 缩放，区域变高变大时才不会显得空
+  const hubR = clamp(iotR * 0.17, 4, 7);
+  const ndR = clamp(iotR * 0.075, 2, 3.6);
   for (let k = 0; k < 2; k++) {
     const ph = ((t + k * 1.8) % 3.6) / 3.6;
     ctx.strokeStyle = rgba(C.accent, (1 - ph) * 0.3);
     ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.arc(iotHub.x, iotHub.y, 6 + ph * 18, 0, Math.PI * 2);
+    ctx.arc(iotHub.x, iotHub.y, hubR * 1.2 + ph * iotR * 0.62, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.fillStyle = rgba(C.accent, 0.85);
   ctx.beginPath();
-  ctx.arc(iotHub.x, iotHub.y, 5, 0, Math.PI * 2);
+  ctx.arc(iotHub.x, iotHub.y, hubR, 0, Math.PI * 2);
   ctx.fill();
 
   for (const nd of iotNodes) {
-    const br = 2.3 + 0.7 * Math.sin((t / 2.4 + nd.phase) * Math.PI * 2);
+    const br = ndR + ndR * 0.3 * Math.sin((t / 2.4 + nd.phase) * Math.PI * 2);
     ctx.fillStyle = rgba(C.accent, 0.55);
     ctx.beginPath();
     ctx.arc(nd.x, nd.y, br, 0, Math.PI * 2);
@@ -561,7 +591,7 @@ function drawIot(t: number) {
       const k = ph / 0.32;
       ctx.fillStyle = rgba(C.accent, Math.sin(Math.PI * k) * 0.55);
       ctx.beginPath();
-      ctx.arc(nd.x + (iotHub.x - nd.x) * k, nd.y + (iotHub.y - nd.y) * k, 1.8, 0, Math.PI * 2);
+      ctx.arc(nd.x + (iotHub.x - nd.x) * k, nd.y + (iotHub.y - nd.y) * k, ndR * 0.7, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -574,7 +604,7 @@ function drawFrame() {
   // 入场阶段：全量重绘底图，动态元素在最后统一淡入
   if (!introDone) {
     drawBase(ctx, t);
-    const a = seg(t, 2.6, 0.4);
+    const a = seg(t, 0.85, 0.4);
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
@@ -723,12 +753,6 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="home-viz">
-    <div class="viz-greet">
-      <div class="greet-hi">{{ BRAND_TITLE }}</div>
-      <div class="greet-line"></div>
-      <div class="greet-sub">{{ BRAND_SUB }}</div>
-    </div>
-
     <div ref="wrapRef" class="viz-canvas-wrap">
       <canvas ref="canvasRef" class="viz-canvas" />
     </div>
@@ -740,60 +764,6 @@ onBeforeUnmount(() => {
   height: 100%;
   min-height: 0;
   position: relative;
-}
-
-.viz-greet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 86px;
-  z-index: 1;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-}
-.greet-hi {
-  font-size: 23px;
-  font-weight: 700;
-  letter-spacing: 3px;
-  line-height: 1.35;
-  color: var(--text);
-}
-.greet-line {
-  width: 44px;
-  height: 2px;
-  border-radius: 2px;
-  margin: 9px 0 8px;
-  background: var(--border-strong);
-}
-.greet-sub {
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 1.4px;
-  color: var(--text-muted);
-}
-
-/* 入场：淡入 + 轻微上浮，逐项错开（ease-out） */
-.viz-greet > * {
-  animation: greet-in 380ms cubic-bezier(0.215, 0.61, 0.355, 1) both;
-}
-.greet-line { animation-delay: 60ms; }
-.greet-sub { animation-delay: 120ms; }
-@keyframes greet-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
-/* 减弱动效：去掉位移，只保留淡入 */
-@keyframes greet-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .viz-greet > * { animation: greet-fade 240ms ease-out both; }
 }
 
 .viz-canvas-wrap {
