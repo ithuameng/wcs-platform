@@ -84,7 +84,11 @@ function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: num
   g.closePath();
 }
 
-// ==================== 场景数据 ====================
+// ==================== 第一排：欢迎词（HTML 层） ====================
+const BRAND_TITLE = "欢迎使用智能仓储控制系统";
+const BRAND_SUB = "Welcome to the Intelligent Warehouse Control System";
+
+// ==================== 场景数据（第二排，canvas 绘制） ====================
 let warehouse: Rect = { x: 0, y: 0, w: 0, h: 0 };
 let pipeArea: Rect = { x: 0, y: 0, w: 0, h: 0 };
 let iotArea: Rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -125,7 +129,7 @@ function buildScene() {
   const headH = 24; // 面板标题条高度
   const ipad = 10;  // 面板内边距
 
-  // 欢迎语已移除，顶部只留常规内边距，内容区向上顶满
+  // canvas 只负责第二排（2/3 高度），欢迎词在第一排的 HTML 层
   const wy = pad;
   const availH = Math.max(60, H - wy - pad);
   const inner = Math.max(60, W - pad * 2);
@@ -300,18 +304,7 @@ function strokeRoutePartial(g: CanvasRenderingContext2D, ri: number, p: number):
 function drawBase(g: CanvasRenderingContext2D, t: number) {
   g.clearRect(0, 0, W, H);
 
-  // 1. 底噪网格淡入
-  const pGrid = easeOut(seg(t, 0, 0.5));
-  if (pGrid > 0) {
-    g.strokeStyle = rgba(C.border, 0.5 * pGrid);
-    g.lineWidth = 1;
-    for (let x = 0; x <= W; x += 28) {
-      g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke();
-    }
-    for (let y = 0; y <= H; y += 28) {
-      g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke();
-    }
-  }
+  // 1. 底噪网格：已移到 .home-viz 的 CSS 背景，两排共用一层，衔接处不断线
 
   // 2. 分区标题：面板底色和边框都不要，只留文字标签
   const pPanel = easeOut(seg(t, 0.06, 0.34));
@@ -745,6 +738,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="home-viz">
+    <!-- 第一排：1/3 高度，欢迎词居中 -->
+    <header class="viz-greet">
+      <div class="greet-left">
+        <h1 class="greet-hi">{{ BRAND_TITLE }}</h1>
+        <div class="greet-line"></div>
+        <p class="greet-sub">{{ BRAND_SUB }}</p>
+      </div>
+    </header>
+
+    <!-- 第二排：2/3 高度，左列仓储平面 + 编排链路，右列设备物联 -->
     <div ref="wrapRef" class="viz-canvas-wrap">
       <canvas ref="canvasRef" class="viz-canvas" />
     </div>
@@ -752,18 +755,83 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 两排共用一个卡片：边框 / 圆角 / 底色都提到这一层，两排内部不再各自起背景 */
 .home-viz {
   height: 100%;
   min-height: 0;
-  position: relative;
-}
-
-.viz-canvas-wrap {
-  height: 100%;
-  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface);
+  overflow: hidden;
+  background-color: var(--surface);
+  /* 底噪网格：铺满整张卡片（含第一排），两排共用一层 */
+  background-image:
+    repeating-linear-gradient(to right, var(--grid-line, var(--border)) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(to bottom, var(--grid-line, var(--border)) 0 1px, transparent 1px 28px);
+}
+/* 支持 color-mix 时用 50% 透明度的 border，与原先 canvas 里的 0.5 alpha 一致 */
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .home-viz {
+    --grid-line: color-mix(in srgb, var(--border) 50%, transparent);
+  }
+}
+
+/* ==================== 第一排（1/3） ==================== */
+.viz-greet {
+  flex: 0 0 33.333%;
+  min-height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  text-align: center;
+}
+.greet-left { min-width: 0; }
+.greet-hi {
+  margin: 0;
+  /* 第一排有 1/3 高度，标题跟着视口高度放大，矮屏不至于挤、大屏不至于空 */
+  font-size: clamp(24px, 3.2vh, 34px);
+  font-weight: 700;
+  letter-spacing: 3px;
+  /* 补偿末字后的字距，保证整行真正居中 */
+  text-indent: 3px;
+  line-height: 1.3;
+  color: var(--text);
+}
+.greet-line {
+  width: 56px;
+  height: 2px;
+  border-radius: 2px;
+  margin: 12px auto 10px;
+  background: var(--border-strong);
+}
+.greet-sub {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 1.4px;
+  text-indent: 1.4px;
+  color: var(--text-muted);
+}
+
+/* 入场：淡入 + 轻微上浮 */
+.viz-greet > * {
+  animation: greet-in 380ms cubic-bezier(0.215, 0.61, 0.355, 1) both;
+}
+@keyframes greet-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viz-greet > * { animation: none; }
+}
+
+/* ==================== 第二排（2/3） ==================== */
+.viz-canvas-wrap {
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
 }
 .viz-canvas {
