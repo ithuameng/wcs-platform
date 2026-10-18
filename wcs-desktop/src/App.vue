@@ -814,7 +814,11 @@ onUnmounted(() => {
 
       <!-- 内容区 -->
       <div v-if="!splitMode" class="content">
-        <component :is="pages[active]" :title="activeLabel" />
+        <Transition name="page-slide" mode="out-in">
+          <div :key="active" class="page-shell">
+            <component :is="pages[active]" :title="activeLabel" />
+          </div>
+        </Transition>
       </div>
       <div v-else class="content-split">
         <div
@@ -823,7 +827,11 @@ onUnmounted(() => {
           :style="{ width: splitRatio + '%' }"
           @click="switchPane('left')"
         >
-          <component :is="pages[leftActive]" :title="leftLabel" />
+          <Transition name="page-slide" mode="out-in">
+            <div :key="leftActive" class="page-shell">
+              <component :is="pages[leftActive]" :title="leftLabel" />
+            </div>
+          </Transition>
         </div>
         <div class="split-divider" @mousedown="onSplitterMouseDown">
           <div class="divider-handle" />
@@ -834,7 +842,11 @@ onUnmounted(() => {
           style="flex: 1"
           @click="switchPane('right')"
         >
-          <component :is="pages[rightActive]" :title="rightLabel" />
+          <Transition name="page-slide" mode="out-in">
+            <div :key="rightActive" class="page-shell">
+              <component :is="pages[rightActive]" :title="rightLabel" />
+            </div>
+          </Transition>
         </div>
       </div>
     </div>
@@ -1257,7 +1269,40 @@ onUnmounted(() => {
   min-width: 0;
   min-height: 0;
   padding: 18px 22px;
-  overflow: auto;
+  /* 横向隐藏：页面切换时旧页向右位移，避免短暂出现横向滚动条 */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* ===== 页面切换过渡：新页从左滑入，旧页继续向右淡出（整体左→右） ===== */
+.page-shell {
+  height: 100%;
+}
+.page-slide-enter-active {
+  transition:
+    opacity 0.24s cubic-bezier(0.22, 0.61, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.page-slide-leave-active {
+  transition: opacity 0.14s ease-in, transform 0.14s ease-in;
+}
+.page-slide-enter-from {
+  opacity: 0;
+  transform: translateX(-24px);
+}
+.page-slide-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-slide-enter-active,
+  .page-slide-leave-active {
+    transition: opacity 0.15s linear;
+  }
+  .page-slide-enter-from,
+  .page-slide-leave-to {
+    transform: none;
+  }
 }
 
 /* ===== 分屏模式 ===== */
@@ -1270,7 +1315,8 @@ onUnmounted(() => {
 }
 .split-pane {
   min-width: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 18px;
   transition: border-color 0.15s;
   border: 2px solid transparent;
