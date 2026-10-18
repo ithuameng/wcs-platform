@@ -11,7 +11,7 @@
         <version>3.0.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>wcs-module</artifactId>
+    <artifactId>wcs-components</artifactId>
     <packaging>pom</packaging>
 
     <name>WCS Module</name>

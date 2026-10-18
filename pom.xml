@@ -34,7 +34,7 @@
 
     <!-- 子模块：wcs-module（业务领域内核 9 模块聚合） + wcs-plc-starter（PLC接入框架） + wcs-app（业务应用） -->
     <modules>
-        <module>wcs-module</module>
+        <module>wcs-components</module>
         <module>wcs-plc-starter</module>
         <module>wcs-app</module>
     </modules>
