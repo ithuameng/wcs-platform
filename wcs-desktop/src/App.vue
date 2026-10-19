@@ -34,6 +34,8 @@ import {
   Cpu,
   Keyboard,
   Eye,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
 import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
@@ -406,6 +408,22 @@ const crossHL = provideCrossHighlight();
 // plc-nav: 设备管理 → 变量点表 跳转
 providePlcNav(() => navigateTo("plcVariable"));
 
+// ===== 侧边栏折叠 =====
+const SIDEBAR_STORAGE_KEY = "wcs-sidebar-collapsed";
+const sidebarCollapsed = ref(false);
+
+function loadSidebarState() {
+  try {
+    const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    sidebarCollapsed.value = saved === "1" || saved === "true";
+  } catch { /* ignore corrupt value */ }
+}
+
+function toggleSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed.value ? "1" : "0");
+}
+
 // ===== 全屏模式 =====
 const isFullscreen = ref(false);
 
@@ -579,12 +597,14 @@ onMounted(() => {
   loadHotkeyMapping();
   // 加载菜单显示配置
   loadHiddenMenus();
+  // 加载侧边栏折叠状态
+  loadSidebarState();
   // 从后端恢复偏好（清缓存/换机器后自动恢复）
   restorePrefs();
 });
 
 // ===== 前端偏好云端同步（清缓存自动恢复） =====
-const SYNC_PREF_KEYS = ["wcs-hotkey-mapping", "wcs-hidden-menus", "wcs-theme", "wcs-page-state"];
+const SYNC_PREF_KEYS = ["wcs-hotkey-mapping", "wcs-hidden-menus", "wcs-theme", "wcs-page-state", "wcs-sidebar-collapsed"];
 let prefsSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** 防抖：把 localStorage 中的偏好全量同步到后端 */
@@ -653,6 +673,7 @@ async function restorePrefs() {
     applyThemeFromStorage();
     loadHotkeyMapping();
     loadHiddenMenus();
+    loadSidebarState();
     applyPageStateFromStorage();
   } catch { /* 后端不可用：维持本地 */ }
 }
@@ -675,7 +696,7 @@ watch(
 
 // 偏好自动同步：界面配置变化（快捷键/隐藏菜单/主题/页面布局）防抖同步到后端
 watch(
-  [hotkeyMapping, hiddenMenus, isDark, active, splitMode, leftActive, rightActive, activePane, splitRatio],
+  [hotkeyMapping, hiddenMenus, isDark, active, splitMode, leftActive, rightActive, activePane, splitRatio, sidebarCollapsed],
   () => schedulePrefsSync(),
   { deep: true }
 );
@@ -787,7 +808,11 @@ onUnmounted(() => {
     <!-- ===== 主体：侧边栏 + 内容区 ===== -->
     <div class="main-body">
       <!-- 侧边二级菜单（首页不显示） -->
-      <aside v-if="topTab !== 'home'" class="sidebar" :class="{ 'fullscreen-hide': isFullscreen }">
+      <aside
+        v-if="topTab !== 'home'"
+        class="sidebar"
+        :class="{ collapsed: sidebarCollapsed, 'fullscreen-hide': isFullscreen }"
+      >
         <div v-for="x in sidebarGroups" :key="x.g.title" class="sidebar-group">
           <div class="sidebar-group-head">
             <component :is="x.g.icon" :size="13" />
@@ -811,6 +836,18 @@ onUnmounted(() => {
           </button>
         </div>
       </aside>
+
+      <!-- 侧边栏折叠按钮 -->
+      <button
+        v-if="topTab !== 'home' && !isFullscreen"
+        class="sidebar-toggle"
+        :class="{ collapsed: sidebarCollapsed }"
+        :title="sidebarCollapsed ? '展开侧边菜单' : '收起侧边菜单'"
+        @click="toggleSidebar"
+      >
+        <PanelLeftClose v-if="!sidebarCollapsed" :size="15" />
+        <PanelLeftOpen v-else :size="15" />
+      </button>
 
       <!-- 内容区 -->
       <div v-if="!splitMode" class="content">
@@ -1182,6 +1219,7 @@ onUnmounted(() => {
 
 /* ===== 主体（侧边栏 + 内容） ===== */
 .main-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1263,15 +1301,52 @@ onUnmounted(() => {
   color: #fff;
 }
 
+/* 侧边栏收起：宽度收缩为 0，空间让给内容区 */
+.sidebar.collapsed {
+  width: 0;
+  padding: 0;
+  border-right: none;
+  overflow: hidden;
+}
+
+/* 侧边栏折叠按钮（半挂于侧边栏右缘，收起后贴左缘） */
+.sidebar-toggle {
+  position: absolute;
+  z-index: 40;
+  left: 196px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 0 8px 8px 0;
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 0;
+  transition: left 0.18s ease, color 0.15s, border-color 0.15s, background 0.15s;
+}
+.sidebar-toggle:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--surface-3);
+}
+.sidebar-toggle.collapsed {
+  left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
 /* ===== 内容区 ===== */
 .content {
   flex: 1;
   min-width: 0;
   min-height: 0;
   padding: 18px 22px;
-  /* 横向隐藏：页面切换时旧页向右位移，避免短暂出现横向滚动条 */
-  overflow-x: hidden;
-  overflow-y: auto;
+  /* 内容超宽/超高时出现滚动条可拖动查看（如库位网格视图在窄视口下会超出内容区） */
+  overflow: auto;
 }
 
 /* ===== 页面切换过渡：新页从左滑入，旧页继续向右淡出（整体左→右） ===== */
@@ -1315,8 +1390,8 @@ onUnmounted(() => {
 }
 .split-pane {
   min-width: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  /* 分屏后栏宽减半，库位网格等宽内容会超出栏宽，需允许横向滚动查看全貌 */
+  overflow: auto;
   padding: 18px;
   transition: border-color 0.15s;
   border: 2px solid transparent;
