@@ -10,10 +10,29 @@ interface MenuItemLite {
   icon: any;
 }
 
+interface MenuGroupLite {
+  title: string;
+  tab: string;
+  items: MenuItemLite[];
+}
+
 interface Props {
   open: boolean;
-  groups: { title: string; items: MenuItemLite[] }[];
+  groups: MenuGroupLite[];
 }
+
+/** 顶部 tab 的显示名 */
+const TAB_LABEL: Record<string, string> = { ops: "运营", device: "设备" };
+
+/** 按顶部 tab 归组，便于对照实际界面勾选 */
+const tabbedGroups = computed(() => {
+  const map = new Map<string, { tab: string; groups: MenuGroupLite[] }>();
+  for (const g of props.groups) {
+    if (!map.has(g.tab)) map.set(g.tab, { tab: g.tab, groups: [] });
+    map.get(g.tab)!.groups.push(g);
+  }
+  return [...map.values()];
+});
 
 const props = defineProps<Props>();
 const emit = defineEmits<{
@@ -96,41 +115,44 @@ watch(() => props.open, (val) => {
     </template>
 
     <div class="menu-cfg-hint">
-      控制顶部导航菜单项的显示与隐藏，设置即时生效并自动保存。当前显示 {{ visibleCount }} 个菜单。
+      控制侧边栏菜单项的显示与隐藏，设置即时生效并自动保存。当前显示 {{ visibleCount }} 个菜单。
     </div>
 
     <div class="menu-cfg-groups">
-      <div v-for="g in groups" :key="g.title" class="menu-cfg-group">
-        <div class="menu-cfg-group-head" @click="toggleGroup(g)">
-          <span class="menu-cfg-group-title">{{ g.title }}</span>
-          <button class="menu-cfg-group-toggle" :title="g.items.every(it => hidden.has(it.key)) ? '显示整组' : '隐藏整组'">
-            <EyeOff v-if="g.items.every(it => hidden.has(it.key))" :size="14" />
-            <Eye v-else :size="14" />
-            {{ g.items.every(it => hidden.has(it.key)) ? "显示整组" : "隐藏整组" }}
-          </button>
-        </div>
-        <div
-          v-for="it in g.items"
-          :key="it.key"
-          class="menu-cfg-row"
-          :class="{ hidden: hidden.has(it.key) }"
-          @click="toggle(it.key)"
-        >
-          <div class="menu-cfg-page">
-            <component :is="it.icon" :size="16" />
-            <div class="menu-cfg-txt">
-              <span class="menu-cfg-label">{{ it.label }}</span>
-              <span class="menu-cfg-desc">{{ it.desc }}</span>
-            </div>
+      <div v-for="t in tabbedGroups" :key="t.tab" class="menu-cfg-tab">
+        <div class="menu-cfg-tab-title">{{ TAB_LABEL[t.tab] ?? t.tab }}</div>
+        <div v-for="g in t.groups" :key="g.title" class="menu-cfg-group">
+          <div class="menu-cfg-group-head" @click="toggleGroup(g)">
+            <span class="menu-cfg-group-title">{{ g.title }}</span>
+            <button class="menu-cfg-group-toggle" :title="g.items.every(it => hidden.has(it.key)) ? '显示整组' : '隐藏整组'">
+              <EyeOff v-if="g.items.every(it => hidden.has(it.key))" :size="14" />
+              <Eye v-else :size="14" />
+              {{ g.items.every(it => hidden.has(it.key)) ? "显示整组" : "隐藏整组" }}
+            </button>
           </div>
-          <button
-            class="menu-cfg-eye"
-            :class="{ off: hidden.has(it.key) }"
-            :title="hidden.has(it.key) ? '点击显示' : '点击隐藏'"
+          <div
+            v-for="it in g.items"
+            :key="it.key"
+            class="menu-cfg-row"
+            :class="{ hidden: hidden.has(it.key) }"
+            @click="toggle(it.key)"
           >
-            <EyeOff v-if="hidden.has(it.key)" :size="15" />
-            <Eye v-else :size="15" />
-          </button>
+            <div class="menu-cfg-page">
+              <component :is="it.icon" :size="16" />
+              <div class="menu-cfg-txt">
+                <span class="menu-cfg-label">{{ it.label }}</span>
+                <span class="menu-cfg-desc">{{ it.desc }}</span>
+              </div>
+            </div>
+            <button
+              class="menu-cfg-eye"
+              :class="{ off: hidden.has(it.key) }"
+              :title="hidden.has(it.key) ? '点击显示' : '点击隐藏'"
+            >
+              <EyeOff v-if="hidden.has(it.key)" :size="15" />
+              <Eye v-else :size="15" />
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -171,6 +193,20 @@ watch(() => props.open, (val) => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.menu-cfg-tab {
+  padding: 10px 8px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.menu-cfg-tab-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--primary);
+  padding: 0 6px 8px;
 }
 
 .menu-cfg-group-head {

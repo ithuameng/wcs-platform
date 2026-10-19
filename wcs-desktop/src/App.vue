@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
 import { providePlcNav } from "./composables/usePlcNav";
 
@@ -32,8 +32,6 @@ import {
   LayoutDashboard,
   Braces,
   Cpu,
-  ChevronDown,
-  ArrowRight,
   Keyboard,
   Eye,
 } from "lucide-vue-next";
@@ -90,13 +88,14 @@ type PageKey =
   | "plcDashboard"
   | "sceneManage";
 
+type TopTabKey = "home" | "ops" | "device";
+
 interface NavItem {
   key: PageKey;
   label: string;
   desc: string;
   icon: any;
   url?: string;
-  section?: string;
 }
 
 interface NavGroup {
@@ -105,35 +104,44 @@ interface NavGroup {
   tone: string;
   tone2: string;
   toneSoft: string;
+  tab: TopTabKey; // 归属顶部 tab，决定显示在哪个侧边栏
   items: NavItem[];
 }
 
+interface TopTab {
+  key: TopTabKey;
+  label: string;
+  icon: any;
+}
+
+/** 顶部三个一级 tab */
+const topTabs: TopTab[] = [
+  { key: "home", label: "首页", icon: Home },
+  { key: "ops", label: "运营", icon: Activity },
+  { key: "device", label: "设备", icon: Cpu },
+];
+
+/** 首页不属于任何侧边栏分组，单独定义供标题/面包屑/快捷键使用 */
+const homeItem: NavItem = { key: "home", label: "首页", desc: "系统欢迎页", icon: Home };
+
 const navGroups: NavGroup[] = [
-  {
-    title: "总览",
-    icon: Home,
-    tone: "#2563eb",
-    tone2: "#38bdf8",
-    toneSoft: "rgba(37, 99, 235, 0.1)",
-    items: [
-      { key: "home", label: "首页", desc: "运营态势与系统总览", icon: LayoutDashboard },
-      { key: "twin", label: "3D 数字孪生", desc: "三维仓储数字孪生", icon: Box },
-    ],
-  },
   {
     title: "库位",
     icon: LayoutGrid,
+    tab: "ops",
     tone: "#2563eb",
     tone2: "#38bdf8",
     toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
       { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
+      { key: "twin", label: "3D 数字孪生", desc: "三维仓储数字孪生", icon: Box },
     ],
   },
   {
     title: "任务",
     icon: Activity,
+    tab: "ops",
     tone: "#2563eb",
     tone2: "#38bdf8",
     toneSoft: "rgba(37, 99, 235, 0.1)",
@@ -146,6 +154,7 @@ const navGroups: NavGroup[] = [
   {
     title: "配置",
     icon: SlidersHorizontal,
+    tab: "ops",
     tone: "#2563eb",
     tone2: "#38bdf8",
     toneSoft: "rgba(37, 99, 235, 0.1)",
@@ -158,6 +167,7 @@ const navGroups: NavGroup[] = [
   {
     title: "记录",
     icon: History,
+    tab: "ops",
     tone: "#2563eb",
     tone2: "#38bdf8",
     toneSoft: "rgba(37, 99, 235, 0.1)",
@@ -171,6 +181,7 @@ const navGroups: NavGroup[] = [
   {
     title: "场景",
     icon: Braces,
+    tab: "ops",
     tone: "#2563eb",
     tone2: "#38bdf8",
     toneSoft: "rgba(37, 99, 235, 0.1)",
@@ -180,18 +191,29 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: "设备",
-    icon: Cpu,
+    title: "管理",
+    icon: Boxes,
+    tab: "device",
     tone: "#2563eb",
     tone2: "#38bdf8",
     toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
-      { key: "plcProduct", label: "产品物模型", desc: "产品与物料模型", icon: Boxes, section: "管理" },
-      { key: "plcDevice", label: "设备管理", desc: "PLC 设备台账", icon: Router, section: "管理" },
-      { key: "plcVariable", label: "变量点表", desc: "寄存器与点位映射", icon: ListTree, section: "管理" },
-      { key: "plcRule", label: "规则引擎", desc: "告警与联动规则", icon: Workflow, section: "管理" },
-      { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard, section: "运行监控" },
-      { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing, section: "运行监控" },
+      { key: "plcProduct", label: "产品物模型", desc: "产品与物料模型", icon: Boxes },
+      { key: "plcDevice", label: "设备管理", desc: "PLC 设备台账", icon: Router },
+      { key: "plcVariable", label: "变量点表", desc: "寄存器与点位映射", icon: ListTree },
+      { key: "plcRule", label: "规则引擎", desc: "告警与联动规则", icon: Workflow },
+    ],
+  },
+  {
+    title: "运行监控",
+    icon: LayoutDashboard,
+    tab: "device",
+    tone: "#2563eb",
+    tone2: "#38bdf8",
+    toneSoft: "rgba(37, 99, 235, 0.1)",
+    items: [
+      { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard },
+      { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing },
     ],
   },
 ];
@@ -222,13 +244,39 @@ const pages: Record<PageKey, any> = {
 };
 
 const active = ref<PageKey>("home");
-const activeLabel = computed(() => {
+
+/** 页面 → 所属顶部 tab */
+function tabOfPage(key: PageKey): TopTabKey {
+  if (key === "home") return "home";
+  for (const g of navGroups) {
+    if (g.items.some(it => it.key === key)) return g.tab;
+  }
+  return "ops";
+}
+
+/** 页面 → 菜单显示名 */
+function labelOfPage(key: PageKey): string {
+  if (key === "home") return homeItem.label;
   for (const g of navGroups)
-    for (const it of g.items) if (it.key === active.value) return it.label;
+    for (const it of g.items) if (it.key === key) return it.label;
   return "";
-});
+}
+
+const activeLabel = computed(() => labelOfPage(active.value));
+
+/** 当前顶部 tab */
+const topTab = ref<TopTabKey>("home");
+const topTabLabel = computed(() => topTabs.find(t => t.key === topTab.value)?.label ?? "");
+
+/** 各 tab 最后一次访问的页面，切回该 tab 时自动回到原处 */
+const tabLastPage = ref<Record<string, PageKey>>({ ops: "monitor", device: "plcDevice" });
 
 function navigateTo(key: PageKey) {
+  // 同步顶部 tab：快捷键、跨组件跳转等入口都能自动切到正确的 tab
+  const t = tabOfPage(key);
+  topTab.value = t;
+  if (t !== "home") tabLastPage.value[t] = key;
+
   if (splitMode.value) {
     if (activePane.value === "left") leftActive.value = key;
     else rightActive.value = key;
@@ -238,12 +286,27 @@ function navigateTo(key: PageKey) {
 }
 
 function handleClick(it: NavItem) {
-  closeMenu();
   if (it.url) {
     window.open(it.url, "_blank");
     return;
   }
   navigateTo(it.key);
+}
+
+/** 切换顶部 tab：回到该 tab 上次访问的页面，没有记录则取首个可见菜单项 */
+function switchTopTab(key: TopTabKey) {
+  topTab.value = key;
+  if (key === "home") {
+    navigateTo("home");
+    return;
+  }
+  const remembered = tabLastPage.value[key];
+  if (remembered && tabOfPage(remembered) === key) {
+    navigateTo(remembered);
+    return;
+  }
+  const first = sidebarGroups.value.find(x => x.g.tab === key)?.items[0];
+  if (first) navigateTo(first.key);
 }
 
 const clockDate = ref('');
@@ -263,10 +326,12 @@ const hotkeyMapping = ref<Record<string, string>>({});
 const hotkeyDrawerOpen = ref(false);
 
 const allPageItems = computed(() => {
-  const items: { key: string; label: string; desc: string; icon: any }[] = [];
+  const items: { key: string; label: string; desc: string; icon: any; tab: string }[] = [
+    { key: homeItem.key, label: homeItem.label, desc: homeItem.desc, icon: homeItem.icon, tab: "home" },
+  ];
   for (const g of navGroups) {
     for (const it of g.items) {
-      items.push({ key: it.key, label: it.label, desc: it.desc, icon: it.icon });
+      items.push({ key: it.key, label: it.label, desc: it.desc, icon: it.icon, tab: g.tab });
     }
   }
   return items;
@@ -312,69 +377,15 @@ const visibleNavGroups = computed(() =>
     .filter(x => x.items.length > 0)
 );
 
-// ===== 顶部一级/二级菜单 =====
-const openGroup = ref<string | null>(null);
-const menuRef = ref<HTMLElement | null>(null);
-const panelRef = ref<HTMLElement | null>(null);
-const panelLeft = ref(0);
-const PANEL_W = 400;
-const menuPanel = computed(() => visibleNavGroups.value.find(x => x.g.title === openGroup.value) ?? null);
+/** 当前顶部 tab 下的侧边栏分组 */
+const sidebarGroups = computed(() =>
+  visibleNavGroups.value.filter(x => x.g.tab === topTab.value)
+);
 
+/** 当前页面所在的侧边栏分组（面包屑用） */
 const activeGroup = computed(() =>
   navGroups.find(g => g.items.some(it => isNavActive(it.key))) ?? null
 );
-
-let hoverTimer: ReturnType<typeof setTimeout> | null = null;
-let closeTimer: ReturnType<typeof setTimeout> | null = null;
-
-function clearMenuTimers() {
-  if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
-  if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
-}
-
-function positionPanel(btn?: HTMLElement) {
-  const nav = menuRef.value;
-  if (btn && nav) {
-    // 宽度已自适应：读面板真实宽度定位，避免固定 400px 导致窄面板位置偏移
-    const w = panelRef.value ? panelRef.value.offsetWidth : PANEL_W;
-    let left = btn.offsetLeft;
-    const maxLeft = nav.clientWidth - w - 8;
-    if (left + w > nav.clientWidth - 8) left = Math.max(8, maxLeft);
-    panelLeft.value = left;
-  }
-}
-
-function openMenu(title: string, btn?: HTMLElement) {
-  openGroup.value = title;
-  // 等面板按新内容渲染完成后再定位，保证 offsetWidth 是自适应后的真实宽度
-  nextTick(() => positionPanel(btn));
-}
-
-function toggleMenu(title: string, e?: MouseEvent) {
-  clearMenuTimers();
-  openMenu(title, e?.currentTarget as HTMLElement | undefined);
-}
-
-function onTriggerEnter(title: string, e: MouseEvent) {
-  clearMenuTimers();
-  if (openGroup.value === title) return;
-  const btn = e.currentTarget as HTMLElement;
-  hoverTimer = setTimeout(() => openMenu(title, btn), 90);
-}
-
-function scheduleClose() {
-  clearMenuTimers();
-  closeTimer = setTimeout(() => { openGroup.value = null; }, 180);
-}
-
-function closeMenu() {
-  clearMenuTimers();
-  openGroup.value = null;
-}
-function onDocClick(e: MouseEvent) {
-  const el = menuRef.value;
-  if (el && !el.contains(e.target as Node)) openGroup.value = null;
-}
 
 // ===== 初始化向导 =====
 const setupCheckDone = ref(false);
@@ -406,7 +417,6 @@ function onKeydown(e: KeyboardEvent) {
   if (hotkeyDrawerOpen.value) return;
 
   if (e.key === "Escape") {
-    if (openGroup.value) openGroup.value = null;
     if (isFullscreen.value) isFullscreen.value = false;
     return;
   }
@@ -442,16 +452,8 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-const leftLabel = computed(() => {
-  for (const g of navGroups)
-    for (const it of g.items) if (it.key === leftActive.value) return it.label;
-  return "";
-});
-const rightLabel = computed(() => {
-  for (const g of navGroups)
-    for (const it of g.items) if (it.key === rightActive.value) return it.label;
-  return "";
-});
+const leftLabel = computed(() => labelOfPage(leftActive.value));
+const rightLabel = computed(() => labelOfPage(rightActive.value));
 
 function isNavActive(key: PageKey): boolean {
   if (splitMode.value) return leftActive.value === key || rightActive.value === key;
@@ -471,16 +473,25 @@ function toggleSplit() {
   splitMode.value = !splitMode.value;
   if (splitMode.value) {
     leftActive.value = active.value;
-    const keys = Object.keys(pages) as PageKey[];
-    const idx = keys.indexOf(active.value);
-    rightActive.value = keys[(idx + 1) % keys.length];
+    // 右栏默认打开当前 tab 下的另一个页面；首页无侧边栏时兜底用运营页
+    const pool = sidebarGroups.value.length
+      ? sidebarGroups.value
+      : visibleNavGroups.value.filter(x => x.g.tab === "ops");
+    const flat = pool.flatMap(x => x.items);
+    const idx = flat.findIndex(it => it.key === active.value);
+    const next = flat.length ? flat[(idx + 1) % flat.length] : null;
+    rightActive.value = next ? next.key : active.value;
+    activePane.value = "left";
   } else {
     crossHL.clear();
+    topTab.value = tabOfPage(active.value);
   }
 }
 
 function switchPane(pane: "left" | "right") {
   activePane.value = pane;
+  // 侧边栏跟随激活 pane 所属的顶部 tab
+  topTab.value = tabOfPage(pane === "left" ? leftActive.value : rightActive.value);
 }
 
 // 拖拽分隔线
@@ -562,8 +573,6 @@ onMounted(() => {
   healthTimer = setInterval(checkHealth, 10000);
   // 键盘事件
   document.addEventListener("keydown", onKeydown);
-  // 点击外部关闭菜单
-  document.addEventListener("click", onDocClick);
   // 初始化向导检测
   checkSetup();
   // 加载快捷键配置
@@ -616,6 +625,10 @@ function applyPageStateFromStorage() {
       if (s.activePane === "left" || s.activePane === "right") activePane.value = s.activePane;
       if (typeof s.splitRatio === "number") splitRatio.value = s.splitRatio;
     }
+    // 顶部 tab 由页面反推，保证与恢复出来的页面一致
+    topTab.value = splitMode.value
+      ? tabOfPage(activePane.value === "left" ? leftActive.value : rightActive.value)
+      : tabOfPage(active.value);
   } catch { /* ignore corrupt state */ }
 }
 
@@ -671,7 +684,6 @@ onUnmounted(() => {
   clearInterval(timer);
   if (healthTimer) clearInterval(healthTimer);
   document.removeEventListener("keydown", onKeydown);
-  document.removeEventListener("click", onDocClick);
 });
 </script>
 
@@ -704,66 +716,17 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <nav ref="menuRef" class="topnav-menu" @mouseenter="clearMenuTimers" @mouseleave="scheduleClose">
+      <nav class="topnav-menu">
         <button
-          v-for="x in visibleNavGroups"
-          :key="x.g.title"
-          class="menu-trigger"
-          :class="{ active: activeGroup === x.g, open: openGroup === x.g.title }"
-          :style="activeGroup === x.g || openGroup === x.g.title
-            ? { '--tg': x.g.tone, '--tg2': x.g.tone2, '--tgs': x.g.toneSoft }
-            : {}"
-          @click="toggleMenu(x.g.title, $event)"
-          @mouseenter="onTriggerEnter(x.g.title, $event)"
+          v-for="t in topTabs"
+          :key="t.key"
+          class="top-tab"
+          :class="{ active: topTab === t.key }"
+          @click="switchTopTab(t.key)"
         >
-          <component :is="x.g.icon" :size="16" />
-          <span>{{ x.g.title }}</span>
-          <ChevronDown :size="14" class="chev" />
+          <component :is="t.icon" :size="15" />
+          <span>{{ t.label }}</span>
         </button>
-
-        <transition name="menu-drop">
-          <div
-            v-if="menuPanel"
-            ref="panelRef"
-            class="menu-panel"
-            :style="{
-              left: panelLeft + 'px',
-              '--accent': menuPanel.g.tone,
-              '--accent-2': menuPanel.g.tone2,
-              '--accent-soft': menuPanel.g.toneSoft,
-            }"
-          >
-            <div class="menu-panel-grid" :class="{ 'two-col': menuPanel.items.length > 5 }">
-              <template v-for="(it, idx) in menuPanel.items" :key="it.key">
-                <div
-                  v-if="it.section && (idx === 0 || menuPanel.items[idx - 1].section !== it.section)"
-                  class="menu-item-section"
-                >
-                  {{ it.section }}
-                </div>
-                <button
-                  class="menu-item"
-                  :class="{
-                    active: isNavActive(it.key),
-                    'pane-left': splitMode && activePane === 'left' && leftActive === it.key,
-                    'pane-right': splitMode && activePane === 'right' && rightActive === it.key,
-                  }"
-                  @click="handleClick(it)"
-                >
-                  <span class="menu-item-icon"><component :is="it.icon" :size="18" /></span>
-                  <span class="menu-item-txt">
-                    <span class="menu-item-label">
-                      {{ it.label }}
-                      <span v-if="navPaneDot(it.key)" class="nav-pane-dot">{{ navPaneDot(it.key) }}</span>
-                    </span>
-                    <span class="menu-item-desc">{{ it.desc }}</span>
-                  </span>
-                  <ArrowRight :size="14" class="menu-item-arrow" />
-                </button>
-              </template>
-            </div>
-          </div>
-        </transition>
       </nav>
 
       <div class="topnav-actions">
@@ -804,9 +767,11 @@ onUnmounted(() => {
     <!-- ===== 面包屑 ===== -->
     <div class="crumbbar" :class="{ 'fullscreen-hide': isFullscreen }">
       <template v-if="!splitMode">
-        <span class="crumb-root">运营视图</span>
-        <span class="crumb-sep">/</span>
-        <span class="crumb-group">{{ activeGroup?.title ?? "" }}</span>
+        <span class="crumb-root">{{ topTabLabel }}</span>
+        <template v-if="activeGroup">
+          <span class="crumb-sep">/</span>
+          <span class="crumb-group">{{ activeGroup.title }}</span>
+        </template>
         <span class="crumb-sep">/</span>
         <span class="crumb-cur">{{ activeLabel }}</span>
       </template>
@@ -819,29 +784,70 @@ onUnmounted(() => {
       </template>
     </div>
 
-    <!-- ===== 内容区 ===== -->
-    <div v-if="!splitMode" class="content">
-      <component :is="pages[active]" :title="activeLabel" />
-    </div>
-    <div v-else class="content-split">
-      <div
-        class="split-pane"
-        :class="{ focused: activePane === 'left' }"
-        :style="{ width: splitRatio + '%' }"
-        @click="switchPane('left')"
-      >
-        <component :is="pages[leftActive]" :title="leftLabel" />
+    <!-- ===== 主体：侧边栏 + 内容区 ===== -->
+    <div class="main-body">
+      <!-- 侧边二级菜单（首页不显示） -->
+      <aside v-if="topTab !== 'home'" class="sidebar" :class="{ 'fullscreen-hide': isFullscreen }">
+        <div v-for="x in sidebarGroups" :key="x.g.title" class="sidebar-group">
+          <div class="sidebar-group-head">
+            <component :is="x.g.icon" :size="13" />
+            <span>{{ x.g.title }}</span>
+          </div>
+          <button
+            v-for="it in x.items"
+            :key="it.key"
+            class="sidebar-item"
+            :class="{
+              active: isNavActive(it.key),
+              'pane-left': splitMode && activePane === 'left' && leftActive === it.key,
+              'pane-right': splitMode && activePane === 'right' && rightActive === it.key,
+            }"
+            :title="it.desc"
+            @click="handleClick(it)"
+          >
+            <component :is="it.icon" :size="15" class="sidebar-item-icon" />
+            <span class="sidebar-item-label">{{ it.label }}</span>
+            <span v-if="navPaneDot(it.key)" class="sidebar-pane-dot">{{ navPaneDot(it.key) }}</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- 内容区 -->
+      <div v-if="!splitMode" class="content">
+        <Transition name="page-slide" mode="out-in">
+          <div :key="active" class="page-shell">
+            <component :is="pages[active]" :title="activeLabel" />
+          </div>
+        </Transition>
       </div>
-      <div class="split-divider" @mousedown="onSplitterMouseDown">
-        <div class="divider-handle" />
-      </div>
-      <div
-        class="split-pane"
-        :class="{ focused: activePane === 'right' }"
-        style="flex: 1"
-        @click="switchPane('right')"
-      >
-        <component :is="pages[rightActive]" :title="rightLabel" />
+      <div v-else class="content-split">
+        <div
+          class="split-pane"
+          :class="{ focused: activePane === 'left' }"
+          :style="{ width: splitRatio + '%' }"
+          @click="switchPane('left')"
+        >
+          <Transition name="page-slide" mode="out-in">
+            <div :key="leftActive" class="page-shell">
+              <component :is="pages[leftActive]" :title="leftLabel" />
+            </div>
+          </Transition>
+        </div>
+        <div class="split-divider" @mousedown="onSplitterMouseDown">
+          <div class="divider-handle" />
+        </div>
+        <div
+          class="split-pane"
+          :class="{ focused: activePane === 'right' }"
+          style="flex: 1"
+          @click="switchPane('right')"
+        >
+          <Transition name="page-slide" mode="out-in">
+            <div :key="rightActive" class="page-shell">
+              <component :is="pages[rightActive]" :title="rightLabel" />
+            </div>
+          </Transition>
+        </div>
       </div>
     </div>
 
@@ -958,7 +964,7 @@ onUnmounted(() => {
   letter-spacing: 0.5px;
 }
 
-/* 一级菜单 */
+/* 顶部一级 tab */
 .topnav-menu {
   position: relative;
   flex: 1;
@@ -968,12 +974,12 @@ onUnmounted(() => {
   align-items: center;
   gap: 4px;
 }
-.menu-trigger {
+.top-tab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   height: 38px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
@@ -985,188 +991,18 @@ onUnmounted(() => {
   transition: all 0.16s ease;
   white-space: nowrap;
 }
-.menu-trigger:hover {
+.top-tab:hover {
   background: var(--surface-3);
   color: var(--text);
 }
-.menu-trigger.active {
-  background: var(--tgs);
-  color: var(--tg);
+.top-tab.active {
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--primary);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--tgs);
+  border-color: rgba(37, 99, 235, 0.35);
 }
-.menu-trigger.active svg {
-  color: var(--tg);
-}
-.menu-trigger.open {
-  background: var(--surface-3);
-  color: var(--tg);
-  border-color: var(--tg);
-}
-.menu-trigger .chev {
-  color: var(--text-muted);
-  transition: transform 0.2s ease;
-}
-.menu-trigger.open .chev {
-  transform: rotate(180deg);
-  color: var(--tg);
-}
-
-/* 二级下拉面板 */
-.menu-panel {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  right: auto;
-  width: max-content;
-  min-width: 220px;
-  max-width: 460px;
-  z-index: 70;
-  padding: 14px 18px 16px;
-  background: var(--surface);
-  backdrop-filter: blur(18px);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--shadow-lg);
-  cursor: default;
-  overflow: hidden;
-}
-[data-theme="dark"] .menu-panel {
-  background: rgba(21, 28, 44, 0.96);
-}
-.menu-panel::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 18px;
-  right: 18px;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  opacity: 0.9;
-}
-
-.menu-panel-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 6px;
-  padding: 2px;
-}
-.menu-panel-grid.two-col {
-  grid-template-columns: 1fr 1fr;
-}
-.menu-item-section {
-  grid-column: 1 / -1;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  padding: 8px 8px 0;
-}
-.menu-item-section:first-child {
-  padding-top: 0;
-}
-
-.menu-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid transparent;
-  border-radius: 11px;
-  background: transparent;
-  color: var(--text-2);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-.menu-item:hover {
-  background: var(--surface-3);
-  border-color: var(--border);
-  color: var(--text);
-}
-.menu-item:hover .menu-item-icon {
-  background: var(--accent-soft);
-  color: var(--accent);
-  transform: scale(1.06);
-}
-.menu-item.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-.menu-item.active::before {
-  content: '';
-  position: absolute;
-  left: -2px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 22px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-.menu-item-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  background: var(--surface-3);
-  color: var(--text-muted);
-  transition: all 0.18s ease;
-}
-.menu-item.active .menu-item-icon {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.menu-item-txt {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.menu-item-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text);
-}
-.menu-item.active .menu-item-label {
-  color: var(--accent);
-}
-.menu-item-desc {
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-.menu-item-arrow {
-  margin-left: auto;
-  opacity: 0;
-  transform: translateX(-4px);
-  transition: all 0.16s ease;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-.menu-item:hover .menu-item-arrow {
-  opacity: 1;
-  transform: translateX(0);
-  color: var(--accent);
-}
-
-/* 下拉动画 */
-.menu-drop-enter-active,
-.menu-drop-leave-active {
-  transition: opacity 0.16s ease, transform 0.16s ease;
-}
-.menu-drop-enter-from,
-.menu-drop-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
+.top-tab.active svg {
+  color: var(--primary);
 }
 
 /* 右侧操作区 */
@@ -1344,24 +1180,143 @@ onUnmounted(() => {
   color: var(--accent, #059669);
 }
 
+/* ===== 主体（侧边栏 + 内容） ===== */
+.main-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* ===== 侧边二级菜单 ===== */
+.sidebar {
+  width: 196px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 10px 20px;
+  border-right: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.sidebar-group {
+  margin-bottom: 16px;
+}
+.sidebar-group:last-child {
+  margin-bottom: 0;
+}
+.sidebar-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+}
+.sidebar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.sidebar-item:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.sidebar-item.active {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.3);
+  color: var(--primary);
+  font-weight: 600;
+}
+.sidebar-item-icon {
+  flex-shrink: 0;
+}
+.sidebar-item.active .sidebar-item-icon {
+  color: var(--primary);
+}
+.sidebar-item-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-pane-dot {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--primary);
+  color: #fff;
+}
+
 /* ===== 内容区 ===== */
 .content {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   padding: 18px 22px;
-  overflow: auto;
+  /* 横向隐藏：页面切换时旧页向右位移，避免短暂出现横向滚动条 */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* ===== 页面切换过渡：新页从左滑入，旧页继续向右淡出（整体左→右） ===== */
+.page-shell {
+  height: 100%;
+}
+.page-slide-enter-active {
+  transition:
+    opacity 0.24s cubic-bezier(0.22, 0.61, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.page-slide-leave-active {
+  transition: opacity 0.14s ease-in, transform 0.14s ease-in;
+}
+.page-slide-enter-from {
+  opacity: 0;
+  transform: translateX(-24px);
+}
+.page-slide-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-slide-enter-active,
+  .page-slide-leave-active {
+    transition: opacity 0.15s linear;
+  }
+  .page-slide-enter-from,
+  .page-slide-leave-to {
+    transform: none;
+  }
 }
 
 /* ===== 分屏模式 ===== */
 .content-split {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   overflow: hidden;
 }
 .split-pane {
   min-width: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 18px;
   transition: border-color 0.15s;
   border: 2px solid transparent;

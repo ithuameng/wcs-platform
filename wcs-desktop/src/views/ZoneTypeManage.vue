@@ -426,8 +426,10 @@ onMounted(fetchList);
 
 <style scoped>
 /* ==================== 页面容器 ==================== */
+/* 外边距统一由 App.vue 的 .content（18px 22px）提供，
+   这里只补一点垂直留白，与 AisleDockConfig / StrategyPlugin 保持一致 */
 .zt-page {
-  padding: 24px 28px;
+  padding: 16px 0;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -1034,7 +1036,7 @@ onMounted(fetchList);
   .stats-row { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 768px) {
-  .zt-page { padding: 16px; }
+  .zt-page { padding: 12px 0; }
   .stats-row { grid-template-columns: repeat(2, 1fr); }
   .page-header { flex-direction: column; }
   .header-right { align-self: stretch; justify-content: flex-end; }
