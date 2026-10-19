@@ -1089,7 +1089,7 @@ function formatTime(t?: string | null): string {
 </template>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 14px; }
+.page { display: flex; flex-direction: column; gap: 14px; height: 100%; }
 
 .head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .stats { display: flex; gap: 10px; }
@@ -1112,7 +1112,9 @@ function formatTime(t?: string | null): string {
   display: grid;
   grid-template-columns: 340px minmax(0, 1fr);
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
 }
 @media (max-width: 1100px) { .body { grid-template-columns: 1fr; } }
 
@@ -1123,7 +1125,7 @@ function formatTime(t?: string | null): string {
 }
 .head-actions { margin-left: auto; display: flex; gap: 8px; }
 
-.side { display: flex; flex-direction: column; overflow: hidden; }
+.side { display: flex; flex-direction: column; overflow: hidden; align-self: start; }
 .rule-list { max-height: 700px; overflow-y: auto; display: flex; flex-direction: column; }
 .rule {
   display: flex; align-items: center; gap: 10px;
@@ -1157,7 +1159,7 @@ function formatTime(t?: string | null): string {
 .op:hover { border-color: var(--primary); color: var(--primary); }
 .op-danger:hover { border-color: var(--danger); color: var(--danger); }
 
-.main { display: flex; flex-direction: column; overflow: hidden; }
+.main { display: flex; flex-direction: column; overflow-y: auto; }
 
 .rule-meta {
   display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
@@ -1197,11 +1199,14 @@ function formatTime(t?: string | null): string {
   background: var(--primary-soft); color: var(--primary-600);
 }
 .empty-mini {
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   color: var(--text-muted); font-size: 13px; padding: 20px 0; text-align: center;
 }
 .empty-mini p { margin: 0; }
-.empty-mini.pad { padding: 60px 0; }
+/* 面板空状态：占满面板高度并居中 */
+.empty-mini.pad { flex: 1; min-height: 320px; padding: 24px 16px; }
+/* 子表空提示：单元格内垂直居中 */
+td.empty-mini { vertical-align: middle; min-height: 160px; }
 
 .eval-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .eval-captured { margin-bottom: 12px; }

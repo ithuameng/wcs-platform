@@ -77,7 +77,7 @@ const colspan = computed(() => (props.selectable ? 1 : 0) + props.columns.length
 
 <template>
   <div class="dt" :class="{ 'dt-dim': loading }">
-    <table class="dt-tbl" :class="{ 'dt-sticky': stickyHeader }">
+    <table class="dt-tbl" :class="{ 'dt-sticky': stickyHeader, 'dt-fill': rows.length === 0 }">
       <thead>
         <tr>
           <th v-if="selectable" class="dt-chk">
@@ -138,6 +138,9 @@ const colspan = computed(() => (props.selectable ? 1 : 0) + props.columns.length
 .dt {
   width: 100%;
   overflow: auto;
+  /* 父容器为定高 flex 时撑满，使空状态可在面板内垂直居中 */
+  flex: 1;
+  min-height: 0;
 }
 .dt.dt-dim {
   opacity: 0.55;
@@ -148,6 +151,10 @@ const colspan = computed(() => (props.selectable ? 1 : 0) + props.columns.length
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+}
+/* 无数据：撑满面板高度，使空状态垂直居中 */
+.dt-tbl.dt-fill {
+  height: 100%;
 }
 .dt-tbl th {
   text-align: left;
@@ -193,6 +200,7 @@ const colspan = computed(() => (props.selectable ? 1 : 0) + props.columns.length
 .dt-empty-cell {
   padding: 0 !important;
   white-space: normal;
+  vertical-align: middle;
 }
 .dt-loading-tip {
   padding: 28px 0;

@@ -567,8 +567,9 @@ function mockAgvs(): AgvStatus[] {
       <!-- 任务列表 -->
       <div class="tasks">
         <div v-if="!filteredTasks.length" class="empty card">
-          <Inbox :size="36" />
-          <p>{{ tasks.length ? "没有符合筛选条件的任务" : "当前没有活跃任务" }}</p>
+          <Inbox :size="36" :stroke-width="1.3" />
+          <p class="empty-t">{{ tasks.length ? "没有符合筛选条件的任务" : "当前没有活跃任务" }}</p>
+          <p v-if="tasks.length" class="empty-h">试试调整筛选条件或关键字</p>
         </div>
 
         <div
@@ -1054,19 +1055,26 @@ function mockAgvs(): AgvStatus[] {
 .tasks {
   flex: 1;
   min-width: 0;
+  align-self: stretch;
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
 .empty {
-  padding: 60px 0;
+  flex: 1;
+  min-height: 320px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   color: var(--text-muted);
 }
+.empty p { margin: 0; }
+.empty .empty-t { font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+.empty .empty-h { font-size: 12px; color: var(--text-muted); }
 
 /* ===== 任务卡片 ===== */
 .task {

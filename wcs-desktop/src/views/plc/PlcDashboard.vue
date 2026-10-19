@@ -651,7 +651,7 @@ function fmtTime(v: any): string {
     </div>
 
     <!-- 看板 -->
-    <div class="card">
+    <div class="card dash-card">
       <div class="panel-head">
         <LayoutDashboard :size="16" class="ic-dash" /><span>监控看板</span>
         <span class="panel-sub">拖拽卡片可排序 · 配置自动保存在本地</span>
@@ -887,7 +887,17 @@ function fmtTime(v: any): string {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: 100%;
 }
+/* 看板面板：固定高度、内部滚动，空状态垂直居中 */
+.dash-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.dash-card :deep(.empty-state) { flex: 1; justify-content: center; }
 
 /* ==================== 顶部状态栏 ==================== */
 .head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }

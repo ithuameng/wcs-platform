@@ -420,7 +420,7 @@ async function applyGroup() {
     </div>
 
     <!-- 表格 -->
-    <div class="card">
+    <div class="card table-card">
       <DataTable
         :columns="dmColumns"
         :rows="filtered"
@@ -619,6 +619,15 @@ async function applyGroup() {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: 100%;
+}
+/* 表格面板：固定高度、内部滚动，空状态垂直居中 */
+.table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .head {

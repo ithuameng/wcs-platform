@@ -488,6 +488,7 @@ if (typeof window !== "undefined") {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  height: 100%;
 }
 
 /* ====== Toast ====== */
@@ -653,7 +654,11 @@ if (typeof window !== "undefined") {
 
 /* ====== 表格 ====== */
 .table-wrap {
-  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);

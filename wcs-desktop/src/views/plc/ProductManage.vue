@@ -357,7 +357,7 @@ function totalDiffCount(): number {
           </div>
 
           <div class="pt-table-wrap">
-            <table class="pt-tbl">
+            <table v-if="points.length || pointsLoading" class="pt-tbl">
               <thead>
                 <tr>
                   <th>变量名</th>
@@ -393,11 +393,12 @@ function totalDiffCount(): number {
                     <button class="op op-danger" @click="removePoint(idx)"><Trash2 :size="13" /></button>
                   </td>
                 </tr>
-                <tr v-if="!points.length && !pointsLoading">
-                  <td colspan="9" class="empty-mini">暂无物模型点，点击「添加点」开始配置</td>
-                </tr>
               </tbody>
             </table>
+            <div v-else class="empty-mini pad">
+              <Diff :size="34" />
+              <p>暂无物模型点，点击「添加点」开始配置</p>
+            </div>
           </div>
         </template>
         <div v-else class="empty-mini pad">
@@ -546,7 +547,7 @@ function totalDiffCount(): number {
 </template>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 14px; }
+.page { display: flex; flex-direction: column; gap: 14px; height: 100%; }
 
 .head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .stats { display: flex; gap: 10px; }
@@ -567,7 +568,9 @@ function totalDiffCount(): number {
   display: grid;
   grid-template-columns: 340px minmax(0, 1fr);
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
 }
 @media (max-width: 1100px) { .body { grid-template-columns: 1fr; } }
 
@@ -579,7 +582,7 @@ function totalDiffCount(): number {
 .panel-sub { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--text-muted); }
 
 /* 产品列表 */
-.side { display: flex; flex-direction: column; overflow: hidden; }
+.side { display: flex; flex-direction: column; overflow: hidden; align-self: start; }
 .prod-list { max-height: 640px; overflow-y: auto; display: flex; flex-direction: column; }
 .prod {
   display: flex; align-items: center; gap: 10px;
@@ -615,11 +618,12 @@ function totalDiffCount(): number {
 .op-danger:hover { border-color: var(--danger); color: var(--danger); }
 
 .empty-mini {
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   color: var(--text-muted); font-size: 13px; padding: 24px 0; text-align: center;
 }
 .empty-mini p { margin: 0; }
-.empty-mini.pad { padding: 60px 0; }
+/* 面板空状态：占满面板高度并居中 */
+.empty-mini.pad { flex: 1; min-height: 320px; padding: 24px 16px; }
 
 /* 物模型 */
 .main { display: flex; flex-direction: column; overflow: hidden; }
@@ -631,7 +635,7 @@ function totalDiffCount(): number {
 .pt-actions { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 .btn-sm { padding: 4px 10px; font-size: 12.5px; }
 
-.pt-table-wrap { overflow: auto; }
+.pt-table-wrap { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .pt-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .pt-tbl th {
   text-align: left; padding: 8px 10px; background: var(--surface-2);

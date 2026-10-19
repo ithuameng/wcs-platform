@@ -732,92 +732,94 @@ const historyOption = computed(() => {
 
     <!-- 表格 -->
     <div class="card table-wrap">
-      <table class="tbl">
-        <thead>
-          <tr>
-            <th>变量名</th>
-            <th>设备</th>
-            <th>PLC 地址</th>
-            <th>类型</th>
-            <th>方向</th>
-            <th>实时值</th>
-            <th>回读校验</th>
-            <th>轮询</th>
-            <th>间隔(ms)</th>
-            <th>备注</th>
-            <th class="th-ops">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="v in paged" :key="v.id">
-            <td class="mono code">{{ v.varName }}</td>
-            <td class="muted">{{ deviceName(v.deviceCode) }}</td>
-            <td class="mono">{{ v.varAddress }}</td>
-            <td><span class="badge badge-muted">{{ v.dataType }}</span></td>
-            <td>
-              <span class="rw" :class="v.readWrite">
-                <span class="dot" />{{ PLC_RW_TEXT[v.readWrite] || v.readWrite }}
-              </span>
-            </td>
-            <td>
-              <template v-if="v.readWrite === 'WRITE'">
-                <span class="muted">-</span>
-              </template>
-              <template v-else>
-                <span v-if="liveValues[liveKey(v)]?.ok" class="mono live-val" :class="{ 'live-bool': v.dataType === 'BOOL' }">
-                  {{ formatLive(v) }}
+      <div class="tbl-scroll">
+        <table class="tbl" :class="{ 'tbl-empty': !filtered.length }">
+          <thead>
+            <tr>
+              <th>变量名</th>
+              <th>设备</th>
+              <th>PLC 地址</th>
+              <th>类型</th>
+              <th>方向</th>
+              <th>实时值</th>
+              <th>回读校验</th>
+              <th>轮询</th>
+              <th>间隔(ms)</th>
+              <th>备注</th>
+              <th class="th-ops">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="v in paged" :key="v.id">
+              <td class="mono code">{{ v.varName }}</td>
+              <td class="muted">{{ deviceName(v.deviceCode) }}</td>
+              <td class="mono">{{ v.varAddress }}</td>
+              <td><span class="badge badge-muted">{{ v.dataType }}</span></td>
+              <td>
+                <span class="rw" :class="v.readWrite">
+                  <span class="dot" />{{ PLC_RW_TEXT[v.readWrite] || v.readWrite }}
                 </span>
-                <span v-else-if="liveValues[liveKey(v)]" class="live-err" title="读取失败">读失败</span>
+              </td>
+              <td>
+                <template v-if="v.readWrite === 'WRITE'">
+                  <span class="muted">-</span>
+                </template>
+                <template v-else>
+                  <span v-if="liveValues[liveKey(v)]?.ok" class="mono live-val" :class="{ 'live-bool': v.dataType === 'BOOL' }">
+                    {{ formatLive(v) }}
+                  </span>
+                  <span v-else-if="liveValues[liveKey(v)]" class="live-err" title="读取失败">读失败</span>
+                  <span v-else class="muted">-</span>
+                </template>
+              </td>
+              <td>
+                <span v-if="v.writeVerify" class="badge badge-success">校验</span>
                 <span v-else class="muted">-</span>
-              </template>
-            </td>
-            <td>
-              <span v-if="v.writeVerify" class="badge badge-success">校验</span>
-              <span v-else class="muted">-</span>
-            </td>
-            <td>
-              <button
-                class="switch"
-                :class="{ on: v.pollEnable }"
-                :disabled="toggling.has(v.id)"
-                @click="onTogglePoll(v)"
-              >
-                <span class="knob" />
-              </button>
-            </td>
-            <td class="mono">{{ v.pollInterval ?? "-" }}</td>
-            <td class="muted ellipsis" :title="v.remark || ''">{{ v.remark || "-" }}</td>
-            <td class="th-ops">
-              <div v-if="inlineWriteVar === v" class="inline-write">
-                <input
-                  ref="inlineInput"
-                  v-model="inlineWriteVal"
-                  class="input mono inline-input"
-                  :placeholder="inlinePlaceholder(v)"
-                  @keyup.enter="confirmInlineWrite"
-                  @keyup.esc="closeInlineWrite"
-                />
-                <button class="btn btn-mini btn-primary" :disabled="inlineWriteBusy" @click="confirmInlineWrite">写</button>
-                <button class="btn btn-mini" :disabled="inlineWriteBusy" @click="closeInlineWrite">取消</button>
-              </div>
-              <div v-else class="row-ops">
-                <button class="op" title="历史曲线" @click="openHistory(v)"><Activity :size="14" /></button>
-                <button class="op" title="写值" :disabled="v.readWrite === 'READ'" @click="openInlineWrite(v)"><Send :size="14" /></button>
-                <button class="op" title="编辑" @click="openEdit(v)"><Pencil :size="14" /></button>
-                <button class="op op-danger" title="删除" @click="onDelete(v)"><Trash2 :size="14" /></button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="!filtered.length">
-            <td colspan="11" class="empty-cell">
-              <div class="empty">
-                <Zap :size="30" />
-                {{ variables.length ? "没有符合筛选条件的变量" : "暂无变量点表，可导入 Excel 或手动新增" }}
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              </td>
+              <td>
+                <button
+                  class="switch"
+                  :class="{ on: v.pollEnable }"
+                  :disabled="toggling.has(v.id)"
+                  @click="onTogglePoll(v)"
+                >
+                  <span class="knob" />
+                </button>
+              </td>
+              <td class="mono">{{ v.pollInterval ?? "-" }}</td>
+              <td class="muted ellipsis" :title="v.remark || ''">{{ v.remark || "-" }}</td>
+              <td class="th-ops">
+                <div v-if="inlineWriteVar === v" class="inline-write">
+                  <input
+                    ref="inlineInput"
+                    v-model="inlineWriteVal"
+                    class="input mono inline-input"
+                    :placeholder="inlinePlaceholder(v)"
+                    @keyup.enter="confirmInlineWrite"
+                    @keyup.esc="closeInlineWrite"
+                  />
+                  <button class="btn btn-mini btn-primary" :disabled="inlineWriteBusy" @click="confirmInlineWrite">写</button>
+                  <button class="btn btn-mini" :disabled="inlineWriteBusy" @click="closeInlineWrite">取消</button>
+                </div>
+                <div v-else class="row-ops">
+                  <button class="op" title="历史曲线" @click="openHistory(v)"><Activity :size="14" /></button>
+                  <button class="op" title="写值" :disabled="v.readWrite === 'READ'" @click="openInlineWrite(v)"><Send :size="14" /></button>
+                  <button class="op" title="编辑" @click="openEdit(v)"><Pencil :size="14" /></button>
+                  <button class="op op-danger" title="删除" @click="onDelete(v)"><Trash2 :size="14" /></button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!filtered.length">
+              <td colspan="11" class="empty-cell">
+                <div class="empty">
+                  <Zap :size="30" />
+                  {{ variables.length ? "没有符合筛选条件的变量" : "暂无变量点表，可导入 Excel 或手动新增" }}
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <!-- 分页 -->
       <div class="pager">
@@ -1011,6 +1013,7 @@ const historyOption = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: 100%;
 }
 .head {
   padding: 14px 16px;
@@ -1058,8 +1061,17 @@ const historyOption = computed(() => {
 .file-btn { position: relative; cursor: pointer; }
 .file-btn.busy { opacity: 0.6; cursor: wait; }
 
-.table-wrap { overflow: auto; }
+/* 表格面板：固定高度、内部滚动，空状态垂直居中 */
+.table-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.tbl-scroll { flex: 1; min-height: 0; overflow: auto; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl.tbl-empty { height: 100%; }
 .tbl th {
   text-align: left; padding: 10px 12px; background: var(--surface-2);
   border-bottom: 1px solid var(--border); color: var(--text-2);
@@ -1107,10 +1119,12 @@ const historyOption = computed(() => {
 .switch:disabled { opacity: 0.5; cursor: wait; }
 
 td.empty-cell { padding: 0; }
+/* 空状态：铺满面板并居中 */
 .empty {
-  text-align: center; padding: 24px 0; color: var(--text-muted);
+  position: absolute;
+  inset: 0;
+  text-align: center; padding: 24px 16px; color: var(--text-muted);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  min-height: 120px;
 }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
