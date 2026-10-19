@@ -85,8 +85,6 @@ function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: num
 }
 
 // ==================== 第一排：欢迎词（HTML 层） ====================
-const BRAND_TITLE = "欢迎使用智能仓储控制系统";
-const BRAND_SUB = "Welcome to the Intelligent Warehouse Control System";
 
 // ==================== 场景数据（第二排，canvas 绘制） ====================
 let warehouse: Rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -741,9 +739,19 @@ onBeforeUnmount(() => {
     <!-- 第一排：1/3 高度，欢迎词居中 -->
     <header class="viz-greet">
       <div class="greet-left">
-        <h1 class="greet-hi">{{ BRAND_TITLE }}</h1>
+        <h1 class="greet-hi">
+          欢迎使用
+          <span class="hi-en">Z</span><span class="hi-accent">C</span><span class="hi-en">NEST</span>
+          <span class="hi-cn">众仓</span>
+          智能仓储控制系统
+        </h1>
         <div class="greet-line"></div>
-        <p class="greet-sub">{{ BRAND_SUB }}</p>
+        <p class="greet-sub">
+          Welcome to
+          <span class="sub-en">Z</span><span class="sub-accent">C</span><span class="sub-en">NEST</span>
+          <span class="sub-cn">众仓</span>
+          Intelligent Warehouse Control System
+        </p>
       </div>
     </header>
 
@@ -807,12 +815,46 @@ onBeforeUnmount(() => {
   margin: 12px auto 10px;
   background: var(--border-strong);
 }
+/* 品牌字：ZCNEST 与 众仓，配色对齐左上角 logo（C / 众仓 橙色 #f97316） */
+.greet-hi .hi-en {
+  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-weight: 900;
+  color: var(--text);
+}
+.greet-hi .hi-accent {
+  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-weight: 900;
+  color: #f97316;
+}
+.greet-hi .hi-cn {
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #f97316;
+}
 .greet-sub {
   margin: 0;
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 1.4px;
   text-indent: 1.4px;
+  color: var(--text-muted);
+}
+/* 副标题内的品牌字，配色同样对齐左上角 logo（C / 众仓 橙色） */
+.greet-sub .sub-en {
+  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.greet-sub .sub-accent {
+  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.greet-sub .sub-cn {
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  font-weight: 700;
+  letter-spacing: 1px;
   color: var(--text-muted);
 }
 
