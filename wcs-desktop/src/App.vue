@@ -787,6 +787,17 @@ onUnmounted(() => {
 
     <!-- ===== 面包屑 ===== -->
     <div class="crumbbar" :class="{ 'fullscreen-hide': isFullscreen }">
+      <!-- 侧边栏折叠按钮 -->
+      <button
+        v-if="topTab !== 'home'"
+        class="sidebar-toggle"
+        :class="{ collapsed: sidebarCollapsed }"
+        :title="sidebarCollapsed ? '展开侧边菜单' : '收起侧边菜单'"
+        @click="toggleSidebar"
+      >
+        <PanelLeftClose v-if="!sidebarCollapsed" :size="14" />
+        <PanelLeftOpen v-else :size="14" />
+      </button>
       <template v-if="!splitMode">
         <span class="crumb-root">{{ topTabLabel }}</span>
         <template v-if="activeGroup">
@@ -836,18 +847,6 @@ onUnmounted(() => {
           </button>
         </div>
       </aside>
-
-      <!-- 侧边栏折叠按钮 -->
-      <button
-        v-if="topTab !== 'home' && !isFullscreen"
-        class="sidebar-toggle"
-        :class="{ collapsed: sidebarCollapsed }"
-        :title="sidebarCollapsed ? '展开侧边菜单' : '收起侧边菜单'"
-        @click="toggleSidebar"
-      >
-        <PanelLeftClose v-if="!sidebarCollapsed" :size="15" />
-        <PanelLeftOpen v-else :size="15" />
-      </button>
 
       <!-- 内容区 -->
       <div v-if="!splitMode" class="content">
@@ -1309,26 +1308,21 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-/* 侧边栏折叠按钮（半挂于侧边栏右缘，收起后贴左缘） */
+/* 侧边栏折叠按钮（置于面包屑栏左侧的圆角图标钮，位置固定不随侧边栏移动） */
 .sidebar-toggle {
-  position: absolute;
-  z-index: 40;
-  left: 196px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 22px;
-  height: 46px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
   border: 1px solid var(--border);
-  border-left: none;
-  border-radius: 0 10px 10px 0;
-  background: linear-gradient(180deg, var(--surface-2), var(--surface-3));
+  border-radius: 8px;
+  background: var(--surface-2);
   color: var(--text-2);
   cursor: pointer;
   padding: 0;
-  transition: left 0.18s ease, color 0.15s, border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  transition: color 0.15s, border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 .sidebar-toggle svg {
   transition: transform 0.18s ease;
@@ -1342,15 +1336,13 @@ onUnmounted(() => {
 .sidebar-toggle:hover svg {
   transform: scale(1.12);
 }
-/* 收起后贴左缘，把手朝外，圆角反向 */
-.sidebar-toggle.collapsed {
-  left: 0;
-  border: 1px solid var(--border);
-  border-right: none;
-  border-radius: 10px 0 0 10px;
+.sidebar-toggle:active {
+  transform: scale(0.92);
 }
-.sidebar-toggle.collapsed:hover {
-  border-right-color: var(--primary);
+/* 收起态：主色描边提示当前侧边栏已收起 */
+.sidebar-toggle.collapsed {
+  border-color: rgba(37, 99, 235, 0.35);
+  color: var(--primary);
 }
 /* 尊重系统减弱动效设置 */
 @media (prefers-reduced-motion: reduce) {
