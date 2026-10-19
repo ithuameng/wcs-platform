@@ -1316,27 +1316,48 @@ onUnmounted(() => {
   left: 196px;
   top: 50%;
   transform: translateY(-50%);
-  width: 20px;
+  width: 22px;
   height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border);
-  border-radius: 0 8px 8px 0;
-  background: var(--surface-2);
+  border-left: none;
+  border-radius: 0 10px 10px 0;
+  background: linear-gradient(180deg, var(--surface-2), var(--surface-3));
   color: var(--text-2);
   cursor: pointer;
   padding: 0;
-  transition: left 0.18s ease, color 0.15s, border-color 0.15s, background 0.15s;
+  transition: left 0.18s ease, color 0.15s, border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.sidebar-toggle svg {
+  transition: transform 0.18s ease;
 }
 .sidebar-toggle:hover {
-  color: var(--primary);
+  color: #fff;
   border-color: var(--primary);
-  background: var(--surface-3);
+  background: linear-gradient(135deg, #2563eb, #38bdf8);
+  box-shadow: 0 3px 12px var(--primary-soft);
 }
+.sidebar-toggle:hover svg {
+  transform: scale(1.12);
+}
+/* 收起后贴左缘，把手朝外，圆角反向 */
 .sidebar-toggle.collapsed {
   left: 0;
-  border-radius: 0 8px 8px 0;
+  border: 1px solid var(--border);
+  border-right: none;
+  border-radius: 10px 0 0 10px;
+}
+.sidebar-toggle.collapsed:hover {
+  border-right-color: var(--primary);
+}
+/* 尊重系统减弱动效设置 */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-toggle,
+  .sidebar-toggle svg {
+    transition: none;
+  }
 }
 
 /* ===== 内容区 ===== */
