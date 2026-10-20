@@ -617,7 +617,7 @@ function demoData(): OrderPoolSnapshot {
             </div>
           </div>
 
-          <div class="tbl-scroll">
+          <div class="tbl-scroll" :class="{ 'is-empty': !filtered.length }">
             <table class="tbl" v-if="filtered.length">
               <thead>
                 <tr>
@@ -1127,6 +1127,10 @@ function demoData(): OrderPoolSnapshot {
   overflow: auto;
   min-height: 0;
 }
+.tbl-scroll.is-empty {
+  display: flex;
+  flex-direction: column;
+}
 .tbl {
   width: 100%;
   border-collapse: collapse;
@@ -1272,11 +1276,12 @@ function demoData(): OrderPoolSnapshot {
 
 /* 空状态 */
 .empty {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  padding: 48px 0;
   color: var(--text-muted);
   font-size: 13px;
 }
