@@ -81,10 +81,23 @@ const STATE_COLORS: Record<string, string> = {
 const stateOptions = computed(() =>
   POSITION_STATE_OPTIONS.map((s) => ({ value: s, label: POSITION_STATE_TEXT[s], color: STATE_COLORS[s] }))
 );
+const DOCK_STRATEGY_TEXT: Record<string, string> = {
+  NORMAL: "正常两段式（潜伏+搬运经接驳位）",
+  SKIP: "跳过接驳位",
+  NO_DOCK: "无接驳位仓库",
+};
 
 function setFlowRule(tt: string, key: keyof FlowRule, val: string | string[]) {
   const rule = flowRules[tt];
   if (!rule) return;
+  if (key === "sourceZones") {
+    // 源位区域变化时自动同步任务标签：新增区域补默认值，移除区域清理标签
+    const zones = (val as string[]) || [];
+    const labels = (rule.taskLabels || {}) as Record<string, string>;
+    const next: Record<string, string> = {};
+    for (const z of zones) next[z] = labels[z] || z;
+    (rule as any).taskLabels = next;
+  }
   (rule as any)[key] = val;
 }
 
@@ -271,6 +284,7 @@ function fillForm(scene: SceneConfig) {
     hotAisleBoostFactor: scene.hotAisleBoostFactor ?? 2,
   });
   parseFlowRules(scene.taskFlowRules, scene.inboundTaskLabels);
+  syncDirectAisleList(form.directAisles);
 }
 
 function parseFlowRules(taskFlowRules?: string, inboundTaskLabels?: string) {
@@ -306,6 +320,65 @@ function parseFlowRules(taskFlowRules?: string, inboundTaskLabels?: string) {
 function loadSceneIntoForm() {
   const scene = scenes.value.find((s) => s.sceneCode === currentSceneCode.value);
   if (scene) fillForm(scene);
+}
+
+// ==================== 直运巷道结构化编辑 ====================
+
+const directAisleList = ref<string[]>([]);
+const directAisleInput = ref("");
+
+function parseAisles(s: string): string[] {
+  return (s.match(/\([^)]*\)/g) || [])
+    .map((m) => m.replace(/^\(|\)$/g, "").trim())
+    .filter(Boolean);
+}
+
+function syncDirectAisleList(raw: string) {
+  directAisleList.value = parseAisles(raw);
+}
+
+function serializeDirectAisles() {
+  form.directAisles = directAisleList.value.map((a) => `(${a})`).join(",");
+}
+
+function addDirectAisle() {
+  const v = directAisleInput.value.trim().replace(/[()]/g, "");
+  if (!v) return;
+  if (!/^\d{1,3}(,\d{1,3})?$/.test(v)) {
+    return toast("error", "巷道格式应为 数字 或 数字,排号，例如 03 或 03,1");
+  }
+  if (directAisleList.value.includes(v)) {
+    return toast("info", `巷道 (${v}) 已存在`);
+  }
+  directAisleList.value.push(v);
+  directAisleInput.value = "";
+  serializeDirectAisles();
+}
+
+function removeDirectAisle(i: number) {
+  directAisleList.value.splice(i, 1);
+  serializeDirectAisles();
+}
+
+// ==================== 摘要视图辅助 ====================
+
+function zoneText(zones?: string[]): string {
+  return zones?.length ? zones.join("、") : "—";
+}
+
+function stateText(rule?: FlowRule): string {
+  const labels: string[] = [];
+  if (rule?.sourceExpect) labels.push(`源 ${POSITION_STATE_TEXT[rule.sourceExpect as keyof typeof POSITION_STATE_TEXT] || rule.sourceExpect}`);
+  if (rule?.targetExpect) labels.push(`目标 ${POSITION_STATE_TEXT[rule.targetExpect as keyof typeof POSITION_STATE_TEXT] || rule.targetExpect}`);
+  return labels.length ? labels.join(" · ") : "—";
+}
+
+function labelText(rule?: FlowRule): string {
+  const labels = rule?.taskLabels;
+  if (!labels || !Object.keys(labels).length) return "—";
+  return Object.entries(labels)
+    .map(([k, v]) => `${k} → ${v}`)
+    .join("；");
 }
 
 function sceneById(code: string): SceneConfig | undefined {
@@ -726,9 +799,35 @@ function scrollTo(pos: "top" | "bottom") {
   if (pos === "top") {
     document.querySelector(".detail-head")?.scrollIntoView({ behavior: "smooth" });
   } else {
-    const sections = document.querySelectorAll(".detail-main > .card");
+    const sections = document.querySelectorAll(".detail-main > .card, .detail-main > .summary-card");
     if (sections.length) sections[sections.length - 1].scrollIntoView({ behavior: "smooth", block: "end" });
   }
+}
+
+// ==================== 分区锚点导航 ====================
+
+const SEC_NAV = [
+  { id: "sec-basic", label: "基本信息" },
+  { id: "sec-capability", label: "能力与任务" },
+  { id: "sec-dock", label: "接驳直运" },
+  { id: "sec-chain", label: "策略链" },
+  { id: "sec-flow", label: "流向规则" },
+  { id: "sec-param", label: "调度参数" },
+];
+const activeSec = ref("sec-basic");
+
+function scrollToSec(id: string) {
+  activeSec.value = id;
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function onDetailScroll() {
+  let current = "sec-basic";
+  for (const s of SEC_NAV) {
+    const el = document.getElementById(s.id);
+    if (el && el.getBoundingClientRect().top <= 100) current = s.id;
+  }
+  activeSec.value = current;
 }
 
 async function confirmDelete(code: string) {
@@ -791,8 +890,13 @@ onMounted(() => {
   refreshAll();
   fetchStrategies();
   document.addEventListener("keydown", onKeydown);
+  // capture 阶段监听可捕获任意滚动容器的 scroll，用于分区导航高亮
+  window.addEventListener("scroll", onDetailScroll, { capture: true, passive: true });
 });
-onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
+onBeforeUnmount(() => {
+  document.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("scroll", onDetailScroll, { capture: true } as any);
+});
 </script>
 
 <template>
@@ -941,15 +1045,30 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
         </div>
       </div>
 
+      <!-- 分区锚点导航 -->
+      <div class="sec-nav">
+        <button
+          v-for="s in SEC_NAV"
+          :key="s.id"
+          class="sec-nav-btn"
+          :class="{ active: activeSec === s.id }"
+          @click="scrollToSec(s.id)"
+        >
+          {{ s.label }}
+        </button>
+      </div>
+
       <div class="scroll-fab">
         <button class="fab-btn" @click="scrollTo('top')" title="回到顶部"><span>&#8593;</span></button>
         <button class="fab-btn" @click="scrollTo('bottom')" title="跳转到底部"><span>&#8595;</span></button>
       </div>
 
       <div class="detail-layout">
+        <!-- 编辑态：完整表单 -->
+        <template v-if="isEditing || isNewScene">
         <div class="detail-main">
           <!-- 基本信息 -->
-          <div class="card sec">
+          <div class="card sec" id="sec-basic">
             <div class="sec-head"><Layers :size="16" class="sec-ic" /> 基本信息</div>
             <div class="form-row">
               <label class="field">
@@ -968,9 +1087,9 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
           </div>
 
           <!-- AGV能力 + 任务开关 -->
-          <div class="two-col">
+          <div class="two-col" id="sec-capability">
             <div class="card sec">
-              <div class="sec-head"><span class="sec-ic">🚛</span> AGV 能力</div>
+              <div class="sec-head"><Bot :size="16" class="sec-ic" /> AGV 能力</div>
               <div class="cap-grid">
                 <div
                   v-for="c in CAP_CARDS"
@@ -1002,7 +1121,7 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
           </div>
 
           <!-- 接驳位 & 直运 -->
-          <div class="card sec">
+          <div class="card sec" id="sec-dock">
             <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位 &amp; 直运</div>
             <div class="form-row">
               <label class="field dock-field">
@@ -1032,14 +1151,25 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                   </div>
                   </div>
             </div>
-            <label class="field full">
-              <span class="field-lbl">直运巷道 <small class="muted">格式: (巷道,排号)</small></span>
-              <input v-model="form.directAisles" class="input" :disabled="!isEditing && !isNewScene" placeholder="例: (04),(03,1)" />
-            </label>
+            <div class="field full">
+              <span class="field-lbl">直运巷道 <small class="muted">点击标签可移除</small></span>
+              <div class="aisle-editor">
+                <div class="aisle-chips">
+                  <template v-for="(a, i) in directAisleList" :key="a">
+                    <span class="aisle-chip" @click="removeDirectAisle(i)" title="点击移除">({{ a }})<span class="aisle-del">✕</span></span>
+                  </template>
+                  <span v-if="!directAisleList.length" class="aisle-empty">未配置直运巷道</span>
+                </div>
+                <div class="aisle-add">
+                  <input v-model="directAisleInput" class="input" placeholder="巷道号，可选排号：03 或 03,1" @keydown.enter.prevent="addDirectAisle" />
+                  <button class="btn btn-xs" @click="addDirectAisle"><Plus :size="12" /> 添加</button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- 策略链配置 -->
-          <div class="card sec chain-sec">
+          <div class="card sec chain-sec" id="sec-chain">
             <div class="sec-head">
               <Workflow :size="16" class="sec-ic" /> 策略链配置
               <small class="muted">直运巷道自动使用 DirectCarryStrategy</small>
@@ -1125,28 +1255,11 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
               </div>
             </div>
 
-            <!-- 只读链展示 -->
-            <div v-else class="chain-main readonly">
-              <div v-for="ck in CHAIN_KEYS" :key="ck.key" class="chain-editor">
-                <div class="chain-label">{{ ck.label }}</div>
-                <div class="chain-canvas readonly">
-                  <template v-if="form[ck.key].length">
-                    <div v-for="(name, idx) in form[ck.key]" :key="name + idx" class="chain-node readonly" :title="name">
-                      <span class="cn-step" :class="'cn-step-' + (idx % 5 + 1)">{{ idx + 1 }}</span>
-                      <div class="cn-info">
-                        <span class="cn-name">{{ getStrategyDisplay(name) }}</span>
-                        <span class="cn-meta"><span class="cn-agv">🤖 {{ metaOf(name).agvLabel }}</span></span>
-                      </div>
-                    </div>
-                  </template>
-                  <span v-else class="chain-canvas-empty">— 空 —</span>
-                </div>
-              </div>
-            </div>
+
           </div>
 
           <!-- 任务流向规则 -->
-          <div class="card sec">
+          <div class="card sec" id="sec-flow">
             <div class="sec-head"><Map :size="16" class="sec-ic" /> 任务流向规则 <small class="muted">定义各任务类型的区域映射</small></div>
             <div class="two-col">
               <div v-for="tt in (['INBOUND', 'OUTBOUND', 'REPLENISH', 'MOVE'] as const)" :key="tt" class="flow-rule">
@@ -1205,96 +1318,215 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown));
                       <input class="input tl-input" :value="flowRules[tt]?.taskLabels?.[zone] ?? zone" @change="setTaskLabel(tt, zone, ($event.target as HTMLInputElement).value)" />
                     </span>
                   </div>
-                  <small class="muted">修改源位区域后刷新页面以更新标签映射</small>
-                </div>
-                <div v-else-if="flowRules[tt]?.taskLabels && Object.keys(flowRules[tt]!.taskLabels!).length" class="muted read-labels">
-                  🏷 标签: <span v-for="(v, k) in flowRules[tt]!.taskLabels" :key="k">{{ k }} → "{{ v }}" </span>
+                  <small class="muted">标签随源位区域自动同步，可在此按需修改</small>
                 </div>
               </div>
             </div>
           </div>
 
           <!-- 调度参数 -->
-          <div class="card sec">
+          <div class="card sec" id="sec-param">
             <div class="sec-head"><Gauge :size="16" class="sec-ic" /> 调度参数</div>
             <div class="param-grid">
-              <div class="param-col">
-                <div class="param-title">🔄 自动补空架</div>
+              <div class="param-col" :class="{ off: !form.replenishAutoStart }">
+                <div class="switch-row">
+                  <span class="switch-lbl"><span class="p-ic">🔄</span> 自动补空架</span>
+                  <button class="switch" :class="{ on: form.replenishAutoStart }" type="button" @click="form.replenishAutoStart = !form.replenishAutoStart" title="开关自动补空架"><span class="switch-thumb"></span></button>
+                </div>
                 <div class="param-row">
-                  <div class="cap-card sm" :class="{ 'on-pink': form.replenishAutoStart }" :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }" @click="isEditing || isNewScene ? form.replenishAutoStart = !form.replenishAutoStart : null">
-                    <span class="cap-icon">🔄</span> 自动补空架
-                  </div>
                   <label class="field">
-                    <span class="field-lbl">阈值</span>
-                    <input v-model.number="form.replenishThreshold" type="number" class="input num-input" :disabled="!isEditing && !isNewScene" />
+                    <span class="field-lbl">补空阈值</span>
+                    <div class="num-wrap">
+                      <input v-model.number="form.replenishThreshold" type="number" class="input num-input" :disabled="!form.replenishAutoStart" />
+                      <span class="num-unit">架</span>
+                    </div>
                   </label>
                   <label class="field">
-                    <span class="field-lbl">间隔(秒)</span>
-                    <input v-model.number="form.replenishIntervalSec" type="number" class="input num-input" :disabled="!isEditing && !isNewScene" />
+                    <span class="field-lbl">检查间隔</span>
+                    <div class="num-wrap">
+                      <input v-model.number="form.replenishIntervalSec" type="number" class="input num-input" :disabled="!form.replenishAutoStart" />
+                      <span class="num-unit">秒</span>
+                    </div>
                   </label>
                 </div>
               </div>
-              <div class="param-col">
-                <div class="param-title">📦 蓄单池</div>
+              <div class="param-col" :class="{ off: !form.orderPoolEnabled }">
+                <div class="switch-row">
+                  <span class="switch-lbl"><span class="p-ic">📦</span> 蓄单池</span>
+                  <button class="switch" :class="{ on: form.orderPoolEnabled }" type="button" @click="form.orderPoolEnabled = !form.orderPoolEnabled" title="开关蓄单池"><span class="switch-thumb"></span></button>
+                </div>
                 <div class="param-row">
-                  <div class="cap-card sm" :class="{ 'on-cyan': form.orderPoolEnabled }" :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }" @click="isEditing || isNewScene ? form.orderPoolEnabled = !form.orderPoolEnabled : null">
-                    <span class="cap-icon">📦</span> 蓄单池
-                  </div>
                   <label class="field">
-                    <span class="field-lbl">蓄单(秒)</span>
-                    <input v-model.number="form.accumulationSeconds" type="number" class="input num-input" :disabled="!isEditing && !isNewScene" />
+                    <span class="field-lbl">蓄单时长</span>
+                    <div class="num-wrap">
+                      <input v-model.number="form.accumulationSeconds" type="number" class="input num-input" :disabled="!form.orderPoolEnabled" />
+                      <span class="num-unit">秒</span>
+                    </div>
                   </label>
                   <label class="field">
-                    <span class="field-lbl">通道数</span>
-                    <input v-model.number="form.maxActiveChannels" type="number" class="input num-input" :disabled="!isEditing && !isNewScene" />
+                    <span class="field-lbl">最大通道数</span>
+                    <div class="num-wrap">
+                      <input v-model.number="form.maxActiveChannels" type="number" class="input num-input" :disabled="!form.orderPoolEnabled" />
+                      <span class="num-unit">通道</span>
+                    </div>
                   </label>
                 </div>
                 <div class="param-row second">
                   <label class="field">
-                    <span class="field-lbl">单巷道等待(分)</span>
-                    <input v-model.number="form.maxWaitMinutes" type="number" class="input num-input" :disabled="!isEditing && !isNewScene" title="单巷道最大等待时间(分钟)，超时强制切换" />
+                    <span class="field-lbl">单巷道等待</span>
+                    <div class="num-wrap">
+                      <input v-model.number="form.maxWaitMinutes" type="number" class="input num-input" :disabled="!form.orderPoolEnabled" title="单巷道最大等待时间(分钟)，超时强制切换" />
+                      <span class="num-unit">分</span>
+                    </div>
                   </label>
                   <label class="field">
-                    <span class="field-lbl">重试间隔(ms)</span>
-                    <input v-model.number="form.retryIntervalMs" type="number" class="input num-input" :disabled="!isEditing && !isNewScene" />
+                    <span class="field-lbl">回退重试间隔</span>
+                    <div class="num-wrap">
+                      <input v-model.number="form.retryIntervalMs" type="number" class="input num-input" :disabled="!form.orderPoolEnabled" />
+                      <span class="num-unit">ms</span>
+                    </div>
                   </label>
                   <label class="field">
-                    <span class="field-lbl">超时检查(ms)</span>
-                    <input v-model.number="form.timeoutCheckIntervalMs" type="number" class="input num-input" :disabled="!isEditing && !isNewScene" />
+                    <span class="field-lbl">超时检查间隔</span>
+                    <div class="num-wrap">
+                      <input v-model.number="form.timeoutCheckIntervalMs" type="number" class="input num-input" :disabled="!form.orderPoolEnabled" />
+                      <span class="num-unit">ms</span>
+                    </div>
                   </label>
                 </div>
               </div>
-              <div class="param-col">
-                <div class="param-title">🎯 巷道优先</div>
+              <div class="param-col" :class="{ off: !form.aislePriorityEnabled }">
+                <div class="switch-row">
+                  <span class="switch-lbl"><span class="p-ic">🎯</span> 巷道优先</span>
+                  <button class="switch" :class="{ on: form.aislePriorityEnabled }" type="button" @click="form.aislePriorityEnabled = !form.aislePriorityEnabled" title="开关巷道优先"><span class="switch-thumb"></span></button>
+                </div>
                 <div class="param-row">
-                  <div class="cap-card sm" :class="{ 'on-purple': form.aislePriorityEnabled }" :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }" @click="isEditing || isNewScene ? form.aislePriorityEnabled = !form.aislePriorityEnabled : null">
-                    <span class="cap-icon">🎯</span> 巷道优先
-                  </div>
                   <label class="field">
-                    <span class="field-lbl">防饥饿(ms)</span>
-                    <input v-model.number="form.aislePriorityMaxWaitMs" type="number" class="input num-input" :disabled="!isEditing && !isNewScene" />
+                    <span class="field-lbl">防饥饿等待</span>
+                    <div class="num-wrap">
+                      <input v-model.number="form.aislePriorityMaxWaitMs" type="number" class="input num-input" :disabled="!form.aislePriorityEnabled" />
+                      <span class="num-unit">ms</span>
+                    </div>
                   </label>
                 </div>
               </div>
-              <div class="param-col">
-                <div class="param-title">🔥 热力巷道</div>
+              <div class="param-col" :class="{ off: !form.hotAisleEnabled }">
+                <div class="switch-row">
+                  <span class="switch-lbl"><span class="p-ic">🔥</span> 热力巷道</span>
+                  <button class="switch" :class="{ on: form.hotAisleEnabled }" type="button" @click="form.hotAisleEnabled = !form.hotAisleEnabled" title="开关热力巷道"><span class="switch-thumb"></span></button>
+                </div>
                 <div class="param-row">
-                  <div class="cap-card sm" :class="{ 'on-pink': form.hotAisleEnabled }" :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }" @click="isEditing || isNewScene ? form.hotAisleEnabled = !form.hotAisleEnabled : null">
-                    <span class="cap-icon">🔥</span> 热力巷道
-                  </div>
                   <label class="field">
                     <span class="field-lbl">优先巷道</span>
-                    <input v-model="form.highPriorityAisles" class="input num-input" :disabled="!isEditing && !isNewScene" placeholder="例: A01,A02" />
+                    <input v-model="form.highPriorityAisles" class="input num-input" :disabled="!form.hotAisleEnabled" placeholder="例: A01,A02" />
                   </label>
                   <label class="field">
-                    <span class="field-lbl">倍率</span>
-                    <input v-model.number="form.hotAisleBoostFactor" type="number" class="input num-input" :disabled="!isEditing && !isNewScene" />
+                    <span class="field-lbl">加权倍率</span>
+                    <div class="num-wrap">
+                      <input v-model.number="form.hotAisleBoostFactor" type="number" class="input num-input" :disabled="!form.hotAisleEnabled" />
+                      <span class="num-unit">×</span>
+                    </div>
                   </label>
                 </div>
               </div>
             </div>
           </div>
         </div>
+        </template>
+
+        <!-- ===== 查看态：配置摘要 ===== -->
+        <template v-else>
+          <div class="detail-main">
+            <div class="card sec summary-card" id="sec-basic">
+              <div class="sec-head"><Layers :size="16" class="sec-ic" /> 基本信息</div>
+              <div class="sum-kv">
+                <div class="sum-row"><span class="sum-key">场景名称</span><span class="sum-val">{{ form.sceneName || '—' }}</span></div>
+                <div class="sum-row"><span class="sum-key">场景编码</span><span class="sum-val mono">{{ form.sceneCode || '—' }}</span></div>
+                <div class="sum-row"><span class="sum-key">描述</span><span class="sum-val">{{ form.description || '—' }}</span></div>
+              </div>
+            </div>
+
+            <div class="card sec summary-card" id="sec-capability">
+              <div class="sec-head"><Bot :size="16" class="sec-ic" /> 能力与任务</div>
+              <div class="sum-chips">
+                <span class="sum-chip" :class="form.latentEnabled ? 'on-blue' : ''">潜伏 AGV · {{ form.latentEnabled ? '启用' : '停用' }}</span>
+                <span class="sum-chip" :class="form.carryEnabled ? 'on-orange' : ''">搬运 AGV · {{ form.carryEnabled ? '启用' : '停用' }}</span>
+                <span class="sum-chip" :class="form.inboundEnabled ? 'on-green' : ''">入库 · {{ form.inboundEnabled ? '启用' : '停用' }}</span>
+                <span class="sum-chip" :class="form.outboundEnabled ? 'on-green' : ''">出库 · {{ form.outboundEnabled ? '启用' : '停用' }}</span>
+                <span class="sum-chip" :class="form.moveEnabled ? 'on-purple' : ''">移库 · {{ form.moveEnabled ? '启用' : '停用' }}</span>
+                <span class="sum-chip" :class="form.replenishEnabled ? 'on-pink' : ''">补空架 · {{ form.replenishEnabled ? '启用' : '停用' }}</span>
+              </div>
+            </div>
+
+            <div class="card sec summary-card" id="sec-dock">
+              <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位 &amp; 直运</div>
+              <div class="sum-kv">
+                <div class="sum-row"><span class="sum-key">接驳位策略</span><span class="sum-val">{{ DOCK_STRATEGY_TEXT[form.dockStrategy] || form.dockStrategy || '—' }}</span></div>
+                <div class="sum-row"><span class="sum-key">全域直运</span><span class="sum-val">{{ form.globalDirect ? '开启' : '关闭' }}</span></div>
+                <div class="sum-row"><span class="sum-key">无移动空架</span><span class="sum-val">{{ form.noRackMode ? '开启' : '关闭' }}</span></div>
+                <div class="sum-row"><span class="sum-key">直运巷道</span><span class="sum-val mono">{{ form.directAisles || '—' }}</span></div>
+              </div>
+            </div>
+
+            <div class="card sec summary-card" id="sec-chain">
+              <div class="sec-head"><Workflow :size="16" class="sec-ic" /> 策略链</div>
+              <div class="chain-main readonly">
+                <div v-for="ck in CHAIN_KEYS" :key="ck.key" class="chain-editor">
+                  <div class="chain-label">{{ ck.label }}</div>
+                  <div class="chain-canvas readonly">
+                    <template v-if="form[ck.key].length">
+                      <div v-for="(name, idx) in form[ck.key]" :key="name + idx" class="chain-node readonly" :title="name">
+                        <span class="cn-step" :class="'cn-step-' + (idx % 5 + 1)">{{ idx + 1 }}</span>
+                        <div class="cn-info">
+                          <span class="cn-name">{{ getStrategyDisplay(name) }}</span>
+                          <span class="cn-meta"><span class="cn-agv">🤖 {{ metaOf(name).agvLabel }}</span></span>
+                        </div>
+                      </div>
+                    </template>
+                    <span v-else class="chain-canvas-empty">— 空 —</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card sec summary-card" id="sec-flow">
+              <div class="sec-head"><Map :size="16" class="sec-ic" /> 任务流向规则</div>
+              <div class="flow-grid">
+                <div v-for="(tt, i) in ['INBOUND', 'OUTBOUND', 'REPLENISH', 'MOVE']" :key="tt" class="flow-card">
+                  <div class="flow-name">{{ ['入库', '出库', '补空架', '移库'][i] }}</div>
+                  <div class="sum-kv">
+                    <div class="sum-row"><span class="sum-key">源位区域</span><span class="sum-val">{{ zoneText(flowRules[tt]?.sourceZones) }}</span></div>
+                    <div class="sum-row"><span class="sum-key">目标区域</span><span class="sum-val">{{ zoneText(flowRules[tt]?.targetZones) }}</span></div>
+                    <div class="sum-row"><span class="sum-key">期望状态</span><span class="sum-val">{{ stateText(flowRules[tt]) }}</span></div>
+                    <div class="sum-row"><span class="sum-key">任务标签</span><span class="sum-val">{{ labelText(flowRules[tt]) }}</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card sec summary-card" id="sec-param">
+              <div class="sec-head"><Gauge :size="16" class="sec-ic" /> 调度参数</div>
+              <div class="sum-kv">
+                <div class="sum-row">
+                  <span class="sum-key">自动补空架</span>
+                  <span class="sum-val">{{ form.replenishAutoStart ? `开启 · 阈值 ${form.replenishThreshold} 架 · 每 ${form.replenishIntervalSec} 秒检查` : '关闭' }}</span>
+                </div>
+                <div class="sum-row">
+                  <span class="sum-key">蓄单池</span>
+                  <span class="sum-val">{{ form.orderPoolEnabled ? `开启 · 蓄单 ${form.accumulationSeconds} 秒 · ${form.maxActiveChannels} 通道 · 单巷道等待 ${form.maxWaitMinutes} 分` : '关闭' }}</span>
+                </div>
+                <div class="sum-row">
+                  <span class="sum-key">巷道优先</span>
+                  <span class="sum-val">{{ form.aislePriorityEnabled ? `开启 · 防饥饿等待 ${form.aislePriorityMaxWaitMs} ms` : '关闭' }}</span>
+                </div>
+                <div class="sum-row">
+                  <span class="sum-key">热力巷道</span>
+                  <span class="sum-val">{{ form.hotAisleEnabled ? `开启 · ${form.highPriorityAisles || '未指定巷道'} · 加权 ×${form.hotAisleBoostFactor}` : '关闭' }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
       </div>
     </template>
 
@@ -1860,6 +2092,96 @@ textarea.input { resize: vertical; font-family: inherit; }
 .v-tag { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--surface); color: var(--text-2); font-weight: 600; flex-shrink: 0; }
 .modal-foot { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border); }
 .v-summary { margin-right: auto; font-size: 11px; }
+
+/* ===== 分区锚点导航 ===== */
+.sec-nav {
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+  padding: 6px; margin-bottom: 12px;
+  position: sticky; top: 10px; z-index: 30;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.sec-nav-btn {
+  padding: 5px 12px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  color: var(--text-muted); background: transparent; border: none; cursor: pointer;
+  transition: all 0.15s;
+}
+.sec-nav-btn:hover { color: var(--text); background: var(--surface-3); }
+.sec-nav-btn.active { color: var(--primary); background: var(--primary-soft); }
+.card.sec { scroll-margin-top: 76px; }
+
+/* ===== 统一开关 ===== */
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.switch-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--text); }
+.p-ic { font-size: 12px; }
+.switch {
+  position: relative; width: 36px; height: 20px; border-radius: 10px;
+  background: var(--surface-3); border: 1px solid var(--border);
+  cursor: pointer; transition: background 0.2s; padding: 0; flex-shrink: 0;
+}
+.switch:hover { border-color: var(--primary); }
+.switch-thumb {
+  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.2s;
+}
+.switch.on { background: var(--primary); border-color: var(--primary); }
+.switch.on .switch-thumb { transform: translateX(16px); }
+.param-col.off { opacity: 0.55; }
+
+/* ===== 数字单位 ===== */
+.num-wrap { position: relative; display: inline-flex; align-items: center; }
+.num-wrap .num-input { padding-right: 26px; }
+.num-unit {
+  position: absolute; right: 8px; font-size: 10px; color: var(--text-muted);
+  pointer-events: none; font-weight: 600;
+}
+
+/* ===== 直运巷道编辑器 ===== */
+.aisle-editor { display: flex; flex-direction: column; gap: 8px; }
+.aisle-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; }
+.aisle-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border-radius: 6px; font-size: 12px; font-family: var(--mono);
+  background: var(--primary-soft); border: 1px solid var(--primary); color: var(--primary);
+  cursor: pointer; transition: all 0.15s;
+}
+.aisle-chip:hover { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.aisle-del { font-size: 10px; }
+.aisle-empty { font-size: 12px; color: var(--text-muted); align-self: center; }
+.aisle-add { display: flex; align-items: center; gap: 8px; }
+.aisle-add .input { flex: 1; max-width: 260px; }
+
+/* ===== 查看态摘要 ===== */
+.summary-card .sec-head { margin-bottom: 14px; }
+.sum-kv { display: flex; flex-direction: column; }
+.sum-row {
+  display: flex; align-items: baseline; gap: 12px;
+  padding: 7px 0; border-bottom: 1px dashed rgba(148, 163, 184, 0.14);
+}
+.sum-row:last-child { border-bottom: none; }
+.sum-key { flex-shrink: 0; width: 96px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.sum-val { font-size: 12.5px; color: var(--text); word-break: break-all; }
+.sum-val.mono { font-family: var(--mono); }
+.sum-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sum-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--surface-3); color: var(--text-muted); border: 1px solid var(--border);
+}
+.sum-chip.on-blue { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+.sum-chip.on-orange { background: var(--warning-soft); color: var(--warning); border-color: var(--warning); }
+.sum-chip.on-green { background: var(--success-soft); color: var(--success); border-color: var(--success); }
+.sum-chip.on-purple { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.sum-chip.on-pink { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+.flow-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.flow-card {
+  padding: 12px 14px; border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 10px; background: var(--surface-2);
+}
+.flow-name { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+.flow-card .sum-key { width: 80px; }
 
 @media (max-width: 900px) {
   .two-col { grid-template-columns: 1fr; }
