@@ -80,7 +80,7 @@
     </div>
 
     <!-- ========== 表格 ========== -->
-    <div class="table-wrap">
+    <div class="table-wrap" :class="{ 'is-empty': !pagedRows.length }">
       <table class="data-table">
         <thead>
           <tr>
@@ -624,6 +624,10 @@ function demoData(): CallbackResponse {
   overflow: auto;
   background: var(--surface);
 }
+.table-wrap.is-empty {
+  display: flex;
+  flex-direction: column;
+}
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -711,8 +715,10 @@ function demoData(): CallbackResponse {
 .btn-icon:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .empty {
-  text-align: center;
-  padding: 60px 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--text-muted);
   font-size: 14px;
 }
