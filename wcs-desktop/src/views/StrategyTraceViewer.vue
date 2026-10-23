@@ -37,9 +37,9 @@
       <div class="kpi-card primary">
         <div class="kpi-watermark">#</div>
         <div class="kpi-content">
-          <div class="kpi-value">{{ stats.totalRecords || records.length }}</div>
-          <div class="kpi-label">总编排记录</div>
-          <div class="kpi-meta">内存中实际存储</div>
+          <div class="kpi-value">{{ records.length }}</div>
+          <div class="kpi-label">当前加载记录</div>
+          <div class="kpi-meta">列表拉取条数 / 上限 {{ capacity }}</div>
         </div>
         <div class="kpi-icon">
           <Database :size="24" />
@@ -111,7 +111,7 @@
           :key="dir"
           class="filter-chip"
           :class="{ active: filterDirection === dir }"
-          @click="filterDirection = dir"
+          @click="toggleDirection(dir)"
         >
           {{ dirLabel(dir) }}
         </button>
@@ -415,7 +415,7 @@ const error = ref("");
 const filterDirection = ref("");
 const filterTaskNo = ref("");
 const autoRefresh = ref(true);
-const capacity = 500;
+const capacity = 100;
 let refreshTimer: any = null;
 
 const filteredRecords = computed(() => {
@@ -464,13 +464,17 @@ function toggleAutoRefresh() {
 function refresh() {
   fetchTraces();
   fetchStats();
+  // #6 展开态详情随自动刷新保持最新
+  if (autoRefresh.value && expandedRecord.value) {
+    fetchDetail(expandedRecord.value);
+  }
 }
 
 async function fetchTraces() {
   loading.value = true;
   error.value = "";
   try {
-    const params: any = { limit: 50 };
+    const params: any = { limit: capacity };
     if (filterDirection.value) params.direction = filterDirection.value;
     if (filterTaskNo.value) params.taskNo = filterTaskNo.value;
 
@@ -565,7 +569,7 @@ watch(autoRefresh, (val) => {
   }
 });
 
-watch([filterDirection, filterTaskNo], () => {
+watch(filterDirection, () => {
   fetchTraces();
 });
 
@@ -1316,10 +1320,10 @@ onUnmounted(() => {
   min-width: 2px;
 }
 
-.phase-mini-segment.validation { background: var(--primary); }
-.phase-mini-segment.casLock { background: var(--warning); }
-.phase-mini-segment.contextBuild { background: var(--info); }
-.phase-mini-segment.strategyChain { background: var(--accent); }
+.phase-mini-segment.validationUs { background: var(--primary); }
+.phase-mini-segment.preLockUs { background: var(--warning); }
+.phase-mini-segment.contextBuildUs { background: var(--info); }
+.phase-mini-segment.strategiesTotalUs { background: var(--accent); }
 
 .record-right {
   display: flex;
@@ -1470,10 +1474,10 @@ onUnmounted(() => {
   transition: width 0.5s ease;
 }
 
-.phase-fill.validation { background: linear-gradient(90deg, var(--primary), #93c5fd); }
-.phase-fill.casLock { background: linear-gradient(90deg, var(--warning), #fcd34d); }
-.phase-fill.contextBuild { background: linear-gradient(90deg, var(--info), #67e8f9); }
-.phase-fill.strategyChain { background: linear-gradient(90deg, var(--accent), #d8b4fe); }
+.phase-fill.validationUs { background: linear-gradient(90deg, var(--primary), #93c5fd); }
+.phase-fill.preLockUs { background: linear-gradient(90deg, var(--warning), #fcd34d); }
+.phase-fill.contextBuildUs { background: linear-gradient(90deg, var(--info), #67e8f9); }
+.phase-fill.strategiesTotalUs { background: linear-gradient(90deg, var(--accent), #d8b4fe); }
 
 .phase-value {
   font-size: 11px;
