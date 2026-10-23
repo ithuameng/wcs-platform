@@ -64,9 +64,9 @@
       <div class="kpi-card info">
         <div class="kpi-watermark">ms</div>
         <div class="kpi-content">
-          <div class="kpi-value">{{ stats.avgTimeMs || '0.0' }}</div>
+          <div class="kpi-value">{{ avgTimeMs }}</div>
           <div class="kpi-label">平均编排耗时</div>
-          <div class="kpi-meta">最近 {{ stats.totalRecords || 0 }} 条记录</div>
+          <div class="kpi-meta">最近 100 条平均</div>
         </div>
         <div class="kpi-icon">
           <Timer :size="24" />
@@ -440,6 +440,13 @@ const directionDistribution = computed(() => {
     map.set(dir, (map.get(dir) || 0) + 1);
   });
   return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+});
+
+// 后端 stats 返回的是 avgTotalUs（微秒），转成 ms 展示
+const avgTimeMs = computed(() => {
+  const us = stats.value.avgTotalUs;
+  if (!us || us <= 0) return "0.0";
+  return (us / 1000).toFixed(1);
 });
 
 function dirLabel(dir: string) {
