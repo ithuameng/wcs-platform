@@ -38,8 +38,6 @@ const total = ref(0);
 const fDevice = ref("");
 const fLevel = ref("");
 const fStatus = ref("");
-const fStart = ref("");
-const fEnd = ref("");
 
 async function fetchActive() {
   try {
@@ -65,8 +63,6 @@ async function fetchHistory() {
       deviceCode: fDevice.value || undefined,
       alarmLevel: fLevel.value || undefined,
       alarmStatus: fStatus.value || undefined,
-      startTime: fStart.value ? new Date(fStart.value).toISOString() : undefined,
-      endTime: fEnd.value ? new Date(fEnd.value).toISOString() : undefined,
     });
     history.value = r.records;
     total.value = r.total;
@@ -101,7 +97,7 @@ onMounted(async () => {
 });
 onBeforeUnmount(stopPoll);
 watch(polling, () => startPoll());
-watch([page, fDevice, fLevel, fStatus, fStart, fEnd], () => {
+watch([page, fDevice, fLevel, fStatus], () => {
   page.value = 1;
   fetchHistory();
 });
@@ -229,10 +225,8 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           <option value="">全部状态</option>
           <option v-for="(m, k) in ALARM_STATUS_META" :key="k" :value="k">{{ m.label }}</option>
         </select>
-        <input v-model="fStart" type="datetime-local" class="input sel-date" title="开始时间" />
-        <span class="sep">~</span>
-        <input v-model="fEnd" type="datetime-local" class="input sel-date" title="结束时间" />
-        <select v-model.number="polling" class="input sel-sm">
+
+        <select v-model.number="polling" class="input sel-sm sel-poll">
           <option :value="0">不自动刷新</option>
           <option :value="5">5s 刷新</option>
           <option :value="10">10s 刷新</option>
@@ -457,8 +451,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sel-mid { min-width: 140px; }
 .sel-sm { width: 100px; }
-.sel-date { width: 170px; }
-.sep { color: var(--text-muted); }
+.sel-poll { width: 110px; }
 .upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -502,7 +495,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
   border-top: 1px solid var(--border);
 }
 .pg { font-size: 12.5px; color: var(--text-muted); }
-.sel-size { width: 90px; }
+.sel-size { width: 110px; }
 .btn-sm { padding: 4px 10px; font-size: 12.5px; }
 
 .empty-cell { padding: 0; }
