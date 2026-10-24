@@ -12,25 +12,25 @@ import {
 import {
   getControlStatus,
   toggleReplenish,
-  getOrphanLockCheckStatus,
-  toggleOrphanLockCheck,
-  scanOrphanLockNow,
+  getUnownedLockCheckStatus,
+  toggleUnownedLockCheck,
+  scanUnownedLockNow,
 } from "@/api/ops";
-import type { ControlStatus, OrphanLockCheckStatus } from "@/types";
+import type { ControlStatus, UnownedLockCheckStatus } from "@/types";
 
 // ==================== 状态 ====================
 const data = ref<ControlStatus | null>(null);
 const toggling = ref(false);
-/** 孤儿锁巡检状态 */
-const olc = ref<OrphanLockCheckStatus | null>(null);
-const olcToggling = ref(false);
-const olcScanning = ref(false);
+/** 无主锁巡检状态 */
+const ulc = ref<UnownedLockCheckStatus | null>(null);
+const ulcToggling = ref(false);
+const ulcScanning = ref(false);
 
 // ==================== 计算 ====================
 const replenish = computed(() => data.value?.replenish ?? { enabled: false, threshold: 0, intervalSec: 0 });
 const dbSyncFail = computed(() => data.value?.dbSyncFailCount ?? 0);
-const orphanCount = computed(() => olc.value?.orphanCount ?? 0);
-const orphanLocks = computed(() => olc.value?.orphanLocks ?? []);
+const unownedCount = computed(() => ulc.value?.unownedCount ?? 0);
+const unownedLocks = computed(() => ulc.value?.unownedLocks ?? []);
 
 // ==================== 数据获取 ====================
 async function fetchData() {
@@ -40,8 +40,8 @@ async function fetchData() {
     // 请求失败兜底为演示数据，避免整页空白
     if (!data.value) data.value = demoData();
   }
-  // 孤儿锁巡检独立拉取，不受上面接口成败影响
-  await fetchOrphanLockCheck();
+  // 无主锁巡检独立拉取，不受上面接口成败影响
+  await fetchUnownedLockCheck();
 }
 
 function demoData(): ControlStatus {
@@ -66,38 +66,38 @@ async function doToggleReplenish() {
   }
 }
 
-// ==================== 孤儿锁巡检 ====================
-async function fetchOrphanLockCheck() {
+// ==================== 无主锁巡检 ====================
+async function fetchUnownedLockCheck() {
   try {
-    olc.value = await getOrphanLockCheckStatus();
+    ulc.value = await getUnownedLockCheckStatus();
   } catch {
     // 拉取失败静默，保留上一次状态
   }
 }
 
-async function doToggleOrphanLockCheck() {
-  if (!olc.value) return;
-  const target = !olc.value.enabled;
-  olcToggling.value = true;
+async function doToggleUnownedLockCheck() {
+  if (!ulc.value) return;
+  const target = !ulc.value.enabled;
+  ulcToggling.value = true;
   try {
-    await toggleOrphanLockCheck(target);
-    await fetchOrphanLockCheck();
+    await toggleUnownedLockCheck(target);
+    await fetchUnownedLockCheck();
   } catch {
     // 切换失败，静默
   } finally {
-    olcToggling.value = false;
+    ulcToggling.value = false;
   }
 }
 
-async function doScanOrphanLock() {
-  olcScanning.value = true;
+async function doScanUnownedLock() {
+  ulcScanning.value = true;
   try {
-    await scanOrphanLockNow();
-    await fetchOrphanLockCheck();
+    await scanUnownedLockNow();
+    await fetchUnownedLockCheck();
   } catch {
     // 巡检失败，静默
   } finally {
-    olcScanning.value = false;
+    ulcScanning.value = false;
   }
 }
 
@@ -172,64 +172,64 @@ onMounted(() => { fetchData(); });
         </div>
       </div>
 
-      <!-- 孤儿锁巡检 -->
-      <div class="card card-orphan" :class="{ warn: orphanCount > 0 }">
+      <!-- 无主锁巡检 -->
+      <div class="card card-unowned" :class="{ warn: unownedCount > 0 }">
         <div class="card-head">
           <ShieldAlert :size="18" />
-          <span>孤儿锁巡检</span>
-          <span v-if="orphanCount > 0" class="head-badge">{{ orphanCount }}</span>
+          <span>无主锁巡检</span>
+          <span v-if="unownedCount > 0" class="head-badge">{{ unownedCount }}</span>
         </div>
         <div class="card-body">
           <div class="toggle-row">
             <button
               class="toggle"
-              :class="{ on: olc?.enabled, busy: olcToggling }"
-              :disabled="olcToggling || !olc"
-              @click="doToggleOrphanLockCheck"
+              :class="{ on: ulc?.enabled, busy: ulcToggling }"
+              :disabled="ulcToggling || !ulc"
+              @click="doToggleUnownedLockCheck"
             >
               <span class="toggle-knob">
-                <Power v-if="olc?.enabled" :size="13" />
+                <Power v-if="ulc?.enabled" :size="13" />
                 <Circle v-else :size="13" />
               </span>
-              <span class="toggle-label">{{ olc?.enabled ? '已开启' : '已关闭' }}</span>
+              <span class="toggle-label">{{ ulc?.enabled ? '已开启' : '已关闭' }}</span>
             </button>
             <button
               class="btn-scan"
-              :disabled="olcScanning || !olc"
+              :disabled="ulcScanning || !ulc"
               title="立即执行一次巡检（不受开关限制）"
-              @click="doScanOrphanLock"
+              @click="doScanUnownedLock"
             >
-              <RefreshCw :size="13" :class="{ spinning: olcScanning }" />
-              {{ olcScanning ? '巡检中' : '立即巡检' }}
+              <RefreshCw :size="13" :class="{ spinning: ulcScanning }" />
+              {{ ulcScanning ? '巡检中' : '立即巡检' }}
             </button>
           </div>
 
-          <div class="olc-meta">
+          <div class="ulc-meta">
             <div class="meta-row">
-              <span class="meta-lbl">当前孤儿锁</span>
-              <span class="meta-val" :class="{ 'val-red': orphanCount > 0 }">{{ orphanCount }} 个</span>
+              <span class="meta-lbl">当前无主锁</span>
+              <span class="meta-val" :class="{ 'val-red': unownedCount > 0 }">{{ unownedCount }} 个</span>
             </div>
             <div class="meta-row">
               <span class="meta-lbl">检测间隔</span>
-              <span class="meta-val">{{ olc?.intervalSec ?? '-' }} 秒</span>
+              <span class="meta-val">{{ ulc?.intervalSec ?? '-' }} 秒</span>
             </div>
             <div class="meta-row">
               <span class="meta-lbl">自动恢复</span>
-              <span class="meta-val" :class="{ 'val-amber': olc && !olc.autoRecover }">
-                {{ olc?.autoRecover ? '已开启' : '关闭（仅告警）' }}
+              <span class="meta-val" :class="{ 'val-amber': ulc && !ulc.autoRecover }">
+                {{ ulc?.autoRecover ? '已开启' : '关闭（仅告警）' }}
               </span>
             </div>
             <div class="meta-row">
               <span class="meta-lbl">恢复条件</span>
-              <span class="meta-val">{{ olc?.recoverOnlyWhenBlocked ? '仅阻塞业务时' : '发现即恢复' }}</span>
+              <span class="meta-val">{{ ulc?.recoverOnlyWhenBlocked ? '仅阻塞业务时' : '发现即恢复' }}</span>
             </div>
           </div>
 
-          <div v-if="orphanCount > 0" class="orphan-list">
-            <div v-for="p in orphanLocks" :key="p.code" class="orphan-item">
-              <span class="orphan-code">{{ p.code }}</span>
-              <span class="orphan-zone">{{ p.zone }}</span>
-              <span class="orphan-pallet">{{ p.palletCode || '无托盘' }}</span>
+          <div v-if="unownedCount > 0" class="unowned-list">
+            <div v-for="p in unownedLocks" :key="p.code" class="unowned-item">
+              <span class="unowned-code">{{ p.code }}</span>
+              <span class="unowned-zone">{{ p.zone }}</span>
+              <span class="unowned-pallet">{{ p.palletCode || '无托盘' }}</span>
             </div>
           </div>
 
@@ -320,7 +320,7 @@ onMounted(() => { fetchData(); });
 .toggle-label { white-space: nowrap; }
 
 .replenish-meta,
-.olc-meta {
+.ulc-meta {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -346,7 +346,7 @@ onMounted(() => { fetchData(); });
   border-top: 1px dashed var(--border);
 }
 
-/* ====== 孤儿锁巡检 ====== */
+/* ====== 无主锁巡检 ====== */
 .head-badge {
   margin-left: auto;
   min-width: 20px;
@@ -381,7 +381,7 @@ onMounted(() => { fetchData(); });
 }
 .btn-scan:disabled { opacity: 0.6; cursor: wait; }
 
-.orphan-list {
+.unowned-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -391,15 +391,15 @@ onMounted(() => { fetchData(); });
   max-height: 140px;
   overflow-y: auto;
 }
-.orphan-item {
+.unowned-item {
   display: flex;
   align-items: center;
   gap: 10px;
   font-size: 12px;
 }
-.orphan-code { color: var(--danger); font-weight: 700; }
-.orphan-zone { color: var(--text-muted); }
-.orphan-pallet { margin-left: auto; color: var(--text-muted); }
+.unowned-code { color: var(--danger); font-weight: 700; }
+.unowned-zone { color: var(--text-muted); }
+.unowned-pallet { margin-left: auto; color: var(--text-muted); }
 
 .val-red { color: var(--danger); font-weight: 700; }
 .val-amber { color: var(--warning); font-weight: 700; }

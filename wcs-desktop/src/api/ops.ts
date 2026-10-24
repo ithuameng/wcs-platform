@@ -17,7 +17,7 @@ import type {
   AisleDockListResponse,
   TaskCreateRequest,
   ZoneTypeRecord,
-  OrphanLockCheckStatus,
+  UnownedLockCheckStatus,
 } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
 
@@ -297,23 +297,23 @@ export function toggleReplenish(enable: boolean): Promise<OpResult> {
     .then((r) => r.data);
 }
 
-// ===== 孤儿锁巡检 =====
+// ===== 无主锁巡检 =====
 
-/** 孤儿锁巡检状态：开关配置 + 当前孤儿锁明细 */
-export function getOrphanLockCheckStatus(): Promise<OrphanLockCheckStatus> {
-  return http.get("/ops/orphan-lock-check/status").then(unwrap);
+/** 无主锁巡检状态：开关配置 + 当前无主锁明细 */
+export function getUnownedLockCheckStatus(): Promise<UnownedLockCheckStatus> {
+  return http.get("/ops/unowned-lock-check/status").then(unwrap);
 }
 
-/** 开启 / 关闭孤儿锁巡检 */
-export function toggleOrphanLockCheck(enabled: boolean): Promise<OpResult> {
+/** 开启 / 关闭无主锁巡检 */
+export function toggleUnownedLockCheck(enabled: boolean): Promise<OpResult> {
   return http
-    .post("/ops/orphan-lock-check/toggle", null, { params: { enabled } })
+    .post("/ops/unowned-lock-check/toggle", null, { params: { enabled } })
     .then((r) => r.data);
 }
 
-/** 立即执行一次孤儿锁巡检（不受 enabled 开关限制） */
-export function scanOrphanLockNow(): Promise<OpResult> {
-  return http.post("/ops/orphan-lock-check/scan").then((r) => r.data);
+/** 立即执行一次无主锁巡检（不受 enabled 开关限制） */
+export function scanUnownedLockNow(): Promise<OpResult> {
+  return http.post("/ops/unowned-lock-check/scan").then((r) => r.data);
 }
 
 // ===== 库区类型 =====

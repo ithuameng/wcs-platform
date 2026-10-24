@@ -214,16 +214,16 @@ public class Position {
         this.state = newState;
     }
 
-    // ---------- 孤儿锁判定 ----------
+    // ---------- 无主锁判定 ----------
 
     /**
-     * 原子判定是否为「孤儿锁」：状态为 LOCKED，但没有任何任务持有它（lockedByTask = null）。
+     * 原子判定是否为「无主锁」：状态为 LOCKED，但没有任何任务持有它（lockedByTask = null）。
      *
      * <p><b>必须在 synchronized 内同时读取 state 与 lockedByTask。</b>
      * {@link #casLock} 是先写 state=LOCKED 再写 lockedByTask，
      * 若外部线程分别调用 getState() / getLockedByTask() 读取，
      * 可能读到「state 已是 LOCKED、lockedByTask 仍是 null」的撕裂中间态，
-     * 从而把一次正常的锁定误判成孤儿锁。本方法可杜绝该误判。
+     * 从而把一次正常的锁定误判成无主锁。本方法可杜绝该误判。
      *
      * <p>正常业务路径下 LOCKED 必然伴随 lockedByTask（casLock / restoreLock 都会写 token），
      * 因此 LOCKED + lockedByTask=null 属于数据不自洽的异常态：
@@ -231,9 +231,9 @@ public class Position {
      * 任务回滚也清不掉它（回滚要求 taskNo.equals(lockedByTask)），
      * 只能由巡检恢复或人工强制解锁。
      *
-     * @return true=孤儿锁（LOCKED 且无持有任务）
+     * @return true=无主锁（LOCKED 且无持有任务）
      */
-    public synchronized boolean isOrphanLock() {
+    public synchronized boolean isUnownedLock() {
         return this.state == PositionState.LOCKED && this.lockedByTask == null;
     }
 

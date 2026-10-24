@@ -413,10 +413,10 @@ export interface ControlStatus {
   dbSyncFailCount: number;
 }
 
-// ===== 孤儿锁巡检 =====
+// ===== 无主锁巡检 =====
 
-/** 单个孤儿锁库位明细（state=LOCKED 但 lockedBy=null） */
-export interface OrphanLockItem {
+/** 单个无主锁库位明细（state=LOCKED 但 lockedBy=null） */
+export interface UnownedLockItem {
   code: string;
   zone: string;
   state: string;
@@ -426,8 +426,8 @@ export interface OrphanLockItem {
   palletCode: string | null;
 }
 
-/** 孤儿锁巡检状态：开关配置 + 当前检测到的孤儿锁 */
-export interface OrphanLockCheckStatus {
+/** 无主锁巡检状态：开关配置 + 当前检测到的无主锁 */
+export interface UnownedLockCheckStatus {
   enabled: boolean;
   intervalSec: number;
   /** false = dry-run，只告警不自动恢复 */
@@ -438,8 +438,8 @@ export interface OrphanLockCheckStatus {
   confirmCycles: number;
   /** 待连续确认的库位 code → 已连续确认次数 */
   pending: Record<string, number>;
-  orphanCount: number;
-  orphanLocks: OrphanLockItem[];
+  unownedCount: number;
+  unownedLocks: UnownedLockItem[];
 }
 
 export interface SystemStatus {

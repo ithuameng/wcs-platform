@@ -21,9 +21,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 孤儿锁巡检器 — 定时检测并自愈「状态为 LOCKED 但没有任务持有」的库位。
+ * 无主锁巡检器 — 定时检测并自愈「状态为 LOCKED 但没有任务持有」的库位。
  *
- * <h3>什么是孤儿锁</h3>
+ * <h3>什么是无主锁</h3>
  * state=LOCKED 且 lockedByTask=null。正常业务下 LOCKED 必然伴随 taskNo
  * （casLock / restoreLock 都会写 token），所以这种组合是数据不自洽的异常态。
  * 典型成因是库位管理把状态直接改成 LOCKED —— replacePosition 只写 state，不写 locked_by_task。
@@ -43,18 +43,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 避免与人工锁定库位的意图冲突。
  *
  * <h3>开关</h3>
- * yml 配置项见 {@code wcs.orphan-lock-check}；GUI 通过
- * {@code /api/ops/orphan-lock-check/*} 热切换。
+ * yml 配置项见 {@code wcs.unowned-lock-check}；GUI 通过
+ * {@code /api/ops/unowned-lock-check/*} 热切换。
  */
 @Component
-public class OrphanLockChecker {
+public class UnownedLockChecker {
 
-    private static final Logger log = LoggerFactory.getLogger(OrphanLockChecker.class);
+    private static final Logger log = LoggerFactory.getLogger(UnownedLockChecker.class);
 
     private final PositionService positionService;
 
     /** 阻塞登记表（可能未装配，降级为「永不阻塞」） */
-    private final OrphanLockRegistry registry;
+    private final UnownedLockRegistry registry;
 
     private volatile int intervalSec;
     private volatile boolean autoRecover;
@@ -68,14 +68,14 @@ public class OrphanLockChecker {
     /** 待确认的库位 code → 已连续确认的次数 */
     private final Map<String, Integer> pending = new ConcurrentHashMap<>();
 
-    public OrphanLockChecker(PositionService positionService,
-                             @Autowired(required = false) OrphanLockRegistry registry,
-                             @Value("${wcs.orphan-lock-check.enabled:true}") boolean enabled,
-                             @Value("${wcs.orphan-lock-check.interval-sec:60}") int intervalSec,
-                             @Value("${wcs.orphan-lock-check.auto-recover:false}") boolean autoRecover,
-                             @Value("${wcs.orphan-lock-check.recover-only-when-blocked:true}") boolean recoverOnlyWhenBlocked,
-                             @Value("${wcs.orphan-lock-check.block-window-min:10}") int blockWindowMin,
-                             @Value("${wcs.orphan-lock-check.confirm-cycles:2}") int confirmCycles) {
+    public UnownedLockChecker(PositionService positionService,
+                              @Autowired(required = false) UnownedLockRegistry registry,
+                              @Value("${wcs.unowned-lock-check.enabled:true}") boolean enabled,
+                              @Value("${wcs.unowned-lock-check.interval-sec:60}") int intervalSec,
+                              @Value("${wcs.unowned-lock-check.auto-recover:false}") boolean autoRecover,
+                              @Value("${wcs.unowned-lock-check.recover-only-when-blocked:true}") boolean recoverOnlyWhenBlocked,
+                              @Value("${wcs.unowned-lock-check.block-window-min:10}") int blockWindowMin,
+                              @Value("${wcs.unowned-lock-check.confirm-cycles:2}") int confirmCycles) {
         this.positionService = positionService;
         this.registry = registry;
         this.enabled.set(enabled);
@@ -88,7 +88,7 @@ public class OrphanLockChecker {
 
     @PostConstruct
     public void init() {
-        log.info("孤儿锁巡检配置: enabled={}, interval={}s, autoRecover={}, "
+        log.info("无主锁巡检配置: enabled={}, interval={}s, autoRecover={}, "
                         + "recoverOnlyWhenBlocked={}, blockWindow={}min, confirmCycles={}",
                 enabled.get(), intervalSec, autoRecover,
                 recoverOnlyWhenBlocked, blockWindowMin, confirmCycles);
@@ -101,10 +101,10 @@ public class OrphanLockChecker {
         boolean was = enabled.getAndSet(enable);
         if (enable && !was) {
             start();
-            log.info("孤儿锁巡检已开启 (间隔={}s)", intervalSec);
+            log.info("无主锁巡检已开启 (间隔={}s)", intervalSec);
         } else if (!enable && was) {
             stop();
-            log.info("孤儿锁巡检已关闭");
+            log.info("无主锁巡检已关闭");
         }
     }
 
@@ -125,7 +125,7 @@ public class OrphanLockChecker {
         if (old != v && enabled.get()) {
             stop();
             start();
-            log.info("孤儿锁巡检间隔已更新: {}s → {}s", old, v);
+            log.info("无主锁巡检间隔已更新: {}s → {}s", old, v);
         }
     }
 
@@ -138,7 +138,7 @@ public class OrphanLockChecker {
         boolean old = this.autoRecover;
         this.autoRecover = autoRecover;
         if (old != autoRecover) {
-            log.info("孤儿锁巡检自动恢复: {} → {}", old, autoRecover);
+            log.info("无主锁巡检自动恢复: {} → {}", old, autoRecover);
         }
     }
 
@@ -151,7 +151,7 @@ public class OrphanLockChecker {
         boolean old = this.recoverOnlyWhenBlocked;
         this.recoverOnlyWhenBlocked = v;
         if (old != v) {
-            log.info("孤儿锁巡检恢复条件: {} → {}", old ? "仅阻塞时" : "发现即恢复",
+            log.info("无主锁巡检恢复条件: {} → {}", old ? "仅阻塞时" : "发现即恢复",
                     v ? "仅阻塞时" : "发现即恢复");
         }
     }
@@ -171,7 +171,7 @@ public class OrphanLockChecker {
 
     /** 立即执行一次巡检（不受 enabled 开关限制） */
     public void scanNow() {
-        log.info("手动触发孤儿锁巡检");
+        log.info("手动触发无主锁巡检");
         scan();
     }
 
@@ -182,7 +182,7 @@ public class OrphanLockChecker {
             return;
         }
         scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "orphan-lock-check");
+            Thread t = new Thread(r, "unowned-lock-check");
             t.setDaemon(true);
             return t;
         });
@@ -200,7 +200,7 @@ public class OrphanLockChecker {
     @PreDestroy
     public void destroy() {
         stop();
-        log.info("OrphanLockChecker 已关闭");
+        log.info("UnownedLockChecker 已关闭");
     }
 
     private void safeScan() {
@@ -208,33 +208,33 @@ public class OrphanLockChecker {
             if (!enabled.get()) return;
             scan();
         } catch (Exception e) {
-            log.error("孤儿锁巡检异常", e);
+            log.error("无主锁巡检异常", e);
         }
     }
 
     /** 核心巡检逻辑：每次定时触发执行一次 */
     private synchronized void scan() {
-        List<Position> orphans = positionService.findOrphanLocks();
+        List<Position> unowned = positionService.findUnownedLocks();
 
         // 清理已恢复 / 已解锁的库位，避免 pending 无限增长
         Set<String> current = new HashSet<>();
-        for (Position p : orphans) {
+        for (Position p : unowned) {
             current.add(p.getPositionCode());
         }
         pending.keySet().removeIf(code -> !current.contains(code));
 
-        if (orphans.isEmpty()) {
+        if (unowned.isEmpty()) {
             return;
         }
 
         long windowMs = blockWindowMin * 60_000L;
 
-        for (Position pos : orphans) {
+        for (Position pos : unowned) {
             String code = pos.getPositionCode();
             int times = pending.merge(code, 1, Integer::sum);
 
             if (times < confirmCycles) {
-                log.warn("疑似孤儿锁: {} (区域={}, 托盘={}) —— 待确认 {}/{}",
+                log.warn("疑似无主锁: {} (区域={}, 托盘={}) —— 待确认 {}/{}",
                         code, pos.getZoneCode(), pos.getPalletCode(), times, confirmCycles);
                 continue;
             }
@@ -244,22 +244,22 @@ public class OrphanLockChecker {
                     code, pos.getZoneCode(), pos.getPalletCode(), blocked);
 
             if (!autoRecover) {
-                log.error("检测到孤儿锁（dry-run 模式未自动恢复）: {}", detail);
+                log.error("检测到无主锁（dry-run 模式未自动恢复）: {}", detail);
                 continue;
             }
 
             if (recoverOnlyWhenBlocked && !blocked) {
-                log.warn("检测到孤儿锁但近期未阻塞业务，暂不自动恢复（避免与人工锁定意图冲突）: {}", detail);
+                log.warn("检测到无主锁但近期未阻塞业务，暂不自动恢复（避免与人工锁定意图冲突）: {}", detail);
                 continue;
             }
 
-            OrphanLockRecoverResult r = positionService.recoverOrphanLock(code);
+            UnownedLockRecoverResult r = positionService.recoverUnownedLock(code);
             if (r.isRecovered()) {
-                log.error("孤儿锁已自动恢复: {} LOCKED → {}（该库位曾阻塞任务编排）",
+                log.error("无主锁已自动恢复: {} LOCKED → {}（该库位曾阻塞任务编排）",
                         code, r.getTarget().getDesc());
                 pending.remove(code);
             } else {
-                log.error("孤儿锁恢复失败: {} —— {}（需人工处理）", code, r.getReason());
+                log.error("无主锁恢复失败: {} —— {}（需人工处理）", code, r.getReason());
             }
         }
 

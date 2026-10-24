@@ -278,7 +278,7 @@ public class LocationManageService {
             // 人工把库位设为 LOCKED 时，记下锁前状态与锁定时间。
             //
             // 该路径不经过 casLock，无法提供 taskNo，因此 lockedByTask 仍为 null
-            // （即「孤儿锁」：任何任务的 casLock 都拿不到它，任务回滚也清不掉它）。
+            // （即「无主锁」：任何任务的 casLock 都拿不到它，任务回滚也清不掉它）。
             // 记录 preLockState 的意义在于：后续「强制解锁 / 重启清锁 / 巡检恢复」时
             // 能恢复到真实的锁前状态，而不是因 preLockState 为 null 被兜底成 FREE，
             // 从而避免丢失「有货」状态与托盘信息。
@@ -286,7 +286,7 @@ public class LocationManageService {
             // 注：上面已拦截 existing 为 LOCKED 的情况，故此处 existing.getState() 必为真实业务状态。
             newPos.setPreLockState(existing.getState());
             newPos.setLockedAt(System.currentTimeMillis());
-            // 打 WARN：人工锁定会造出「LOCKED 但无持有任务」的孤儿锁，
+            // 打 WARN：人工锁定会造出「LOCKED 但无持有任务」的无主锁，
             // 任何任务都拿不到它、回滚也清不掉它，只能靠强制解锁，需要留痕便于追溯。
             LOG.warn("人工锁定库位: {} {} → LOCKED (已记录锁前状态={}, 强制解锁时将恢复)",
                     code, existing.getState().getDesc(), existing.getState().name());

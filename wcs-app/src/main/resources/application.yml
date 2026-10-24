@@ -121,13 +121,13 @@ wcs:
       device-offline-notify: true
 
   # ==========================================
-  # 孤儿锁巡检自愈
+  # 无主锁巡检自愈
   # ==========================================
-  # 孤儿锁 = 库位状态 LOCKED 但 locked_by_task 为 NULL（没有任何任务持有它）。
+  # 无主锁 = 库位状态 LOCKED 但 locked_by_task 为 NULL（没有任何任务持有它）。
   # 该状态下：任何任务的 casLock 都拿不到它（状态不是期望值、token 也不匹配），
   # 任务回滚同样清不掉它（回滚要求 taskNo.equals(lockedByTask)），
   # 会静默卡死编排，直到人工强制解锁才恢复。
-  orphan-lock-check:
+  unowned-lock-check:
     # 巡检总开关（false = 完全不启动巡检线程）
     enabled: false
     # 巡检间隔（秒，最小 5 秒）
@@ -140,7 +140,7 @@ wcs:
     recover-only-when-blocked: true
     # 「近期阻塞过任务编排」的判定时间窗口（分钟）
     block-window-min: 10
-    # 连续多少个巡检周期都判定为孤儿锁才处理（防 casLock 撕裂读误判，建议 >= 2）
+    # 连续多少个巡检周期都判定为无主锁才处理（防 casLock 撕裂读误判，建议 >= 2）
     confirm-cycles: 2
 
   # ==========================================

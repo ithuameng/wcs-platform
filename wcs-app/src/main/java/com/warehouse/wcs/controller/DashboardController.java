@@ -4,7 +4,7 @@ import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.position.LocationManageService;
-import com.warehouse.wcs.service.position.OrphanLockChecker;
+import com.warehouse.wcs.service.position.UnownedLockChecker;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.pool.AccumulationTimer;
 import com.warehouse.wcs.service.pool.ActiveChannelManager;
@@ -60,7 +60,7 @@ public class DashboardController {
     private final AutoReplenishScheduler autoReplenishScheduler;
     private final LocationManageService locationManageService;
     private final StepExecutor stepExecutor;
-    private final OrphanLockChecker orphanLockChecker;
+    private final UnownedLockChecker unownedLockChecker;
 
     private static final Logger log = LoggerFactory.getLogger(DashboardController.class);
 
@@ -82,7 +82,7 @@ public class DashboardController {
                                AutoReplenishScheduler autoReplenishScheduler,
                                LocationManageService locationManageService,
                                StepExecutor stepExecutor,
-                               OrphanLockChecker orphanLockChecker) {
+                               UnownedLockChecker unownedLockChecker) {
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.positionService = positionService;
@@ -97,7 +97,7 @@ public class DashboardController {
         this.autoReplenishScheduler = autoReplenishScheduler;
         this.locationManageService = locationManageService;
         this.stepExecutor = stepExecutor;
-        this.orphanLockChecker = orphanLockChecker;
+        this.unownedLockChecker = unownedLockChecker;
     }
 
     // ==================== 任务监控 ====================
@@ -599,27 +599,27 @@ public class DashboardController {
         }
     }
 
-    // ==================== 孤儿锁巡检（运维开关） ====================
+    // ==================== 无主锁巡检（运维开关） ====================
 
     /**
-     * 孤儿锁巡检状态：开关配置 + 当前检测到的孤儿锁明细。
+     * 无主锁巡检状态：开关配置 + 当前检测到的无主锁明细。
      *
-     * 孤儿锁 = 状态 LOCKED 但 locked_by_task 为 NULL（无任务持有）。
+     * 无主锁 = 状态 LOCKED 但 locked_by_task 为 NULL（无任务持有）。
      * 该状态下任何任务的 casLock 都拿不到它、任务回滚也清不掉它，会静默卡死编排。
      */
-    @GetMapping("/orphan-lock-check/status")
-    public Map<String, Object> orphanLockCheckStatus() {
+    @GetMapping("/unowned-lock-check/status")
+    public Map<String, Object> unownedLockCheckStatus() {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("enabled", orphanLockChecker.isEnabled());
-        data.put("intervalSec", orphanLockChecker.getIntervalSec());
-        data.put("autoRecover", orphanLockChecker.isAutoRecover());
-        data.put("recoverOnlyWhenBlocked", orphanLockChecker.isRecoverOnlyWhenBlocked());
-        data.put("blockWindowMin", orphanLockChecker.getBlockWindowMin());
-        data.put("confirmCycles", orphanLockChecker.getConfirmCycles());
-        data.put("pending", orphanLockChecker.getPending());
+        data.put("enabled", unownedLockChecker.isEnabled());
+        data.put("intervalSec", unownedLockChecker.getIntervalSec());
+        data.put("autoRecover", unownedLockChecker.isAutoRecover());
+        data.put("recoverOnlyWhenBlocked", unownedLockChecker.isRecoverOnlyWhenBlocked());
+        data.put("blockWindowMin", unownedLockChecker.getBlockWindowMin());
+        data.put("confirmCycles", unownedLockChecker.getConfirmCycles());
+        data.put("pending", unownedLockChecker.getPending());
 
-        List<Map<String, Object>> orphans = new ArrayList<>();
-        for (Position pos : positionService.findOrphanLocks()) {
+        List<Map<String, Object>> unowned = new ArrayList<>();
+        for (Position pos : positionService.findUnownedLocks()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("code", pos.getPositionCode());
             m.put("zone", pos.getZoneCode());
@@ -628,28 +628,28 @@ public class DashboardController {
             m.put("lockedAt", pos.getLockedAt());
             m.put("preLockState", pos.getPreLockState() != null ? pos.getPreLockState().name() : null);
             m.put("palletCode", pos.getPalletCode());
-            orphans.add(m);
+            unowned.add(m);
         }
-        data.put("orphanCount", orphans.size());
-        data.put("orphanLocks", orphans);
+        data.put("unownedCount", unowned.size());
+        data.put("unownedLocks", unowned);
 
-        Map<String, Object> resp = ok("孤儿锁巡检状态");
+        Map<String, Object> resp = ok("无主锁巡检状态");
         resp.put("data", data);
         return resp;
     }
 
-    /** 开启 / 关闭孤儿锁巡检 */
-    @PostMapping("/orphan-lock-check/toggle")
-    public Map<String, Object> toggleOrphanLockCheck(@RequestParam("enabled") boolean enabled) {
-        orphanLockChecker.setEnabled(enabled);
-        return ok("孤儿锁巡检已" + (enabled ? "开启" : "关闭"));
+    /** 开启 / 关闭无主锁巡检 */
+    @PostMapping("/unowned-lock-check/toggle")
+    public Map<String, Object> toggleUnownedLockCheck(@RequestParam("enabled") boolean enabled) {
+        unownedLockChecker.setEnabled(enabled);
+        return ok("无主锁巡检已" + (enabled ? "开启" : "关闭"));
     }
 
-    /** 手动触发一次孤儿锁巡检（不受 enabled 开关限制） */
-    @PostMapping("/orphan-lock-check/scan")
-    public Map<String, Object> scanOrphanLockNow() {
-        orphanLockChecker.scanNow();
-        return ok("已手动触发一次孤儿锁巡检，结果详见日志");
+    /** 手动触发一次无主锁巡检（不受 enabled 开关限制） */
+    @PostMapping("/unowned-lock-check/scan")
+    public Map<String, Object> scanUnownedLockNow() {
+        unownedLockChecker.scanNow();
+        return ok("已手动触发一次无主锁巡检，结果详见日志");
     }
 
     /** 一键初始化全部库位（危险操作） */

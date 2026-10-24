@@ -6,16 +6,16 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 孤儿锁「业务阻塞」登记表。
+ * 无主锁「业务阻塞」登记表。
  *
- * <p>用于回答一个问题：<b>这个孤儿锁是不是真的挡住了任务编排？</b>
+ * <p>用于回答一个问题：<b>这个无主锁是不是真的挡住了任务编排？</b>
  *
- * <p>背景：state=LOCKED 且 lockedByTask=null（孤儿锁）本身是数据不自洽的异常态，
+ * <p>背景：state=LOCKED 且 lockedByTask=null（无主锁）本身是数据不自洽的异常态，
  * 但它未必立刻造成业务影响——例如人工把某个冷门库位设成了锁定，
  * 而近期没有任何任务需要用到它，此时自动恢复反而会与人工意图冲突。
  *
  * <p>因此在 {@link PositionService#lockPosition} 预锁失败处埋点：
- * 当任务确实因为该孤儿锁而拿不到库位时登记一次，
+ * 当任务确实因为该无主锁而拿不到库位时登记一次，
  * 巡检据此区分「已证实阻塞」与「暂时无人使用」两种情形：
  * <ul>
  *   <li>已阻塞 → 自动恢复 + ERROR 告警</li>
@@ -26,13 +26,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * 未装配时 PositionService 静默降级为「永不阻塞」。
  */
 @Component
-public class OrphanLockRegistry {
+public class UnownedLockRegistry {
 
     /** 库位编码 → 最近一次被预锁失败（阻塞）的时间戳 */
     private final Map<String, Long> blockedAt = new ConcurrentHashMap<>();
 
     /**
-     * 登记一次阻塞事件：某任务因该库位是孤儿锁而预锁失败。
+     * 登记一次阻塞事件：某任务因该库位是无主锁而预锁失败。
      *
      * @param code 库位编码
      */
