@@ -31,8 +31,10 @@ public class Position {
     private final Integer rowNo;          // 排号（沿巷道纵深序号，1-based；缓存区等无排概念的为 null）
     private final Integer columnNo;       // 列号（1=左侧, 2=右侧；缓存区等为 null）
     private final Integer layerNo;        // 层号（1=底层, 2=高层；缓存区等为 null）
-    private PositionState state;          // 当前状态
-    private String lockedByTask;          // 被哪个 taskNo 锁定（null 表示未锁定）
+    // state / lockedByTask 声明为 volatile：巡检线程会并发读取这两个字段，
+    // 普通字段不保证跨线程可见，可能导致巡检读到过期的状态快照。
+    private volatile PositionState state; // 当前状态
+    private volatile String lockedByTask; // 被哪个 taskNo 锁定（null 表示未锁定）
     private volatile long lockedAt;       // 锁定时间戳（毫秒），调试/监控用
 
     /** 记录锁前状态，供人工强制完成/取消时回滚到原始状态。 */
@@ -210,6 +212,29 @@ public class Position {
         this.lockedAt = 0;
         this.preLockState = null;
         this.state = newState;
+    }
+
+    // ---------- 孤儿锁判定 ----------
+
+    /**
+     * 原子判定是否为「孤儿锁」：状态为 LOCKED，但没有任何任务持有它（lockedByTask = null）。
+     *
+     * <p><b>必须在 synchronized 内同时读取 state 与 lockedByTask。</b>
+     * {@link #casLock} 是先写 state=LOCKED 再写 lockedByTask，
+     * 若外部线程分别调用 getState() / getLockedByTask() 读取，
+     * 可能读到「state 已是 LOCKED、lockedByTask 仍是 null」的撕裂中间态，
+     * 从而把一次正常的锁定误判成孤儿锁。本方法可杜绝该误判。
+     *
+     * <p>正常业务路径下 LOCKED 必然伴随 lockedByTask（casLock / restoreLock 都会写 token），
+     * 因此 LOCKED + lockedByTask=null 属于数据不自洽的异常态：
+     * 任何任务的 casLock 都拿不到它（状态不是期望值、token 也不匹配），
+     * 任务回滚也清不掉它（回滚要求 taskNo.equals(lockedByTask)），
+     * 只能由巡检恢复或人工强制解锁。
+     *
+     * @return true=孤儿锁（LOCKED 且无持有任务）
+     */
+    public synchronized boolean isOrphanLock() {
+        return this.state == PositionState.LOCKED && this.lockedByTask == null;
     }
 
     // ---------- Getter ----------

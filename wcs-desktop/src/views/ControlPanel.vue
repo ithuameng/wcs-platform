@@ -1,52 +1,47 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onMounted } from "vue";
 import {
   RefreshCw,
-  Clock,
   Power,
-  Wifi,
-  WifiOff,
   AlertTriangle,
   Circle,
   ArrowDownUp,
   Settings2,
+  ShieldAlert,
 } from "lucide-vue-next";
-import { getControlStatus, toggleReplenish } from "@/api/ops";
-import type { ControlStatus } from "@/types";
-
-// ==================== 常量 ====================
-const POLL_INTERVALS = [1, 3, 5, 10, 0] as const;
-const POLL_LABELS: Record<number, string> = { 1: "1s", 3: "3s", 5: "5s", 10: "10s", 0: "停" };
+import {
+  getControlStatus,
+  toggleReplenish,
+  getOrphanLockCheckStatus,
+  toggleOrphanLockCheck,
+  scanOrphanLockNow,
+} from "@/api/ops";
+import type { ControlStatus, OrphanLockCheckStatus } from "@/types";
 
 // ==================== 状态 ====================
-const loading = ref(false);
 const data = ref<ControlStatus | null>(null);
-const lastUpdate = ref("");
-const offline = ref(false);
-const polling = ref<number>(3);
 const toggling = ref(false);
-let timer: any = null;
+/** 孤儿锁巡检状态 */
+const olc = ref<OrphanLockCheckStatus | null>(null);
+const olcToggling = ref(false);
+const olcScanning = ref(false);
 
 // ==================== 计算 ====================
 const replenish = computed(() => data.value?.replenish ?? { enabled: false, threshold: 0, intervalSec: 0 });
 const dbSyncFail = computed(() => data.value?.dbSyncFailCount ?? 0);
+const orphanCount = computed(() => olc.value?.orphanCount ?? 0);
+const orphanLocks = computed(() => olc.value?.orphanLocks ?? []);
 
 // ==================== 数据获取 ====================
 async function fetchData() {
-  loading.value = true;
   try {
     data.value = await getControlStatus();
-    lastUpdate.value = new Date().toLocaleTimeString();
-    offline.value = false;
   } catch {
-    if (!data.value) {
-      data.value = demoData();
-      offline.value = true;
-    }
-    lastUpdate.value = "离线";
-  } finally {
-    loading.value = false;
+    // 请求失败兜底为演示数据，避免整页空白
+    if (!data.value) data.value = demoData();
   }
+  // 孤儿锁巡检独立拉取，不受上面接口成败影响
+  await fetchOrphanLockCheck();
 }
 
 function demoData(): ControlStatus {
@@ -71,51 +66,49 @@ async function doToggleReplenish() {
   }
 }
 
-// ==================== 轮询 ====================
-function startPoll() {
-  stopPoll();
-  if (polling.value <= 0) return;
-  timer = setInterval(fetchData, polling.value * 1000);
-}
-function stopPoll() {
-  if (timer) { clearInterval(timer); timer = null; }
+// ==================== 孤儿锁巡检 ====================
+async function fetchOrphanLockCheck() {
+  try {
+    olc.value = await getOrphanLockCheckStatus();
+  } catch {
+    // 拉取失败静默，保留上一次状态
+  }
 }
 
-onMounted(() => { fetchData(); startPoll(); });
-onBeforeUnmount(() => stopPoll());
-watch(polling, () => startPoll());
+async function doToggleOrphanLockCheck() {
+  if (!olc.value) return;
+  const target = !olc.value.enabled;
+  olcToggling.value = true;
+  try {
+    await toggleOrphanLockCheck(target);
+    await fetchOrphanLockCheck();
+  } catch {
+    // 切换失败，静默
+  } finally {
+    olcToggling.value = false;
+  }
+}
+
+async function doScanOrphanLock() {
+  olcScanning.value = true;
+  try {
+    await scanOrphanLockNow();
+    await fetchOrphanLockCheck();
+  } catch {
+    // 巡检失败，静默
+  } finally {
+    olcScanning.value = false;
+  }
+}
+
+// 页面加载时拉取一次；开关操作后会自动重拉，故无需轮询
+onMounted(() => { fetchData(); });
 
 // ==================== 工具 ====================
 </script>
 
 <template>
   <div class="ctrl-root">
-    <!-- ====== 顶部状态栏 ====== -->
-    <div class="status-bar">
-      <!-- 系统状态灯 -->
-      <div class="sys-status">
-        <span class="pulse-dot" :class="{ off: offline }" />
-        <span v-if="offline" class="sys-text off-text">
-          <WifiOff :size="13" /> 离线 · 演示数据
-        </span>
-        <span v-else class="sys-text on-text">
-          <Wifi :size="13" /> 系统运行中
-        </span>
-      </div>
-
-      <div class="status-right">
-        <span v-if="lastUpdate" class="update-time">
-          <Clock :size="12" /> {{ lastUpdate }}
-        </span>
-        <button class="btn-icon" title="手动刷新" @click="fetchData">
-          <RefreshCw :size="15" :class="{ spinning: loading }" />
-        </button>
-        <select v-model="polling" class="select sel-sm">
-          <option v-for="s in POLL_INTERVALS" :key="s" :value="s">{{ POLL_LABELS[s] }}</option>
-        </select>
-      </div>
-    </div>
-
     <!-- ====== 卡片区 ====== -->
     <div class="card-grid">
 
@@ -179,6 +172,74 @@ watch(polling, () => startPoll());
         </div>
       </div>
 
+      <!-- 孤儿锁巡检 -->
+      <div class="card card-orphan" :class="{ warn: orphanCount > 0 }">
+        <div class="card-head">
+          <ShieldAlert :size="18" />
+          <span>孤儿锁巡检</span>
+          <span v-if="orphanCount > 0" class="head-badge">{{ orphanCount }}</span>
+        </div>
+        <div class="card-body">
+          <div class="toggle-row">
+            <button
+              class="toggle"
+              :class="{ on: olc?.enabled, busy: olcToggling }"
+              :disabled="olcToggling || !olc"
+              @click="doToggleOrphanLockCheck"
+            >
+              <span class="toggle-knob">
+                <Power v-if="olc?.enabled" :size="13" />
+                <Circle v-else :size="13" />
+              </span>
+              <span class="toggle-label">{{ olc?.enabled ? '已开启' : '已关闭' }}</span>
+            </button>
+            <button
+              class="btn-scan"
+              :disabled="olcScanning || !olc"
+              title="立即执行一次巡检（不受开关限制）"
+              @click="doScanOrphanLock"
+            >
+              <RefreshCw :size="13" :class="{ spinning: olcScanning }" />
+              {{ olcScanning ? '巡检中' : '立即巡检' }}
+            </button>
+          </div>
+
+          <div class="olc-meta">
+            <div class="meta-row">
+              <span class="meta-lbl">当前孤儿锁</span>
+              <span class="meta-val" :class="{ 'val-red': orphanCount > 0 }">{{ orphanCount }} 个</span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-lbl">检测间隔</span>
+              <span class="meta-val">{{ olc?.intervalSec ?? '-' }} 秒</span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-lbl">自动恢复</span>
+              <span class="meta-val" :class="{ 'val-amber': olc && !olc.autoRecover }">
+                {{ olc?.autoRecover ? '已开启' : '关闭（仅告警）' }}
+              </span>
+            </div>
+            <div class="meta-row">
+              <span class="meta-lbl">恢复条件</span>
+              <span class="meta-val">{{ olc?.recoverOnlyWhenBlocked ? '仅阻塞业务时' : '发现即恢复' }}</span>
+            </div>
+          </div>
+
+          <div v-if="orphanCount > 0" class="orphan-list">
+            <div v-for="p in orphanLocks" :key="p.code" class="orphan-item">
+              <span class="orphan-code">{{ p.code }}</span>
+              <span class="orphan-zone">{{ p.zone }}</span>
+              <span class="orphan-pallet">{{ p.palletCode || '无托盘' }}</span>
+            </div>
+          </div>
+
+          <div class="meta-hint">
+            <ShieldAlert :size="12" />
+            状态为「锁定」但有任务持有的库位会导致编排永久卡死，巡检将自动检测并恢复
+          </div>
+        </div>
+      </div>
+
     </div>
   </div>
 
@@ -191,84 +252,6 @@ watch(polling, () => startPoll());
   gap: 14px;
 }
 
-/* ====== 状态栏 ====== */
-.status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.sys-status {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.pulse-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--success, #22c55e);
-  box-shadow: 0 0 0 4px var(--success-soft, rgba(34, 197, 94, 0.2));
-  animation: pulse 1.6s ease-in-out infinite;
-}
-.pulse-dot.off {
-  background: var(--warning);
-  box-shadow: 0 0 0 4px var(--warning-soft);
-  animation: none;
-}
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-.sys-text {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.on-text { color: var(--text); }
-.off-text { color: var(--warning); }
-
-.status-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.update-time {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-/* ====== 输入/选择 ====== */
-.select {
-  padding: 5px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12.5px;
-  outline: none;
-}
-.select:focus { border-color: var(--primary); }
-.sel-sm { font-size: 12px; }
-
-.btn-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-2);
-  cursor: pointer;
-  transition: 0.15s;
-}
-.btn-icon:hover { border-color: var(--primary); color: var(--primary); }
 .spinning { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -336,7 +319,8 @@ watch(polling, () => startPoll());
 .toggle-knob { display: flex; }
 .toggle-label { white-space: nowrap; }
 
-.replenish-meta {
+.replenish-meta,
+.olc-meta {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -361,6 +345,64 @@ watch(polling, () => startPoll());
   padding-top: 4px;
   border-top: 1px dashed var(--border);
 }
+
+/* ====== 孤儿锁巡检 ====== */
+.head-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-scan {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.btn-scan:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.btn-scan:disabled { opacity: 0.6; cursor: wait; }
+
+.orphan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--danger-soft);
+  border-radius: 8px;
+  padding: 10px 12px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.orphan-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.orphan-code { color: var(--danger); font-weight: 700; }
+.orphan-zone { color: var(--text-muted); }
+.orphan-pallet { margin-left: auto; color: var(--text-muted); }
+
+.val-red { color: var(--danger); font-weight: 700; }
+.val-amber { color: var(--warning); font-weight: 700; }
 
 /* ====== DB ====== */
 .db-count {

@@ -413,6 +413,35 @@ export interface ControlStatus {
   dbSyncFailCount: number;
 }
 
+// ===== 孤儿锁巡检 =====
+
+/** 单个孤儿锁库位明细（state=LOCKED 但 lockedBy=null） */
+export interface OrphanLockItem {
+  code: string;
+  zone: string;
+  state: string;
+  lockedBy: string | null;
+  lockedAt: number;
+  preLockState: string | null;
+  palletCode: string | null;
+}
+
+/** 孤儿锁巡检状态：开关配置 + 当前检测到的孤儿锁 */
+export interface OrphanLockCheckStatus {
+  enabled: boolean;
+  intervalSec: number;
+  /** false = dry-run，只告警不自动恢复 */
+  autoRecover: boolean;
+  /** true = 仅当已证实阻塞任务编排时才自动恢复 */
+  recoverOnlyWhenBlocked: boolean;
+  blockWindowMin: number;
+  confirmCycles: number;
+  /** 待连续确认的库位 code → 已连续确认次数 */
+  pending: Record<string, number>;
+  orphanCount: number;
+  orphanLocks: OrphanLockItem[];
+}
+
 export interface SystemStatus {
   running?: boolean;
   autoRefill?: boolean;

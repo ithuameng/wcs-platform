@@ -17,6 +17,7 @@ import type {
   AisleDockListResponse,
   TaskCreateRequest,
   ZoneTypeRecord,
+  OrphanLockCheckStatus,
 } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
 
@@ -294,6 +295,25 @@ export function toggleReplenish(enable: boolean): Promise<OpResult> {
   return http
     .post("/ops/replenish", null, { params: { enable } })
     .then((r) => r.data);
+}
+
+// ===== 孤儿锁巡检 =====
+
+/** 孤儿锁巡检状态：开关配置 + 当前孤儿锁明细 */
+export function getOrphanLockCheckStatus(): Promise<OrphanLockCheckStatus> {
+  return http.get("/ops/orphan-lock-check/status").then(unwrap);
+}
+
+/** 开启 / 关闭孤儿锁巡检 */
+export function toggleOrphanLockCheck(enabled: boolean): Promise<OpResult> {
+  return http
+    .post("/ops/orphan-lock-check/toggle", null, { params: { enabled } })
+    .then((r) => r.data);
+}
+
+/** 立即执行一次孤儿锁巡检（不受 enabled 开关限制） */
+export function scanOrphanLockNow(): Promise<OpResult> {
+  return http.post("/ops/orphan-lock-check/scan").then((r) => r.data);
 }
 
 // ===== 库区类型 =====

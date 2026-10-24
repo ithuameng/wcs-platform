@@ -44,6 +44,14 @@ public class PositionService implements PositionRollback {
     @Lazy
     private RackModeProvider rackModeProvider;
 
+    /**
+     * 孤儿锁「业务阻塞」登记表（可选）。
+     * 仅用于在预锁失败时登记「该孤儿锁确实挡住了任务编排」，
+     * 供 OrphanLockChecker 判定是否需要立即自愈。不参与任何业务逻辑，未装配时静默降级。
+     */
+    @Autowired(required = false)
+    private OrphanLockRegistry orphanLockRegistry;
+
     public PositionService(LocationMapper locationMapper, TaskStepMapper taskStepMapper) {
         this.locationMapper = locationMapper;
         this.taskStepMapper = taskStepMapper;
@@ -602,6 +610,12 @@ public class PositionService implements PositionRollback {
         boolean ok = pos.casLock(expectedState, taskId);
         if (ok) {
             syncStateToDb(pos);
+        } else if (orphanLockRegistry != null && pos.isOrphanLock()) {
+            // 预锁失败，且该库位是「LOCKED 但没有持有任务」的孤儿锁 → 登记为已阻塞业务。
+            // 孤儿锁不可能被任何任务的 casLock 拿到（状态不是期望值、token 也不匹配），
+            // 任务回滚同样清不掉它（回滚要求 taskNo.equals(lockedByTask)），
+            // 因此登记后交由 OrphanLockChecker 判定是否立即自愈。
+            orphanLockRegistry.record(code);
         }
         return ok;
     }
@@ -820,6 +834,104 @@ public class PositionService implements PositionRollback {
         }
         log.info("批量强制解锁完成: 共解锁 {} 个库位", count);
         return count;
+    }
+
+    // ==================== 孤儿锁巡检支持 ====================
+
+    /**
+     * 扫描所有「孤儿锁」：state = LOCKED，但没有任何任务持有它（lockedByTask = null）。
+     *
+     * <p>正常业务路径下 LOCKED 必然伴随 lockedByTask（casLock / restoreLock 都会写 token），
+     * 因此 LOCKED + lockedByTask=null 属于数据不自洽的异常态。典型成因是库位管理
+     * 把状态直接改成了 LOCKED —— replacePosition 只写 state，不会写 locked_by_task。
+     *
+     * <p>孤儿锁的危害：任何任务的 casLock 都拿不到它，任务回滚也清不掉它
+     * （回滚要求 taskNo.equals(lockedByTask)），会静默卡死编排直到人工干预。
+     *
+     * @return 孤儿锁库位列表（没有时返回空列表）
+     */
+    public List<Position> findOrphanLocks() {
+        List<Position> result = new ArrayList<>();
+        for (Position pos : positionMap.values()) {
+            // 先用 volatile 读做无锁快速过滤：绝大多数库位不是 LOCKED，
+            // 只有命中的才进入 synchronized 的 isOrphanLock()，
+            // 避免高频调用（控制面板轮询）时对每个库位都争抢一次对象锁。
+            if (pos.getState() != PositionState.LOCKED) {
+                continue;
+            }
+            if (pos.isOrphanLock()) {
+                result.add(pos);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 将单个孤儿锁恢复到合理状态（供 OrphanLockChecker 巡检自愈调用）。
+     *
+     * <p>目标状态推断优先级，每一步都需通过区域合法性校验：
+     * <ol>
+     *   <li>preLockState —— 最准确，但孤儿锁场景下通常为 null</li>
+     *   <li>有托盘码 → HAS_RACK_GOODS（有托盘即代表有货）</li>
+     *   <li>按区域默认：OUTBOUND_RACK_BUFFER → HAS_RACK（该区不允许 FREE），其余 → FREE</li>
+     * </ol>
+     * 自定义库区（zoneType = null）无法校验目标状态合法性，一律拒绝自动恢复，交人工处理，
+     * 避免把「有货」的库位错误降级成 FREE 而丢失货物信息。
+     *
+     * @param code 库位编码
+     * @return 恢复结果（不会为 null）
+     */
+    public OrphanLockRecoverResult recoverOrphanLock(String code) {
+        if (code == null) {
+            return OrphanLockRecoverResult.skip(code, "库位编码为空");
+        }
+        Position pos = positionMap.get(code);
+        if (pos == null) {
+            return OrphanLockRecoverResult.skip(code, "库位不存在");
+        }
+        // isOrphanLock() 内部 synchronized，与 casLock 互斥，
+        // 保证不会误恢复一个「正在被正常锁定」的库位
+        if (!pos.isOrphanLock()) {
+            return OrphanLockRecoverResult.skip(code, "当前不是孤儿锁（已被任务持有或已解锁）");
+        }
+
+        ZoneType zone = pos.getZoneType();
+        if (zone == null) {
+            return OrphanLockRecoverResult.skip(code,
+                    "自定义库区(" + pos.getZoneCode() + ")无法校验目标状态合法性，需人工处理");
+        }
+
+        PositionState target = resolveOrphanRecoverState(pos, zone);
+        if (target == null || !zone.isValidState(target)) {
+            return OrphanLockRecoverResult.skip(code, "无法确定合法的恢复状态");
+        }
+
+        // updateState 为 synchronized，内部会清空 lockedByTask / lockedAt / preLockState 并打日志
+        pos.updateState(target);
+        syncStateToDb(pos);
+        if (orphanLockRegistry != null) {
+            orphanLockRegistry.clear(code);
+        }
+
+        log.warn("孤儿锁已恢复: {} LOCKED → {} (区域={}, 托盘={})",
+                code, target.getDesc(), zone.getCode(), pos.getPalletCode());
+        return OrphanLockRecoverResult.recovered(code, target);
+    }
+
+    /** 推断孤儿锁应恢复到的目标状态（调用方仍需做区域合法性校验） */
+    private PositionState resolveOrphanRecoverState(Position pos, ZoneType zone) {
+        PositionState pre = pos.getPreLockState();
+        if (pre != null && zone.isValidState(pre)) {
+            return pre;
+        }
+        if (pos.getPalletCode() != null && zone.isValidState(PositionState.HAS_RACK_GOODS)) {
+            return PositionState.HAS_RACK_GOODS;
+        }
+        // 出库空架缓存区固定空架，不允许 FREE
+        if (zone == ZoneType.OUTBOUND_RACK_BUFFER) {
+            return PositionState.HAS_RACK;
+        }
+        return PositionState.FREE;
     }
 
     /**
