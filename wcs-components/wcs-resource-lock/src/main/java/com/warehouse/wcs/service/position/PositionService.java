@@ -182,6 +182,11 @@ public class PositionService implements PositionRollback {
         entity.setColumnNo(newPos.getColumnNo());
         entity.setLayerNo(newPos.getLayerNo());
         entity.setState(newPos.getState().name());
+        // 同步锁前状态与锁定时间戳，保证内存对象与数据库一致，
+        // 否则重启后 preLockState 丢失，强制解锁会降级为 FREE 而丢货。
+        // preLockState 字段为 FieldStrategy.ALWAYS，写 null 同样生效（用于清除旧值）。
+        entity.setPreLockState(newPos.getPreLockState() != null ? newPos.getPreLockState().name() : null);
+        entity.setLockedAt(newPos.getLockedAt());
         locationMapper.update(entity,
                 new LambdaQueryWrapper<LocationEntity>()
                         .eq(LocationEntity::getLocationCode, code));
@@ -750,8 +755,16 @@ public class PositionService implements PositionRollback {
     }
 
     /**
-     * 强制解锁：将 LOCKED 库位恢复到 FREE 状态并清除锁信息。
+     * 强制解锁：将 LOCKED 库位恢复到锁前状态并清除锁信息。
      * 适用于人工干预场景，绕过 CAS token 校验直接复位。
+     *
+     * <p>恢复目标优先取 {@code preLockState}（锁前状态）：
+     * <ul>
+     *   <li>正常任务锁：由 casLock 写入，最准确</li>
+     *   <li>人工设为 LOCKED：由 LocationManageService 写入（见 updateLocation）</li>
+     * </ul>
+     * 若为 null，或在当前库区不合法（例如同时改过库区，而 OUTBOUND_RACK_BUFFER 不允许 FREE），
+     * 则按库区默认状态兜底，避免写入非法状态。
      *
      * @param code 库位编码
      * @return true=解锁成功, false=库位不存在或未锁定
@@ -761,16 +774,32 @@ public class PositionService implements PositionRollback {
         Position pos = positionMap.get(code);
         if (pos == null || pos.getState() != PositionState.LOCKED) return false;
 
-        // 用 preLockState 恢复锁前状态，preLockState 为 null 时兜底为 FREE
+        // 先取锁信息用于日志：下面 updateState 会清空 lockedByTask / lockedAt
+        String lockedBy = pos.getLockedByTask();
+        long lockedMs = pos.getLockedAt() > 0 ? System.currentTimeMillis() - pos.getLockedAt() : 0;
+
+        // 用 preLockState 恢复锁前状态；preLockState 为 null 或在当前库区非法时按库区兜底。
+        // 人工把库位设为 LOCKED 时会记录 preLockState，但若同时改了库区，
+        // 锁前状态可能在新库区不被允许（如 OUTBOUND_RACK_BUFFER 不允许 FREE），
+        // 直接恢复会写入非法状态，故此处做合法性校验。
         PositionState restoreState = pos.getPreLockState();
-        if (restoreState == null) {
-            restoreState = PositionState.FREE;
+        ZoneType zone = pos.getZoneType();
+        if (zone != null && restoreState != null && !zone.isValidState(restoreState)) {
+            log.warn("强制解锁 {} 的锁前状态 {} 在当前库区 {} 不合法，按库区默认状态兜底",
+                    code, restoreState.getDesc(), pos.getZoneCode());
+            restoreState = null;
         }
+        if (restoreState == null) {
+            // 出库空架缓存区固定空架，不允许 FREE
+            restoreState = (zone == ZoneType.OUTBOUND_RACK_BUFFER)
+                    ? PositionState.HAS_RACK : PositionState.FREE;
+        }
+
         // 释放锁并恢复到锁前状态（updateState 内部会清空 lockedByTask/lockedAt/preLockState）
         pos.updateState(restoreState);
         syncStateToDb(pos);
         log.info("强制解锁: {} LOCKED → {} (原锁定者={}, 锁定时长={}ms)",
-                code, restoreState.getDesc(), pos.getLockedByTask(), System.currentTimeMillis() - pos.getLockedAt());
+                code, restoreState.getDesc(), lockedBy, lockedMs);
         return true;
     }
 

@@ -239,6 +239,28 @@ public class Position {
     /** 获取锁前状态（供人工强制完成/取消时回滚使用） */
     public PositionState getPreLockState() { return preLockState; }
 
+    /**
+     * 设置锁前状态。
+     *
+     * <p><b>仅用于「新构造的 Position 放入 positionMap 之前」这一场景</b>：此时对象尚未
+     * 对其他线程可见，不存在与 {@link #casLock} / {@link #updateState} 的竞争，因此安全。
+     *
+     * <p>典型用途：人工通过库位管理把状态直接设为 LOCKED 时，记下锁前状态，
+     * 使后续「强制解锁」能恢复到原状态，而不是因 preLockState 为 null 被兜底成 FREE
+     * 而丢失货物信息（有货状态 + 托盘码）。
+     *
+     * <p>运行中的库位请勿调用：正常锁定应由 {@link #casLock} 自动记录，
+     * 解锁应由 {@link #updateState} 自动清空。
+     */
+    public synchronized void setPreLockState(PositionState preLockState) {
+        this.preLockState = preLockState;
+    }
+
+    /** 设置锁定时间戳（人工锁定场景，使强制解锁日志能显示真实锁定时长） */
+    public void setLockedAt(long lockedAt) {
+        this.lockedAt = lockedAt;
+    }
+
     /** 获取托盘编码（仅 HAS_RACK_GOODS 时有值） */
     public String getPalletCode() { return palletCode; }
     /** 设置托盘编码 */
