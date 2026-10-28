@@ -680,8 +680,19 @@ const gridRows = computed((): GridRow[] => {
         }
       }
       rows.push({ type: "row", aisle: a, row: r, cells });
-      if (r === 1 && layout.maxRow > 1) {
+      // 巷道分隔标记固定显示在每个巷道第 1 排之后：
+      // 即使该巷道只有 1 排（如 04 巷道仅有排 1），也要显示"XX · 巷道"，避免巷道标识消失
+      if (r === 1) {
         rows.push({ type: "sep", aisle: a });
+        // 单排巷道在巷道标记下方补一个空"排 2"：
+        // 与多排巷道"排 1(空) → 巷道标记 → 排 2"的展示形态对称，排号仍然连续可见
+        if (layout.maxRow === 1) {
+          const blank: Position[] = [];
+          for (let c = 1; c <= globalMaxCol.value; c++) {
+            blank.push({ _empty: true } as Position);
+          }
+          rows.push({ type: "row", aisle: a, row: 2, cells: blank });
+        }
       }
     }
   }
