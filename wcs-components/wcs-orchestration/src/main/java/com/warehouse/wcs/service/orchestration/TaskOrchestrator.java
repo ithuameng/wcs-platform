@@ -120,38 +120,13 @@ public class TaskOrchestrator {
             return null;
         }
 
-        // 获取策略链（场景配置驱动）
+        // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
             chain = strategyChainFactory.buildInboundChain(scene);
         } else {
-            // 降级：通过策略工厂按名称查找（独立测试模式下 strategyChainFactory 为 null）
-            chain = resolveStrategiesByNames(
-                    Arrays.asList("NormalInboundStrategy", "InboundWithClearStrategy"));
-        }
-
-        // dockStrategy 介入：SKIP/NO_DOCK/直运巷道 自动注入直运策略
-        //   SKIP:     有接驳位但跳过 → 注入 DirectCarryStrategy（搬运AGV直达）
-        //   NO_DOCK:  无接驳位仓库   → 注入 DirectCarryNoRackStrategy（搬运AGV直达，不留空架）
-        //   直运巷道: 指定巷道跳过接驳位 → 注入 DirectCarryStrategy
-        if (sceneRouter != null && (sceneRouter.isSkipDock() || sceneRouter.isNoDock() || isDirect)
-                && (chain.isEmpty() || chain.stream().noneMatch(s -> s instanceof DirectCarryStrategy || s instanceof DirectCarryNoRackStrategy))) {
-            String mode = sceneRouter.isNoDock() ? "NO_DOCK" : (sceneRouter.isSkipDock() ? "SKIP" : "直运巷道(" + storageAisle + ")");
-            log.info("[{}] {}，自动使用直运策略", taskLabel, mode);
-            chain = new ArrayList<>(chain);
-            OrchestrationStrategy ds = resolveStrategyByName(
-                    sceneRouter.isNoDock() ? "DirectCarryNoRackStrategy" : "DirectCarryStrategy");
-            if (ds != null) {
-                chain.add(0, ds);
-            }
-        }
-
-        // 直运降级：如果场景策略链为空但巷道标记为直运，用 DirectCarryStrategy 兜底
-        if (chain.isEmpty() && isDirect) {
-            OrchestrationStrategy ds = resolveStrategyByName("DirectCarryStrategy");
-            if (ds != null) {
-                chain = Arrays.asList(ds);
-            }
+            // 独立测试模式下 strategyChainFactory 为 null，无策略可用
+            chain = Collections.emptyList();
         }
 
         if (chain.isEmpty()) {
@@ -206,36 +181,13 @@ public class TaskOrchestrator {
                 ? sceneRouter.isDirectAisle(storageAisle, storageRowNo)
                 : false;
 
-        // 获取策略链
+        // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
             chain = strategyChainFactory.buildOutboundChain(scene);
         } else {
-            chain = resolveStrategiesByNames(
-                    Arrays.asList("NormalOutboundStrategy", "OutboundWithReplenishStrategy"));
-        }
-
-        // dockStrategy 介入：SKIP/NO_DOCK/直运巷道 自动注入直运策略
-        //   SKIP:     有接驳位但跳过 → 注入 DirectCarryStrategy（搬运AGV直达）
-        //   NO_DOCK:  无接驳位仓库   → 注入 DirectCarryNoRackStrategy（搬运AGV直达，不留空架）
-        //   直运巷道: 指定巷道跳过接驳位 → 注入 DirectCarryStrategy
-        if (sceneRouter != null && (sceneRouter.isSkipDock() || sceneRouter.isNoDock() || isDirect)
-                && (chain.isEmpty() || chain.stream().noneMatch(s -> s instanceof DirectCarryStrategy || s instanceof DirectCarryNoRackStrategy))) {
-            String mode = sceneRouter.isNoDock() ? "NO_DOCK" : (sceneRouter.isSkipDock() ? "SKIP" : "直运巷道(" + storageAisle + ")");
-            log.info("[出库] {}，自动使用直运策略", mode);
-            chain = new ArrayList<>(chain);
-            OrchestrationStrategy ds = resolveStrategyByName(
-                    sceneRouter.isNoDock() ? "DirectCarryNoRackStrategy" : "DirectCarryStrategy");
-            if (ds != null) {
-                chain.add(0, ds);
-            }
-        }
-
-        if (chain.isEmpty() && isDirect) {
-            OrchestrationStrategy ds = resolveStrategyByName("DirectCarryStrategy");
-            if (ds != null) {
-                chain = Arrays.asList(ds);
-            }
+            // 独立测试模式下 strategyChainFactory 为 null，无策略可用
+            chain = Collections.emptyList();
         }
 
         if (chain.isEmpty()) {
@@ -262,9 +214,8 @@ public class TaskOrchestrator {
             return null;
         }
 
-        // 判断是否为无空架直运场景
-        boolean isNoRackDirect = chain.stream()
-                .anyMatch(s -> s instanceof DirectCarryNoRackStrategy);
+        // 判断是否为无空架直运场景（由场景配置的 noRackMode / NO_DOCK 决定）
+        boolean isNoRackDirect = sceneRouter != null && sceneRouter.isNoRackMode();
 
         // 直运出库：目标位根据空架模式选择
         if (isDirect || isNoRackDirect) {
@@ -372,13 +323,13 @@ public class TaskOrchestrator {
         SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
         TaskFlowRules.FlowRule rule = getReplenishFlowRule(scene);
 
-        // 获取策略链
+        // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
             chain = strategyChainFactory.buildReplenishChain(scene);
         } else {
-            chain = resolveStrategiesByNames(
-                    Arrays.asList("CrossAreaReplenishStrategy"));
+            // 独立测试模式下 strategyChainFactory 为 null，无策略可用
+            chain = Collections.emptyList();
         }
 
         if (chain.isEmpty()) {
@@ -456,13 +407,13 @@ public class TaskOrchestrator {
         SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
         TaskFlowRules.FlowRule rule = getMoveFlowRule(scene);
 
-        // 获取策略链
+        // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
             chain = strategyChainFactory.buildMoveChain(scene);
         } else {
-            chain = resolveStrategiesByNames(
-                    Arrays.asList("NormalMoveStrategy"));
+            // 独立测试模式下 strategyChainFactory 为 null，无策略可用
+            chain = Collections.emptyList();
         }
 
         if (chain.isEmpty()) {
@@ -1058,10 +1009,8 @@ public class TaskOrchestrator {
                 ? sceneRouter.isDirectAisle(storageAisle, storageRowNo)
                 : false;
 
-        // 检查是否为无空架直运场景
-        boolean isNoRack = isDirect && sceneRouter != null && strategyChainFactory != null
-                && strategyChainFactory.buildOutboundChain(scene)
-                .stream().anyMatch(s -> s instanceof DirectCarryNoRackStrategy);
+        // 无空架直运：由场景配置的 noRackMode / NO_DOCK 决定
+        boolean isNoRack = isDirect && sceneRouter != null && sceneRouter.isNoRackMode();
 
         PositionState targetState = isNoRack ? PositionState.FREE
                 : isDirect ? PositionState.HAS_RACK
@@ -1127,9 +1076,7 @@ public class TaskOrchestrator {
         boolean isDirect = sceneRouter != null
                 ? sceneRouter.isDirectAisle(storageAisle, storageRowNo)
                 : false;
-        boolean isNoRack = isDirect && sceneRouter != null && strategyChainFactory != null
-                && strategyChainFactory.buildOutboundChain(scene)
-                .stream().anyMatch(s -> s instanceof DirectCarryNoRackStrategy);
+        boolean isNoRack = isDirect && sceneRouter != null && sceneRouter.isNoRackMode();
 
         PositionState targetState = isNoRack ? PositionState.FREE
                 : isDirect ? PositionState.HAS_RACK
@@ -1362,17 +1309,4 @@ public class TaskOrchestrator {
         }
     }
 
-    /**
-     * 按名称解析策略实例。策略由 StrategyChainFactory 从 Spring 容器自动注册，无需手动维护。
-     */
-    private OrchestrationStrategy resolveStrategyByName(String name) {
-        return strategyChainFactory != null ? strategyChainFactory.getStrategy(name) : null;
-    }
-
-    /**
-     * 按名称列表解析策略链。策略由 StrategyChainFactory 从 Spring 容器自动注册。
-     */
-    private List<OrchestrationStrategy> resolveStrategiesByNames(List<String> names) {
-        return strategyChainFactory != null ? strategyChainFactory.buildChain(names) : Collections.emptyList();
-    }
 }

@@ -67,7 +67,6 @@ export interface StrategyMeta {
   stepCount?: number;
   agvTypes?: string;
   isBuiltin?: boolean;
-  isPlugin?: boolean;
   needsLatent?: boolean;
   needsCarry?: boolean;
   needsDock?: boolean;
@@ -81,49 +80,8 @@ export interface ValidateIssue {
   chain?: string;
 }
 
-export interface Template {
-  templateType: string;
-  icon: string;
-  tag: string;
-  chips: string[];
-  sceneName: string;
-  sceneCode: string;
-  description: string;
-  latentEnabled: boolean;
-  carryEnabled: boolean;
-  inboundEnabled: boolean;
-  outboundEnabled: boolean;
-  moveEnabled: boolean;
-  replenishEnabled: boolean;
-  inboundStrategyChain: string[];
-  outboundStrategyChain: string[];
-  replenishStrategyChain: string[];
-  moveStrategyChain: string[];
-  directAisles?: string;
-  globalDirect?: boolean;
-  dockStrategy?: string;
-  noRackMode?: boolean;
-  replenishAutoStart?: boolean;
-  replenishThreshold?: number;
-  replenishIntervalSec?: number;
-  orderPoolEnabled?: boolean;
-  accumulationSeconds?: number;
-  maxActiveChannels?: number;
-  maxWaitMinutes?: number;
-  retryIntervalMs?: number;
-  timeoutCheckIntervalMs?: number;
-  aislePriorityEnabled?: boolean;
-  aislePriorityMaxWaitMs?: number;
-  hotAisleEnabled?: boolean;
-  highPriorityAisles?: string;
-  hotAisleBoostFactor?: number;
-  taskFlowRules?: string;
-  inboundTaskLabels?: string;
-}
-
 export const listScenes = () => req<SceneConfig[]>(http.get("/scene/list"));
 export const getActiveScene = () => req<SceneConfig>(http.get("/scene/active"));
-export const listTemplates = () => req<Template[]>(http.get("/scene/templates"));
 export const listStrategies = () => req<StrategyMeta[]>(http.get("/scene/strategies"));
 export const saveScene = (data: any) => req<SceneConfig>(http.post("/scene/save", data));
 export const activateSceneByCode = (sceneCode: string) =>

@@ -1,17 +1,11 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.model.SceneConfig;
-import com.warehouse.wcs.strategy.sdk.StrategyCapability;
-import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
-import com.warehouse.wcs.strategy.sdk.StrategyPackRegistrar;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import jakarta.annotation.PostConstruct;
-import java.io.File;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 策略链工厂
@@ -21,6 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *   - 按场景编码查找策略列表
  *   - 策略不存在时的安全降级
  *   - 策略注册与扩展
+ *
+ * <p>策略直接在项目中开发：实现 {@link OrchestrationStrategy} 并添加
+ * {@link StrategyMetadata} 注解，作为 Spring Bean 自动注册。
  */
 @Component
 public class StrategyChainFactory {
@@ -30,14 +27,8 @@ public class StrategyChainFactory {
     /** 策略注册表：策略名 → 策略实例 */
     private final Map<String, OrchestrationStrategy> strategyRegistry = new LinkedHashMap<>();
 
-    /** 插件策略注册表（由 StrategyPackRegistrar 加载的外部 Jar，ConcurrentHashMap 支持与热重载并发读写） */
-    private final Map<String, OrchestrationStrategy> pluginStrategyRegistry = new ConcurrentHashMap<>();
-
-    /** 内置策略的能力清单（从策略实例自声明动态构建，不再硬编码） */
+    /** 已注册策略的能力清单（从策略实例自声明动态构建，不再硬编码） */
     private final Map<String, StrategyCapability> builtinCapabilities;
-
-    /** Jar 级插件加载器 */
-    private final StrategyPackRegistrar packRegistrar = new StrategyPackRegistrar();
 
     /**
      * Spring 自动注入所有 OrchestrationStrategy 实现类。
@@ -61,7 +52,7 @@ public class StrategyChainFactory {
             log.info("注册编排策略: {} (class={})", name, strategy.getClass().getSimpleName());
         }
         this.builtinCapabilities = Collections.unmodifiableMap(caps);
-        log.info("策略链工厂初始化完成，共注册 {} 个内置策略，{} 个有自声明能力", strategyRegistry.size(), caps.size());
+        log.info("策略链工厂初始化完成，共注册 {} 个策略，{} 个有自声明能力", strategyRegistry.size(), caps.size());
     }
 
     /**
@@ -76,110 +67,9 @@ public class StrategyChainFactory {
     }
 
     /**
-     * 启动后扫描 plugins/ 目录，加载第三方策略 Jar。
-     */
-    @PostConstruct
-    public void loadPluginStrategies() {
-        try {
-            List<OrchestrationStrategy> plugins = packRegistrar.scanAndLoad(null);
-            for (OrchestrationStrategy plugin : plugins) {
-                String name = resolveStrategyName(plugin.getClass());
-                pluginStrategyRegistry.put(name, plugin);
-                log.info("加载插件策略: {} (plugins/ 目录)", name);
-            }
-            if (!plugins.isEmpty()) {
-                log.info("从插件目录加载了 {} 个策略", plugins.size());
-            }
-        } catch (Exception e) {
-            log.warn("扫描 plugins/ 目录失败（无 plugins/ 目录时可忽略）: {}", e.getMessage());
-        }
-    }
-
-    /**
-     * 热重载全部插件策略：卸载所有插件 ClassLoader，重新扫描 plugins/ 目录。
-     * 供前端上传/重载 API 调用，无需重启应用。
-     *
-     * @return 本次加载出的策略名列表
-     */
-    public synchronized List<String> reloadPlugins() {
-        packRegistrar.unloadAll();
-        pluginStrategyRegistry.clear();
-        List<String> names = new ArrayList<>();
-        try {
-            List<OrchestrationStrategy> plugins = packRegistrar.scanAndLoad(null);
-            for (OrchestrationStrategy plugin : plugins) {
-                String name = resolveStrategyName(plugin.getClass());
-                if (pluginStrategyRegistry.containsKey(name)) {
-                    log.warn("插件策略名称冲突，已覆盖: {}", name);
-                }
-                pluginStrategyRegistry.put(name, plugin);
-                names.add(name);
-                log.info("热重载加载插件策略: {} (plugins/ 目录)", name);
-            }
-            log.info("插件策略热重载完成，共加载 {} 个策略", names.size());
-        } catch (Exception e) {
-            log.warn("热重载插件策略失败: {}", e.getMessage());
-        }
-        return names;
-    }
-
-    /**
-     * 安装/加载单个插件 Jar（上传后调用），并注册其中的策略。
-     * 若该 Jar 之前已加载，会先卸载旧 ClassLoader 与旧策略，实现热替换。
-     *
-     * @param jarFile 已落盘到 plugins/ 目录的 Jar 文件
-     * @return 本次加载出的策略名列表（空表示 Jar 中没有合法策略）
-     */
-    public synchronized List<String> installPlugin(File jarFile) {
-        uninstallPlugin(jarFile);
-        List<String> names = new ArrayList<>();
-        try {
-            List<OrchestrationStrategy> loaded = packRegistrar.loadFromJar(jarFile);
-            for (OrchestrationStrategy plugin : loaded) {
-                String name = resolveStrategyName(plugin.getClass());
-                if (pluginStrategyRegistry.containsKey(name)) {
-                    log.warn("插件策略名称冲突，已覆盖: {} (jar={})", name, jarFile.getName());
-                }
-                pluginStrategyRegistry.put(name, plugin);
-                names.add(name);
-                log.info("安装插件策略: {} (jar={})", name, jarFile.getName());
-            }
-        } catch (Exception e) {
-            log.warn("安装插件 {} 失败: {}", jarFile.getName(), e.getMessage());
-        }
-        return names;
-    }
-
-    /**
-     * 卸载单个插件 Jar：移除其注册的策略并关闭对应 ClassLoader。
-     */
-    public synchronized void uninstallPlugin(File jarFile) {
-        String jarPath = jarFile.getAbsolutePath();
-        for (String name : packRegistrar.getStrategiesByJar(jarPath)) {
-            pluginStrategyRegistry.remove(name);
-            log.info("卸载插件策略: {} (jar={})", name, jarFile.getName());
-        }
-        packRegistrar.unload(jarPath);
-    }
-
-    /**
-     * 获取当前插件的加载器，供 Controller 管理插件目录使用。
-     */
-    public StrategyPackRegistrar getPackRegistrar() {
-        return packRegistrar;
-    }
-
-    /**
-     * 获取插件存放目录（上传的 Jar 落盘位置，与扫描目录一致）。
-     */
-    public String getPluginDir() {
-        return packRegistrar.resolvePluginDir();
-    }
-
-    /**
      * 根据策略名称列表构建策略链
      *
-     * @param strategyNames 策略类名列表，如 ["NormalInboundStrategy", "InboundWithClearStrategy"]
+     * @param strategyNames 策略名列表（来自场景配置的策略链，策略在项目中直接开发注册）
      * @return 可执行的策略链（按优先级从高到低排列）
      */
     public List<OrchestrationStrategy> buildChain(List<String> strategyNames) {
@@ -189,19 +79,12 @@ public class StrategyChainFactory {
 
         List<OrchestrationStrategy> chain = new ArrayList<>();
         for (String name : strategyNames) {
-            // 优先从内置策略查找
             OrchestrationStrategy strategy = strategyRegistry.get(name);
             if (strategy != null) {
                 chain.add(strategy);
-                continue;
+            } else {
+                log.warn("策略 '{}' 未注册，跳过", name);
             }
-            // 从插件策略查找
-            strategy = pluginStrategyRegistry.get(name);
-            if (strategy != null) {
-                chain.add(strategy);
-                continue;
-            }
-            log.warn("策略 '{}' 未注册，跳过", name);
         }
         return chain;
     }
@@ -235,51 +118,39 @@ public class StrategyChainFactory {
     }
 
     /**
-     * 获取所有已注册的策略名称（含内置 + 插件）
+     * 获取所有已注册的策略名称
      */
     public Set<String> getRegisteredStrategyNames() {
-        Set<String> all = new LinkedHashSet<>(strategyRegistry.keySet());
-        all.addAll(pluginStrategyRegistry.keySet());
-        log.debug("当前可用策略: {}", all);
-        return Collections.unmodifiableSet(all);
+        log.debug("当前可用策略: {}", strategyRegistry.keySet());
+        return Collections.unmodifiableSet(new LinkedHashSet<>(strategyRegistry.keySet()));
     }
 
     /**
      * 按名称获取策略实例
      */
     public OrchestrationStrategy getStrategy(String name) {
-        OrchestrationStrategy s = strategyRegistry.get(name);
-        if (s != null) return s;
-        return pluginStrategyRegistry.get(name);
+        return strategyRegistry.get(name);
     }
 
     /**
-     * 获取插件策略的 @StrategyMetadata 元信息（名称、描述、分组等）。
-     * 内置策略的元信息也可通过此方法获取。
+     * 获取策略的 @StrategyMetadata 元信息（名称、描述、分组等）
      */
     public StrategyMetadata getStrategyMetadata(String name) {
-        // 内置策略
         OrchestrationStrategy s = strategyRegistry.get(name);
         if (s != null) return s.getClass().getAnnotation(StrategyMetadata.class);
-
-        // 插件策略
-        s = pluginStrategyRegistry.get(name);
-        if (s != null) return s.getClass().getAnnotation(StrategyMetadata.class);
-
         return null;
     }
 
     /**
-     * 获取策略能力信息（内置策略从自声明获取，插件策略从 getCapability() 获取）
+     * 获取策略能力信息（从策略自声明或 getCapability() 获取）
      */
     public StrategyCapability getStrategyCapability(String name) {
         StrategyCapability cap = builtinCapabilities.get(name);
         if (cap != null) return cap;
 
-        // 从插件策略获取（插件策略实现了 getCapability()）
-        OrchestrationStrategy plugin = pluginStrategyRegistry.get(name);
-        if (plugin != null) {
-            cap = plugin.getCapability();
+        OrchestrationStrategy s = strategyRegistry.get(name);
+        if (s != null) {
+            cap = s.getCapability();
             if (cap != null) return cap;
         }
 

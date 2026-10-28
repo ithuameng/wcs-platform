@@ -1,6 +1,5 @@
 package com.warehouse.wcs.service.config;
 
-import com.warehouse.wcs.model.DockStrategy;
 import com.warehouse.wcs.model.SceneConfig;
 import org.junit.jupiter.api.Test;
 
@@ -10,37 +9,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * {@link SceneSeedLoader} 单测。验证 classpath 资源 scene-config-seed.json
- * 正确映射为 {@link SceneConfig} 列表，并且未提供的字段回退为默认值。
+ * 正确映射为 {@link SceneConfig} 列表。
+ *
+ * <p>产品框架化后 seed 已清空（场景由用户在初始化向导中创建），
+ * 此处断言内置场景列表为空、默认任务流/入库标签仍可用。
  */
 class SceneSeedLoaderTest {
 
     @Test
-    void load_parsesAllScenesAndAppliesDefaults() throws Exception {
+    void load_returnsEmptyBuiltinScenes() throws Exception {
         List<SceneConfig> scenes = SceneSeedLoader.load();
-        assertThat(scenes).hasSize(2);
-
-        SceneConfig a = scenes.get(0);
-        assertThat(a.getSceneCode()).isEqualTo("SCENE_A");
-        assertThat(a.isLatentEnabled()).isTrue();
-        assertThat(a.isCarryEnabled()).isTrue();
-        assertThat(a.isInboundEnabled()).isTrue();
-        assertThat(a.isOutboundEnabled()).isFalse();
-        assertThat(a.getInboundStrategyChain()).containsExactly("DirectCarryStrategy", "NormalInboundStrategy");
-        assertThat(a.getReplenishThreshold()).isEqualTo(5);
-        assertThat(a.getDockStrategy()).isEqualTo(DockStrategy.SKIP);
-        // 未提供的字段使用默认值
-        assertThat(a.getReplenishIntervalSec()).isEqualTo(30);
-        assertThat(a.isReplenishAutoStart()).isFalse();
-
-        SceneConfig b = scenes.get(1);
-        assertThat(b.getSceneCode()).isEqualTo("SCENE_B");
-        assertThat(b.isLatentEnabled()).isFalse();            // 默认 false
-        assertThat(b.getReplenishThreshold()).isEqualTo(3);   // 默认 3
-        assertThat(b.getDockStrategy()).isEqualTo(DockStrategy.NORMAL); // 默认 NORMAL
+        assertThat(scenes).isEmpty();
     }
 
     @Test
     void getDefaultTaskFlowRules_returnsSeedValue() {
         assertThat(SceneSeedLoader.getDefaultTaskFlowRules()).contains("INBOUND");
+    }
+
+    @Test
+    void getDefaultInboundTaskLabels_returnsSeedValue() {
+        assertThat(SceneSeedLoader.getDefaultInboundTaskLabels()).contains("INBOUND_BUFFER");
     }
 }

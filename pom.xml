@@ -85,11 +85,6 @@
             </dependency>
             <dependency>
                 <groupId>com.warehouse</groupId>
-                <artifactId>wcs-strategy-sdk</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.warehouse</groupId>
                 <artifactId>wcs-orchestration</artifactId>
                 <version>${project.version}</version>
             </dependency>

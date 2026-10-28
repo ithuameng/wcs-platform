@@ -5,9 +5,9 @@ import com.warehouse.wcs.model.DockStrategy;
 import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.service.config.SceneConfigService;
 import com.warehouse.wcs.service.config.SceneSeedLoader;
+import com.warehouse.wcs.service.orchestration.StrategyCapability;
 import com.warehouse.wcs.service.orchestration.StrategyChainFactory;
-import com.warehouse.wcs.strategy.sdk.StrategyCapability;
-import com.warehouse.wcs.strategy.sdk.StrategyMetadata;
+import com.warehouse.wcs.service.orchestration.StrategyMetadata;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -61,7 +61,7 @@ public class SceneConfigController {
             list.add(map);
         }
         // 追加空白模板
-        Map<String, Object> blank = toMap(SceneConfig.createStandard());
+        Map<String, Object> blank = toMap(SceneConfig.empty());
         blank.put("templateType", "blank");
         blank.put("icon", "📝");
         blank.put("tag", "自由配置");
@@ -211,14 +211,13 @@ public class SceneConfigController {
             meta.put("name", name);
             meta.put("isBuiltin", !name.startsWith("My") && !name.startsWith("Custom"));
 
-            // 尝试从插件策略注解获取元信息
-            StrategyMetadata pluginMeta = strategyChainFactory.getStrategyMetadata(name);
-            if (pluginMeta != null) {
-                meta.put("displayName", pluginMeta.displayName());
-                meta.put("description", pluginMeta.description());
-                meta.put("group", pluginMeta.group());
-                meta.put("isPlugin", true);
-                meta.put("isBuiltin", "builtin".equals(pluginMeta.group()));
+            // 从策略注解获取元信息（策略在项目中直接开发注册）
+            StrategyMetadata strategyMeta = strategyChainFactory.getStrategyMetadata(name);
+            if (strategyMeta != null) {
+                meta.put("displayName", strategyMeta.displayName());
+                meta.put("description", strategyMeta.description());
+                meta.put("group", strategyMeta.group());
+                meta.put("isBuiltin", "builtin".equals(strategyMeta.group()));
             }
 
             // 补充策略能力信息（AGV 需求等）

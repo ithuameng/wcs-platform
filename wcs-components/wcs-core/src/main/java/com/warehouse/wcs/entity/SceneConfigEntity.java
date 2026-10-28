@@ -59,15 +59,14 @@ public class SceneConfigEntity {
     // ==================== 策略链配置（JSON数组） ====================
 
     /**
-     * 入库策略链，JSON数组格式：
-     * ["NormalInboundStrategy","InboundWithClearStrategy"]
+     * 入库策略链，JSON数组格式，策略名对应项目中直接开发的策略类，如：
+     * ["MyInboundStrategy"]
      * 空数组表示不支持入库
      */
     private String inboundStrategyChain;
 
     /**
-     * 出库策略链，JSON数组格式：
-     * ["NormalOutboundStrategy","OutboundWithReplenishStrategy"]
+     * 出库策略链，JSON数组格式，策略名对应项目中直接开发的策略类
      */
     private String outboundStrategyChain;
 
@@ -77,8 +76,7 @@ public class SceneConfigEntity {
     private String replenishStrategyChain;
 
     /**
-     * 移库策略链，JSON数组格式：
-     * ["NormalMoveStrategy"]
+     * 移库策略链，JSON数组格式，策略名对应项目中直接开发的策略类
      */
     private String moveStrategyChain;
 

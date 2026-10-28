@@ -627,11 +627,9 @@ onMounted(() => {
               <button class="btn-mini danger" @click="askDelete(p)">删除</button>
             </td>
           </tr>
-          <tr v-if="paged.length === 0">
-            <td colspan="10" class="empty">无匹配库位</td>
-          </tr>
         </tbody>
       </table>
+      <div v-if="paged.length === 0" class="table-empty">无匹配库位</div>
     </div>
 
     <!-- 分页 -->
@@ -1016,6 +1014,7 @@ onMounted(() => {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
+  position: relative;
 }
 .table {
   width: 100%;
@@ -1066,10 +1065,15 @@ onMounted(() => {
   margin-left: 4px;
   padding: 5px 9px;
 }
-.empty {
-  text-align: center;
+.table-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--text-muted);
-  padding: 28px;
+  font-size: 13px;
+  pointer-events: none;
 }
 .badge {
   display: inline-block;

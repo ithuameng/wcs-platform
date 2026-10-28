@@ -30,14 +30,13 @@ import {
 } from "lucide-vue-next";
 import {
   listScenes,
-  listTemplates,
   listStrategies,
   saveScene,
   activateSceneByCode,
   deleteScene,
   validateScene,
 } from "@/api/scene";
-import type { SceneConfig, StrategyMeta, Template, ValidateIssue, FlowRule } from "@/api/scene";
+import type { SceneConfig, StrategyMeta, ValidateIssue, FlowRule } from "@/api/scene";
 import { toast } from "@/composables/useToast";
 import { confirm, useConfirm } from "@/composables/useConfirm";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -52,13 +51,12 @@ import SceneCompare from "./SceneCompare.vue";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
-type View = "list" | "wizard" | "detail";
+type View = "list" | "detail";
 
 const mainTab = ref<"config" | "compare">("config");
 
 const view = ref<View>("list");
 const scenes = ref<SceneConfig[]>([]);
-const templates = ref<Template[]>([]);
 const strategies = ref<StrategyMeta[]>([]);
 const activeSceneCode = ref("");
 
@@ -200,15 +198,6 @@ async function fetchStrategies() {
   }
 }
 
-async function loadTemplates() {
-  try {
-    const res = await listTemplates();
-    if (res.success) templates.value = res.data || [];
-  } catch {
-    templates.value = [];
-  }
-}
-
 // ==================== 视图切换 ====================
 
 function backToList() {
@@ -242,8 +231,7 @@ function openSceneDetail(code: string) {
 }
 
 function openNewScene() {
-  view.value = "wizard";
-  loadTemplates();
+  createBlankScene();
 }
 
 // ==================== 表单填充 ====================
@@ -402,53 +390,10 @@ function paramsText(s: SceneConfig): string {
   return parts.join("  ");
 }
 
-// ==================== 向导 ====================
+// ==================== 新建场景 ====================
 
-function selectWizard(type: string) {
-  const tpl = templates.value.find((t) => t.templateType === type);
-  if (!tpl) return;
-  fillForm({
-    sceneCode: "",
-    sceneName: tpl.sceneName || "",
-    description: tpl.description || "",
-    latentEnabled: !!tpl.latentEnabled,
-    carryEnabled: !!tpl.carryEnabled,
-    inboundEnabled: !!tpl.inboundEnabled,
-    outboundEnabled: !!tpl.outboundEnabled,
-    moveEnabled: !!tpl.moveEnabled,
-    replenishEnabled: !!tpl.replenishEnabled,
-    inboundStrategyChain: tpl.inboundStrategyChain || [],
-    outboundStrategyChain: tpl.outboundStrategyChain || [],
-    replenishStrategyChain: tpl.replenishStrategyChain || [],
-    moveStrategyChain: tpl.moveStrategyChain || [],
-    directAisles: tpl.directAisles || "",
-    globalDirect: !!tpl.globalDirect,
-    dockStrategy: tpl.dockStrategy || "NORMAL",
-    noRackMode: !!tpl.noRackMode,
-    replenishAutoStart: !!tpl.replenishAutoStart,
-    replenishThreshold: tpl.replenishThreshold ?? 3,
-    replenishIntervalSec: tpl.replenishIntervalSec ?? 30,
-    orderPoolEnabled: !!tpl.orderPoolEnabled,
-    accumulationSeconds: tpl.accumulationSeconds ?? 300,
-    maxActiveChannels: tpl.maxActiveChannels ?? 1,
-    maxWaitMinutes: tpl.maxWaitMinutes ?? 30,
-    retryIntervalMs: tpl.retryIntervalMs ?? 3000,
-    timeoutCheckIntervalMs: tpl.timeoutCheckIntervalMs ?? 30000,
-    aislePriorityEnabled: !!tpl.aislePriorityEnabled,
-    aislePriorityMaxWaitMs: tpl.aislePriorityMaxWaitMs ?? 600000,
-    hotAisleEnabled: !!tpl.hotAisleEnabled,
-    highPriorityAisles: tpl.highPriorityAisles || "",
-    hotAisleBoostFactor: tpl.hotAisleBoostFactor ?? 2,
-    taskFlowRules: tpl.taskFlowRules,
-    inboundTaskLabels: tpl.inboundTaskLabels,
-  } as any);
-  if (type === "blank") {
-    form.sceneName = "";
-    form.sceneCode = "";
-    form.description = "";
-  } else {
-    form.sceneCode = "";
-  }
+function createBlankScene() {
+  Object.assign(form, blankForm());
   isNewScene.value = true;
   isEditing.value = true;
   currentSceneCode.value = "";
@@ -988,32 +933,7 @@ onBeforeUnmount(() => {
       <div v-if="!scenes.length" class="empty-box">
         <span class="empty-icon">📭</span>
         <p>还没有任何场景</p>
-        <p class="hint">创建第一个场景配置，开始编排您的仓库任务</p>
-        <button class="btn btn-primary" @click="openNewScene"><Plus :size="15" /> 创建第一个场景</button>
-      </div>
-    </template>
-
-    <!-- ===== 新建向导 ===== -->
-    <template v-else-if="view === 'wizard'">
-      <div class="head card wizard-head">
-        <div class="stats">
-          <div class="stat"><span class="num">🚀</span><span class="lbl">快速配置向导</span></div>
-        </div>
-        <div class="filters">
-          <span class="hint-text">选择一个模板快速开始，或从空白创建</span>
-          <button class="btn" @click="doBackToList()"><ArrowLeft :size="15" /> 返回列表</button>
-        </div>
-      </div>
-      <div class="wizard-grid">
-        <div v-for="tpl in templates" :key="tpl.templateType" class="wizard-card" @click="selectWizard(tpl.templateType)">
-          <div class="w-icon">{{ tpl.icon }}</div>
-          <div class="w-name">{{ tpl.sceneName }}</div>
-          <div class="w-desc">{{ tpl.description }}</div>
-          <div class="w-chips">
-            <span v-for="c in tpl.chips || []" :key="c" class="chip">{{ c }}</span>
-          </div>
-          <div class="w-tag"><span class="badge badge-primary">{{ tpl.tag }}</span></div>
-        </div>
+        <p class="hint">点击右上角「新建场景」，创建第一个场景配置</p>
       </div>
     </template>
 
@@ -1801,21 +1721,6 @@ export default { name: "SceneManage" };
 .empty-box p { margin: 0; }
 .empty-box .hint { font-size: 12px; }
 .empty-icon { font-size: 40px; opacity: 0.5; }
-
-/* ===== 向导 ===== */
-.wizard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
-.wizard-card {
-  border: 1px solid var(--border); border-radius: 10px;
-  background: var(--surface);
-  padding: 24px 22px; cursor: pointer; display: flex; flex-direction: column; gap: 10px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.06); transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.wizard-card:hover { transform: translateY(-2px); border-color: var(--primary); box-shadow: 0 6px 20px rgba(0,0,0,0.1); }
-.w-icon { font-size: 36px; opacity: 0.85; }
-.w-name { font-size: 15px; font-weight: 700; color: var(--text); }
-.w-desc { font-size: 12.5px; color: var(--text-2); line-height: 1.7; flex: 1; }
-.w-chips { display: flex; gap: 5px; flex-wrap: wrap; }
-.w-tag { margin-top: 4px; }
 
 /* ===== 详情 ===== */
 .detail-layout { display: flex; flex-direction: column; gap: 16px; }

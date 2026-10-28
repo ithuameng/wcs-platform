@@ -32,15 +32,10 @@
             <groupId>com.warehouse</groupId>
             <artifactId>wcs-resource-lock</artifactId>
         </dependency>
-        <!-- 规则引擎（场景路由 + 策略链） -->
+        <!-- 规则引擎（场景路由 + 策略链 + TaskPlan/StepBuilder 等编排模型） -->
         <dependency>
             <groupId>com.warehouse</groupId>
             <artifactId>wcs-rule-engine</artifactId>
-        </dependency>
-        <!-- 策略 SDK（TaskPlan / StepBuilder） -->
-        <dependency>
-            <groupId>com.warehouse</groupId>
-            <artifactId>wcs-strategy-sdk</artifactId>
         </dependency>
 
         <dependency>

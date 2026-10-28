@@ -1,16 +1,16 @@
-package com.warehouse.wcs.strategy.sdk;
+package com.warehouse.wcs.service.orchestration;
 
 /**
  * 策略 AGV 需求描述（用于兼容性校验和前端展示）。
  *
  * <p>从 {@code OrchestrationStrategy#getCapability()} 返回，
- * 由 {@link com.warehouse.wcs.service.orchestration.OrchestrationStrategy} 接口的 default 方法提供。
+ * 由 {@link OrchestrationStrategy} 接口的 default 方法提供。
  *
  * <p>使用示例（在策略实现类中）：
  * <pre>{@code
  *  @Override
  *  public StrategyCapability getCapability() {
- *      return new StrategyCapability("NormalInboundStrategy", true, true, true, 2, "INBOUND");
+ *      return new StrategyCapability("MyInboundStrategy", true, true, true, 2, "INBOUND");
  *  }
  * }</pre>
  */

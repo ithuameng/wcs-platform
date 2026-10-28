@@ -5,8 +5,6 @@ import lombok.Builder;
 import lombok.Value;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -215,26 +213,26 @@ public class SceneConfig {
     }
 
     /**
-     * 创建"移动支架仓库"场景的默认配置
+     * 创建"待初始化"空白场景（产品框架化：无内置场景/策略，运行时降级用）
+     *
+     * 所有任务类型关闭、策略链为空，任何任务都会被拒绝，
+     * 提示用户先在初始化向导中创建场景并上传策略。
      */
-    public static SceneConfig createStandard() {
+    public static SceneConfig empty() {
         return SceneConfig.builder()
-                .sceneCode("STANDARD")
-                .sceneName("移动支架仓库")
-                .description("移动支架仓库：潜伏AGV+搬运AGV协作，接驳位两段式调度")
-                .latentEnabled(true)
-                .carryEnabled(true)
-                .inboundEnabled(true)
-                .outboundEnabled(true)
-                .moveEnabled(true)
-                .replenishEnabled(true)
-                .inboundStrategyChain(Arrays.asList("NormalInboundStrategy", "InboundWithClearStrategy"))
-                .outboundStrategyChain(Arrays.asList("NormalOutboundStrategy", "OutboundWithReplenishStrategy"))
-                .replenishStrategyChain(Arrays.asList("CrossAreaReplenishStrategy"))
-                .moveStrategyChain(Arrays.asList("NormalMoveStrategy"))
-                .directAisles("(04)")
+                .sceneCode("PENDING_SETUP")
+                .sceneName("待初始化")
+                .description("系统尚未完成初始化：请在初始化向导中创建场景并上传策略")
+                .latentEnabled(false)
+                .carryEnabled(false)
+                .inboundEnabled(false)
+                .outboundEnabled(false)
+                .moveEnabled(false)
+                .replenishEnabled(false)
+                .directAisles("")
                 .globalDirect(false)
                 .dockStrategy(DockStrategy.NORMAL)
+                .noRackMode(false)
                 .replenishAutoStart(false)
                 .replenishThreshold(3)
                 .replenishIntervalSec(30)
@@ -246,11 +244,12 @@ public class SceneConfig {
                 .timeoutCheckIntervalMs(30000L)
                 .aislePriorityEnabled(false)
                 .aislePriorityMaxWaitMs(600000L)
+                .hotAisleEnabled(false)
+                .highPriorityAisles("")
+                .hotAisleBoostFactor(2)
                 .taskFlowRules(SceneSeedLoader.getDefaultTaskFlowRules())
                 .inboundTaskLabels(SceneSeedLoader.getDefaultInboundTaskLabels())
                 .build();
     }
-
-
 
 }

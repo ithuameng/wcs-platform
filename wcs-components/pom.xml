@@ -15,9 +15,9 @@
     <packaging>pom</packaging>
 
     <name>WCS Module</name>
-    <description>WCS 业务领域内核聚合层：共享领域模型 + 编排 + 规则引擎 + 资源锁 + 任务队列 + 可靠回调 + SSE + 策略 SDK（9 个核心 jar），供 wcs-plc-starter / wcs-app 依赖</description>
+    <description>WCS 业务领域内核聚合层：共享领域模型 + 编排 + 规则引擎 + 资源锁 + 任务队列 + 可靠回调 + SSE（8 个核心 jar），供 wcs-plc-starter / wcs-app 依赖</description>
 
-    <!-- 业务领域内核模块（依赖方向：accumulation-pool → orchestration → rule-engine → resource-lock / strategy-sdk，reliable-callback → core，无循环） -->
+    <!-- 业务领域内核模块（依赖方向：accumulation-pool → orchestration → rule-engine → resource-lock，reliable-callback → core，无循环） -->
     <modules>
         <module>wcs-core</module>
         <module>wcs-sse</module>
@@ -26,7 +26,6 @@
         <module>wcs-accumulation-pool</module>
         <module>wcs-resource-lock</module>
         <module>wcs-rule-engine</module>
-        <module>wcs-strategy-sdk</module>
         <module>wcs-orchestration</module>
     </modules>
 </project>

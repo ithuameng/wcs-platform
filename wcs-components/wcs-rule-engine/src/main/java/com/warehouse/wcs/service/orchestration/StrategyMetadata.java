@@ -1,4 +1,4 @@
-package com.warehouse.wcs.strategy.sdk;
+package com.warehouse.wcs.service.orchestration;
 
 import java.lang.annotation.*;
 
@@ -6,7 +6,6 @@ import java.lang.annotation.*;
  * 策略元数据注解。
  *
  * <p>标注在 {@code OrchestrationStrategy} 实现类上，用于声明策略在注册表中的显示信息。
- * 第三方策略开发者需在实现类上添加此注解，以便 {@link StrategyPackRegistrar} 自动发现。
  *
  * <pre>{@code
  *  @StrategyMetadata(
@@ -44,7 +43,7 @@ public @interface StrategyMetadata {
      * 策略分组：
      * <ul>
      *   <li>{@code builtin} — 内置策略</li>
-     *   <li>{@code customer} — 第三方自定义策略</li>
+     *   <li>{@code customer} — 自定义策略</li>
      * </ul>
      */
     String group() default "builtin";

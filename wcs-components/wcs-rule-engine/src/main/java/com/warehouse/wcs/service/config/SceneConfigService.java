@@ -68,19 +68,15 @@ public class SceneConfigService implements SceneConfigProvider {
 
     @PostConstruct
     public void init() {
-        // 从 seed 资源加载内置场景（初始数据已外置到 scene-config-seed.json）
+        // 从 seed 资源加载内置场景模板（产品框架化：seed 已清空，场景由用户在初始化向导中创建）
         this.builtinScenes = loadBuiltinScenes();
-
-        // 检查数据库中是否已有场景配置
-        List<SceneConfigEntity> existing = sceneConfigMapper.selectList(null);
-        if (existing == null || existing.isEmpty()) {
-            log.info("数据库无场景配置，初始化内置场景...");
-            initBuiltinScenes();
-        } else {
-            log.info("数据库已有 {} 个场景配置", existing.size());
-            // 修复策略链为空的场景（旧版初始化可能未写入策略链数据）
-            repairEmptyStrategyChains(existing);
+        if (!builtinScenes.isEmpty()) {
+            log.info("加载 {} 个内置场景模板（seed）", builtinScenes.size());
         }
+
+        // 全新库不再预置内置场景（数据库是权威数据源，场景由初始化向导创建）
+        List<SceneConfigEntity> existing = sceneConfigMapper.selectList(null);
+        log.info("数据库已有 {} 个场景配置", existing == null ? 0 : existing.size());
 
         // 加载激活场景到缓存
         SceneConfigEntity activeEntity = sceneConfigMapper.selectActive();
@@ -88,77 +84,25 @@ public class SceneConfigService implements SceneConfigProvider {
             activeSceneRef.set(toModel(activeEntity));
             log.info("当前激活场景: {} ({})", activeEntity.getSceneCode(), activeEntity.getSceneName());
         } else {
-            // 无激活场景，使用默认移动支架仓库作为运行时降级
+            // 无激活场景：使用空白场景降级（所有任务类型关闭，等待初始化向导完成首次配置）
             log.info("暂无激活场景，等待初始化向导完成首次激活");
-            activeSceneRef.set(SceneConfig.createStandard());
+            activeSceneRef.set(SceneConfig.empty());
         }
 
         // 运行时同步已迁移到 SceneRuntimeSynchronizer，通过 ApplicationReadyEvent 触发
     }
 
     /**
-     * 从 classpath 的 scene-config-seed.json 加载内置场景定义。
+     * 从 classpath 的 scene-config-seed.json 加载内置场景模板定义。
+     * <p>产品框架化后 seed 为空，此处返回空列表（场景由用户在初始化向导中创建）。
      */
     private List<SceneConfig> loadBuiltinScenes() {
         try {
             return SceneSeedLoader.load();
         } catch (Exception e) {
-            log.error("加载场景 seed 失败，全新库将不会预置内置场景: {}", e.getMessage(), e);
+            log.error("加载场景 seed 失败: {}", e.getMessage(), e);
             return Collections.emptyList();
         }
-    }
-
-    /**
-     * 初始化内置场景到数据库
-     */
-    private void initBuiltinScenes() {
-        for (SceneConfig scene : builtinScenes) {
-            SceneConfigEntity entity = toEntity(scene);
-            // 不自动激活任何场景，由初始化向导完成首次激活
-            entity.setActive(false);
-            sceneConfigMapper.insert(entity);
-        }
-        log.info("已初始化 {} 个内置场景（均未激活，等待初始化向导）", builtinScenes.size());
-    }
-
-    /**
-     * 修复策略链为空的场景 — 用内置默认值填充（向后兼容）
-     */
-    private void repairEmptyStrategyChains(List<SceneConfigEntity> existing) {
-        int repaired = 0;
-        for (SceneConfigEntity entity : existing) {
-            boolean needsRepair = isEmptyChain(entity.getInboundStrategyChain())
-                    && isEmptyChain(entity.getOutboundStrategyChain())
-                    && isEmptyChain(entity.getReplenishStrategyChain())
-                    && isEmptyChain(entity.getMoveStrategyChain());
-
-            if (!needsRepair) continue;
-
-            SceneConfig builtin = null;
-            for (SceneConfig b : builtinScenes) {
-                if (b.getSceneCode().equals(entity.getSceneCode())) {
-                    builtin = b;
-                    break;
-                }
-            }
-            if (builtin == null) continue;
-
-            entity.setInboundStrategyChain(toJsonList(builtin.getInboundStrategyChain()));
-            entity.setOutboundStrategyChain(toJsonList(builtin.getOutboundStrategyChain()));
-            entity.setReplenishStrategyChain(toJsonList(builtin.getReplenishStrategyChain()));
-            entity.setMoveStrategyChain(toJsonList(builtin.getMoveStrategyChain()));
-            sceneConfigMapper.updateById(entity);
-            repaired++;
-            log.info("修复场景 [{}] 策略链数据", entity.getSceneCode());
-        }
-
-        if (repaired > 0) {
-            log.info("已修复 {} 个场景的策略链数据", repaired);
-        }
-    }
-
-    private boolean isEmptyChain(String json) {
-        return json == null || json.isEmpty() || "[]".equals(json.trim());
     }
 
     // ==================== 查询 ====================
@@ -174,8 +118,8 @@ public class SceneConfigService implements SceneConfigProvider {
                 scene = toModel(entity);
                 activeSceneRef.set(scene);
             } else {
-                log.warn("无激活场景，使用默认移动支架仓库");
-                scene = SceneConfig.createStandard();
+                log.warn("无激活场景，使用空白场景降级");
+                scene = SceneConfig.empty();
                 activeSceneRef.set(scene);
             }
         }

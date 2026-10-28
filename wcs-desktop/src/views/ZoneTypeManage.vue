@@ -427,7 +427,7 @@ onMounted(fetchList);
 <style scoped>
 /* ==================== 页面容器 ==================== */
 /* 外边距统一由 App.vue 的 .content（18px 22px）提供，
-   这里只补一点垂直留白，与 AisleDockConfig / StrategyPlugin 保持一致 */
+   这里只补一点垂直留白，与 AisleDockConfig 保持一致 */
 .zt-page {
   padding: 16px 0;
   height: 100%;

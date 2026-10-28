@@ -24,7 +24,6 @@ import {
   BarChart3,
   Loader2,
   Box,
-  Package,
   Router,
   ListTree,
   Workflow,
@@ -53,9 +52,7 @@ import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
-import StrategyPlugin from "@/views/StrategyPlugin.vue";
 import DigitalTwin3D from "@/views/DigitalTwin3D.vue";
-import SetupWizard from "@/views/SetupWizard.vue";
 import DeviceManage from "@/views/plc/DeviceManage.vue";
 import VariableManage from "@/views/plc/VariableManage.vue";
 import ProductManage from "@/views/plc/ProductManage.vue";
@@ -63,7 +60,6 @@ import RuleManage from "@/views/plc/RuleManage.vue";
 import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
-import { getSetupStatus } from "@/api/setup";
 import { fetchPrefs, savePrefs } from "@/api/prefs";
 
 type PageKey =
@@ -78,7 +74,6 @@ type PageKey =
   | "callback"
   | "aisleDock"
   | "zoneType"
-  | "plugin"
   | "lab"
   | "trace"
   | "twin"
@@ -189,7 +184,6 @@ const navGroups: NavGroup[] = [
     toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
-      { key: "plugin", label: "策略插件", desc: "插件化管理与部署", icon: Package },
     ],
   },
   {
@@ -232,7 +226,6 @@ const pages: Record<PageKey, any> = {
   callback: CallbackRecord,
   aisleDock: AisleDockConfig,
   zoneType: ZoneTypeManage,
-  plugin: StrategyPlugin,
   lab: SimulationLab,
   trace: StrategyTraceViewer,
   twin: DigitalTwin3D,
@@ -389,10 +382,6 @@ const activeGroup = computed(() =>
   navGroups.find(g => g.items.some(it => isNavActive(it.key))) ?? null
 );
 
-// ===== 初始化向导 =====
-const setupCheckDone = ref(false);
-const needsSetup = ref(false);
-
 // ===== 分屏模式 =====
 const splitMode = ref(false);
 const leftActive = ref<PageKey>("grid");
@@ -547,22 +536,6 @@ async function checkHealth() {
   checkingHealth.value = false;
 }
 
-/** 检测系统是否已完成初始化，若未完成则展示 SetupWizard */
-async function checkSetup() {
-  try {
-    const status = await getSetupStatus();
-    needsSetup.value = !status.initialized;
-  } catch {
-    // 后端未启动时不做判断，正常展示主界面
-    needsSetup.value = false;
-  }
-  setupCheckDone.value = true;
-}
-
-function onSetupDone() {
-  needsSetup.value = false;
-}
-
 let healthTimer: ReturnType<typeof setInterval> | null = null;
 
 function toggleTheme() {
@@ -591,8 +564,6 @@ onMounted(() => {
   healthTimer = setInterval(checkHealth, 10000);
   // 键盘事件
   document.addEventListener("keydown", onKeydown);
-  // 初始化向导检测
-  checkSetup();
   // 加载快捷键配置
   loadHotkeyMapping();
   // 加载菜单显示配置
@@ -709,23 +680,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- 初始化向导 -->
-  <SetupWizard v-if="setupCheckDone && needsSetup" @done="onSetupDone" />
-  <!-- 加载中（品牌首屏） -->
-  <div v-else-if="!setupCheckDone" class="loading-splash">
-    <WcsLogo :size="72" class="splash-logo" />
-    <div class="splash-brand">
-      <span class="splash-name"><i class="en">Z</i><i class="accent">C</i><i class="en">NEST</i><i class="cn">众仓</i></span>
-      <span class="splash-sub">智能仓储控制系统</span>
-    </div>
-    <div class="splash-status">
-      <Loader2 :size="15" class="spin" />
-      <span>正在连接系统...</span>
-    </div>
-    <div class="splash-meta mono">v3.0 · Engine Ready</div>
-  </div>
   <!-- 正常布局 -->
-  <div v-else class="layout" :class="{ fullscreen: isFullscreen }">
+  <div class="layout" :class="{ fullscreen: isFullscreen }">
 
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav" :class="{ 'fullscreen-hide': isFullscreen }">
@@ -1480,90 +1436,7 @@ onUnmounted(() => {
   border-color: var(--primary);
 }
 
-/* ===== 初始化加载屏（品牌首屏） ===== */
-.loading-splash {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  background: var(--background);
-  color: var(--text-muted);
-  font-size: 15px;
-}
-.splash-logo {
-  animation: breath 2.4s ease-in-out infinite;
-  filter: drop-shadow(0 8px 20px var(--primary-soft));
-}
-@keyframes breath {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.05); opacity: 0.92; }
-}
-.splash-brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-}
-.splash-name {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  color: var(--text);
-}
-.splash-name i {
-  font-style: normal;
-}
-.splash-name .en {
-  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
-  font-size: 23px;
-  font-weight: 900;
-  color: var(--text);
-}
-.splash-name .accent {
-  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
-  font-size: 23px;
-  font-weight: 900;
-  color: #f97316;
-}
-.splash-name .cn {
-  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
-  font-weight: 700;
-  letter-spacing: 2px;
-  margin-left: 8px;
-  color: #f97316;
-}
-.splash-sub {
-  font-size: 12px;
-  letter-spacing: 3px;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-.splash-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--text-2);
-}
-.splash-meta {
-  position: absolute;
-  bottom: 28px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  color: var(--text-muted);
-  opacity: 0.85;
-}
+
 .spin {
   animation: spin 1s linear infinite;
   color: var(--primary);

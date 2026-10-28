@@ -1,7 +1,5 @@
 package com.warehouse.wcs.service.orchestration;
 
-import com.warehouse.wcs.strategy.sdk.StrategyCapability;
-
 /**
  * 编排策略接口
  *
@@ -14,8 +12,8 @@ import com.warehouse.wcs.strategy.sdk.StrategyCapability;
  *   3. 选择合适的策略执行
  *   4. 失败时回滚预锁 + 释放许可
  *
- * <p>第三方策略开发：实现此接口并添加 {@link com.warehouse.wcs.strategy.sdk.StrategyMetadata} 注解，
- * 将 Jar 放入 plugins/ 目录即可被 {@link com.warehouse.wcs.strategy.sdk.StrategyPackRegistrar} 自动发现。
+ * <p>策略开发：直接在本项目中实现此接口并添加 {@link StrategyMetadata} 注解，
+ * 策略类作为 Spring Bean 自动注册，无需外部插件。
  */
 public interface OrchestrationStrategy {
 

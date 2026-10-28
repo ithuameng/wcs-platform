@@ -126,15 +126,6 @@
                     <include>**/*.properties</include>
                 </includes>
             </resource>
-            <!-- 将 strategy-template 模板工程源码打入 classpath（供策略插件页下载） -->
-            <resource>
-                <directory>../strategy-template</directory>
-                <targetPath>strategy-template</targetPath>
-                <includes>
-                    <include>pom.xml</include>
-                    <include>src/**</include>
-                </includes>
-            </resource>
         </resources>
         <plugins>
             <plugin>

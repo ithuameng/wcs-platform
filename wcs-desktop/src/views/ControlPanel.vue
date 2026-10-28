@@ -17,10 +17,14 @@ import {
   scanUnownedLockNow,
 } from "@/api/ops";
 import type { ControlStatus, UnownedLockCheckStatus } from "@/types";
+import { getActiveScene } from "@/api/scene";
+import type { SceneConfig } from "@/api/scene";
 
 // ==================== 状态 ====================
 const data = ref<ControlStatus | null>(null);
 const toggling = ref(false);
+/** 当前激活场景（决定自动补空架卡片是否显示） */
+const activeScene = ref<SceneConfig | null>(null);
 /** 无主锁巡检状态 */
 const ulc = ref<UnownedLockCheckStatus | null>(null);
 const ulcToggling = ref(false);
@@ -40,8 +44,20 @@ async function fetchData() {
     // 请求失败兜底为演示数据，避免整页空白
     if (!data.value) data.value = demoData();
   }
+  // 当前激活场景（决定补空架卡片是否显示），独立拉取不受上面接口成败影响
+  await fetchActiveScene();
   // 无主锁巡检独立拉取，不受上面接口成败影响
   await fetchUnownedLockCheck();
+}
+
+/** 拉取当前激活场景；无场景或请求失败置 null（隐藏自动补空架卡片） */
+async function fetchActiveScene() {
+  try {
+    const res = await getActiveScene();
+    activeScene.value = res.success ? res.data : null;
+  } catch {
+    activeScene.value = null;
+  }
 }
 
 function demoData(): ControlStatus {
@@ -112,8 +128,8 @@ onMounted(() => { fetchData(); });
     <!-- ====== 卡片区 ====== -->
     <div class="card-grid">
 
-      <!-- 自动补空架 -->
-      <div class="card card-replenish">
+      <!-- 自动补空架（仅当存在场景且未配置"无移动空架"时显示） -->
+      <div v-if="showReplenish" class="card card-replenish">
         <div class="card-head">
           <Settings2 :size="18" />
           <span>自动补空架</span>
@@ -146,28 +162,6 @@ onMounted(() => { fetchData(); });
               <ArrowDownUp :size="12" />
               入库缓存区空闲架数 &lt; 阈值时自动生成补空架任务
             </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- DB 双写监控 -->
-      <div class="card card-db" :class="{ warn: dbSyncFail > 0 }">
-        <div class="card-head">
-          <AlertTriangle :size="18" />
-          <span>DB 双写监控</span>
-        </div>
-        <div class="card-body">
-          <div class="db-count" :class="{ fail: dbSyncFail > 0 }">
-            {{ dbSyncFail }}
-            <span class="db-unit">次失败</span>
-          </div>
-          <div class="db-hint">
-            <template v-if="dbSyncFail === 0">
-              <Circle :size="10" class="c-green" /> 库位状态内存 ↔ 数据库同步正常
-            </template>
-            <template v-else>
-              <AlertTriangle :size="10" class="c-red" /> 存在 {{ dbSyncFail }} 次双写失败，建议排查
-            </template>
           </div>
         </div>
       </div>
@@ -236,6 +230,28 @@ onMounted(() => { fetchData(); });
           <div class="meta-hint">
             <ShieldAlert :size="12" />
             状态为「锁定」但有任务持有的库位会导致编排永久卡死，巡检将自动检测并恢复
+          </div>
+        </div>
+      </div>
+
+      <!-- DB 双写监控 -->
+      <div class="card card-db" :class="{ warn: dbSyncFail > 0 }">
+        <div class="card-head">
+          <AlertTriangle :size="18" />
+          <span>DB 双写监控</span>
+        </div>
+        <div class="card-body">
+          <div class="db-count" :class="{ fail: dbSyncFail > 0 }">
+            {{ dbSyncFail }}
+            <span class="db-unit">次失败</span>
+          </div>
+          <div class="db-hint">
+            <template v-if="dbSyncFail === 0">
+              <Circle :size="10" class="c-green" /> 库位状态内存 ↔ 数据库同步正常
+            </template>
+            <template v-else>
+              <AlertTriangle :size="10" class="c-red" /> 存在 {{ dbSyncFail }} 次双写失败，建议排查
+            </template>
           </div>
         </div>
       </div>

@@ -25,18 +25,13 @@ import static org.mockito.Mockito.*;
 /**
  * 任务编排器「降级/兜底」测试。
  *
- * 之前 {@link OrderPoolOrchestratorTest} 把 TaskOrchestrator 整个 mock 掉了，
- * 因此 buildInboundPlan 里最核心的编排降级分支从未被真正执行。
- *
+ * <p>产品框架化后无内置策略，场景策略链完全由用户上传的插件 jar 提供。
  * 本测试用【真实 StrategyChainFactory + 真实 TaskOrchestrator】，
  * 仅 mock 最外围的 PositionService / SceneRouter，
- * 用可编程的假策略实例（ProgrammableStrategy）按目标注册名塞进工厂，
- * 验证以下降级行为确实生效：
- *   1. SKIP 接驳位策略   → 自动把 DirectCarryStrategy 注入链首
- *   2. NO_DOCK 无接驳位   → 自动把 DirectCarryNoRackStrategy 注入链首
- *   3. 直运巷道           → 自动使用直运策略
- *   4. buildWithStrategies 策略链：首策略失败(null)自动降级到下一策略；全部失败返回 null 并给出原因
- *   5. 空策略链且非直运   → 直接判失败
+ * 用可编程的假策略实例（ProgrammableStrategy）按自定义注册名塞进工厂，
+ * 验证以下行为确实生效：
+ *   1. buildWithStrategies 策略链：首策略失败(null)自动降级到下一策略；全部失败返回 null 并给出原因
+ *   2. 空策略链 → 直接判失败并返回原因
  *
  * 说明：由于生产代码按 strategy.getClass().getSimpleName() 注册策略，
  * 而 Mockito mock 的 simpleName 会带 $MockitoMock$ 后缀导致注册名不匹配，
@@ -65,9 +60,8 @@ class TaskOrchestratorFallbackTest {
     private OrchestrationTraceStore traceStore;
     private TaskOrchestrator orchestrator;
 
-    private ProgrammableStrategy normalInbound;
-    private ProgrammableStrategy directCarry;
-    private ProgrammableStrategy directCarryNoRack;
+    private ProgrammableStrategy firstStrategy;
+    private ProgrammableStrategy secondStrategy;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -79,18 +73,16 @@ class TaskOrchestratorFallbackTest {
         // 工厂本体（构造时不注入任何真实策略，随后用反射塞入可编程假策略）
         factory = new StrategyChainFactory(Collections.emptyList());
 
-        normalInbound = new ProgrammableStrategy();
-        directCarry = new ProgrammableStrategy();
-        directCarryNoRack = new ProgrammableStrategy();
+        firstStrategy = new ProgrammableStrategy();
+        secondStrategy = new ProgrammableStrategy();
 
         Field regField = StrategyChainFactory.class.getDeclaredField("strategyRegistry");
         regField.setAccessible(true);
         Map<String, OrchestrationStrategy> registry =
                 (Map<String, OrchestrationStrategy>) regField.get(factory);
         // 以生产代码期望的精确注册名写入
-        registry.put("NormalInboundStrategy", normalInbound);
-        registry.put("DirectCarryStrategy", directCarry);
-        registry.put("DirectCarryNoRackStrategy", directCarryNoRack);
+        registry.put("FirstInboundStrategy", firstStrategy);
+        registry.put("SecondInboundStrategy", secondStrategy);
 
         orchestrator = new TaskOrchestrator(positionService, sceneRouter, factory, traceStore);
     }
@@ -126,70 +118,12 @@ class TaskOrchestratorFallbackTest {
                 .build();
     }
 
-    // ==================== SKIP：注入 DirectCarryStrategy ====================
-
-    @Test
-    @DisplayName("SKIP 接驳位：场景策略链无直运策略时，自动把 DirectCarryStrategy 注入链首并使用")
-    void inbound_skipDock_injectsDirectCarry() {
-        SceneConfig scene = inboundScene(Collections.singletonList("NormalInboundStrategy"));
-        when(sceneRouter.getActiveScene()).thenReturn(scene);
-        when(sceneRouter.isSkipDock()).thenReturn(true);   // 触发 SKIP 注入
-        when(sceneRouter.isNoDock()).thenReturn(false);
-        when(sceneRouter.isDirectAisle(any(), any())).thenReturn(false);
-        when(positionService.getAisleCode("STG")).thenReturn("A01");
-
-        allowZoneAndLock("BUF", ZoneType.INBOUND_BUFFER, "STG", ZoneType.STORAGE);
-        directCarry.returns(okPlan("T1"));
-
-        TaskPlan plan = orchestrator.buildInboundPlan("T1", "BUF", "STG");
-
-        assertThat(plan).isNotNull();
-        // 关键：SKIP 场景确实使用了注入的直运策略，而非原链里的 NormalInbound
-        assertThat(directCarry.callCount()).isEqualTo(1);
-        assertThat(normalInbound.callCount()).isEqualTo(0);
-    }
-
-    // ==================== NO_DOCK：注入 DirectCarryNoRackStrategy ====================
-
-    @Test
-    @DisplayName("NO_DOCK 无接驳位：自动注入 DirectCarryNoRackStrategy 并使用")
-    void inbound_noDock_injectsNoRackStrategy() {
-        SceneConfig scene = inboundScene(Collections.singletonList("NormalInboundStrategy"));
-        when(sceneRouter.getActiveScene()).thenReturn(scene);
-        when(sceneRouter.isSkipDock()).thenReturn(false);
-        when(sceneRouter.isNoDock()).thenReturn(true);     // 触发 NO_DOCK 注入
-        when(sceneRouter.isDirectAisle(any(), any())).thenReturn(false);
-        when(positionService.getAisleCode("STG")).thenReturn("A01");
-
-        allowZoneAndLock("BUF", ZoneType.INBOUND_BUFFER, "STG", ZoneType.STORAGE);
-        directCarryNoRack.returns(okPlan("T2"));
-
-        TaskPlan plan = orchestrator.buildInboundPlan("T2", "BUF", "STG");
-
-        assertThat(plan).isNotNull();
-        assertThat(directCarryNoRack.callCount()).isEqualTo(1);
-        assertThat(normalInbound.callCount()).isEqualTo(0);
-    }
-
-    // ==================== 直运巷道：注入 DirectCarryStrategy ====================
-
-    @Test
-    @DisplayName("直运巷道：目标巷道为直运时自动使用直运策略")
-    void inbound_directAisle_usesDirectCarry() {
-        SceneConfig scene = inboundScene(Collections.singletonList("NormalInboundStrategy"));
+    private void defaultSceneRouter(SceneConfig scene) {
         when(sceneRouter.getActiveScene()).thenReturn(scene);
         when(sceneRouter.isSkipDock()).thenReturn(false);
         when(sceneRouter.isNoDock()).thenReturn(false);
-        when(sceneRouter.isDirectAisle(eq("A04"), any())).thenReturn(true); // 直运巷道
-        when(positionService.getAisleCode("STG")).thenReturn("A04");
-
-        allowZoneAndLock("BUF", ZoneType.INBOUND_BUFFER, "STG", ZoneType.STORAGE);
-        directCarry.returns(okPlan("T3"));
-
-        TaskPlan plan = orchestrator.buildInboundPlan("T3", "BUF", "STG");
-
-        assertThat(plan).isNotNull();
-        assertThat(directCarry.callCount()).isEqualTo(1);
+        when(sceneRouter.isDirectAisle(any(), any())).thenReturn(false);
+        when(positionService.getAisleCode("STG")).thenReturn("A01");
     }
 
     // ==================== buildWithStrategies：策略链逐个降级 ====================
@@ -197,68 +131,54 @@ class TaskOrchestratorFallbackTest {
     @Test
     @DisplayName("策略链降级：首策略返回 null 时自动尝试下一策略，任一成功即返回")
     void chain_firstNullFallsBackToNext() {
-        // 普通场景，链 = [NormalInbound, DirectCarry]
-        SceneConfig scene = inboundScene(Arrays.asList("NormalInboundStrategy", "DirectCarryStrategy"));
-        when(sceneRouter.getActiveScene()).thenReturn(scene);
-        when(sceneRouter.isSkipDock()).thenReturn(false);
-        when(sceneRouter.isNoDock()).thenReturn(false);
-        when(sceneRouter.isDirectAisle(any(), any())).thenReturn(false);
-        when(positionService.getAisleCode("STG")).thenReturn("A01");
-
+        SceneConfig scene = inboundScene(Arrays.asList("FirstInboundStrategy", "SecondInboundStrategy"));
+        defaultSceneRouter(scene);
         allowZoneAndLock("BUF", ZoneType.INBOUND_BUFFER, "STG", ZoneType.STORAGE);
 
         // 首策略资源不足返回 null，降级到第二个策略成功
-        normalInbound.returns(null);
-        directCarry.returns(okPlan("T4"));
+        firstStrategy.returns(null);
+        secondStrategy.returns(okPlan("T4"));
 
         TaskPlan plan = orchestrator.buildInboundPlan("T4", "BUF", "STG");
 
         assertThat(plan).isNotNull();
-        assertThat(normalInbound.callCount()).isEqualTo(1); // 首策略被尝试过
-        assertThat(directCarry.callCount()).isEqualTo(1);   // 降级到第二策略并成功
+        assertThat(firstStrategy.callCount()).isEqualTo(1); // 首策略被尝试过
+        assertThat(secondStrategy.callCount()).isEqualTo(1); // 降级到第二策略并成功
     }
 
     @Test
     @DisplayName("策略链全部失败：所有策略返回 null → 编排失败返回 null，并记录失败原因、回滚预锁")
     void chain_allFail_returnsNullWithReason() {
-        SceneConfig scene = inboundScene(Arrays.asList("NormalInboundStrategy", "DirectCarryStrategy"));
-        when(sceneRouter.getActiveScene()).thenReturn(scene);
-        when(sceneRouter.isSkipDock()).thenReturn(false);
-        when(sceneRouter.isNoDock()).thenReturn(false);
-        when(sceneRouter.isDirectAisle(any(), any())).thenReturn(false);
-        when(positionService.getAisleCode("STG")).thenReturn("A01");
-
+        SceneConfig scene = inboundScene(Arrays.asList("FirstInboundStrategy", "SecondInboundStrategy"));
+        defaultSceneRouter(scene);
         allowZoneAndLock("BUF", ZoneType.INBOUND_BUFFER, "STG", ZoneType.STORAGE);
-        normalInbound.returns(null);
-        directCarry.returns(null);
+
+        firstStrategy.returns(null);
+        secondStrategy.returns(null);
 
         TaskPlan plan = orchestrator.buildInboundPlan("T5", "BUF", "STG");
 
         assertThat(plan).isNull();
         assertThat(orchestrator.getLastFailureReasons()).isNotEmpty();
         // 两个策略都被尝试过
-        assertThat(normalInbound.callCount()).isEqualTo(1);
-        assertThat(directCarry.callCount()).isEqualTo(1);
+        assertThat(firstStrategy.callCount()).isEqualTo(1);
+        assertThat(secondStrategy.callCount()).isEqualTo(1);
         // 失败后源/目标预锁应被回滚
         verify(positionService, atLeastOnce()).unlockPosition(eq("BUF"), any(), eq("T5"));
     }
 
     @Test
-    @DisplayName("空策略链：场景未配置任何入库策略且非直运 → 直接判失败返回 null，不触发任何策略")
+    @DisplayName("空策略链：场景未配置任何入库策略 → 直接判失败返回 null，不触发任何策略")
     void emptyChain_rejected() {
         SceneConfig scene = inboundScene(Collections.emptyList());
-        when(sceneRouter.getActiveScene()).thenReturn(scene);
-        when(sceneRouter.isSkipDock()).thenReturn(false);
-        when(sceneRouter.isNoDock()).thenReturn(false);
-        when(sceneRouter.isDirectAisle(any(), any())).thenReturn(false);
-        when(positionService.getAisleCode("STG")).thenReturn("A01");
+        defaultSceneRouter(scene);
         allowZoneAndLock("BUF", ZoneType.INBOUND_BUFFER, "STG", ZoneType.STORAGE);
 
         TaskPlan plan = orchestrator.buildInboundPlan("T6", "BUF", "STG");
 
         assertThat(plan).isNull();
         assertThat(orchestrator.getLastFailureReasons()).isNotEmpty();
-        assertThat(normalInbound.callCount()).isEqualTo(0);
-        assertThat(directCarry.callCount()).isEqualTo(0);
+        assertThat(firstStrategy.callCount()).isEqualTo(0);
+        assertThat(secondStrategy.callCount()).isEqualTo(0);
     }
 }
