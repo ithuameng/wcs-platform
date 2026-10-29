@@ -246,11 +246,28 @@ public class TaskOrchestrator {
                 autoAllocated = true;
                 log.info("[出库-直运] 自动分配缓存位: {} (区域={}, 状态={})", targetBufferCode, targetZone.getDesc(), targetState.name());
             }
-            // 预分配场景：目标位区域可能为 OUTBOUND_RACK_BUFFER，需按实际区域校验
+            // 预分配场景：目标位区域必须符合流向规则（直运允许预留区或规则目标区，其余必须为规则目标区），
+            // 校验通过后才按实际区域覆盖，避免指定任意区域绕过流向规则
             if (!autoAllocated && targetBufferCode != null) {
                 Position actualTarget = positionService.getPosition(targetBufferCode);
                 if (actualTarget != null) {
-                    targetZone = actualTarget.getZoneType();
+                    ZoneType actualZone = actualTarget.getZoneType();
+                    // 允许目标区域列表：规则 targetZones，未配置时兜底默认出库区
+                    List<String> allowedZones = (rule != null && rule.getTargetZones() != null
+                            && !rule.getTargetZones().isEmpty())
+                            ? rule.getTargetZones()
+                            : Collections.singletonList("OUTBOUND_BUFFER");
+                    boolean zoneOk = allowedZones.contains(actualZone.name())
+                            || (!isNoRackDirect && actualZone == ZoneType.OUTBOUND_RACK_BUFFER);
+                    if (!zoneOk) {
+                        log.warn("[出库] 指定目标位区域不符流向规则: {} (实际={}, 允许={})",
+                                targetBufferCode, actualZone.getDesc(), String.join(",", allowedZones));
+                        lastFailureReasons = Collections.singletonList(String.format(
+                                "出库任务指定目标位置区域不符: %s 期望区域=%s 实际区域=%s",
+                                targetBufferCode, String.join(",", allowedZones), actualZone.getDesc()));
+                        return null;
+                    }
+                    targetZone = actualZone;
                 }
             }
             String label = isNoRackDirect ? "出库(直接搬运)" : "出库(直运)";
@@ -1083,17 +1100,23 @@ public class TaskOrchestrator {
                   : PositionState.FREE;
 
         // 区域校验：直运允许预留区或规则目标区；普通/无架直运必须为规则目标区
+        // 允许目标区域列表：规则 targetZones，未配置时兜底默认出库区
+        List<String> allowedZones = (rule != null && rule.getTargetZones() != null
+                && !rule.getTargetZones().isEmpty())
+                ? rule.getTargetZones()
+                : Collections.singletonList(targetZone.name());
+        String actualZoneName = targetPos.getZoneType().name();
         boolean zoneOk;
         if (isDirect && !isNoRack) {
             zoneOk = targetPos.getZoneType() == ZoneType.OUTBOUND_RACK_BUFFER
-                    || targetPos.getZoneType() == targetZone;
+                    || allowedZones.contains(actualZoneName);
         } else {
             zoneOk = targetPos.getZoneType() == targetZone;
         }
         if (!zoneOk) {
             lastFailureReasons = Collections.singletonList(String.format(
                     "WMS 指定目标位置区域不符: %s 期望区域=%s 实际区域=%s",
-                    targetCode, targetZone.getDesc(), targetPos.getZoneCode()));
+                    targetCode, String.join(",", allowedZones), targetPos.getZoneCode()));
             return null;
         }
 
