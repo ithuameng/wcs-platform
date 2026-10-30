@@ -1175,9 +1175,14 @@ public class TaskOrchestrator {
         log.info("[腾位] 来源={}(OUTBOUND_BUFFER HAS_RACK), 目标={}(目标区域 FREE), taskNo={}",
                 sourceCode, targetCode, taskNo);
 
-        // 3. 解锁（步骤执行时由 StepExecutor 重新 CAS 锁定，与 AutoReplenishScheduler 模式一致）
-        positionService.unlockPosition(sourceCode, PositionState.HAS_RACK, taskNo);
-        positionService.unlockPosition(targetCode, PositionState.FREE, taskNo);
+        // 3. 预锁保留到执行阶段（不再主动解锁）：
+        //    - Position.casLock 可重入 + ValidateHandler 可重入感知 + lockToken 与编排预锁 token 一致
+        //      （均为 taskNo），执行阶段由同一任务继续持有（LockHandler 无需改动）；
+        //    - 与 OrderPoolOrchestrator 蓄单池"Keep 目标位锁"语义一致，消除"创建→执行"窗口内
+        //      其他并发腾位/任务选中同一目标位的 TOCTOU 竞争（现场 VACATE-1793042573657 与
+        //      TSK261014000201 同抢 B03-01-29-01 案例）；
+        //    - 释放时机：成功 → AGV 送达后 onAgvCompleted 解锁；选位失败 → 上方已回滚 source；
+        //      提交失败 → WmsTaskService.rollbackPositionsByTaskNo 兜底。
 
         // 4. 直接构造单步 LATENT 任务（不受 buildMovePlan/buildReplenishPlan 的区域限制）
         TaskPlan plan = new TaskPlan(taskNo);
