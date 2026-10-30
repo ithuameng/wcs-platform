@@ -209,8 +209,16 @@ const ctxStates = computed(() => {
   const pos = ctxMenu.value.position;
   if (!pos) return [];
   let states: Position["state"][] = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"];
-  if (pos.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
-  if (pos.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
+  // 按库区类型的允许状态过滤（与新增/编辑表单 availableStates 同口径）
+  const zt = zoneTypes.value.find((z) => z.zoneCode === pos.zone);
+  if (zt && zt.allowedStates) {
+    const allowed = normalizeStates(zt.allowedStates);
+    states = states.filter((s) => allowed.includes(s));
+  } else {
+    // 兜底：库区类型未配置允许状态时沿用内置约束
+    if (pos.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
+    if (pos.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
+  }
   return states.filter((s) => s !== pos.state);
 });
 
