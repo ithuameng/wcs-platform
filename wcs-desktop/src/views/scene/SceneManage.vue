@@ -1600,6 +1600,7 @@ export default { name: "SceneManage" };
 /* ===== 场景卡片 ===== */
 .scene-grid {
   display: grid;
+  margin-top: -15px;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
   gap: 16px;
 }
