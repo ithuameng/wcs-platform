@@ -394,6 +394,13 @@ function paramsText(s: SceneConfig): string {
 
 function createBlankScene() {
   Object.assign(form, blankForm());
+  // 新增场景时初始化流向规则与任务标签，否则 setFlowRule 因 rule 不存在而丢弃选择
+  for (const k of Object.keys(flowRules)) delete flowRules[k];
+  Object.assign(flowRules, defaultFlowRules());
+  for (const k of Object.keys(inboundLabels)) delete inboundLabels[k];
+  Object.assign(inboundLabels, defaultInboundLabels());
+  directAisleList.value = [];
+  directAisleInput.value = "";
   isNewScene.value = true;
   isEditing.value = true;
   currentSceneCode.value = "";
@@ -1777,7 +1784,7 @@ textarea.input { resize: vertical; font-family: inherit; }
 .dock-field { max-width: 460px; }
 
 .cap-grid { display: flex; gap: 10px; flex-wrap: wrap; }
-.cap-grid.inline { align-self: flex-end; padding-bottom: 4px; }
+.cap-grid.inline { align-self: flex-end; margin-bottom: -2px; }
 .cap-card {
   display: inline-flex; align-items: center; gap: 7px;
   padding: 10px 16px; border-radius: 10px;
