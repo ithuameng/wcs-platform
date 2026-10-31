@@ -42,7 +42,7 @@ public class AgvTaskQueue {
     // ── 类型 → AGV ID 列表（防止每次扫描全表） ──
     private final Map<StepType, List<String>> typeToAgvIds = new ConcurrentHashMap<>();
 
-    // ── RCS 自主分配模式开关（wcs.agv.rcs-assign） ──
+    // ── RCS 自主分配模式开关（rcs.rcs-assign） ──
     private final boolean rcsAssign;
 
     // ── 直通下发共用线程池（RCS 自主分配模式使用，替代单台 AGV 的 worker 线程） ──
@@ -61,7 +61,7 @@ public class AgvTaskQueue {
     public AgvTaskQueue(AgvFleetConfig fleetConfig,
                         @Value("${wcs.aisle-priority.enabled:false}") boolean aislePriorityEnabled,
                         @Value("${wcs.aisle-priority.max-wait-ms:30000}") long maxWaitMs,
-                        @Value("${wcs.agv.rcs-assign:false}") boolean rcsAssign) {
+                        @Value("${rcs.rcs-assign:false}") boolean rcsAssign) {
         this.aislePriorityEnabled = aislePriorityEnabled;
         this.maxWaitMs = maxWaitMs;
         this.rcsAssign = rcsAssign;

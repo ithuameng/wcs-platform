@@ -64,6 +64,18 @@ rcs:
   rcs-add-order-url: /external/order/add?token=z001 # 创建搬运/移动任务
   rcs-cancel-order-url: /external/order/cancel?token=z001 # 取消任务
   timeOut: 3000
+  # ── AGV 车队配置（支持多台潜伏/搬运 AGV） ──
+  # 默认单台模式，后续改成多台只需增加列表项即可。
+  # 例：潜伏加3台 → latent: [{id: "LATENT-01"}, {id: "LATENT-02"}, {id: "LATENT-03"}]
+  #
+  # 注意：rcs.enabled 只是 HttpAgvDriver 的运行时软开关（决定是否真发 HTTP），
+  # 与下面两个配置正交——rcs.enabled=false 时调度模式与车队定义仍然生效（只是下发被跳过）。
+  rcs-assign: true
+  fleet:
+    latent:
+      - id: "60002"
+    carry:
+      - id: "80001"
 
 
 # ==========================================
@@ -73,19 +85,6 @@ rcs:
 # 在启用多场景模式后，将**被数据库场景配置覆盖**（通过 SceneConfigService）。
 # 这些 yml 配置仅在数据库无场景数据时作为降级默认值使用。
 wcs:
-  # ── AGV 车队配置（支持多台潜伏/搬运 AGV） ──
-  # 默认单台模式，后续改成多台只需增加列表项即可。
-  # 例：潜伏加3台 → latent: [{id: "LATENT-01"}, {id: "LATENT-02"}, {id: "LATENT-03"}]
-  agv:
-    # RCS 自主分配模式：true=所有步骤直通下发 RCS（不选车、不排队、不注入 robotId，RCS 凭 robotTags 自主选车）；
-    # false=旧模式（按 AGV 槽位选车 + 队列排队）。可运行时切换（重启生效）。
-    rcs-assign: true
-    fleet:
-      latent:
-        - id: "60002"
-      carry:
-        - id: "80001"
-
   # ==========================================
   # 多场景模式（v3.1 新增）
   # ==========================================

@@ -32,8 +32,8 @@ public class DispatchHandler implements StepHandler {
     private final AgvDriver agvDriver;
     private final TaskPlanStore taskPlanStore;
 
-    /** RCS 自主分配模式开关（wcs.agv.rcs-assign）：为 true 时不注入 robotId */
-    @org.springframework.beans.factory.annotation.Value("${wcs.agv.rcs-assign:false}")
+    /** RCS 自主分配模式开关（rcs.rcs-assign）：为 true 时不注入 robotId */
+    @org.springframework.beans.factory.annotation.Value("${rcs.rcs-assign:false}")
     private boolean rcsAssign;
 
     public DispatchHandler(AgvDriver agvDriver, TaskPlanStore taskPlanStore) {

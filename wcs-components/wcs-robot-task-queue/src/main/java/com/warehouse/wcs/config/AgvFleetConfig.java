@@ -18,14 +18,13 @@ import java.util.Map;
 /**
  * AGV 车队配置（Spring Bean）
  *
- * 从 application.yml 读取 wcs.agv.fleet 配置，支持多台潜伏/搬运 AGV。
+ * 从 application.yml 读取 rcs.fleet 配置，支持多台潜伏/搬运 AGV。
  * 默认无配置时自动回退到单台模式（LATENT-01 / CARRY-01）。
  *
  * 示例配置：
  * <pre>
- * wcs:
- *   agv:
- *     fleet:
+ * rcs:
+ *   fleet:
  *       latent:
  *         - id: "LATENT-01"
  *         - id: "LATENT-02"
@@ -36,7 +35,7 @@ import java.util.Map;
 @Component
 @Getter
 @Setter
-@ConfigurationProperties(prefix = "wcs.agv.fleet")
+@ConfigurationProperties(prefix = "rcs.fleet")
 public class AgvFleetConfig {
 
     private static final Logger log = LoggerFactory.getLogger(AgvFleetConfig.class);

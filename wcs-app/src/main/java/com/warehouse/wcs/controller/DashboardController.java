@@ -64,8 +64,8 @@ public class DashboardController {
 
     private static final Logger log = LoggerFactory.getLogger(DashboardController.class);
 
-    /** RCS 自主分配模式开关（wcs.agv.rcs-assign）：为 true 时 WCS 不负责选车，隐藏 AGV 车队状态 */
-    @org.springframework.beans.factory.annotation.Value("${wcs.agv.rcs-assign:false}")
+    /** RCS 自主分配模式开关（rcs.rcs-assign）：为 true 时 WCS 不负责选车，隐藏 AGV 车队状态 */
+    @org.springframework.beans.factory.annotation.Value("${rcs.rcs-assign:false}")
     private boolean rcsAssign;
 
     public DashboardController(TaskPlanStore taskPlanStore,
