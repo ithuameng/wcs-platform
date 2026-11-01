@@ -1940,6 +1940,8 @@ function genMock(): Position[] {
   flex-direction: column;
   gap: 16px;
   padding-bottom: 8px;
+  flex: 1;
+  min-height: 0;
 }
 
 /* 统一网格容器 */
@@ -2205,6 +2207,11 @@ function genMock(): Position[] {
   background: var(--surface);
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius);
+  flex: 1;
+  min-height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* 状态文字色 */
