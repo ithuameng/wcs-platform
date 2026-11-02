@@ -23,7 +23,6 @@ import {
   FlaskConical,
   BarChart3,
   Loader2,
-  Box,
   Router,
   ListTree,
   Workflow,
@@ -52,7 +51,6 @@ import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
-import DigitalTwin3D from "@/views/DigitalTwin3D.vue";
 import DeviceManage from "@/views/plc/DeviceManage.vue";
 import VariableManage from "@/views/plc/VariableManage.vue";
 import ProductManage from "@/views/plc/ProductManage.vue";
@@ -76,7 +74,6 @@ type PageKey =
   | "zoneType"
   | "lab"
   | "trace"
-  | "twin"
   | "plcDevice"
   | "plcVariable"
   | "plcProduct"
@@ -132,7 +129,6 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
       { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
-      { key: "twin", label: "3D 数字孪生", desc: "三维仓储数字孪生", icon: Box },
     ],
   },
   {
@@ -228,7 +224,6 @@ const pages: Record<PageKey, any> = {
   zoneType: ZoneTypeManage,
   lab: SimulationLab,
   trace: StrategyTraceViewer,
-  twin: DigitalTwin3D,
   plcDevice: DeviceManage,
   plcVariable: VariableManage,
   plcProduct: ProductManage,
