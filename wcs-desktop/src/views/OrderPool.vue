@@ -674,7 +674,8 @@ function demoData(): OrderPoolSnapshot {
                     <td><span class="tag" :class="typeClass(o.taskType)">{{ typeText(o.taskType) }}</span></td>
                     <td class="mono">
                       {{ o.aisle ?? "--" }}
-                      <span v-if="o.aisle === snapshot?.currentAisle" class="cur-tag">编排中</span>
+                      <span v-if="(snapshot?.activeChannels ?? []).includes(o.aisle)" class="cur-tag">活跃</span>
+                      <span v-else-if="(snapshot?.silentChannels ?? []).includes(o.aisle)" class="silent-tag">静默</span>
                     </td>
                     <td class="path">
                       <span class="mono">{{ o.from ?? "--" }}</span>
@@ -826,7 +827,7 @@ function demoData(): OrderPoolSnapshot {
               v-for="a in aisleBars"
               :key="a.aisle"
               class="aisle-bar"
-              :class="{ active: aisleFilter === a.aisle, current: snapshot?.currentAisle === a.aisle }"
+              :class="{ active: aisleFilter === a.aisle, current: (snapshot?.activeChannels ?? []).includes(a.aisle) }"
               @click="toggleAisle(a.aisle)"
             >
               <span class="aisle-name mono">{{ a.aisle }}</span>
@@ -835,13 +836,15 @@ function demoData(): OrderPoolSnapshot {
               </span>
               <span class="aisle-count">{{ a.count }}</span>
               <span v-if="a.activeTasks && a.activeTasks > 0" class="aisle-tasks" :title="`${a.activeTasks} 个任务执行中`">{{ a.activeTasks }}</span>
-              <span v-if="snapshot?.currentAisle === a.aisle" class="aisle-cur-tag">编排中</span>
+              <span v-if="(snapshot?.activeChannels ?? []).includes(a.aisle)" class="aisle-cur-tag">活跃</span>
+              <span v-else-if="(snapshot?.silentChannels ?? []).includes(a.aisle)" class="aisle-silent-tag" title="静默通道，订单等待下一批编排">静默</span>
               <span v-if="snapshot?.pendingNextAisle === a.aisle" class="aisle-pre-tag" title="该巷道正在预热，收尾后自动切换">预热中</span>
             </div>
           </div>
           <div v-else class="side-empty">暂无通道数据</div>
           <div class="chan-legend">
-            <span><i class="lg current"></i>编排中</span>
+            <span><i class="lg current"></i>活跃</span>
+            <span><i class="lg silent"></i>静默</span>
             <span><i class="lg pending"></i>待编排</span>
           </div>
         </div>
@@ -1281,6 +1284,16 @@ function demoData(): OrderPoolSnapshot {
   margin-left: 4px;
   font-family: var(--mono);
 }
+.silent-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--text-muted);
+  margin-left: 4px;
+  font-family: var(--mono);
+}
 
 /* 空状态 */
 .empty {
@@ -1592,6 +1605,16 @@ function demoData(): OrderPoolSnapshot {
   flex-shrink: 0;
   animation: aisleTagPulse 1.5s ease-in-out infinite;
 }
+.aisle-silent-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--text-muted);
+  color: #fff;
+  font-weight: 600;
+  flex-shrink: 0;
+}
 @keyframes aisleTagPulse {
   0%, 100% {
     opacity: 1;
@@ -1626,6 +1649,10 @@ function demoData(): OrderPoolSnapshot {
 }
 .lg.current {
   background: var(--warning);
+}
+.lg.silent {
+  background: var(--text-muted);
+  opacity: 0.5;
 }
 .lg.pending {
   background: var(--primary);
