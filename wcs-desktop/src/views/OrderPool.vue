@@ -206,17 +206,17 @@ const poolPhase = computed<"off" | "idle" | "counting" | "orchestrating" | "retr
   if (!s) return "idle";
   if (s.poolEnabled === false) return "off";
 
-  // 判断当前编排巷道是否有 FAILED 订单（仅当前巷道的FAILED才算"重试中"，
-  // 避免编排器已切到新巷道但旧巷道残留FAILED导致状态显示错误）
-  const curAisle = s.currentAisle;
-  const curAisleHasFailed = curAisle && (s.orders ?? []).some(
-    (o) => o.aisle === curAisle && o.status === "FAILED"
+  // 判断活跃巷道是否有 FAILED 订单（仅活跃巷道的FAILED才算"重试中"，
+  // 避免编排器已换批但旧巷道残留FAILED导致状态显示错误）
+  const activeAisles = s.activeChannels ?? [];
+  const activeHasFailed = activeAisles.length > 0 && (s.orders ?? []).some(
+    (o) => activeAisles.includes(o.aisle) && o.status === "FAILED"
   );
 
-  if (curAisleHasFailed) return "retrying";
+  if (activeHasFailed) return "retrying";
   if (s.orchestrating) return "orchestrating";
-  // 编排器未在编排中：如果当前巷道有执行中任务，说明在等 AGV 回调，也是"编排中"
-  if (curAisle && (s.currentAisleActiveTasks ?? 0) > 0) {
+  // 编排器未在编排中：如果活跃巷道有执行中任务，说明在等 AGV 回调，也是"编排中"
+  if ((s.currentAisleActiveTasks ?? 0) > 0) {
     return "orchestrating";
   }
   if (s.counting) return "counting";
@@ -229,6 +229,13 @@ const retrySpinDuration = computed(() => {
   const ms = snapshot.value?.retryIntervalMs ?? 3000;
   const sec = ms / 1000;
   return Math.max(0.6, sec);
+});
+
+// 主编排巷道列表（maxActiveChannels>1 时为多个；兼容旧接口：无 activeAisles 时回退到 currentAisle 单值）
+const currentAisles = computed<string[]>(() => {
+  const s = snapshot.value;
+  const list = s?.activeAisles?.length ? s.activeAisles : s?.currentAisle ? [s.currentAisle] : [];
+  return list.filter(Boolean) as string[];
 });
 
 // 上一轮编排统计
@@ -498,6 +505,7 @@ function demoData(): OrderPoolSnapshot {
     poolEnabled: true,
     orchestrating: true,
     currentAisle: "A-01",
+    activeAisles: ["A-01", "A-02"],
     currentAisleActiveTasks: 2,
     retryIntervalMs: 3000,
     prewarmEnabled: true,
@@ -551,17 +559,17 @@ function demoData(): OrderPoolSnapshot {
             <div class="kpi-num">{{ snapshot?.aisleCount ?? 0 }}</div>
             <div class="kpi-label">巷道数</div>
           </div>
-          <div class="kpi kpi-current">
-            <div class="kpi-num mono" :class="{ ok: snapshot?.currentAisle, warn: snapshot?.orchestrating && !snapshot?.currentAisle }">
-              {{ snapshot?.currentAisle ?? (snapshot?.orchestrating ? "选巷中" : "—") }}
-            </div>
-            <div class="kpi-label">{{ snapshot?.orchestrating && !snapshot?.currentAisle ? "编排巷道（选巷中）" : "编排巷道" }}</div>
-          </div>
           <div class="kpi">
-            <div class="kpi-num" :class="{ ok: (snapshot?.currentAisleActiveTasks ?? 0) > 0 }">
-              {{ snapshot?.currentAisleActiveTasks ?? 0 }}
+            <div class="kpi-num mono" :class="{ ok: (snapshot?.activeChannels?.length ?? 0) > 0 }">
+              {{ snapshot?.activeChannels?.length ?? 0 }}/{{ snapshot?.maxActiveChannels ?? 0 }}
             </div>
-            <div class="kpi-label">执行中任务</div>
+            <div class="kpi-label">活跃通道</div>
+          </div>
+          <div class="kpi kpi-current">
+            <div class="kpi-num mono" :class="{ ok: currentAisles.length, warn: snapshot?.orchestrating && !currentAisles.length }">
+              {{ currentAisles.length ? currentAisles.join("  ") : (snapshot?.orchestrating ? "选巷中" : "—") }}
+            </div>
+            <div class="kpi-label">{{ snapshot?.orchestrating && !currentAisles.length ? "主编排巷道（选巷中）" : "主编排巷道" }}</div>
           </div>
         </div>
 

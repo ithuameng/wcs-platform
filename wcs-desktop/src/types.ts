@@ -283,6 +283,7 @@ export interface OrderPoolSnapshot {
   poolEnabled?: boolean;
   orchestrating?: boolean;
   currentAisle?: string | null;
+  activeAisles?: string[];
   currentAisleActiveTasks?: number;
   retryIntervalMs?: number;
   prewarmEnabled?: boolean;

@@ -334,6 +334,8 @@ public class DashboardController {
         resp.put("poolEnabled", orderPoolOrchestrator.isEnabled());
         resp.put("orchestrating", orderPoolOrchestrator.isOrchestrating());
         resp.put("currentAisle", orderPoolOrchestrator.getCurrentAisle());
+        // 正在编排的活跃巷道集合（maxActiveChannels>1 时为多个，GUI 展示完整列表）
+        resp.put("activeAisles", orderPoolOrchestrator.getActiveAisles());
         resp.put("retryIntervalMs", orderPoolOrchestrator.getRetryIntervalMs());
 
         // 巷道预热状态（GUI 展示预热目标巷道）
