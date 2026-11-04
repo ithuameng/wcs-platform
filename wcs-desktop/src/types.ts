@@ -172,9 +172,10 @@ export const TASK_TYPE_TEXT: Record<string, string> = {
   OUTBOUND: '出库',
   CROSS_AREA_REPLENISH: '补空架',
   MOVE: '移库',
+  RETURN_MATERIAL: '余料回库',
 };
 
-export const TASK_TYPE_OPTIONS: string[] = ['INBOUND', 'OUTBOUND', 'CROSS_AREA_REPLENISH', 'MOVE'];
+export const TASK_TYPE_OPTIONS: string[] = ['INBOUND', 'OUTBOUND', 'CROSS_AREA_REPLENISH', 'MOVE', 'RETURN_MATERIAL'];
 
 /** 历史步骤（来自 DB 实体，字段与活跃任务不同） */
 export interface HistoryStep {

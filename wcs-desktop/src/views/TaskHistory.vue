@@ -13,17 +13,35 @@ import {
   TASK_TYPE_OPTIONS,
 } from "@/types";
 
+// ============ 时间默认值(今天) ============
+function pad2(n: number) {
+  return String(n).padStart(2, "0");
+}
+/** 指定日期 + 时分秒，转 datetime-local 需要的本地格式 */
+function dayTime(d: Date, h: number, m: number, s: number) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+}
+function todayStart() {
+  return dayTime(new Date(), 0, 0, 0);
+}
+function todayEnd() {
+  return dayTime(new Date(), 23, 59, 59);
+}
+
 // ============ 筛选 ============
 const filterType = ref("");
 const filterStatus = ref("");
 const filterTaskNo = ref("");
+const filterFromCode = ref("");
+const filterToCode = ref("");
+const filterStartTime = ref(todayStart());
+const filterEndTime = ref(todayEnd());
 
 // ============ 数据 ============
 const loading = ref(false);
 const offline = ref(false);
 const errorMsg = ref("");
 const items = ref<HistoryItem[]>([]);
-const total = ref(0);
 const lastUpdate = ref(0);
 
 // ============ 统计 ============
@@ -74,6 +92,7 @@ const TYPE_DB_MAP: Record<string, string> = {
   OUTBOUND: "出库",
   CROSS_AREA_REPLENISH: "补空架",
   MOVE: "移库",
+  RETURN_MATERIAL: "余料回库",
 };
 
 async function refresh() {
@@ -84,23 +103,37 @@ async function refresh() {
       taskType: filterType.value ? (TYPE_DB_MAP[filterType.value] || filterType.value) : undefined,
       status: filterStatus.value || undefined,
       taskNo: filterTaskNo.value.trim() || undefined,
+      fromCode: filterFromCode.value.trim() || undefined,
+      toCode: filterToCode.value.trim() || undefined,
+      startTime: filterStartTime.value || undefined,
+      endTime: filterEndTime.value || undefined,
       limit: 500,
     });
     items.value = res.history || [];
-    total.value = res.total || 0;
     offline.value = false;
     lastUpdate.value = Date.now();
   } catch (e: any) {
     offline.value = true;
     errorMsg.value = e?.message || "加载失败";
     if (items.value.length === 0) items.value = DEMO_HISTORY;
-    total.value = items.value.length;
   } finally {
     loading.value = false;
   }
 }
 
 function onFilterChange() {
+  page.value = 1;
+  refresh();
+}
+
+function onReset() {
+  filterType.value = "";
+  filterStatus.value = "";
+  filterTaskNo.value = "";
+  filterFromCode.value = "";
+  filterToCode.value = "";
+  filterStartTime.value = todayStart();
+  filterEndTime.value = todayEnd();
   page.value = 1;
   refresh();
 }
@@ -168,6 +201,7 @@ const TYPE_CLASS: Record<string, string> = {
   OUTBOUND: "c-outbound",
   CROSS_AREA_REPLENISH: "c-replenish",
   MOVE: "c-move",
+  RETURN_MATERIAL: "c-return",
 };
 const STATUS_CLASS: Record<string, string> = {
   DONE: "s-done",
@@ -303,22 +337,50 @@ onMounted(refresh);
     <!-- 工具栏 -->
     <div class="toolbar">
       <div class="filters">
-        <button
-          v-for="t in TASK_TYPE_OPTIONS"
-          :key="t"
-          class="chip"
-          :class="[TYPE_CLASS[t] || '', { on: filterType === t }]"
-          @click="filterType = filterType === t ? '' : t; onFilterChange()"
-        >{{ TASK_TYPE_TEXT[t] || t }}</button>
-        <button
-          v-for="s in HISTORY_STATUS_ORDER"
-          :key="s"
-          class="chip"
-          :class="[STATUS_CLASS[s] || '', { on: filterStatus === s }]"
-          @click="filterStatus = filterStatus === s ? '' : s; onFilterChange()"
-        >
-          {{ HISTORY_STATUS_TEXT[s] }} <b>{{ stats[s] }}</b>
-        </button>
+        <div class="date-range">
+          <span class="date-lbl">时间</span>
+          <input
+            v-model="filterStartTime"
+            type="datetime-local"
+            step="1"
+            class="inp-date"
+            title="开始时间"
+            @change="onFilterChange"
+          />
+          <span class="date-sep">—</span>
+          <input
+            v-model="filterEndTime"
+            type="datetime-local"
+            step="1"
+            class="inp-date"
+            title="结束时间"
+            @change="onFilterChange"
+          />
+        </div>
+        <select v-model="filterType" class="inp-sel" @change="onFilterChange">
+          <option value="">全部类型</option>
+          <option v-for="t in TASK_TYPE_OPTIONS" :key="t" :value="t">
+            {{ TASK_TYPE_TEXT[t] || t }}
+          </option>
+        </select>
+        <select v-model="filterStatus" class="inp-sel" @change="onFilterChange">
+          <option value="">全部状态</option>
+          <option v-for="s in HISTORY_STATUS_ORDER" :key="s" :value="s">
+            {{ HISTORY_STATUS_TEXT[s] }}（{{ stats[s] }}）
+          </option>
+        </select>
+        <input
+          v-model="filterFromCode"
+          class="inp inp-code"
+          placeholder="源位置"
+          @keyup.enter="onFilterChange"
+        />
+        <input
+          v-model="filterToCode"
+          class="inp inp-code"
+          placeholder="目标位置"
+          @keyup.enter="onFilterChange"
+        />
         <input
           v-model="filterTaskNo"
           class="inp"
@@ -326,7 +388,7 @@ onMounted(refresh);
           @keyup.enter="onFilterChange"
         />
         <button class="btn-mini" @click="onFilterChange">搜索</button>
-        <button class="btn-mini ghost" @click="filterType = ''; filterStatus = ''; filterTaskNo = ''; refresh()">重置</button>
+        <button class="btn-mini ghost" @click="onReset">重置</button>
       </div>
     </div>
 
@@ -523,6 +585,48 @@ onMounted(refresh);
   align-items: center;
   flex-wrap: wrap;
 }
+.date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.date-lbl {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.date-sep {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.inp-date {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 13px;
+  outline: none;
+  color-scheme: dark;
+  width: 200px;
+}
+.inp-date:focus {
+  border-color: var(--primary);
+}
+.inp-sel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 13px;
+  outline: none;
+  color-scheme: dark;
+  width: 140px;
+  cursor: pointer;
+}
+.inp-sel:focus {
+  border-color: var(--primary);
+}
 .inp,
 .select {
   background: var(--surface);
@@ -535,6 +639,9 @@ onMounted(refresh);
 }
 .inp {
   width: 160px;
+}
+.inp-code {
+  width: 120px;
 }
 .select.xs {
   padding: 4px 6px;
@@ -585,6 +692,9 @@ onMounted(refresh);
 }
 .c-move {
   color: #0d9488;
+}
+.c-return {
+  color: #b45309;
 }
 /* 状态色彩 */
 .s-done {
@@ -694,6 +804,9 @@ onMounted(refresh);
 }
 .badge.c-move {
   background: rgba(13, 148, 136, 0.12);
+}
+.badge.c-return {
+  background: rgba(180, 83, 9, 0.12);
 }
 .badge.c-other {
   background: rgba(100, 116, 139, 0.12);

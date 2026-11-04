@@ -59,7 +59,7 @@ public class TaskHistoryService {
      */
     public List<HistorySummary> queryHistory(LocalDateTime startTime, LocalDateTime endTime,
                                               String taskType, String status, String taskNo, int limit) {
-        return queryHistory(startTime, endTime, taskType, status, taskNo, limit, false);
+        return queryHistory(startTime, endTime, taskType, status, taskNo, null, null, limit, false);
     }
 
     /**
@@ -68,7 +68,8 @@ public class TaskHistoryService {
      * @param includeRunning true 时包含运行中的任务（用于首页吞吐趋势统计"创建量"），false 只查终态
      */
     public List<HistorySummary> queryHistory(LocalDateTime startTime, LocalDateTime endTime,
-                                              String taskType, String status, String taskNo, int limit,
+                                              String taskType, String status, String taskNo,
+                                              String fromCode, String toCode, int limit,
                                               boolean includeRunning) {
         LambdaQueryWrapper<TaskPlanEntity> wrapper = new LambdaQueryWrapper<>();
         // 默认只查终态；includeRunning=true 时不过滤状态（任务创建即计入趋势）
@@ -84,6 +85,10 @@ public class TaskHistoryService {
             wrapper.eq(TaskPlanEntity::getStatus, status);
         if (taskNo != null && !taskNo.trim().isEmpty())
             wrapper.like(TaskPlanEntity::getTaskNo, taskNo.trim());
+        if (fromCode != null && !fromCode.trim().isEmpty())
+            wrapper.like(TaskPlanEntity::getFromCode, fromCode.trim());
+        if (toCode != null && !toCode.trim().isEmpty())
+            wrapper.like(TaskPlanEntity::getToCode, toCode.trim());
 
         wrapper.orderByDesc(TaskPlanEntity::getCreateTime);
         wrapper.last("LIMIT " + Math.max(1, Math.min(limit, 2000)));

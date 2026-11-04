@@ -168,6 +168,14 @@ export function getTaskHistory(params: {
   taskType?: string;
   status?: string;
   taskNo?: string;
+  /** 源位置编码（模糊匹配） */
+  fromCode?: string;
+  /** 目标位置编码（模糊匹配） */
+  toCode?: string;
+  /** 开始时间，格式 yyyy-MM-ddTHH:mm:ss */
+  startTime?: string;
+  /** 结束时间，格式 yyyy-MM-ddTHH:mm:ss */
+  endTime?: string;
   limit?: number;
   includeRunning?: boolean;
 }): Promise<HistoryResponse> {

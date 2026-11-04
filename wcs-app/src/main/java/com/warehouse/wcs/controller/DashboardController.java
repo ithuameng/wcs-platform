@@ -450,17 +450,54 @@ public class DashboardController {
     public Map<String, Object> history(@RequestParam(value = "taskType", required = false) String taskType,
                                        @RequestParam(value = "status", required = false) String status,
                                        @RequestParam(value = "taskNo", required = false) String taskNo,
+                                       @RequestParam(value = "fromCode", required = false) String fromCode,
+                                       @RequestParam(value = "toCode", required = false) String toCode,
+                                       @RequestParam(value = "startTime", required = false) String startTime,
+                                       @RequestParam(value = "endTime", required = false) String endTime,
                                        @RequestParam(value = "limit", defaultValue = "200") int limit,
                                        @RequestParam(value = "includeRunning", defaultValue = "false") boolean includeRunning) {
-        List<?> list = taskHistoryService.queryHistory(null, null,
+        List<?> list = taskHistoryService.queryHistory(parseDayStart(startTime), parseDayEnd(endTime),
                 taskType != null && !taskType.isEmpty() ? taskType : null,
                 status != null && !status.isEmpty() ? status : null,
                 taskNo != null && !taskNo.trim().isEmpty() ? taskNo.trim() : null,
+                fromCode != null && !fromCode.trim().isEmpty() ? fromCode.trim() : null,
+                toCode != null && !toCode.trim().isEmpty() ? toCode.trim() : null,
                 limit, includeRunning);
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("total", list.size());
         resp.put("history", list);
         return resp;
+    }
+
+    /**
+     * 解析开始时间：兼容 "yyyy-MM-dd"（补 T00:00:00）与 "yyyy-MM-ddTHH:mm:ss"。
+     * 格式非法时忽略该条件，避免前端传入异常值直接 500。
+     */
+    private static LocalDateTime parseDayStart(String s) {
+        if (s == null || s.trim().isEmpty()) return null;
+        String v = s.trim();
+        if (v.length() == 10) v = v + "T00:00:00";
+        try {
+            return LocalDateTime.parse(v);
+        } catch (Exception e) {
+            log.warn("历史任务查询 startTime 格式非法，已忽略: {}", s);
+            return null;
+        }
+    }
+
+    /**
+     * 解析结束时间：兼容 "yyyy-MM-dd"（补 T23:59:59）与 "yyyy-MM-ddTHH:mm:ss"。
+     */
+    private static LocalDateTime parseDayEnd(String s) {
+        if (s == null || s.trim().isEmpty()) return null;
+        String v = s.trim();
+        if (v.length() == 10) v = v + "T23:59:59";
+        try {
+            return LocalDateTime.parse(v);
+        } catch (Exception e) {
+            log.warn("历史任务查询 endTime 格式非法，已忽略: {}", s);
+            return null;
+        }
     }
 
     @GetMapping("/logs")
