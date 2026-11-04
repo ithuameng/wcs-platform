@@ -30,13 +30,28 @@ const offline = ref(false);
 const page = ref(1);
 const pageSize = ref<number>(20);
 
+// ==================== 时间默认值(今天) ====================
+function pad2(n: number) {
+  return String(n).padStart(2, "0");
+}
+/** 指定日期 + 时分秒，转 datetime-local 需要的本地格式 */
+function dayTime(d: Date, h: number, m: number, s: number) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+}
+function todayStart() {
+  return dayTime(new Date(), 0, 0, 0);
+}
+function todayEnd() {
+  return dayTime(new Date(), 23, 59, 59);
+}
+
 // 筛选
 const filter = reactive({
   success: null as number | null,
   apiDesc: "" as string,
   keyword: "" as string,
-  startDate: "" as string, // YYYY-MM-DD
-  endDate: "" as string,
+  startTime: todayStart(), // YYYY-MM-DDTHH:mm:ss
+  endTime: todayEnd(),
 });
 
 // 详情抽屉
@@ -62,15 +77,6 @@ const pages = computed(() => {
   return arr;
 });
 
-const activeFilters = computed(() => {
-  let n = 0;
-  if (filter.success !== null) n++;
-  if (filter.apiDesc) n++;
-  if (filter.keyword) n++;
-  if (filter.startDate || filter.endDate) n++;
-  return n;
-});
-
 // ==================== 表格列定义 ====================
 const logColumns: TableColumn[] = [
   { key: "no", title: "#", width: "50px", align: "center" },
@@ -92,8 +98,8 @@ async function fetchData() {
     if (filter.success !== null) params.success = filter.success;
     if (filter.apiDesc) params.apiDesc = filter.apiDesc;
     if (filter.keyword) params.keyword = filter.keyword;
-    if (filter.startDate) params.startTime = filter.startDate + "T00:00:00";
-    if (filter.endDate) params.endTime = filter.endDate + "T23:59:59";
+    if (filter.startTime) params.startTime = filter.startTime;
+    if (filter.endTime) params.endTime = filter.endTime;
 
     const res: ApiLogResponse = await getApiLogs(params);
     total.value = res.total ?? 0;
@@ -181,8 +187,8 @@ function doReset() {
   filter.success = null;
   filter.apiDesc = "";
   filter.keyword = "";
-  filter.startDate = "";
-  filter.endDate = "";
+  filter.startTime = todayStart();
+  filter.endTime = todayEnd();
   page.value = 1;
   fetchData();
 }
@@ -319,11 +325,25 @@ if (typeof window !== "undefined") {
 
     <!-- ====== 筛选栏 ====== -->
     <div class="filter-bar">
-      <!-- 日期范围 -->
+      <!-- 时间范围 -->
       <div class="date-range">
-        <input v-model="filter.startDate" type="date" class="input date-inp" />
+        <input
+          v-model="filter.startTime"
+          type="datetime-local"
+          step="1"
+          class="input date-inp"
+          title="开始时间"
+          @change="doSearch"
+        />
         <span class="date-sep">—</span>
-        <input v-model="filter.endDate" type="date" class="input date-inp" />
+        <input
+          v-model="filter.endTime"
+          type="datetime-local"
+          step="1"
+          class="input date-inp"
+          title="结束时间"
+          @change="doSearch"
+        />
       </div>
 
       <!-- 结果 -->
@@ -353,9 +373,8 @@ if (typeof window !== "undefined") {
         <Search :size="14" /> 查询
       </button>
       <button class="btn btn-ghost" @click="doReset">
-        <RotateCcw :size="14" />
+        <RotateCcw :size="14" /> 重置
       </button>
-      <span v-if="activeFilters" class="filter-badge">{{ activeFilters }}</span>
     </div>
 
     <!-- ====== 表格 ====== -->
@@ -559,7 +578,8 @@ if (typeof window !== "undefined") {
   gap: 6px;
 }
 .date-inp {
-  width: 136px;
+  width: 200px;
+  color-scheme: dark;
 }
 .date-sep {
   color: var(--text-muted);
@@ -624,19 +644,6 @@ if (typeof window !== "undefined") {
   color: var(--text-2);
 }
 .btn-ghost:hover { background: var(--surface-3); border-color: var(--border-strong); }
-.filter-badge {
-  background: var(--primary);
-  color: #fff;
-  font-size: 11px;
-  min-width: 18px;
-  height: 18px;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 5px;
-  font-weight: 600;
-}
 
 /* ====== 输入/选择 ====== */
 .input, .select {

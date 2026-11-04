@@ -1,51 +1,5 @@
 <template>
   <div class="callback-page">
-    <!-- ========== 筛选栏 ========== -->
-    <div class="filter-bar">
-      <div class="date-range">
-        <label class="lbl">日期范围</label>
-        <input type="date" v-model="dateStart" class="inp-date" />
-        <span class="sep">—</span>
-        <input type="date" v-model="dateEnd" class="inp-date" />
-      </div>
-      <div class="status-chips">
-        <button
-          v-for="s in statusOptions"
-          :key="s.key"
-          class="chip"
-          :class="{ active: statusFilter === s.key }"
-          @click="statusFilter = statusFilter === s.key ? '' : s.key"
-        >
-          {{ s.label }}
-        </button>
-      </div>
-      <div class="search-box">
-        <Search :size="16" />
-        <input
-          v-model="keyword"
-          placeholder="搜索任务编号..."
-          class="inp-search"
-          @keyup.enter="fetchData"
-        />
-        <button v-if="keyword" class="btn-clear" @click="keyword = ''; fetchData()">
-          <X :size="14" />
-        </button>
-      </div>
-      <button class="btn btn-primary" @click="fetchData">
-        <Search :size="14" /> 查询
-      </button>
-      <button class="btn btn-ghost" @click="resetFilter">
-        <RotateCcw :size="14" /> 重置
-      </button>
-
-      <div class="pull-right">
-        <span class="meta-tag">活跃筛选 {{ activeFilterCount }}</span>
-        <button class="btn btn-ghost" @click="fetchData" :disabled="loading">
-          <RefreshCw :size="14" :class="{ spinning: loading }" /> 刷新
-        </button>
-      </div>
-    </div>
-
     <!-- ========== KPI 摘要 ========== -->
     <div v-if="statusCounts" class="kpi-row">
       <div class="kpi-item">
@@ -77,6 +31,36 @@
         <div class="kpi-label">已放弃</div>
         <div class="kpi-bar kpi-bar-gray" :style="{ width: pct(statusCounts.ABANDONED) + '%' }"></div>
       </div>
+    </div>
+
+    <!-- ========== 筛选栏 ========== -->
+    <div class="filter-bar">
+      <div class="date-range">
+        <input type="datetime-local" step="1" v-model="startTime" class="inp-date" title="开始时间" @change="fetchData" />
+        <span class="sep">—</span>
+        <input type="datetime-local" step="1" v-model="endTime" class="inp-date" title="结束时间" @change="fetchData" />
+      </div>
+      <select v-model="statusFilter" class="inp-sel" @change="fetchData">
+        <option v-for="s in statusOptions" :key="s.key" :value="s.key">{{ s.label }}</option>
+      </select>
+      <div class="search-box">
+        <Search :size="16" />
+        <input
+          v-model="keyword"
+          placeholder="搜索任务编号..."
+          class="inp-search"
+          @keyup.enter="fetchData"
+        />
+        <button v-if="keyword" class="btn-clear" @click="keyword = ''; fetchData()">
+          <X :size="14" />
+        </button>
+      </div>
+      <button class="btn btn-primary" @click="fetchData">
+        <Search :size="14" /> 查询
+      </button>
+      <button class="btn btn-ghost" @click="resetFilter">
+        <RotateCcw :size="14" /> 重置
+      </button>
     </div>
 
     <!-- ========== 表格 ========== -->
@@ -232,7 +216,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from "vue";
-import { Search, RotateCcw, RefreshCw, Copy, FileText, RotateCw, Check } from "lucide-vue-next";
+import { Search, RotateCcw, X, Copy, FileText, RotateCw, Check } from "lucide-vue-next";
 import { getCallbacks, resetCallbackRetry } from "@/api/ops";
 import type { CallbackItem, CallbackResponse } from "@/types";
 import { CALLBACK_STATUS_MAP } from "@/types";
@@ -246,8 +230,8 @@ const { copied, copy: copyText } = useCopy();
 // ==================== 筛选 ====================
 const keyword = ref("");
 const statusFilter = ref("");
-const dateStart = ref(today());
-const dateEnd = ref("");
+const startTime = ref(todayStart());
+const endTime = ref(todayEnd());
 const page = ref(1);
 const pageSize = ref(20);
 const loading = ref(false);
@@ -257,15 +241,6 @@ const statusOptions = [
   { key: "", label: "全部" },
   ...Object.entries(CALLBACK_STATUS_MAP).map(([k, v]) => ({ key: k, label: v.label })),
 ];
-
-const activeFilterCount = computed(() => {
-  let n = 0;
-  if (keyword.value) n++;
-  if (statusFilter.value) n++;
-  if (dateStart.value) n++;
-  if (dateEnd.value) n++;
-  return n;
-});
 
 // ==================== 数据 ====================
 const data = ref<CallbackResponse>({ total: 0, callbacks: [] });
@@ -404,15 +379,25 @@ function pct(count: number): number {
   return Math.round((count / total) * 100);
 }
 
-function today(): string {
-  return new Date().toISOString().substring(0, 10);
+function pad2(n: number) {
+  return String(n).padStart(2, "0");
+}
+/** 指定日期 + 时分秒，转 datetime-local 需要的本地格式 */
+function dayTime(d: Date, h: number, m: number, s: number) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+}
+function todayStart() {
+  return dayTime(new Date(), 0, 0, 0);
+}
+function todayEnd() {
+  return dayTime(new Date(), 23, 59, 59);
 }
 
 function resetFilter() {
   keyword.value = "";
   statusFilter.value = "";
-  dateStart.value = today();
-  dateEnd.value = "";
+  startTime.value = todayStart();
+  endTime.value = todayEnd();
   page.value = 1;
   fetchData();
 }
@@ -424,8 +409,8 @@ async function fetchData() {
     const p: any = { limit: 200 };
     if (keyword.value) p.taskNo = keyword.value;
     if (statusFilter.value) p.status = statusFilter.value;
-    if (dateStart.value) p.startTime = dateStart.value + "T00:00:00";
-    if (dateEnd.value) p.endTime = dateEnd.value + "T23:59:59";
+    if (startTime.value) p.startTime = startTime.value;
+    if (endTime.value) p.endTime = endTime.value;
     data.value = await getCallbacks(p);
     lastUpdate.value = new Date().toLocaleTimeString();
   } catch {
@@ -485,7 +470,6 @@ function demoData(): CallbackResponse {
   align-items: center;
   gap: 8px;
 }
-.lbl { font-size: 12px; color: var(--text-muted); }
 .inp-date {
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -493,29 +477,20 @@ function demoData(): CallbackResponse {
   font-size: 13px;
   background: var(--surface);
   color: var(--text);
+  width: 200px;
+  color-scheme: dark;
+}
+.inp-sel {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+  width: 130px;
+  cursor: pointer;
 }
 .sep { color: var(--text-muted); font-size: 12px; }
-
-.status-chips {
-  display: flex;
-  gap: 4px;
-}
-.chip {
-  padding: 5px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--text);
-  transition: 0.15s;
-}
-.chip.active {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  color: var(--primary);
-  font-weight: 600;
-}
 
 .search-box {
   display: flex;
@@ -566,22 +541,6 @@ function demoData(): CallbackResponse {
 }
 .btn-ghost:hover { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
 .btn-sm { font-size: 12px; padding: 4px 10px; }
-
-.pull-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.meta-tag {
-  font-size: 11px;
-  color: var(--text-muted);
-  background: var(--surface-2);
-  padding: 2px 8px;
-  border-radius: 10px;
-}
-.spinning { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ====== KPI ====== */
 .kpi-row {

@@ -338,7 +338,6 @@ onMounted(refresh);
     <div class="toolbar">
       <div class="filters">
         <div class="date-range">
-          <span class="date-lbl">时间</span>
           <input
             v-model="filterStartTime"
             type="datetime-local"
@@ -589,10 +588,6 @@ onMounted(refresh);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-.date-lbl {
-  font-size: 12px;
-  color: var(--text-muted);
 }
 .date-sep {
   font-size: 12px;
