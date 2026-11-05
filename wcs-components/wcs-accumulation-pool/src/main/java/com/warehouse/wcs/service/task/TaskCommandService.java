@@ -471,32 +471,12 @@ public class TaskCommandService {
             if (targetCode == null) {
                 throw new RuntimeException("出库任务目标位置校验失败: " + taskOrchestrator.getLastFailureSummary());
             }
-        } else {
-            targetCode = taskOrchestrator.preAllocateOutboundBuffer(fromCode, taskNo);
-            if (targetCode == null) {
-                // 腾位兜底：出库缓存区无 FREE，生成腾位 MOVE 任务。
-                // 该能力仅移动空架仓库场景支持（固定支架/无接驳位场景无空架可搬，直接报错）
-                if (isOutboundVacateEnabled()) {
-                    Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
-                    if (vacateResult != null) {
-                        return vacateResult;
-                    }
-                }
-                throw new RuntimeException("出库任务预分配目标位置失败: 无可用 OUTBOUND_BUFFER 位置 (taskNo=" + taskNo + ")");
-            }
         }
 
-        PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, targetCode, aisleCode, 99, source);
+        // 入池不再预分配目标位（也不再生成腾位任务）：目标位统一由出池编排时自动分配
+        // WMS 接收时不回传 toCode，任务进入 CREATED 状态时通过回调携带最终目标位。
+        PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, toCode, aisleCode, 99, source);
         if (!orderPoolService.addOrder(order)) {
-            // 只回滚本次 preAllocate 锁到的目标位。不能按 taskNo 全量回滚：
-            // 并发下同 taskNo 的另一个请求可能已先入池成功并持有目标位锁，
-            // 全量回滚会误释放先到者的锁，导致其回池重试时目标位被他人抢占。
-            Position targetPos = positionService.getPosition(targetCode);
-            if (targetPos != null && targetPos.getState() == PositionState.LOCKED
-                    && taskNo.equals(targetPos.getLockedByTask())) {
-                PositionState preState = targetPos.getPreLockState();
-                positionService.unlockPosition(targetCode, preState != null ? preState : PositionState.FREE, taskNo);
-            }
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
         }
 
@@ -504,7 +484,6 @@ public class TaskCommandService {
         result.put("success", true);
         result.put("message", "出库订单已入蓄单池: " + taskNo);
         result.put("taskNo", taskNo);
-        result.put("toCode", targetCode);
         result.put("aisleCode", aisleCode);
         result.put("poolSize", orderPoolService.getCurrentSize());
         return result;

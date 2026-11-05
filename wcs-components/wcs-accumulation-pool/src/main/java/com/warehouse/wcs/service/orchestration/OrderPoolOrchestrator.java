@@ -861,8 +861,9 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             if (order.isInbound()) {
                 plan = taskOrchestrator.buildInboundPlan(taskNo, order.getFromCode(), order.getToCode());
             } else if (order.isOutbound()) {
-                // 目标位（toCode）在入池时预分配并已随任务信息返回给 WMS，出池编排必须死守该目标位，
-                // 锁定失败则回池等下一轮（等目标位锁释放/冲突消除），绝不私自换位（WMS 端会不一致）。
+                // 出库目标位不在入池时预分配：入池即回池确认（未向 WMS 承诺 toCode），
+                // 由出池编排自动分配（FREE → 借位 HAS_RACK → 失败回池重试），
+                // 最终目标位通过 CREATED 状态回调下发给 WMS。
                 plan = taskOrchestrator.buildOutboundPlan(taskNo, order.getFromCode(), order.getToCode());
             } else if (order.isMove()) {
                 plan = taskOrchestrator.buildMovePlan(taskNo, order.getFromCode(), order.getToCode());
@@ -884,15 +885,10 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
                     reason = "编排失败，无可用的 AGV / 接驳位 / 存储位资源";
                 }
                 log.warn("[蓄单编排器] 编排失败: {} → {}", taskNo, reason);
-                // 出库任务保留蓄单池预分配的目标位锁（toCode 已返回 WMS，锁需随订单回池继续保留，
-                // 否则目标位被其他任务抢占后本订单重试时与 WMS 承诺不一致）。
-                // buildWithStrategies 内部已按 targetWasPreLocked 保留目标位锁，此处兜底防御
-                // buildOutboundPlan 未来新增提前 return 的路径误释放目标位锁。
-                if (order.isOutbound()) {
-                    positionService.rollbackPositionsByTaskNoKeep(taskNo, order.getToCode());
-                } else {
-                    positionService.rollbackPositionsByTaskNo(taskNo);
-                }
+                // 出库目标位由编排时临时分配、未向 WMS 承诺，失败直接全量回滚本任务锁，
+                // 订单回池后重新分配（缓存区无 FREE 时回池等下一轮/借位）。
+                // 入库/移库的 toCode 来自 WMS 订单，同样回滚本任务锁后回池重试。
+                positionService.rollbackPositionsByTaskNo(taskNo);
                 order.setFailReason(reason);
                 order.setStatus(OrderStatus.FAILED);
                 return OrchestrateResult.fail(reason);
@@ -904,15 +900,9 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
                 if (firstStep.getStepType() != expectedFirstStepType) {
                     log.info("[蓄单编排器] 预热跳过（首步类型不匹配）: taskNo={}, 首步={}, 空闲车={}",
                             taskNo, firstStep.getStepType().getDesc(), expectedFirstStepType.getDesc());
-                    // 出库任务必须保留蓄单池预分配的目标位锁：订单回池后正式编排仍需该目标位。
-                    // 此前误用全量回滚释放目标位锁，导致目标位被其他任务抢占后本订单永久编排失败
-                    //（现场事故：TSK261008000081 预热跳过释放 B04-02-20-01，被 TSK261008000141/172 抢占，
-                    //  反复失败约 190 次直至被取消）。
-                    if (order.isOutbound()) {
-                        positionService.rollbackPositionsByTaskNoKeep(taskNo, order.getToCode());
-                    } else {
-                        positionService.rollbackPositionsByTaskNo(taskNo);
-                    }
+                    // 出库目标位由编排时临时分配（未预分配、未向 WMS 承诺），跳过时全量回滚本任务锁，
+                    // 订单回池后等正式切换再重新分配。
+                    positionService.rollbackPositionsByTaskNo(taskNo);
                     order.setStatus(OrderStatus.POOLING);
                     return OrchestrateResult.skipped();
                 }
@@ -922,13 +912,8 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             if (!taskPlanStore.savePlan(plan)) {
                 String reason = "任务计划持久化失败";
                 log.error("[蓄单编排器] {}: {}", reason, taskNo);
-                // 出库任务保留蓄单池预分配的目标位锁（toCode 已返回 WMS，锁需随订单回池继续保留，
-                // 否则目标位被其他任务抢占后本订单重试时与 WMS 承诺不一致）
-                if (order.isOutbound()) {
-                    positionService.rollbackPositionsByTaskNoKeep(taskNo, order.getToCode());
-                } else {
-                    positionService.rollbackPositionsByTaskNo(taskNo);
-                }
+                // 出库未预分配目标位（无 toCode 承诺），全量回滚本任务锁，订单回池重试。
+                positionService.rollbackPositionsByTaskNo(taskNo);
                 order.setFailReason(reason);
                 order.setStatus(OrderStatus.FAILED);
                 return OrchestrateResult.fail(reason);
@@ -946,12 +931,8 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             String reason = "编排异常: " + e.getMessage();
             log.error("[蓄单编排器] 编排异常: {}", taskNo, e);
             try {
-                // 出库任务保留蓄单池预分配的目标位锁，防止目标位被抢占导致与 WMS 的 toCode 承诺不一致
-                if (order.isOutbound()) {
-                    positionService.rollbackPositionsByTaskNoKeep(taskNo, order.getToCode());
-                } else {
-                    positionService.rollbackPositionsByTaskNo(taskNo);
-                }
+                // 出库未预分配目标位（无 toCode 承诺），异常时全量回滚本任务锁，订单回池重试。
+                positionService.rollbackPositionsByTaskNo(taskNo);
             } catch (Exception ex) {
                 log.warn("[蓄单编排器] 回滚异常: {}", taskNo, ex);
             }

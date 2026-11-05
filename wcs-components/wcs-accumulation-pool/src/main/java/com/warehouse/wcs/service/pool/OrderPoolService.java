@@ -540,7 +540,7 @@ public class OrderPoolService implements PoolStateProvider {
             order.setStatus(OrderStatus.CANCELLED);
             cancelledOrderCache.put(taskNo, order);
             deleteFromDb(taskNo);
-            // 仅出库任务需要释放预占的接驳位，入库任务在编排前无资源占用
+            // 入池本身不预占位置；出库任务编排过程中可能已临时锁定源位/目标位，取消时需回滚
             if (order.isOutbound()) {
                 rollbackPositionsForCancel(taskNo, order);
             }
@@ -558,7 +558,7 @@ public class OrderPoolService implements PoolStateProvider {
             orchestratingOrder.setStatus(OrderStatus.CANCELLED);
             cancelledOrderCache.put(taskNo, orchestratingOrder);
             deleteFromDb(taskNo);
-            // 仅出库任务需释放预占位
+            // 编排中订单可能已临时锁定源位/目标位，取消时需回滚
             if (orchestratingOrder.isOutbound()) {
                 rollbackPositionsForCancel(taskNo, orchestratingOrder);
             }
@@ -580,7 +580,7 @@ public class OrderPoolService implements PoolStateProvider {
     }
 
     /**
-     * 取消订单时释放预占的位置（接驳位、缓存区等）
+     * 取消订单时释放编排过程中临时锁定的位置（源位、出库目标位等）
      */
     private void rollbackPositionsForCancel(String taskNo, PooledOrder order) {
         if (positionRollback == null) return;

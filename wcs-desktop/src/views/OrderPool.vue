@@ -680,7 +680,7 @@ function demoData(): OrderPoolSnapshot {
                     <td class="path">
                       <span class="mono">{{ o.from ?? "--" }}</span>
                       <span class="arrow">→</span>
-                      <span class="mono">{{ o.to ?? "--" }}</span>
+                      <span class="mono" :class="{ muted: !o.to }">{{ o.to ?? "待分配" }}</span>
                     </td>
                     <td class="pri">{{ o.priority }}</td>
                     <td class="time">
