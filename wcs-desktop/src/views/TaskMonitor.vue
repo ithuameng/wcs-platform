@@ -1060,6 +1060,19 @@ function mockAgvs(): AgvStatus[] {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+.tasks::-webkit-scrollbar {
+  width: 6px;
+}
+.tasks::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+.tasks::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
 }
 
 .empty {
@@ -1081,6 +1094,7 @@ function mockAgvs(): AgvStatus[] {
   position: relative;
   padding: 14px 16px 14px 20px;
   overflow: hidden;
+  flex-shrink: 0;
 }
 .task.has-fail {
   border-color: var(--danger-soft);
