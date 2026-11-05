@@ -120,10 +120,10 @@
 <body>
 
 <h1>AGV 仓储调度系统</h1>
-<h1 style="font-size:20px;">WMS 对接接口文档 v1.0</h1>
+<h1 style="font-size:20px;">WMS 对接接口文档 v1.7</h1>
 
 <div class="meta">
-  文档版本：1.6 &nbsp;|&nbsp; 日期：2026-08-31 &nbsp;|&nbsp; 基础路径：http://{host}:12000/api/wms
+  文档版本：1.7 &nbsp;|&nbsp; 日期：2026-11-05 &nbsp;|&nbsp; 基础路径：http://{host}:12000/api/wms
 </div>
 
 <!-- ================ 目录 ================ -->
@@ -437,7 +437,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
   <tr><td>taskNo</td><td>String</td><td>是</td><td>任务单号，由 WMS 生成并保证唯一性</td></tr>
   <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码</td></tr>
-  <tr><td>toCode</td><td>String</td><td>否</td><td>目标仓位编码。<strong>出库不传</strong>则系统自动分配目标；入库/移库必传</td></tr>
+  <tr><td>toCode</td><td>String</td><td>否</td><td>目标仓位编码。入库/移库必传；<strong>出库不传</strong>则系统自动分配目标。<strong>WCS 启用蓄单池时</strong>，出库订单先入池、接单阶段不生成目标位，响应不返回 toCode（详见 4.3、5.1）</td></tr>
   <tr><td>maxHeight</td><td>Integer</td><td>否</td><td>最大堆高（mm），仅入库/移库有效，不传则不限制</td></tr>
 </table>
 
@@ -486,7 +486,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><td>taskNo</td><td>String</td><td>任务单号</td></tr>
   <tr><td>taskType</td><td>String</td><td>任务类型标签（入库 / 余料回库 / 出库 / 移库等）</td></tr>
   <tr><td>totalSteps</td><td>Integer</td><td>该任务包含的 AGV 步骤总数</td></tr>
-  <tr><td>toCode</td><td>String</td><td>出库时返回实际目标缓存位编码（自动分配或指定的值）；入库/移库可能返回</td></tr>
+  <tr><td>toCode</td><td>String</td><td>出库时返回实际目标缓存位编码（自动分配或指定的值）；入库/移库可能返回。<strong>WCS 启用蓄单池时不返回此字段</strong>，最终目标位改由 CREATED 状态回调携带（见 5.1）</td></tr>
 </table>
 
 <div class="code-block">{
@@ -600,12 +600,20 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 <h3><span class="method-post">POST</span><span class="path">/api/wms/tasks/outbound</span></h3>
 <p>下发一个出库任务，将货物从存储区仓位搬运到出库缓存区。<strong>目标位置可选</strong>：不传则由系统自动分配，传入则使用指定仓位。</p>
 
+<div class="note">
+  <strong>蓄单池模式（WCS 场景配置 <code>orderPoolEnabled = true</code>）：</strong>出库订单先进入蓄单池，
+  接单时<strong>不生成、不预分配目标位</strong>，也不生成腾位任务。<br>
+  当 <strong>WMS 未传 toCode</strong> 时，WCS 接单响应中<strong>不会返回 toCode</strong>；目标位在订单出池编排时自动分配，
+  并在任务计划创建时通过 <code>CREATED</code> <strong>任务状态回调</strong>携带最终目标位下发给 WMS（见 5.1）。<br>
+  若 WMS 传入了 <code>toCode</code>，该值在接单时校验区域/状态并锁定，仅作为出池编排的目标约束，响应同样不返回该字段。
+</div>
+
 <h4>请求参数</h4>
 <table>
   <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
   <tr><td>taskNo</td><td>String</td><td>是</td><td>任务单号，由 WMS 生成并保证唯一性，例如 <code>WMS-OUT-20260604-001</code></td></tr>
   <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码（存储区，状态应为 HAS_RACK_GOODS），例如 <code>STORE_01</code></td></tr>
-  <tr><td>toCode</td><td>String</td><td>否</td><td>目标出库缓存位编码。<strong>不传</strong>则由系统自动分配可用缓存位；<strong>传入</strong>则使用指定仓位（需状态为 FREE 或 HAS_RACK，视场景配置而定）。例如 <code>BUFFER_06</code></td></tr>
+  <tr><td>toCode</td><td>String</td><td>否</td><td>目标出库缓存位编码。<strong>不传</strong>则由系统自动分配可用缓存位；<strong>传入</strong>则使用指定仓位（需状态为 FREE 或 HAS_RACK，视场景配置而定）。例如 <code>BUFFER_06</code>。<br><strong>蓄单池开启且不传时</strong>，WCS 此时不会生成 toCode，最终目标位由 <code>CREATED</code> 回调下发（见 5.1）</td></tr>
 </table>
 
 <h4>请求示例</h4>
@@ -630,7 +638,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><td>taskNo</td><td>String</td><td>任务单号</td></tr>
   <tr><td>taskType</td><td>String</td><td>任务类型，例如 "出库"、"出库(含补空架)" 等</td></tr>
   <tr><td>totalSteps</td><td>Integer</td><td>该任务包含的 AGV 步骤总数</td></tr>
-  <tr><td>toCode</td><td>String</td><td>目标出库缓存位编码（系统分配或 WMS 指定的值）</td></tr>
+  <tr><td>toCode</td><td>String</td><td>目标出库缓存位编码（系统分配或 WMS 指定的值）。<strong>蓄单池开启时不返回此字段</strong>，改由 <code>CREATED</code> 状态回调携带（见 5.1）</td></tr>
 </table>
 
 <p><strong>场景 A 响应（自动分配）：</strong></p>
@@ -652,6 +660,21 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   "totalSteps": 3,
   "toCode": "BUFFER_06"
 }</div>
+
+<p><strong>场景 C — 蓄单池开启、WMS 不指定目标（请求同场景 A）：</strong></p>
+<div class="code-block">{
+  "success": true,
+  "message": "出库订单已入蓄单池: WMS-OUT-20260604-003",
+  "taskNo": "WMS-OUT-20260604-003",
+  "aisleCode": "A01",
+  "poolSize": 8
+}</div>
+
+<div class="warn">
+  <strong>对接提示：</strong>蓄单池模式下接单响应<strong>不含 toCode</strong>（也不含 <code>taskType</code> / <code>totalSteps</code>），
+  WMS <strong>不得依赖接单响应获取目标缓存位</strong>。请在收到 <code>CREATED</code> 状态回调时读取 <code>toCode</code>，
+  该值才是本次出库最终落位的缓存位编码。回调之前目标位尚未确定，编排失败时订单会回滚回池重试，最终目标位可能变化。
+</div>
 
 <h4>失败条件</h4>
 <ul>
@@ -771,12 +794,15 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
   <tr><td>taskNo</td><td>String</td><td>是</td><td>任务单号（与 WMS 下发时的 taskNo 一致）</td></tr>
   <tr><td>status</td><td>String</td><td>是</td><td>任务状态，枚举值见下表</td></tr>
+  <tr><td>taskType</td><td>String</td><td>否</td><td>任务类型标签（如 "出库"、"入库"）；有值时携带</td></tr>
+  <tr><td>fromCode</td><td>String</td><td>否</td><td>任务源仓位编码；有值时携带</td></tr>
+  <tr><td>toCode</td><td>String</td><td>否</td><td><strong>目标仓位编码</strong>；有值时携带。WCS 启用蓄单池且 WMS 未指定目标位的出库任务，最终目标位在 <code>CREATED</code> 回调中通过此字段下发（见下方说明）</td></tr>
 </table>
 
 <h4>status 枚举值</h4>
 <table>
   <tr><th>枚举值</th><th>说明</th></tr>
-  <tr><td><code>CREATED</code></td><td>任务已创建（已接收并校验通过）</td></tr>
+  <tr><td><code>CREATED</code></td><td>任务已创建（任务计划编排成功并持久化；蓄单池出库任务此时才确定并下发最终目标位）</td></tr>
   <tr><td><code>EXECUTING</code></td><td>任务执行中（AGV 已开始搬运）</td></tr>
   <tr><td><code>DONE</code></td><td>任务已完成（货物已到达目标仓位）</td></tr>
   <tr><td><code>FAILED</code></td><td>任务失败（执行过程中异常，需人工介入）</td></tr>
@@ -784,9 +810,22 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 </table>
 
 <h4>请求示例</h4>
+<p><strong>示例 A — 蓄单池出库，任务创建时下发最终目标位：</strong></p>
+<div class="code-block">{
+  "taskNo": "WMS-OUT-20260604-003",
+  "status": "CREATED",
+  "taskType": "出库",
+  "fromCode": "STORE_01",
+  "toCode": "BUFFER_06"
+}</div>
+
+<p><strong>示例 B — 任务完成：</strong></p>
 <div class="code-block">{
   "taskNo": "WMS-IN-20260615-001",
-  "status": "DONE"
+  "status": "DONE",
+  "taskType": "入库",
+  "fromCode": "BUFFER_03",
+  "toCode": "STORE_01"
 }</div>
 
 <h4>WMS 预期响应</h4>
@@ -803,11 +842,18 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 
 <div class="note">
   <strong>说明：</strong>AGV 系统将在以下时机回调 WMS：<br>
-  1. 任务校验通过并入队后 → <code>CREATED</code><br>
+  1. 任务计划创建（编排成功并持久化）→ <code>CREATED</code>；蓄单池出库任务在此回调中携带最终目标位 <code>toCode</code><br>
   2. 任务开始执行（首个步骤下发至 RCS）→ <code>EXECUTING</code><br>
   3. 任务全部步骤执行成功 → <code>DONE</code><br>
   4. 任务执行异常（步骤失败/超时）→ <code>FAILED</code><br>
-  5. 任务被取消（取消接口调用或系统内部取消）→ <code>CANCELLED</code>
+  5. 任务被取消（取消接口调用或系统内部取消，含蓄单池内订单取消）→ <code>CANCELLED</code>
+</div>
+
+<div class="warn">
+  <strong>蓄单池出库的目标位获取规则：</strong>WCS 启用蓄单池时，接单阶段订单只入池、不分配目标位，
+  因此 <code>CREATED</code> 之前 WMS 拿不到任何目标位承诺。WMS 应以 <code>CREATED</code> 回调中的 <code>toCode</code> 为准。
+  若编排失败，订单会回滚并回池重试，最终目标位可能与前一次尝试不同；系统对同一 <code>(taskNo, status)</code> 只回调一次，
+  不会重复下发同一状态的 <code>CREATED</code> 报文。
 </div>
 </div>
 
@@ -899,7 +945,9 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
                  →  HAS_RACK → FREE</div>
 
 <div class="note">
-  <strong>提示：</strong>以上仅为标准流程。实际系统中可能会自动补充"腾位"、"补空架"等中间步骤，totalSteps 可能大于 2。
+  <strong>提示：</strong>以上仅为标准流程。实际系统中可能会自动补充"腾位"、"补空架"等中间步骤，totalSteps 可能大于 2。<br>
+  <strong>蓄单池开启时</strong>，步骤① 的接单响应不含 <code>toCode</code>：订单先入池，目标位在出池编排时确定，
+  并通过 <code>CREATED</code> 状态回调下发（见 5.1）。WMS 应等待该回调、以其中的目标位为准，再执行步骤②/③ 的解绑操作。
 </div>
 
 <hr style="margin-top:40px;">
