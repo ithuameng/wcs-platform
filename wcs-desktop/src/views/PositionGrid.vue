@@ -1043,6 +1043,7 @@ function genMock(): Position[] {
               :class="[
                 cell._empty ? 'blank' : cell.state,
                 !creatingTask && selected && selected.code === cell.code ? 'sel' : '',
+                ctxMenu.show && ctxMenu.position?.code === cell.code ? 'ctx-sel' : '',
                 zoneBorder(cell) ? 'zone-bd' : '',
                 isTaskSelected(cell) === 'start' ? 'task-start' : '',
                 isTaskSelected(cell) === 'end' ? 'task-end' : '',
@@ -1081,6 +1082,7 @@ function genMock(): Position[] {
               :class="[
                 p.state,
                 !creatingTask && selected?.code === p.code ? 'sel' : '',
+                ctxMenu.show && ctxMenu.position?.code === p.code ? 'ctx-sel' : '',
                 isTaskSelected(p) === 'start' ? 'task-start' : '',
                 isTaskSelected(p) === 'end' ? 'task-end' : '',
                 crossCodes.has(p.code) ? 'cross-hl' : '',
@@ -2181,6 +2183,13 @@ function genMock(): Position[] {
   z-index: 2;
 }
 .cell.sel {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  z-index: 3;
+}
+/* 右键菜单目标库位：与左键选中一致的蓝色边框 */
+.cell.ctx-sel,
+.chip.ctx-sel {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
   z-index: 3;
