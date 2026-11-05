@@ -1,5 +1,0 @@
-{
-  "defaultTaskFlowRules": "{\"INBOUND\":{\"targetZone\":\"STORAGE\"}}",
-  "defaultInboundTaskLabels": "{\"INBOUND_BUFFER\":\"入库\"}",
-  "scenes": []
-}
