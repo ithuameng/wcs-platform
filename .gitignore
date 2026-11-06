@@ -88,3 +88,6 @@ yarn.lock
 .workbuddy
 
 /data/
+
+/sync/*.zip
+/sync/*.json

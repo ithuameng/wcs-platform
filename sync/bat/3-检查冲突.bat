@@ -1,5 +1,6 @@
 @echo off
 chcp 65001 >nul
+>>"%~dp0_select_debug.log" echo ===== bat3 start %date% %time% drag-arg=[%~1] =====
 title WCS同步 - 3.检查冲突（只读，不改文件）
 set TOOL=%USERPROFILE%\.codebuddy\skills\wcs-upstream-sync\scripts\sync_tool.py
 set UP=F:\wcs-platform
@@ -14,8 +15,9 @@ echo ================================================
 echo  下游项目: %DOWN%
 echo.
 
-for /f %%f in ('dir /b /o:n "%UP%\sync\wcs-sync-manifest-*.json"') do set MF=%%f
-set MANIFEST=%UP%\sync\%MF%
+rem 固定名同步包（1-生成同步包.bat 的产物）
+set MANIFEST=%UP%\sync\wcs-sync-manifest-latest.json
+if not exist "%MANIFEST%" echo [提示] 未找到同步包清单, 请先双击运行 1-生成同步包.bat & goto :end
 echo 使用清单: %MANIFEST%
 echo.
 

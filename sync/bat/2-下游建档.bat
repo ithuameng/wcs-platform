@@ -14,9 +14,9 @@ echo ================================================
 echo  下游项目: %DOWN%
 echo.
 
-rem 自动取 sync 目录里最新的 manifest
-for /f %%f in ('dir /b /o:n "%UP%\sync\wcs-sync-manifest-*.json"') do set MF=%%f
-set MANIFEST=%UP%\sync\%MF%
+rem 固定名同步包（1-生成同步包.bat 的产物）
+set MANIFEST=%UP%\sync\wcs-sync-manifest-latest.json
+if not exist "%MANIFEST%" echo [提示] 未找到同步包清单, 请先双击运行 1-生成同步包.bat & goto :end
 echo 使用清单: %MANIFEST%
 echo.
 set /p ok=确认建档? (Y/N): 

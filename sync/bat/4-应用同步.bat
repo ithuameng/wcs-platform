@@ -15,10 +15,11 @@ echo  下游项目: %DOWN%
 echo  提醒: 有 REVIEW 冲突时, 只会自动处理安全项, 冲突文件留给人工/CodeBuddy
 echo.
 
-for /f %%f in ('dir /b /o:n "%UP%\sync\wcs-sync-manifest-*.json"') do set MF=%%f
-for /f %%f in ('dir /b /o:n "%UP%\sync\wcs-sync-*-files.zip"') do set ZF=%%f
-set MANIFEST=%UP%\sync\%MF%
-set ZIP=%UP%\sync\%ZF%
+rem 固定名同步包（1-生成同步包.bat 的产物）
+set MANIFEST=%UP%\sync\wcs-sync-manifest-latest.json
+set ZIP=%UP%\sync\wcs-sync-latest-files.zip
+if not exist "%MANIFEST%" echo [提示] 未找到同步包清单, 请先双击运行 1-生成同步包.bat & goto :end
+if not exist "%ZIP%" echo [提示] 未找到文件包 zip, 请先双击运行 1-生成同步包.bat & goto :end
 echo 使用清单: %MANIFEST%
 echo 使用文件包: %ZIP%
 echo.
