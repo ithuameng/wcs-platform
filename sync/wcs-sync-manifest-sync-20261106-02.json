@@ -1,0 +1,1593 @@
+{
+  "tool": "wcs-upstream-sync",
+  "format": 1,
+  "tag": "sync/20261106-02",
+  "prev_tag": "sync/20261106-01",
+  "commit": "a576199",
+  "created": "2026-11-06T12:19:52",
+  "counts": {
+    "added": 0,
+    "modified": 0,
+    "unchanged": 315,
+    "deleted": 0,
+    "skip": 23,
+    "packaged": 0
+  },
+  "files": {
+    ".gitignore": {
+      "hash": "3bd7d84d5a15010dc9a5e71e216cc6494afc16bf30b8db4ca6a37cea25b5e462",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "docs/wcs-desktop-ui-review.md": {
+      "hash": "1a916ed53345d1cf7df6d3faadaee356a9e76518cbdad0b3973b9ed695e9409b",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "pom.xml": {
+      "hash": "3a7e903c05a57a1f588f93e1b001ade1376992d11230fcbf2a75f5d5cf1b6a0e",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "scripts/merge_inventory/merge_inventory.py": {
+      "hash": "1e8824ab50a27d1719decf54cb427d6a0370920ded4be2d423102994d05f9514",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "scripts/sql/wcs-platform.sql": {
+      "hash": "6f6630b52d065fcb6dcbaa57bf7a7fb13d30b61a9b0b2ec861439ba8b65396ad",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-app/pom.xml": {
+      "hash": "c7bb5e754c6b23f47e6ee8c693a5eb2bf459c836d0514485a0ad6d8cba3bee22",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/WcsApplication.java": {
+      "hash": "7d68280e0e09c54cb9f9eefc64c929dc66d4cce254db9d1f985c855b99298cb1",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/agv/HttpAgvDriver.java": {
+      "hash": "f60ff39705dff7fb662cdab786e271cf914bf24ea379e3ecc2a7daf1251c43af",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/aspect/ApiLogAspect.java": {
+      "hash": "2a67796b0020ad15cc85590a4df7184b70a8528f61a9533b36856508bcac10da",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/config/MyMetaObjectHandler.java": {
+      "hash": "45554f75169fa4e4c858da025b50f658a695c88ade66381b5e151452864d1331",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/config/RcsApiConfig.java": {
+      "hash": "adeb58010ee8463ab47ac72dec5352e359474d827fa7c335f6187c6c851439fc",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/config/SpringContextHolder.java": {
+      "hash": "b63c37a8cd278540d417cdf2375acb3f2639720e3d90e9c758433d4ab4712789",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/config/UpdateJarProperties.java": {
+      "hash": "c28442a4492cbbd12013e1a8098f3544c1900d087321c1b02511ed0ce09af72d",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/AisleDockConfigController.java": {
+      "hash": "388f9862baa6b3f79247cb48dce8fafbf835f8132654476ee97e5fed646ed46f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/DashboardController.java": {
+      "hash": "897c74fd31e53b855e2c1f1b2e52bd79eb63f1488f3d7d3d38e1ef953aa22069",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/GlobalExceptionHandler.java": {
+      "hash": "63d11b17fc4cebcad83b4c9be427ef7e1d9983c2f8d1af57ea423b1acea0aa36",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/OpsTaskController.java": {
+      "hash": "0fd51b9e8e3c389caf8150a4072dfc6017bba8365487f05f8fb66d3eded49149",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/OrchestrationTraceController.java": {
+      "hash": "015b0bc1321f84ceabcde03b61dbd88a696ba4a077c8c20b9a4c86144661526a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/PreferenceController.java": {
+      "hash": "e07a6bc16bc96a207f14bb2f2bd24a610412bb645361c39585d4d94f433c1d0f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/RcsController.java": {
+      "hash": "f4b86b4db9dbc5b75a47ecb03730b389ba1d55bcd37092136a71ed55d94cb77a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/SceneConfigController.java": {
+      "hash": "55ed38289d635d4f1af433895047b54afe4b63e5c5769f897a624795095a9f95",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/UpdateController.java": {
+      "hash": "fd010934e6875115f28c1a98030c6d01e580a84de08c88b44115f7069cf56017",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/WmsController.java": {
+      "hash": "0dba1e2cf7dd67c93e41df123224a4269c2f0a2dee2fa8f6e3f1368d6b2daa70",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/controller/ZoneTypeController.java": {
+      "hash": "85b83b54b261d164ae1cc1caf7640a2170d03a63bcaa94afea41ed8be2239d40",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/dto/RcsPickPermissionDto.java": {
+      "hash": "f63345b57766e52604102636fa26fd943953b920ce12d806a89c0b6de504f444",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/dto/RcsPickPermissionResponse.java": {
+      "hash": "284439844bb90f9dae5211f4439bf29a43021afba3febc560f3fb867c764abf5",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/dto/RcsResultDto.java": {
+      "hash": "395021d66580c79e7cabbe9fd16f74bf61b1d74201f19145ee2e74fa17b3aa4c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/dto/RcsTaskReturnDto.java": {
+      "hash": "0207d0699ed3d5141934e2c2f553f2e8f01d5bc3841eba1be7f2d4769ca07937",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/model/AgvDetailInfo.java": {
+      "hash": "bd0b30bf30f967f1bbd9c6b43fba37685b5d29067753e35f7d332012d1e36518",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/service/wms/WmsCallbackService.java": {
+      "hash": "c939af8cf72d670e06c25f4e0d41f6db13d5ea7fc6dc4d5af5f7471074b58d1f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/service/wms/WmsTaskService.java": {
+      "hash": "2f2a20122e284d8a44df4bb7190ac71810fb4083454a5bed641818ed5115bd6a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/service/wms/WmsTaskStatusNotifier.java": {
+      "hash": "0008612d77ddda9f4ddce620a933c40a582dad36784500fcfcd416f74adc83b1",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/service/wms/WmsTaskTypeResolver.java": {
+      "hash": "87566ba91802bbf0b1d7685144a7809e934a2a4c31d208500b36392bd98cdc4c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/simulator/SimulationConfig.java": {
+      "hash": "6ac21fd025338d2d59054df845b1b0def0b9bf78519b7d63316e0c1ca29bf3b8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/simulator/SimulationController.java": {
+      "hash": "144ce69dbcbdf7eccbaab1e89b3507d30c9d57d2e88b1596cf8ff1f1eb893b65",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/java/com/warehouse/wcs/simulator/VirtualAgvDriver.java": {
+      "hash": "f3b2f482c4140bfc2ffcba08eb0ebf4667d86e887df1a664a13bfbc0ac59d6ba",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/resources/application-simulator.yml": {
+      "hash": "ab71fa423e1afb8a2fd848d53d4912cc8cc76aa6f5298f3495a9a72c526046b6",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-app/src/main/resources/application.yml": {
+      "hash": "6485f40caff7f3d371ef33af3a65ede5914b1f67d04093ab35d59588c7e8d3cf",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/pom.xml": {
+      "hash": "fb7c38b9d35919ec2f950dfbdc5635424a48fc6620d75f9ff7c710b9f21c7877",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-accumulation-pool/pom.xml": {
+      "hash": "83d83c9282c3b3c1ce3c4dc2b7e57543992d83a14b48c3feb6f7267570c7332e",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-accumulation-pool/src/main/java/com/warehouse/wcs/service/orchestration/OrderPoolOrchestrator.java": {
+      "hash": "0bb755294214085b66bd90058903eaf4d5115aa0d72e560de1170ee649041194",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-accumulation-pool/src/main/java/com/warehouse/wcs/service/pool/AccumulationPoolAutoConfiguration.java": {
+      "hash": "dc3c2b367118d4adbb73951a06667e1e8f74c97abad14c7ac2041f3a94fa4679",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-accumulation-pool/src/main/java/com/warehouse/wcs/service/pool/AccumulationTimer.java": {
+      "hash": "5c2f7949d433cf064fa667452787a55b7ce58e62586e4fbe88af6367dded3dbd",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-accumulation-pool/src/main/java/com/warehouse/wcs/service/pool/ActiveChannelManager.java": {
+      "hash": "42b67b7b4716a4364d33b35520321136d32c5ef9b8ac5a65ba65edbfda6a1f13",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-accumulation-pool/src/main/java/com/warehouse/wcs/service/pool/OrderPoolService.java": {
+      "hash": "886cbb87c52e56cd8dde0cf23625203eed393383979a3fb5ae66d6ee07acb6c6",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-accumulation-pool/src/main/java/com/warehouse/wcs/service/pool/SceneRuntimeSynchronizer.java": {
+      "hash": "731287bd3fcfc583dcebf4c3f5fefb722084755af2691bd3f7461dfede068a38",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-accumulation-pool/src/main/java/com/warehouse/wcs/service/task/TaskCommandService.java": {
+      "hash": "0a516b335351b2acb37937401437f937bb3364836b1740f198d4c4022f30c411",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-accumulation-pool/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports": {
+      "hash": "ecb46114e5acdc2cb11e86ede673e5d69b40f66705bf6918fbf312e8d6468514",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/pom.xml": {
+      "hash": "5b363eb61f2e463b8f54c268f2aad293309d01b18979f87697ff6c69d7ae0912",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/annotation/EnableWcs.java": {
+      "hash": "72c1960d63602e42c789faa8ae7413cb1466b0f4900dbde41908f4dab2a99021",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/annotation/WcsImportSelector.java": {
+      "hash": "c89b66122d6bf1ba59a7728b6c11021016c45cfc17ca616801e1bb170d2b310e",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/constant/ApiDescMap.java": {
+      "hash": "7f36291c7423808b5a8aa59f04bc2e83a3e8de9a9ea60d76c303d17d8523618a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/constant/CommonConst.java": {
+      "hash": "7186fb307ac13e3e93332b820dbf3f570e81ebfa993597db70363c04e1714fe1",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/constant/TaskSource.java": {
+      "hash": "4215044a2a10c9f1020999347d5cf8242b8e3f3db26de7749bcc632f3c7d3cfb",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/constant/TaskStatus.java": {
+      "hash": "34e1bd66be2a0a85931dc10c57938508a5a8699ce680f1ee1cb9c403649d2ca7",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/constant/TaskType.java": {
+      "hash": "7e5f1e1cf9ca0a64fd79a84dcaba2be6b0fed7cc33ae2bcef64bf4eaefdf0291",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/dto/RcsTaskDto.java": {
+      "hash": "774d695dcce1023ce93c5438ae719016897fba7e43fefa975540351a57de4edd",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/entity/AisleDockConfigEntity.java": {
+      "hash": "8d28e60fb2f1dfba16318d86998f74e0f9b5b38c6997fccf2483d8468d4610cb",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/entity/ApiLogEntity.java": {
+      "hash": "f91b2451c6eac7bed051e0250feb8babef6425e8945f985f050fd23894fb83ac",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/entity/LocationEntity.java": {
+      "hash": "618c1a53582182525ae5f7fcde86ebe5ea2b3126887e5856a14542e9135ac1ea",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/entity/PooledOrderEntity.java": {
+      "hash": "7b59d3749ee6564d082945d0196d605313865f51b3af2522cbf868de7d6c6ef5",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/entity/SceneConfigEntity.java": {
+      "hash": "e121cb5b79133edbfe0c2fa5a306cefc7398109a2bab547f653b5aa98163ce9b",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/entity/TaskPlanEntity.java": {
+      "hash": "61a568da59dfe04ff3ca217869264609b924ba7570467029c2090543130fa585",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/entity/TaskStepEntity.java": {
+      "hash": "b997971423a254204a8a24b936c6dbdc4eb2272ac7a1b5e564c3bee272c1c4b7",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/entity/ZoneTypeEntity.java": {
+      "hash": "a336cdeb02a5d9f8ff9eedce189d27c40438a39c2500762cb61b613ce9558d6d",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/exception/ServiceException.java": {
+      "hash": "2c1db2e965c476c5215d0d1239d607612f2fa246d06df728691b913b24b03c10",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/mapper/AisleDockConfigMapper.java": {
+      "hash": "d1461da16b66f208785ffb23bd119422a5f66d00c5dcf20e6ccbafe9e3f6d1c3",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/mapper/ApiLogMapper.java": {
+      "hash": "8c5b7c6796c567cc3d8d7097868c8d27616e567ba36d87d65386c44d6fabeaf9",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/mapper/CommonMapper.java": {
+      "hash": "62430a23018f217eb19c70db7b1c45446e04d9cfe3295f8db760fef0c53256a0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/mapper/LocationMapper.java": {
+      "hash": "0a7dbc1fcf60c49cd39f1a1fa44770a1a4a94fb9cdb77453c60a319d0dd79afa",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/mapper/PooledOrderMapper.java": {
+      "hash": "1d403faabc20d2398813bd29311d110c89733fef09bb9d8afbf1b44b5bcad5f3",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/mapper/SceneConfigMapper.java": {
+      "hash": "3d83db44faee5c055cf6ddaf0a449359ef335942d44a477133c349199642fffc",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/mapper/TaskPlanMapper.java": {
+      "hash": "a27921db44213083adc3549aa5a14abec9c8b2b633211c0f330d0cc80bdbe3b9",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/mapper/TaskStepMapper.java": {
+      "hash": "e34a0d5b1ed45d901f46169276e6f2c6820d47a8bf69a9f92029a3177d2da5b3",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/mapper/ZoneTypeMapper.java": {
+      "hash": "38c352fc9c4672681e691073b72f3394f136b72cc13ee63313c2283ee37f7edc",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/AisleDockConfig.java": {
+      "hash": "62b972e10a08550c5b7d98fbd852856f7b6247acbe7de5653484ac1d9da838cd",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/DockStrategy.java": {
+      "hash": "6090c3a292d2262f6ebf61a421a612f81bbb3a40495265ff407da2edc1e61fb1",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/OrchestrationTraceRecord.java": {
+      "hash": "8244590dd05edd77f7f3c68423e99a74f0ddb45ca5e028b435d29e040262e463",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/PhaseTiming.java": {
+      "hash": "dbbc51250458d6033f1436e852236a5d795879afe10fbb50397345a65b661582",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/PooledOrder.java": {
+      "hash": "1e25d691b2bf62e60fb96a30581bc13408cf7e8bfc94d029c403b7650cc853bf",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/Position.java": {
+      "hash": "a11d21874609c361aba45d65b9bd9ea5e7ddbf5488091ddcef8ad7d0b7fe3636",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/PositionState.java": {
+      "hash": "12b06523d2ea35190284db522946a66862ed225fee98bf4373c44f9053a61a91",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/SceneConfig.java": {
+      "hash": "a2f1097fc7234a106c69a2e62518e0485fb4a9b0457e9abd8da5f99da8361aff",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/StepStatus.java": {
+      "hash": "7db9b8d59fa4a0df3a446bbbe13064cc93c94fe2f3f9f7232bde26784e26b057",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/StepType.java": {
+      "hash": "6203c7e230b6e1de100f9472dc7cf2628cf552aa4bcd16a2bf9310f60e145dd7",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/StrategyDecisionTrace.java": {
+      "hash": "97659b31a18f53d8c0bef477058f4d7b68305af570dc09da39ec082248f21862",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/TaskFlowRules.java": {
+      "hash": "144a4f491c32ed11d31871882e4af98b6f363686428ccab782f17cb7504a6c2a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/TaskStep.java": {
+      "hash": "13dfc53c789b25d5444e4b4c2969ca2162df92371379bf0fd9c490f43399b1b4",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/ZoneType.java": {
+      "hash": "aec1e2b9b238bcd281bb6545d356973df05dae2af67be219b4a2653832698bc7",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/model/ZoneTypeConfig.java": {
+      "hash": "1c2c6064ead31f6cb7c199caaf48daf5ba2a248012b5d566ad5b14f31b2f5882",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/service/SequenceService.java": {
+      "hash": "84a746aa21cb8a444ab6a6b0c13be550d9ab80592d169a03e184a93c47d3caeb",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/service/config/SceneSeedLoader.java": {
+      "hash": "ee649c22db8162922a25bd70bdf98157594c0a15940d10efdb032dc37ed74536",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/service/impl/MysqlSequenceServiceImpl.java": {
+      "hash": "75af0cbb8a0fb0b2683b72df5c5ebcd83be82244dc8ca6f57e5fb165ce14ffb8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/service/wms/ApiLogService.java": {
+      "hash": "a808cc07cba8590f43f547c8a33770ed790cab6816a035504af0122d4f71bdb1",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/spi/AgvDriver.java": {
+      "hash": "2339013ddcf23d91e6d056a68452e9ac41593fcb6219cf6f8ad65403bed2947f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/spi/AisleTaskCompletionCallback.java": {
+      "hash": "3de2058754b5a76c40e5312fdec6e2b951e83dd0114aeadf9d5c4c8b8745b52a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/spi/HotAisleProvider.java": {
+      "hash": "24bc5a0f91924acc5b71fc511ce3a541e075f611e637b92cfd3b966aaeaa4c23",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/spi/OrderAddedListener.java": {
+      "hash": "d60200692ae952719f7c9e65e07c82c56d0324c998ba4851fbce0f7820e7cc46",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/spi/PoolStateProvider.java": {
+      "hash": "f7b2b92b5f06ecd70b639e7d42f3e19efb9ca6e7c46b18ca97b93a8b0a07927a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/spi/PositionRollback.java": {
+      "hash": "49508dea64ae90c3565a68c476c228f3b8cf15e274427e60ae5fc85f71bbcfd0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/spi/RackModeProvider.java": {
+      "hash": "9d7ca9bf7f70c1e01dae781273441ea7bccafe0b1c67c8e96e1e88903d5524f0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/utils/HttpClientUtils.java": {
+      "hash": "1e3f8306985d079bea0ab4383653c2ecb84b81c0392651ac42636625807b3e1f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-core/src/main/java/com/warehouse/wcs/utils/SnowflakeIdGenerator.java": {
+      "hash": "b8b3e624ac0923c147a1dd7a113270e2c0a04af7f680576056ec11001f2abfe0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/pom.xml": {
+      "hash": "761d036ddeacd7e7b79bc512e01539230457ecbf91cace7fc5cd24036485ed81",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/orchestration/MyInboundStrategy.java": {
+      "hash": "89d5d38340107e8d9e8e0dbd20838e001e2402ba54b4f7e7d3ee9322dca7feb4",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/orchestration/OrchestrationAutoConfiguration.java": {
+      "hash": "06ccf08e7735911fc7e22b312cdee8c2e0a4153bb0730bb34c5c51f2b797cae0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/orchestration/OrchestrationService.java": {
+      "hash": "5b7e1b4910215b339a45dc30cfa4c07bf71542cefb9575eaad62fb446ca4d506",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/orchestration/OrchestrationServiceImpl.java": {
+      "hash": "30e203fdda20946d4dc255378acb2244593d47a10ade73aa1d927aceace2cf75",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/orchestration/OrchestrationTraceStore.java": {
+      "hash": "f776ca4f7462cff9b956110258c49eeb19fdfc50ea1a65b7c906557399dbbc57",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/orchestration/TaskOrchestrator.java": {
+      "hash": "29a37cfe27068c844430d4c7f52e9044b34dd1fca34c46d462152b2be105eef5",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/replenish/AutoReplenishScheduler.java": {
+      "hash": "efec7e77a94d6009f60a1df2a2f32c1fdf7beb51dccb32e2ebb94f2fb9dc0959",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/task/StepExecutor.java": {
+      "hash": "e0372c8b3604662f07f1b771114091f9959dad1b0bc451d8d3f799244f9e89ea",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/task/TaskHistoryService.java": {
+      "hash": "51c170ddd07b93b9f52b468a214acea22251e180111053c03868aabb10929e37",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/task/TaskPlanStore.java": {
+      "hash": "819fd46d03ef0c469a20afd2011da484243ab3305f8ced8370f37ba02abb2409",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/task/step/DispatchHandler.java": {
+      "hash": "2a3a532a3430ae8424b0ee0b0980883629cd10386cf3db088882c76acab1802e",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/task/step/LockHandler.java": {
+      "hash": "21793336ab6646a41585bca1b55b4df36a88a2527ffc3ce99d485ef77880dcb8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/task/step/StepHandler.java": {
+      "hash": "4ad1260ec0088625134398c5150df4da96c49beea05898f5a1284897ba6a6753",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/service/task/step/ValidateHandler.java": {
+      "hash": "58b68f611afe85e54ff589321d761e270e4ab82937633fe30378d23ae565b3b4",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/java/com/warehouse/wcs/spi/TaskStatusNotifier.java": {
+      "hash": "641d4773fb5b4ad3b491638b1f2e7ea83fb223cf387a723a949392660be551c2",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-orchestration/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports": {
+      "hash": "6b26db2ee7400b677daa8272e43bd4ac2e45813d0519882b74516e25c1599a49",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-reliable-callback/pom.xml": {
+      "hash": "eb377ce275c5d4dcb73fd549bb55f392e6c9ab6b685f0b80b82c67150279e7af",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-reliable-callback/src/main/java/com/warehouse/wcs/callback/CallbackRequest.java": {
+      "hash": "ff85777850ff4d4bde6a7c940b83ce1025061c868972c3f66ce1211aa1e3f767",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-reliable-callback/src/main/java/com/warehouse/wcs/callback/ReliableCallbackAutoConfiguration.java": {
+      "hash": "b54e4f89e52c99702e7e5a40420ecd823a841ae434f4d44875550ffd72cf24cf",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-reliable-callback/src/main/java/com/warehouse/wcs/callback/ReliableCallbackConfig.java": {
+      "hash": "e05e7e90c6ef08a816b90f9dfb88ca35ca8e45b78507bd3ce170f91d6607bde1",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-reliable-callback/src/main/java/com/warehouse/wcs/callback/ReliableCallbackRetryScheduler.java": {
+      "hash": "705e78154e9fd0849ceee376192445a190ac7d8b3ae90caffd624acafaac0b10",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-reliable-callback/src/main/java/com/warehouse/wcs/callback/ReliableCallbackService.java": {
+      "hash": "0cd18dc983d0e3401cb5e8005d3e5a7a6984b788717a3eb838699e25291cd61d",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-reliable-callback/src/main/java/com/warehouse/wcs/entity/WmsCallbackRetryEntity.java": {
+      "hash": "39cee4596c6563decdd698f9f52e86d5d6819a54db1eff8261c11b212f3b2fee",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-reliable-callback/src/main/java/com/warehouse/wcs/mapper/WmsCallbackRetryMapper.java": {
+      "hash": "1c2df371a3072c67c4b311654c1c45d201e2329e6ebfb61987a9c84b7dff2eb3",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-reliable-callback/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports": {
+      "hash": "db3790fb53b5c0f82adf79bedbae576832409747f3caa660de8d5d3d6c00db6a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-resource-lock/pom.xml": {
+      "hash": "01dd98f725227c6e9764924dc4f87316f700c1cfccc289ce79ea3443d4165e28",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-resource-lock/src/main/java/com/warehouse/wcs/service/config/ZoneTypeConfigService.java": {
+      "hash": "3838c868ef5152c558e895b661cd57099ca14ea8c152942a480e9df398ca7d5d",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-resource-lock/src/main/java/com/warehouse/wcs/service/position/LocationManageService.java": {
+      "hash": "f6b97cf65354159b07695735a64a98a182ed7c1fd7b3f71579aa95357efd91ed",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-resource-lock/src/main/java/com/warehouse/wcs/service/position/PositionService.java": {
+      "hash": "23bab01be110539b758882811146d1fa99411f54f98cd164cb7a7da27f7a94d8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-resource-lock/src/main/java/com/warehouse/wcs/service/position/ResourceLockAutoConfiguration.java": {
+      "hash": "5b61312de623fbc2a8c0a0703fa4c89010130fa20c2bbdb23e17d091144f0a01",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-resource-lock/src/main/java/com/warehouse/wcs/service/position/UnownedLockChecker.java": {
+      "hash": "21e9555a46489acbe355d62fef4b0abc8778b14a303726fab62b932afea9a21b",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-resource-lock/src/main/java/com/warehouse/wcs/service/position/UnownedLockRecoverResult.java": {
+      "hash": "3fb7c3aa33613677321ffa68312d3195e3b6ee6b0287be135e543e811f26fc8c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-resource-lock/src/main/java/com/warehouse/wcs/service/position/UnownedLockRegistry.java": {
+      "hash": "601346ab0bed9729a65684be067b1156ae55a985460648324348813b785d380c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-resource-lock/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports": {
+      "hash": "5c4a2969a9a21a5f3e82e29e52519e457c1e3c48fd70ad79f28c2b4ade789dd6",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-robot-task-queue/pom.xml": {
+      "hash": "5a1992862eda181006ff255e2a20b91ae1fafef26172bc55915fa4d627317c3a",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-robot-task-queue/src/main/java/com/warehouse/wcs/config/AgvFleetConfig.java": {
+      "hash": "1ce9ef0771c734414fc9c08c0d106f452a8657910d58d8594583cb6ea6e6cb65",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-robot-task-queue/src/main/java/com/warehouse/wcs/queue/AgvTaskQueue.java": {
+      "hash": "181efc6aa81246a244dcb2e6167d734552391db0f0a5cbeed4b39857c8655fb1",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-robot-task-queue/src/main/java/com/warehouse/wcs/queue/RobotTaskQueueAutoConfiguration.java": {
+      "hash": "c8e22cd462ba2c63ffaf1ed3b6e34f0f9ab63e380a411bb7c3ecd21867f1d0f8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-robot-task-queue/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports": {
+      "hash": "342cf975b42d9f9b805437451e723ff8d9b19258325b64e3a683aba4f1fb212d",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/pom.xml": {
+      "hash": "c073f32f19bee6aa9bc4fb21deb54916236eee49403152386dd05a2e1c0e8677",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/config/AisleDockConfigService.java": {
+      "hash": "0a6c949b76bf18069b46db92ee499ca3bae563539e4611ef8eb1e9f48fc57cd5",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/config/SceneConfigChangedEvent.java": {
+      "hash": "a833efcec02eed5455b9b6d648b8284438b4713cb6983426839cb5715420dc3b",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/config/SceneConfigService.java": {
+      "hash": "73be399168d9af666023ab7d9b282ccfb913b7868050740103e9b932d556dbbc",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/config/spi/AisleDockProvider.java": {
+      "hash": "a2c456d9e1deca762b03ec6c9404e1688708f15f323924ecea6ec43a5b4bed79",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/config/spi/SceneConfigProvider.java": {
+      "hash": "c44a4b32c3b9ec3a11ff5b3398760cfa604be9f606d618b87e866bacecaec6e6",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/OrchestrationContext.java": {
+      "hash": "0530e511f5d008dfbb34932db77483f1f4b74e51527d30fa270f63a78adb1cc2",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/OrchestrationResult.java": {
+      "hash": "eb8460fab03ab965625c291ec055268dc52ee2ec40d2426608e73f62e4414648",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/OrchestrationStrategy.java": {
+      "hash": "32b90b899cf2499fb2fab4d03a401169866a8bddd446d274b5ab461f24a35f28",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/RuleEngineAutoConfiguration.java": {
+      "hash": "ca74088f69caa9c939af3bcf2e877c7848b7f83e1f348982c72deb9351fb0e16",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/SceneRouter.java": {
+      "hash": "2df99446f957bfba42778dcf7aa484c5ff27379192a32c2ae1ecc8244233ae24",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/StepBuilder.java": {
+      "hash": "ce4df37257cbbd5758928f1ebbc1f006466296b9ed79442a4d0b8be594b4a3a2",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/StrategyCapability.java": {
+      "hash": "ef8d44da06a7b1f91c1354acf52e309eaf675121d16fc675dbe37aa88cd74ad2",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/StrategyChainFactory.java": {
+      "hash": "c0cb621d835e1f7d4108faf9556e07f3c1050fd6ede034533fc73f34f89defe1",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/StrategyMetadata.java": {
+      "hash": "900f6eb0d10c788e34eab63c2192159b7ba745f6218cac60318155954161c280",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/java/com/warehouse/wcs/service/orchestration/TaskPlan.java": {
+      "hash": "8a2683c005c4ec1198be5422173b066eca9badc444155064d31249b72631bce4",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports": {
+      "hash": "42bcddda69746c576c0021f8feb2de77461eaaf5ca293f3349d711ab858399e8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-rule-engine/src/main/resources/scene-config-seed.json": {
+      "hash": "1076e041d7d8de7d43567636308b500d406f8258f586304b3f143891f59f7420",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-sse/pom.xml": {
+      "hash": "829ef4bbce89004e96db6769fea39b0f357a0f79d4a5cb1208ef90a36cc3cc06",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-sse/src/main/java/com/warehouse/wcs/sse/SseAutoConfiguration.java": {
+      "hash": "5ff61b23b810df7f4bdb47445c38cadbdf8cce5a58a32b6ae4d89eb439dab8ad",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-sse/src/main/java/com/warehouse/wcs/sse/SseController.java": {
+      "hash": "8b5d2f9d93701e263fdf6836efe133cde8a4740ef57ee1a120a470f98d7aab2c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-sse/src/main/java/com/warehouse/wcs/sse/SseHub.java": {
+      "hash": "dfbb90b92ed4b2bc08661a6696ff2d605be01b81a211be39928ffbb8313527df",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-sse/src/main/java/com/warehouse/wcs/sse/SseProperties.java": {
+      "hash": "609c03f74d0ac4e78048aeff6796b96a76063f4b122ee9a9436c2284d481cd2e",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-sse/src/main/java/com/warehouse/wcs/sse/SsePushService.java": {
+      "hash": "aa6d2c0e96244e32a43eb59c63083d493a6cfb7f077f9fc39a2b7bd731d2f319",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-sse/src/main/java/com/warehouse/wcs/sse/SseSnapshotProvider.java": {
+      "hash": "754a68f670121f1e48e35fa026cd357ebde661f6d966afc3ec17c105ee08f9f7",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-components/wcs-sse/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports": {
+      "hash": "1bead54c58924f4abada8ef94baa7188e8f35ca29e3e24931dd5134be5eaec34",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/env.d.ts": {
+      "hash": "23684774ecb20e3c5f5251dbcd357bdf77faff12b613d78bacc7ad3accd4611a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/index.html": {
+      "hash": "82ef5a35cc358b5847db55285e450b73aa9fb46c3285b5f09e5960b7a8b667e2",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-desktop/package-lock.json": {
+      "hash": "39324aab39daf7073948eaf6c3b55df36d7da75f131c3acbae40a88d2bbdf5ad",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-desktop/package.json": {
+      "hash": "9e23c0ce24989b48078f634177c6d6fa973557304efd76f98b787c1f6b5a99a6",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/App.vue": {
+      "hash": "e4c36a292493425430bfc50407436c3bd88750238f9f5d8a47ac037099c6d02f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/api/http.ts": {
+      "hash": "6f56b9c43e8bb185a2bf9da89fbe34590c0597a571d51a97c7d560deba0b8db7",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/api/ops.ts": {
+      "hash": "bfe098b5f7f6e8f8f4d628afdd92d518a7b0e4b62ecde5a5de9e76e66ef147f4",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/api/plc.ts": {
+      "hash": "5a26f0d4fa0d45b9b8082639a9cf0c96952fac9e3e86bd7765db21d8db64aac7",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/api/prefs.ts": {
+      "hash": "e7eb19e2443724c8c32147e9ec97ca3932c594718352e6ed73e1e11bb34114a2",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/api/scene.ts": {
+      "hash": "27d27c3d0e88c91a018ec0bcb4547aea9940e9c5f4288c0eb1b037a54a1d40b0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/api/sse.ts": {
+      "hash": "913f80f4ef01fe0bacc50e5ce5f753bbe2c4a4b741c9aa674e4aa90cb11430db",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/ConfirmModal.vue": {
+      "hash": "969653a0d9f036295c7a356ee7a304af5fa5e405a7ea875cb28a82485e3442cb",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/CopyCode.vue": {
+      "hash": "636858e8a1c144ab145d2d4994f02e1122ebcb8e8cebefbabdd2d7c497488414",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/DataTable.vue": {
+      "hash": "c5904c9fcf924c554a25e6d8da2b48a4068c8eae53425ba50bb193854b7e3a89",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/Drawer.vue": {
+      "hash": "c76541e7ad71e53899c883c1663177956e83afa2ec71caaa6a26ddab2189dd97",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/DropdownSelect.vue": {
+      "hash": "7549962ba9b2e8c598ddf57f71ad8505c70d6814b0069f2c2a4fec9fa7538c70",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/EmptyState.vue": {
+      "hash": "a5a1b4364f8e446a91979199cbcfe60d726070a4b9ef13f6b6f361c6c208f3f4",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/HotkeyDrawer.vue": {
+      "hash": "eded5210ddc46ba8e480bd40239c04551309bbaca7151a2383ff05d270b28f98",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/MenuConfigDrawer.vue": {
+      "hash": "3cb0203645edd18663f90d2551c202e279d2bbb6f760802ad6421146968b31c3",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/Modal.vue": {
+      "hash": "4d044465a6a2dac6d69aa38a93c5f25801507a1c5d0377456f27d2606839653c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/ToastHost.vue": {
+      "hash": "9423625486e15538354591e642a8ede1b6025a641ea461686699c8c08ce16045",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/components/WcsLogo.vue": {
+      "hash": "99100756f530a2512721ae5aee14116e76d0fa3cec55f14de69b948d0e972779",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/composables/useChartTheme.ts": {
+      "hash": "34363fded4d49881dc150ae0954b79f2f75b7e1cf4b1ba0744cbc168f1757a2a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/composables/useConfirm.ts": {
+      "hash": "6efa537f0f985bc0af0d38d0af532b254123f43316632caf4b91b2f924e83637",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/composables/useCopy.ts": {
+      "hash": "873c7b6e100b6e38a19b23c9712152f4685b6840e58a55328a270187ca189d87",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/composables/useCountUp.ts": {
+      "hash": "f0b9abf2e3e956fd75e742961ab3559af5ded56a8cd79a40116b79eb788a64ab",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/composables/useCrossHighlight.ts": {
+      "hash": "f1a26ed23ec2156d92346404cfd1432fb41274cd4136dbe5ad63a8401440bc93",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/composables/useInterval.ts": {
+      "hash": "370d8678cb8753e751e4f7decbec0bbb450f2138654512c823f6b8b98ca7b99c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/composables/usePlcNav.ts": {
+      "hash": "294dfca28acc106f4ebe5d0e2e98b923f2676757d24b09f0dd6993e6960e9e67",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/composables/useToast.ts": {
+      "hash": "49fe11c13d28361a8ccc014f389144fc43a111585c0db8e05f54573a63404453",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/directives/vTilt.ts": {
+      "hash": "0095c91be006aa486442327d10247472849c00fec54808a200a23d746a1b7151",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/main.ts": {
+      "hash": "3932c14768d13fc40aad19912f7e01ea75b1f5a85c3f505c287e4c3427246649",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/style.css": {
+      "hash": "5f692659d5bbf75fe88c6239e1f85fd55631bf8e38e9e1477495788ffa7fdcc0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/types.ts": {
+      "hash": "5f494f77e58365f5f8ea6623da68ac2337a1ffcf54846cf48ff684c212fd75aa",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/types/plc.ts": {
+      "hash": "42a2628078d0bc982ee87535054a32bb31a93f69f25fd9845cf5b524dc3ce828",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/AisleDockConfig.vue": {
+      "hash": "9ac99a777ff09fd920751f42125a3d22082c48f9be6177e656be9672b18c0cef",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/ApiLog.vue": {
+      "hash": "6dfa9b2477ea3affea375dc53f67891963d84256c9cd207c603be73a0c5f36ad",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/CallbackRecord.vue": {
+      "hash": "698c05e0fb88f8a1ddc2590eb012fe52346722c5d706f972572279386c5f2f0e",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/ControlPanel.vue": {
+      "hash": "77af98337a49c55c2d0ccfe6159273874e5bf187dd5e5a6db4823358d2c1fbc1",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/Home.vue": {
+      "hash": "4777e78c148dadb94b2e4fa258708ce8ba49a4412557048c98f79175e3550741",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/OrderPool.vue": {
+      "hash": "d3d8a4299846595bb6a1785a20184a2fc3965a0f14627e0054708237abaa3057",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/Placeholder.vue": {
+      "hash": "0330783e01317c40c250477a4e961406bc22bf26ae7a7c018ccd776207b3f686",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/PositionGrid.vue": {
+      "hash": "da309826f669f6cc1c5f3f072ceb8b283a0daa66826e1370270248e22d9cb74f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/PositionManage.vue": {
+      "hash": "002497542dbbc7fac779ee551716ba77acbbf1e1b643d03503fc13fc82cc556e",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/SimulationLab.vue": {
+      "hash": "9f235965b1c7d31a3addfa3c2caf25b7f16c58f57d1b236a2b7c707dc4f3304d",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/StrategyTraceViewer.vue": {
+      "hash": "d6ce740e1986e6dd4f0d7d733002e04e5c5c79db551b6382574c96d0fb3c6dd0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/SystemUpdate.vue": {
+      "hash": "91f5a6d1d2b8fb4af31bedd34f761bc32dab7a37d8b3babd828dddcec4708497",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/TaskHistory.vue": {
+      "hash": "4f8a11bbe1ce24f08b0dc90abfa7dd11b5bd23f9778ba2a08966ecda5b83530f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/TaskMonitor.vue": {
+      "hash": "d8f51039193b4d520025dd01b0dfaeb2a3c6775aa033cc4e4a35f2421ee50449",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/ZoneTypeManage.vue": {
+      "hash": "23e4a4ceb5c8ac92a0ce65833b4627b7f4f88ae3638ee8e5b1d403b1d2cbac6c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/plc/AlarmCenter.vue": {
+      "hash": "d41db72c78a924f5d9c40028e8546ff4f5e971a1781c425f77d6b6d1817221e8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/plc/DeviceManage.vue": {
+      "hash": "09784127cf101cbeee7bb71ba50f0507928861e05765bca0a245375b66f17421",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/plc/PlcDashboard.vue": {
+      "hash": "f60b1a017bad644766a9c7f75fb09b30e9f6e807358fc8bc101fd2640f3ae2a9",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/plc/ProductManage.vue": {
+      "hash": "e109c4ce73ad9a0ad08686a2abc76dd7e27e375eb5b2e5c5767a30a50b5b6137",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/plc/RuleManage.vue": {
+      "hash": "dfc0aaa6531e95a5944690133ea021d1a64d20a3e123887eed687e6bd80a98ab",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/plc/VariableManage.vue": {
+      "hash": "a9b17d1f6ce66bbeca94338d87d6fe351d69acf089f30fea673e4aa427cadf29",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/scene/SceneCompare.vue": {
+      "hash": "44ccfd1e817eea96e1c7d3c3214b8e04cb571ef8c576a9744decc1990b0c30f7",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/scene/SceneManage.vue": {
+      "hash": "aed226ef2fbbbdd202d2877707bf14675cf37d3e58d10840d903cc6e7e30a0f4",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/src/views/scene/strategyPseudo.ts": {
+      "hash": "0c4004c9d148ed7be13c392f93517d39b0b6bcea3b20ea3f09811b31cac1f53b",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/tsconfig.json": {
+      "hash": "efc85eb6361cb565a97d89b3ab71da13ae33efcc58b8cb03bde0f7f31ac5b564",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-desktop/tsconfig.node.tsbuildinfo": {
+      "hash": "191046323053b8a5dbf9e8df358831719f1694be9008fe0d0692e3283e377106",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-desktop/vite.config.ts": {
+      "hash": "591c1148f6a2314e0916019b5f1593df20f15890c026bf64f0dd48631b5bdeff",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/pom.xml": {
+      "hash": "deaf4e044483962e1c61c1eb36304c0be5f27785baaf9dbbb11eafa4c9af31d6",
+      "skip": true,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/PlcAutoConfiguration.java": {
+      "hash": "0969292853095de00057b76a801c85f344416cfd87bedbb442ac9afa9075ee7b",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/controller/PlcAlarmController.java": {
+      "hash": "254bfaab732848c4b473f937de2c0022aeb933bfc31f6f82afd5ab656249e9e7",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/controller/PlcController.java": {
+      "hash": "9f8419456cff3842bde149cb6971ca974dde83415acd2d1eb9888c7b9234ac4d",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/controller/PlcDemoController.java": {
+      "hash": "00f32edc3beea29693fb785d671e6d93fbc919af5f9dbc6243ffea3cca0501a6",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/controller/PlcProductController.java": {
+      "hash": "185ada269fa939cc700ef8c147048623d8bd4315d431e13a257c24f483aeee74",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/controller/PlcRuleController.java": {
+      "hash": "22b61019ef99e031047e5d9ad758e06e29977206c7f63d8a39ab61bd9fca2fa0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/controller/PlcVariableHistoryController.java": {
+      "hash": "52d426bfbf99ff8038c4b14ad7e69b463faf7a5a3955ded883eb0e395435a82d",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/AlarmActionExecutor.java": {
+      "hash": "a4cc371a5562800a3886a7f8d396b4ce333469504d405c2994fb07b74924de34",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/DeviceOfflineDetector.java": {
+      "hash": "bc1727f37be61fbfb784110c04ee0b39b670ce0b8b735d1fb239226ab7f3f572",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/DeviceOfflineEvent.java": {
+      "hash": "fccfba1c6a99ba0ae585607d3b7b24758073e053209b2c13d06aeb5cbe7a016f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/DeviceOnlineEvent.java": {
+      "hash": "c16f67d8a27c912a8c47b5df3c6b02e148dce768446ef7694d88a94a6283cb05",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/DingTalkActionExecutor.java": {
+      "hash": "ec138e9585cb44de7b347df0fe13eb7821323cc76db46ed19cd802a0166c5c35",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/DriverRegistry.java": {
+      "hash": "44063fc3666b38d179cc151b9155edafed0450702b6f7392a82f86bfe307b38c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/EventActionExecutor.java": {
+      "hash": "95ea9a47756cb1249f20fbdcf097f1425d3418cf9b6d035ecb3ab0f8a196aa2c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/PlcDataEvent.java": {
+      "hash": "83460b054154a1e1d955e8628cec442ffb9c5ba1667ca63ec94c00938ab0c8d8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/PlcDataListener.java": {
+      "hash": "75837ca3f8360098133f1ae36501ca009c773c2aec53171c627a86bf8b24c3ef",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/PlcDataPublisher.java": {
+      "hash": "564f42ae46b3e0399a0b82bd208c7548667ed38fa71674fe4a618b82f0514d89",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/PlcDriver.java": {
+      "hash": "bc4f409ad873d0fa28ef250c9cac9e59d57d3ac556ced15dc9e386ffb4d263d4",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/PlcIoRouter.java": {
+      "hash": "a7e7375a5e5badc2c8666298163ebe8c3d09d243733f85ba96341009b600182f",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/PlcRuleActionExecutor.java": {
+      "hash": "cd772a8bdc13574aa5dcdebcbe1e1cb5ed7ffe1c4bb82758acce1bc8e5ac54c8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/PlcRuleFiredEvent.java": {
+      "hash": "80f5526f982e4a239e7f4e3909df6f83029e4a4eee1a6f060b640f8ee95c8d69",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/PlcValueTransformer.java": {
+      "hash": "5dd9ccb6dc0b95e81ee684c60a7f7784a830c3825bfe184e5431c1e4abef6e39",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/WebhookActionExecutor.java": {
+      "hash": "b8eb223bebb7e7df67bb24c7286a0ede5742041a2c2c100bb472ee61fe676f25",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/core/WriteActionExecutor.java": {
+      "hash": "fa94ffbdc944533e94df51e7b58cfc387b3e8456aeb95ff78765f2a4c69aba4d",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/demo/DemoPlcDataListener.java": {
+      "hash": "3240d7a4edbb406de4152b28e78d12c20154362901578bfaececa6531e6a71f2",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/demo/DemoRuleEventListener.java": {
+      "hash": "bdc69fbe8eb3067ce098c1a5003b74fb2be10cf77dd7d67029ae4fdb436ca52c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/engine/PlcPollEngine.java": {
+      "hash": "881f8b30707f4ceabe3e5b09a3e679cacafb038ab70d697f705d3f10a1fb12a5",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/engine/PlcRuleEngine.java": {
+      "hash": "f25ea7da7a28a3f9737990cb85d2547126297b1ab084152d2f3de03663fc1499",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcAlarmRecordEntity.java": {
+      "hash": "130e53208de2a1b74540a10ad5ec598d3fdb50c287049c55f4a6d10b0bec28f0",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcDeviceEntity.java": {
+      "hash": "70f69ed7e3180ab0bfeb094ba716a5933fb293813c7a82c3296ff0cb04899a59",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcDeviceStatsEntity.java": {
+      "hash": "0771348a818bac26fdee2c96aee603b6fb3c5fa020d1f0ad530e8e2954df0760",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcProductEntity.java": {
+      "hash": "bb42217c3551f023f89a6998257a063d31660f577fd747be09c2b521f28b85d6",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcProductVariableEntity.java": {
+      "hash": "8ccd0516179524ee005ced588c8e9e3c9050a206df69fe9e1f4b8d62f890d378",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcRuleActionLogEntity.java": {
+      "hash": "cb25b537cbf8a8e1b636d39294ebfcc7013e2adb5c21ceae9ecbb6f42da04d64",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcRuleConditionEntity.java": {
+      "hash": "b23ea302491d76acc47563b1eb2fb8c6510eb3efcf9844d2f4d0fdde0f5f548c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcRuleEntity.java": {
+      "hash": "c7630aac918b1891d179d53b51ac38f87a1a85b18493cfd0a125f48d95fa4734",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcRuleFireHistoryEntity.java": {
+      "hash": "24bf6608d334af0b930a66fe05f9007cce5c4bc73c0309c7f322a7c121e80d7b",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcRuleWriteEntity.java": {
+      "hash": "5fa894f9376831e581298258a65791ae5524ff9a51414340bf43442184612b32",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcVariableEntity.java": {
+      "hash": "76a32155d92930672f7b723950c1c6c1532e5772103f0368781bfb1353263b53",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/entity/PlcVariableRecordEntity.java": {
+      "hash": "430c1af1769ce2c808af70ec65db6c1f804ffda6bea6fc4c9ab807923762a866",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/enums/PlcDataType.java": {
+      "hash": "ede79a47a8a79f24301c31e106a7d6a0c1d96e1412389ee7b0dcc25a0e8e8e52",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/enums/PlcReadWrite.java": {
+      "hash": "33af8a4f24ba50b814100d82a919c06b1d3a18c3833b68f51e6718128a1e0b28",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcAlarmRecordMapper.java": {
+      "hash": "69cc701e917de73d612a021acce0a6f11f0de7f1b6886ec95ea78d355268b2ab",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcDeviceMapper.java": {
+      "hash": "3db27d5754d32e4e22e1224271f013774ef848a058542df0eab44e358ef643d3",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcDeviceStatsMapper.java": {
+      "hash": "7a863a87b6d66778d4a4596dec081ced9cd8971137df252c2570355d1682f1be",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcProductMapper.java": {
+      "hash": "112478482f215b060e4d4c0bdb18ea521a0610a46591abed81506ec5a577af66",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcProductVariableMapper.java": {
+      "hash": "5cc64114d6728c43f5b49caf421a41f159c013545c692213a8073c55f5e310d5",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcRuleActionLogMapper.java": {
+      "hash": "30fcd017cf4cf860d8e3c1b5863a0adfd826ac2365a6a26cae73c13ab405680e",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcRuleConditionMapper.java": {
+      "hash": "ae742ba859af608ef7e293741e47454e539f33620d6be9255a928b819a4951f5",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcRuleFireHistoryMapper.java": {
+      "hash": "375dbdc9f9d05eddd17a0bb873f5a83a69ca79839a0b834e00ae379b3c86d46b",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcRuleMapper.java": {
+      "hash": "8d408b93cb12ddd5b905234ef721f81677ca902306c725f773aa0321d64d79f8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcRuleWriteMapper.java": {
+      "hash": "07d4038e9a8286ba97de98824f6cea19c0480cfc837718d8ea3690bf350dfcaa",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcVariableMapper.java": {
+      "hash": "032f0380250843f634f55b42a121c727a9d60b45e716b034072e2f7279090283",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/mapper/PlcVariableRecordMapper.java": {
+      "hash": "7725475f698a7c965980e60056f9d24c7623de279886169e4f57f3a0d9e48d0a",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/modbus/ModbusConnectionManager.java": {
+      "hash": "fd36c179ca8d84adc57404e4a22c3292a873c980f07dbec30ce3bcac5ec9b0e3",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/modbus/ModbusDriver.java": {
+      "hash": "2a672f2d9f9a0603c31040d256618719c6977059d5f00cad028029b2704fdc0c",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/modbus/ModbusPlcIoService.java": {
+      "hash": "32f935395631c6bbc05e39305dde67c72aebd252c412e89474604e62e32d54ed",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/s7/S7ConnectionManager.java": {
+      "hash": "55ed21841cef67147f262de7abdffd6e044b89905257a31a0010495fa6f7b062",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/s7/S7Driver.java": {
+      "hash": "c2498e5fc1a013d8332117d7864c67ff35225180a4f42cac115119a6db2178d9",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/s7/S7ReadWriteService.java": {
+      "hash": "c06edd160e28fa20ba61a3e8e77472103045229273c259fd27d8f6e3478c6035",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/DeviceOfflineAlarmListener.java": {
+      "hash": "81fa4928be05c2f9730db586c78c3d362de8680a86b6fd7f52eadf2e1e3e78e4",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/DingTalkNotifier.java": {
+      "hash": "f649dba507f7b1f50cfc1df715f20d6926337616fbb61eaaf0dacdc6fd9a8f83",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcAlarmRecordService.java": {
+      "hash": "9a733a6b559df56aa09fae6beec55328be46e3c0b868d124eea0c164c34d4a72",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcDeviceService.java": {
+      "hash": "089cabbeb11d5c307178c08f17fa557f016c156c7e36018944d3376c5dfe2dad",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcDeviceStatsService.java": {
+      "hash": "b47fdeb4d370b2c8a12be335ddf39026b9d355ed8b8723e4b05b2ceb742c9263",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcProductService.java": {
+      "hash": "88b86c6b64dfbefcd14d9b4e7d5a62009c1be807fdf7a7e27ff22bcb0f41dee5",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcProductVariableService.java": {
+      "hash": "584f94c77e2830167c5ac0de309ba3996324173ea173a00ffdef2d20c9d26d08",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcRuleActionLogService.java": {
+      "hash": "baa42969f85e83168b3959f1022bbd82991ad575cac30ef2021a6e13fe10a7ba",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcRuleFireHistoryService.java": {
+      "hash": "e4913c52d53fe49d4fa38052587e74ca869573476110ebc8add58a272e332959",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcRuleService.java": {
+      "hash": "5422a427214a6076bd08364543de0abbd3ebeba1c1b2b66836af7c445f6c2512",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcRuleWriteService.java": {
+      "hash": "6ffcb14ef38f3bf8fe1b569841b377a9bcbd904b50afffa238e918fd4a974733",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcVariableExcelService.java": {
+      "hash": "c0a06ed920f06315b8a501d9c866f34b85a8a03d22efac018a5664924ddee653",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcVariableHistoryService.java": {
+      "hash": "20f25bbb1e06c186ac00dc906adeaf92664be8ccc919ffbf6974f4ca37ee9899",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/PlcVariableService.java": {
+      "hash": "26a700672df601e246162d1bd0727838d51adb34aacf7b4c9d7c9da5788db750",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/service/VariableHistoryListener.java": {
+      "hash": "a9fc51226ef2020613aa0f20acfefcb415408cd2f3b018e6257198715c6b85ec",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/sim/ModbusPlcSimEndpoint.java": {
+      "hash": "120b8a23eebd1f562968dae3b9b6e46e35986287a8df6b376fc0f0f8737fdb21",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/sim/PlcSimEndpoint.java": {
+      "hash": "0070eba083dd6853f097d9fd34ea4b24da23e7e4850e2eb495b5b7ff4ab442ea",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/sim/PlcSimulationController.java": {
+      "hash": "59d4dec3a5203e9cfb4d92522bd46b1f456e56d633f7934f6b40d3a2259f3714",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/sim/S7PlcSimEndpoint.java": {
+      "hash": "cbc8cd37706b553a2e6e8a7c0d04d2c5cb014f5cbd2418af7cd5319790955bb8",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/sim/VirtualDeviceBootstrapper.java": {
+      "hash": "f06a230b4715c64d1a8d74fbfe1c88be922cd9f8aa5fdb3595f4cb07d8fa35c6",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/sim/VirtualPlcServer.java": {
+      "hash": "227e2c84d7cec610487069d8086821e113e31a250fc97aad4d2f3221867063c6",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/java/com/warehouse/wcs/plc/sim/VirtualSignalEngine.java": {
+      "hash": "b044acbee23331c5cb4d645ac6653f8cc7225f5f2c5431a87fde65632053df89",
+      "skip": false,
+      "status": "unchanged"
+    },
+    "wcs-plc-starter/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports": {
+      "hash": "37e1deacb71008254cc3911513a9a151f7ff478da15efb2f58aff9feba25ad36",
+      "skip": false,
+      "status": "unchanged"
+    }
+  }
+}
