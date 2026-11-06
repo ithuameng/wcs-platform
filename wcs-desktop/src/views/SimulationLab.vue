@@ -224,12 +224,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* ========== 页面容器 ========== */
+/* ========== 页面容器（仅用于弹框内） ========== */
 .lab-page {
-  max-width: 860px;
-  margin: 0 auto;
-  padding: 0 32px 28px;
-  margin-top: -2px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -497,7 +493,7 @@ onUnmounted(() => {
 
 /* ========== 响应式 ========== */
 @media (max-width: 760px) {
-  .lab-page { padding: 20px 16px; gap: 14px; }
+  .lab-page { gap: 14px; }
   .main-grid { grid-template-columns: 1fr; }
 }
 </style>

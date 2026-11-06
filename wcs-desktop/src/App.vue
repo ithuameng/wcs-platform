@@ -74,7 +74,6 @@ type PageKey =
   | "callback"
   | "aisleDock"
   | "zoneType"
-  | "lab"
   | "trace"
   | "plcDevice"
   | "plcVariable"
@@ -143,7 +142,6 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "monitor", label: "任务监控", desc: "实时任务执行追踪", icon: Activity },
       { key: "pool", label: "蓄单池", desc: "订单蓄集与批量编排", icon: Layers },
-      { key: "lab", label: "仿真实验室", desc: "策略仿真与推演", icon: FlaskConical },
     ],
   },
   {
@@ -224,7 +222,6 @@ const pages: Record<PageKey, any> = {
   callback: CallbackRecord,
   aisleDock: AisleDockConfig,
   zoneType: ZoneTypeManage,
-  lab: SimulationLab,
   trace: StrategyTraceViewer,
   plcDevice: DeviceManage,
   plcVariable: VariableManage,
@@ -354,6 +351,9 @@ const systemUpdateOpen = ref(false);
 /** 上传/重启期间锁定弹框，禁止关闭 */
 const systemUpdateBusy = ref(false);
 
+// ===== 仿真实验室弹框 =====
+const simulationLabOpen = ref(false);
+
 function loadHiddenMenus() {
   try {
     const saved = localStorage.getItem(HIDDEN_MENU_STORAGE_KEY);
@@ -423,7 +423,7 @@ function toggleFullscreen() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (hotkeyDrawerOpen.value || systemUpdateOpen.value) return;
+  if (hotkeyDrawerOpen.value || systemUpdateOpen.value || simulationLabOpen.value) return;
 
   if (e.key === "Escape") {
     if (isFullscreen.value) isFullscreen.value = false;
@@ -731,6 +731,9 @@ onUnmounted(() => {
         <button class="act-btn" @click="systemUpdateOpen = true" title="服务更新">
           <Upload :size="16" />
         </button>
+        <button class="act-btn" @click="simulationLabOpen = true" title="仿真实验室">
+          <FlaskConical :size="16" />
+        </button>
         <button class="act-btn" @click="menuConfigOpen = true" title="菜单配置">
           <Eye :size="16" />
         </button>
@@ -879,6 +882,15 @@ onUnmounted(() => {
         <span>服务更新</span>
       </template>
       <SystemUpdate @busy="systemUpdateBusy = $event" />
+    </Modal>
+
+    <!-- 仿真实验室弹框 -->
+    <Modal v-model:open="simulationLabOpen" :width="920">
+      <template #title>
+        <FlaskConical :size="15" />
+        <span>仿真实验室</span>
+      </template>
+      <SimulationLab />
     </Modal>
 
   </div>
