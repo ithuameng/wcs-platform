@@ -17,4 +17,12 @@ public interface StepKindDescriptor {
 
     /** 是否占用车辆资源（决定 vehicleClass 是否必填、能否进入车辆队列） */
     boolean requiresVehicle();
+
+    /**
+     * 前端可用的运维操作声明（任务监控页按钮唯一事实源）。
+     * 默认：取消/重试/强制完成（无取货——取货是车辆专属概念）。
+     */
+    default java.util.Set<StepOps> availableOps() {
+        return StepOps.of(StepOps.CANCEL, StepOps.RETRY, StepOps.FORCE_COMPLETE);
+    }
 }

@@ -21,4 +21,10 @@ public class VehicleMoveDescriptor implements StepKindDescriptor {
     public boolean requiresVehicle() {
         return true;
     }
+
+    @Override
+    public java.util.Set<StepOps> availableOps() {
+        // 车辆步骤独有：模拟取货完成回调
+        return StepOps.of(StepOps.PICKUP, StepOps.RETRY, StepOps.FORCE_COMPLETE, StepOps.CANCEL);
+    }
 }

@@ -14,6 +14,9 @@ import com.warehouse.wcs.service.replenish.AutoReplenishScheduler;
 import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskHistoryService;
 import com.warehouse.wcs.service.task.TaskPlanStore;
+import com.warehouse.wcs.service.task.step.StepKindDescriptor;
+import com.warehouse.wcs.service.task.step.StepKindRegistry;
+import com.warehouse.wcs.service.task.step.StepOps;
 import com.warehouse.wcs.service.wms.ApiLogService;
 import com.warehouse.wcs.service.wms.WmsTaskService;
 import com.warehouse.wcs.service.wms.WmsCallbackService;
@@ -61,6 +64,7 @@ public class DashboardController {
     private final LocationManageService locationManageService;
     private final StepExecutor stepExecutor;
     private final UnownedLockChecker unownedLockChecker;
+    private final StepKindRegistry stepKindRegistry;
 
     private static final Logger log = LoggerFactory.getLogger(DashboardController.class);
 
@@ -82,7 +86,8 @@ public class DashboardController {
                                AutoReplenishScheduler autoReplenishScheduler,
                                LocationManageService locationManageService,
                                StepExecutor stepExecutor,
-                               UnownedLockChecker unownedLockChecker) {
+                               UnownedLockChecker unownedLockChecker,
+                               StepKindRegistry stepKindRegistry) {
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.positionService = positionService;
@@ -98,6 +103,7 @@ public class DashboardController {
         this.locationManageService = locationManageService;
         this.stepExecutor = stepExecutor;
         this.unownedLockChecker = unownedLockChecker;
+        this.stepKindRegistry = stepKindRegistry;
     }
 
     // ==================== 任务监控 ====================
@@ -126,8 +132,15 @@ public class DashboardController {
                 sm.put("stepNo", s.getStepNo());
                 sm.put("stepId", s.getStepId());
                 sm.put("pickupCompleted", stepExecutor.isPickupCompleted(s.getStepId()));
-                sm.put("stepType", s.getStepType().name());
-                sm.put("stepTypeDesc", s.getStepType().getDesc());
+                // S3：kind/vehicleClass 正交字段；stepType 为存量枚举视图（动态品类/非车步骤为 null）
+                sm.put("kind", s.getKind().name());
+                sm.put("kindDesc", s.getKind().getDesc());
+                sm.put("vehicleClass", s.getVehicleClass());
+                sm.put("stepType", s.getStepType() != null ? s.getStepType().name() : null);
+                sm.put("stepTypeDesc", s.getStepType() != null ? s.getStepType().getDesc()
+                        : (s.getVehicleClass() != null ? s.getVehicleClass() : s.getKind().getDesc()));
+                sm.put("availableOps", availableOps(s.getKind()));
+                sm.put("stepConfig", s.getStepConfig());
                 sm.put("status", s.getStatus().name());
                 sm.put("from", s.getFromPosition());
                 sm.put("to", s.getToPosition());
@@ -574,6 +587,10 @@ public class DashboardController {
     @PostMapping("/tasks/{stepId}/pickup")
     public Map<String, Object> manualPickup(@PathVariable("stepId") String stepId) {
         try {
+            TaskStep step = taskPlanStore.findStepByStepId(stepId);
+            if (step != null && step.getKind() != StepKind.VEHICLE_MOVE) {
+                return err("非车辆步骤(" + step.getKind().getDesc() + ")无取货概念: " + stepId);
+            }
             stepExecutor.handleRcsCallback(stepId, 3, 3);
             return ok("取货完成已提交: " + stepId);
         } catch (Exception e) {
@@ -583,8 +600,9 @@ public class DashboardController {
 
     /**
      * 手动完成步骤。
-     * EXECUTING：模拟 RCS 完成回调；
-     * FAILED：异常兜底，强制按「AGV 已送达」完成并推进任务（重试无效时使用）。
+     * 非车辆步骤（SIGNAL_WAIT 等）：人工放行，走 runtime.forceComplete（挂起恢复/测试模拟）；
+     * 车辆步骤 EXECUTING：模拟 RCS 完成回调；
+     * 车辆步骤 FAILED：异常兜底，强制按「AGV 已送达」完成并推进任务（重试无效时使用）。
      */
     @PostMapping("/tasks/{stepId}/complete")
     public Map<String, Object> manualComplete(@PathVariable("stepId") String stepId) {
@@ -592,6 +610,12 @@ public class DashboardController {
             TaskStep step = taskPlanStore.findStepByStepId(stepId);
             if (step == null) {
                 return err("步骤不存在: " + stepId);
+            }
+            if (step.getKind() != StepKind.VEHICLE_MOVE) {
+                if (!stepExecutor.forceCompleteKindStep(step)) {
+                    return err("非车辆步骤人工放行失败: 需 feature.step-runtime.enabled=true 且种类已注册");
+                }
+                return ok("非车辆步骤已人工放行: " + stepId);
             }
             if (step.getStatus() == StepStatus.FAILED) {
                 if (!stepExecutor.forceCompleteFailedStep(step)) {
@@ -626,6 +650,20 @@ public class DashboardController {
     }
 
     // ==================== 库位维护操作 ====================
+
+    /** 按 kind 声明下发可用运维操作（前端按钮唯一事实源；未注册种类兜底通用三项） */
+    private List<String> availableOps(StepKind kind) {
+        StepKindDescriptor d = stepKindRegistry.descriptor(kind);
+        Set<StepOps> ops = d != null ? d.availableOps() : null;
+        if (ops == null) {
+            ops = new LinkedHashSet<>(Arrays.asList(StepOps.RETRY, StepOps.FORCE_COMPLETE, StepOps.CANCEL));
+        }
+        List<String> out = new ArrayList<>();
+        for (StepOps o : ops) {
+            out.add(o.name());
+        }
+        return out;
+    }
 
     /** 强制解锁单个库位 */
     @PostMapping("/locations/{code}/force-unlock")

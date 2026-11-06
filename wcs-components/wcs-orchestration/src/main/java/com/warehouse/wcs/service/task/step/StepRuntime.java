@@ -47,4 +47,13 @@ public interface StepRuntime {
     default boolean cancel(StepContext ctx) {
         return true;
     }
+
+    /**
+     * 人工强制完成 / 人工放行（EXECUTING 挂起恢复、FAILED 兜底）。
+     * 默认直接走完成出口（非车辆类 kind 的位置字段为 null，推进链自然跳过位置操作）；
+     * 有清理需求的 kind（如信号等待移除注册）应覆写。
+     */
+    default void forceComplete(StepContext ctx) {
+        ctx.gateway().complete(ctx.step());
+    }
 }

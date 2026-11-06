@@ -150,6 +150,20 @@ function showDetail(it: HistoryItem) {
   detailOpen.value = true;
 }
 
+/**
+ * 步骤种类文案（kind 感知）：
+ * 非车辆 kind 显示种类名（信号等待等）；存量车辆步骤按 stepType 二值显示，
+ * 动态品类（如 CTU）回退显示品类原文。旧历史数据无 kind 字段视为 VEHICLE_MOVE。
+ */
+function stepKindText(st: HistoryStep) {
+  if (st.kind && st.kind !== "VEHICLE_MOVE") {
+    return st.kind === "SIGNAL_WAIT" ? "信号等待" : st.kind;
+  }
+  if (st.stepType === "LATENT") return "潜伏";
+  if (st.stepType === "CARRY") return "搬运";
+  return st.stepType || "其他";
+}
+
 // 请求/响应参数展开/收起
 const rawOpen = ref(new Set<string>());
 function toggleRaw(step: HistoryStep) {
@@ -508,7 +522,7 @@ onMounted(refresh);
                 <td class="dim">{{ st.stepNo }}</td>
                 <td>
                   <span class="badge step-type" :class="st.stepType === 'CARRY' ? 'st-carry' : 'st-latent'">
-                    {{ st.stepType === "CARRY" ? "搬运" : "潜伏" }}
+                    {{ stepKindText(st) }}
                   </span>
                 </td>
                 <td class="mono dim">{{ st.fromPosition || "—" }}</td>

@@ -111,6 +111,13 @@ export interface TaskStep {
   stepNo: number;
   stepId: string;
   pickupCompleted?: boolean;
+  /** 步骤种类（S2+）：VEHICLE_MOVE / SIGNAL_WAIT / ...；旧数据缺省视为 VEHICLE_MOVE */
+  kind?: string;
+  kindDesc?: string;
+  vehicleClass?: string | null;
+  /** 后端按 kind 下发的可用运维操作（PICKUP/RETRY/FORCE_COMPLETE/CANCEL）；缺省=全可用 */
+  availableOps?: string[];
+  stepConfig?: string | null;
   stepType: 'LATENT' | 'CARRY' | string;
   stepTypeDesc?: string;
   status: StepStatus | string;
@@ -182,6 +189,8 @@ export interface HistoryStep {
   stepId: string;
   taskNo: string;
   stepNo: number;
+  /** 步骤种类（S0+ 存量默认 VEHICLE_MOVE） */
+  kind?: string;
   stepType: string;
   fromPosition?: string | null;
   toPosition?: string | null;

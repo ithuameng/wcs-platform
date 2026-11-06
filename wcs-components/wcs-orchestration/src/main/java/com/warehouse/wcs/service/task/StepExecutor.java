@@ -9,9 +9,11 @@ import com.warehouse.wcs.service.task.step.LockHandler;
 import com.warehouse.wcs.service.task.step.StepCompletionGateway;
 import com.warehouse.wcs.service.task.step.StepContext;
 import com.warehouse.wcs.service.task.step.StepHandler;
+import com.warehouse.wcs.service.task.step.StepKindDescriptor;
 import com.warehouse.wcs.service.task.step.StepKindRegistry;
 import com.warehouse.wcs.service.task.step.StepRuntime;
 import com.warehouse.wcs.service.task.step.ValidateHandler;
+import com.warehouse.wcs.service.task.step.signal.SignalWaitManager;
 import com.warehouse.wcs.spi.AgvDriver;
 import com.warehouse.wcs.utils.SnowflakeIdGenerator;
 import org.slf4j.Logger;
@@ -52,6 +54,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     private final TaskPlanStore taskPlanStore;
     private final AgvDriver agvDriver;
     private final StepKindRegistry stepKindRegistry;
+    private final SignalWaitManager signalWaitManager;
 
     /** S2 双路径开关：true=按 kind 分发到 StepRuntime 插件；false=本类老路径（原逻辑不动） */
     @org.springframework.beans.factory.annotation.Value("${feature.step-runtime.enabled:false}")
@@ -74,6 +77,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                         TaskPlanStore taskPlanStore,
                         AgvDriver agvDriver,
                         StepKindRegistry stepKindRegistry,
+                        SignalWaitManager signalWaitManager,
                         ValidateHandler validateHandler,
                         LockHandler lockHandler,
                         DispatchHandler dispatchHandler) {
@@ -82,6 +86,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         this.taskPlanStore = taskPlanStore;
         this.agvDriver = agvDriver;
         this.stepKindRegistry = stepKindRegistry;
+        this.signalWaitManager = signalWaitManager;
 
         // 硬编码注册顺序，不搞动态加载
         List<StepHandler> chain = new ArrayList<>(3);
@@ -512,10 +517,20 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
 
         if (plan.hasNextStep()) {
             TaskStep nextStep = plan.getCurrentStep();
-            log.info("投递下一步: {} #{}/{} → AGV队列({})",
-                    classLabel(nextStep), nextStep.getStepNo(),
-                    plan.getTotalSteps(), typeDesc(nextStep));
-            agvTaskQueue.submit(nextStep.getVehicleClass(), nextStep);
+            StepKindDescriptor nextDesc = stepKindRegistry.descriptor(nextStep.getKind());
+            if (runtimeEnabled && nextDesc != null && !nextDesc.requiresVehicle()) {
+                // S3：非车辆步骤（vehicleClass=null）不进 AGV 队列，直接进入执行器
+                // （runtime.start 同步注册等待，不占车辆槽位）
+                log.info("投递下一步: {} #{}/{} → 直接执行(非车辆步骤 {})",
+                        classLabel(nextStep), nextStep.getStepNo(),
+                        plan.getTotalSteps(), nextDesc.displayName());
+                executeStep(nextStep);
+            } else {
+                log.info("投递下一步: {} #{}/{} → AGV队列({})",
+                        classLabel(nextStep), nextStep.getStepNo(),
+                        plan.getTotalSteps(), typeDesc(nextStep));
+                agvTaskQueue.submit(nextStep.getVehicleClass(), nextStep);
+            }
         } else {
             log.info("========== 任务单完成: {} ==========", plan.getTaskNo());
             // 任务整体完成，释放任务失败时挂起的补偿锁（位置仍由本任务持有时才释放）
@@ -634,14 +649,16 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         // 生成新 stepId，更新 requestData 中的 batchNumber
         String oldStepId = step.getStepId();
         String newStepId = SnowflakeIdGenerator.nextStepId();
-        String newRequestData = step.getRequestData().replace(
-                "\"batchNumber\":\"" + oldStepId + "\"",
-                "\"batchNumber\":\"" + newStepId + "\"");
+        // 非车辆步骤（如 SIGNAL_WAIT）requestData 可能为 null，跳过 batchNumber 替换
+        if (step.getRequestData() != null) {
+            step.setRequestData(step.getRequestData().replace(
+                    "\"batchNumber\":\"" + oldStepId + "\"",
+                    "\"batchNumber\":\"" + newStepId + "\""));
+        }
 
         log.info("重试步骤: {} → {}, taskNo={}, stepNo=#{}", oldStepId, newStepId, step.getTaskNo(), step.getStepNo());
 
         step.setStepId(newStepId);
-        step.setRequestData(newRequestData);
         step.setStatus(StepStatus.PENDING);
         step.setFailReason(null);
         step.setAgvCommandId(null);
@@ -652,7 +669,13 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         taskPlanStore.replaceStepId(step, oldStepId);
         taskPlanStore.onStepResetToPending(step);
 
-        agvTaskQueue.submit(step.getVehicleClass(), step);
+        // S3：非车辆步骤不进 AGV 队列，直接进入执行器重新注册
+        StepKindDescriptor desc = stepKindRegistry.descriptor(step.getKind());
+        if (runtimeEnabled && desc != null && !desc.requiresVehicle()) {
+            executeStep(step);
+        } else {
+            agvTaskQueue.submit(step.getVehicleClass(), step);
+        }
     }
 
     // ==================== 人工强制完成（异常兜底） ====================
@@ -692,6 +715,36 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     }
 
     // ==================== RCS 取消 ====================
+
+    /**
+     * S3：非车辆步骤人工放行 / 强制完成（EXECUTING 挂起恢复、FAILED 兜底）。
+     * 走 runtime.forceComplete——SIGNAL_WAIT 会先移除等待注册再完成；
+     * 车辆步骤请走 {@link #forceCompleteFailedStep}（位置收尾分流）。
+     *
+     * @return true=已受理
+     */
+    public boolean forceCompleteKindStep(TaskStep step) {
+        if (!runtimeEnabled) {
+            log.warn("非车辆步骤人工放行被拒: feature.step-runtime.enabled 未开启, stepId={}",
+                    step == null ? null : step.getStepId());
+            return false;
+        }
+        if (step == null) {
+            return false;
+        }
+        StepRuntime runtime = stepKindRegistry.resolveRuntime(step.getKind());
+        if (runtime == null) {
+            log.warn("非车辆步骤人工放行被拒: 未注册种类 kind={}, stepId={}", step.getKind(), step.getStepId());
+            return false;
+        }
+        try {
+            runtime.forceComplete(new StepContext(step, this));
+            return true;
+        } catch (Exception e) {
+            log.error("非车辆步骤人工放行异常: stepId={}", step.getStepId(), e);
+            return false;
+        }
+    }
 
     public String cancelExecutingStep(String taskNo) {
         for (Map.Entry<String, TaskStep> entry : pendingSteps.entrySet()) {
@@ -735,6 +788,15 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             log.info("RCS执行中步骤已取消: taskNo={}, batchNumber={}", taskNo, batchNumber);
             return "accepted";
         }
+        // S3：非车辆步骤（如 SIGNAL_WAIT）不进 pendingSteps，走等待注册表取消
+        if (runtimeEnabled) {
+            int cancelled = signalWaitManager.cancelByTask(taskNo);
+            if (cancelled > 0) {
+                log.info("已取消 {} 个非车辆执行中步骤: taskNo={}", cancelled, taskNo);
+                return "accepted";
+            }
+        }
+
         log.debug("无RCS执行中步骤: taskNo={}", taskNo);
         return "no_step";
     }

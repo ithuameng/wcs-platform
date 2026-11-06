@@ -265,6 +265,16 @@ function isPending(kind: string, id: string) {
   return pendingOp.value.has(opKey(kind, id));
 }
 
+/** 按钮可用性：后端按 kind 下发 availableOps；未下发（旧数据/mock）默认全可用 */
+function hasOp(s: TaskStep, op: string) {
+  return !s.availableOps || s.availableOps.includes(op);
+}
+
+/** 非车辆步骤判定（SIGNAL_WAIT 等）：徽章/按钮文案分流 */
+function isNonVehicle(s: TaskStep) {
+  return !!s.kind && s.kind !== 'VEHICLE_MOVE';
+}
+
 async function runOp(
   kind: string,
   id: string,
@@ -659,13 +669,20 @@ function mockAgvs(): AgvStatus[] {
                   <span class="s-no">步骤 {{ s.stepNo }}</span>
                   <span
                     class="badge"
-                    :class="s.stepType === 'LATENT' ? 'badge-info' : 'badge-primary'"
-                    >{{ s.stepTypeDesc || s.stepType }}</span
+                    :class="!isNonVehicle(s) && s.stepType === 'LATENT' ? 'badge-info' : 'badge-primary'"
+                    >{{ s.kindDesc || s.stepTypeDesc || s.stepType }}</span
                   >
                   <span class="badge" :class="statusBadge(s.status)">
                     {{ statusText(s.status) }}
                     <template v-if="s.status === 'EXECUTING' && s.pickupCompleted"
                       >·已取货</template
+                    >
+                    <template v-else-if="s.status === 'EXECUTING' && isNonVehicle(s)"
+                      >·等待信号</template
+                    >
+                    <template
+                      v-else-if="s.status === 'EXECUTING' && s.failReason && s.failReason.includes('挂起')"
+                      >·已挂起</template
                     >
                   </span>
                   <span class="s-route mono">
@@ -675,7 +692,7 @@ function mockAgvs(): AgvStatus[] {
                     <div class="s-ops">
                       <template v-if="s.status === 'EXECUTING'">
                         <button
-                          v-if="!s.pickupCompleted"
+                          v-if="!s.pickupCompleted && hasOp(s, 'PICKUP')"
                           class="btn"
                           :disabled="isPending('pickup', s.stepId)"
                           title="模拟 RCS 取货完成回调"
@@ -684,20 +701,24 @@ function mockAgvs(): AgvStatus[] {
                           <PackageCheck :size="14" /> 取货完成
                         </button>
                       </template>
-                      <!-- 手动完成：EXECUTING 模拟 RCS 完成回调；FAILED 为异常兜底（按 AGV 已送达处理） -->
+                      <!-- 手动完成：车辆步骤 EXECUTING=模拟 RCS 完成回调；FAILED=异常兜底；
+                           非车辆步骤=人工放行（跳过信号等待直接推进） -->
                       <button
-                        v-if="s.status === 'EXECUTING' || s.status === 'FAILED'"
+                        v-if="(s.status === 'EXECUTING' || s.status === 'FAILED') && hasOp(s, 'FORCE_COMPLETE')"
                         class="btn"
                         :class="{ 'btn-force': s.status === 'FAILED' }"
                         :disabled="isPending('complete', s.stepId)"
                         :title="
-                          s.status === 'FAILED'
-                            ? '强制完成异常步骤（重试仍失败时使用，按 AGV 已送达处理并推进任务）'
-                            : '模拟 RCS 任务完成回调'
+                          isNonVehicle(s)
+                            ? '人工放行：跳过信号等待直接完成并推进任务'
+                            : s.status === 'FAILED'
+                              ? '强制完成异常步骤（重试仍失败时使用，按 AGV 已送达处理并推进任务）'
+                              : '模拟 RCS 任务完成回调'
                         "
                         @click="onComplete(s)"
                       >
-                        <CheckCircle2 :size="14" /> 手动完成
+                        <CheckCircle2 :size="14" />
+                        {{ isNonVehicle(s) && s.status === 'EXECUTING' ? '人工放行' : '手动完成' }}
                       </button>
                       <button
                         v-if="s.status === 'FAILED'"
