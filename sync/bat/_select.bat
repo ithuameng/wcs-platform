@@ -1,32 +1,32 @@
 @echo off
-rem å…¬å…±ç»„ä»¶: é€‰æ‹©ä¸‹æ¸¸é¡¹ç›®ã€‚å…¶ä»– bat é€šè¿‡ call è°ƒç”¨:
+rem ¹«¹²×é¼þ: Ñ¡ÔñÏÂÓÎÏîÄ¿¡£ÆäËû bat Í¨¹ý call µ÷ÓÃ:
 rem   call "%~dp0_select.bat" DOWN "%~1"
-rem   æˆåŠŸåŽå˜é‡ DOWN = æ‰€é€‰é¡¹ç›®è·¯å¾„
-rem æ¯æ¬¡æ‰§è¡Œä¼šåœ¨æœ¬ç›®å½•è¿½åŠ è°ƒè¯•æ—¥å¿— _select_debug.log
+rem   ³É¹¦ºó±äÁ¿ DOWN = ËùÑ¡ÏîÄ¿Â·¾¶
+rem Ã¿´ÎÖ´ÐÐ»áÔÚ±¾Ä¿Â¼×·¼Óµ÷ÊÔÈÕÖ¾ _select_debug.log
 setlocal enabledelayedexpansion
 set "__LOG=%~dp0_select_debug.log"
 set "__out="
 >>"%__LOG%" echo [select] start, drag-arg=[%~2]
 
-rem ç”¨æ³•1: æŠŠé¡¹ç›®æ–‡ä»¶å¤¹æ‹–åˆ° bat å›¾æ ‡ä¸Š, è·¯å¾„ç”± %~2 ä¼ å…¥
+rem ÓÃ·¨1: °ÑÏîÄ¿ÎÄ¼þ¼ÐÍÏµ½ bat Í¼±êÉÏ, Â·¾¶ÓÉ %~2 ´«Èë
 if not "%~2"=="" set "__out=%~2" & >>"%__LOG%" echo [select] drag mode, out=[%~2] & goto :done
 
-rem ç”¨æ³•2: åŒå‡»è¿è¡Œ, ä»Žæ³¨å†Œè¡¨èœå•é€‰åºå·
-set "REG=%~dp0ä¸‹æ¸¸é¡¹ç›®.txt"
+rem ÓÃ·¨2: Ë«»÷ÔËÐÐ, ´Ó×¢²á±í²Ëµ¥Ñ¡ÐòºÅ
+set "REG=%~dp0ÏÂÓÎÏîÄ¿.txt"
 if exist "%REG%" >>"%__LOG%" echo [select] reg exists: %REG%
 if not exist "%REG%" >>"%__LOG%" echo [select] reg MISSING!
-if not exist "%REG%" echo [é”™è¯¯] æœªæ‰¾åˆ°é¡¹ç›®æ³¨å†Œè¡¨: %REG% & goto :done
+if not exist "%REG%" echo [´íÎó] Î´ÕÒµ½ÏîÄ¿×¢²á±í: %REG% & goto :done
 
-echo å¯ç”¨çš„ä¸‹æ¸¸é¡¹ç›®:
+echo ¿ÉÓÃµÄÏÂÓÎÏîÄ¿:
 set n=0
 for /f "usebackq eol=; delims=" %%p in ("%REG%") do (
     set /a n+=1
     echo    !n!. %%p
 )
 >>"%__LOG%" echo [select] menu done, n=!n!
-if %n%==0 echo [é”™è¯¯] æ³¨å†Œè¡¨ä¸ºç©º, è¯·å…ˆåœ¨ ä¸‹æ¸¸é¡¹ç›®.txt ä¸­æ·»åŠ é¡¹ç›®è·¯å¾„ & goto :done
+if %n%==0 echo [´íÎó] ×¢²á±íÎª¿Õ, ÇëÏÈÔÚ ÏÂÓÎÏîÄ¿.txt ÖÐÌí¼ÓÏîÄ¿Â·¾¶ & goto :done
 
-set /p idx=è¯·è¾“å…¥åºå·, ç›´æŽ¥å›žè½¦ä¸º 1: 
+set /p idx=ÇëÊäÈëÐòºÅ, Ö±½Ó»Ø³µÎª 1: 
 if not defined idx set "idx=1"
 set "idx=%idx: =%"
 >>"%__LOG%" echo [select] idx=[!idx!]
@@ -37,7 +37,7 @@ for /f "usebackq eol=; delims=" %%p in ("%REG%") do (
     if "!idx!"=="!j!" set "__out=%%p"
 )
 >>"%__LOG%" echo [select] matched out=[!__out!]
-if not defined __out echo [é”™è¯¯] æ— æ•ˆåºå·: !idx!
+if not defined __out echo [´íÎó] ÎÞÐ§ÐòºÅ: !idx!
 
 :done
 >>"%__LOG%" echo [select] done

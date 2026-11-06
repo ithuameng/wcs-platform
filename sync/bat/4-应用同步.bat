@@ -1,39 +1,38 @@
 @echo off
-chcp 65001 >nul
-title WCS同步 - 4.应用同步（先预览，再确认执行）
+title WCSͬ�� - 4.Ӧ��ͬ������Ԥ������ȷ��ִ�У�
 set TOOL=%USERPROFILE%\.codebuddy\skills\wcs-upstream-sync\scripts\sync_tool.py
 set UP=F:\wcs-platform
-rem 下游项目: 拖拽项目文件夹到本bat上, 或运行后按菜单选择
+rem ������Ŀ: ��ק��Ŀ�ļ��е���bat��, �����к󰴲˵�ѡ��
 set DOWN=%~1
 call "%~dp0_select.bat" DOWN "%~1"
 if not defined DOWN goto :end
 
 echo ================================================
-echo  第4步：应用同步（先 dry-run 预览，确认后才写入）
+echo  ��4����Ӧ��ͬ������ dry-run Ԥ����ȷ�Ϻ��д�룩
 echo ================================================
-echo  下游项目: %DOWN%
-echo  提醒: 有 REVIEW 冲突时, 只会自动处理安全项, 冲突文件留给人工/CodeBuddy
+echo  ������Ŀ: %DOWN%
+echo  ����: �� REVIEW ��ͻʱ, ֻ���Զ�������ȫ��, ��ͻ�ļ������˹�/CodeBuddy
 echo.
 
-rem 固定名同步包（1-生成同步包.bat 的产物）
+rem �̶���ͬ������1-����ͬ����.bat �Ĳ��
 set MANIFEST=%UP%\sync\wcs-sync-manifest-latest.json
 set ZIP=%UP%\sync\wcs-sync-latest-files.zip
-if not exist "%MANIFEST%" echo [提示] 未找到同步包清单, 请先双击运行 1-生成同步包.bat & goto :end
-if not exist "%ZIP%" echo [提示] 未找到文件包 zip, 请先双击运行 1-生成同步包.bat & goto :end
-echo 使用清单: %MANIFEST%
-echo 使用文件包: %ZIP%
+if not exist "%MANIFEST%" echo [��ʾ] δ�ҵ�ͬ�����嵥, ����˫������ 1-����ͬ����.bat & goto :end
+if not exist "%ZIP%" echo [��ʾ] δ�ҵ��ļ��� zip, ����˫������ 1-����ͬ����.bat & goto :end
+echo ʹ���嵥: %MANIFEST%
+echo ʹ���ļ���: %ZIP%
 echo.
-echo ---------- 预览（dry-run, 不改文件） ----------
+echo ---------- Ԥ����dry-run, �����ļ��� ----------
 py %TOOL% apply --repo "%DOWN%" --manifest "%MANIFEST%" --zip "%ZIP%"
 echo.
-set /p ok=按上面计划执行? (Y/N): 
+set /p ok=������ƻ�ִ��? (Y/N): 
 if /i not "%ok%"=="Y" goto :end
 
 echo.
-echo ---------- 正式执行 ----------
+echo ---------- ��ʽִ�� ----------
 py %TOOL% apply --repo "%DOWN%" --manifest "%MANIFEST%" --zip "%ZIP%" --yes
 echo.
-echo 完成！建议检查后自行 git commit。
+echo ��ɣ������������ git commit��
 :end
 echo.
 pause

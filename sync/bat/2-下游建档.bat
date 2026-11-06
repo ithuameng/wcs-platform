@@ -1,32 +1,31 @@
 @echo off
-chcp 65001 >nul
-title WCSåŒæ­¥ - 2.ä¸‹æ¸¸å»ºæ¡£ï¼ˆæ–°é¡¹ç›®åªéœ€ä¸€æ¬¡ï¼‰
+title WCSÍ¬²½ - 2.ÏÂÓÎ½¨µµ£¨ÐÂÏîÄ¿Ö»ÐèÒ»´Î£©
 set TOOL=%USERPROFILE%\.codebuddy\skills\wcs-upstream-sync\scripts\sync_tool.py
 set UP=F:\wcs-platform
-rem ä¸‹æ¸¸é¡¹ç›®: æ‹–æ‹½é¡¹ç›®æ–‡ä»¶å¤¹åˆ°æœ¬batä¸Š, æˆ–è¿è¡ŒåŽæŒ‰èœå•é€‰æ‹©
+rem ÏÂÓÎÏîÄ¿: ÍÏ×§ÏîÄ¿ÎÄ¼þ¼Ðµ½±¾batÉÏ, »òÔËÐÐºó°´²Ëµ¥Ñ¡Ôñ
 set DOWN=%~1
 call "%~dp0_select.bat" DOWN "%~1"
 if not defined DOWN goto :end
 
 echo ================================================
-echo  ç¬¬2æ­¥ï¼šä¸‹æ¸¸å»ºæ¡£ init-baselineï¼ˆæ–°é¡¹ç›®ä»…é¦–æ¬¡éœ€è¦ï¼‰
+echo  µÚ2²½£ºÏÂÓÎ½¨µµ init-baseline£¨ÐÂÏîÄ¿½öÊ×´ÎÐèÒª£©
 echo ================================================
-echo  ä¸‹æ¸¸é¡¹ç›®: %DOWN%
+echo  ÏÂÓÎÏîÄ¿: %DOWN%
 echo.
 
-rem å›ºå®šååŒæ­¥åŒ…ï¼ˆ1-ç”ŸæˆåŒæ­¥åŒ….bat çš„äº§ç‰©ï¼‰
+rem ¹Ì¶¨ÃûÍ¬²½°ü£¨1-Éú³ÉÍ¬²½°ü.bat µÄ²úÎï£©
 set MANIFEST=%UP%\sync\wcs-sync-manifest-latest.json
-if not exist "%MANIFEST%" echo [æç¤º] æœªæ‰¾åˆ°åŒæ­¥åŒ…æ¸…å•, è¯·å…ˆåŒå‡»è¿è¡Œ 1-ç”ŸæˆåŒæ­¥åŒ….bat & goto :end
-echo ä½¿ç”¨æ¸…å•: %MANIFEST%
+if not exist "%MANIFEST%" echo [ÌáÊ¾] Î´ÕÒµ½Í¬²½°üÇåµ¥, ÇëÏÈË«»÷ÔËÐÐ 1-Éú³ÉÍ¬²½°ü.bat & goto :end
+echo Ê¹ÓÃÇåµ¥: %MANIFEST%
 echo.
-set /p ok=ç¡®è®¤å»ºæ¡£? (Y/N): 
+set /p ok=È·ÈÏ½¨µµ? (Y/N): 
 if /i not "%ok%"=="Y" goto :end
 
 py %TOOL% init-baseline --repo "%DOWN%" --manifest "%MANIFEST%"
 
 echo.
-echo å»ºæ¡£å®Œæˆï¼åŸºçº¿ä¿å­˜åœ¨ %DOWN%\sync-state\baseline.json
-echo å¦‚æžœæç¤º"åŸºçº¿å·²å­˜åœ¨"ï¼Œè¯´æ˜Žå»ºè¿‡æ¡£äº†ï¼Œæ­£å¸¸è·³è¿‡å³å¯ã€‚
+echo ½¨µµÍê³É£¡»ùÏß±£´æÔÚ %DOWN%\sync-state\baseline.json
+echo Èç¹ûÌáÊ¾"»ùÏßÒÑ´æÔÚ"£¬ËµÃ÷½¨¹ýµµÁË£¬Õý³£Ìø¹ý¼´¿É¡£
 :end
 echo.
 pause

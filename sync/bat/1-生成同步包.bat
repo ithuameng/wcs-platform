@@ -1,26 +1,25 @@
 @echo off
-chcp 65001 >nul
-title WCSåŒæ­¥ - 1.ç”ŸæˆåŒæ­¥åŒ…ï¼ˆåœ¨å¹³å°ä¸Šæ‰§è¡Œï¼‰
+title WCSÍ¬²½ - 1.Éú³ÉÍ¬²½°ü£¨ÔÚÆ½Ì¨ÉÏÖ´ĞĞ£©
 set GIT=D:\Git\cmd\git.exe
 set TOOL=%USERPROFILE%\.codebuddy\skills\wcs-upstream-sync\scripts\sync_tool.py
 set UP=F:\wcs-platform
 
 echo ============================================
-echo  ç¬¬1æ­¥ï¼šç”ŸæˆåŒæ­¥åŒ…ï¼ˆæ‰“ tag + manifest + zipï¼‰
+echo  µÚ1²½£ºÉú³ÉÍ¬²½°ü£¨´ò tag + manifest + zip£©
 echo ============================================
 echo.
-echo å½“å‰å¹³å°æœªæäº¤çš„æ”¹åŠ¨ï¼š
+echo µ±Ç°Æ½Ì¨Î´Ìá½»µÄ¸Ä¶¯£º
 %GIT% -C %UP% status --short --untracked-files=no
 echo.
-echo ï¼ˆè‹¥ä¸Šé¢æœ‰å†…å®¹ï¼Œè¯·å…ˆåˆ°å¹³å°æäº¤ä»£ç åå†æ¥ï¼‰
+echo £¨ÈôÉÏÃæÓĞÄÚÈİ£¬ÇëÏÈµ½Æ½Ì¨Ìá½»´úÂëºóÔÙÀ´£©
 echo.
-set /p ok=ç¡®è®¤ç”ŸæˆåŒæ­¥åŒ…? (Y/N): 
+set /p ok=È·ÈÏÉú³ÉÍ¬²½°ü? (Y/N): 
 if /i not "%ok%"=="Y" goto :end
 
 py %TOOL% release --repo %UP%
 
 echo.
-echo å®Œæˆï¼åŒæ­¥åŒ…åœ¨ %UP%\sync\ ç›®å½•ä¸‹
+echo Íê³É£¡Í¬²½°üÔÚ %UP%\sync\ Ä¿Â¼ÏÂ
 :end
 echo.
 pause
