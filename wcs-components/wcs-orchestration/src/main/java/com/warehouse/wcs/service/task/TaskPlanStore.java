@@ -698,7 +698,9 @@ public class TaskPlanStore {
      * 从 DB 实体重建 TaskStep 领域对象
      */
     private TaskStep rebuildStepFromEntity(TaskStepEntity se) {
-        StepType stepType = StepType.valueOf(se.getStepType());
+        // S0 容错解析：step_kind 缺列/脏值回退默认 VEHICLE_MOVE；
+        // step_type 列语义收窄为车辆品类（vehicleClass），存量数据两者等价
+        StepKind kind = parseStepKind(se.getStepKind(), se.getStepId());
         PositionState expectFrom = se.getExpectFromState() != null
                 ? PositionState.valueOf(se.getExpectFromState()) : null;
         PositionState expectTo = se.getExpectToState() != null
@@ -712,7 +714,9 @@ public class TaskPlanStore {
                 se.getStepId(),          // 使用持久化的 stepId
                 se.getTaskNo(),
                 se.getStepNo(),
-                stepType,
+                kind,
+                se.getStepType(),
+                se.getStepConfig(),
                 se.getFromPosition(),
                 se.getToPosition(),
                 expectFrom,
@@ -741,6 +745,19 @@ public class TaskPlanStore {
         return step;
     }
 
+    /** step_kind 容错解析：缺列/脏值回退 VEHICLE_MOVE，避免历史数据或枚举演进导致重启恢复失败 */
+    private static StepKind parseStepKind(String value, String stepId) {
+        if (value == null || value.isEmpty()) {
+            return StepKind.VEHICLE_MOVE;
+        }
+        try {
+            return StepKind.valueOf(value);
+        } catch (IllegalArgumentException e) {
+            log.warn("未知 step_kind={}，回退 VEHICLE_MOVE: stepId={}", value, stepId);
+            return StepKind.VEHICLE_MOVE;
+        }
+    }
+
     private TaskPlanEntity toPlanEntity(TaskPlan plan) {
         TaskPlanEntity entity = new TaskPlanEntity();
         entity.setTaskNo(plan.getTaskNo());
@@ -759,7 +776,11 @@ public class TaskPlanStore {
         entity.setStepId(step.getStepId());
         entity.setTaskNo(step.getTaskNo());
         entity.setStepNo(step.getStepNo());
-        entity.setStepType(step.getStepType().name());
+        // vehicleClass 为主存储；step_type 列语义收窄为车辆品类（S0 存量路径两者等值）
+        entity.setStepType(step.getVehicleClass() != null ? step.getVehicleClass()
+                : (step.getStepType() != null ? step.getStepType().name() : null));
+        entity.setStepKind(step.getKind() != null ? step.getKind().name() : StepKind.VEHICLE_MOVE.name());
+        entity.setStepConfig(step.getStepConfig());
         entity.setFromPosition(step.getFromPosition());
         entity.setToPosition(step.getToPosition());
         entity.setExpectFromState(step.getExpectFromState() != null ? step.getExpectFromState().name() : null);

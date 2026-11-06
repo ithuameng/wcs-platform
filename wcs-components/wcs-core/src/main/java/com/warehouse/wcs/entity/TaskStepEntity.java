@@ -25,6 +25,12 @@ public class TaskStepEntity {
     /** AGV类型：LATENT / CARRY */
     private String stepType;
 
+    /** 步骤种类：VEHICLE_MOVE（S0 恒为该默认值，后续阶段扩展非车辆种类） */
+    private String stepKind;
+
+    /** 步骤专属参数(JSON，按步骤种类解释；S0 恒为 null) */
+    private String stepConfig;
+
     /** 源位置编码 */
     private String fromPosition;
 
@@ -98,6 +104,12 @@ public class TaskStepEntity {
 
     public String getStepType() { return stepType; }
     public void setStepType(String stepType) { this.stepType = stepType; }
+
+    public String getStepKind() { return stepKind; }
+    public void setStepKind(String stepKind) { this.stepKind = stepKind; }
+
+    public String getStepConfig() { return stepConfig; }
+    public void setStepConfig(String stepConfig) { this.stepConfig = stepConfig; }
 
     public String getFromPosition() { return fromPosition; }
     public void setFromPosition(String fromPosition) { this.fromPosition = fromPosition; }

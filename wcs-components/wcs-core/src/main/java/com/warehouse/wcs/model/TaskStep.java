@@ -13,12 +13,25 @@ import com.warehouse.wcs.utils.SnowflakeIdGenerator;
  *   stepNo=2, CARRY,  DOCK-01 → STORE-03
  *     expectFrom=HAS_RACK_GOODS, expectTo=null（存储区不校验）
  *     afterFrom=HAS_RACK,        afterTo=null
+ *
+ * S0 字段正交化：kind（做什么）与 vehicleClass（谁来做）解耦。
+ * 存量路径 vehicleClass = 原 stepType.name()、kind = VEHICLE_MOVE，行为逐字段一致。
  */
 public class TaskStep {
     private String stepId;          // 步骤唯一ID
     private final String taskNo;          // 任务单号
     private final int stepNo;             // 步骤序号，从1开始
-    private final StepType stepType;      // LATENT_AGV / CARRY_AGV
+    /** 步骤种类（执行语义）：与车辆品类正交，S0 恒为 VEHICLE_MOVE */
+    private final StepKind kind;
+    /** 车辆品类：LATENT / CARRY / ...；null 表示该步骤不占用车辆资源（S0 存量路径恒非 null） */
+    private final String vehicleClass;
+    /** 步骤专属参数（JSON，按 kind 解释；S0 恒为 null，持久化列已就位） */
+    private volatile String stepConfig;
+    /**
+     * 兼容视图：vehicleClass 可解析为 StepType 时的强类型快照。
+     * 新代码请使用 {@link #getVehicleClass()}；动态新品类（无法映射存量枚举）时为 null。
+     */
+    private final StepType stepType;      // 派生自 vehicleClass
     private final String fromPosition;    // 源位置编码
     private final String toPosition;      // 目标位置编码
     private final PositionState expectFromState;  // 前置条件：源位期望状态
@@ -39,28 +52,21 @@ public class TaskStep {
     private volatile Integer maxHeight;             // 入库任务的最大堆高（仅最后一步写入，单位按 WMS 约定）
     private volatile boolean agvReleased;          // AGV 槽位/并发许可是否已释放（防止重复释放，重试时重置）
 
+    /** 存量兼容构造器：vehicleClass = stepType.name()，kind = VEHICLE_MOVE */
     public TaskStep(String taskNo, int stepNo, StepType stepType,
                     String fromPosition, String toPosition,
                     PositionState expectFromState, PositionState expectToState,
                     PositionState afterFromState, PositionState afterToState,
                     String requestData, String storageAisleCode) {
-        this.stepId = SnowflakeIdGenerator.nextStepId();
-        this.taskNo = taskNo;
-        this.stepNo = stepNo;
-        this.stepType = stepType;
-        this.fromPosition = fromPosition;
-        this.toPosition = toPosition;
-        this.expectFromState = expectFromState;
-        this.expectToState = expectToState;
-        this.afterFromState = afterFromState;
-        this.afterToState = afterToState;
-        this.status = StepStatus.PENDING;
-        this.requestData = requestData;
-        this.storageAisleCode = storageAisleCode;
+        this(null, taskNo, stepNo, StepKind.VEHICLE_MOVE,
+                stepType != null ? stepType.name() : null, null,
+                fromPosition, toPosition,
+                expectFromState, expectToState, afterFromState, afterToState,
+                requestData, null, null, storageAisleCode);
     }
 
     /**
-     * 从数据库恢复用的构造器（指定 stepId，非随机生成）
+     * 存量兼容构造器（从数据库恢复用，指定 stepId，非随机生成）
      */
     public TaskStep(String stepId, String taskNo, int stepNo, StepType stepType,
                     String fromPosition, String toPosition,
@@ -68,10 +74,33 @@ public class TaskStep {
                     PositionState afterFromState, PositionState afterToState,
                     String requestData, String responseData, Integer agvStatus,
                     String storageAisleCode) {
-        this.stepId = stepId;
+        this(stepId, taskNo, stepNo, StepKind.VEHICLE_MOVE,
+                stepType != null ? stepType.name() : null, null,
+                fromPosition, toPosition,
+                expectFromState, expectToState, afterFromState, afterToState,
+                requestData, responseData, agvStatus, storageAisleCode);
+    }
+
+    /**
+     * 全量构造器：kind + vehicleClass + stepConfig 正交字段（新代码入口）。
+     *
+     * @param kind        步骤种类，null 时取默认 VEHICLE_MOVE
+     * @param vehicleClass 车辆品类（主存储）；null 表示不占用车辆资源
+     * @param stepConfig  kind 专属参数 JSON，可为 null
+     */
+    public TaskStep(String stepId, String taskNo, int stepNo, StepKind kind, String vehicleClass, String stepConfig,
+                    String fromPosition, String toPosition,
+                    PositionState expectFromState, PositionState expectToState,
+                    PositionState afterFromState, PositionState afterToState,
+                    String requestData, String responseData, Integer agvStatus,
+                    String storageAisleCode) {
+        this.stepId = stepId != null ? stepId : SnowflakeIdGenerator.nextStepId();
         this.taskNo = taskNo;
         this.stepNo = stepNo;
-        this.stepType = stepType;
+        this.kind = kind != null ? kind : StepKind.VEHICLE_MOVE;
+        this.vehicleClass = vehicleClass;
+        this.stepType = resolveStepType(vehicleClass);
+        this.stepConfig = stepConfig;
         this.fromPosition = fromPosition;
         this.toPosition = toPosition;
         this.expectFromState = expectFromState;
@@ -85,6 +114,18 @@ public class TaskStep {
         this.storageAisleCode = storageAisleCode;
     }
 
+    /** vehicleClass → 存量 StepType 枚举的容错映射，无法解析时视图置 null（不抛异常，保证重启恢复健壮性） */
+    private static StepType resolveStepType(String vehicleClass) {
+        if (vehicleClass == null) {
+            return null;
+        }
+        try {
+            return StepType.valueOf(vehicleClass);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     /** 生成 CAS 锁令牌（任务级别，与编排阶段预锁 token 一致） */
     public String lockToken(String positionCode) {
         return taskNo;
@@ -96,6 +137,12 @@ public class TaskStep {
     public void setStepId(String stepId) { this.stepId = stepId; }
     public String getTaskNo() { return taskNo; }
     public int getStepNo() { return stepNo; }
+    public StepKind getKind() { return kind; }
+    public String getVehicleClass() { return vehicleClass; }
+    public String getStepConfig() { return stepConfig; }
+    public void setStepConfig(String stepConfig) { this.stepConfig = stepConfig; }
+    /** @deprecated 语义收窄为 vehicleClass 的强类型视图，动态新品类时为 null；新代码用 {@link #getVehicleClass()} */
+    @Deprecated
     public StepType getStepType() { return stepType; }
     public String getFromPosition() { return fromPosition; }
     public String getToPosition() { return toPosition; }
@@ -132,7 +179,8 @@ public class TaskStep {
     @Override
     public String toString() {
         return String.format("Step{id=%s, task=%s, #%d, type=%s, %s → %s, expect=%s→%s, after=%s→%s, status=%s, agvStatus=%s}",
-                stepId, taskNo, stepNo, stepType.name(),
+                stepId, taskNo, stepNo,
+                vehicleClass != null ? vehicleClass : String.valueOf(stepType),
                 fromPosition, toPosition,
                 expectFromState, expectToState,
                 afterFromState, afterToState,

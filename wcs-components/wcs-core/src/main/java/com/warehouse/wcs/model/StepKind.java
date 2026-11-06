@@ -1,0 +1,22 @@
+package com.warehouse.wcs.model;
+
+/**
+ * 步骤种类（做什么）——与车辆品类（vehicleClass，谁来做）正交。
+ *
+ * <p>S0 仅引入 VEHICLE_MOVE（存量唯一种类，保证零行为变化）；
+ * S3 起按步骤执行框架扩展非车辆种类（如 SIGNAL_WAIT 信号等待）。</p>
+ */
+public enum StepKind {
+    /** 车辆搬运：下发一次 RCS 运输任务并等待回调（存量唯一种类） */
+    VEHICLE_MOVE("车辆搬运");
+
+    private final String desc;
+
+    StepKind(String desc) {
+        this.desc = desc;
+    }
+
+    public String getDesc() {
+        return desc;
+    }
+}
