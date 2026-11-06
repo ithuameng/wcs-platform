@@ -89,9 +89,14 @@ public class AgvFleetConfig {
                                     ResolvableType.forClass(String.class), listType)));
             if (r.isBound() && r.get() != null) {
                 r.get().forEach((k, v) -> {
-                    if (!"classes".equalsIgnoreCase(k)) {
-                        mergeClass(merged, k, v);
+                    // Spring 的 Map 绑定会把嵌套 map 压平成带点的 key（classes → "classes.latent" 等），
+                    // classes 配置已由字段绑定（第 1 步）读取，这里必须整体跳过，否则同一批 AGV
+                    // 会被当成伪品类 CLASSES.LATENT/CLASSES.CARRY 重复注册，触发全局去重校验失败
+                    String lower = k == null ? "" : k.trim().toLowerCase();
+                    if (lower.equals("classes") || lower.startsWith("classes.")) {
+                        return;
                     }
+                    mergeClass(merged, k, v);
                 });
             }
         } catch (Exception e) {
