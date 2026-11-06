@@ -33,10 +33,12 @@ import {
   Eye,
   PanelLeftClose,
   PanelLeftOpen,
+  Upload,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
 import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
 import MenuConfigDrawer from "@/components/MenuConfigDrawer.vue";
+import Modal from "@/components/Modal.vue";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
 import PositionManage from "@/views/PositionManage.vue";
@@ -57,6 +59,7 @@ import RuleManage from "@/views/plc/RuleManage.vue";
 import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
+import SystemUpdate from "@/views/SystemUpdate.vue";
 import { fetchPrefs, savePrefs } from "@/api/prefs";
 
 type PageKey =
@@ -346,6 +349,11 @@ const HIDDEN_MENU_STORAGE_KEY = "wcs-hidden-menus";
 const hiddenMenus = ref<Set<string>>(new Set());
 const menuConfigOpen = ref(false);
 
+// ===== 服务更新弹框 =====
+const systemUpdateOpen = ref(false);
+/** 上传/重启期间锁定弹框，禁止关闭 */
+const systemUpdateBusy = ref(false);
+
 function loadHiddenMenus() {
   try {
     const saved = localStorage.getItem(HIDDEN_MENU_STORAGE_KEY);
@@ -415,7 +423,7 @@ function toggleFullscreen() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (hotkeyDrawerOpen.value) return;
+  if (hotkeyDrawerOpen.value || systemUpdateOpen.value) return;
 
   if (e.key === "Escape") {
     if (isFullscreen.value) isFullscreen.value = false;
@@ -720,6 +728,9 @@ onUnmounted(() => {
           <Minimize v-if="isFullscreen" :size="16" />
           <Maximize v-else :size="16" />
         </button>
+        <button class="act-btn" @click="systemUpdateOpen = true" title="服务更新">
+          <Upload :size="16" />
+        </button>
         <button class="act-btn" @click="menuConfigOpen = true" title="菜单配置">
           <Eye :size="16" />
         </button>
@@ -856,6 +867,19 @@ onUnmounted(() => {
       :groups="navGroups"
       @apply="applyHiddenMenus"
     />
+
+    <!-- 服务更新弹框 -->
+    <Modal
+      v-model:open="systemUpdateOpen"
+      :busy="systemUpdateBusy"
+      :width="880"
+    >
+      <template #title>
+        <Upload :size="15" />
+        <span>服务更新</span>
+      </template>
+      <SystemUpdate @busy="systemUpdateBusy = $event" />
+    </Modal>
 
   </div>
 </template>

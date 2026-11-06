@@ -7,7 +7,7 @@
  * 真实 WMS 任务通过 VirtualAgvDriver 拦截，自动模拟 AGV 回调。
  */
 import { ref, onMounted, onUnmounted } from "vue";
-import { Zap, AlertTriangle, Gauge, Activity, Play, WifiOff, Router, Clock, BookOpen } from "lucide-vue-next";
+import { AlertTriangle, Gauge, Play, WifiOff, Router, Clock, BookOpen } from "lucide-vue-next";
 import {
   getSimulationStatus, setSpeed, toggleFaultInject, injectFault,
   type SimulationStatus,
@@ -81,78 +81,10 @@ onUnmounted(() => {
 <template>
   <div class="lab-page">
 
-    <!-- 页面标题 -->
-    <div class="page-header">
-      <div class="header-left">
-        <div class="header-icon-box">
-          <Activity class="header-icon" />
-        </div>
-        <div>
-          <h2 class="header-title">仿真实验室</h2>
-          <p class="header-sub">虚拟 AGV 驱动，无需硬件即可演示完整业务流程</p>
-        </div>
-      </div>
-      <div class="header-right">
-        <div class="conn-dot" :class="{ ok: status }" />
-        <span class="conn-text">{{ status ? "已连接" : "等待连接…" }}</span>
-      </div>
-    </div>
-
     <!-- 操作反馈 -->
     <Transition name="toast">
       <div v-if="message" class="toast">{{ message }}</div>
     </Transition>
-
-    <!-- 状态指标卡 -->
-    <div class="kpi-row">
-      <div class="kpi-card">
-        <div class="kpi-icon" style="background: var(--primary-soft);">
-          <Gauge class="kpi-svg" style="color: var(--primary);" />
-        </div>
-        <div class="kpi-body">
-          <div class="kpi-value">
-            <span class="mono">{{ status?.speedMultiplier ?? "-" }}</span>
-            <span class="kpi-unit">x</span>
-          </div>
-          <div class="kpi-label">当前倍速</div>
-        </div>
-      </div>
-
-      <div class="kpi-card">
-        <div class="kpi-icon" style="background: var(--success-soft);">
-          <Activity class="kpi-svg" style="color: var(--success);" />
-        </div>
-        <div class="kpi-body">
-          <div class="kpi-value mono">{{ status?.activeAgvCount ?? 0 }}</div>
-          <div class="kpi-label">活跃 AGV</div>
-        </div>
-      </div>
-
-      <div class="kpi-card">
-        <div class="kpi-icon" style="background: var(--info-soft);">
-          <Zap class="kpi-svg" style="color: var(--info);" />
-        </div>
-        <div class="kpi-body">
-          <div class="kpi-value mono">{{ status?.completedTaskCount ?? 0 }}</div>
-          <div class="kpi-label">已完成任务</div>
-        </div>
-      </div>
-
-      <div class="kpi-card" :class="{ danger: status?.faultInjectEnabled }">
-        <div class="kpi-icon" :style="status?.faultInjectEnabled
-          ? 'background: var(--danger-soft);'
-          : 'background: var(--surface-3);'">
-          <AlertTriangle class="kpi-svg"
-            :style="status?.faultInjectEnabled ? 'color: var(--danger);' : 'color: var(--text-muted);'" />
-        </div>
-        <div class="kpi-body">
-          <div class="kpi-value" :class="{ 'text-danger': status?.faultInjectEnabled }">
-            {{ status?.faultInjectEnabled ? "开启" : "关闭" }}
-          </div>
-          <div class="kpi-label">故障注入</div>
-        </div>
-      </div>
-    </div>
 
     <!-- 主要内容双栏 -->
     <div class="main-grid">
@@ -296,48 +228,11 @@ onUnmounted(() => {
 .lab-page {
   max-width: 860px;
   margin: 0 auto;
-  padding: 28px 32px;
+  padding: 0 32px 28px;
+  margin-top: -2px;
   display: flex;
   flex-direction: column;
   gap: 18px;
-}
-
-/* ========== 页头 ========== */
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 2px;
-}
-.header-left { display: flex; align-items: center; gap: 14px; }
-.header-icon-box {
-  width: 42px; height: 42px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  display: grid;
-  place-items: center;
-}
-.header-icon { width: 22px; height: 22px; color: var(--accent); }
-.header-title { font-size: 20px; font-weight: 700; color: var(--text); margin: 0; line-height: 1.3; }
-.header-sub { font-size: 13px; color: var(--text-muted); margin: 2px 0 0; }
-
-.header-right { display: flex; align-items: center; gap: 8px; }
-.conn-dot {
-  width: 9px; height: 9px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  box-shadow: 0 0 0 3px var(--surface-3);
-}
-.conn-dot.ok {
-  background: var(--success);
-  box-shadow: 0 0 0 3px var(--success-soft);
-  animation: pulse-dot 2s ease-in-out infinite;
-}
-.conn-text { font-size: 12px; color: var(--text-muted); font-family: var(--mono); }
-
-@keyframes pulse-dot {
-  0%, 100% { box-shadow: 0 0 0 3px var(--success-soft); }
-  50% { box-shadow: 0 0 0 7px rgba(22, 163, 74, 0.12); }
 }
 
 /* ========== 操作 Toast ========== */
@@ -353,51 +248,6 @@ onUnmounted(() => {
 }
 .toast-enter-active, .toast-leave-active { transition: all 0.25s ease; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(-8px); }
-
-/* ========== KPI 卡片行 ========== */
-.kpi-row {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-}
-.kpi-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 18px 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-  transition: all 0.15s ease;
-}
-.kpi-card:hover { box-shadow: var(--shadow); }
-.kpi-card.danger {
-  border-color: var(--danger);
-  background: rgba(239, 68, 68, 0.04);
-  box-shadow: 0 0 14px rgba(239, 68, 68, 0.15), var(--shadow-sm);
-}
-
-.kpi-icon {
-  width: 42px; height: 42px;
-  border-radius: 11px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  transition: background 0.2s;
-}
-.kpi-svg { width: 20px; height: 20px; }
-
-.kpi-body { min-width: 0; }
-.kpi-value {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text);
-  line-height: 1.2;
-}
-.kpi-value.text-danger { color: var(--danger); }
-.kpi-unit { font-size: 14px; font-weight: 500; color: var(--text-muted); }
-.kpi-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
 /* ========== 双栏布局 ========== */
 .main-grid {
@@ -648,7 +498,6 @@ onUnmounted(() => {
 /* ========== 响应式 ========== */
 @media (max-width: 760px) {
   .lab-page { padding: 20px 16px; gap: 14px; }
-  .kpi-row { grid-template-columns: repeat(2, 1fr); }
   .main-grid { grid-template-columns: 1fr; }
 }
 </style>

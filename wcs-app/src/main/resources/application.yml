@@ -9,11 +9,12 @@ spring:
   application:
     name: wcs-platform
 
-  # 文件上传（策略插件 Jar）
+  # 文件上传（策略插件 Jar + 服务更新 jar，服务包通常 30~80MB）
+  # 若前端经 Nginx 反向代理，还需在 nginx 配置 client_max_body_size 200m
   servlet:
     multipart:
-      max-file-size: 50MB
-      max-request-size: 50MB
+      max-file-size: 200MB
+      max-request-size: 200MB
 
   # ==========================================
   # MySQL 数据源配置
@@ -181,3 +182,17 @@ management:
   endpoint:
     health:
       show-details: always
+
+# ==========================================
+# 服务更新（页面「服务更新」上传 jar 包 → 原子替换 → 自动重启）
+# ==========================================
+upload:
+  # 是否启用服务更新功能（生产可置 false 关闭入口）
+  enabled: true
+  # 期望上传的 jar 文件名，必须与实际部署的文件名完全一致
+  # 根 pom 的 finalName = artifactId，构建产物即 wcs-app.jar
+  name: wcs-app.jar
+  # jar 包所在目录（按现场实际部署目录修改）
+  jar-dir: /home/zc/zcnest/zc-server/wes/wcs
+  # 启停脚本路径，需支持 start|stop|restart|status（脚本见项目 scripts/start.sh）
+  script-path: /home/zc/zcnest/zc-server/wes/wcs/start.sh
