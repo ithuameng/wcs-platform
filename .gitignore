@@ -91,4 +91,3 @@ yarn.lock
 
 /sync/*.zip
 /sync/*.json
-/sync-state
