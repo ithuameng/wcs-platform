@@ -92,7 +92,7 @@ rcs:
 # false: 老路径（默认，StepExecutor 内联运输逻辑，保留一个版本周期）
 feature:
   step-runtime:
-    enabled: false
+    enabled: true
 
 
 # ==========================================
