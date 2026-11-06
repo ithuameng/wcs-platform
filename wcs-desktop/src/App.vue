@@ -22,7 +22,6 @@ import {
   Minimize,
   FlaskConical,
   BarChart3,
-  Loader2,
   Router,
   ListTree,
   Workflow,
@@ -681,10 +680,10 @@ onUnmounted(() => {
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav" :class="{ 'fullscreen-hide': isFullscreen }">
       <div class="brand" role="button" title="回到首页" @click="navigateTo('home')">
-        <div class="logo"><WcsLogo :size="36" /></div>
+        <div class="logo"><WcsLogo :size="34" /></div>
+        <span class="brand-sep" aria-hidden="true"></span>
         <div class="brand-txt">
-          <strong><i class="en">Z</i><i class="accent">C</i><i class="en">NEST</i><i class="cn">众仓</i></strong>
-          <span>智能仓储控制系统</span>
+          <strong>智能仓储控制系统</strong>
         </div>
       </div>
 
@@ -890,7 +889,7 @@ onUnmounted(() => {
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   padding-right: 0;
   height: 36px;
   flex-shrink: 0;
@@ -902,53 +901,37 @@ onUnmounted(() => {
   opacity: 0.85;
 }
 .logo {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 10px;
   display: grid;
   place-items: center;
   background: transparent;
 }
+/* logo 与系统名之间的分隔线：让两者成为一组规范标识，而不是并排两块 */
+.brand-sep {
+  width: 1px;
+  height: 18px;
+  flex-shrink: 0;
+  background: var(--border);
+}
 .brand-txt {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   line-height: 1.2;
 }
+/* 系统名从"标题"降为"说明"：字号、字重、颜色都退一档，字距拉开 */
 .brand-txt strong {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--text);
-}
-.brand-txt strong i {
-  font-style: normal;
-}
-.brand-txt strong .en {
-  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
-  font-size: 16px;
-  font-weight: 900;
-  color: var(--text);
-}
-.brand-txt strong .accent {
-  font-family: "Segoe UI Black", "Segoe UI", "Helvetica Neue", sans-serif;
-  font-size: 16px;
-  font-weight: 900;
-  color: #f97316;
-}
-.brand-txt strong .cn {
-  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", sans-serif;
-  font-weight: 700;
-  letter-spacing: 1px;
-  color: #f97316;
-  margin-left: 5px;
-}
-.brand-txt span {
-  font-size: 10.5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 1.6px;
   color: var(--text-muted);
-  letter-spacing: 0.5px;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.brand:hover .brand-txt strong {
+  color: var(--text);
 }
 
 /* 顶部一级 tab */
