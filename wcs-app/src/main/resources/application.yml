@@ -87,6 +87,13 @@ rcs:
     CARRY:  { robotTag: "1", enabled: true }
     # CTU:  { robotTag: "3", enabled: false }   # 新品类示例：取消注释即接入
 
+# ── S2 步骤执行框架开关 ──
+# true : StepExecutor 按 kind 分发到 StepRuntime 插件（新路径，支持非车辆步骤扩展）
+# false: 老路径（默认，StepExecutor 内联运输逻辑，保留一个版本周期）
+feature:
+  step-runtime:
+    enabled: false
+
 
 # ==========================================
 # WCS 业务配置

@@ -6,7 +6,11 @@ import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.task.step.DispatchHandler;
 import com.warehouse.wcs.service.task.step.LockHandler;
+import com.warehouse.wcs.service.task.step.StepCompletionGateway;
+import com.warehouse.wcs.service.task.step.StepContext;
 import com.warehouse.wcs.service.task.step.StepHandler;
+import com.warehouse.wcs.service.task.step.StepKindRegistry;
+import com.warehouse.wcs.service.task.step.StepRuntime;
 import com.warehouse.wcs.service.task.step.ValidateHandler;
 import com.warehouse.wcs.spi.AgvDriver;
 import com.warehouse.wcs.utils.SnowflakeIdGenerator;
@@ -33,9 +37,13 @@ import org.springframework.context.event.EventListener;
  *
  * <p>Phase 4-5（异步回调处理）保留在本类：
  * RCS 回调 → 取货完成 → AGV 完成 → 下一步投递</p>
+ *
+ * <p>S2 步骤执行框架：本类瘦身为按 kind 分发的外壳（实现 {@link StepCompletionGateway}），
+ * 运输启动逻辑平移至 {@code VehicleMoveRuntime}。双路径开关
+ * {@code feature.step-runtime.enabled}（默认 false 走老路径），老路径保留一个版本周期。</p>
  */
 @Component
-public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
+public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepCompletionGateway {
 
     private static final Logger log = LoggerFactory.getLogger(StepExecutor.class);
 
@@ -43,6 +51,11 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
     private final AgvTaskQueue agvTaskQueue;
     private final TaskPlanStore taskPlanStore;
     private final AgvDriver agvDriver;
+    private final StepKindRegistry stepKindRegistry;
+
+    /** S2 双路径开关：true=按 kind 分发到 StepRuntime 插件；false=本类老路径（原逻辑不动） */
+    @org.springframework.beans.factory.annotation.Value("${feature.step-runtime.enabled:false}")
+    private boolean runtimeEnabled;
 
     /** Phase 1-3 同步处理链（不可变注册顺序） */
     private final List<StepHandler> syncChain;
@@ -60,6 +73,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
                         AgvTaskQueue agvTaskQueue,
                         TaskPlanStore taskPlanStore,
                         AgvDriver agvDriver,
+                        StepKindRegistry stepKindRegistry,
                         ValidateHandler validateHandler,
                         LockHandler lockHandler,
                         DispatchHandler dispatchHandler) {
@@ -67,6 +81,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         this.agvTaskQueue = agvTaskQueue;
         this.taskPlanStore = taskPlanStore;
         this.agvDriver = agvDriver;
+        this.stepKindRegistry = stepKindRegistry;
 
         // 硬编码注册顺序，不搞动态加载
         List<StepHandler> chain = new ArrayList<>(3);
@@ -107,6 +122,43 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         }
     }
 
+    /**
+     * S2 新框架恢复：扫描 status=EXECUTING 的步骤，逐条调 runtime.rehydrate()。
+     *
+     * <p>仅 {@code feature.step-runtime.enabled=true} 时生效。
+     * VehicleMoveRuntime.rehydrate 只做"已有 AGV 指令 → 注册等待回调"（与队列恢复路径
+     * resumeExecution 幂等），不重复触发整链执行；单条失败不阻断其余步骤恢复。</p>
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    @org.springframework.core.annotation.Order(2)
+    public void rehydrateExecutingSteps() {
+        if (!runtimeEnabled) {
+            return;
+        }
+        int rehydrated = 0;
+        for (TaskPlan plan : taskPlanStore.getAllPlans()) {
+            for (TaskStep step : plan.getAllSteps()) {
+                if (step.getStatus() != StepStatus.EXECUTING) {
+                    continue;
+                }
+                StepRuntime runtime = stepKindRegistry.resolveRuntime(step.getKind());
+                if (runtime == null) {
+                    log.warn("rehydrate 跳过未注册种类: stepId={}, kind={}", step.getStepId(), step.getKind());
+                    continue;
+                }
+                try {
+                    runtime.rehydrate(new StepContext(step, this));
+                    rehydrated++;
+                } catch (Exception e) {
+                    log.error("rehydrate 失败: stepId={}, taskNo={}", step.getStepId(), step.getTaskNo(), e);
+                }
+            }
+        }
+        if (rehydrated > 0) {
+            log.info("S2 runtime rehydrate 完成: {} 个 EXECUTING 步骤", rehydrated);
+        }
+    }
+
     // ==================== Phase 1-3：同步责任链 ====================
 
     @Override
@@ -114,6 +166,19 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         log.info("==================================================");
         log.info("开始执行 {} (AGV={})", step, step.getAssignedAgvId());
         log.info("==================================================");
+
+        // S2 双路径开关：新框架按 kind 分发到 runtime 插件（未注册种类 → 明确失败，不静默吞掉）
+        if (runtimeEnabled) {
+            StepRuntime runtime = stepKindRegistry.resolveRuntime(step.getKind());
+            if (runtime == null) {
+                failStep(step, "未注册的步骤种类(kind=" + step.getKind() + ")，无法执行");
+                return;
+            }
+            runtime.start(new StepContext(step, this));
+            return;
+        }
+
+        // ── 老路径（原逻辑不动，保留一个版本周期） ──
 
         // 恢复路径：AGV 指令已下发，库位锁已保留，跳过错→直接注册等待回调
         boolean isResume = step.getStatus() == StepStatus.EXECUTING
@@ -145,6 +210,25 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
 
         // Phase 3 成功：注册到待回调映射，等待 RCS 异步回调
         pendingSteps.put(step.getStepId(), step);
+    }
+
+    // ==================== StepCompletionGateway（S2 新框架出口，由 runtime 调用） ====================
+
+    @Override
+    public void registerPendingCallback(String batchNumber, TaskStep step) {
+        pendingSteps.put(batchNumber, step);
+    }
+
+    @Override
+    public void releaseVehicle(TaskStep step) {
+        releaseAgv(step);
+    }
+
+    @Override
+    public void complete(TaskStep step) {
+        // 非车辆类 kind 的完成出口：复用 onAgvCompleted 的完整推进链
+        // （位置字段为 null 时各环节自然跳过，仅置 DONE + advance + 投递下一步）
+        onAgvCompleted(step);
     }
 
     /**
@@ -193,7 +277,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         }
 
         log.info("收到RCS回调: batchNumber={}, status={}, pickupCompleted={}, stepNo=#{}, type={}",
-                batchNumber, status, pickupCompleted, step.getStepNo(), step.getStepType().getDesc());
+                batchNumber, status, pickupCompleted, step.getStepNo(), typeDesc(step));
 
         step.setAgvStatus(status);
 
@@ -429,8 +513,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         if (plan.hasNextStep()) {
             TaskStep nextStep = plan.getCurrentStep();
             log.info("投递下一步: {} #{}/{} → AGV队列({})",
-                    nextStep.getStepType().name(), nextStep.getStepNo(),
-                    plan.getTotalSteps(), nextStep.getStepType().getDesc());
+                    classLabel(nextStep), nextStep.getStepNo(),
+                    plan.getTotalSteps(), typeDesc(nextStep));
             agvTaskQueue.submit(nextStep.getVehicleClass(), nextStep);
         } else {
             log.info("========== 任务单完成: {} ==========", plan.getTaskNo());
@@ -465,9 +549,10 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
 
     // ==================== 失败处理 ====================
 
-    private void failStep(TaskStep step, String reason) {
+    @Override
+    public void failStep(TaskStep step, String reason) {
         log.error("步骤失败: {} (type={}, AGV={})", reason,
-                step.getStepType().getDesc(), step.getAssignedAgvId());
+                typeDesc(step), step.getAssignedAgvId());
         step.setStatus(StepStatus.FAILED);
         step.setFailReason(reason);
         taskPlanStore.onStepFailed(step);
@@ -617,7 +702,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
 
             String batchNumber = entry.getKey();
             log.info("取消RCS执行中步骤: batchNumber={}, stepNo=#{}, type={}",
-                    batchNumber, step.getStepNo(), step.getStepType().getDesc());
+                    batchNumber, step.getStepNo(), typeDesc(step));
 
             if (agvDriver.isEnabled() && step.getAgvCommandId() != null) {
                 boolean cancelResult;
@@ -661,7 +746,28 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         log.info("  总步骤数: {}", plan.getTotalSteps());
         log.info("  各步骤状态:");
         for (TaskStep s : plan.getAllSteps()) {
-            log.info("    #{} {}: {}", s.getStepNo(), s.getStepType().name(), s.getStatus().getDesc());
+            log.info("    #{} {}: {}", s.getStepNo(), classLabel(s), s.getStatus().getDesc());
         }
+    }
+
+    // ==================== 工具（动态品类安全视图） ====================
+
+    /**
+     * 品类展示名：存量品类取 StepType.getDesc()（日志逐字符一致），
+     * 动态新品类（无法映射存量枚举，stepType 视图为 null）回退 vehicleClass 原文。
+     */
+    private static String typeDesc(TaskStep step) {
+        if (step.getStepType() != null) {
+            return step.getStepType().getDesc();
+        }
+        return step.getVehicleClass() != null ? step.getVehicleClass() : "无品类";
+    }
+
+    /** 品类编码：存量品类取 StepType.name()，动态新品类回退 vehicleClass 原文 */
+    private static String classLabel(TaskStep step) {
+        if (step.getStepType() != null) {
+            return step.getStepType().name();
+        }
+        return step.getVehicleClass() != null ? step.getVehicleClass() : "NONE";
     }
 }
