@@ -134,7 +134,8 @@
 <h1 style="font-size:20px;">RCS 对接接口文档 v1.0</h1>
 
 <div class="meta">
-  文档版本：1.0 &nbsp;|&nbsp; 日期：2026-06-26 &nbsp;|&nbsp; 基础路径：http://{host}:12000
+  文档版本：1.1 &nbsp;|&nbsp; 日期：2026-11-06 &nbsp;|&nbsp; 基础路径：http://{host}:12000<br>
+  <span style="font-size:11px;color:#999;">v1.1 变更：4.2 取卸货权限校验逻辑修复 —— 任务预锁仓位改按锁前状态（preLockState）比对，新增步骤执行状态门禁</span>
 </div>
 
 <!-- ================ 目录 ================ -->
@@ -313,12 +314,20 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
 <h3><span class="method-post">POST</span><span class="path">/rcsLoadUnLoadPermission</span></h3>
 <p>AGV 行驶至距取货点/卸货点一定距离后，RCS 调用此接口向 WCS 申请是否允许执行取货（LOAD）或卸货（UNLOAD）动作。</p>
 
-<p>WCS 根据步骤定义的<strong>期望仓位状态</strong>与<strong>实际仓位状态</strong>进行比对：</p>
+<p>WCS 根据步骤定义的<strong>期望仓位状态</strong>与<strong>仓位有效状态</strong>进行比对：</p>
 <ul>
-  <li><strong>LOAD（取货）</strong>：比对源仓位（fromPosition）实际状态 == 步骤的 expectFromState</li>
-  <li><strong>UNLOAD（卸货）</strong>：比对目标仓位（toPosition）实际状态 == 步骤的 expectToState</li>
+  <li><strong>LOAD（取货）</strong>：比对源仓位（fromPosition）有效状态 == 步骤的 expectFromState</li>
+  <li><strong>UNLOAD（卸货）</strong>：比对目标仓位（toPosition）有效状态 == 步骤的 expectToState</li>
 </ul>
+<p><strong>有效状态判定规则</strong>（重要，v1.1 修复）：</p>
+<table>
+  <tr><th>仓位当前状态</th><th>参与比对的状态</th><th>说明</th></tr>
+  <tr><td>未锁定（FREE / HAS_RACK / HAS_RACK_GOODS）</td><td>当前 state</td><td>正常比对</td></tr>
+  <tr><td>LOCKED 且 lockedByTask == 本任务 taskNo（编排阶段预锁）</td><td><strong>preLockState（锁前业务状态）</strong></td><td>任务预锁期间 state 显示为 LOCKED，真实业务状态保存在 preLockState；否则权限永远被拒形成死锁</td></tr>
+  <tr><td>LOCKED 且被其他任务锁定</td><td>—</td><td>直接拒绝，reason 中带 lockedBy 任务号</td></tr>
+</table>
 <p>一致则允许，不一致则拒绝。RCS 被拒绝后应<strong>持续轮询</strong>直至允许。</p>
+<p><strong>步骤状态门禁：</strong>仅执行中（EXECUTING）的步骤可被放行。步骤已完成/已失败/已取消时，其 batchNumber 的权限申请一律拒绝，防止过期请求被误放行。</p>
 
 <h4>请求参数</h4>
 <table>
@@ -363,9 +372,10 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
   "code": 0,
   "msg": "success",
   "allowed": false,
-  "positionCode": "BUFFER_03",
-  "reason": "仓位 BUFFER_03 期望状态=HAS_RACK_GOODS，实际状态=LOCKED"
+  "positionCode": "DOCK_01",
+  "reason": "仓位 DOCK_01 期望状态=HAS_RACK_GOODS，实际状态=LOCKED（有效状态=FREE）"
 }</div>
+<p style="font-size:12px;color:#666;">说明：实际状态=LOCKED 且有效状态=FREE 表示该仓位被本任务预锁、前序步骤尚未完成（preLockState 尚未推进）；若被其他任务锁定，reason 形如 <code>仓位 DOCK_01 被其他任务锁定: lockedBy=TASK_xxx</code>。</p>
 
 <h4>系统异常响应 — 步骤不存在</h4>
 <div class="code-block">{
@@ -383,7 +393,8 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
   <strong>轮询建议：</strong>
   <ul>
     <li>RCS 被拒绝（<code>allowed=false</code>）后，应在合理间隔（如 500ms~1s）后重新调用该接口；</li>
-    <li>常见拒绝场景：仓位当前被其他步骤锁定（LOCKED），待上一步骤释放后会自动变为期望状态；</li>
+    <li>常见拒绝场景：① 目标仓位被<strong>其他任务</strong>锁定；② 本任务预锁的仓位其<strong>前序步骤尚未完成</strong>（有效状态未推进到期望值）；</li>
+    <li>本任务自己预锁的仓位（如编排阶段锁定的源位）在步骤执行中申请 LOAD 权限，会按锁前状态立即判定，<strong>不会</strong>因 LOCKED 而被拒绝；</li>
     <li>不应无限轮询。若持续被拒超过一定时间（建议 30s），应中止并上报异常。</li>
   </ul>
 </div>
@@ -428,6 +439,7 @@ RCS ──② POST /rcsLoadUnLoadPermission ─▶ WCS &nbsp;&nbsp;&nbsp;&nbsp;(
   <tr><td>CARRY</td><td>LOAD</td><td>fromPosition（源位）</td><td>expectFromState</td><td>HAS_RACK_GOODS</td></tr>
   <tr><td>CARRY</td><td>UNLOAD</td><td>toPosition（目标位）</td><td>expectToState</td><td>null（存储区不校验）或 HAS_RACK</td></tr>
 </table>
+<p style="font-size:12px;color:#666;">注：表中"校验值"与"有效状态"比对，有效状态判定见 4.2 节（本任务预锁的仓位按 preLockState 比对，其余按当前状态比对）。</p>
 
 <!-- ================ 典型交互流程 ================ -->
 <h2 id="s6">6. 典型交互流程</h2>
@@ -442,11 +454,11 @@ RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=1}<br>
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=2}<br>
 RCS ──POST /rcsLoadUnLoadPermission─▶ WCS {batchNumber=STEP_xxx, taskType=LOAD}<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 BUFFER_03 状态 == HAS_RACK_GOODS → 允许<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 BUFFER_03 有效状态(本任务预锁→按preLockState) == HAS_RACK_GOODS → 允许<br>
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=3, loadCompleted=3}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 提前释放 BUFFER_03 状态 HAS_RACK_GOODS→FREE<br>
 RCS ──POST /rcsLoadUnLoadPermission─▶ WCS {batchNumber=STEP_xxx, taskType=UNLOAD}<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 DOCK_01 状态 == FREE → 允许<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 校验 DOCK_01 有效状态(本任务预锁→按preLockState) == FREE → 允许<br>
 RCS ──POST /rcsTaskResultBack──▶ WCS &nbsp;&nbsp;{batchNumber=STEP_xxx, status=4}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── WCS 更新 DOCK_01→HAS_RACK_GOODS，步骤完成，推进 Step 2<br>
 <br>
@@ -462,17 +474,31 @@ WCS ──POST /external/order/add──▶ RCS<br>
 <h3 id="s6-2">6.2 权限被拒时 RCS 轮询</h3>
 
 <div class="seq-box">
-<strong>场景：目标仓位被锁定</strong><br>
+<strong>场景：目标仓位被其他任务锁定</strong><br>
 <br>
 RCS ──POST /rcsLoadUnLoadPermission─▶ WCS &nbsp;&nbsp;{taskType=UNLOAD}<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── {"allowed":false,"reason":"仓位 DOCK_01 期望状态=FREE，实际状态=LOCKED"}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── {"allowed":false,"reason":"仓位 DOCK_01 被其他任务锁定: lockedBy=TASK_yyy"}<br>
 <br>
-（等待 1s，仓位锁由上一个步骤完成后释放）<br>
+（等待 1s，其他任务释放后仓位变为期望状态）<br>
 <br>
 RCS ──POST /rcsLoadUnLoadPermission─▶ WCS &nbsp;&nbsp;{taskType=UNLOAD}<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── {"allowed":true,"positionCode":"DOCK_01"}<br>
 <br>
 RCS ──▶ AGV 执行卸货操作
+</div>
+
+<div class="seq-box">
+<strong>场景：本任务预锁仓位、前序步骤未完成</strong><br>
+<br>
+RCS ──POST /rcsLoadUnLoadPermission─▶ WCS &nbsp;&nbsp;{taskType=LOAD}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── {"allowed":false,"reason":"仓位 DOCK_01 期望状态=HAS_RACK_GOODS，实际状态=LOCKED（有效状态=FREE）"}<br>
+<br>
+（等待 1s，前序步骤完成后 WCS 将 DOCK_01 的 preLockState 推进为 HAS_RACK_GOODS）<br>
+<br>
+RCS ──POST /rcsLoadUnLoadPermission─▶ WCS &nbsp;&nbsp;{taskType=LOAD}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;◀── {"allowed":true,"positionCode":"DOCK_01"}<br>
+<br>
+RCS ──▶ AGV 执行取货操作
 </div>
 
 <hr style="margin-top:40px;">
