@@ -515,9 +515,9 @@ public class TaskOrchestrator {
             return null;
         }
 
-        // 1. 指定车辆存在性 + 步骤类型推导
-        StepType stepType = resolveRobotType(robotId);
-        if (stepType == null) {
+        // 1. 指定车辆存在性 + 车辆品类推导（S1 品类配置化：支持任意品类，不再限定潜伏/搬运）
+        String vehicleClass = agvFleetConfig != null ? agvFleetConfig.classOfAgv(robotId) : null;
+        if (vehicleClass == null) {
             lastFailureReasons = Collections.singletonList("指定车辆不存在于车队配置: " + robotId);
             return null;
         }
@@ -602,9 +602,9 @@ public class TaskOrchestrator {
             // 指定车：requestData 写入 robotId、不填 robotTags（指定车优先于 rcs-assign 开关，RCS 按 robotId 精确派发）
             // 注意：stepId 必须与 requestData.batchNumber 一致 —— RCS 回调按 batchNumber 匹配，
             //       pendingSteps 按 step.getStepId() 索引，两者不一致将导致回调无法匹配（任务卡 EXECUTING、取消被拒）
-            String requestData = StepBuilder.buildRequestData(stepId, stepType, fromCode, toCode, null, robotId);
+            String requestData = StepBuilder.buildRequestData(stepId, vehicleClass, fromCode, toCode, null, robotId);
 
-            TaskStep step = new TaskStep(stepId, taskNo, 1, stepType,
+            TaskStep step = new TaskStep(stepId, taskNo, 1, StepKind.VEHICLE_MOVE, vehicleClass, null,
                     fromCode, toCode,
                     expectFrom, expectTo, afterFrom, afterTo,
                     requestData, null, null, null);
@@ -629,22 +629,22 @@ public class TaskOrchestrator {
     }
 
     /**
-     * 根据车辆 ID 解析其步骤类型（潜伏/搬运）。
+     * 根据车辆 ID 解析其车辆品类（S1 品类配置化：支持任意品类）。
      *
-     * @return 匹配的 StepType；车辆不存在或车队配置缺失返回 null
+     * @return 匹配的品类编码（大写）；车辆不存在或车队配置缺失返回 null
+     * @deprecated 由 {@code agvFleetConfig.classOfAgv(robotId)} 取代，保留兼容
      */
+    @Deprecated
     private StepType resolveRobotType(String robotId) {
-        if (agvFleetConfig == null || robotId == null) {
+        String vc = agvFleetConfig != null ? agvFleetConfig.classOfAgv(robotId) : null;
+        if (vc == null) {
             return null;
         }
-        for (StepType type : StepType.values()) {
-            for (AgvFleetConfig.AgvInfo info : agvFleetConfig.getByType(type)) {
-                if (robotId.equals(info.getId())) {
-                    return type;
-                }
-            }
+        try {
+            return StepType.valueOf(vc);
+        } catch (IllegalArgumentException e) {
+            return null;
         }
-        return null;
     }
 
     // ==================== 通用编排模板 ====================

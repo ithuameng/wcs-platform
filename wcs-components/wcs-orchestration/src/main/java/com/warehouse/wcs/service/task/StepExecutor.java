@@ -162,7 +162,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         }
         step.setAgvReleased(true);
         if (agvTaskQueue.isRcsAssign()) {
-            agvTaskQueue.onAgvIdle(step.getStepType(), step.getTaskNo());
+            agvTaskQueue.onAgvIdleForClass(step.getVehicleClass(), step.getTaskNo());
         } else {
             agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
         }
@@ -431,7 +431,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
             log.info("投递下一步: {} #{}/{} → AGV队列({})",
                     nextStep.getStepType().name(), nextStep.getStepNo(),
                     plan.getTotalSteps(), nextStep.getStepType().getDesc());
-            agvTaskQueue.submit(nextStep.getStepType(), nextStep);
+            agvTaskQueue.submit(nextStep.getVehicleClass(), nextStep);
         } else {
             log.info("========== 任务单完成: {} ==========", plan.getTaskNo());
             // 任务整体完成，释放任务失败时挂起的补偿锁（位置仍由本任务持有时才释放）
@@ -567,7 +567,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback {
         taskPlanStore.replaceStepId(step, oldStepId);
         taskPlanStore.onStepResetToPending(step);
 
-        agvTaskQueue.submit(step.getStepType(), step);
+        agvTaskQueue.submit(step.getVehicleClass(), step);
     }
 
     // ==================== 人工强制完成（异常兜底） ====================

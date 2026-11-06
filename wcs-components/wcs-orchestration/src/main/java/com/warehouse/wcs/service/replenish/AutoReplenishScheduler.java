@@ -287,7 +287,7 @@ public class AutoReplenishScheduler {
             // 6. 提交第一步到 AGV 队列
             try {
                 TaskStep firstStep = plan.getAllSteps().get(0);
-                agvTaskQueue.submit(firstStep.getStepType(), firstStep);
+                agvTaskQueue.submit(firstStep.getVehicleClass(), firstStep);
             } catch (Exception e) {
                 log.error("[自动补空架] 提交AGV队列失败，回滚任务: {}", taskNo, e);
                 taskPlanStore.cancelPlan(taskNo);

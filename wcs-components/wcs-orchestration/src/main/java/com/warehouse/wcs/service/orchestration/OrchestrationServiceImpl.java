@@ -98,7 +98,7 @@ public class OrchestrationServiceImpl implements OrchestrationService {
 
     @Override
     public void submitStep(TaskStep step) {
-        agvTaskQueue.submit(step.getStepType(), step);
+        agvTaskQueue.submit(step.getVehicleClass(), step);
     }
 
     @Override

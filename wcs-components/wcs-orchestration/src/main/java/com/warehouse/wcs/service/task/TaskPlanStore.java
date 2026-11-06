@@ -255,7 +255,7 @@ public class TaskPlanStore {
             if (currentStep.getStatus() != StepStatus.EXECUTING) continue;
 
             try {
-                agvTaskQueue.submit(currentStep.getStepType(), currentStep);
+                agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
                 resumedCount++;
                 log.info("Phase 2a 恢复执行: 任务 {} 步骤 #{} → {} 队列 (已有AGV指令, cmdId={})",
                         plan.getTaskNo(), currentStep.getStepNo(),
@@ -273,7 +273,7 @@ public class TaskPlanStore {
             if (currentStep.getStatus() != StepStatus.PENDING) continue;
 
             try {
-                agvTaskQueue.submit(currentStep.getStepType(), currentStep);
+                agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
                 submittedCount++;
                 log.info("Phase 2b 恢复执行: 任务 {} 步骤 #{} → {} 队列",
                         plan.getTaskNo(), currentStep.getStepNo(),

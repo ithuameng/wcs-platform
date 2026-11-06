@@ -88,7 +88,7 @@ public class TaskPlan {
             last.setMaxHeight(maxHeight);
             // 同步刷新该步 RCS 请求体，写入货架高度上限 shelfHeightUpperLimit
             last.setRequestData(StepBuilder.buildRequestData(
-                    last.getStepId(), last.getStepType(),
+                    last.getStepId(), last.getVehicleClass(),
                     last.getFromPosition(), last.getToPosition(), maxHeight));
         }
     }

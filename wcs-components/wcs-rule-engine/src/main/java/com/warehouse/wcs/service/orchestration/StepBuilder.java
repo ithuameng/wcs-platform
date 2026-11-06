@@ -8,6 +8,7 @@ import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.position.PositionService;
+import com.warehouse.wcs.spi.RobotTagResolver;
 import com.warehouse.wcs.utils.SnowflakeIdGenerator;
 
 /**
@@ -18,8 +19,32 @@ import com.warehouse.wcs.utils.SnowflakeIdGenerator;
  */
 public final class StepBuilder {
 
+    /** robotTag 解析器（S1 品类配置化）：由组合根装配 VehicleClassRegistry；未注册时回退存量硬编码 */
+    private static volatile RobotTagResolver robotTagResolver;
+
     private StepBuilder() {
         // 工具类，禁止实例化
+    }
+
+    /** 启动时由 wcs-app 组合根调用（见 RobotTagWiring） */
+    public static void setRobotTagResolver(RobotTagResolver resolver) {
+        robotTagResolver = resolver;
+    }
+
+    /**
+     * 解析 robotTag：优先注册表（rcs.vehicle-classes 配置），未注册/未命中回退存量硬编码
+     * （LATENT→"2"，其余→"1"，与改造前三元表达式行为一致）。
+     */
+    private static String resolveRobotTag(String vehicleClass) {
+        RobotTagResolver resolver = robotTagResolver;
+        if (resolver != null) {
+            String tag = resolver.robotTag(vehicleClass);
+            if (tag != null) {
+                return tag;
+            }
+        }
+        return StepType.LATENT.name().equals(vehicleClass)
+                ? CommonConst.ROBOT_TAG.LATENT : CommonConst.ROBOT_TAG.CARRY;
     }
 
     /**
@@ -57,34 +82,46 @@ public final class StepBuilder {
         return state != null ? state.name() : "-";
     }
 
-    /**
-     * 构建 AGV 下发请求参数（JSON）。
-     * 根据步骤的基本信息拼装请求体，供下游 RCS 系统使用。
-     */
+    /** @deprecated 语义收窄为车辆品类，新代码用 {@link #buildRequestData(String, String, String, String)} */
+    @Deprecated
     public static String buildRequestData(String stepId, StepType type, String from, String to) {
-        return buildRequestData(stepId, type, from, to, null);
+        return buildRequestData(stepId, type.name(), from, to, null, null);
     }
 
-    /**
-     * 构建 AGV 下发请求参数（JSON）。
-     * 根据步骤的基本信息拼装请求体，供下游 RCS 系统使用。
-     * maxHeight 非空时（入库任务最后一步）写入货架高度上限 shelfHeightUpperLimit。
-     * robotTags 根据步骤类型区分：LATENT→"1"（潜伏），CARRY→"2"（搬运）。
-     */
+    /** @deprecated 语义收窄为车辆品类，新代码用 {@link #buildRequestData(String, String, String, String, Integer)} */
+    @Deprecated
     public static String buildRequestData(String stepId, StepType type, String from, String to, Integer maxHeight) {
-        return buildRequestData(stepId, type, from, to, maxHeight, null);
+        return buildRequestData(stepId, type.name(), from, to, maxHeight, null);
+    }
+
+    /** @deprecated 语义收窄为车辆品类，新代码用 {@link #buildRequestData(String, String, String, String, Integer, String)} */
+    @Deprecated
+    public static String buildRequestData(String stepId, StepType type, String from, String to,
+                                          Integer maxHeight, String robotId) {
+        return buildRequestData(stepId, type.name(), from, to, maxHeight, robotId);
+    }
+
+    /** @see #buildRequestData(String, String, String, String, Integer, String) */
+    public static String buildRequestData(String stepId, String vehicleClass, String from, String to) {
+        return buildRequestData(stepId, vehicleClass, from, to, null, null);
+    }
+
+    /** @see #buildRequestData(String, String, String, String, Integer, String) */
+    public static String buildRequestData(String stepId, String vehicleClass, String from, String to, Integer maxHeight) {
+        return buildRequestData(stepId, vehicleClass, from, to, maxHeight, null);
     }
 
     /**
-     * 构建 AGV 下发请求参数（JSON），支持指定车辆场景。
+     * 构建 AGV 下发请求参数（JSON），支持指定车辆场景（S1 起按车辆品类 String 解析 robotTags）。
      * <p>
      * robotId 非空时（指定车任务）：请求体写入 robotId 供 RCS 精确派发，
      * <b>不填 robotTags</b>（robotTags 仅用于 RCS 自主选车，与指定车语义冲突）；
-     * robotId 为空时保持原逻辑：按步骤类型填写 robotTags（LATENT→"1"，CARRY→"2"）。
+     * robotId 为空时按车辆品类填写 robotTags（经 VehicleClassRegistry 配置解析，
+     * 未配置时回退 LATENT→"2"、其余→"1" 的存量映射）。
      *
      * @param robotId 指定执行车辆 ID，为空则交由 RCS 按 robotTags 自主选车
      */
-    public static String buildRequestData(String stepId, StepType type, String from, String to,
+    public static String buildRequestData(String stepId, String vehicleClass, String from, String to,
                                           Integer maxHeight, String robotId) {
         RcsTaskDto rcsTaskDto = new RcsTaskDto();
         rcsTaskDto.setBatchNumber(stepId);
@@ -95,7 +132,7 @@ public final class StepBuilder {
             // 指定车：只写 robotId，不填 robotTags
             rcsTaskDto.setRobotId(robotId);
         } else {
-            rcsTaskDto.setRobotTags(type == StepType.LATENT ? CommonConst.ROBOT_TAG.LATENT : CommonConst.ROBOT_TAG.CARRY);
+            rcsTaskDto.setRobotTags(resolveRobotTag(vehicleClass));
         }
         if (maxHeight != null) {
             rcsTaskDto.setShelfHeightUpperLimit(maxHeight);

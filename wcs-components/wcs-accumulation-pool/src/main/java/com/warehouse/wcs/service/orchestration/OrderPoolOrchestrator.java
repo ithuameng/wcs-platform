@@ -474,14 +474,30 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     // ==================== 巷道预热 ====================
 
     /**
-     * AGV 空闲信号（由 AgvTaskQueue 在 AGV 真正空闲时回调）
+     * AGV 空闲信号（由 AgvTaskQueue 在 AGV 真正空闲时回调，S1 起参数为车辆品类）。
+     * 蓄单预热模型仍是潜伏/搬运互补，动态品类（如 CTU）的空闲信号不参与预热。
      */
-    private void onAgvIdleSignal(StepType agvType) {
+    private void onAgvIdleSignal(String vehicleClass) {
         if (!enabled.get()) return;
+        StepType idleType = toLegacyStepType(vehicleClass);
+        if (idleType == null) {
+            log.debug("[蓄单编排器] 忽略非潜伏/搬运品类的空闲信号: class={}", vehicleClass);
+            return;
+        }
         try {
-            orchestrateExecutor.submit(() -> tryPrewarm(agvType));
+            orchestrateExecutor.submit(() -> tryPrewarm(idleType));
         } catch (RejectedExecutionException e) {
             // 编排器已关闭，忽略
+        }
+    }
+
+    /** 品类编码 → 存量 StepType（预热链路专用）；动态品类返回 null */
+    private static StepType toLegacyStepType(String vehicleClass) {
+        if (vehicleClass == null) return null;
+        try {
+            return StepType.valueOf(vehicleClass);
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 
@@ -515,8 +531,10 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         TaskStep lastStep = plan.getCurrentStep();
         if (lastStep == null) return;
 
-        // 空闲车 = 最后一步类型的互补类型
-        StepType idleType = lastStep.getStepType() == StepType.LATENT ? StepType.CARRY : StepType.LATENT;
+        // 空闲车 = 最后一步品类的互补类型（S1 品类配置化：非 LATENT 品类按搬运侧处理）
+        String lastClass = lastStep.getVehicleClass() != null ? lastStep.getVehicleClass()
+                : (lastStep.getStepType() != null ? lastStep.getStepType().name() : null);
+        StepType idleType = "LATENT".equals(lastClass) ? StepType.CARRY : StepType.LATENT;
         tryPrewarm(idleType);
     }
 
@@ -555,15 +573,17 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         if (lastPlan.getCurrentStepIndex() != lastPlan.getTotalSteps() - 1) return;
         TaskStep lastStep = lastPlan.getCurrentStep();
         if (lastStep == null) return;
-        // 空闲车不能是正在执行最后一步的车
-        if (lastStep.getStepType() == idleAgvType) return;
+        // 空闲车不能是正在执行最后一步的车（按品类比较，兼容动态品类）
+        String lastClass = lastStep.getVehicleClass() != null ? lastStep.getVehicleClass()
+                : (lastStep.getStepType() != null ? lastStep.getStepType().name() : null);
+        if (idleAgvType.name().equals(lastClass)) return;
 
         // 3. 选择要预热的巷道（订单数最多，热力优先）
         String nextAisle = selectTargetAisle();
         if (nextAisle == null || nextAisle.equals(aisle)) return;
 
         log.info("[蓄单编排器] ⚡ 预热条件满足: 当前巷道 {} 只剩最后一步(task={}, type={}), 空闲车={}, 预热目标巷道 {}",
-                aisle, lastTaskNo, lastStep.getStepType().getDesc(),
+                aisle, lastTaskNo, lastClass != null ? lastClass : "?",
                 idleAgvType.getDesc(), nextAisle);
         prewarmOrders(nextAisle, idleAgvType);
     }
@@ -920,7 +940,7 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             }
 
             TaskStep firstStep = plan.getAllSteps().get(0);
-            agvTaskQueue.submit(firstStep.getStepType(), firstStep);
+            agvTaskQueue.submit(firstStep.getVehicleClass(), firstStep);
 
             order.setStatus(OrderStatus.ORCHESTRATED);
             log.info("[蓄单编排器] 编排成功 ✓ taskNo={}, type={}, steps={}",

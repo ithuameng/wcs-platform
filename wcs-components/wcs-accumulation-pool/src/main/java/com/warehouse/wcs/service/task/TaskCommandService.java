@@ -587,7 +587,7 @@ public class TaskCommandService {
     private void submitFirstStep(TaskPlan plan, String taskType, String taskNo) {
         try {
             TaskStep firstStep = plan.getAllSteps().get(0);
-            agvTaskQueue.submit(firstStep.getStepType(), firstStep);
+            agvTaskQueue.submit(firstStep.getVehicleClass(), firstStep);
         } catch (Exception e) {
             log.error("[WMS-{}] 提交AGV队列失败，回滚任务: {}", taskType, taskNo, e);
             taskPlanStore.cancelPlan(taskNo);

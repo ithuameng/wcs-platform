@@ -2,6 +2,7 @@ package com.warehouse.wcs.queue;
 
 import com.warehouse.wcs.config.AgvFleetConfig;
 import com.warehouse.wcs.config.AgvFleetConfig.AgvInfo;
+import com.warehouse.wcs.config.VehicleClassRegistry;
 import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.model.TaskStep;
 import org.slf4j.Logger;
@@ -22,8 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * AGV 任务队列（Spring Bean）—— 多 AGV 支持
  *
  * 设计要点：
- *   1. 每种 AGV 类型（潜伏/搬运）共享一个 ConcurrentLinkedDeque 作为任务池
- *   2. 每种类型可配置多台 AGV 实例，每台有自己的忙闲标记和工作线程
+ *   1. 每种车辆品类（vehicleClass，S1 起 String 化，不限 LATENT/CARRY）共享一个 ConcurrentLinkedDeque 作为任务池
+ *   2. 每种品类可配置多台 AGV 实例，每台有自己的忙闲标记和工作线程
  *   3. submit 时选一台空闲 AGV 立即执行；全忙则入共享队列
  *   4. 巷道优先调度 + 防饥饿算法在共享队列上运行（与单台模式逻辑一致）
  *   5. 单台配置（1潜伏+1搬运）行为与旧版完全一致
@@ -33,14 +34,17 @@ public class AgvTaskQueue {
 
     private static final Logger log = LoggerFactory.getLogger(AgvTaskQueue.class);
 
-    // ── 共享队列（每种类型一个） ──
-    private final Map<StepType, ConcurrentLinkedDeque<TaskStep>> sharedQueues = new ConcurrentHashMap<>();
+    // ── 共享队列（每种品类一个，key=vehicleClass 大写） ──
+    private final Map<String, ConcurrentLinkedDeque<TaskStep>> sharedQueues = new ConcurrentHashMap<>();
 
     // ── AGV 槽位（key=agvId） ──
     private final Map<String, AgvSlot> slots = new ConcurrentHashMap<>();
 
-    // ── 类型 → AGV ID 列表（防止每次扫描全表） ──
-    private final Map<StepType, List<String>> typeToAgvIds = new ConcurrentHashMap<>();
+    // ── 品类 → AGV ID 列表（防止每次扫描全表） ──
+    private final Map<String, List<String>> typeToAgvIds = new ConcurrentHashMap<>();
+
+    // ── 车辆品类注册表（enabled 校验） ──
+    private final VehicleClassRegistry vehicleClassRegistry;
 
     // ── RCS 自主分配模式开关（rcs.rcs-assign） ──
     private final boolean rcsAssign;
@@ -59,18 +63,16 @@ public class AgvTaskQueue {
     private volatile long maxWaitMs;
 
     public AgvTaskQueue(AgvFleetConfig fleetConfig,
+                        VehicleClassRegistry vehicleClassRegistry,
                         @Value("${wcs.aisle-priority.enabled:false}") boolean aislePriorityEnabled,
                         @Value("${wcs.aisle-priority.max-wait-ms:30000}") long maxWaitMs,
                         @Value("${rcs.rcs-assign:false}") boolean rcsAssign) {
+        this.vehicleClassRegistry = vehicleClassRegistry;
         this.aislePriorityEnabled = aislePriorityEnabled;
         this.maxWaitMs = maxWaitMs;
         this.rcsAssign = rcsAssign;
 
-        // 初始化共享队列
-        sharedQueues.put(StepType.LATENT, new ConcurrentLinkedDeque<>());
-        sharedQueues.put(StepType.CARRY, new ConcurrentLinkedDeque<>());
-
-        // 为每台 AGV 创建槽位（旧模式仍使用槽位选车）
+        // 初始化共享队列（按车队配置的品类建池）
         initSlots(fleetConfig);
 
         // 直通下发共用线程池（RCS 自主分配模式使用，非直通模式不产生线程）
@@ -80,23 +82,37 @@ public class AgvTaskQueue {
             return t;
         });
 
-        log.info("AGV任务队列初始化: 潜伏={}台, 搬运={}台, 巷道优先={}, maxWaitMs={}ms, RCS自主分配={}",
-                getTypeCount(StepType.LATENT), getTypeCount(StepType.CARRY),
-                aislePriorityEnabled, maxWaitMs, rcsAssign);
+        log.info("AGV任务队列初始化: 品类={}, 巷道优先={}, maxWaitMs={}ms, RCS自主分配={}",
+                typeToAgvIds.keySet(), aislePriorityEnabled, maxWaitMs, rcsAssign);
     }
 
     private void initSlots(AgvFleetConfig fleetConfig) {
-        for (StepType type : StepType.values()) {
-            List<AgvInfo> agvs = fleetConfig.getByType(type);
+        for (Map.Entry<String, List<AgvInfo>> e : fleetConfig.getTypeGroup().entrySet()) {
+            String vehicleClass = e.getKey();
             List<String> ids = new ArrayList<>();
-            for (AgvInfo info : agvs) {
+            for (AgvInfo info : e.getValue()) {
                 String agvId = info.getId();
-                AgvSlot slot = new AgvSlot(agvId, type);
+                AgvSlot slot = new AgvSlot(agvId, vehicleClass);
                 slots.put(agvId, slot);
                 ids.add(agvId);
-                log.info("  AGV槽位: {} (type={}, worker={})", agvId, type.name(), slot.workerName);
+                log.info("  AGV槽位: {} (class={}, worker={})", agvId, vehicleClass, slot.workerName);
             }
-            typeToAgvIds.put(type, Collections.unmodifiableList(ids));
+            typeToAgvIds.put(vehicleClass, Collections.unmodifiableList(ids));
+            sharedQueues.put(vehicleClass, new ConcurrentLinkedDeque<>());
+        }
+    }
+
+    /** 取品类共享队列，不存在则惰性创建（动态新增品类兜底） */
+    private ConcurrentLinkedDeque<TaskStep> queueFor(String vehicleClass) {
+        return sharedQueues.computeIfAbsent(vehicleClass, k -> new ConcurrentLinkedDeque<>());
+    }
+
+    /** 品类显示名：存量枚举给中文描述，动态品类显示编码本身 */
+    private static String typeLabel(String vehicleClass) {
+        try {
+            return StepType.valueOf(vehicleClass).getDesc();
+        } catch (Exception e) {
+            return vehicleClass;
         }
     }
 
@@ -104,14 +120,14 @@ public class AgvTaskQueue {
 
     private static class AgvSlot {
         final String agvId;
-        final StepType type;
+        final String vehicleClass;
         final AtomicBoolean busy = new AtomicBoolean(false);
         final ExecutorService worker;
         final String workerName;
 
-        AgvSlot(String agvId, StepType type) {
+        AgvSlot(String agvId, String vehicleClass) {
             this.agvId = agvId;
-            this.type = type;
+            this.vehicleClass = vehicleClass;
             this.workerName = "agv-" + agvId.toLowerCase().replace('_', '-');
             this.worker = Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, workerName);
@@ -138,19 +154,27 @@ public class AgvTaskQueue {
     // ── 核心入口：提交任务步骤 ──
 
     /**
-     * 提交步骤到 AGV 队列。
+     * 提交步骤到 AGV 队列（按车辆品类）。
      *
      * RCS 自主分配模式（rcsAssign=true）：所有步骤直通下发，
      * 不选车、不排队、不设 assignedAgvId，由 RCS 凭 robotTags 自主调度。
      *
      * 旧模式策略：
-     *   1. 遍历该类型所有 AGV，找一台空闲的（CAS busyFlag）
+     *   1. 遍历该品类所有 AGV，找一台空闲的（CAS busyFlag）
      *   2. 找到 → 设定 assignedAgvId，立即执行
      *   3. 全忙 → 入共享队列，等任意 AGV 完成回调
      */
-    public void submit(StepType agvType, TaskStep step) {
-        if (agvType == null || step == null) {
-            log.error("拒绝提交：agvType 或 step 为 null");
+    public void submit(String vehicleClass, TaskStep step) {
+        if (vehicleClass == null || vehicleClass.trim().isEmpty() || step == null) {
+            log.error("拒绝提交：vehicleClass 或 step 为空");
+            return;
+        }
+        String vc = vehicleClass.trim().toUpperCase();
+
+        // 品类启用校验（S1：enabled=false 的品类拒绝派发）
+        if (vehicleClassRegistry != null && !vehicleClassRegistry.isEnabled(vc)) {
+            log.error("拒绝提交：品类 {} 已停用(rcs.vehicle-classes.{}.enabled=false), task={}#{}",
+                    vc, vc, step.getTaskNo(), step.getStepNo());
             return;
         }
 
@@ -160,9 +184,9 @@ public class AgvTaskQueue {
             return;
         }
 
-        List<String> agvIds = typeToAgvIds.get(agvType);
+        List<String> agvIds = typeToAgvIds.get(vc);
         if (agvIds == null || agvIds.isEmpty()) {
-            log.error("拒绝提交：{} 类型无可用 AGV", agvType.getDesc());
+            log.error("拒绝提交：品类 {} 无可用 AGV（检查 rcs.fleet 配置）", vc);
             return;
         }
 
@@ -174,7 +198,7 @@ public class AgvTaskQueue {
             if (slot.busy.compareAndSet(false, true)) {
                 step.setAssignedAgvId(agvId);
                 log.info("{} 空闲选中, 立即执行: task={}#{}, agv={}",
-                        agvType.getDesc(), step.getTaskNo(), step.getStepNo(), agvId);
+                        typeLabel(vc), step.getTaskNo(), step.getStepNo(), agvId);
                 doExecute(slot, step);
                 return;
             }
@@ -182,10 +206,16 @@ public class AgvTaskQueue {
 
         // 2. 全忙 → 入共享队列
         step.setEnqueuedAt(System.currentTimeMillis());
-        ConcurrentLinkedDeque<TaskStep> queue = sharedQueues.get(agvType);
+        ConcurrentLinkedDeque<TaskStep> queue = queueFor(vc);
         queue.offer(step);
         log.info("{} {}台全部忙碌，步骤入队: task={}#{}, 队列长度={}",
-                agvType.getDesc(), agvIds.size(), step.getTaskNo(), step.getStepNo(), queue.size());
+                typeLabel(vc), agvIds.size(), step.getTaskNo(), step.getStepNo(), queue.size());
+    }
+
+    /** @deprecated 语义收窄为车辆品类，新代码用 {@link #submit(String, TaskStep)} */
+    @Deprecated
+    public void submit(StepType agvType, TaskStep step) {
+        submit(agvType != null ? agvType.name() : null, step);
     }
 
     // ── 本改造新增：直通入口 ──
@@ -202,15 +232,17 @@ public class AgvTaskQueue {
             log.error("executor 未设置！无法直通下发 task={}#{}", step.getTaskNo(), step.getStepNo());
             return;
         }
-        log.info("直通下发: task={}#{}, type={}（不经 WCS 并发控制）",
-                step.getTaskNo(), step.getStepNo(), step.getStepType().getDesc());
+        log.info("直通下发: task={}#{}, class={}（不经 WCS 并发控制）",
+                step.getTaskNo(), step.getStepNo(),
+                step.getVehicleClass() != null ? step.getVehicleClass()
+                        : (step.getStepType() != null ? step.getStepType().name() : "?"));
         directExecutor.execute(() -> executor.executeStep(step));
     }
 
     /**
      * 定向提交：指定某台 AGV 执行步骤（点对点指定车任务专用）。
      *
-     * <p>与 {@link #submit(StepType, TaskStep)} 的区别：</p>
+     * <p>与 {@link #submit(String, TaskStep)} 的区别：</p>
      * <ul>
      *   <li>不参与空闲选车，绝不换车</li>
      *   <li>车辆忙碌时排入该车专属工作队列（先来后到），不进入共享队列</li>
@@ -220,7 +252,7 @@ public class AgvTaskQueue {
      * <p>RCS 自主分配模式（rcsAssign=true）下不做 busy 标记（该模式 busy 语义已放弃），
      * 直接投递到该车工作线程。</p>
      *
-     * @return false = 车辆不存在 / 类型不匹配 / executor 未设置（调用方需回滚任务）；
+     * @return false = 车辆不存在 / 品类不匹配 / executor 未设置（调用方需回滚任务）；
      *         true = 已投递（立即执行或排入该车队列）
      */
     public boolean submitTo(String agvId, TaskStep step) {
@@ -242,9 +274,11 @@ public class AgvTaskQueue {
             log.error("定向提交失败: 指定车辆不存在 agvId={}", agvId);
             return false;
         }
-        if (slot.type != step.getStepType()) {
-            log.error("定向提交失败: 车辆类型不匹配 agvId={}({}), stepType={}",
-                    agvId, slot.type.getDesc(), step.getStepType().getDesc());
+        String stepClass = step.getVehicleClass() != null ? step.getVehicleClass().trim().toUpperCase()
+                : (step.getStepType() != null ? step.getStepType().name() : null);
+        if (!slot.vehicleClass.equals(stepClass)) {
+            log.error("定向提交失败: 车辆品类不匹配 agvId={}({}), vehicleClass={}",
+                    agvId, typeLabel(slot.vehicleClass), stepClass);
             return false;
         }
 
@@ -252,8 +286,8 @@ public class AgvTaskQueue {
 
         // RCS 自主分配模式：不维护 busy 标记（该模式槽位 busy 语义已放弃），直接投递
         if (rcsAssign) {
-            log.info("定向指定车提交(RCS自主分配模式): agvId={}, task={}#{}, type={}",
-                    agvId, step.getTaskNo(), step.getStepNo(), slot.type.getDesc());
+            log.info("定向指定车提交(RCS自主分配模式): agvId={}, task={}#{}, class={}",
+                    agvId, step.getTaskNo(), step.getStepNo(), typeLabel(slot.vehicleClass));
             slot.worker.execute(() -> executor.executeStep(step));
             return true;
         }
@@ -261,7 +295,7 @@ public class AgvTaskQueue {
         // 旧模式：busy 标记控制"空闲选车"；本方法不参与选车，仅标记并投递
         boolean queued = !slot.busy.compareAndSet(false, true);
         log.info("定向指定车提交: agvId={}({}), task={}#{}, {}",
-                agvId, slot.type.getDesc(), step.getTaskNo(), step.getStepNo(),
+                agvId, typeLabel(slot.vehicleClass), step.getTaskNo(), step.getStepNo(),
                 queued ? "排入该车专属队列" : "立即执行");
         slot.worker.execute(() -> executor.executeStep(step));
         return true;
@@ -275,7 +309,8 @@ public class AgvTaskQueue {
         if (rcsAssign) {
             submitDirect(step);
         } else {
-            submit(step.getStepType(), step);
+            submit(step.getVehicleClass() != null ? step.getVehicleClass()
+                    : (step.getStepType() != null ? step.getStepType().name() : null), step);
         }
     }
 
@@ -328,18 +363,18 @@ public class AgvTaskQueue {
 
         // ===== RCS 自主分配模式：直通无槽位概念，仅通知空闲监听器（蓄单池预热） =====
         if (rcsAssign) {
-            log.debug("RCS自主分配模式，忽略槽位释放: type={}", slot.type.getDesc());
-            notifyAgvIdle(slot.type);
+            log.debug("RCS自主分配模式，忽略槽位释放: class={}", typeLabel(slot.vehicleClass));
+            notifyAgvIdle(slot.vehicleClass);
             return;
         }
 
-        ConcurrentLinkedDeque<TaskStep> queue = sharedQueues.get(slot.type);
+        ConcurrentLinkedDeque<TaskStep> queue = queueFor(slot.vehicleClass);
 
         // 1. 从共享队列取下一个任务
-        TaskStep next = selectNextStep(queue, slot.type, justFinishedTaskNo);
+        TaskStep next = selectNextStep(queue, slot.vehicleClass, justFinishedTaskNo);
         if (next != null) {
             next.setAssignedAgvId(agvId);
-            log.info("{} 取下一个步骤: task={}#{}", slot.type.getDesc(),
+            log.info("{} 取下一个步骤: task={}#{}", typeLabel(slot.vehicleClass),
                     next.getTaskNo(), next.getStepNo());
             doExecute(slot, next);
             return;
@@ -349,53 +384,56 @@ public class AgvTaskQueue {
         slot.busy.set(false);
 
         // 3. Double-check（防 Lost Wake-Up）
-        next = selectNextStep(queue, slot.type, justFinishedTaskNo);
+        next = selectNextStep(queue, slot.vehicleClass, justFinishedTaskNo);
         if (next != null && slot.busy.compareAndSet(false, true)) {
             next.setAssignedAgvId(agvId);
-            log.info("{} double-check 取到步骤: task={}#{}", slot.type.getDesc(),
+            log.info("{} double-check 取到步骤: task={}#{}", typeLabel(slot.vehicleClass),
                     next.getTaskNo(), next.getStepNo());
             doExecute(slot, next);
         } else {
-            log.debug("{} {} 标记为空闲", slot.type.getDesc(), agvId);
-            notifyAgvIdle(slot.type);
+            log.debug("{} {} 标记为空闲", typeLabel(slot.vehicleClass), agvId);
+            notifyAgvIdle(slot.vehicleClass);
         }
     }
 
     // ── 本改造新增：类型级空闲回调（StepExecutor 在 RCS 自主分配模式调用） ──
 
     /**
-     * 按类型通知空闲（RCS 自主分配模式下由 StepExecutor 调用）。
+     * 按品类通知空闲（RCS 自主分配模式下由 StepExecutor 调用）。
      * 直通模式无槽位/队列概念，仅触发空闲监听器（蓄单池预热链路）。
      *
-     * @param agvType            步骤类型
+     * <p>注意：与槽位级 {@link #onAgvIdle(String, String)}（参数为 agvId）区分命名，
+     * 避免 String 化后签名冲突。</p>
+     *
+     * @param vehicleClass       车辆品类
      * @param justFinishedTaskNo 刚完成步骤所属任务号（旧模式连续性用，直通模式忽略）
      */
-    public void onAgvIdle(StepType agvType, String justFinishedTaskNo) {
+    public void onAgvIdleForClass(String vehicleClass, String justFinishedTaskNo) {
         if (!rcsAssign) {
-            log.warn("onAgvIdle(type) 仅用于 RCS自主分配模式: type={}", agvType);
+            log.warn("onAgvIdleForClass 仅用于 RCS自主分配模式: class={}", vehicleClass);
             return;
         }
-        notifyAgvIdle(agvType);
+        notifyAgvIdle(vehicleClass != null ? vehicleClass.trim().toUpperCase() : null);
     }
 
     /**
      * 通知 AGV 空闲监听器（在 AGV 工作线程中同步调用，监听器应异步处理）
      */
-    private void notifyAgvIdle(StepType agvType) {
+    private void notifyAgvIdle(String vehicleClass) {
         AgvIdleListener listener = agvIdleListener;
         if (listener == null) {
             return;
         }
         try {
-            listener.onAgvIdle(agvType);
+            listener.onAgvIdle(vehicleClass);
         } catch (Exception e) {
-            log.warn("AGV空闲监听器异常: type={}", agvType, e);
+            log.warn("AGV空闲监听器异常: class={}", vehicleClass, e);
         }
     }
 
     // ── 巷道优先选择逻辑（与单台模式完全一致） ──
 
-    private TaskStep selectNextStep(ConcurrentLinkedDeque<TaskStep> queue, StepType agvType, String justFinishedTaskNo) {
+    private TaskStep selectNextStep(ConcurrentLinkedDeque<TaskStep> queue, String vehicleClass, String justFinishedTaskNo) {
         if (!aislePriorityEnabled) {
             // FIFO 模式：任务连续性优先（刚完成任务的同 taskNo 下一步优先）
             if (justFinishedTaskNo != null) {
@@ -403,7 +441,7 @@ public class AgvTaskQueue {
                     TaskStep s = it.next();
                     if (justFinishedTaskNo.equals(s.getTaskNo())) {
                         it.remove();
-                        log.info("{} 任务连续性优先(FIFO): task={}#{}", agvType.getDesc(), s.getTaskNo(), s.getStepNo());
+                        log.info("{} 任务连续性优先(FIFO): task={}#{}", typeLabel(vehicleClass), s.getTaskNo(), s.getStepNo());
                         return s;
                     }
                 }
@@ -434,18 +472,18 @@ public class AgvTaskQueue {
         if (starved != null) {
             queue.remove(starved);
             log.info("{} 防饥饿: task={}#{} 等待{}ms，强制出队",
-                    agvType.getDesc(), starved.getTaskNo(), starved.getStepNo(), maxWait);
+                    typeLabel(vehicleClass), starved.getTaskNo(), starved.getStepNo(), maxWait);
             return starved;
         }
 
         // 2. 任务连续性优先：刚完成任务的 AGV 空闲时，同 taskNo 的等待步骤优先。
-        //    仅在同类型队列内生效；队列里同 taskNo 步骤最多一个（步骤严格串行），
+        //    仅在同品类队列内生效；队列里同 taskNo 步骤最多一个（步骤严格串行），
         //    故等价于"同任务下一步"，不影响防饥饿与巷道优先的落点逻辑。
         if (justFinishedTaskNo != null) {
             for (TaskStep s : snapshot) {
                 if (justFinishedTaskNo.equals(s.getTaskNo())) {
                     queue.remove(s);
-                    log.info("{} 任务连续性优先: task={}#{}", agvType.getDesc(), s.getTaskNo(), s.getStepNo());
+                    log.info("{} 任务连续性优先: task={}#{}", typeLabel(vehicleClass), s.getTaskNo(), s.getStepNo());
                     return s;
                 }
             }
@@ -473,7 +511,7 @@ public class AgvTaskQueue {
         queue.remove(selected);
         long wait = now - selected.getEnqueuedAt();
         log.info("{} 巷道优先: 巷道={}, 该巷道排队={}, 总排队={}, 等待{}ms, task={}#{}",
-                agvType.getDesc(), bestAisle, maxCount, snapshot.size(), wait,
+                typeLabel(vehicleClass), bestAisle, maxCount, snapshot.size(), wait,
                 selected.getTaskNo(), selected.getStepNo());
         return selected;
     }
@@ -489,16 +527,16 @@ public class AgvTaskQueue {
 
     /** 潜伏AGV 是否有任意一台忙碌 */
     public boolean isLatentBusy() {
-        return isAnyBusy(StepType.LATENT);
+        return isAnyBusy(StepType.LATENT.name());
     }
 
     /** 搬运AGV 是否有任意一台忙碌 */
     public boolean isCarryBusy() {
-        return isAnyBusy(StepType.CARRY);
+        return isAnyBusy(StepType.CARRY.name());
     }
 
-    private boolean isAnyBusy(StepType type) {
-        List<String> ids = typeToAgvIds.get(type);
+    private boolean isAnyBusy(String vehicleClass) {
+        List<String> ids = typeToAgvIds.get(vehicleClass);
         if (ids == null) return false;
         for (String id : ids) {
             AgvSlot slot = slots.get(id);
@@ -507,16 +545,28 @@ public class AgvTaskQueue {
         return false;
     }
 
-    /** 获取某类型的共享队列长度 */
-    public int getQueueSize(StepType type) {
-        ConcurrentLinkedDeque<TaskStep> q = sharedQueues.get(type);
+    /** 获取某品类的共享队列长度 */
+    public int getQueueSize(String vehicleClass) {
+        ConcurrentLinkedDeque<TaskStep> q = vehicleClass != null ? sharedQueues.get(vehicleClass.trim().toUpperCase()) : null;
         return q != null ? q.size() : 0;
     }
 
-    /** 某类型 AGV 数量 */
-    public int getTypeCount(StepType type) {
-        List<String> ids = typeToAgvIds.get(type);
+    /** @deprecated 语义收窄为品类查询，新代码用 {@link #getQueueSize(String)} */
+    @Deprecated
+    public int getQueueSize(StepType type) {
+        return type != null ? getQueueSize(type.name()) : 0;
+    }
+
+    /** 某品类 AGV 数量 */
+    public int getTypeCount(String vehicleClass) {
+        List<String> ids = vehicleClass != null ? typeToAgvIds.get(vehicleClass.trim().toUpperCase()) : null;
         return ids != null ? ids.size() : 0;
+    }
+
+    /** @deprecated 语义收窄为品类查询，新代码用 {@link #getTypeCount(String)} */
+    @Deprecated
+    public int getTypeCount(StepType type) {
+        return type != null ? getTypeCount(type.name()) : 0;
     }
 
     // ── 热更新（由 SceneConfigService 同步场景配置） ──
@@ -544,13 +594,12 @@ public class AgvTaskQueue {
      */
     public List<AgvStatus> getFleetStatus() {
         List<AgvStatus> result = new ArrayList<>();
-        for (StepType type : StepType.values()) {
-            List<String> ids = typeToAgvIds.get(type);
-            if (ids == null) continue;
-            int qSize = getQueueSize(type);
-            for (String id : ids) {
+        for (Map.Entry<String, List<String>> e : typeToAgvIds.entrySet()) {
+            String vehicleClass = e.getKey();
+            int qSize = getQueueSize(vehicleClass);
+            for (String id : e.getValue()) {
                 AgvSlot slot = slots.get(id);
-                result.add(new AgvStatus(id, type, slot != null && slot.busy.get(), qSize));
+                result.add(new AgvStatus(id, vehicleClass, slot != null && slot.busy.get(), qSize));
             }
         }
         return result;
@@ -559,19 +608,19 @@ public class AgvTaskQueue {
     /** AGV 状态快照 */
     public static class AgvStatus {
         public final String agvId;
-        public final StepType type;
+        public final String vehicleClass;
         public final boolean busy;
         public final int sharedQueueSize;
 
-        AgvStatus(String agvId, StepType type, boolean busy, int sharedQueueSize) {
+        AgvStatus(String agvId, String vehicleClass, boolean busy, int sharedQueueSize) {
             this.agvId = agvId;
-            this.type = type;
+            this.vehicleClass = vehicleClass;
             this.busy = busy;
             this.sharedQueueSize = sharedQueueSize;
         }
 
         public String getTypeLabel() {
-            return type.getDesc();
+            return typeLabel(vehicleClass);
         }
     }
 
@@ -579,10 +628,10 @@ public class AgvTaskQueue {
 
     public void printQueueStatus() {
         StringBuilder sb = new StringBuilder();
-        for (StepType type : StepType.values()) {
-            ConcurrentLinkedDeque<TaskStep> q = sharedQueues.get(type);
-            if (q == null) continue;
-            List<String> ids = typeToAgvIds.get(type);
+        for (Map.Entry<String, ConcurrentLinkedDeque<TaskStep>> e : sharedQueues.entrySet()) {
+            String vehicleClass = e.getKey();
+            ConcurrentLinkedDeque<TaskStep> q = e.getValue();
+            List<String> ids = typeToAgvIds.get(vehicleClass);
             int busyCount = 0;
             if (ids != null) {
                 for (String id : ids) {
@@ -590,7 +639,7 @@ public class AgvTaskQueue {
                     if (s != null && s.busy.get()) busyCount++;
                 }
             }
-            sb.append(type.getDesc()).append(": 队列=").append(q.size())
+            sb.append(typeLabel(vehicleClass)).append(": 队列=").append(q.size())
                     .append(", 忙碌=").append(busyCount).append("/").append(ids != null ? ids.size() : 0);
             if (q.size() > 0) {
                 appendAisleSummary(sb, q);
@@ -659,7 +708,7 @@ public class AgvTaskQueue {
             return false;
         }
         slot.busy.set(false);
-        log.info("AGV强制空闲: {} (type={})", agvId, slot.type.getDesc());
+        log.info("AGV强制空闲: {} (class={})", agvId, typeLabel(slot.vehicleClass));
         return true;
     }
 
@@ -721,6 +770,7 @@ public class AgvTaskQueue {
     // ── AGV 空闲监听接口 ──
 
     public interface AgvIdleListener {
-        void onAgvIdle(StepType agvType);
+        /** @param vehicleClass 空闲 AGV 所属车辆品类 */
+        void onAgvIdle(String vehicleClass);
     }
 }
