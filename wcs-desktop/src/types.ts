@@ -148,12 +148,16 @@ export interface TaskPlan {
 
 /** 任务创建请求（运营端） */
 export interface TaskCreateRequest {
-  taskType: 'INBOUND' | 'OUTBOUND' | 'MOVE' | 'P2P';
+  taskType: 'INBOUND' | 'OUTBOUND' | 'MOVE' | 'P2P' | 'MULTI_POINT';
   fromCode: string;
   toCode?: string;
   maxHeight?: number;
-  /** 点对点任务：指定执行车辆 ID（如 CARRY-01） */
+  /** 点对点任务：指定执行车辆 ID（如 CARRY-01）；多点任务可选用（段间同车） */
   robotId?: string;
+  /** 多点任务：途经点+终点序列（不含 fromCode 起点，按经过顺序） */
+  waypoints?: string[];
+  /** 多点任务：车辆品类（可空默认 CARRY；指定 robotId 时以后者为准） */
+  vehicleClass?: string;
 }
 
 /** 通用操作结果 { success, message } */

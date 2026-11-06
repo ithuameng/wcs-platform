@@ -244,6 +244,62 @@ public class TaskCommandService {
         return result;
     }
 
+    // ================= 多点任务（S4 路线B） =================
+
+    /**
+     * 处理多点任务（WCS 侧拆分下发）：
+     * 点位序列拆分为连续 VEHICLE_MOVE 步骤，首段提交后由现有 advance 链自动推进。
+     *
+     * @param waypoints    点位序列（≥2 个，P0→P1→…→Pn）
+     * @param vehicleClass 车辆品类（可空，默认 CARRY；指定 robotId 时以车队配置推导为准）
+     * @param robotId      指定执行车辆（可空；非空时段间同车）
+     */
+    public Map<String, Object> processMultiPoint(String taskNo, java.util.List<String> waypoints,
+                                                 String vehicleClass, String robotId, TaskSource source) {
+        if (taskPlanStore.exists(taskNo))
+            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
+
+        TaskPlan plan = taskOrchestrator.buildMultiPointPlan(taskNo, waypoints, vehicleClass, robotId);
+        if (plan == null) {
+            String detail = taskOrchestrator.getLastFailureSummary();
+            throw new RuntimeException("多点任务编排失败: " + detail);
+        }
+        plan.setSource(source);
+
+        if (!taskPlanStore.savePlan(plan))
+            throw new RuntimeException("多点任务持久化失败: " + taskNo);
+
+        // 提交首段：指定车 → submitTo（失败回滚：取消计划 + 释放全部点位预锁）；
+        // 自主模式 → 按品类 submit（队列/直通由 rcs-assign 开关决定，同业务任务）
+        TaskStep firstStep = plan.getAllSteps().get(0);
+        try {
+            if (robotId != null && !robotId.isEmpty()) {
+                boolean submitted = agvTaskQueue.submitTo(robotId, firstStep);
+                if (!submitted) {
+                    throw new RuntimeException("指定车辆不可用（不存在或类型不匹配）: " + robotId);
+                }
+            } else {
+                agvTaskQueue.submit(firstStep.getVehicleClass(), firstStep);
+            }
+        } catch (Exception e) {
+            log.error("[多点] 首段提交失败，回滚: taskNo={}", taskNo, e);
+            taskPlanStore.cancelPlan(taskNo);
+            positionService.rollbackPositionsByTaskNo(taskNo);
+            throw new RuntimeException("多点任务提交失败: " + e.getMessage());
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("message", "多点任务已下发: " + taskNo
+                + " (" + String.join("→", waypoints) + ", " + plan.getTotalSteps() + " 段"
+                + (robotId != null && !robotId.isEmpty() ? ", 车辆=" + robotId : "") + ")");
+        result.put("taskNo", taskNo);
+        result.put("taskType", plan.getTaskType());
+        result.put("waypoints", waypoints);
+        result.put("totalSteps", plan.getTotalSteps());
+        return result;
+    }
+
     // ================= 任务取消 =================
 
     /**

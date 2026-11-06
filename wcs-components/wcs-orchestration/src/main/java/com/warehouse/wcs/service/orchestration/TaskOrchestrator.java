@@ -628,6 +628,156 @@ public class TaskOrchestrator {
         }
     }
 
+    // ==================== 多点任务（S4 路线B：WCS 侧拆分下发） ====================
+
+    /**
+     * 构建多点任务计划（S4 路线B）：
+     * 点位序列 P0→P1→…→Pn 拆分为 n 段连续 VEHICLE_MOVE 步骤（每段一次真实搬运，
+     * 中间点段间落地再取起），同属一个 TaskPlan，前段完成由现有 advance 链自动投递下段。
+     *
+     * <p>设计要点：</p>
+     * <ul>
+     *   <li>段=标准 VEHICLE_MOVE 步骤：重试/强制完成/取消/断点恢复/历史展示全部复用
+     *       现有机制，零新增运行时语义</li>
+     *   <li>编排时预锁全部点位（起点=携带态、其余=FREE）：段间中间点保持被本任务锁定，
+     *       其他任务无法抢占（Position.casLock 可重入，lockToken 均为 taskNo）</li>
+     *   <li>携带态自适应起点状态：HAS_RACK_GOODS=带货 / HAS_RACK=空架，整条链同一语义</li>
+     *   <li>robotId 可选：指定车时每段 requestData 携带 robotId，RCS 段间派同一台车；
+     *       不指定则每段由 RCS 按品类自主选车（B 路线固有限制：段间可能换车）</li>
+     * </ul>
+     *
+     * @param vehicleClass 车辆品类（大小写不敏感）；robotId 非空时以车队配置推导为准，
+     *                     两者均空时默认 CARRY
+     * @return 任务计划；失败返回 null（通过 getLastFailureReasons 查询原因）
+     */
+    public TaskPlan buildMultiPointPlan(String taskNo, List<String> waypoints,
+                                        String vehicleClass, String robotId) {
+        // 1. 入参校验
+        if (waypoints == null || waypoints.size() < 2) {
+            lastFailureReasons = Collections.singletonList("多点任务至少需要 2 个位置点");
+            return null;
+        }
+        List<String> points = new ArrayList<>();
+        for (String p : waypoints) {
+            if (p == null || p.trim().isEmpty()) {
+                lastFailureReasons = Collections.singletonList("多点任务存在空位置点");
+                return null;
+            }
+            String code = p.trim();
+            if (points.contains(code)) {
+                lastFailureReasons = Collections.singletonList(
+                        "多点任务位置点重复: " + code + "（同一点位只允许出现一次）");
+                return null;
+            }
+            points.add(code);
+        }
+
+        // 2. 车辆品类推导：指定车 > 显式品类 > 默认 CARRY
+        String vc;
+        if (robotId != null && !robotId.isEmpty()) {
+            vc = agvFleetConfig != null ? agvFleetConfig.classOfAgv(robotId) : null;
+            if (vc == null) {
+                lastFailureReasons = Collections.singletonList("指定车辆不存在于车队配置: " + robotId);
+                return null;
+            }
+        } else {
+            vc = (vehicleClass != null && !vehicleClass.trim().isEmpty())
+                    ? vehicleClass.trim().toUpperCase() : "CARRY";
+        }
+
+        // 3. 位置存在性 + 携带态推导（自适应起点状态，整条链同一语义）
+        List<Position> posList = new ArrayList<>(points.size());
+        for (String code : points) {
+            Position pos = positionService.getPosition(code);
+            if (pos == null) {
+                lastFailureReasons = Collections.singletonList("位置不存在: " + code);
+                return null;
+            }
+            posList.add(pos);
+        }
+
+        PositionState srcState = posList.get(0).getState();
+        final PositionState carry;
+        if (srcState == PositionState.HAS_RACK_GOODS) {
+            carry = PositionState.HAS_RACK_GOODS;   // 带货搬运
+        } else if (srcState == PositionState.HAS_RACK) {
+            carry = PositionState.HAS_RACK;         // 空架搬运
+        } else {
+            lastFailureReasons = Collections.singletonList(
+                    "起点状态不可搬运: " + points.get(0) + " 当前="
+                            + (srcState != null ? srcState.getDesc() : "未知"));
+            return null;
+        }
+
+        // 4. zone 合法性校验（after 状态 × 点位区域）：起点变 FREE，其余点段间承载携带态
+        for (int i = 0; i < points.size(); i++) {
+            PositionState after = (i == 0) ? PositionState.FREE : carry;
+            if (!PositionState.isValidForZone(after, posList.get(i).getZoneType())) {
+                lastFailureReasons = Collections.singletonList(String.format(
+                        "点位区域校验失败: %s(%s) 不允许 after=%s（多点链该点段间需承载 %s）",
+                        points.get(i), posList.get(i).getZoneCode(), after.getDesc(), carry.getDesc()));
+                return null;
+            }
+        }
+
+        // 5. 预锁全部点位：起点=srcState，其余=FREE（CAS 失败即整体失败，按 taskNo 回滚）
+        for (int i = 0; i < points.size(); i++) {
+            PositionState expect = (i == 0) ? srcState : PositionState.FREE;
+            if (!positionService.lockPosition(points.get(i), expect, taskNo)) {
+                positionService.rollbackPositionsByTaskNo(taskNo);
+                lastFailureReasons = Collections.singletonList(String.format(
+                        "点位预锁失败: %s 期望=%s 实际=%s lockedBy=%s",
+                        points.get(i), expect.getDesc(),
+                        posList.get(i).getState().getDesc(), posList.get(i).getLockedByTask()));
+                return null;
+            }
+        }
+
+        // 6. 拆分构建 n-1 段 VEHICLE_MOVE（构建异常回滚全部预锁）
+        try {
+            TaskPlan plan = new TaskPlan(taskNo);
+            plan.setTaskType("多点搬运");
+            plan.setFromCode(points.get(0));
+            plan.setToCode(points.get(points.size() - 1));
+
+            int segments = points.size() - 1;
+            for (int j = 1; j <= segments; j++) {
+                String from = points.get(j - 1);
+                String to = points.get(j);
+                // 段语义：起点段取走（expect=srcState→after FREE），中间段接力
+                // （from 段间已承载 carry），末段落定 carry
+                PositionState expectFrom = (j == 1) ? srcState : carry;
+                PositionState expectTo = PositionState.FREE;
+                PositionState afterFrom = PositionState.FREE;
+                PositionState afterTo = carry;
+
+                String stepId = StepBuilder.generateStepId();
+                // 指定车：每段 requestData 携带 robotId（RCS 段间派同一台车）；
+                // stepId 与 requestData.batchNumber 一致（RCS 回调按 batchNumber 匹配，同 P2P 约束）
+                String requestData = StepBuilder.buildRequestData(stepId, vc, from, to, null, robotId);
+
+                TaskStep step = new TaskStep(stepId, taskNo, j, StepKind.VEHICLE_MOVE, vc, null,
+                        from, to,
+                        expectFrom, expectTo, afterFrom, afterTo,
+                        requestData, null, null, null);
+                if (robotId != null && !robotId.isEmpty()) {
+                    step.setAssignedAgvId(robotId);
+                }
+                plan.addStep(step);
+            }
+
+            log.info("[多点] 任务编排成功: taskNo={}, 点位={}, 拆分 {} 段, 品类={}, robotId={}, 语义={}",
+                    taskNo, String.join("→", points), segments, vc,
+                    robotId != null ? robotId : "(RCS 自主)", carry == PositionState.HAS_RACK_GOODS ? "带货" : "空架");
+            return plan;
+        } catch (Exception e) {
+            positionService.rollbackPositionsByTaskNo(taskNo);
+            log.error("[多点] 任务构建异常，已回滚全部预锁: taskNo={}", taskNo, e);
+            lastFailureReasons = Collections.singletonList("多点任务构建异常: " + e.getMessage());
+            return null;
+        }
+    }
+
     /**
      * 根据车辆 ID 解析其车辆品类（S1 品类配置化：支持任意品类）。
      *

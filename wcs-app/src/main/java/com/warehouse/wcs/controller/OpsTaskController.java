@@ -101,8 +101,30 @@ public class OpsTaskController {
                     result = wmsTaskService.processP2P(taskNo, fromCode, toCode, robotId, TaskSource.SYSTEM);
                     break;
 
+                case "MULTI_POINT": {
+                    // 多点任务（S4）：waypoints 逗号分隔（如 "ST-A01-01-1,JT-01,DBJ-P1"），fromCode 作为首点
+                    String mpVehicleClass = params.get("vehicleClass");
+                    String mpRobotId = params.get("robotId");
+                    java.util.List<String> waypoints = new java.util.ArrayList<>();
+                    waypoints.add(fromCode.trim());
+                    if (!isEmpty(params.get("waypoints"))) {
+                        for (String p : params.get("waypoints").split(",")) {
+                            if (!isEmpty(p)) {
+                                waypoints.add(p.trim());
+                            }
+                        }
+                    }
+                    if (waypoints.size() < 2) {
+                        return error("多点任务至少需要 2 个位置点（fromCode + waypoints）");
+                    }
+                    log.info("[Ops-创建任务] MULTI_POINT taskNo={}, points={}, vehicleClass={}, robotId={}",
+                            taskNo, String.join("→", waypoints), mpVehicleClass, mpRobotId);
+                    result = wmsTaskService.processMultiPoint(taskNo, waypoints, mpVehicleClass, mpRobotId);
+                    break;
+                }
+
                 default:
-                    return error("不支持的任务类型: " + taskType + "（支持 INBOUND / OUTBOUND / MOVE / P2P）");
+                    return error("不支持的任务类型: " + taskType + "（支持 INBOUND / OUTBOUND / MOVE / P2P / MULTI_POINT）");
             }
 
             result.put("taskNo", taskNo);

@@ -317,6 +317,11 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
     taskStart.value = pos;
     if (agvList.value.length === 0) loadAgv();
     taskMsg.value = { text: `已选起点: ${pos.code}，请选择指定车辆并点击目标库位`, ok: true };
+  } else if (type === "MULTI_POINT") {
+    // 多点（S4）：右击位置 = 起点(P0)，依次点击追加途经点/终点（点已选点=从该点截断）
+    taskStart.value = pos;
+    taskWaypoints.value = [pos.code];
+    taskMsg.value = { text: `已选起点: ${pos.code}，继续点击追加途经点（≥2 个点后可提交）`, ok: true };
   }
 }
 
@@ -336,6 +341,7 @@ const creatingTask = ref(false);
 const taskType = ref<TaskCreateRequest["taskType"]>("INBOUND");
 const taskStart = ref<Position | null>(null);
 const taskEnd = ref<Position | null>(null);
+const taskWaypoints = ref<string[]>([]); // 多点任务点位序列（含起点）
 const taskMaxHeight = ref<number | null>(null);
 const taskSubmitting = ref(false);
 const taskMsg = ref({ text: "", ok: false });
@@ -358,6 +364,12 @@ async function loadAgv() {
 
 function isTaskSelected(p: Position): "start" | "end" | null {
   if (p._empty) return null;
+  if (taskType.value === "MULTI_POINT") {
+    const n = taskWaypoints.value.length;
+    if (n > 0 && taskWaypoints.value[0] === p.code) return "start";
+    if (n >= 2 && taskWaypoints.value[n - 1] === p.code) return "end";
+    return null;
+  }
   if (taskStart.value && taskStart.value.code === p.code) return "start";
   if (taskEnd.value && taskEnd.value.code === p.code) return "end";
   return null;
@@ -371,6 +383,24 @@ function handleCellClick(p: Position) {
     return;
   }
   if (p._empty) return;
+
+  // 多点任务（S4）：依次点击追加点位；点击已选点=从该点截断（起点不可移除）
+  if (taskType.value === "MULTI_POINT") {
+    const idx = taskWaypoints.value.indexOf(p.code);
+    if (idx > 0) {
+      taskWaypoints.value = taskWaypoints.value.slice(0, idx);
+    } else if (idx === -1) {
+      taskWaypoints.value.push(p.code);
+    }
+    const n = taskWaypoints.value.length;
+    taskMsg.value = {
+      text: n < 2
+        ? `已选起点: ${taskWaypoints.value[0]}，继续点击追加途经点`
+        : `已选 ${n} 点: ${taskWaypoints.value.join(" → ")}，可提交`,
+      ok: true,
+    };
+    return;
+  }
 
   // 点击已被选中的 -> 取消选中
   if (taskStart.value?.code === p.code) {
@@ -422,6 +452,7 @@ function handleCellClick(p: Position) {
 function resetTaskForm(clearMsg = false) {
   taskStart.value = null;
   taskEnd.value = null;
+  taskWaypoints.value = [];
   taskMaxHeight.value = null;
   taskRobotId.value = "";
   if (clearMsg) taskMsg.value = { text: "", ok: false };
@@ -463,6 +494,10 @@ async function submitTask() {
     taskMsg.value = { text: "请选择目标库位", ok: false };
     return;
   }
+  if (taskType.value === "MULTI_POINT" && taskWaypoints.value.length < 2) {
+    taskMsg.value = { text: "多点任务至少需要 2 个位置点", ok: false };
+    return;
+  }
   if (taskType.value === "P2P" && !taskRobotId.value) {
     taskMsg.value = { text: "请选择指定车辆", ok: false };
     return;
@@ -474,7 +509,11 @@ async function submitTask() {
       taskType: taskType.value,
       fromCode: taskStart.value.code,
     };
-    if (taskEnd.value) req.toCode = taskEnd.value.code;
+    if (taskType.value === "MULTI_POINT") {
+      req.waypoints = taskWaypoints.value.slice(1); // fromCode 已含起点
+    } else if (taskEnd.value) {
+      req.toCode = taskEnd.value.code;
+    }
     if (taskMaxHeight.value != null) req.maxHeight = taskMaxHeight.value;
     if (taskType.value === "P2P") req.robotId = taskRobotId.value;
 
@@ -902,9 +941,10 @@ function genMock(): Position[] {
           <option value="OUTBOUND">出库</option>
           <option value="MOVE">移库</option>
           <option value="P2P">点对点搬运</option>
+          <option value="MULTI_POINT">多点搬运</option>
         </select>
 
-        <template v-if="taskType !== 'OUTBOUND' && taskType !== 'P2P'">
+        <template v-if="taskType !== 'OUTBOUND' && taskType !== 'P2P' && taskType !== 'MULTI_POINT'">
           <label>限高 (mm)</label>
           <input
             type="number"
@@ -930,6 +970,11 @@ function genMock(): Position[] {
         <template v-if="taskStart">
           <span class="task-tag start">
             <i class="task-tag-dot s"></i>起点: {{ taskStart.code }}
+          </span>
+        </template>
+        <template v-if="taskType === 'MULTI_POINT' && taskWaypoints.length >= 2">
+          <span class="task-tag end">
+            <i class="task-tag-dot e"></i>共 {{ taskWaypoints.length }} 点 · 终点: {{ taskWaypoints[taskWaypoints.length - 1] }}
           </span>
         </template>
         <template v-if="taskEnd">
@@ -1254,6 +1299,13 @@ function genMock(): Position[] {
         <div class="ctx-task-body">
           <span class="ctx-task-label">点对点搬运</span>
           <span class="ctx-task-desc">指定车辆，从该库位搬到另一库位</span>
+        </div>
+      </button>
+      <button class="ctx-menu-item ctx-task move" @click="ctxQuickCreateTask('MULTI_POINT')">
+        <span class="ctx-task-icon"><ArrowRightLeft :size="16" /></span>
+        <div class="ctx-task-body">
+          <span class="ctx-task-label">多点搬运</span>
+          <span class="ctx-task-desc">依次选点，拆分为多段连续搬运</span>
         </div>
       </button>
       <div class="ctx-menu-sep" />

@@ -118,6 +118,18 @@ public class WmsTaskService {
         return taskCommandService.processP2P(taskNo, fromCode, toCode, robotId, source);
     }
 
+    /**
+     * 多点任务（S4 路线B）：点位序列拆分为连续 VEHICLE_MOVE 步骤下发。
+     *
+     * @param waypoints    点位序列（≥2 个）
+     * @param vehicleClass 车辆品类（可空，默认 CARRY）
+     * @param robotId      指定执行车辆（可空）
+     */
+    public Map<String, Object> processMultiPoint(String taskNo, java.util.List<String> waypoints,
+                                                 String vehicleClass, String robotId) {
+        return taskCommandService.processMultiPoint(taskNo, waypoints, vehicleClass, robotId, TaskSource.SYSTEM);
+    }
+
     // ================= 任务取消 =================
 
     public Map<String, Object> cancelTask(String taskNo) {
