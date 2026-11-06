@@ -1,0 +1,25 @@
+{
+  "comment": "上游→下游同步的排除规则（fnmatch 大小写不敏感）。命中即永不自动覆盖：这些文件各项目必然不同。",
+  "skip": [
+    "pom.xml",
+    "**/pom.xml",
+    "**/application*.yml",
+    "**/application*.yaml",
+    "**/application*.properties",
+    "**/*.sql",
+    "sync/*.json",
+    "sync/*.zip",
+    "sync/bat/**",
+    "sync/bat/_select_debug.log",
+    "skills/**",
+    "scripts/**",
+    "docs/**",
+    "README*",
+    "**/README*",
+    "wcs-desktop/package.json",
+    "wcs-desktop/package-lock.json",
+    "wcs-desktop/vite.config.*",
+    "wcs-desktop/tsconfig*.json",
+    "wcs-desktop/index.html"
+  ]
+}
