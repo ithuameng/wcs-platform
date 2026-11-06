@@ -152,27 +152,6 @@ onMounted(fetchList);
 
 <template>
   <div class="zt-page">
-    <!-- ========== 页面标题 ========== -->
-    <div class="page-header">
-      <div class="header-left">
-        <h2 class="page-title">
-          <Layers :size="22" class="title-icon" />
-          库区类型管理
-        </h2>
-        <span class="page-subtitle">管理库位的区域分类与状态约束</span>
-      </div>
-      <div class="header-right">
-        <button class="btn btn-ghost" @click="handleReload" :disabled="reloading">
-          <RefreshCw :size="14" :class="{ spin: reloading }" />
-          <span>刷新缓存</span>
-        </button>
-        <button class="btn btn-primary" @click="openNew">
-          <Plus :size="16" />
-          <span>新建区域</span>
-        </button>
-      </div>
-    </div>
-
     <div v-if="reloadMsg" class="reload-toast">
       <CheckCircle2 :size="14" />
       {{ reloadMsg }}
@@ -247,6 +226,16 @@ onMounted(fetchList);
         <button class="chip chip-buf" :class="{ on: categoryFilter === 'BUFFER' }" @click="categoryFilter = categoryFilter === 'BUFFER' ? '' : 'BUFFER'">缓存区</button>
         <button class="chip chip-dock" :class="{ on: categoryFilter === 'DOCK' }" @click="categoryFilter = categoryFilter === 'DOCK' ? '' : 'DOCK'">接驳位</button>
         <button class="chip chip-sto" :class="{ on: categoryFilter === 'STORAGE' }" @click="categoryFilter = categoryFilter === 'STORAGE' ? '' : 'STORAGE'">存储区</button>
+      </div>
+      <div class="toolbar-actions">
+        <button class="btn btn-ghost" @click="handleReload" :disabled="reloading">
+          <RefreshCw :size="14" :class="{ spin: reloading }" />
+          <span>刷新缓存</span>
+        </button>
+        <button class="btn btn-primary" @click="openNew">
+          <Plus :size="16" />
+          <span>新建区域</span>
+        </button>
       </div>
     </div>
 
@@ -429,36 +418,14 @@ onMounted(fetchList);
 /* 外边距统一由 App.vue 的 .content（18px 22px）提供，
    这里只补一点垂直留白，与 AisleDockConfig 保持一致 */
 .zt-page {
-  padding: 16px 0;
+  padding: 0;
+  margin-top: 1px;
   height: 100%;
   display: flex;
   flex-direction: column;
   overflow: auto;
   gap: 16px;
 }
-
-/* ==================== 页面标题 ==================== */
-.page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 4px;
-}
-.header-left { display: flex; flex-direction: column; gap: 4px; }
-.page-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--text);
-  margin: 0;
-  letter-spacing: -0.3px;
-}
-.title-icon { color: var(--primary); }
-.page-subtitle { font-size: 13px; color: var(--text-muted); }
-.header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
 .reload-toast {
   display: inline-flex;
@@ -576,6 +543,13 @@ onMounted(fetchList);
   background: var(--surface);
   color: var(--primary);
   box-shadow: 0 1px 3px rgba(0,0,0,.06);
+}
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 /* ==================== 表格容器 ==================== */
@@ -1036,13 +1010,12 @@ onMounted(fetchList);
   .stats-row { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 768px) {
-  .zt-page { padding: 12px 0; }
+  .zt-page { padding: 0; margin-top: -3px; }
   .stats-row { grid-template-columns: repeat(2, 1fr); }
-  .page-header { flex-direction: column; }
-  .header-right { align-self: stretch; justify-content: flex-end; }
   .toolbar { flex-direction: column; align-items: stretch; }
   .search-inp { width: 100%; }
   .filter-chips { overflow-x: auto; }
+  .toolbar-actions { align-self: flex-end; margin-left: 0; }
   .form-row { flex-direction: column; }
 }
 </style>

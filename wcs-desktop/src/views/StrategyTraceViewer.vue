@@ -1,37 +1,5 @@
 <template>
   <div class="strategy-trace-viewer">
-    <!-- Header -->
-    <div class="page-header">
-      <div class="header-left">
-        <div class="header-icon">
-          <Activity :size="22" />
-        </div>
-        <div class="header-title">
-          <h2>编排策略追踪</h2>
-          <p>策略链执行全链路决策分析</p>
-        </div>
-      </div>
-      <div class="header-badges">
-        <span class="capacity-badge">{{ records.length }}/{{ capacity }}</span>
-        <div class="header-actions">
-          <div class="live-indicator" :class="{ active: autoRefresh }">
-            <span class="live-dot"></span>
-            <span class="live-text">{{ autoRefresh ? '自动刷新' : '已暂停' }}</span>
-          </div>
-          <button class="icon-btn" @click="toggleAutoRefresh" :title="autoRefresh ? '暂停刷新' : '启用自动刷新'">
-            <Pause v-if="autoRefresh" :size="18" />
-            <Play v-else :size="18" />
-          </button>
-          <button class="icon-btn" @click="refresh" title="立即刷新">
-            <RotateCw :size="18" :class="{ spin: loading }" />
-          </button>
-          <button class="icon-btn danger" @click="clearTraces" title="清空记录">
-            <Trash2 :size="18" />
-          </button>
-        </div>
-      </div>
-    </div>
-
     <!-- KPI Cards -->
     <div class="kpi-grid">
       <div class="kpi-card primary">
@@ -117,16 +85,38 @@
         </button>
       </div>
 
-      <div class="search-box">
-        <Search :size="16" />
-        <input
-          v-model="filterTaskNo"
-          placeholder="搜索任务编号..."
-          @keyup.enter="fetchTraces"
-        />
-        <button v-if="filterTaskNo" class="clear-search" @click="filterTaskNo = ''">
-          <X :size="14" />
-        </button>
+      <div class="filters-right">
+        <div class="search-box">
+          <Search :size="16" />
+          <input
+            v-model="filterTaskNo"
+            placeholder="搜索任务编号..."
+            @keyup.enter="fetchTraces"
+          />
+          <button v-if="filterTaskNo" class="clear-search" @click="filterTaskNo = ''">
+            <X :size="14" />
+          </button>
+        </div>
+
+        <span class="capacity-badge">{{ records.length }}/{{ capacity }}</span>
+
+        <div class="live-indicator" :class="{ active: autoRefresh }">
+          <span class="live-dot"></span>
+          <span class="live-text">{{ autoRefresh ? '自动刷新' : '已暂停' }}</span>
+        </div>
+
+        <div class="header-actions">
+          <button class="icon-btn" @click="toggleAutoRefresh" :title="autoRefresh ? '暂停刷新' : '启用自动刷新'">
+            <Pause v-if="autoRefresh" :size="18" />
+            <Play v-else :size="18" />
+          </button>
+          <button class="icon-btn" @click="refresh" title="立即刷新">
+            <RotateCw :size="18" :class="{ spin: loading }" />
+          </button>
+          <button class="icon-btn danger" @click="clearTraces" title="清空记录">
+            <Trash2 :size="18" />
+          </button>
+        </div>
       </div>
     </div>
 
@@ -366,7 +356,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import {
   Search, RotateCw, Trash2, ChevronDown,
   CheckCircle, XCircle, Clock, Loader,
-  Activity, Database, TrendingUp, Timer, GitBranch,
+  Database, TrendingUp, Timer, GitBranch,
   MapPin, ArrowRight, Layers, AlertTriangle, Gauge,
   Target, Play, Pause, X
 } from "lucide-vue-next";
@@ -599,48 +589,11 @@ onUnmounted(() => {
   color: var(--text);
 }
 
-/* Header */
-.page-header {
+/* Toolbar (右侧工具组) */
+.filters-right {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.header-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--primary), var(--primary-light, #60a5fa));
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6px 20px rgba(59, 130, 246, 0.25);
-}
-
-.header-title h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.header-title p {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.header-badges {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .capacity-badge {
@@ -1696,12 +1649,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
-  .page-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-
   .kpi-grid {
     grid-template-columns: 1fr;
   }
@@ -1713,6 +1660,10 @@ onUnmounted(() => {
   }
 
   .filter-chips {
+    flex-wrap: wrap;
+  }
+
+  .filters-right {
     flex-wrap: wrap;
   }
 

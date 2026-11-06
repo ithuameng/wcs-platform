@@ -756,7 +756,7 @@ function demoData() {
 <style scoped>
 /* ===== 页面 ===== */
 .adc-page {
-  padding: 16px 0;
+  padding: 1px 0;
   height: 100%;
   overflow: auto;
 }
