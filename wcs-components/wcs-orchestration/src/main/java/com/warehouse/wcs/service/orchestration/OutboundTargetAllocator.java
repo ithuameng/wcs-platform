@@ -1,0 +1,172 @@
+package com.warehouse.wcs.service.orchestration;
+
+import com.warehouse.wcs.model.*;
+import com.warehouse.wcs.service.position.PositionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * 出库目标位分配（Spring Bean）。
+ *
+ * <p>供蓄单池（OrderPoolOrchestrator）在入池前调用：自动预分配目标缓存区位置，
+ * 或校验并锁定 WMS 指定的目标位置。校验口径与 {@link StrategyChainPlanner}
+ * 的出库编排保持一致。</p>
+ */
+@Component
+public class OutboundTargetAllocator {
+
+    private static final Logger log = LoggerFactory.getLogger(OutboundTargetAllocator.class);
+
+    private final PositionService positionService;
+    private final SceneRouter sceneRouter;
+    private final FlowRuleSupport flowRuleSupport;
+    private final OrchestrationFailureContext failureContext;
+
+    @Autowired
+    public OutboundTargetAllocator(PositionService positionService,
+                                   SceneRouter sceneRouter,
+                                   FlowRuleSupport flowRuleSupport,
+                                   OrchestrationFailureContext failureContext) {
+        this.positionService = positionService;
+        this.sceneRouter = sceneRouter;
+        this.flowRuleSupport = flowRuleSupport;
+        this.failureContext = failureContext;
+    }
+
+    /**
+     * 为出库任务预分配目标缓存区位置（供蓄单池入池前调用）。
+     *
+     * 目标区域从 SceneConfig.taskFlowRules 读取，不再硬编码 OUTBOUND_BUFFER。
+     */
+    public String preAllocateOutboundBuffer(String storageCode, String taskNo) {
+        String storageAisle = positionService.getAisleCode(storageCode);
+        Position storagePos = positionService.getPosition(storageCode);
+        Integer storageRowNo = storagePos != null ? storagePos.getRowNo() : null;
+
+        // 从配置获取目标区域
+        SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
+        TaskFlowRules.FlowRule rule = flowRuleSupport.getOutboundFlowRule(scene);
+        String targetZoneCode = rule != null ? rule.getTargetZone() : "OUTBOUND_BUFFER";
+        ZoneType targetZone = flowRuleSupport.getZoneType(targetZoneCode, ZoneType.OUTBOUND_BUFFER);
+
+        boolean isDirect = sceneRouter != null
+                ? sceneRouter.isDirectAisle(storageAisle, storageRowNo)
+                : false;
+
+        // 无空架直运：由场景配置的 noRackMode / NO_DOCK 决定
+        boolean isNoRack = isDirect && sceneRouter != null && sceneRouter.isNoRackMode();
+
+        PositionState targetState = isNoRack ? PositionState.FREE
+                : isDirect ? PositionState.HAS_RACK
+                  : PositionState.FREE;
+
+        // 直运出库优先用预留区 HAS_RACK，找不到则兜底普通出库区
+        Position pos = null;
+        if (isDirect && !isNoRack) {
+            pos = positionService.findAndLockByCodeAscending(
+                    ZoneType.OUTBOUND_RACK_BUFFER, targetState, taskNo, null);
+            if (pos != null) {
+                targetZone = ZoneType.OUTBOUND_RACK_BUFFER;
+                log.info("[出库预分配] 直运优先使用预留区: {}", pos.getPositionCode());
+            }
+        }
+        if (pos == null) {
+            pos = positionService.findAndLockByCodeAscending(
+                    targetZone, targetState, taskNo, null);
+        }
+        if (pos == null) {
+            log.warn("[出库预分配] {} 无可用位置: zone={}, state={}, taskNo={}",
+                    isDirect ? "直运" : "普通", targetZoneCode, targetState.name(), taskNo);
+            return null;
+        }
+
+        log.info("[出库预分配] {} 已锁定 {}: {}, taskNo={}, aisle={}, state={}",
+                isDirect ? "直运" : "普通",
+                targetState == PositionState.HAS_RACK ? "HAS_RACK" : "FREE",
+                pos.getPositionCode(), taskNo, storageAisle, targetState.name());
+        return pos.getPositionCode();
+    }
+
+    /**
+     * 校验并锁定 WMS 指定的出库目标位置（蓄单池入池时调用）。
+     * <p>
+     * 校验口径与 {@link #preAllocateOutboundBuffer} / {@link StrategyChainPlanner#buildOutboundPlan} 保持一致：
+     * <ul>
+     *   <li>直运巷道 → 期望 HAS_RACK，区域允许 OUTBOUND_RACK_BUFFER 或规则 targetZone</li>
+     *   <li>无架直运 / 普通出库 → 期望 FREE，区域必须为规则 targetZone（默认 OUTBOUND_BUFFER）</li>
+     * </ul>
+     * 校验通过后对该位置执行 CAS 预锁（任务执行时 {@code tryLockSourceTarget} 再锁为可重入幂等）。
+     *
+     * @param targetCode  WMS 指定的目标位置
+     * @param storageCode 出库源位
+     * @param taskNo      任务号
+     * @return 校验通过返回 targetCode；失败返回 null 并通过 {@link #getLastFailureSummary()} 记录原因
+     */
+    public String validateAndLockOutboundTarget(String targetCode, String storageCode, String taskNo) {
+        Position targetPos = positionService.getPosition(targetCode);
+        if (targetPos == null) {
+            failureContext.setSingleFailureReason("WMS 指定目标位置不存在: " + targetCode);
+            return null;
+        }
+
+        SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
+        TaskFlowRules.FlowRule rule = flowRuleSupport.getOutboundFlowRule(scene);
+        String targetZoneCode = rule != null ? rule.getTargetZone() : "OUTBOUND_BUFFER";
+        ZoneType targetZone = flowRuleSupport.getZoneType(targetZoneCode, ZoneType.OUTBOUND_BUFFER);
+
+        String storageAisle = positionService.getAisleCode(storageCode);
+        Position storagePos = positionService.getPosition(storageCode);
+        Integer storageRowNo = storagePos != null ? storagePos.getRowNo() : null;
+        boolean isDirect = sceneRouter != null
+                ? sceneRouter.isDirectAisle(storageAisle, storageRowNo)
+                : false;
+        boolean isNoRack = isDirect && sceneRouter != null && sceneRouter.isNoRackMode();
+
+        PositionState targetState = isNoRack ? PositionState.FREE
+                : isDirect ? PositionState.HAS_RACK
+                  : PositionState.FREE;
+
+        // 区域校验：直运允许预留区或规则目标区；普通/无架直运必须为规则目标区
+        // 允许目标区域列表：规则 targetZones，未配置时兜底默认出库区
+        List<String> allowedZones = (rule != null && rule.getTargetZones() != null
+                && !rule.getTargetZones().isEmpty())
+                ? rule.getTargetZones()
+                : Collections.singletonList(targetZone.name());
+        String actualZoneName = targetPos.getZoneType().name();
+        boolean zoneOk;
+        if (isDirect && !isNoRack) {
+            zoneOk = targetPos.getZoneType() == ZoneType.OUTBOUND_RACK_BUFFER
+                    || allowedZones.contains(actualZoneName);
+        } else {
+            zoneOk = targetPos.getZoneType() == targetZone;
+        }
+        if (!zoneOk) {
+            failureContext.setSingleFailureReason(String.format(
+                    "WMS 指定目标位置区域不符: %s 期望区域=%s 实际区域=%s",
+                    targetCode, String.join(",", allowedZones), targetPos.getZoneCode()));
+            return null;
+        }
+
+        // 状态 CAS 锁定（可重入：触发编排时 tryLockSourceTarget 再锁幂等）
+        if (!positionService.lockPosition(targetCode, targetState, taskNo)) {
+            failureContext.setSingleFailureReason(String.format(
+                    "WMS 指定目标位置状态不符合: %s 期望=%s 实际=%s lockedBy=%s",
+                    targetCode, targetState.name(), targetPos.getState().name(),
+                    targetPos.getLockedByTask()));
+            return null;
+        }
+        log.info("[出库目标位] WMS 指定目标位已校验并锁定: {} (区域={}, 期望状态={}), taskNo={}",
+                targetCode, targetPos.getZoneCode(), targetState.name(), taskNo);
+        return targetCode;
+    }
+
+    /** 获取最近一次编排的失败原因摘要文本（适合直接展示） */
+    public String getLastFailureSummary() {
+        return failureContext.getLastFailureSummary();
+    }
+}
