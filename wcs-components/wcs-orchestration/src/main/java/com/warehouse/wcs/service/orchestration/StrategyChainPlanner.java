@@ -211,7 +211,8 @@ public class StrategyChainPlanner {
             boolean autoAllocated = false;
             if (targetBufferCode == null || targetBufferCode.isEmpty()) {
                 OutboundTargetAllocator.AllocatedTarget allocated =
-                        targetAllocator.autoAllocateOutboundBuffer(taskNo, isDirect, isNoRackDirect, targetZone, targetState);
+                        targetAllocator.autoAllocateOutboundBuffer(taskNo, storageCode, storageAisle, storageRowNo,
+                                isDirect, isNoRackDirect, targetZone, targetState);
                 if (allocated == null) {
                     log.error("[出库-直运] 自动分配{}失败：无 {} 位置可用", targetZoneCode, targetState.name());
                     failureContext.setLastOutboundTargetNoFree(true);
@@ -266,7 +267,8 @@ public class StrategyChainPlanner {
         boolean autoAllocated = false;
         if (targetBufferCode == null || targetBufferCode.isEmpty()) {
             OutboundTargetAllocator.AllocatedTarget allocated =
-                    targetAllocator.autoAllocateOutboundBuffer(taskNo, false, false, targetZone, targetExpect);
+                    targetAllocator.autoAllocateOutboundBuffer(taskNo, storageCode, storageAisle, storageRowNo,
+                            false, false, targetZone, targetExpect);
             if (allocated == null) {
                 log.error("[出库] 自动分配{}失败：无 {} 位置可用", targetZoneCode, targetExpect.name());
                 failureContext.setLastOutboundTargetNoFree(true);

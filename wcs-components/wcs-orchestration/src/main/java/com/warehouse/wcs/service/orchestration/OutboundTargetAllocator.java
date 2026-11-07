@@ -1,14 +1,19 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.model.*;
+import com.warehouse.wcs.service.orchestration.spi.TargetAllocationContext;
+import com.warehouse.wcs.service.orchestration.spi.TargetAllocatorSpi;
 import com.warehouse.wcs.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * 出库目标位分配（Spring Bean）。
@@ -16,6 +21,9 @@ import java.util.List;
  * <p>供蓄单池（OrderPoolOrchestrator）在入池前调用：自动预分配目标缓存区位置，
  * 或校验并锁定 WMS 指定的目标位置。校验口径与 {@link StrategyChainPlanner}
  * 的出库编排保持一致。</p>
+ *
+ * <p>自动分配的选位规则支持项目定制：注册 {@link TargetAllocatorSpi} 插件
+ * （按 priority 升序尝试，首个非 null 即终局），无插件或全部放弃时回退内置默认逻辑。</p>
  */
 @Component
 public class OutboundTargetAllocator {
@@ -26,16 +34,19 @@ public class OutboundTargetAllocator {
     private final SceneRouter sceneRouter;
     private final FlowRuleSupport flowRuleSupport;
     private final OrchestrationFailureContext failureContext;
+    private final ObjectProvider<TargetAllocatorSpi> allocatorSpiProvider;
 
     @Autowired
     public OutboundTargetAllocator(PositionService positionService,
                                    SceneRouter sceneRouter,
                                    FlowRuleSupport flowRuleSupport,
-                                   OrchestrationFailureContext failureContext) {
+                                   OrchestrationFailureContext failureContext,
+                                   ObjectProvider<TargetAllocatorSpi> allocatorSpiProvider) {
         this.positionService = positionService;
         this.sceneRouter = sceneRouter;
         this.flowRuleSupport = flowRuleSupport;
         this.failureContext = failureContext;
+        this.allocatorSpiProvider = allocatorSpiProvider;
     }
 
     // ==================== 共享口径（唯一实现，StrategyChainPlanner 出库编排复用） ====================
@@ -52,15 +63,49 @@ public class OutboundTargetAllocator {
     }
 
     /**
-     * 自动分配出库目标缓存位（唯一实现，StrategyChainPlanner 与蓄单池共用）：
+     * 自动分配出库目标缓存位（唯一实现，StrategyChainPlanner 与蓄单池共用）。
+     *
+     * <p>Phase 1 — SPI 插件链（项目定制选位）：按 priority 升序依次尝试，
+     * 首个返回非 null 即终局；返回的候选位由本方法按 targetState CAS 锁定
+     * （同任务重复锁定幂等可重入），锁定失败视为放弃继续下一插件，插件异常捕获跳过。</p>
+     *
+     * <p>Phase 2 — 内置默认逻辑（无插件或全部放弃时）：</p>
      * <ul>
      *   <li>直运非无架：优先预留区 OUTBOUND_RACK_BUFFER，找不到兜底 targetZone</li>
      *   <li>无架直运 / 普通出库：直接在 targetZone 内按编码升序分配</li>
      * </ul>
+     *
      * 分配成功即完成 CAS 锁定；无可用位置返回 null（调用方负责写失败原因）。
      */
-    public AllocatedTarget autoAllocateOutboundBuffer(String taskNo, boolean isDirect, boolean isNoRackDirect,
+    public AllocatedTarget autoAllocateOutboundBuffer(String taskNo, String storageCode, String storageAisle,
+                                                      Integer storageRowNo, boolean isDirect, boolean isNoRackDirect,
                                                       ZoneType targetZone, PositionState targetState) {
+        // Phase 1：SPI 插件链
+        for (TargetAllocatorSpi spi : sortedSpiChain()) {
+            String candidate;
+            try {
+                candidate = spi.allocate(new TargetAllocationContext(
+                        taskNo, storageCode, storageAisle, storageRowNo,
+                        isDirect, isNoRackDirect, targetZone, targetState));
+            } catch (Exception e) {
+                log.error("[出库-选位] SPI {} 执行异常，跳过", spi.name(), e);
+                continue;
+            }
+            if (candidate == null) {
+                continue;
+            }
+            if (!positionService.lockPosition(candidate, targetState, taskNo)) {
+                log.warn("[出库-选位] SPI {} 返回的 {} 锁定失败(状态不符或已被占)，继续下一插件", spi.name(), candidate);
+                continue;
+            }
+            Position pos = positionService.getPosition(candidate);
+            ZoneType actualZone = pos != null ? pos.getZoneType() : targetZone;
+            log.info("[出库-选位] SPI {} 选定目标位: {} (区域={}, 状态={})",
+                    spi.name(), candidate, actualZone.getDesc(), targetState.name());
+            return new AllocatedTarget(candidate, actualZone);
+        }
+
+        // Phase 2：内置默认逻辑
         // 直运出库优先用预留区，找不到则兜底 targetZone
         Position pos = null;
         ZoneType actualZone = targetZone;
@@ -80,6 +125,13 @@ public class OutboundTargetAllocator {
             return null;
         }
         return new AllocatedTarget(pos.getPositionCode(), actualZone);
+    }
+
+    /** SPI 插件链：按 priority 升序（priority() 优先于 Spring @Order） */
+    private List<TargetAllocatorSpi> sortedSpiChain() {
+        return allocatorSpiProvider.orderedStream()
+                .sorted(Comparator.comparingInt(TargetAllocatorSpi::priority))
+                .collect(Collectors.toList());
     }
 
     /**
@@ -120,7 +172,8 @@ public class OutboundTargetAllocator {
                 : isDirect ? PositionState.HAS_RACK
                   : PositionState.FREE;
 
-        AllocatedTarget allocated = autoAllocateOutboundBuffer(taskNo, isDirect, isNoRack, targetZone, targetState);
+        AllocatedTarget allocated = autoAllocateOutboundBuffer(taskNo, storageCode, storageAisle, storageRowNo,
+                isDirect, isNoRack, targetZone, targetState);
         if (allocated == null) {
             log.warn("[出库预分配] {} 无可用位置: zone={}, state={}, taskNo={}",
                     isDirect ? "直运" : "普通", targetZoneCode, targetState.name(), taskNo);
