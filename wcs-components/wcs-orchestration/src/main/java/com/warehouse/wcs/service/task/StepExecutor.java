@@ -26,6 +26,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -71,6 +72,9 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
 
     /** RCS 异常 status=6 后等待恢复的步骤（key=batchNumber），status=4 可从此恢复 */
     private final Map<String, TaskStep> recoverySteps = new ConcurrentHashMap<>();
+
+    /** 发生过「TO位解锁失败→回锁FROM」补偿的步骤（key=stepId），任务完成时定向释放其补偿锁 */
+    private final Set<String> compensatedSteps = ConcurrentHashMap.newKeySet();
 
     public StepExecutor(PositionService positionService,
                         AgvTaskQueue agvTaskQueue,
@@ -472,6 +476,9 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 String lockToken = step.lockToken(step.getFromPosition());
                 boolean rolledBack = positionService.lockPosition(
                         step.getFromPosition(), step.getAfterFromState(), lockToken);
+                if (rolledBack) {
+                    compensatedSteps.add(step.getStepId()); // 登记补偿锁，任务完成时定向释放
+                }
                 log.error("状态不一致补偿: TO位解锁失败，已回锁FROM={} → LOCKED (rollback={})",
                         step.getFromPosition(), rolledBack);
                 log.error("需人工干预: taskNo={} stepNo={}", step.getTaskNo(), step.getStepNo());
@@ -622,7 +629,9 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 return;
             }
             for (TaskStep s : plan.getAllSteps()) {
-                if (!isPickupDone(s)) {
+                // 只处理真正发生过补偿回锁的步骤：
+                // 正常完成的步骤 FROM 位已在取货完成时释放，再试解锁只会产生误导性 WARN
+                if (!compensatedSteps.remove(s.getStepId())) {
                     continue;
                 }
                 if (s.getFromPosition() == null || s.getAfterFromState() == null) {
