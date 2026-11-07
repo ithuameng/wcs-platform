@@ -38,6 +38,61 @@ public class OutboundTargetAllocator {
         this.failureContext = failureContext;
     }
 
+    // ==================== 共享口径（唯一实现，StrategyChainPlanner 出库编排复用） ====================
+
+    /** 自动分配结果：位置编码 + 实际生效目标区域（直运预留区优先时区域会被覆盖） */
+    public static class AllocatedTarget {
+        public final String code;
+        public final ZoneType zone;
+
+        public AllocatedTarget(String code, ZoneType zone) {
+            this.code = code;
+            this.zone = zone;
+        }
+    }
+
+    /**
+     * 自动分配出库目标缓存位（唯一实现，StrategyChainPlanner 与蓄单池共用）：
+     * <ul>
+     *   <li>直运非无架：优先预留区 OUTBOUND_RACK_BUFFER，找不到兜底 targetZone</li>
+     *   <li>无架直运 / 普通出库：直接在 targetZone 内按编码升序分配</li>
+     * </ul>
+     * 分配成功即完成 CAS 锁定；无可用位置返回 null（调用方负责写失败原因）。
+     */
+    public AllocatedTarget autoAllocateOutboundBuffer(String taskNo, boolean isDirect, boolean isNoRackDirect,
+                                                      ZoneType targetZone, PositionState targetState) {
+        // 直运出库优先用预留区，找不到则兜底 targetZone
+        Position pos = null;
+        ZoneType actualZone = targetZone;
+        if (isDirect && !isNoRackDirect) {
+            pos = positionService.findAndLockByCodeAscending(
+                    ZoneType.OUTBOUND_RACK_BUFFER, targetState, taskNo, null);
+            if (pos != null) {
+                actualZone = ZoneType.OUTBOUND_RACK_BUFFER;
+                log.info("[出库-直运] 优先使用预留区: {}", pos.getPositionCode());
+            }
+        }
+        if (pos == null) {
+            pos = positionService.findAndLockByCodeAscending(
+                    targetZone, targetState, taskNo, null);
+        }
+        if (pos == null) {
+            return null;
+        }
+        return new AllocatedTarget(pos.getPositionCode(), actualZone);
+    }
+
+    /**
+     * 统一计算出库允许目标区域列表：规则 targetZones，未配置时兜底规则默认区域。
+     * 指定目标位区域校验口径的唯一来源：StrategyChainPlanner 与 {@link #validateAndLockOutboundTarget} 共用，
+     * 避免双份实现漂移。
+     */
+    public List<String> resolveAllowedTargetZones(TaskFlowRules.FlowRule rule, ZoneType defaultTargetZone) {
+        return (rule != null && rule.getTargetZones() != null && !rule.getTargetZones().isEmpty())
+                ? rule.getTargetZones()
+                : Collections.singletonList(defaultTargetZone.name());
+    }
+
     /**
      * 为出库任务预分配目标缓存区位置（供蓄单池入池前调用）。
      *
@@ -65,21 +120,8 @@ public class OutboundTargetAllocator {
                 : isDirect ? PositionState.HAS_RACK
                   : PositionState.FREE;
 
-        // 直运出库优先用预留区 HAS_RACK，找不到则兜底普通出库区
-        Position pos = null;
-        if (isDirect && !isNoRack) {
-            pos = positionService.findAndLockByCodeAscending(
-                    ZoneType.OUTBOUND_RACK_BUFFER, targetState, taskNo, null);
-            if (pos != null) {
-                targetZone = ZoneType.OUTBOUND_RACK_BUFFER;
-                log.info("[出库预分配] 直运优先使用预留区: {}", pos.getPositionCode());
-            }
-        }
-        if (pos == null) {
-            pos = positionService.findAndLockByCodeAscending(
-                    targetZone, targetState, taskNo, null);
-        }
-        if (pos == null) {
+        AllocatedTarget allocated = autoAllocateOutboundBuffer(taskNo, isDirect, isNoRack, targetZone, targetState);
+        if (allocated == null) {
             log.warn("[出库预分配] {} 无可用位置: zone={}, state={}, taskNo={}",
                     isDirect ? "直运" : "普通", targetZoneCode, targetState.name(), taskNo);
             return null;
@@ -88,8 +130,8 @@ public class OutboundTargetAllocator {
         log.info("[出库预分配] {} 已锁定 {}: {}, taskNo={}, aisle={}, state={}",
                 isDirect ? "直运" : "普通",
                 targetState == PositionState.HAS_RACK ? "HAS_RACK" : "FREE",
-                pos.getPositionCode(), taskNo, storageAisle, targetState.name());
-        return pos.getPositionCode();
+                allocated.code, taskNo, storageAisle, targetState.name());
+        return allocated.code;
     }
 
     /**
@@ -132,11 +174,7 @@ public class OutboundTargetAllocator {
                   : PositionState.FREE;
 
         // 区域校验：直运允许预留区或规则目标区；普通/无架直运必须为规则目标区
-        // 允许目标区域列表：规则 targetZones，未配置时兜底默认出库区
-        List<String> allowedZones = (rule != null && rule.getTargetZones() != null
-                && !rule.getTargetZones().isEmpty())
-                ? rule.getTargetZones()
-                : Collections.singletonList(targetZone.name());
+        List<String> allowedZones = resolveAllowedTargetZones(rule, targetZone);
         String actualZoneName = targetPos.getZoneType().name();
         boolean zoneOk;
         if (isDirect && !isNoRack) {

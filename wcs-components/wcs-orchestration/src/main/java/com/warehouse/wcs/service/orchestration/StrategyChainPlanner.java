@@ -34,6 +34,7 @@ public class StrategyChainPlanner {
     private final OrchestrationTraceStore traceStore;
     private final FlowRuleSupport flowRuleSupport;
     private final OrchestrationFailureContext failureContext;
+    private final OutboundTargetAllocator targetAllocator;
 
     @Autowired
     public StrategyChainPlanner(PositionService positionService,
@@ -41,13 +42,15 @@ public class StrategyChainPlanner {
                                 StrategyChainFactory strategyChainFactory,
                                 OrchestrationTraceStore traceStore,
                                 FlowRuleSupport flowRuleSupport,
-                                OrchestrationFailureContext failureContext) {
+                                OrchestrationFailureContext failureContext,
+                                OutboundTargetAllocator targetAllocator) {
         this.positionService = positionService;
         this.sceneRouter = sceneRouter;
         this.strategyChainFactory = strategyChainFactory;
         this.traceStore = traceStore;
         this.flowRuleSupport = flowRuleSupport;
         this.failureContext = failureContext;
+        this.targetAllocator = targetAllocator;
         log.info("StrategyChainPlanner 初始化完成 (多场景配置化模式)");
     }
 
@@ -202,45 +205,30 @@ public class StrategyChainPlanner {
         boolean isNoRackDirect = sceneRouter != null && sceneRouter.isNoRackMode();
 
         // 直运出库：目标位根据空架模式选择
+        // 目标位自动分配/指定校验统一委托 OutboundTargetAllocator（与蓄单池共用唯一口径，避免双份实现漂移）
         if (isDirect || isNoRackDirect) {
             PositionState targetState = isNoRackDirect ? PositionState.FREE : PositionState.HAS_RACK;
             boolean autoAllocated = false;
             if (targetBufferCode == null || targetBufferCode.isEmpty()) {
-                // 直运出库优先用预留区 HAS_RACK，找不到则兜底普通出库区
-                Position autoBuffer = null;
-                if (!isNoRackDirect) {
-                    autoBuffer = positionService.findAndLockByCodeAscending(
-                            ZoneType.OUTBOUND_RACK_BUFFER, targetState, taskNo, null);
-                    if (autoBuffer != null) {
-                        targetZone = ZoneType.OUTBOUND_RACK_BUFFER;
-                        log.info("[出库-直运] 优先使用预留区: {}", autoBuffer.getPositionCode());
-                    }
-                }
-                if (autoBuffer == null) {
-                    autoBuffer = positionService.findAndLockByCodeAscending(
-                            targetZone, targetState, taskNo, null);
-                }
-                if (autoBuffer == null) {
+                OutboundTargetAllocator.AllocatedTarget allocated =
+                        targetAllocator.autoAllocateOutboundBuffer(taskNo, isDirect, isNoRackDirect, targetZone, targetState);
+                if (allocated == null) {
                     log.error("[出库-直运] 自动分配{}失败：无 {} 位置可用", targetZoneCode, targetState.name());
                     failureContext.setLastOutboundTargetNoFree(true);
                     failureContext.setSingleFailureReason("自动分配目标缓存区失败：无 " + targetState.name() + " 位置可用");
                     return null;
                 }
-                targetBufferCode = autoBuffer.getPositionCode();
+                targetBufferCode = allocated.code;
+                targetZone = allocated.zone;
                 autoAllocated = true;
                 log.info("[出库-直运] 自动分配缓存位: {} (区域={}, 状态={})", targetBufferCode, targetZone.getDesc(), targetState.name());
-            }
-            // 预分配场景：目标位区域必须符合流向规则（直运允许预留区或规则目标区，其余必须为规则目标区），
-            // 校验通过后才按实际区域覆盖，避免指定任意区域绕过流向规则
-            if (!autoAllocated && targetBufferCode != null) {
+            } else {
+                // 预分配场景：目标位区域必须符合流向规则（直运允许预留区或规则目标区，其余必须为规则目标区），
+                // 校验通过后才按实际区域覆盖，避免指定任意区域绕过流向规则
                 Position actualTarget = positionService.getPosition(targetBufferCode);
                 if (actualTarget != null) {
                     ZoneType actualZone = actualTarget.getZoneType();
-                    // 允许目标区域列表：规则 targetZones，未配置时兜底默认出库区
-                    List<String> allowedZones = (rule != null && rule.getTargetZones() != null
-                            && !rule.getTargetZones().isEmpty())
-                            ? rule.getTargetZones()
-                            : Collections.singletonList("OUTBOUND_BUFFER");
+                    List<String> allowedZones = targetAllocator.resolveAllowedTargetZones(rule, targetZone);
                     boolean zoneOk = allowedZones.contains(actualZone.name())
                             || (!isNoRackDirect && actualZone == ZoneType.OUTBOUND_RACK_BUFFER);
                     if (!zoneOk) {
@@ -273,19 +261,19 @@ public class StrategyChainPlanner {
             return result.getPlan();
         }
 
-        // 普通出库：目标位 FREE
+        // 普通出库：目标位 FREE（自动分配统一走 OutboundTargetAllocator）
         PositionState targetExpect = flowRuleSupport.parseState(rule != null ? rule.getTargetExpect() : null, PositionState.FREE);
         boolean autoAllocated = false;
         if (targetBufferCode == null || targetBufferCode.isEmpty()) {
-            Position autoBuffer = positionService.findAndLockByCodeAscending(
-                    targetZone, targetExpect, taskNo, null);
-            if (autoBuffer == null) {
+            OutboundTargetAllocator.AllocatedTarget allocated =
+                    targetAllocator.autoAllocateOutboundBuffer(taskNo, false, false, targetZone, targetExpect);
+            if (allocated == null) {
                 log.error("[出库] 自动分配{}失败：无 {} 位置可用", targetZoneCode, targetExpect.name());
                 failureContext.setLastOutboundTargetNoFree(true);
                 failureContext.setSingleFailureReason("自动分配出库缓存区失败：无 " + targetExpect.name() + " 位置可用");
                 return null;
             }
-            targetBufferCode = autoBuffer.getPositionCode();
+            targetBufferCode = allocated.code;
             autoAllocated = true;
             log.info("[出库] 自动分配缓存位: {} (编码排序第一个 {})", targetBufferCode, targetExpect.name());
         }
