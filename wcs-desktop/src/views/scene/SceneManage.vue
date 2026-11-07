@@ -194,7 +194,7 @@ async function fetchStrategies() {
       strategies.value = res.data.sort((a, b) => a.name.localeCompare(b.name));
     }
   } catch {
-    // 忽略
+    // 接口失败时保持空列表（面板显示"策略列表为空"）
   }
 }
 

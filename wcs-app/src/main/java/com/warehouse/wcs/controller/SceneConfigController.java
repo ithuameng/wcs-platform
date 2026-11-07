@@ -218,6 +218,7 @@ public class SceneConfigController {
                 meta.put("description", strategyMeta.description());
                 meta.put("group", strategyMeta.group());
                 meta.put("isBuiltin", "builtin".equals(strategyMeta.group()));
+                meta.put("priority", strategyMeta.priority());
             }
 
             // 补充策略能力信息（AGV 需求等）
@@ -225,13 +226,19 @@ public class SceneConfigController {
             if (cap != null) {
                 meta.putIfAbsent("taskType", cap.taskType);
                 meta.putIfAbsent("stepCount", cap.stepCount);
+                meta.put("requiredClasses", new ArrayList<>(cap.requiredClasses));
                 meta.put("needsLatent", cap.needsLatent);
                 meta.put("needsCarry", cap.needsCarry);
                 meta.put("needsDock", cap.needsDock);
                 if (!meta.containsKey("agvTypes") || "".equals(meta.get("agvTypes"))) {
                     List<String> agvList = new ArrayList<>();
-                    if (cap.needsLatent) agvList.add("潜伏AGV");
-                    if (cap.needsCarry) agvList.add("搬运AGV");
+                    for (String c : cap.requiredClasses) {
+                        switch (c) {
+                            case "LATENT": agvList.add("潜伏AGV"); break;
+                            case "CARRY":  agvList.add("搬运AGV"); break;
+                            default:       agvList.add(c); break;
+                        }
+                    }
                     meta.put("agvTypes", String.join("+", agvList));
                 }
             }
@@ -245,6 +252,7 @@ public class SceneConfigController {
             meta.putIfAbsent("needsLatent", false);
             meta.putIfAbsent("needsCarry", false);
             meta.putIfAbsent("needsDock", false);
+            meta.putIfAbsent("priority", 100);
 
             strategyList.add(meta);
         }

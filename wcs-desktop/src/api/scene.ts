@@ -70,6 +70,8 @@ export interface StrategyMeta {
   needsLatent?: boolean;
   needsCarry?: boolean;
   needsDock?: boolean;
+  priority?: number;
+  requiredClasses?: string[];
   steps?: any[];
 }
 
