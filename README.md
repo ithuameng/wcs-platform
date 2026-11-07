@@ -1,0 +1,263 @@
+# wcs-platform
+
+**开源 WCS（Warehouse Control System）任务编排调度系统** —— 站在 WMS 与 AGV/RCS 之间的核心编排层：
+接收上游 WMS 的入库/出库/移库指令，通过**可配置的策略链**把业务订单拆解为**可插拔的步骤类型组合**，
+调度多品类 AGV 车队执行，全程留痕、可仿真、可观测。
+
+```text
+WMS 订单 ──▶ 蓄单池 ──▶ 场景策略链编排 ──▶ 任务计划(TaskPlan) ──▶ 步骤队列 ──▶ AGV 车队 / PLC
+                ▲              │                    │                │
+                │         策略决策留痕          步骤级持久化        RCS 回调
+                └── 失败自动回滚重试 ◀── 可视化追踪 ◀── 重启断点恢复 ◀──┘
+```
+
+## 为什么值得关注
+
+- **策略链即配置**：内置入库 / 出库 / 补空架 / 移库四大任务方向，每个方向挂一条可拖拽编排的策略链。
+  新增一种编排策略 = 写一个带注解的 Spring Bean，**工厂、枚举、数据库、前端下拉零改动**（注册表自动发现）。
+- **步骤类型即插件**：任务由 `TaskStep` 序列组成，步骤种类（`StepKind`）与车辆品类正交解耦——
+  车辆搬运（`VEHICLE_MOVE`）、信号等待（`SIGNAL_WAIT`）可以自由组合成"搬到位后等 PLC 信号放行"这类复合任务，
+  新增步骤种类 = 实现一个 `StepRuntime` 插件接口，执行器外壳零改动。
+- **品类配置化**：潜伏 / 搬运 / CTU…… 新增 AGV 车辆品类只需在 `application.yml` 加一段 `{robotTag, enabled}`，Java 零改动。
+- **并发安全内建**：库位内存 CAS 预锁 + MySQL 同步 + 失败回滚 + 无主锁巡检自愈，策略实现不用自己操心锁竞争。
+- **从第一天就是可仿真的**：内置虚拟 AGV 状态机（倍速 / 故障注入）与进程内 S7/Modbus 虚拟 PLC，
+  不接一台真车也能完整跑通"建单 → 编排 → 下发 → 回调 → 库位状态迁移"全链路。
+
+---
+
+## 核心概念
+
+| 概念 | 说明 | 代码入口 |
+|---|---|---|
+| **任务方向** | INBOUND（入库）/ OUTBOUND（出库）/ REPLENISH（补空架）/ MOVE（移库），另有 P2P 指定车与 MULTI_POINT 多点 | `TaskOrchestrator` |
+| **策略链** | 每个方向一条有序策略序列，按序尝试、**首个成功即终局**，失败自动降级下一个并记录原因 | `OrchestrationStrategy` / `StrategyChainFactory` |
+| **场景（Scene）** | 一组完整运行时快照：四条策略链 + 直运巷道 + 接驳位策略 + 无架模式 + 蓄单池参数 + 任务流向规则 | `t_scene_config` / `SceneRouter` |
+| **步骤种类（StepKind）** | 步骤的执行语义，由对应 `StepRuntime` 插件实现；与"谁来做"（vehicleClass）正交 | `StepKind` / `StepRuntime` |
+| **车辆品类** | LATENT / CARRY / 自定义品类，决定 robotTag 映射、车队槽位与品类调度 | `VehicleClassRegistry` |
+| **蓄单池** | 订单蓄积 + 倒计时凑批 + 热力巷道加权 + 多巷道并发编排 + 失败回滚重试 + 巷道预热 | `OrderPoolOrchestrator` |
+
+## 任务编排：策略链是怎么工作的
+
+```text
+buildInboundPlan (方向入口)
+  └─ SceneRouter 场景权限校验 + 任务流向规则过滤
+  └─ 库位 CAS 预锁（源位/目标位，失败即失败，绝不半锁）
+  └─ 构建统一编排上下文 OrchestrationContext
+  └─ Phase 4：按场景配置的策略链顺序尝试
+       strategy[0].build(ctx) ── null ──▶ strategy[1].build(ctx) ── TaskPlan ──▶ 终局 ✔
+       （每次尝试的候选/成功/失败原因全部写入 StrategyDecisionTrace）
+  └─ 全部失败：汇总原因 + 回滚全部预锁，订单回蓄单池等待重试
+```
+
+设计要点：
+
+- **策略之间不是接力，是候选**：同一个上下文依次喂给链上策略，策略只回答"我能排（返回 TaskPlan）"或"我不适用（返回 null + 失败原因）"；
+- **每一步决策可回放**：编排全程留痕，前端「策略追踪」页面可以逐节点查看为什么选了 A、为什么跳过了 B；
+- **兼容性前置校验**：保存场景时校验策略 AGV 品类需求 × 场景车队配置 × 接驳位策略，配错的链当场拦下。
+
+### 30 行写一个自定义策略
+
+```java
+@Component
+@StrategyMetadata(
+    name = "HeavyPalletFirst",
+    displayName = "重载优先入库",
+    description = "重托盘走潜伏车，轻托盘走搬运车",
+    group = "customer",                        // customer = 自定义策略，前端独立分组
+    priority = 50                              // 数值越小越靠前
+)
+public class HeavyPalletFirstStrategy implements OrchestrationStrategy {
+
+    @Override
+    public TaskPlan build(OrchestrationContext ctx) {
+        // 资源不满足？写入失败原因并返回 null —— 自动降级到链上下一个策略
+        // ctx 已携带预锁好的源/目标位、区域类型、巷道信息，直接取用
+        // 复用 StepBuilder.buildStep() 构建步骤，zone 校验/请求体组装全部内建
+        ...
+        return plan;   // 返回即终局
+    }
+
+    @Override
+    public StrategyCapability getCapability() {
+        // 自声明能力：所需车辆品类、是否需要接驳位、步骤数、适用方向
+        // 用于保存场景时的兼容性校验与前端角标展示
+        return new StrategyCapability("HeavyPalletFirst",
+                Set.of("LATENT", "CARRY"), false, 1, "INBOUND");
+    }
+}
+```
+
+无需注册、无需改任何工厂：重启后端，策略自动出现在前端策略面板，拖入链即可生效。
+
+## 步骤类型：可插拔的组合式任务
+
+任务计划 = 步骤序列，每种步骤由一个 `StepRuntime` 插件定义执行语义：
+
+```java
+public interface StepRuntime {
+    Set<String> supportedKinds();      // 处理哪些 StepKind
+    void start(StepContext ctx);       // 开始执行（含恢复识别）
+    default void rehydrate(StepContext ctx) { start(ctx); }  // 重启断点接管（幂等）
+    default boolean cancel(StepContext ctx) { return true; } // 自定义取消清理
+    default void forceComplete(StepContext ctx) { ... }      // 人工放行
+}
+```
+
+执行器外壳统一处理 RCS 回调路由、取消、重试、强制完成、失败补偿、步骤推进——**这些对任何步骤种类天然通用**。
+
+内置组合示例——**搬运 + 信号等待**（`MOVE_SIGNAL`）：车辆搬到位后插入 `SIGNAL_WAIT` 步骤，
+事件驱动 + 轮询兜底等待 PLC 信号匹配（支持超时挂起人工放行、重启 rehydrate 接管），等待期间不占车辆：
+
+```json
+POST /api/ops/task/create
+{
+  "taskType": "MOVE_SIGNAL",
+  "fromCode": "ST-01-01",
+  "toCode": "ST-01-08",
+  "robotId": "80001",
+  "device": "SIM-PLC-01",
+  "tag": "agvArrived",
+  "expect": "1",
+  "timeout": "PT10M",
+  "onTimeout": "SUSPEND"
+}
+```
+
+新增一种步骤类型（如充电、称重、扫码复核）= 加一个枚举值 + 一个插件类，位置锁语义、回调、恢复、监控页全部自动继承。
+
+## 车辆品类：一段 yml 接入新车队
+
+```yaml
+rcs:
+  fleet:
+    classes:
+      LATENT: [ { id: "60002" } ]
+      CARRY:  [ { id: "80001" } ]
+  vehicle-classes:
+    LATENT: { robotTag: "2", enabled: true }
+    CARRY:  { robotTag: "1", enabled: true }
+    # CTU:  { robotTag: "3", enabled: false }   # 新品类示例：取消注释即接入
+```
+
+- `enabled: false` 拒绝该品类派车；`areaLimit` 预留区域限制；
+- 品类映射经 `RobotTagResolver` SPI 注入下发链路，未配置回退内置默认（LATENT→"2"、CARRY→"1"）；
+- 支持 **RCS 自主派车**（`rcs-assign: true`，凭 robotTags 选车）与**指定车**（请求体带 `robotId` 精确派发）两种模式。
+
+## 更多内建能力
+
+- **库位资源锁**：内存 CAS + MySQL 同步、预期状态校验、zone 类型合法性校验、按任务号整体回滚、无主锁巡检自愈（dry-run / 自动恢复两档）。
+- **蓄单池编排**：订单蓄积倒计时凑批 → 热力巷道加权 → 最多 N 条巷道并发编排 → 失败回滚重试 → 车辆空闲联动巷道预热 → 超时强制踢出。
+- **可靠性**：步骤级持久化 + 重启断点恢复（EXECUTING 步骤由各 Runtime 幂等 rehydrate）；WMS 回调失败落表 + 退避重试（30/60/120s）。
+- **PLC 接入（可选 starter）**：S7 / Modbus 双驱动、500ms 轮询引擎、条件→动作规则引擎（告警 / 钉钉 / Webhook / 写回）、设备离线检测、变量历史分表。
+- **仿真实验室**：虚拟 AGV（多车 / 倍速 / AGV 掉线与网络延迟故障注入）+ 进程内虚拟 PLC（真实驱动栈连 127.0.0.1 即可跑通），一键 reset。
+- **可观测性**：策略决策追踪、API 调用切面日志、任务监控 / 历史、回调记录、SSE 实时推送。
+- **Web 控制台**：库位网格（右键建单 / 串点提交多点任务）、任务监控、蓄单池、场景画布（策略链拖拽编排）、策略追踪、PLC Dashboard（可拖拽 widget）等 26 个页面。
+
+## 快速开始
+
+### 环境要求
+
+- JDK 17、Maven 3.8+、MySQL 8、Node.js 18+（前端）
+
+### 1. 初始化数据库
+
+```sql
+CREATE DATABASE wcs DEFAULT CHARACTER SET utf8mb4;
+SOURCE scripts/sql/wcs-platform.sql;   -- 24 张表全量建表脚本
+```
+
+### 2. 启动后端
+
+```bash
+# 修改 wcs-app/src/main/resources/application.yml 中的数据源连接
+mvn package -DskipTests
+java -jar wcs-app/target/wcs-platform.jar
+# 后端默认端口 12000
+```
+
+> 推荐先体验仿真模式——不接任何真实设备即可跑通全链路（虚拟 AGV + 虚拟 PLC）：
+> `java -jar wcs-app/target/wcs-platform.jar --spring.profiles.active=simulator`
+
+### 3. 启动前端
+
+```bash
+cd wcs-desktop
+npm install
+npm run dev        # http://localhost:5177，/api 已代理到 12000
+```
+
+### 4. 跑通第一单
+
+1. **库位管理**：选择区域类型 → 批量生成库位（IB/OB/ST 区）；
+2. **场景管理**：确认四条策略链（内置直运 / 标准移库策略），保存并激活场景；
+3. **库位网格**：给库位绑定货架 / 托盘 → 右键发起出库；
+4. **任务监控**：观察 任务创建 → 蓄单池凑批 → 策略链编排 → AGV 下发 → 回调完成 → 库位状态迁移 全过程；
+5. 进阶：`StrategyTraceViewer` 回放这次编排的每一步决策。
+
+## 配置速查
+
+| 配置项 | 说明 |
+|---|---|
+| `rcs.enabled` | HttpAgvDriver 运行时软开关（是否真发 HTTP） |
+| `rcs.rcs-assign` | true = RCS 自主派车（凭 robotTags）；false = WCS 侧并发控制选车 |
+| `rcs.fleet.classes.<品类>` | 车队定义（AGV ID 列表） |
+| `rcs.vehicle-classes.<品类>` | 品类注册：robotTag / enabled / areaLimit |
+| `feature.step-runtime.enabled` | 步骤框架新路径开关（非车辆步骤仅新路径支持） |
+| `wcs.plc.enabled` | PLC starter 总开关（false 时零 Bean 加载） |
+| `wcs.signal-wait.poll-interval-ms` | SIGNAL_WAIT 轮询兜底间隔 |
+| `wcs.unowned-lock-check.*` | 无主锁巡检：dry-run / 自动恢复 / 确认周期 |
+| `wcs.sse.path` | SSE 推送端点（默认 `/api/sse/stream`） |
+
+## 对外接口概览
+
+| 前缀 | 用途 |
+|---|---|
+| `/api/wms` | WMS 对接：入库 / 出库 / 移库 / P2P 建单、取消、库位绑定货架 / 托盘 |
+| `/rcsTaskResultBack` | RCS 回调：AGV 任务状态（1 分解 → 2 派发 → 3 取货完成 → 4 完成 / 5 取消 / 6 异常） |
+| `/api/ops` | 运维大盘：任务 / AGV / 库位 / 蓄单池 / 历史 / 日志 / 强制解锁 / 自动补空架 |
+| `/api/ops/task` | 运维建单：P2P / 多点 / 搬运+信号等待（MOVE_SIGNAL） |
+| `/api/scene` | 场景 CRUD / 激活 / 策略列表 / 兼容性校验 |
+| `/api/orchestration/trace` | 策略决策追踪查询 |
+| `/api/plc`、`/api/plc/rule` | PLC 设备 / 变量 / 读写 / 规则引擎 |
+| `/api/simulation`、`/api/simulation/plc` | AGV 仿真控制（倍速 / 故障注入）、虚拟 PLC |
+| `/api/sse/stream` | 实时事件推送 |
+
+## 模块结构
+
+```text
+wcs-platform
+├── wcs-components/
+│   ├── wcs-core              # 领域模型 / 枚举 / SPI / @EnableWcs 聚合注解
+│   ├── wcs-rule-engine       # 场景路由 + 策略链工厂 + 策略/步骤元数据
+│   ├── wcs-orchestration     # 任务编排器 + 步骤执行框架 + Runtime 插件 + 补空架调度
+│   ├── wcs-robot-task-queue  # 多品类车队队列 / 品类注册表 / 派车模式
+│   ├── wcs-accumulation-pool # 蓄单池 / 巷道并发编排 / 任务指令服务
+│   ├── wcs-resource-lock     # 库位 CAS 锁 / 无主锁自愈 / 区域类型
+│   ├── wcs-reliable-callback # WMS 回调可靠投递（落表 + 退避重试）
+│   └── wcs-sse               # 通用 SSE 推送框架
+├── wcs-plc-starter/          # 可选 PLC starter：S7/Modbus 驱动 / 轮询 / 规则引擎 / 虚拟 PLC
+├── wcs-app/                  # 组合根：Controller / WMS·RCS 适配 / 仿真驱动 / API 日志切面
+└── wcs-desktop/              # 前端控制台（Vue 3 + Vite + TS + ECharts）
+```
+
+## 技术栈
+
+后端：Java 17 · Spring Boot 3.5 · MyBatis-Plus · MySQL 8 · Hutool · s7connector / iot-communication
+前端：Vue 3 · Vite 5 · TypeScript · ECharts · Three.js
+
+## 文档
+
+- `docs/WCS步骤框架改造计划.md` —— 步骤框架（StepKind / StepRuntime / 品类配置化 / 多点任务）设计文档
+- `docs/WMS接口文档.html` / `docs/RCS接口文档.html` —— 上游 WMS 与下游 RCS 对接协议
+
+## Roadmap
+
+- [ ] 更多内置步骤类型（充电对接、称重复核、扫码校验）
+- [ ] 策略展示元数据由后端 `getCapability()` 统一下发（替代前端手工表）
+- [ ] 任务类型泛化：策略链配置通用化，新增业务方向零代码
+- [ ] 单元测试覆盖策略链编排核心路径
+
+## 参与贡献
+
+欢迎 Issue / PR：新增策略与步骤类型插件是最直接的贡献方式——参考上文两个代码示例，
+`wcs-rule-engine`（策略）与 `wcs-orchestration`（Runtime 插件）下已有可对照的内置实现。
