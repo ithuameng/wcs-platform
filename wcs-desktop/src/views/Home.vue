@@ -6,19 +6,6 @@ defineOptions({ inheritAttrs: false });
 interface Pt { x: number; y: number }
 interface Rect { x: number; y: number; w: number; h: number }
 
-/** 一个被编排的任务：A → 0..k-1 个中转节点 → B */
-interface OrchTask {
-  pts: Pt[];      // 完整路径点
-  names: string[]; // 与 pts 对应的名字（A / N1.. / B）
-  cum: number[];  // 每段累计长度
-  len: number;    // 总长
-  d: number;      // 已走距离
-  speed: number;  // px/s
-  k: number;      // 编排步数（段数）
-  wait: number;   // 到达 B 后停留秒数
-  done: boolean;
-}
-
 const FONT = 'system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
 
 const wrapRef = ref<HTMLDivElement | null>(null);
@@ -81,6 +68,21 @@ function readColors() {
 
 const rgba = (c: number[], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const lerpPt = (a: Pt, b: Pt, k: number): Pt => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) });
+/** 二次贝塞尔 */
+function qbez(a: Pt, c: Pt, b: Pt, k: number): Pt {
+  const u = 1 - k;
+  return {
+    x: u * u * a.x + 2 * u * k * c.x + k * k * b.x,
+    y: u * u * a.y + 2 * u * k * c.y + k * k * b.y,
+  };
+}
+function seg(t: number, start: number, dur: number): number {
+  return clamp((t - start) / dur, 0, 1);
+}
+const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
 function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   const rad = Math.min(r, w / 2, h / 2);
@@ -97,220 +99,294 @@ function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: num
   g.closePath();
 }
 
-// ==================== 第一排：欢迎词（HTML 层） ====================
+// ==================== 场景几何 ====================
+let area: Rect = { x: 0, y: 0, w: 0, h: 0 };
 
-// ==================== 场景数据（第二排，canvas 绘制） ====================
-let warehouse: Rect = { x: 0, y: 0, w: 0, h: 0 };
+/** 流程节点：WMS 下发 → 任务入池 → 策略编排 → 调度派发 → 回调完成 */
+let nodes: { p: Pt; label: string; hit: number }[] = [];
+let spawn: Pt = { x: 0, y: 0 };
+let dock: Pt = { x: 0, y: 0 };
+let agvHome: Pt = { x: 0, y: 0 };
+let laneEnd: Pt = { x: 0, y: 0 };
+let pool: Pt = { x: 0, y: 0 };
+let rack: { x: number; y: number; w: number; h: number; cells: Pt[] } = {
+  x: 0, y: 0, w: 0, h: 0, cells: [],
+};
 
-let iotArea: Rect = { x: 0, y: 0, w: 0, h: 0 };
-/** 三个分区的外框（内容区在其内部再内缩） */
-let panels: { title: string; x: number; y: number; w: number; h: number }[] = [];
-/** 物联覆盖圈半径：按区域短边取，避免区域变高后被拉成细长椭圆 */
-let iotR = 0;
-
-let iotHub: Pt = { x: 0, y: 0 };
-let iotNodes: { x: number; y: number; phase: number }[] = [];
-
-/** 编排场锚点：orchPts[0]=A 起点、orchPts[1]=B 终点，之后为候选中转节点 N1..N6 */
-let orchPts: Pt[] = [];
-/** 当前正在执行的任务（A → 若干中转 → B 的编排路径） */
-let task: OrchTask | null = null;
-let taskSeq = 0;
-let nextTask = 0;
-/** 各中转节点最近一次"货物到达"时刻（秒），-1 表示无脉冲 */
-let nodeHit: number[] = [];
-
-/** 候选中转节点归一化坐标：N1..N3 上排，N4..N6 下排 */
-const NODE_DEF: [number, number][] = [
-  [0.28, 0.28], [0.5, 0.24], [0.72, 0.28],
-  [0.28, 0.76], [0.5, 0.8], [0.72, 0.76],
+// ==================== 任务状态机 ====================
+/** 一次任务经过的全部阶段 */
+const STAGES: { name: string; dur: number }[] = [
+  { name: "WMS 下发任务", dur: 0.9 },   // 0 左边缘 → N1
+  { name: "进入蓄单池", dur: 1.0 },     // 1 N1 → N2
+  { name: "策略解析", dur: 1.0 },       // 2 N2 → N3
+  { name: "生成步骤链", dur: 1.1 },     // 3 N3 → N4
+  { name: "调度派发 AGV", dur: 1.0 },   // 4 N4 → 接驳台
+  { name: "AGV 搬运中", dur: 1.7 },     // 5 接驳台 → 货架
+  { name: "上架入库", dur: 0.8 },       // 6 托盘升起入槽
+  { name: "状态回调 WMS", dur: 1.0 },   // 7 货架 → N5
+  { name: "任务闭环", dur: 0.7 },       // 8 完成淡出
 ];
+const STEPS = ["取箱", "接驳", "上架"];
+const AMBER = [217, 119, 6];
+const GREEN = [5, 150, 105];
 
-function dist(a: Pt, b: Pt) {
-  return Math.hypot(b.x - a.x, b.y - a.y);
-}
+interface FlowTask { id: number; stage: number; t: number; cell: number }
+let task: FlowTask | null = null;
+let taskSeq = 0;
+let spawned = 0;
+let doneCount = 0;
+let gap = 0.4;
+let cellFill = [0, 0, 0, 0];
+let cellHit = [-1, -1, -1, -1];
+let trail: { x: number; y: number; a: number }[] = [];
+let sparks: { x: number; y: number; vx: number; vy: number; age: number; life: number; c: number[] }[] = [];
 
-function buildScene() {
-  seed = 20240917;
-  const pad = 14;
-  const headH = 24; // 面板标题条高度
-  const ipad = 10;  // 面板内边距
-
-  // canvas 只负责第二排（2/3 高度），欢迎词在第一排的 HTML 层
-  const wy = pad;
-  const availH = Math.max(60, H - wy - pad);
-  const inner = Math.max(60, W - pad * 2);
-  const colGap = 16; // 左右两列间距
-
-  // 左列占一半：任务编排动画整列；右列整列给设备物联
-  let leftW = (inner - colGap) * 0.5;
-  let rightW = inner - colGap - leftW;
-  // 容器极窄时等分退化，避免两列最小宽度相加后溢出
-  if (leftW < 80 || rightW < 80) {
-    leftW = Math.max(20, (inner - colGap) / 2);
-    rightW = leftW;
-  }
-
-  panels = [
-    { title: "任务编排 · 分步执行", x: pad, y: wy, w: leftW, h: availH },
-    { title: "设备物联", x: pad + leftW + colGap, y: wy, w: rightW, h: availH },
-  ];
-  // 内容区：面板内缩，标题条占顶部
-  const inset = (i: number): Rect => {
-    const p = panels[i];
-    return {
-      x: p.x + ipad,
-      y: p.y + headH,
-      w: Math.max(40, p.w - ipad * 2),
-      h: Math.max(40, p.h - headH - ipad),
-    };
-  };
-  warehouse = inset(0);
-  iotArea = inset(1);
-
-  // ---- 编排场：A/B 端点 + 候选中转节点 ----
-  const mw = (nx: number, ny: number): Pt => ({
-    x: warehouse.x + nx * warehouse.w,
-    y: warehouse.y + ny * warehouse.h,
-  });
-  orchPts = [
-    mw(0.055, 0.5),
-    mw(0.945, 0.5),
-    ...NODE_DEF.map(p => mw(p[0], p[1])),
-  ];
-  nodeHit = NODE_DEF.map(() => -1);
-  task = null;
-  taskSeq = 0;
-  nextTask = 0.5;
-
-  // ---- IoT ----
-  // 右列是整列高度，覆盖圈按短边取值，避免区域变高后被拉成细长椭圆
-  iotHub = { x: iotArea.x + iotArea.w / 2, y: iotArea.y + iotArea.h / 2 };
-  iotR = Math.max(26, Math.min(iotArea.w, iotArea.h) * 0.3);
-  iotNodes = [];
-  for (let i = 0; i < 10; i++) {
-    const ang = (i / 10) * Math.PI * 2 + 0.25;
-    const k = 0.78 + rnd() * 0.3;
-    iotNodes.push({
-      x: iotHub.x + Math.cos(ang) * iotR * 1.12 * k,
-      y: iotHub.y + Math.sin(ang) * iotR * 1.04 * k,
-      phase: rnd(),
+function burst(x: number, y: number, base: number[]) {
+  for (let i = 0; i < 14; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const sp = 34 + Math.random() * 70;
+    sparks.push({
+      x, y,
+      vx: Math.cos(ang) * sp,
+      vy: Math.sin(ang) * sp * 0.7 - 22,
+      age: 0,
+      life: 0.55 + Math.random() * 0.4,
+      c: i % 3 === 0 ? GREEN : i % 3 === 1 ? C.accent : base,
     });
   }
 }
 
-// ==================== 静态层（网格 / 货架 / 文字，只重建不重绘） ====================
-/** 入场总时长（秒）：分阶段把场景逐层"画"出来 */
-const INTRO_DUR = 1.6;
+function makeTask() {
+  taskSeq++;
+  spawned++;
+  const idx = (taskSeq - 1) % 4;
+  if (idx === 0 && taskSeq > 1) cellFill.fill(0);
+  task = { id: taskSeq, stage: 0, t: 0, cell: idx };
+}
+
+/** 任务在当前阶段的位置 */
+function taskPos(tk: FlowTask): Pt {
+  const dur = STAGES[tk.stage].dur;
+  const k = clamp(tk.t / dur, 0, 1);
+  switch (tk.stage) {
+    case 0: return lerpPt(spawn, nodes[0].p, easeOut(k));
+    case 1: return lerpPt(nodes[0].p, nodes[1].p, easeInOut(k));
+    case 2: return lerpPt(nodes[1].p, nodes[2].p, easeInOut(k));
+    case 3: return lerpPt(nodes[2].p, nodes[3].p, easeInOut(k));
+    case 4: return qbez(nodes[3].p, { x: (nodes[3].p.x + dock.x) / 2 + 30, y: (nodes[3].p.y + dock.y) / 2 }, dock, easeInOut(k));
+    case 5: return lerpPt(dock, laneEnd, easeInOut(k));
+    case 6: return lerpPt(laneEnd, rack.cells[tk.cell], easeInOut(k));
+    case 7: return qbez(rack.cells[tk.cell], { x: (rack.cells[tk.cell].x + nodes[4].p.x) / 2 + 24, y: (rack.cells[tk.cell].y + nodes[4].p.y) / 2 }, nodes[4].p, easeInOut(k));
+    default: return nodes[4].p;
+  }
+}
+
+function advance(tk: FlowTask) {
+  tk.stage++;
+  tk.t = 0;
+  const now = elapsed / 1000;
+  // 到达节点脉冲：进入 stage s 表示刚越过节点 s-1（1..4）；回调完成命中 N5
+  if (tk.stage >= 1 && tk.stage <= 4) nodes[tk.stage - 1].hit = now;
+  if (tk.stage === 8) nodes[4].hit = now;
+  if (tk.stage === 5) burst(dock.x, dock.y, C.primary);
+  if (tk.stage === 7) {
+    cellFill[tk.cell] = 1;
+    cellHit[tk.cell] = now;
+    const cp = rack.cells[tk.cell];
+    burst(cp.x, cp.y, AMBER);
+  }
+  if (tk.stage >= STAGES.length) {
+    doneCount++;
+    task = null;
+    gap = 0.45 + rnd() * 0.6;
+  }
+}
+
+function updateTask(dt: number) {
+  if (!task) {
+    gap -= dt;
+    if (gap <= 0) makeTask();
+    return;
+  }
+  const tk = task;
+  tk.t += dt;
+  if (tk.t >= STAGES[tk.stage].dur) advance(tk);
+  // 尾迹采样
+  if (tk.stage <= 6) {
+    const p = taskPos(tk);
+    trail.push({ x: p.x, y: p.y, a: 1 });
+    if (trail.length > 18) trail.shift();
+  }
+  for (const tr of trail) tr.a -= dt * 1.7;
+  while (trail.length && trail[0].a <= 0) trail.shift();
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.age += dt;
+    if (s.age >= s.life) { sparks.splice(i, 1); continue; }
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.vy += 55 * dt;
+  }
+}
+
+// ==================== 布局 ====================
+function buildScene() {
+  seed = 20240917;
+  const pad = 14;
+  area = { x: pad, y: pad, w: Math.max(60, W - pad * 2), h: Math.max(60, H - pad * 2) };
+
+  const ny = area.y + area.h * 0.18;
+  const fr = [0.07, 0.26, 0.45, 0.64, 0.93];
+  nodes = ["WMS 下发", "任务入池", "策略编排", "调度派发", "回调完成"].map((label, i) => ({
+    p: { x: area.x + fr[i] * area.w, y: ny },
+    label,
+    hit: -1,
+  }));
+  spawn = { x: area.x - 8, y: ny };
+
+  const laneY = area.y + area.h * 0.68;
+  dock = { x: nodes[3].p.x, y: laneY };
+  const rackX = area.x + area.w * 0.87;
+  laneEnd = { x: rackX - 24, y: laneY };
+  agvHome = { x: dock.x - 26, y: laneY };
+  pool = { x: nodes[1].p.x, y: laneY };
+
+  rack = {
+    x: rackX - 9,
+    y: area.y + area.h * 0.4,
+    w: 18,
+    h: area.h * 0.5,
+    cells: [],
+  };
+  for (let i = 0; i < 4; i++) {
+    rack.cells.push({ x: rackX, y: rack.y + rack.h * (0.12 + 0.25 * i) });
+  }
+  task = null;
+  taskSeq = 0;
+  spawned = 0;
+  doneCount = 0;
+  gap = 0.4;
+  cellFill = [0, 0, 0, 0];
+  cellHit = [-1, -1, -1, -1];
+  trail = [];
+  sparks = [];
+}
+
+// ==================== 静态层 ====================
+const INTRO_DUR = 1.7;
 let introDone = false;
 
-function seg(t: number, start: number, dur: number): number {
-  return clamp((t - start) / dur, 0, 1);
-}
-const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
-
-/**
- * 绘制场景底图。t 为入场进度（秒），传足够大的值即为完成态。
- * 入场期间每帧全量重绘；结束后固化到 staticLayer，恢复原有性能。
- */
 function drawBase(g: CanvasRenderingContext2D, t: number) {
   g.clearRect(0, 0, W, H);
+  g.textBaseline = "middle";
 
-  // 1. 底噪网格：已移到 .home-viz 的 CSS 背景，两排共用一层，衔接处不断线
-
-  // 2. 分区标题：面板底色和边框都不要，只留文字标签
-  const pPanel = easeOut(seg(t, 0.06, 0.34));
-  if (pPanel > 0) {
-    g.font = `600 11px ${FONT}`;
-    g.textAlign = "left";
-    g.textBaseline = "middle";
-    g.fillStyle = rgba(C.muted, 0.95 * pPanel);
-    for (const p of panels) g.fillText(p.title, p.x, p.y + 8);
-    g.textBaseline = "alphabetic";
+  // 1. 流程主管线（N1 → N5）
+  const pLine = easeOut(seg(t, 0.05, 0.45));
+  if (pLine > 0) {
+    g.strokeStyle = rgba(C.border, 0.9 * pLine);
+    g.lineWidth = 1.2;
+    g.setLineDash([5, 6]);
+    g.beginPath();
+    g.moveTo(nodes[0].p.x, nodes[0].p.y);
+    g.lineTo(nodes[0].p.x + (nodes[4].p.x - nodes[0].p.x) * pLine, nodes[0].p.y);
+    g.stroke();
+    g.setLineDash([]);
   }
 
-  // 3. A/B 端点：外环 + 内芯 + 标签（Origin / Dest.）
+  // 2. 支线：调度派发 ↓ 接驳台 / 货架 ↑ 回调完成 / 入池 ↓ 待命池
+  const pBranch = easeOut(seg(t, 0.4, 0.45));
+  if (pBranch > 0) {
+    g.strokeStyle = rgba(C.border, 0.8 * pBranch);
+    g.lineWidth = 1.1;
+    g.setLineDash([3, 6]);
+    g.beginPath();
+    g.moveTo(dock.x, nodes[3].p.y + 12);
+    g.lineTo(dock.x, dock.y - 12);
+    g.moveTo(rack.cells[3].x + 12, rack.cells[3].y);
+    g.quadraticCurveTo((rack.cells[3].x + nodes[4].p.x) / 2 + 24, (rack.cells[3].y + nodes[4].p.y) / 2, nodes[4].p.x, nodes[4].p.y - 12);
+    g.moveTo(pool.x, nodes[1].p.y + 12);
+    g.lineTo(pool.x, pool.y - 16);
+    g.stroke();
+    g.setLineDash([]);
+  }
+
+  // 3. 流程节点：圆环 + 内芯 + 标签
   g.font = `600 11px ${FONT}`;
   g.textAlign = "center";
-  g.textBaseline = "middle";
-  for (let i = 0; i < 2; i++) {
-    const p = easeOut(seg(t, 0.18 + i * 0.06, 0.3));
+  for (let i = 0; i < nodes.length; i++) {
+    const p = easeOut(seg(t, 0.15 + i * 0.07, 0.3));
     if (p <= 0) continue;
-    const a = orchPts[i];
-    g.strokeStyle = rgba(C.primary, p);
+    const n = nodes[i];
+    const dy = (1 - p) * -6;
+    g.strokeStyle = rgba(C.primary, 0.75 * p);
     g.lineWidth = 1.3;
     g.beginPath();
-    g.arc(a.x, a.y, 10 * p, 0, Math.PI * 2);
+    g.arc(n.p.x, n.p.y + dy, 9 * p, 0, Math.PI * 2);
     g.stroke();
-    g.fillStyle = rgba(C.primary, 0.85 * p);
+    g.fillStyle = rgba(C.primary, 0.5 * p);
     g.beginPath();
-    g.arc(a.x, a.y, 3, 0, Math.PI * 2);
+    g.arc(n.p.x, n.p.y + dy, 3 * p, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = rgba(C.text2, p);
-    g.fillText(i === 0 ? "A" : "B", a.x, a.y - 17);
+    g.fillText(n.label, n.p.x, n.p.y + dy + 24);
+  }
+
+  // 4. 待命池：叠放的待编排任务卡
+  const pPool = easeOut(seg(t, 0.55, 0.35));
+  if (pPool > 0) {
+    for (let i = 0; i < 3; i++) {
+      g.fillStyle = rgba(C.border, (0.5 - i * 0.1) * pPool);
+      rr(g, pool.x - 22, pool.y - 6 - i * 5, 44, 10, 3);
+      g.fill();
+      g.strokeStyle = rgba(C.muted, 0.5 * pPool);
+      g.lineWidth = 1;
+      rr(g, pool.x - 22, pool.y - 6 - i * 5, 44, 10, 3);
+      g.stroke();
+    }
     g.font = `500 9px ${FONT}`;
-    g.fillStyle = rgba(C.muted, 0.95 * p);
-    g.fillText(i === 0 ? "Origin" : "Dest.", a.x, a.y + 17);
-    g.font = `600 11px ${FONT}`;
+    g.fillStyle = rgba(C.muted, pPool);
+    g.fillText("待命池", pool.x, pool.y + 22);
   }
 
-  // 4. 候选中转节点 N1..N6：空环 + 编号
-  g.font = `500 10px ${FONT}`;
-  for (let i = 0; i < nodeHit.length; i++) {
-    const p = easeOut(seg(t, 0.3 + i * 0.05, 0.3));
-    if (p <= 0) continue;
-    const a = orchPts[i + 2];
-    const dy = (1 - p) * 6;
-    g.strokeStyle = rgba(C.border, p);
-    g.lineWidth = 1.2;
+  // 5. 巷道 + 接驳台 + 货架
+  const pMap = easeOut(seg(t, 0.7, 0.45));
+  if (pMap > 0) {
+    // 巷道
+    g.strokeStyle = rgba(C.muted, 0.55 * pMap);
+    g.lineWidth = 1.4;
+    g.setLineDash([7, 5]);
     g.beginPath();
-    g.arc(a.x, a.y + dy, 8, 0, Math.PI * 2);
-    g.stroke();
-    g.fillStyle = rgba(C.text2, 0.85 * p);
-    g.fillText(`N${i + 1}`, a.x, a.y + dy + 14);
-  }
-
-  // 5. A→B 直达虚线：理想路径的对照
-  const pAB = easeOut(seg(t, 0.5, 0.4));
-  if (pAB > 0) {
-    const a0 = orchPts[0], a1 = orchPts[1];
-    g.setLineDash([4, 6]);
-    g.strokeStyle = rgba(C.muted, 0.55 * pAB);
-    g.lineWidth = 1.2;
-    g.beginPath();
-    g.moveTo(a0.x, a0.y);
-    g.lineTo(a0.x + (a1.x - a0.x) * pAB, a0.y + (a1.y - a0.y) * pAB);
+    g.moveTo(dock.x - 20, laneEnd.y);
+    g.lineTo(dock.x - 20 + (laneEnd.x - dock.x + 20) * pMap, laneEnd.y);
     g.stroke();
     g.setLineDash([]);
-  }
-
-  // 6. IoT 覆盖范围圈：由内向外展开
-  const pRing = easeOut(seg(t, 0.24, 0.4));
-  if (pRing > 0) {
-    g.strokeStyle = rgba(C.border, 0.9 * pRing);
-    g.lineWidth = 1;
-    g.setLineDash([3, 5]);
-    g.beginPath();
-    g.ellipse(iotHub.x, iotHub.y, iotR * 1.5 * pRing, iotR * 1.4 * pRing, 0, 0, Math.PI * 2);
-    g.stroke();
-    g.setLineDash([]);
-  }
-
-  // 7. IoT 节点：从网关"弹出"到位
-  for (let i = 0; i < iotNodes.length; i++) {
-    const p = easeOut(seg(t, 0.3 + i * 0.026, 0.26));
-    if (p <= 0) continue;
-    const nd = iotNodes[i];
-    g.fillStyle = rgba(C.accent, 0.5 * p);
-    g.beginPath();
-    g.arc(
-      iotHub.x + (nd.x - iotHub.x) * p,
-      iotHub.y + (nd.y - iotHub.y) * p,
-      clamp(iotR * 0.075, 2, 3.6) * p,
-      0,
-      Math.PI * 2,
-    );
+    // 接驳台
+    g.fillStyle = rgba(C.primary, 0.14 * pMap);
+    rr(g, dock.x - 16, dock.y - 10, 32, 20, 4);
     g.fill();
+    g.strokeStyle = rgba(C.primary, 0.55 * pMap);
+    g.lineWidth = 1.1;
+    rr(g, dock.x - 16, dock.y - 10, 32, 20, 4);
+    g.stroke();
+    // 货架外框与库位
+    g.strokeStyle = rgba(C.muted, 0.6 * pMap);
+    g.lineWidth = 1.1;
+    rr(g, rack.x, rack.y, rack.w, rack.h, 3);
+    g.stroke();
+    for (let i = 0; i < rack.cells.length; i++) {
+      const cp = rack.cells[i];
+      g.strokeStyle = rgba(C.muted, 0.45 * pMap);
+      rr(g, cp.x - 7, cp.y - 9, 14, 18, 2);
+      g.stroke();
+    }
+    // 标签
+    g.font = `500 9px ${FONT}`;
+    g.textAlign = "left";
+    g.fillStyle = rgba(C.muted, pMap);
+    g.fillText("接驳台", dock.x + 22, dock.y);
+    g.textAlign = "right";
+    g.fillText("货架 A 区", rack.x - 8, rack.y - 10);
+    g.textAlign = "center";
   }
 }
 
@@ -325,186 +401,236 @@ function buildStatic() {
 }
 
 // ==================== 动态层 ====================
-/** 取任务路径上距离 d 处的位置与朝向 */
-function taskPointAt(tk: OrchTask, d: number): { p: Pt; ang: number } {
-  let i = 0;
-  while (i < tk.cum.length - 2 && tk.cum[i + 1] < d) i++;
-  const s0 = tk.cum[i];
-  const s1 = tk.cum[i + 1];
-  const k = s1 > s0 ? clamp((d - s0) / (s1 - s0), 0, 1) : 0;
-  const a = tk.pts[i], b = tk.pts[i + 1];
-  return {
-    p: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k },
-    ang: Math.atan2(b.y - a.y, b.x - a.x),
-  };
-}
-
-/** 任务编排动画：当前任务的路径高亮 + 货物 + 中转脉冲 + HUD 文案 */
-function drawOrch(t: number) {
-  if (!ctx) return;
-  drawOrchAnchors(t);
-  const tk = task;
-  if (!tk) return;
-
-  ctx.save();
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-
-  // 1. 编排路径：淡色粗底 + 流动虚线
-  ctx.strokeStyle = rgba(C.primary, 0.16);
-  ctx.lineWidth = 3.4;
-  ctx.beginPath();
-  ctx.moveTo(tk.pts[0].x, tk.pts[0].y);
-  for (let i = 1; i < tk.pts.length; i++) ctx.lineTo(tk.pts[i].x, tk.pts[i].y);
-  ctx.stroke();
-
-  ctx.setLineDash([5, 27]);
-  ctx.lineDashOffset = -((t * 24) % 32);
-  ctx.strokeStyle = rgba(C.accent, 0.5);
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 2. 已走过的部分：用高亮色描一遍，形成"进度感"
-  if (tk.d > 0) {
-    ctx.strokeStyle = rgba(C.primary, 0.5);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(tk.pts[0].x, tk.pts[0].y);
-    let i = 0;
-    while (i < tk.cum.length - 1 && tk.cum[i + 1] <= tk.d) {
-      ctx.lineTo(tk.pts[i + 1].x, tk.pts[i + 1].y);
-      i++;
-    }
-    const segEnd = taskPointAt(tk, tk.d).p;
-    ctx.lineTo(segEnd.x, segEnd.y);
-    ctx.stroke();
-  }
-
-  // 3. 货物：光晕 + 尾迹 + 小货箱
-  const head = taskPointAt(tk, tk.d);
-  const p = head.p;
-  const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 12);
+function drawToken(g: CanvasRenderingContext2D, p: Pt, ang: number) {
+  const grad = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, 12);
   grad.addColorStop(0, rgba(C.accent, 0.3));
   grad.addColorStop(1, rgba(C.accent, 0));
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, 12, 0, Math.PI * 2);
-  ctx.fill();
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(p.x, p.y, 12, 0, Math.PI * 2);
+  g.fill();
+  g.save();
+  g.translate(p.x, p.y);
+  g.rotate(ang);
+  g.fillStyle = rgba(C.primary, 0.95);
+  rr(g, -5, -4, 10, 8, 2);
+  g.fill();
+  g.strokeStyle = rgba(C.text2, 0.4);
+  g.lineWidth = 1;
+  rr(g, -5, -4, 10, 8, 2);
+  g.stroke();
+  g.restore();
+}
 
-  const back = clamp(tk.d - 20, 0, tk.len);
-  const bp = taskPointAt(tk, back).p;
-  const lg = ctx.createLinearGradient(bp.x, bp.y, p.x, p.y);
-  lg.addColorStop(0, rgba(C.primary, 0));
-  lg.addColorStop(1, rgba(C.primary, 0.55));
-  ctx.strokeStyle = lg;
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.moveTo(bp.x, bp.y);
-  ctx.lineTo(p.x, p.y);
-  ctx.stroke();
+function drawChips(g: CanvasRenderingContext2D, p: Pt, ang: number, k: number) {
+  // 步骤链：三枚胶囊沿运动方向后排开
+  for (let j = 0; j < STEPS.length; j++) {
+    const off = 13 + j * 17;
+    const q = { x: p.x - Math.cos(ang) * off, y: p.y - Math.sin(ang) * off - (j === 1 ? 0 : 0) };
+    const a = clamp(k * 3 - j, 0, 1);
+    if (a <= 0) continue;
+    g.globalAlpha = a;
+    g.fillStyle = rgba(C.accent, 0.14);
+    rr(g, q.x - 12, q.y - 7, 24, 14, 7);
+    g.fill();
+    g.strokeStyle = rgba(C.accent, 0.65);
+    g.lineWidth = 1;
+    rr(g, q.x - 12, q.y - 7, 24, 14, 7);
+    g.stroke();
+    g.font = `500 9px ${FONT}`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillStyle = rgba(C.text2, 0.9);
+    g.fillText(STEPS[j], q.x, q.y + 0.5);
+    g.globalAlpha = 1;
+  }
+}
 
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(head.ang);
-  ctx.fillStyle = rgba(C.primary, 0.95);
-  rr(ctx, -5, -4, 10, 8, 2);
-  ctx.fill();
-  ctx.strokeStyle = rgba(C.text2, 0.4);
-  ctx.lineWidth = 1;
-  rr(ctx, -5, -4, 10, 8, 2);
-  ctx.stroke();
-  ctx.restore();
+function drawAgv(g: CanvasRenderingContext2D, p: Pt, carrying: boolean) {
+  // 底部光晕
+  const grad = g.createRadialGradient(p.x, p.y + 3, 0, p.x, p.y + 3, 14);
+  grad.addColorStop(0, rgba(C.primary, 0.22));
+  grad.addColorStop(1, rgba(C.primary, 0));
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(p.x, p.y + 3, 14, 0, Math.PI * 2);
+  g.fill();
+  // 车体
+  g.fillStyle = rgba(C.primary, 0.92);
+  rr(g, p.x - 8, p.y - 7, 16, 14, 3);
+  g.fill();
+  g.strokeStyle = rgba(C.text2, 0.35);
+  g.lineWidth = 1;
+  rr(g, p.x - 8, p.y - 7, 16, 14, 3);
+  g.stroke();
+  // 顶载托盘
+  if (carrying) {
+    g.fillStyle = rgba(AMBER, 0.9);
+    rr(g, p.x - 5, p.y - 13, 10, 7, 1.5);
+    g.fill();
+  }
+  // 前向指示灯
+  g.fillStyle = rgba(C.accent, 0.95);
+  g.beginPath();
+  g.arc(p.x + 8, p.y, 1.8, 0, Math.PI * 2);
+  g.fill();
+}
 
-  // 4. 中转节点到达脉冲：扩散圈 + 短暂实心
-  for (let i = 0; i < nodeHit.length; i++) {
-    const h = nodeHit[i];
-    if (h < 0) continue;
-    const ph = clamp((t - h) / 0.8, 0, 1);
-    if (ph >= 1) {
-      nodeHit[i] = -1;
-      continue;
-    }
-    const a = orchPts[i + 2];
-    ctx.strokeStyle = rgba(C.accent, (1 - ph) * 0.6);
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, 6 + ph * 13, 0, Math.PI * 2);
-    ctx.stroke();
+function drawFlow(g: CanvasRenderingContext2D, t: number) {
+  // 1. 主管线流动虚线
+  g.strokeStyle = rgba(C.accent, 0.28);
+  g.lineWidth = 1.4;
+  g.setLineDash([4, 26]);
+  g.lineDashOffset = -((t * 22) % 30);
+  g.beginPath();
+  g.moveTo(nodes[0].p.x, nodes[0].p.y);
+  g.lineTo(nodes[4].p.x, nodes[0].p.y);
+  g.stroke();
+  g.setLineDash([]);
+
+  // 2. 巷道流向箭头
+  g.strokeStyle = rgba(C.accent, 0.3);
+  g.lineWidth = 1.2;
+  for (let i = 0; i < 5; i++) {
+    const x = dock.x + 10 + ((i * 34 + t * 26) % Math.max(30, laneEnd.x - dock.x - 10));
+    if (x > laneEnd.x - 4) continue;
+    g.beginPath();
+    g.moveTo(x - 4, laneEnd.y - 3.5);
+    g.lineTo(x + 2, laneEnd.y);
+    g.lineTo(x - 4, laneEnd.y + 3.5);
+    g.stroke();
+  }
+
+  // 3. 待命池呼吸
+  const br = 0.35 + 0.2 * Math.sin(t * 2.2);
+  g.strokeStyle = rgba(C.accent, br);
+  g.lineWidth = 1;
+  rr(g, pool.x - 22, pool.y - 16, 44, 10, 3);
+  g.stroke();
+
+  // 4. 节点脉冲
+  const now = t;
+  for (const n of nodes) {
+    if (n.hit < 0) continue;
+    const ph = (now - n.hit) / 0.8;
+    if (ph >= 1) { n.hit = -1; continue; }
+    g.strokeStyle = rgba(C.accent, (1 - ph) * 0.6);
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.arc(n.p.x, n.p.y, 7 + ph * 14, 0, Math.PI * 2);
+    g.stroke();
     if (ph < 0.4) {
-      ctx.fillStyle = rgba(C.accent, (1 - ph / 0.4) * 0.55);
-      ctx.beginPath();
-      ctx.arc(a.x, a.y, 8, 0, Math.PI * 2);
-      ctx.fill();
+      g.fillStyle = rgba(C.accent, (1 - ph / 0.4) * 0.5);
+      g.beginPath();
+      g.arc(n.p.x, n.p.y, 9, 0, Math.PI * 2);
+      g.fill();
     }
   }
-  ctx.restore();
 
-  // 5. HUD 文案：任务号 / 编排步数 / 当前步
-  let si = 0;
-  while (si < tk.cum.length - 2 && tk.cum[si + 1] <= tk.d) si++;
-  ctx.font = `600 11px ${FONT}`;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = rgba(C.text2, 0.95);
-  ctx.fillText(
-    `T-${String(taskSeq).padStart(3, "0")} · ${tk.k} 步编排 · 第 ${si + 1}/${tk.k} 步`,
-    warehouse.x + 4,
-    warehouse.y + 12,
-  );
-  ctx.font = `500 10px ${FONT}`;
-  ctx.fillStyle = rgba(C.muted, 0.9);
-  ctx.fillText(`${tk.names[si]} → ${tk.names[si + 1]}`, warehouse.x + 4, warehouse.y + 26);
-}
-
-/** A/B 端点呼吸环 */
-function drawOrchAnchors(t: number) {
-  if (!ctx) return;
-  const period = 3.4;
-  for (let i = 0; i < 2; i++) {
-    const a = orchPts[i];
-    const ph = ((t + i * 1.7) % period) / period;
-    ctx.strokeStyle = rgba(C.primary, (1 - ph) * 0.3);
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(a.x, a.y, 8 + ph * 12, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-}
-
-function drawIot(t: number) {
-  if (!ctx) return;
-  // 网关脉冲与节点尺寸都跟着 iotR 缩放，区域变高变大时才不会显得空
-  const hubR = clamp(iotR * 0.17, 4, 7);
-  const ndR = clamp(iotR * 0.075, 2, 3.6);
-  for (let k = 0; k < 2; k++) {
-    const ph = ((t + k * 1.8) % 3.6) / 3.6;
-    ctx.strokeStyle = rgba(C.accent, (1 - ph) * 0.3);
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.arc(iotHub.x, iotHub.y, hubR * 1.2 + ph * iotR * 0.62, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.fillStyle = rgba(C.accent, 0.85);
-  ctx.beginPath();
-  ctx.arc(iotHub.x, iotHub.y, hubR, 0, Math.PI * 2);
-  ctx.fill();
-
-  for (const nd of iotNodes) {
-    const br = ndR + ndR * 0.3 * Math.sin((t / 2.4 + nd.phase) * Math.PI * 2);
-    ctx.fillStyle = rgba(C.accent, 0.55);
-    ctx.beginPath();
-    ctx.arc(nd.x, nd.y, br, 0, Math.PI * 2);
-    ctx.fill();
-
-    const ph = (t / 4 + nd.phase) % 1;
-    if (ph < 0.32) {
-      const k = ph / 0.32;
-      ctx.fillStyle = rgba(C.accent, Math.sin(Math.PI * k) * 0.55);
-      ctx.beginPath();
-      ctx.arc(nd.x + (iotHub.x - nd.x) * k, nd.y + (iotHub.y - nd.y) * k, ndR * 0.7, 0, Math.PI * 2);
-      ctx.fill();
+  // 5. 库位填充 + 落槽涟漪
+  for (let i = 0; i < rack.cells.length; i++) {
+    const cp = rack.cells[i];
+    if (cellFill[i] > 0) {
+      g.fillStyle = rgba(AMBER, 0.85);
+      rr(g, cp.x - 6, cp.y - 8, 12, 16, 2);
+      g.fill();
     }
+    if (cellHit[i] >= 0) {
+      const ph = (now - cellHit[i]) / 0.9;
+      if (ph >= 1) { cellHit[i] = -1; continue; }
+      g.strokeStyle = rgba(GREEN, (1 - ph) * 0.7);
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.arc(cp.x, cp.y, 6 + ph * 16, 0, Math.PI * 2);
+      g.stroke();
+    }
+  }
+
+  // 6. 尾迹
+  for (const tr of trail) {
+    if (tr.a <= 0) continue;
+    g.fillStyle = rgba(C.primary, tr.a * 0.22);
+    g.beginPath();
+    g.arc(tr.x, tr.y, 2.4, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // 7. 空闲 AGV 待命呼吸
+  if (!task || task.stage < 4) {
+    const breathe = Math.sin(t * 2.6) * 1.2;
+    drawAgv(g, { x: agvHome.x, y: agvHome.y + breathe * 0.3 }, false);
+  }
+
+  // 8. 当前任务
+  const tk = task;
+  if (tk) {
+    const p = taskPos(tk);
+    if (tk.stage === 5) {
+      drawAgv(g, p, true);
+    } else if (tk.stage === 6) {
+      // AGV 停在巷道尽头，托盘升起入槽
+      drawAgv(g, laneEnd, false);
+      const liftK = easeInOut(clamp(tk.t / STAGES[6].dur, 0, 1));
+      g.fillStyle = rgba(AMBER, 0.9);
+      rr(g, lerp(laneEnd.x - 5, p.x - 6, liftK), lerp(laneEnd.y - 6, p.y - 8, liftK), 10, 7, 1.5);
+      g.fill();
+      g.strokeStyle = rgba(C.accent, 0.3 * (1 - liftK) + 0.1);
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(laneEnd.x, laneEnd.y - 4);
+      g.lineTo(p.x, p.y - 4);
+      g.stroke();
+    } else if (tk.stage >= STAGES.length - 1) {
+      // 完成淡出
+      const fade = 1 - clamp(tk.t / STAGES[8].dur, 0, 1);
+      g.globalAlpha = fade;
+      drawToken(g, p, 0);
+      g.globalAlpha = 1;
+    } else {
+      const ang =
+        tk.stage === 0
+          ? Math.atan2(nodes[0].p.y - spawn.y, nodes[0].p.x - spawn.x)
+          : tk.stage === 4
+            ? Math.atan2(dock.y - nodes[3].p.y, dock.x - nodes[3].p.x)
+            : tk.stage === 7
+              ? Math.atan2(nodes[4].p.y - rack.cells[tk.cell].y, nodes[4].p.x - rack.cells[tk.cell].x)
+              : 0;
+      drawToken(g, p, ang);
+      if (tk.stage >= 3) drawChips(g, p, ang, clamp(tk.t / 0.5, 0, 1));
+    }
+  }
+
+  // 9. 粒子
+  for (const s of sparks) {
+    const a = 1 - s.age / s.life;
+    g.fillStyle = rgba(s.c, a * 0.85);
+    g.beginPath();
+    g.arc(s.x, s.y, 1.8, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // 10. HUD：标题 + 统计 + 当前阶段
+  g.textAlign = "left";
+  g.textBaseline = "middle";
+  g.font = `600 11px ${FONT}`;
+  g.fillStyle = rgba(C.text2, 0.95);
+  g.fillText("任务编排全流程", area.x + 2, area.y + 10);
+  g.font = `500 10px ${FONT}`;
+  g.fillStyle = rgba(C.muted, 0.95);
+  g.textAlign = "right";
+  g.fillText(`下发 ${spawned} · 完成 ${doneCount}`, area.x + area.w - 2, area.y + 10);
+  g.textAlign = "left";
+  if (tk) {
+    g.fillStyle = rgba(C.primary, 0.95);
+    g.fillText(
+      `T-${String(tk.id).padStart(3, "0")} · ${STAGES[Math.min(tk.stage, STAGES.length - 1)].name}`,
+      area.x + 2,
+      area.y + area.h - 10,
+    );
+    g.textAlign = "right";
+    g.fillStyle = rgba(C.muted, 0.9);
+    g.fillText(`库位 A-${String(tk.cell + 1).padStart(2, "0")} · AGV-01`, area.x + area.w - 2, area.y + area.h - 10);
+    g.textAlign = "left";
   }
 }
 
@@ -512,18 +638,15 @@ function drawFrame() {
   if (!ctx) return;
   const t = elapsed / 1000;
 
-  // 入场阶段：全量重绘底图，动态元素在最后统一淡入
   if (!introDone) {
     drawBase(ctx, t);
-    const a = seg(t, 0.85, 0.4);
+    const a = seg(t, 0.9, 0.4);
     if (a > 0) {
       ctx.save();
       ctx.globalAlpha = a;
-      drawOrch(t);
-      drawIot(t);
+      drawFlow(ctx, t);
       ctx.restore();
     }
-    // 画完即固化底图，之后回到 drawImage 的高性能路径
     if (t >= INTRO_DUR) {
       introDone = true;
       buildStatic();
@@ -533,74 +656,10 @@ function drawFrame() {
 
   ctx.clearRect(0, 0, W, H);
   if (staticLayer) ctx.drawImage(staticLayer, 0, 0, W, H);
-  drawOrch(t);
-  drawIot(t);
+  drawFlow(ctx, t);
 }
 
 // ==================== 循环 ====================
-/** 生成一个新任务：随机编排为 1 步直发 / 2 步中转 / 3 步蛇形接力 */
-function makeTask() {
-  taskSeq++;
-  const r = rnd();
-  const mids: number[] = [];
-  if (r < 0.35) {
-    // 1 步：A → B 直发
-  } else if (r < 0.75) {
-    // 2 步：A → 中列节点 → B
-    mids.push(rnd() > 0.5 ? 1 : 4); // N2 / N5
-  } else {
-    // 3 步：A → 左列 → 右列 → B
-    mids.push(rnd() > 0.5 ? 0 : 3); // 左列 N1 / N4
-    mids.push(rnd() > 0.5 ? 2 : 5); // 右列 N3 / N6
-  }
-  const pts = [orchPts[0], ...mids.map(i => orchPts[i + 2]), orchPts[1]];
-  const names = ["A", ...mids.map(i => `N${i + 1}`), "B"];
-  const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
-  const len = cum[cum.length - 1];
-  task = {
-    pts,
-    names,
-    cum,
-    len,
-    d: 0,
-    speed: len / (3.2 + rnd() * 2.2),
-    k: mids.length + 1,
-    wait: 0,
-    done: false,
-  };
-  nodeHit.fill(-1);
-}
-
-function updateTask(dt: number) {
-  if (!task) {
-    nextTask -= dt;
-    if (nextTask <= 0) makeTask();
-    return;
-  }
-  const tk = task;
-  if (tk.done) {
-    tk.wait -= dt;
-    if (tk.wait <= 0) {
-      task = null;
-      nextTask = 0.5 + rnd() * 1.0;
-    }
-    return;
-  }
-  const prevD = tk.d;
-  tk.d += tk.speed * dt;
-  // 货物越过中转节点时记录到达时刻（画脉冲）
-  for (let i = 0; i < tk.pts.length - 2; i++) {
-    const b = tk.cum[i + 1];
-    if (prevD < b && tk.d >= b) nodeHit[i] = elapsed / 1000;
-  }
-  if (tk.d >= tk.len) {
-    tk.d = tk.len;
-    tk.done = true;
-    tk.wait = 0.9 + rnd() * 0.5;
-  }
-}
-
 function loop(ts: number) {
   rafId = requestAnimationFrame(loop);
   if (paused) {
@@ -611,7 +670,6 @@ function loop(ts: number) {
   const dt = Math.min(100, ts - lastTs) / 1000;
   lastTs = ts;
   elapsed += dt * 1000;
-  // 入场期间任务停在初始位，画完再开始跑
   if (introDone) updateTask(dt);
   drawFrame();
 }
@@ -619,7 +677,6 @@ function loop(ts: number) {
 function startOrStop() {
   if (rafId) cancelAnimationFrame(rafId);
   rafId = 0;
-  // 减弱动效：直接跳到完成态，不播放入场动画
   if (reduce) {
     if (!introDone) {
       introDone = true;
@@ -628,7 +685,6 @@ function startOrStop() {
     drawFrame();
     return;
   }
-  // 页面隐藏：保持当前帧，暂停推进
   if (paused) {
     drawFrame();
     return;
@@ -710,7 +766,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <!-- 第二排：2/3 高度，左列任务编排动画，右列设备物联 -->
+    <!-- 第二排：2/3 高度，任务编排全流程动画 -->
     <div ref="wrapRef" class="viz-canvas-wrap">
       <canvas ref="canvasRef" class="viz-canvas" />
     </div>
