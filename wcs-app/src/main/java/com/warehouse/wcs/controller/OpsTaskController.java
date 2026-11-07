@@ -1,5 +1,7 @@
 package com.warehouse.wcs.controller;
 
+import com.warehouse.wcs.constant.DirectionRegistry;
+import com.warehouse.wcs.constant.TaskDirection;
 import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.service.wms.WmsTaskService;
 import org.slf4j.Logger;
@@ -64,69 +66,65 @@ public class OpsTaskController {
 
         try {
             Map<String, Object> result;
-            switch (taskType.toUpperCase()) {
-                case "INBOUND":
-                    if (isEmpty(toCode)) {
-                        return error("入库任务缺少 toCode（目标库位）");
-                    }
-                    log.info("[Ops-创建任务] INBOUND taskNo={}, from={}, to={}, maxHeight={}",
-                            taskNo, fromCode, toCode, maxHeight);
-                    result = wmsTaskService.processInbound(taskNo, fromCode, toCode, maxHeight, TaskSource.SYSTEM);
-                    break;
 
-                case "OUTBOUND":
-                    log.info("[Ops-创建任务] OUTBOUND taskNo={}, from={}, to={}", taskNo, fromCode, toCode);
-                    result = wmsTaskService.processOutbound(taskNo, fromCode, toCode, TaskSource.SYSTEM);
-                    break;
+            // 方向类任务：由 DirectionRegistry 注册表驱动（新增方向注册后此处自动支持）
+            TaskDirection direction = DirectionRegistry.get(taskType);
+            if (direction != null) {
+                if (!direction.isUserCreatable()) {
+                    return error("任务方向 " + direction.getCode() + "（" + direction.getDisplayName()
+                            + "）为系统内部任务，不支持手工创建");
+                }
+                if (direction.isRequiresTargetCode() && isEmpty(toCode)) {
+                    return error(direction.getDisplayName() + "任务缺少 toCode（目标库位）");
+                }
+                log.info("[Ops-创建任务] {} taskNo={}, from={}, to={}, maxHeight={}",
+                        direction.getDisplayName(), taskNo, fromCode, toCode, maxHeight);
+                result = wmsTaskService.processDirectionTask(direction.getCode(), taskNo, fromCode, toCode,
+                        maxHeight, TaskSource.SYSTEM);
+            } else {
+                // 指定车直连模式（非方向注册表成员）
+                switch (taskType.toUpperCase()) {
+                    case "P2P":
+                        if (isEmpty(toCode)) {
+                            return error("点对点任务缺少 toCode（目标库位）");
+                        }
+                        String robotId = asString(params.get("robotId"));
+                        if (isEmpty(robotId)) {
+                            return error("点对点任务缺少 robotId（指定车辆）");
+                        }
+                        log.info("[Ops-创建任务] P2P taskNo={}, from={}, to={}, robotId={}",
+                                taskNo, fromCode, toCode, robotId);
+                        result = wmsTaskService.processP2P(taskNo, fromCode, toCode, robotId, TaskSource.SYSTEM);
+                        break;
 
-                case "MOVE":
-                    if (isEmpty(toCode)) {
-                        return error("移库任务缺少 toCode（目标库位）");
-                    }
-                    log.info("[Ops-创建任务] MOVE taskNo={}, from={}, to={}, maxHeight={}",
-                            taskNo, fromCode, toCode, maxHeight);
-                    result = wmsTaskService.processMove(taskNo, fromCode, toCode, maxHeight, TaskSource.SYSTEM);
-                    break;
-
-                case "P2P":
-                    if (isEmpty(toCode)) {
-                        return error("点对点任务缺少 toCode（目标库位）");
-                    }
-                    String robotId = asString(params.get("robotId"));
-                    if (isEmpty(robotId)) {
-                        return error("点对点任务缺少 robotId（指定车辆）");
-                    }
-                    log.info("[Ops-创建任务] P2P taskNo={}, from={}, to={}, robotId={}",
-                            taskNo, fromCode, toCode, robotId);
-                    result = wmsTaskService.processP2P(taskNo, fromCode, toCode, robotId, TaskSource.SYSTEM);
-                    break;
-
-                case "MULTI_POINT": {
-                    // 多点任务（S4）：waypoints 逗号分隔字符串（"ST-A01-01-1,JT-01"）或 JSON 数组
-                    // （["ST-A01-01-1","JT-01"]），fromCode 作为首点
-                    String mpVehicleClass = asString(params.get("vehicleClass"));
-                    String mpRobotId = asString(params.get("robotId"));
-                    java.util.List<String> waypoints = new java.util.ArrayList<>();
-                    waypoints.add(fromCode.trim());
-                    if (!isEmpty(asString(params.get("waypoints")))) {
-                        for (String p : asString(params.get("waypoints")).split(",")) {
-                            if (!isEmpty(p)) {
-                                waypoints.add(p.trim());
+                    case "MULTI_POINT": {
+                        // 多点任务（S4）：waypoints 逗号分隔字符串（"ST-A01-01-1,JT-01"）或 JSON 数组
+                        // （["ST-A01-01-1","JT-01"]），fromCode 作为首点
+                        String mpVehicleClass = asString(params.get("vehicleClass"));
+                        String mpRobotId = asString(params.get("robotId"));
+                        java.util.List<String> waypoints = new java.util.ArrayList<>();
+                        waypoints.add(fromCode.trim());
+                        if (!isEmpty(asString(params.get("waypoints")))) {
+                            for (String p : asString(params.get("waypoints")).split(",")) {
+                                if (!isEmpty(p)) {
+                                    waypoints.add(p.trim());
+                                }
                             }
                         }
+                        if (waypoints.size() < 2) {
+                            return error("多点任务至少需要 2 个位置点（fromCode + waypoints）");
+                        }
+                        log.info("[Ops-创建任务] MULTI_POINT taskNo={}, points={}, vehicleClass={}, robotId={}",
+                                taskNo, String.join("→", waypoints), mpVehicleClass, mpRobotId);
+                        result = wmsTaskService.processMultiPoint(taskNo, waypoints, mpVehicleClass, mpRobotId);
+                        break;
                     }
-                    if (waypoints.size() < 2) {
-                        return error("多点任务至少需要 2 个位置点（fromCode + waypoints）");
-                    }
-                    log.info("[Ops-创建任务] MULTI_POINT taskNo={}, points={}, vehicleClass={}, robotId={}",
-                            taskNo, String.join("→", waypoints), mpVehicleClass, mpRobotId);
-                    result = wmsTaskService.processMultiPoint(taskNo, waypoints, mpVehicleClass, mpRobotId);
-                    break;
-                }
 
-                default:
-                    return error("不支持的任务类型: " + taskType
-                            + "（支持 INBOUND / OUTBOUND / MOVE / P2P / MULTI_POINT）");
+                    default:
+                        return error("不支持的任务类型: " + taskType + "（支持 "
+                                + String.join(" / ", DirectionRegistry.supportedCodes())
+                                + " / P2P / MULTI_POINT）");
+                }
             }
 
             result.put("taskNo", taskNo);

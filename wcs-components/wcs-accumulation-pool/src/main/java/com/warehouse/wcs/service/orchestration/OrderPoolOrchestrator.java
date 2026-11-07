@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
+import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.model.PooledOrder.OrderStatus;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
@@ -877,23 +878,19 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     private OrchestrateResult orchestrateSingle(PooledOrder order, StepType expectedFirstStepType) {
         String taskNo = order.getTaskNo();
         try {
-            TaskPlan plan;
-            if (order.isInbound()) {
-                plan = taskOrchestrator.buildInboundPlan(taskNo, order.getFromCode(), order.getToCode());
-            } else if (order.isOutbound()) {
-                // 出库目标位不在入池时预分配：入池即回池确认（未向 WMS 承诺 toCode），
-                // 由出池编排自动分配（FREE → 借位 HAS_RACK → 失败回池重试），
-                // 最终目标位通过 CREATED 状态回调下发给 WMS。
-                plan = taskOrchestrator.buildOutboundPlan(taskNo, order.getFromCode(), order.getToCode());
-            } else if (order.isMove()) {
-                plan = taskOrchestrator.buildMovePlan(taskNo, order.getFromCode(), order.getToCode());
-            } else {
+            // 方向泛化：按注册表归一化方向编码后统一分发（自定义方向注册后蓄单池自动支持）
+            String direction = DirectionRegistry.normalize(order.getTaskType());
+            if (direction == null || !taskOrchestrator.supportedPlanDirections().contains(direction)) {
                 String reason = "未知任务类型: " + order.getTaskType();
                 log.error("[蓄单编排器] {}", reason);
                 order.setFailReason(reason);
                 order.setStatus(OrderStatus.FAILED);
                 return OrchestrateResult.fail(reason);
             }
+            // 出库目标位不在入池时预分配：入池即回池确认（未向 WMS 承诺 toCode），
+            // 由出池编排自动分配（FREE → 借位 HAS_RACK → 失败回池重试），
+            // 最终目标位通过 CREATED 状态回调下发给 WMS。
+            TaskPlan plan = taskOrchestrator.buildPlan(direction, taskNo, order.getFromCode(), order.getToCode());
 
             if (plan != null) {
                 plan.setMaxHeightOnLastStep(order.getMaxHeight());

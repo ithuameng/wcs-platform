@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
+import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.orchestration.spi.TargetAllocationContext;
 import com.warehouse.wcs.service.orchestration.spi.TargetAllocatorSpi;
@@ -157,7 +158,7 @@ public class OutboundTargetAllocator {
 
         // 从配置获取目标区域
         SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
-        TaskFlowRules.FlowRule rule = flowRuleSupport.getOutboundFlowRule(scene);
+        TaskFlowRules.FlowRule rule = flowRuleSupport.getFlowRule(scene, DirectionRegistry.OUTBOUND);
         String targetZoneCode = rule != null ? rule.getTargetZone() : "OUTBOUND_BUFFER";
         ZoneType targetZone = flowRuleSupport.getZoneType(targetZoneCode, ZoneType.OUTBOUND_BUFFER);
 
@@ -210,7 +211,7 @@ public class OutboundTargetAllocator {
         }
 
         SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
-        TaskFlowRules.FlowRule rule = flowRuleSupport.getOutboundFlowRule(scene);
+        TaskFlowRules.FlowRule rule = flowRuleSupport.getFlowRule(scene, DirectionRegistry.OUTBOUND);
         String targetZoneCode = rule != null ? rule.getTargetZone() : "OUTBOUND_BUFFER";
         ZoneType targetZone = flowRuleSupport.getZoneType(targetZoneCode, ZoneType.OUTBOUND_BUFFER);
 

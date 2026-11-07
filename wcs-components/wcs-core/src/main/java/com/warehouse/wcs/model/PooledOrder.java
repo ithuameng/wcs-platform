@@ -1,5 +1,6 @@
 package com.warehouse.wcs.model;
 
+import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.constant.TaskSource;
 import java.time.LocalDateTime;
 
@@ -84,16 +85,17 @@ public class PooledOrder {
 
     public void setFailReason(String failReason) { this.failReason = failReason; }
 
+    /** 方向判断统一走 DirectionRegistry（编码精确匹配或展示名包含匹配），替代旧版硬编码 */
     public boolean isInbound() {
-        return "INBOUND".equals(taskType) || taskType.contains("入库");
+        return DirectionRegistry.matchesCode(taskType, DirectionRegistry.INBOUND);
     }
 
     public boolean isOutbound() {
-        return "OUTBOUND".equals(taskType) || taskType.contains("出库");
+        return DirectionRegistry.matchesCode(taskType, DirectionRegistry.OUTBOUND);
     }
 
     public boolean isMove() {
-        return "MOVE".equals(taskType) || taskType.contains("移库");
+        return DirectionRegistry.matchesCode(taskType, DirectionRegistry.MOVE);
     }
 
     @Override

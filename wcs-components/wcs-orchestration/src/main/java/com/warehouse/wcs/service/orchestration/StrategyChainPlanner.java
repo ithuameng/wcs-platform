@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
+import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.position.PositionService;
 import org.slf4j.Logger;
@@ -69,7 +70,7 @@ public class StrategyChainPlanner {
 
         // 从配置获取流向规则
         SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
-        TaskFlowRules.FlowRule rule = flowRuleSupport.getInboundFlowRule(scene);
+        TaskFlowRules.FlowRule rule = flowRuleSupport.getFlowRule(scene, DirectionRegistry.INBOUND);
 
         // 动态检测源位区域类型
         Position bufferPos = positionService.getPosition(bufferCode);
@@ -110,7 +111,7 @@ public class StrategyChainPlanner {
         // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
-            chain = strategyChainFactory.buildInboundChain(scene);
+            chain = strategyChainFactory.buildChain(scene, DirectionRegistry.INBOUND);
         } else {
             // 独立测试模式下 strategyChainFactory 为 null，无策略可用
             chain = Collections.emptyList();
@@ -132,7 +133,7 @@ public class StrategyChainPlanner {
                 bufferCode, sourceExpect, sourceZone,
                 storageCode, targetExpect, targetZone,
                 label, storageAisle, storageRowNo,
-                "INBOUND",
+                DirectionRegistry.INBOUND,
                 chain.toArray(new OrchestrationStrategy[0]));
         if (!result.isSuccess()) {
             failureContext.setFailureReasons(result.getFailureReasons());
@@ -158,7 +159,7 @@ public class StrategyChainPlanner {
 
         // 从配置获取流向规则
         SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
-        TaskFlowRules.FlowRule rule = flowRuleSupport.getOutboundFlowRule(scene);
+        TaskFlowRules.FlowRule rule = flowRuleSupport.getFlowRule(scene, DirectionRegistry.OUTBOUND);
 
         String storageAisle = positionService.getAisleCode(storageCode);
         Position storagePos = positionService.getPosition(storageCode);
@@ -171,7 +172,7 @@ public class StrategyChainPlanner {
         // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
-            chain = strategyChainFactory.buildOutboundChain(scene);
+            chain = strategyChainFactory.buildChain(scene, DirectionRegistry.OUTBOUND);
         } else {
             // 独立测试模式下 strategyChainFactory 为 null，无策略可用
             chain = Collections.emptyList();
@@ -249,7 +250,7 @@ public class StrategyChainPlanner {
                     storageCode, sourceExpect, sourceZoneType,
                     targetBufferCode, targetState, targetZone,
                     label, storageAisle, storageRowNo,
-                    "OUTBOUND",
+                    DirectionRegistry.OUTBOUND,
                     chain.toArray(new OrchestrationStrategy[0]));
             if (!result.isSuccess() && autoAllocated) {
                 positionService.unlockPosition(targetBufferCode, targetState, taskNo);
@@ -284,7 +285,7 @@ public class StrategyChainPlanner {
                 storageCode, sourceExpect, sourceZoneType,
                 targetBufferCode, targetExpect, targetZone,
                 "出库", storageAisle, storageRowNo,
-                "OUTBOUND",
+                DirectionRegistry.OUTBOUND,
                 chain.toArray(new OrchestrationStrategy[0]));
         if (!result.isSuccess() && autoAllocated) {
             positionService.unlockPosition(targetBufferCode, targetExpect, taskNo);
@@ -312,12 +313,12 @@ public class StrategyChainPlanner {
 
         // 从配置获取流向规则
         SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
-        TaskFlowRules.FlowRule rule = flowRuleSupport.getReplenishFlowRule(scene);
+        TaskFlowRules.FlowRule rule = flowRuleSupport.getFlowRule(scene, DirectionRegistry.REPLENISH);
 
         // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
-            chain = strategyChainFactory.buildReplenishChain(scene);
+            chain = strategyChainFactory.buildChain(scene, DirectionRegistry.REPLENISH);
         } else {
             // 独立测试模式下 strategyChainFactory 为 null，无策略可用
             chain = Collections.emptyList();
@@ -344,7 +345,7 @@ public class StrategyChainPlanner {
                 fromCode, sourceExpect, null,
                 toInboundBuffer, targetExpect, targetZone,
                 "跨区补空架", null, null,
-                "REPLENISH",
+                DirectionRegistry.REPLENISH,
                 chain.toArray(new OrchestrationStrategy[0]));
         if (!result.isSuccess()) {
             failureContext.setFailureReasons(result.getFailureReasons());
@@ -396,12 +397,12 @@ public class StrategyChainPlanner {
 
         // 从配置获取流向规则
         SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
-        TaskFlowRules.FlowRule rule = flowRuleSupport.getMoveFlowRule(scene);
+        TaskFlowRules.FlowRule rule = flowRuleSupport.getFlowRule(scene, DirectionRegistry.MOVE);
 
         // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
-            chain = strategyChainFactory.buildMoveChain(scene);
+            chain = strategyChainFactory.buildChain(scene, DirectionRegistry.MOVE);
         } else {
             // 独立测试模式下 strategyChainFactory 为 null，无策略可用
             chain = Collections.emptyList();
@@ -441,7 +442,7 @@ public class StrategyChainPlanner {
                 fromStorageCode, sourceExpect, sourceZone,
                 toStorageCode, targetExpect, targetZone,
                 "移库", storageAisle, storageRowNo,
-                "MOVE",
+                DirectionRegistry.MOVE,
                 chain.toArray(new OrchestrationStrategy[0]));
         if (!result.isSuccess()) {
             failureContext.setFailureReasons(result.getFailureReasons());

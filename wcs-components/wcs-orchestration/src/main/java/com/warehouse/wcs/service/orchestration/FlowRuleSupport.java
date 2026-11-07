@@ -16,28 +16,14 @@ public class FlowRuleSupport {
 
     private static final Logger log = LoggerFactory.getLogger(FlowRuleSupport.class);
 
-    /** 从场景配置获取入库流向规则 */
-    public TaskFlowRules.FlowRule getInboundFlowRule(SceneConfig scene) {
-        TaskFlowRules rules = parseFlowRules(scene);
-        return rules.getInbound();
-    }
-
-    /** 从场景配置获取出库流向规则 */
-    public TaskFlowRules.FlowRule getOutboundFlowRule(SceneConfig scene) {
-        TaskFlowRules rules = parseFlowRules(scene);
-        return rules.getOutbound();
-    }
-
-    /** 从场景配置获取补空架流向规则 */
-    public TaskFlowRules.FlowRule getReplenishFlowRule(SceneConfig scene) {
-        TaskFlowRules rules = parseFlowRules(scene);
-        return rules.getReplenish();
-    }
-
-    /** 从场景配置获取移库流向规则 */
-    public TaskFlowRules.FlowRule getMoveFlowRule(SceneConfig scene) {
-        TaskFlowRules rules = parseFlowRules(scene);
-        return rules.getMove();
+    /**
+     * 按方向编码获取流向规则（统一入口，替代旧版 getInboundFlowRule 等四连方法）。
+     *
+     * @param scene         场景配置（null 时使用默认规则）
+     * @param directionCode 方向编码（见 {@link com.warehouse.wcs.constant.DirectionRegistry}，忽略大小写）
+     */
+    public TaskFlowRules.FlowRule getFlowRule(SceneConfig scene, String directionCode) {
+        return parseFlowRules(scene).getRule(directionCode);
     }
 
     /** 解析流向规则（带缓存避免重复解析） */

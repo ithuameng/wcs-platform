@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
+import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.model.SceneConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,31 +91,53 @@ public class StrategyChainFactory {
     }
 
     /**
+     * 按方向编码构建策略链（唯一映射点）。
+     *
+     * <p>方向编码 → SceneConfig 策略链存储字段的映射集中在此处；自定义方向
+     * （注册表已注册但 SceneConfig 暂无对应存储列）返回空链。新增方向的
+     * 策略链存储扩展时只改本方法。</p>
+     */
+    public List<OrchestrationStrategy> buildChain(SceneConfig scene, String directionCode) {
+        String code = directionCode == null ? "" : directionCode.trim().toUpperCase(Locale.ROOT);
+        List<String> names;
+        switch (code) {
+            case DirectionRegistry.INBOUND:  names = scene.getInboundStrategyChain(); break;
+            case DirectionRegistry.OUTBOUND: names = scene.getOutboundStrategyChain(); break;
+            case DirectionRegistry.REPLENISH: names = scene.getReplenishStrategyChain(); break;
+            case DirectionRegistry.MOVE:     names = scene.getMoveStrategyChain(); break;
+            default:
+                log.warn("方向 {} 未定义策略链存储字段，返回空链", directionCode);
+                names = Collections.emptyList();
+        }
+        return buildChain(names);
+    }
+
+    /**
      * 根据场景配置构建入库策略链
      */
     public List<OrchestrationStrategy> buildInboundChain(SceneConfig scene) {
-        return buildChain(scene.getInboundStrategyChain());
+        return buildChain(scene, DirectionRegistry.INBOUND);
     }
 
     /**
      * 根据场景配置构建出库策略链
      */
     public List<OrchestrationStrategy> buildOutboundChain(SceneConfig scene) {
-        return buildChain(scene.getOutboundStrategyChain());
+        return buildChain(scene, DirectionRegistry.OUTBOUND);
     }
 
     /**
      * 根据场景配置构建补空架策略链
      */
     public List<OrchestrationStrategy> buildReplenishChain(SceneConfig scene) {
-        return buildChain(scene.getReplenishStrategyChain());
+        return buildChain(scene, DirectionRegistry.REPLENISH);
     }
 
     /**
      * 根据场景配置构建移库策略链
      */
     public List<OrchestrationStrategy> buildMoveChain(SceneConfig scene) {
-        return buildChain(scene.getMoveStrategyChain());
+        return buildChain(scene, DirectionRegistry.MOVE);
     }
 
     /**

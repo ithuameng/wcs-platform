@@ -30,6 +30,16 @@ public class TaskFlowRules {
     FlowRule move;
 
     /**
+     * 额外方向的流向规则（自定义方向编码 → 规则）。
+     *
+     * <p>由 parse() 从 taskFlowRules JSON 顶级键中未识别的键收集，
+     * 使新增方向的流向规则只需在 JSON 中加一个键（键名 = {@link com.warehouse.wcs.constant.DirectionRegistry}
+     * 注册的方向编码），无需改动本类字段或数据库结构。</p>
+     */
+    @Builder.Default
+    Map<String, FlowRule> extraRules = new LinkedHashMap<>();
+
+    /**
      * 单个流向规则
      */
     @Value
@@ -58,19 +68,44 @@ public class TaskFlowRules {
     public static TaskFlowRules parse(String json) {
         if (json != null && !json.isEmpty() && !"{}".equals(json)) {
             try {
-                // 解析四个顶级键
-                Map<String, Object> raw = JSONUtil.toBean(json, Map.class);
-                return TaskFlowRules.builder()
-                        .inbound(parseRule(raw.get("INBOUND")))
-                        .outbound(parseRule(raw.get("OUTBOUND")))
-                        .replenish(parseRule(raw.get("REPLENISH")))
-                        .move(parseRule(raw.get("MOVE")))
-                        .build();
+                return parseTopLevel(JSONUtil.toBean(json, Map.class));
             } catch (Exception e) {
                 log.warn("解析 taskFlowRules 失败，使用默认值: {}", e.getMessage());
             }
         }
         return buildDefaults();
+    }
+
+    /**
+     * 解析 taskFlowRules JSON 顶级键：内置四键映射到对应字段（行为与旧版一致），
+     * 其余键（自定义方向编码）收入 extraRules，供 getRule 统一查表。
+     */
+    private static TaskFlowRules parseTopLevel(Map<String, Object> raw) {
+        TaskFlowRulesBuilder builder = TaskFlowRules.builder();
+        Map<String, FlowRule> extras = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : raw.entrySet()) {
+            String key = entry.getKey() == null ? "" : entry.getKey().trim().toUpperCase(Locale.ROOT);
+            FlowRule rule = parseRule(entry.getValue());
+            switch (key) {
+                case "INBOUND":
+                    builder.inbound(rule);
+                    break;
+                case "OUTBOUND":
+                    builder.outbound(rule);
+                    break;
+                case "REPLENISH":
+                    builder.replenish(rule);
+                    break;
+                case "MOVE":
+                    builder.move(rule);
+                    break;
+                default:
+                    if (rule != null && !key.isEmpty()) {
+                        extras.put(key, rule);
+                    }
+            }
+        }
+        return builder.extraRules(extras).build();
     }
 
     /**
@@ -91,13 +126,7 @@ public class TaskFlowRules {
             return TaskFlowRules.builder().build();
         }
         try {
-            Map<String, Object> raw = JSONUtil.toBean(json, Map.class);
-            return TaskFlowRules.builder()
-                    .inbound(parseRule(raw.get("INBOUND")))
-                    .outbound(parseRule(raw.get("OUTBOUND")))
-                    .replenish(parseRule(raw.get("REPLENISH")))
-                    .move(parseRule(raw.get("MOVE")))
-                    .build();
+            return parseTopLevel(JSONUtil.toBean(json, Map.class));
         } catch (Exception e) {
             log.error("解析默认 taskFlowRules 失败，请检查 scene-config-seed.json: {}", e.getMessage());
             return TaskFlowRules.builder().build();
@@ -105,16 +134,29 @@ public class TaskFlowRules {
     }
 
     /**
-     * 根据任务类型获取流向规则
+     * 根据方向编码获取流向规则（统一查表，不再 switch 硬编码）。
+     *
+     * <p>内置四方向查对应字段；自定义方向查 extraRules（JSON 顶级键 = 方向编码）。
+     * 编码忽略大小写与首尾空白。</p>
      */
     public FlowRule getRule(String taskType) {
-        switch (taskType.toUpperCase()) {
-            case "INBOUND": return inbound;
-            case "OUTBOUND": return outbound;
-            case "REPLENISH": return replenish;
-            case "MOVE": return move;
-            default: return null;
+        if (taskType == null) {
+            return null;
         }
+        String code = taskType.trim().toUpperCase(Locale.ROOT);
+        Map<String, FlowRule> index = new HashMap<>();
+        index.put("INBOUND", inbound);
+        index.put("OUTBOUND", outbound);
+        index.put("REPLENISH", replenish);
+        index.put("MOVE", move);
+        if (extraRules != null) {
+            for (Map.Entry<String, FlowRule> e : extraRules.entrySet()) {
+                if (e.getKey() != null) {
+                    index.put(e.getKey().trim().toUpperCase(Locale.ROOT), e.getValue());
+                }
+            }
+        }
+        return index.get(code);
     }
 
     /**

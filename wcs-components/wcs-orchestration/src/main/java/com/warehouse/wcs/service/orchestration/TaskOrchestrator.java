@@ -34,18 +34,21 @@ public class TaskOrchestrator {
     private final OutboundTargetAllocator outboundTargetAllocator;
     private final VacatePlanner vacatePlanner;
     private final OrchestrationFailureContext failureContext;
+    private final DirectionPlanBuilderRegistry directionPlanBuilderRegistry;
 
     @Autowired
     public TaskOrchestrator(StrategyChainPlanner strategyChainPlanner,
                             DirectTaskPlanner directTaskPlanner,
                             OutboundTargetAllocator outboundTargetAllocator,
                             VacatePlanner vacatePlanner,
-                            OrchestrationFailureContext failureContext) {
+                            OrchestrationFailureContext failureContext,
+                            DirectionPlanBuilderRegistry directionPlanBuilderRegistry) {
         this.strategyChainPlanner = strategyChainPlanner;
         this.directTaskPlanner = directTaskPlanner;
         this.outboundTargetAllocator = outboundTargetAllocator;
         this.vacatePlanner = vacatePlanner;
         this.failureContext = failureContext;
+        this.directionPlanBuilderRegistry = directionPlanBuilderRegistry;
         log.info("TaskOrchestrator 初始化完成 (门面模式, 协作组件已注入)");
     }
 
@@ -69,6 +72,26 @@ public class TaskOrchestrator {
     /** 构建移库任务计划 */
     public TaskPlan buildMovePlan(String taskNo, String fromStorageCode, String toStorageCode) {
         return strategyChainPlanner.buildMovePlan(taskNo, fromStorageCode, toStorageCode);
+    }
+
+    /**
+     * 方向化统一编排入口 — 按方向编码分发到对应 {@link DirectionPlanBuilder}。
+     *
+     * <p>内置四方向（INBOUND/OUTBOUND/REPLENISH/MOVE）与旧版 buildXxxPlan 完全等价；
+     * 自定义方向只需注册 {@link com.warehouse.wcs.constant.TaskDirection} + 实现构建器，
+     * 即可走本入口，无需新增门面方法。</p>
+     *
+     * @param directionCode 方向编码（见 {@link com.warehouse.wcs.constant.DirectionRegistry}，忽略大小写）
+     * @throws IllegalArgumentException 方向未注册编排构建器
+     */
+    public TaskPlan buildPlan(String directionCode, String taskNo, String fromCode, String toCode) {
+        return directionPlanBuilderRegistry.build(directionCode,
+                DirectionPlanRequest.of(taskNo, fromCode, toCode));
+    }
+
+    /** 当前已注册编排构建器的方向编码（供上层分发前校验） */
+    public java.util.Set<String> supportedPlanDirections() {
+        return directionPlanBuilderRegistry.getBuilders().keySet();
     }
 
     // ==================== 指定车直连编排（P2P / 多点） ====================

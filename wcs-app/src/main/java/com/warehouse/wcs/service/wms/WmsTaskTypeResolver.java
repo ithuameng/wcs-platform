@@ -1,6 +1,7 @@
 package com.warehouse.wcs.service.wms;
 
-import com.warehouse.wcs.constant.TaskType;
+import com.warehouse.wcs.constant.DirectionRegistry;
+import com.warehouse.wcs.constant.TaskDirection;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.model.TaskFlowRules;
@@ -15,19 +16,17 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * WMS 任务类型判定器 — 根据 fromCode/toCode 所属区域自动判定任务类型。
+ * WMS 任务类型判定器 — 根据 fromCode/toCode 所属区域自动判定任务方向。
  *
  * <p>判定基准是场景配置中的任务流向规则（{@link SceneConfig#getTaskFlowRules()}），
  * 不做任何硬编码区域判断，兼容自定义库区（区域编码 = Position.zoneCode）。</p>
  *
- * <p>允许的组合（由 INBOUND / OUTBOUND / MOVE 三类规则配置驱动）：</p>
- * <ul>
- *   <li>出库：from ∈ OUTBOUND.sourceZones 且 (toCode 为空 或 to ∈ OUTBOUND.targetZones)</li>
- *   <li>入库：from ∈ INBOUND.sourceZones 且 to ∈ INBOUND.targetZones</li>
- *   <li>移库：from ∈ MOVE.sourceZones 且 to ∈ MOVE.targetZones（且 from ≠ to）</li>
- * </ul>
+ * <p>判定顺序由 {@link DirectionRegistry#wmsResolvable()}（按 resolveOrder 升序）驱动，
+ * 不再硬编码 INBOUND → OUTBOUND → MOVE：注册新方向并置 {@code wmsResolvable=true}
+ * + 配置流向规则后自动参与判定。REPLENISH（补空架）为 WCS 内部任务，不参与判定。</p>
  *
- * <p>其余组合一律拒绝。REPLENISH（补空架）为 WCS 内部任务，不在本判定范围内。</p>
+ * <p>特殊语义保留：toCode 为空时仅匹配支持自动分配目标位的方向（内置为出库，
+ * 由 {@code supportsAutoTarget} 声明）。</p>
  */
 @Component
 public class WmsTaskTypeResolver {
@@ -44,10 +43,10 @@ public class WmsTaskTypeResolver {
     }
 
     /**
-     * 判定任务类型。
+     * 判定任务方向。
      *
      * @param fromCode 源位置编码（必填）
-     * @param toCode   目标位置编码（可选；出库不传则系统自动分配目标）
+     * @param toCode   目标位置编码（可选；支持自动分配目标的方向不传则系统自动分配）
      * @return 判定结果，{@link Resolution#isAllowed()} 为 false 时 reason 为拒绝原因
      */
     public Resolution resolve(String fromCode, String toCode) {
@@ -60,15 +59,22 @@ public class WmsTaskTypeResolver {
         }
         String fromZone = fromPos.getZoneCode();
 
-        // 2. toCode 为空 → 出库（目标自动分配）
+        // 2. toCode 为空 → 仅匹配支持自动分配目标位的方向（内置：出库）
         if (StringUtils.isBlank(toCode)) {
-            TaskFlowRules.FlowRule outbound = rules.getRule(TaskType.OUTBOUND.name());
-            if (sourceContains(outbound, fromZone)) {
-                return Resolution.allowed(TaskType.OUTBOUND, fromZone, null);
+            for (TaskDirection direction : DirectionRegistry.wmsResolvable()) {
+                if (!direction.isSupportsAutoTarget()) {
+                    continue;
+                }
+                TaskFlowRules.FlowRule rule = rules.getRule(direction.getCode());
+                if (sourceContains(rule, fromZone)) {
+                    return Resolution.allowed(direction.getCode(), fromZone, null);
+                }
+                return Resolution.rejected(String.format(
+                        "流向不允许: %s → (系统自动分配目标)，%s仅支持源区域 %s",
+                        fromZone, direction.getDisplayName(),
+                        formatZones(rule != null ? rule.getSourceZones() : null)));
             }
-            return Resolution.rejected(String.format(
-                    "流向不允许: %s → (系统自动分配目标)，出库仅支持源区域 %s",
-                    fromZone, formatZones(outbound != null ? outbound.getSourceZones() : null)));
+            return Resolution.rejected("toCode 为空，且没有注册支持自动分配目标位的 WMS 方向");
         }
 
         // 3. 源 == 目标 → 拒绝（防呆，防止移库等空转任务）
@@ -83,15 +89,11 @@ public class WmsTaskTypeResolver {
         }
         String toZone = toPos.getZoneCode();
 
-        // 5. 依次匹配入库/出库/移库规则（REPLENISH 为 WCS 内部任务，不参与判定）
-        if (matches(rules.getRule(TaskType.INBOUND.name()), fromZone, toZone)) {
-            return Resolution.allowed(TaskType.INBOUND, fromZone, toZone);
-        }
-        if (matches(rules.getRule(TaskType.OUTBOUND.name()), fromZone, toZone)) {
-            return Resolution.allowed(TaskType.OUTBOUND, fromZone, toZone);
-        }
-        if (matches(rules.getRule(TaskType.MOVE.name()), fromZone, toZone)) {
-            return Resolution.allowed(TaskType.MOVE, fromZone, toZone);
+        // 5. 按注册表优先级依次匹配各方向流向规则（REPLENISH 为 WCS 内部任务，不参与判定）
+        for (TaskDirection direction : DirectionRegistry.wmsResolvable()) {
+            if (matches(rules.getRule(direction.getCode()), fromZone, toZone)) {
+                return Resolution.allowed(direction.getCode(), fromZone, toZone);
+            }
         }
 
         // 6. 其余一律拒绝
@@ -121,20 +123,21 @@ public class WmsTaskTypeResolver {
 
     // ================= 提示信息 =================
 
+    /** 按注册表顺序生成允许组合摘要（方向元数据驱动，不再三方向硬编码） */
     private String allowedSummary(TaskFlowRules rules) {
-        return String.format("入库[%s→%s] 出库[%s→%s] 移库[%s→%s]",
-                formatZones(rules.getRule(TaskType.INBOUND.name()) != null
-                        ? rules.getRule(TaskType.INBOUND.name()).getSourceZones() : null),
-                formatZones(rules.getRule(TaskType.INBOUND.name()) != null
-                        ? rules.getRule(TaskType.INBOUND.name()).getTargetZones() : null),
-                formatZones(rules.getRule(TaskType.OUTBOUND.name()) != null
-                        ? rules.getRule(TaskType.OUTBOUND.name()).getSourceZones() : null),
-                formatZones(rules.getRule(TaskType.OUTBOUND.name()) != null
-                        ? rules.getRule(TaskType.OUTBOUND.name()).getTargetZones() : null),
-                formatZones(rules.getRule(TaskType.MOVE.name()) != null
-                        ? rules.getRule(TaskType.MOVE.name()).getSourceZones() : null),
-                formatZones(rules.getRule(TaskType.MOVE.name()) != null
-                        ? rules.getRule(TaskType.MOVE.name()).getTargetZones() : null));
+        StringBuilder sb = new StringBuilder();
+        for (TaskDirection direction : DirectionRegistry.wmsResolvable()) {
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            TaskFlowRules.FlowRule rule = rules.getRule(direction.getCode());
+            sb.append(direction.getDisplayName()).append('[')
+                    .append(formatZones(rule != null ? rule.getSourceZones() : null))
+                    .append("→")
+                    .append(formatZones(rule != null ? rule.getTargetZones() : null))
+                    .append(']');
+        }
+        return sb.length() > 0 ? sb.toString() : "-";
     }
 
     private String formatZones(List<String> zones) {
@@ -149,12 +152,12 @@ public class WmsTaskTypeResolver {
     }
 
     /**
-     * 判定结果 — 允许（携带任务类型）或拒绝（携带原因）。
+     * 判定结果 — 允许（携带方向编码）或拒绝（携带原因）。
      */
     @Getter
     public static class Resolution {
-        /** 判定出的任务类型；null 表示拒绝 */
-        private final TaskType taskType;
+        /** 判定出的任务方向编码（见 {@link DirectionRegistry}）；null 表示拒绝 */
+        private final String directionCode;
         /** 源区域编码（判定成功时有值） */
         private final String fromZone;
         /** 目标区域编码（判定成功且有 toCode 时有值，自动分配时为空） */
@@ -162,15 +165,15 @@ public class WmsTaskTypeResolver {
         /** 拒绝原因（拒绝时有值） */
         private final String reason;
 
-        private Resolution(TaskType taskType, String fromZone, String toZone, String reason) {
-            this.taskType = taskType;
+        private Resolution(String directionCode, String fromZone, String toZone, String reason) {
+            this.directionCode = directionCode;
             this.fromZone = fromZone;
             this.toZone = toZone;
             this.reason = reason;
         }
 
-        static Resolution allowed(TaskType taskType, String fromZone, String toZone) {
-            return new Resolution(taskType, fromZone, toZone, null);
+        static Resolution allowed(String directionCode, String fromZone, String toZone) {
+            return new Resolution(directionCode, fromZone, toZone, null);
         }
 
         static Resolution rejected(String reason) {
@@ -179,7 +182,7 @@ public class WmsTaskTypeResolver {
 
         /** @return 是否允许该流向 */
         public boolean isAllowed() {
-            return taskType != null;
+            return directionCode != null;
         }
     }
 }
