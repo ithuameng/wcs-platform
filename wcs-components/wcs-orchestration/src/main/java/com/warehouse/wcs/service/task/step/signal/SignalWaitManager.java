@@ -239,7 +239,34 @@ public class SignalWaitManager {
     }
 
     private boolean expectEquals(Waiter w, String value) {
-        return w.spec.getExpect() != null && w.spec.getExpect().equals(value);
+        if (w.spec.getExpect() == null || value == null) {
+            return false;
+        }
+        return normalize(w.spec.getExpect()).equals(normalize(value));
+    }
+
+    /**
+     * 期望值/信号值归一化：
+     * PLC 侧 BOOL 变量读出的是 Java Boolean，桥接 stringify 后为 "true"/"false"，
+     * 而业务侧 expect 习惯写 "1"/"0"（如 SignalWaitSpec 注释示例）——统一归一后比较；
+     * 数值型再做等值兜底（1 == 1.0）。字符串型信号归一后仍是精确比较。
+     */
+    private static String normalize(String v) {
+        String s = v == null ? null : v.trim();
+        if (s == null || s.isEmpty()) {
+            return s;
+        }
+        if ("true".equalsIgnoreCase(s)) {
+            return "1";
+        }
+        if ("false".equalsIgnoreCase(s)) {
+            return "0";
+        }
+        try {
+            return new java.math.BigDecimal(s).stripTrailingZeros().toPlainString();
+        } catch (NumberFormatException e) {
+            return s;
+        }
     }
 
     /** 消费：fanout=false 移除注册 → ACK 回写（尽力而为）→ 完成步骤（推进链） */

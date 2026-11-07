@@ -318,9 +318,10 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
     if (agvList.value.length === 0) loadAgv();
     taskMsg.value = { text: `已选起点: ${pos.code}，请选择指定车辆并点击目标库位`, ok: true };
   } else if (type === "MULTI_POINT") {
-    // 多点（S4）：右击位置 = 起点(P0)，依次点击追加途经点/终点（点已选点=从该点截断）
+    // 多点：右击位置 = 起点(P0)，依次点击追加途经点/终点（点已选点=从该点截断）
     taskStart.value = pos;
     taskWaypoints.value = [pos.code];
+    if (agvList.value.length === 0) loadAgv(); // 品类下拉选项来自车队配置
     taskMsg.value = { text: `已选起点: ${pos.code}，继续点击追加途经点（≥2 个点后可提交）`, ok: true };
   }
 }
@@ -345,11 +346,12 @@ const taskWaypoints = ref<string[]>([]); // 多点任务点位序列（含起点
 const taskMaxHeight = ref<number | null>(null);
 const taskSubmitting = ref(false);
 const taskMsg = ref({ text: "", ok: false });
-const taskRobotId = ref("");
+const taskRobotId = ref(""); // 点对点 / 多点指定车辆（段间同车）
 
-// 车队状态（点对点任务选车用）
+// 车队状态（点对点 / 多点选车下拉共用）
 const agvList = ref<AgvStatus[]>([]);
 const agvLoading = ref(false);
+
 async function loadAgv() {
   try {
     agvLoading.value = true;
@@ -365,9 +367,10 @@ async function loadAgv() {
 function isTaskSelected(p: Position): "start" | "end" | null {
   if (p._empty) return null;
   if (taskType.value === "MULTI_POINT") {
-    const n = taskWaypoints.value.length;
-    if (n > 0 && taskWaypoints.value[0] === p.code) return "start";
-    if (n >= 2 && taskWaypoints.value[n - 1] === p.code) return "end";
+    const idx = taskWaypoints.value.indexOf(p.code);
+    if (idx === 0) return "start";
+    if (idx > 0 && idx === taskWaypoints.value.length - 1) return "end";
+    if (idx > 0) return "way"; // 途经点单独高亮，多点选择时可见已选网格
     return null;
   }
   if (taskStart.value && taskStart.value.code === p.code) return "start";
@@ -498,7 +501,7 @@ async function submitTask() {
     taskMsg.value = { text: "多点任务至少需要 2 个位置点", ok: false };
     return;
   }
-  if (taskType.value === "P2P" && !taskRobotId.value) {
+  if ((taskType.value === "P2P" || taskType.value === "MULTI_POINT") && !taskRobotId.value) {
     taskMsg.value = { text: "请选择指定车辆", ok: false };
     return;
   }
@@ -515,7 +518,9 @@ async function submitTask() {
       req.toCode = taskEnd.value.code;
     }
     if (taskMaxHeight.value != null) req.maxHeight = taskMaxHeight.value;
-    if (taskType.value === "P2P") req.robotId = taskRobotId.value;
+    if (taskType.value === "P2P" || taskType.value === "MULTI_POINT") {
+      req.robotId = taskRobotId.value; // 多点：段间同车（RCS 每段按 robotId 派发）
+    }
 
     const res = await createTask(req);
     if (res.success) {
@@ -966,6 +971,15 @@ function genMock(): Position[] {
             </option>
           </select>
         </template>
+        <template v-else-if="taskType === 'MULTI_POINT'">
+          <label>指定车辆</label>
+          <select v-model="taskRobotId" class="task-type-select" :disabled="agvLoading">
+            <option value="" disabled>请选择车辆</option>
+            <option v-for="a in agvList" :key="a.agvId" :value="a.agvId" :disabled="a.busy">
+              {{ a.agvId }}（{{ a.type }}）{{ a.busy ? "· 忙碌" : "" }}
+            </option>
+          </select>
+        </template>
 
         <template v-if="taskStart">
           <span class="task-tag start">
@@ -1092,6 +1106,7 @@ function genMock(): Position[] {
                 zoneBorder(cell) ? 'zone-bd' : '',
                 isTaskSelected(cell) === 'start' ? 'task-start' : '',
                 isTaskSelected(cell) === 'end' ? 'task-end' : '',
+                isTaskSelected(cell) === 'way' ? 'task-way' : '',
                 crossCodes.has(cell.code) ? 'cross-hl' : '',
                 crossStartCode === cell.code ? 'cross-start' : '',
                 crossEndCode === cell.code ? 'cross-end' : '',
@@ -1130,6 +1145,7 @@ function genMock(): Position[] {
                 ctxMenu.show && ctxMenu.position?.code === p.code ? 'ctx-sel' : '',
                 isTaskSelected(p) === 'start' ? 'task-start' : '',
                 isTaskSelected(p) === 'end' ? 'task-end' : '',
+                isTaskSelected(p) === 'way' ? 'task-way' : '',
                 crossCodes.has(p.code) ? 'cross-hl' : '',
                 crossStartCode === p.code ? 'cross-start' : '',
                 crossEndCode === p.code ? 'cross-end' : '',
@@ -1651,6 +1667,11 @@ function genMock(): Position[] {
 .cell.task-end {
   box-shadow: 0 0 0 2px var(--success), 0 0 8px rgba(34,197,94,.35) !important;
   z-index: 2;
+  position: relative;
+}
+.cell.task-way {
+  box-shadow: 0 0 0 2px var(--warning), 0 0 6px rgba(234,179,8,.3) !important;
+  z-index: 1;
   position: relative;
 }
 .cell.task-invalid {

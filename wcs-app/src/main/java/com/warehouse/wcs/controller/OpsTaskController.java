@@ -38,11 +38,11 @@ public class OpsTaskController {
      * </pre>
      */
     @PostMapping("/create")
-    public Map<String, Object> createTask(@RequestBody Map<String, String> params) {
-        String taskType = params.get("taskType");
-        String fromCode = params.get("fromCode");
-        String toCode = params.get("toCode");
-        String maxHeightStr = params.get("maxHeight");
+    public Map<String, Object> createTask(@RequestBody Map<String, Object> params) {
+        String taskType = asString(params.get("taskType"));
+        String fromCode = asString(params.get("fromCode"));
+        String toCode = asString(params.get("toCode"));
+        String maxHeightStr = asString(params.get("maxHeight"));
 
         if (isEmpty(taskType)) {
             return error("taskType 不能为空");
@@ -92,7 +92,7 @@ public class OpsTaskController {
                     if (isEmpty(toCode)) {
                         return error("点对点任务缺少 toCode（目标库位）");
                     }
-                    String robotId = params.get("robotId");
+                    String robotId = asString(params.get("robotId"));
                     if (isEmpty(robotId)) {
                         return error("点对点任务缺少 robotId（指定车辆）");
                     }
@@ -102,13 +102,14 @@ public class OpsTaskController {
                     break;
 
                 case "MULTI_POINT": {
-                    // 多点任务（S4）：waypoints 逗号分隔（如 "ST-A01-01-1,JT-01,DBJ-P1"），fromCode 作为首点
-                    String mpVehicleClass = params.get("vehicleClass");
-                    String mpRobotId = params.get("robotId");
+                    // 多点任务（S4）：waypoints 逗号分隔字符串（"ST-A01-01-1,JT-01"）或 JSON 数组
+                    // （["ST-A01-01-1","JT-01"]），fromCode 作为首点
+                    String mpVehicleClass = asString(params.get("vehicleClass"));
+                    String mpRobotId = asString(params.get("robotId"));
                     java.util.List<String> waypoints = new java.util.ArrayList<>();
                     waypoints.add(fromCode.trim());
-                    if (!isEmpty(params.get("waypoints"))) {
-                        for (String p : params.get("waypoints").split(",")) {
+                    if (!isEmpty(asString(params.get("waypoints")))) {
+                        for (String p : asString(params.get("waypoints")).split(",")) {
                             if (!isEmpty(p)) {
                                 waypoints.add(p.trim());
                             }
@@ -124,7 +125,8 @@ public class OpsTaskController {
                 }
 
                 default:
-                    return error("不支持的任务类型: " + taskType + "（支持 INBOUND / OUTBOUND / MOVE / P2P / MULTI_POINT）");
+                    return error("不支持的任务类型: " + taskType
+                            + "（支持 INBOUND / OUTBOUND / MOVE / P2P / MULTI_POINT）");
             }
 
             result.put("taskNo", taskNo);
@@ -150,5 +152,33 @@ public class OpsTaskController {
 
     private static boolean isEmpty(String s) {
         return s == null || s.trim().isEmpty();
+    }
+
+    /**
+     * 入参值转字符串：兼容 String 与 List（JSON 数组，如 waypoints: ["A","B"]，数组以逗号拼接）。
+     */
+    private static String asString(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof java.util.Collection) {
+            java.util.Collection<?> c = (java.util.Collection<?>) v;
+            StringBuilder sb = new StringBuilder();
+            for (Object o : c) {
+                if (o == null) {
+                    continue;
+                }
+                String s = String.valueOf(o).trim();
+                if (!s.isEmpty()) {
+                    if (sb.length() > 0) {
+                        sb.append(',');
+                    }
+                    sb.append(s);
+                }
+            }
+            return sb.length() > 0 ? sb.toString() : null;
+        }
+        String s = String.valueOf(v).trim();
+        return s.isEmpty() ? null : s;
     }
 }

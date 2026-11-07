@@ -11,7 +11,7 @@
  Target Server Version : 50744
  File Encoding         : 65001
 
- Date: 28/10/2026 22:38:44
+ Date: 07/11/2026 09:12:45
 */
 
 SET NAMES utf8mb4;
@@ -105,7 +105,7 @@ CREATE TABLE `t_location`  (
   INDEX `idx_aisle_row_layer`(`aisle_code`, `row_no`, `layer_no`) USING BTREE,
   INDEX `idx_state`(`state`) USING BTREE,
   INDEX `idx_locked_by`(`locked_by_task`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 8699 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '库位表(含巷道/层/侧维度)' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 13036 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '库位表(含巷道/层/侧维度)' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_location
@@ -168,11 +168,12 @@ CREATE TABLE `t_plc_device`  (
   `group_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '设备分组（如 入库区/出库区/输送线A段）',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_device_code`(`device_code`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备配置表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备配置表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_device
 -- ----------------------------
+INSERT INTO `t_plc_device` VALUES (1, 'SIM-PLC-01', '仿真PLC-信号源', '127.0.0.1', 19000, 0, 1, 'S1200', 3000, 3000, 1, 'S0-S4 验证用虚拟设备（VirtualDeviceBootstrapper 自动起仿真服务器）', '2026-11-07 08:31:56', '2026-11-07 08:31:56', 'S7', 1, NULL, NULL);
 
 -- ----------------------------
 -- Table structure for t_plc_device_stats
@@ -197,11 +198,12 @@ CREATE TABLE `t_plc_device_stats`  (
   UNIQUE INDEX `uk_device_date`(`device_code`, `stat_date`) USING BTREE,
   INDEX `idx_device_code`(`device_code`) USING BTREE,
   INDEX `idx_status`(`current_status`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备运行统计表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备运行统计表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_device_stats
 -- ----------------------------
+INSERT INTO `t_plc_device_stats` VALUES (1, 'SIM-PLC-01', '2026-11-07', 0, 0, 2556, 2556, 2, 2, NULL, NULL, 'ONLINE', '2026-11-07 08:42:51', '2026-11-07 08:42:51');
 
 -- ----------------------------
 -- Table structure for t_plc_product
@@ -411,11 +413,13 @@ CREATE TABLE `t_plc_variable`  (
   `deadband` double NULL DEFAULT NULL COMMENT '模拟量死区: |当前-上次上报|<死区时不发布事件不落历史',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_device_var`(`device_code`, `var_name`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量点表配置' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 3 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量点表配置' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_variable
 -- ----------------------------
+INSERT INTO `t_plc_variable` VALUES (1, 'SIM-PLC-01', 'agvArrived', 'DB1.DBX0.0', 'BOOL', 'READ_WRITE', 1, 500, 0, 0, 'S3 信号等待验证源（方波自动翻转）', '2026-11-07 08:31:56', '2026-11-07 08:31:56', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (2, 'SIM-PLC-01', 'ready', 'DB1.DBX0.1', 'BOOL', 'READ', 1, 500, 0, 0, '常 true 就绪信号', '2026-11-07 08:31:56', '2026-11-07 08:31:56', NULL, NULL, NULL, NULL);
 
 -- ----------------------------
 -- Table structure for t_plc_variable_record
@@ -452,6 +456,38 @@ CREATE TABLE `t_plc_variable_record_202610`  (
 -- ----------------------------
 -- Records of t_plc_variable_record_202610
 -- ----------------------------
+
+-- ----------------------------
+-- Table structure for t_plc_variable_record_202611
+-- ----------------------------
+DROP TABLE IF EXISTS `t_plc_variable_record_202611`;
+CREATE TABLE `t_plc_variable_record_202611`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `device_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '设备编码',
+  `var_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '变量名',
+  `value` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL,
+  `record_time` datetime(0) NOT NULL COMMENT '采集时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_dev_var_time`(`device_code`, `var_name`, `record_time`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 15 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量值历史记录(按月分表 t_plc_variable_record_YYYYMM)' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_plc_variable_record_202611
+-- ----------------------------
+INSERT INTO `t_plc_variable_record_202611` VALUES (1, 'SIM-PLC-01', 'ready', 'true', '2026-11-07 08:42:51');
+INSERT INTO `t_plc_variable_record_202611` VALUES (2, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-07 08:42:51');
+INSERT INTO `t_plc_variable_record_202611` VALUES (3, 'SIM-PLC-01', 'ready', 'true', '2026-11-07 08:50:33');
+INSERT INTO `t_plc_variable_record_202611` VALUES (4, 'SIM-PLC-01', 'agvArrived', 'false', '2026-11-07 08:50:33');
+INSERT INTO `t_plc_variable_record_202611` VALUES (5, 'SIM-PLC-01', 'ready', 'true', '2026-11-07 08:58:07');
+INSERT INTO `t_plc_variable_record_202611` VALUES (6, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-07 08:58:07');
+INSERT INTO `t_plc_variable_record_202611` VALUES (7, 'SIM-PLC-01', 'ready', 'true', '2026-11-07 08:59:59');
+INSERT INTO `t_plc_variable_record_202611` VALUES (8, 'SIM-PLC-01', 'agvArrived', 'false', '2026-11-07 08:59:59');
+INSERT INTO `t_plc_variable_record_202611` VALUES (9, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-07 09:01:50');
+INSERT INTO `t_plc_variable_record_202611` VALUES (10, 'SIM-PLC-01', 'agvArrived', 'false', '2026-11-07 09:01:51');
+INSERT INTO `t_plc_variable_record_202611` VALUES (11, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-07 09:02:38');
+INSERT INTO `t_plc_variable_record_202611` VALUES (12, 'SIM-PLC-01', 'agvArrived', 'false', '2026-11-07 09:02:38');
+INSERT INTO `t_plc_variable_record_202611` VALUES (13, 'SIM-PLC-01', 'ready', 'true', '2026-11-07 09:04:10');
+INSERT INTO `t_plc_variable_record_202611` VALUES (14, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-07 09:04:10');
 
 -- ----------------------------
 -- Table structure for t_pooled_order
@@ -516,11 +552,12 @@ CREATE TABLE `t_scene_config`  (
   `hot_aisle_boost_factor` int(11) NULL DEFAULT 2 COMMENT '热力巷道排单优先级倍率，默认2',
   `task_flow_rules` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '任务流向规则 JSON，定义各任务类型的源位/目标位区域映射',
   `inbound_task_labels` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '{}' COMMENT '入库任务标签映射 JSON，如 {\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}',
+  `order_pool_mode` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'SINGLE_AISLE' COMMENT '蓄单池模式: SINGLE_AISLE(单巷道)/GLOBAL(全局，入池即编排)',
   `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
   `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_scene_code`(`scene_code`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 142 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '仓库场景配置表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 144 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '仓库场景配置表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_scene_config
@@ -548,11 +585,12 @@ CREATE TABLE `t_task_plan`  (
   INDEX `idx_create_time`(`create_time`) USING BTREE,
   INDEX `idx_source`(`source`) USING BTREE,
   INDEX `idx_task_type_status`(`task_type`, `status`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 647 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务计划表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 11 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务计划表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_task_plan
 -- ----------------------------
+INSERT INTO `t_task_plan` VALUES (10, 'SYS-5AECBF48', '搬运+信号等待', 2, 2, 'DONE', 'B03-01-27-01', 'B03-01-28-01', 'SYSTEM', '2026-11-07 09:04:24', '2026-11-07 09:04:26');
 
 -- ----------------------------
 -- Table structure for t_task_step
@@ -563,7 +601,9 @@ CREATE TABLE `t_task_step`  (
   `step_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '步骤唯一ID，如 STEP_xxx',
   `task_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '所属任务单号',
   `step_no` int(11) NOT NULL COMMENT '步骤序号，从1开始',
-  `step_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT 'AGV类型：LATENT/CARRY',
+  `step_kind` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'VEHICLE_MOVE' COMMENT '步骤种类：VEHICLE_MOVE/...',
+  `step_config` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '步骤专属参数(JSON，按步骤种类解释)',
+  `step_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '车辆品类：LATENT/CARRY/...（非车辆步骤为空）',
   `from_position` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '源位置编码',
   `to_position` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '目标位置编码',
   `expect_from_state` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '期望源位状态（null=不校验/存储区）',
@@ -587,11 +627,13 @@ CREATE TABLE `t_task_step`  (
   UNIQUE INDEX `uk_step_id`(`step_id`) USING BTREE,
   INDEX `idx_task_no`(`task_no`) USING BTREE,
   INDEX `idx_status`(`status`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1169 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务步骤表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 18 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务步骤表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_task_step
 -- ----------------------------
+INSERT INTO `t_task_step` VALUES (16, 'STEP_2118872158322167808', 'SYS-5AECBF48', 1, 'VEHICLE_MOVE', NULL, 'LATENT', 'B03-01-27-01', 'B03-01-28-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2118872158322167808', 'DONE', NULL, '2026-11-07 09:04:24', '2026-11-07 09:04:26', '{\"batchNumber\":\"STEP_2118872158322167808\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B03-01-27-01\",\"targetCode\":\"B03-01-28-01\",\"robotId\":\"60002\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, NULL, '60002', NULL);
+INSERT INTO `t_task_step` VALUES (17, 'STEP_2118872158414442496', 'SYS-5AECBF48', 2, 'SIGNAL_WAIT', '{\"device\":\"SIM-PLC-01\",\"tag\":\"agvArrived\",\"expect\":\"true\",\"mode\":\"LEVEL\",\"timeout\":\"PT2M\",\"onTimeout\":\"SUSPEND\"}', NULL, 'B03-01-28-01', 'B03-01-28-01', NULL, NULL, NULL, NULL, NULL, 'DONE', NULL, '2026-11-07 09:04:24', '2026-11-07 09:04:26', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
 
 -- ----------------------------
 -- Table structure for t_wms_callback_retry
