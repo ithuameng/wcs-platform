@@ -4,6 +4,10 @@
 接收上游 WMS 的入库/出库/移库指令，通过**可配置的策略链**把业务订单拆解为**可插拔的步骤类型组合**，
 调度多品类 AGV 车队执行，全程留痕、可仿真、可观测。
 
+<p align="center">
+  <img src="docs/assets/wcs-overview.svg" alt="wcs-platform 全链路编排动画：WMS 订单 → 蓄单池凑批 → 策略链按序尝试（失败降级）→ 步骤计划 → AGV 取货送货 → 结果回告" width="880"/>
+</p>
+
 ```text
 WMS 订单 ──▶ 蓄单池 ──▶ 场景策略链编排 ──▶ 任务计划(TaskPlan) ──▶ 步骤队列 ──▶ AGV 车队 / PLC
                 ▲              │                    │                │
