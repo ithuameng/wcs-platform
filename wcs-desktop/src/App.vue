@@ -266,14 +266,13 @@ const activeLabel = computed(() => labelOfPage(active.value));
 const topTab = ref<TopTabKey>("home");
 const topTabLabel = computed(() => topTabs.find(t => t.key === topTab.value)?.label ?? "");
 
-/** 各 tab 最后一次访问的页面，切回该 tab 时自动回到原处 */
-const tabLastPage = ref<Record<string, PageKey>>({ ops: "monitor", device: "plcDevice" });
+/** 各顶部 tab 的固定默认页面：点击 tab 时始终落到该页面 */
+const tabDefaultPage: Record<string, PageKey> = { ops: "grid", device: "plcProduct" };
 
 function navigateTo(key: PageKey) {
   // 同步顶部 tab：快捷键、跨组件跳转等入口都能自动切到正确的 tab
   const t = tabOfPage(key);
   topTab.value = t;
-  if (t !== "home") tabLastPage.value[t] = key;
 
   if (splitMode.value) {
     if (activePane.value === "left") leftActive.value = key;
@@ -291,16 +290,16 @@ function handleClick(it: NavItem) {
   navigateTo(it.key);
 }
 
-/** 切换顶部 tab：回到该 tab 上次访问的页面，没有记录则取首个可见菜单项 */
+/** 切换顶部 tab：落到该 tab 的固定默认页面，默认页被隐藏时兜底到首个可见菜单项 */
 function switchTopTab(key: TopTabKey) {
   topTab.value = key;
   if (key === "home") {
     navigateTo("home");
     return;
   }
-  const remembered = tabLastPage.value[key];
-  if (remembered && tabOfPage(remembered) === key) {
-    navigateTo(remembered);
+  const def = tabDefaultPage[key];
+  if (def && !hiddenMenus.value.has(def)) {
+    navigateTo(def);
     return;
   }
   const first = sidebarGroups.value.find(x => x.g.tab === key)?.items[0];
@@ -753,6 +752,14 @@ watch(
   },
   { deep: true }
 );
+
+// 登录成功后固定回到首页；再次点击顶部 tab 时按固定默认页落位
+watch(loggedIn, (v) => {
+  if (!v) return;
+  splitMode.value = false;
+  active.value = "home";
+  topTab.value = "home";
+});
 
 // 偏好自动同步：界面配置变化（快捷键/隐藏菜单/主题/页面布局）防抖同步到后端
 watch(
