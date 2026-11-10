@@ -24,6 +24,9 @@ public class WmsTaskService {
 
     private static final Logger log = LoggerFactory.getLogger(WmsTaskService.class);
 
+    /** 默认优先级（数值越小越优先），与 TaskCommandService 默认一致 */
+    private static final int DEFAULT_PRIORITY = 99;
+
     private final TaskCommandService taskCommandService;
     private final WmsTaskTypeResolver taskTypeResolver;
 
@@ -31,7 +34,7 @@ public class WmsTaskService {
     @FunctionalInterface
     public interface WmsDirectionHandler {
         Map<String, Object> handle(String taskNo, String fromCode, String toCode,
-                                   Integer maxHeight, TaskSource source);
+                                   Integer maxHeight, int priority, TaskSource source);
     }
 
     private final Map<String, WmsDirectionHandler> directionHandlers = new ConcurrentHashMap<>();
@@ -48,13 +51,13 @@ public class WmsTaskService {
         this.taskCommandService = taskCommandService;
         this.taskTypeResolver = taskTypeResolver;
         registerDirectionHandler(DirectionRegistry.INBOUND,
-                (taskNo, fromCode, toCode, maxHeight, source) ->
-                        processInbound(taskNo, fromCode, toCode, maxHeight, source));
+                (taskNo, fromCode, toCode, maxHeight, priority, source) ->
+                        processInbound(taskNo, fromCode, toCode, maxHeight, priority, source));
         registerDirectionHandler(DirectionRegistry.OUTBOUND,
-                (taskNo, fromCode, toCode, maxHeight, source) ->
-                        processOutbound(taskNo, fromCode, toCode, source));
+                (taskNo, fromCode, toCode, maxHeight, priority, source) ->
+                        processOutbound(taskNo, fromCode, toCode, priority, source));
         registerDirectionHandler(DirectionRegistry.MOVE,
-                (taskNo, fromCode, toCode, maxHeight, source) ->
+                (taskNo, fromCode, toCode, maxHeight, priority, source) ->
                         processMove(taskNo, fromCode, toCode, maxHeight, source));
         log.debug("[WMS-Task] 薄壳初始化，编排逻辑委托 TaskCommandService");
     }
@@ -74,17 +77,24 @@ public class WmsTaskService {
      * @return 任务下发结果
      */
     public Map<String, Object> processTask(String taskNo, String fromCode, String toCode, Integer maxHeight) {
+        return processTask(taskNo, fromCode, toCode, maxHeight, DEFAULT_PRIORITY);
+    }
+
+    /**
+     * 统一任务入口（指定优先级）：蓄单池启用时按 priority 参与池内排序。
+     */
+    public Map<String, Object> processTask(String taskNo, String fromCode, String toCode, Integer maxHeight, int priority) {
         WmsTaskTypeResolver.Resolution resolution = taskTypeResolver.resolve(fromCode, toCode);
         if (!resolution.isAllowed()) {
             log.warn("[WMS-统一入口] 流向校验拒绝: taskNo={}, reason={}", taskNo, resolution.getReason());
             throw new IllegalArgumentException("流向校验失败: " + resolution.getReason());
         }
-        log.info("[WMS-统一入口] 判定为{} taskNo={}, from={}, to={}, maxHeight={}",
+        log.info("[WMS-统一入口] 判定为{} taskNo={}, from={}, to={}, maxHeight={}, priority={}",
                 DirectionRegistry.get(resolution.getDirectionCode()) != null
                         ? DirectionRegistry.get(resolution.getDirectionCode()).getDisplayName()
                         : resolution.getDirectionCode(),
-                taskNo, fromCode, toCode, maxHeight);
-        return processDirectionTask(resolution.getDirectionCode(), taskNo, fromCode, toCode, maxHeight, TaskSource.WMS);
+                taskNo, fromCode, toCode, maxHeight, priority);
+        return processDirectionTask(resolution.getDirectionCode(), taskNo, fromCode, toCode, maxHeight, priority, TaskSource.WMS);
     }
 
     /**
@@ -94,12 +104,17 @@ public class WmsTaskService {
      */
     public Map<String, Object> processDirectionTask(String directionCode, String taskNo, String fromCode,
                                                     String toCode, Integer maxHeight, TaskSource source) {
+        return processDirectionTask(directionCode, taskNo, fromCode, toCode, maxHeight, DEFAULT_PRIORITY, source);
+    }
+
+    public Map<String, Object> processDirectionTask(String directionCode, String taskNo, String fromCode,
+                                                    String toCode, Integer maxHeight, int priority, TaskSource source) {
         String code = directionCode == null ? "" : directionCode.trim().toUpperCase(Locale.ROOT);
         WmsDirectionHandler handler = directionHandlers.get(code);
         if (handler == null) {
             throw new IllegalArgumentException("任务方向 " + directionCode + " 未注册 WMS 建单处理器");
         }
-        return handler.handle(taskNo, fromCode, toCode, maxHeight, source);
+        return handler.handle(taskNo, fromCode, toCode, maxHeight, priority, source);
     }
 
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode) {
@@ -110,8 +125,17 @@ public class WmsTaskService {
         return taskCommandService.processInbound(taskNo, fromCode, toCode, maxHeight);
     }
 
+    public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight, int priority) {
+        return taskCommandService.processInbound(taskNo, fromCode, toCode, maxHeight, priority, TaskSource.WMS);
+    }
+
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
-        return taskCommandService.processInbound(taskNo, fromCode, toCode, maxHeight, source);
+        return taskCommandService.processInbound(taskNo, fromCode, toCode, maxHeight, DEFAULT_PRIORITY, source);
+    }
+
+    public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight,
+                                              int priority, TaskSource source) {
+        return taskCommandService.processInbound(taskNo, fromCode, toCode, maxHeight, priority, source);
     }
 
     public Map<String, Object> processOutbound(String taskNo, String fromCode) {
@@ -122,12 +146,20 @@ public class WmsTaskService {
         return taskCommandService.processOutbound(taskNo, fromCode, toCode);
     }
 
+    public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode, int priority) {
+        return taskCommandService.processOutbound(taskNo, fromCode, toCode, priority, TaskSource.WMS);
+    }
+
     public Map<String, Object> processOutbound(String taskNo, String fromCode, TaskSource source) {
         return taskCommandService.processOutbound(taskNo, fromCode, source);
     }
 
     public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode, TaskSource source) {
-        return taskCommandService.processOutbound(taskNo, fromCode, toCode, source);
+        return taskCommandService.processOutbound(taskNo, fromCode, toCode, DEFAULT_PRIORITY, source);
+    }
+
+    public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode, int priority, TaskSource source) {
+        return taskCommandService.processOutbound(taskNo, fromCode, toCode, priority, source);
     }
 
     public Map<String, Object> processMove(String taskNo, String fromCode, String toCode, Integer maxHeight) {

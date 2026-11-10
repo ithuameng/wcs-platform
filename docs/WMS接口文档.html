@@ -123,7 +123,7 @@
 <h1 style="font-size:20px;">WMS 对接接口文档 v1.7</h1>
 
 <div class="meta">
-  文档版本：1.7 &nbsp;|&nbsp; 日期：2026-11-05 &nbsp;|&nbsp; 基础路径：http://{host}:12000/api/wms
+  文档版本：1.8 &nbsp;|&nbsp; 日期：2026-11-10 &nbsp;|&nbsp; 基础路径：http://{host}:12000/api/wms
 </div>
 
 <!-- ================ 目录 ================ -->
@@ -439,7 +439,13 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码</td></tr>
   <tr><td>toCode</td><td>String</td><td>否</td><td>目标仓位编码。入库/移库必传；<strong>出库不传</strong>则系统自动分配目标。<strong>WCS 启用蓄单池时</strong>，出库订单先入池、接单阶段不生成目标位，响应不返回 toCode（详见 4.3、5.1）</td></tr>
   <tr><td>maxHeight</td><td>Integer</td><td>否</td><td>最大堆高（mm），仅入库/移库有效，不传则不限制</td></tr>
+  <tr><td>priority</td><td>Integer</td><td>否</td><td>编排优先级，取值 <code>0~999</code>，<strong>数值越小越优先</strong>；不传或留空默认 <code>99</code>。仅入库/出库（蓄单池编排）生效，移库忽略</td></tr>
 </table>
+
+<div class="note">
+  <strong>priority（编排优先级）：</strong>WCS 启用蓄单池时，同一巷道内的待编排订单按 <code>priority</code> 升序出池编排
+  （数值越小越优先），<code>priority</code> 相同时按入池时间先后（先进先出）。不传或留空按默认 <code>99</code> 处理。
+</div>
 
 <h4>任务类型判定表</h4>
 <p>判定规则读取自场景配置的任务流向规则（<code>taskFlowRules</code>），支持自定义库区。以下为标准场景（STANDARD）的组合：</p>
@@ -503,6 +509,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <li>fromCode / toCode 位置不存在或区域不存在</li>
   <li>fromCode 与 toCode 相同（防呆拒绝）</li>
   <li>流向不在判定表内（非法组合）→ HTTP 400</li>
+  <li>priority 非整数或超出 0~999 范围 → HTTP 400</li>
   <li>任务号重复、仓位状态不满足、资源不足等（与各任务接口一致）</li>
 </ul>
 </div>
@@ -531,6 +538,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码（<strong>入库缓存区</strong>或<strong>出库缓存区</strong>，状态应为 HAS_RACK_GOODS），例如 <code>BUFFER_03</code></td></tr>
   <tr><td>toCode</td><td>String</td><td>是</td><td>目标仓位编码（存储区，状态应为 FREE），例如 <code>STORE_01</code></td></tr>
   <tr><td>maxHeight</td><td>Integer</td><td>是</td><td>目标仓位可存放的货物最大高度（单位：mm），货物实际高度必须<strong>小于</strong>此值才允许存放。例如 <code>500</code> 表示只允许高度 &lt;500mm 的货物存入</td></tr>
+  <tr><td>priority</td><td>Integer</td><td>否</td><td>编排优先级，取值 <code>0~999</code>，数值越小越优先；不传或留空默认 <code>99</code>。蓄单池模式下用于该订单的出池编排排序</td></tr>
 </table>
 
 <h4>请求示例</h4>
@@ -614,6 +622,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><td>taskNo</td><td>String</td><td>是</td><td>任务单号，由 WMS 生成并保证唯一性，例如 <code>WMS-OUT-20260604-001</code></td></tr>
   <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码（存储区，状态应为 HAS_RACK_GOODS），例如 <code>STORE_01</code></td></tr>
   <tr><td>toCode</td><td>String</td><td>否</td><td>目标出库缓存位编码。<strong>不传</strong>则由系统自动分配可用缓存位；<strong>传入</strong>则使用指定仓位（需状态为 FREE 或 HAS_RACK，视场景配置而定）。例如 <code>BUFFER_06</code>。<br><strong>蓄单池开启且不传时</strong>，WCS 此时不会生成 toCode，最终目标位由 <code>CREATED</code> 回调下发（见 5.1）</td></tr>
+  <tr><td>priority</td><td>Integer</td><td>否</td><td>编排优先级，取值 <code>0~999</code>，数值越小越优先；不传或留空默认 <code>99</code>。蓄单池模式下用于该订单的出池编排排序（同优先级按入池先后）</td></tr>
 </table>
 
 <h4>请求示例</h4>

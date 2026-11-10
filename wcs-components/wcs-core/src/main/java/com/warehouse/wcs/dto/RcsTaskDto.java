@@ -56,4 +56,10 @@ public class RcsTaskDto implements Serializable {
      * 机器⼈标签
      */
     private String robotTags;
+
+    /**
+     * 任务优先级：数值越大越优先
+     * 不传时 RCS 默认为 0
+     */
+    private Integer priority;
 }

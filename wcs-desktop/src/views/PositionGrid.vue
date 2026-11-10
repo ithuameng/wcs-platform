@@ -294,6 +294,7 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
   taskEnd.value = null;
   taskStart.value = null;
   taskMaxHeight.value = null;
+  taskPriority.value = null;
   taskRobotId.value = "";
   taskMsg.value = { text: "", ok: false };
 
@@ -344,6 +345,8 @@ const taskStart = ref<Position | null>(null);
 const taskEnd = ref<Position | null>(null);
 const taskWaypoints = ref<string[]>([]); // 多点任务点位序列（含起点）
 const taskMaxHeight = ref<number | null>(null);
+// 蓄单池编排优先级：留空则不传，后端默认 99（数值越小越优先）
+const taskPriority = ref<number | null>(null);
 const taskSubmitting = ref(false);
 const taskMsg = ref({ text: "", ok: false });
 const taskRobotId = ref(""); // 点对点 / 多点指定车辆（段间同车）
@@ -457,6 +460,7 @@ function resetTaskForm(clearMsg = false) {
   taskEnd.value = null;
   taskWaypoints.value = [];
   taskMaxHeight.value = null;
+  taskPriority.value = null;
   taskRobotId.value = "";
   if (clearMsg) taskMsg.value = { text: "", ok: false };
 }
@@ -518,6 +522,8 @@ async function submitTask() {
       req.toCode = taskEnd.value.code;
     }
     if (taskMaxHeight.value != null) req.maxHeight = taskMaxHeight.value;
+    // 优先级仅入库/出库入池生效：留空不传，由后端按默认 99 处理
+    if (typeof taskPriority.value === "number") req.priority = taskPriority.value;
     if (taskType.value === "P2P" || taskType.value === "MULTI_POINT") {
       req.robotId = taskRobotId.value; // 多点：段间同车（RCS 每段按 robotId 派发）
     }
@@ -948,6 +954,18 @@ function genMock(): Position[] {
           <option value="P2P">点对点搬运</option>
           <option value="MULTI_POINT">多点搬运</option>
         </select>
+
+        <template v-if="taskType === 'INBOUND' || taskType === 'OUTBOUND'">
+          <label>优先级</label>
+          <input
+            type="number"
+            v-model.number="taskPriority"
+            class="task-height-input"
+            placeholder="可选"
+            min="0"
+            title="数值越小越优先，不填默认 99"
+          />
+        </template>
 
         <template v-if="taskType !== 'OUTBOUND' && taskType !== 'P2P' && taskType !== 'MULTI_POINT'">
           <label>限高 (mm)</label>

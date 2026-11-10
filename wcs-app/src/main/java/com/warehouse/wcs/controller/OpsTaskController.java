@@ -30,14 +30,19 @@ public class OpsTaskController {
         this.wmsTaskService = wmsTaskService;
     }
 
+    /** 默认优先级（数值越小越优先），未传 priority 时使用 */
+    private static final int DEFAULT_PRIORITY = 99;
+
     /**
      * 创建任务（入库 / 出库 / 移库）。
      *
      * <pre>
-     * 入库: { "taskType": "INBOUND", "fromCode": "...", "toCode": "...", "maxHeight": 3000 }（maxHeight 可选，不传则不限制堆高）
-     * 出库: { "taskType": "OUTBOUND", "fromCode": "...", "toCode": "..." }（toCode 可选，不传则系统自动分配目标位置）
+     * 入库: { "taskType": "INBOUND", "fromCode": "...", "toCode": "...", "maxHeight": 3000, "priority": 1 }（maxHeight/priority 可选）
+     * 出库: { "taskType": "OUTBOUND", "fromCode": "...", "toCode": "...", "priority": 1 }（toCode 可选；priority 可选）
      * 移库: { "taskType": "MOVE", "fromCode": "...", "toCode": "...", "maxHeight": 3000 }（maxHeight 可选）
      * </pre>
+     *
+     * priority 为蓄单池编排优先级，数值越小越优先，未传默认 99（仅入库/出库入池生效）。
      */
     @PostMapping("/create")
     public Map<String, Object> createTask(@RequestBody Map<String, Object> params) {
@@ -45,6 +50,7 @@ public class OpsTaskController {
         String fromCode = asString(params.get("fromCode"));
         String toCode = asString(params.get("toCode"));
         String maxHeightStr = asString(params.get("maxHeight"));
+        String priorityStr = asString(params.get("priority"));
 
         if (isEmpty(taskType)) {
             return error("taskType 不能为空");
@@ -59,6 +65,18 @@ public class OpsTaskController {
                 maxHeight = Integer.parseInt(maxHeightStr.trim());
             } catch (NumberFormatException e) {
                 return error("maxHeight 格式不正确（需要整数）: " + maxHeightStr);
+            }
+        }
+
+        int priority = DEFAULT_PRIORITY;
+        if (!isEmpty(priorityStr)) {
+            try {
+                priority = Integer.parseInt(priorityStr.trim());
+            } catch (NumberFormatException e) {
+                return error("priority 格式不正确（需要整数）: " + priorityStr);
+            }
+            if (priority < 0 || priority > 999) {
+                return error("priority 必须为 0~999 的整数: " + priorityStr);
             }
         }
 
@@ -77,10 +95,10 @@ public class OpsTaskController {
                 if (direction.isRequiresTargetCode() && isEmpty(toCode)) {
                     return error(direction.getDisplayName() + "任务缺少 toCode（目标库位）");
                 }
-                log.info("[Ops-创建任务] {} taskNo={}, from={}, to={}, maxHeight={}",
-                        direction.getDisplayName(), taskNo, fromCode, toCode, maxHeight);
+                log.info("[Ops-创建任务] {} taskNo={}, from={}, to={}, maxHeight={}, priority={}",
+                        direction.getDisplayName(), taskNo, fromCode, toCode, maxHeight, priority);
                 result = wmsTaskService.processDirectionTask(direction.getCode(), taskNo, fromCode, toCode,
-                        maxHeight, TaskSource.SYSTEM);
+                        maxHeight, priority, TaskSource.SYSTEM);
             } else {
                 // 指定车直连模式（非方向注册表成员）
                 switch (taskType.toUpperCase()) {

@@ -54,6 +54,9 @@ public class TaskCommandService {
 
     private static final Logger log = LoggerFactory.getLogger(TaskCommandService.class);
 
+    /** 默认优先级（数值越小越优先）：未指定 priority 的订单使用该值 */
+    public static final int DEFAULT_PRIORITY = 99;
+
     /** 腾位任务号自增计数器 */
     private static final AtomicLong VACATE_SEQ = new AtomicLong(System.currentTimeMillis());
 
@@ -131,8 +134,18 @@ public class TaskCommandService {
      * 处理入库任务（指定来源）。
      */
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
+        return processInbound(taskNo, fromCode, toCode, maxHeight, DEFAULT_PRIORITY, source);
+    }
+
+    /**
+     * 处理入库任务（指定来源与优先级）。
+     *
+     * @param priority 蓄单池编排优先级，数值越小越优先（默认 99）
+     */
+    public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight,
+                                              int priority, TaskSource source) {
         if (isOrderPoolEnabled()) {
-            return inboundToPool(taskNo, fromCode, toCode, maxHeight, source);
+            return inboundToPool(taskNo, fromCode, toCode, maxHeight, priority, source);
         }
         return inboundDirect(taskNo, fromCode, toCode, maxHeight, source);
     }
@@ -164,8 +177,18 @@ public class TaskCommandService {
      * 处理出库任务（指定来源，目标位置可选）。
      */
     public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode, TaskSource source) {
+        return processOutbound(taskNo, fromCode, toCode, DEFAULT_PRIORITY, source);
+    }
+
+    /**
+     * 处理出库任务（指定优先级，目标位置可选）。
+     *
+     * @param priority 蓄单池编排优先级，数值越小越优先（默认 99）
+     */
+    public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode,
+                                               int priority, TaskSource source) {
         if (isOrderPoolEnabled()) {
-            return outboundToPool(taskNo, fromCode, toCode, source);
+            return outboundToPool(taskNo, fromCode, toCode, priority, source);
         }
         return outboundDirect(taskNo, fromCode, toCode, source);
     }
@@ -425,7 +448,8 @@ public class TaskCommandService {
 
     // ── 蓄单池入池逻辑 ──
 
-    private Map<String, Object> inboundToPool(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
+    private Map<String, Object> inboundToPool(String taskNo, String fromCode, String toCode, Integer maxHeight,
+                                              int priority, TaskSource source) {
         if (taskPlanStore.exists(taskNo) || (orderPoolService != null && orderPoolService.contains(taskNo))) {
             throw new RuntimeException("任务号重复，已存在执行中/蓄单池中: " + taskNo);
         }
@@ -474,7 +498,7 @@ public class TaskCommandService {
             return inboundDirect(taskNo, fromCode, toCode, maxHeight, source);
         }
 
-        PooledOrder order = new PooledOrder(taskNo, "INBOUND", fromCode, toCode, aisleCode, 99, source, maxHeight);
+        PooledOrder order = new PooledOrder(taskNo, "INBOUND", fromCode, toCode, aisleCode, priority, source, maxHeight);
         if (!orderPoolService.addOrder(order))
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
 
@@ -487,7 +511,8 @@ public class TaskCommandService {
         return result;
     }
 
-    private Map<String, Object> outboundToPool(String taskNo, String fromCode, String toCode, TaskSource source) {
+    private Map<String, Object> outboundToPool(String taskNo, String fromCode, String toCode,
+                                               int priority, TaskSource source) {
         if (taskPlanStore.exists(taskNo) || (orderPoolService != null && orderPoolService.contains(taskNo))) {
             throw new RuntimeException("任务号重复，已存在执行中/蓄单池中: " + taskNo);
         }
@@ -531,7 +556,7 @@ public class TaskCommandService {
 
         // 入池不再预分配目标位（也不再生成腾位任务）：目标位统一由出池编排时自动分配
         // WMS 接收时不回传 toCode，任务进入 CREATED 状态时通过回调携带最终目标位。
-        PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, toCode, aisleCode, 99, source);
+        PooledOrder order = new PooledOrder(taskNo, "OUTBOUND", fromCode, toCode, aisleCode, priority, source);
         if (!orderPoolService.addOrder(order)) {
             throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
         }

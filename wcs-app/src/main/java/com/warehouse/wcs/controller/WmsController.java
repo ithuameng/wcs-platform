@@ -32,6 +32,9 @@ public class WmsController {
     private final PositionService positionService;
     private final WmsTaskService wmsTaskService;
 
+    /** 默认优先级（数值越小越优先），未传 priority 时使用 */
+    private static final int DEFAULT_PRIORITY = 99;
+
     public WmsController(PositionService positionService,
                          WmsTaskService wmsTaskService) {
         this.positionService = positionService;
@@ -107,10 +110,12 @@ public class WmsController {
      * 统一任务入口：无需指定 taskType，系统根据 fromCode/toCode 所属区域自动判定任务类型。
      *
      * <pre>
-     * 出库: { "taskNo": "...", "fromCode": "存储位", "toCode": "可选，不传则自动分配" }
-     * 入库: { "taskNo": "...", "fromCode": "缓存区", "toCode": "存储位", "maxHeight": 3000(可选) }
+     * 出库: { "taskNo": "...", "fromCode": "存储位", "toCode": "可选，不传则自动分配", "priority": 1(可选) }
+     * 入库: { "taskNo": "...", "fromCode": "缓存区", "toCode": "存储位", "maxHeight": 3000(可选), "priority": 1(可选) }
      * 移库: { "taskNo": "...", "fromCode": "存储位", "toCode": "存储位", "maxHeight": 3000(可选) }
      * </pre>
+     *
+     * priority 为蓄单池编排优先级，数值越小越优先，未传默认 99（可选，仅入库/出库/统一入口生效）。
      *
      * 允许的区域组合（来自场景任务流向规则）：
      *   STORAGE → (空|OUTBOUND_BUFFER|OUTBOUND_RACK_BUFFER)  出库
@@ -127,7 +132,8 @@ public class WmsController {
         if (toCode != null && toCode.trim().isEmpty()) {
             toCode = null;
         }
-        return wmsTaskService.processTask(taskNo, fromCode, toCode, parseMaxHeight(body.get("maxHeight")));
+        return wmsTaskService.processTask(taskNo, fromCode, toCode, parseMaxHeight(body.get("maxHeight")),
+                parsePriority(body.get("priority")));
     }
 
     @PostMapping("/tasks/inbound")
@@ -136,7 +142,8 @@ public class WmsController {
         String fromCode  = require(body, "fromCode");
         String toCode    = require(body, "toCode");
         // maxHeight 可选：入库最大堆高，未传则 null（不限制）
-        return wmsTaskService.processInbound(taskNo, fromCode, toCode, parseMaxHeight(body.get("maxHeight")));
+        return wmsTaskService.processInbound(taskNo, fromCode, toCode,
+                parseMaxHeight(body.get("maxHeight")), parsePriority(body.get("priority")));
     }
 
     @PostMapping("/tasks/outbound")
@@ -148,7 +155,7 @@ public class WmsController {
         if (toCode != null && toCode.trim().isEmpty()) {
             toCode = null;
         }
-        return wmsTaskService.processOutbound(taskNo, fromCode, toCode);
+        return wmsTaskService.processOutbound(taskNo, fromCode, toCode, parsePriority(body.get("priority")));
     }
 
     @PostMapping("/tasks/move")
@@ -193,6 +200,22 @@ public class WmsController {
             return Integer.parseInt(raw.trim());
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("maxHeight 必须为整数: " + raw);
+        }
+    }
+
+    /** 解析可选的 priority 参数（蓄单池编排优先级，数值越小越优先），未传或为空返回默认 99 */
+    private static int parsePriority(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return DEFAULT_PRIORITY;
+        }
+        try {
+            int priority = Integer.parseInt(raw.trim());
+            if (priority < 0 || priority > 999) {
+                throw new IllegalArgumentException("priority 必须为 0~999 的整数: " + raw);
+            }
+            return priority;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("priority 必须为整数: " + raw);
         }
     }
 

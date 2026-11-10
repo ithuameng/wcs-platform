@@ -152,6 +152,8 @@ export interface TaskCreateRequest {
   fromCode: string;
   toCode?: string;
   maxHeight?: number;
+  /** 蓄单池编排优先级：数值越小越优先，不传默认 99（仅入库/出库入池生效） */
+  priority?: number;
   /** 点对点任务：指定执行车辆 ID（如 CARRY-01）；多点任务可选用（段间同车） */
   robotId?: string;
   /** 多点任务：途经点+终点序列（不含 fromCode 起点，按经过顺序） */
