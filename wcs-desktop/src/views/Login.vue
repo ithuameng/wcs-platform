@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { Loader2, User, Lock, AlertCircle } from "lucide-vue-next";
-import WcsLogo from "@/components/WcsLogo.vue";
 import { login } from "@/api/auth";
 
 const emit = defineEmits<{ (e: "done"): void }>();
@@ -48,24 +47,14 @@ async function submit() {
     <main class="stage">
       <!-- 品牌区：深底大字 -->
       <header class="brand">
-        <WcsLogo :size="44" />
         <h1 class="brand-name">智能仓储控制系统</h1>
         <p class="brand-slogan">任务编排 · 分步执行 · 准时抵达</p>
       </header>
 
       <!-- 登录卡 -->
       <section class="card">
-        <!-- 编排微动画：细线依次点亮 3 个节点 -->
-        <svg class="oline" viewBox="0 0 264 20" fill="none" aria-hidden="true">
-          <path class="oline-path" d="M10 10 H254" />
-          <circle class="oline-dot d1" cx="10" cy="10" r="4" />
-          <circle class="oline-dot d2" cx="132" cy="10" r="4" />
-          <circle class="oline-dot d3" cx="254" cy="10" r="4" />
-          <circle class="oline-halo" cx="254" cy="10" r="4" />
-        </svg>
-
         <h2 class="card-title">欢迎回来</h2>
-        <p class="card-sub">登录以继续，开始今天的调度工作</p>
+        <p class="card-sub">登录以继续，开始今天的工作</p>
 
         <form @submit.prevent="submit">
           <label class="field">
@@ -186,7 +175,7 @@ async function submit() {
 }
 .brand-name {
   margin: 4px 0 0;
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 800;
   letter-spacing: 3px;
   color: #f1f5f9;
@@ -210,46 +199,6 @@ async function submit() {
     0 30px 80px -20px rgba(2, 8, 23, 0.55);
   display: flex;
   flex-direction: column;
-}
-
-/* 编排微动画：细线绘制 + 节点依次亮起，末端持续呼吸 */
-.oline {
-  width: 180px;
-  height: 14px;
-  margin: 0 auto 20px;
-  display: block;
-}
-.oline-path {
-  stroke: var(--border-strong);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-.oline-dot {
-  fill: var(--accent-brand);
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scale(0);
-  animation: dot-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-.d1 { animation-delay: 0.4s; }
-.d2 { animation-delay: 0.9s; }
-.d3 { animation-delay: 1.4s; }
-@keyframes dot-pop {
-  from { transform: scale(0); }
-  to { transform: scale(1); }
-}
-.oline-halo {
-  fill: none;
-  stroke: var(--accent-brand);
-  stroke-width: 1.5;
-  transform-box: fill-box;
-  transform-origin: center;
-  opacity: 0;
-  animation: halo-breathe 2.6s ease-out 1.9s infinite;
-}
-@keyframes halo-breathe {
-  0% { transform: scale(1); opacity: 0.7; }
-  70%, 100% { transform: scale(2.4); opacity: 0; }
 }
 
 .card-title {
@@ -406,12 +355,9 @@ form {
 @media (prefers-reduced-motion: reduce) {
   .glow-a,
   .glow-b,
-  .oline-dot,
-  .oline-halo,
   .login-error,
   .stage {
     animation: none;
   }
-  .oline-dot { transform: scale(1); }
 }
 </style>
