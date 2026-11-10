@@ -4,8 +4,6 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
-import java.time.LocalDateTime;
-
 /**
  * 巷道指定接驳位配置实体 — 映射 t_aisle_dock_config 表
  *
@@ -13,7 +11,7 @@ import java.time.LocalDateTime;
  * 启用后入库/出库编排时只从指定接驳位中查找，否则沿用现有按巷道+排优先级查找逻辑。
  */
 @TableName("t_aisle_dock_config")
-public class AisleDockConfigEntity {
+public class AisleDockConfigEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -46,12 +44,6 @@ public class AisleDockConfigEntity {
      */
     private String outboundDockCodesByRow;
 
-    /** 创建时间 */
-    private LocalDateTime createTime;
-
-    /** 更新时间 */
-    private LocalDateTime updateTime;
-
     // ==================== getter/setter ====================
 
     public Long getId() { return id; }
@@ -77,10 +69,4 @@ public class AisleDockConfigEntity {
 
     public String getOutboundDockCodesByRow() { return outboundDockCodesByRow; }
     public void setOutboundDockCodesByRow(String outboundDockCodesByRow) { this.outboundDockCodesByRow = outboundDockCodesByRow; }
-
-    public LocalDateTime getCreateTime() { return createTime; }
-    public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
-
-    public LocalDateTime getUpdateTime() { return updateTime; }
-    public void setUpdateTime(LocalDateTime updateTime) { this.updateTime = updateTime; }
 }

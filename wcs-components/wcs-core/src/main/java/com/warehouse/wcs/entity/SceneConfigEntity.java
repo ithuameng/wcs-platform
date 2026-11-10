@@ -3,8 +3,6 @@ package com.warehouse.wcs.entity;
 import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
 
-import java.time.LocalDateTime;
-
 /**
  * 仓库场景配置实体 — 映射 t_scene_config 表
  *
@@ -17,7 +15,7 @@ import java.time.LocalDateTime;
  */
 @Data
 @TableName("t_scene_config")
-public class SceneConfigEntity {
+public class SceneConfigEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -157,12 +155,4 @@ public class SceneConfigEntity {
 
     /** 入库任务标签映射 JSON */
     private String inboundTaskLabels;
-
-    // ==================== 元数据 ====================
-
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createTime;
-
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updateTime;
 }

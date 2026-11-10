@@ -2,13 +2,11 @@ package com.warehouse.wcs.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 
-import java.time.LocalDateTime;
-
 /**
  * 任务步骤实体 — 映射 t_task_step 表
  */
 @TableName("t_task_step")
-public class TaskStepEntity {
+public class TaskStepEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -81,12 +79,6 @@ public class TaskStepEntity {
 
     /** 取货是否已完成：0=未完成 1=已完成 */
     private Integer pickupCompleted;
-
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createTime;
-
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updateTime;
 
     // ========== Getter / Setter ==========
 
@@ -161,10 +153,4 @@ public class TaskStepEntity {
 
     public String getStorageAisleCode() { return storageAisleCode; }
     public void setStorageAisleCode(String storageAisleCode) { this.storageAisleCode = storageAisleCode; }
-
-    public LocalDateTime getCreateTime() { return createTime; }
-    public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
-
-    public LocalDateTime getUpdateTime() { return updateTime; }
-    public void setUpdateTime(LocalDateTime updateTime) { this.updateTime = updateTime; }
 }

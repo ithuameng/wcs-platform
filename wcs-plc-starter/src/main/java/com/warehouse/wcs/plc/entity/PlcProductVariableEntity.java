@@ -1,12 +1,12 @@
 package com.warehouse.wcs.plc.entity;
 
+import com.warehouse.wcs.entity.BaseEntity;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-
-import java.time.LocalDateTime;
 
 /**
  * PLC 产品物模型点表实体 — 映射 t_plc_product_variable 表
@@ -17,7 +17,7 @@ import java.time.LocalDateTime;
  */
 @Data
 @TableName("t_plc_product_variable")
-public class PlcProductVariableEntity {
+public class PlcProductVariableEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -53,7 +53,4 @@ public class PlcProductVariableEntity {
 
     /** 备注 */
     private String remark;
-
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
 }

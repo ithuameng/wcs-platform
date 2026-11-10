@@ -4,15 +4,13 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
-import java.time.LocalDateTime;
-
 /**
  * 蓄单池订单实体 — 映射 t_pooled_order 表
  *
  * 程序重启后从该表恢复蓄单池中尚未编排的订单。
  */
 @TableName("t_pooled_order")
-public class PooledOrderEntity {
+public class PooledOrderEntity extends BaseEntity {
 
     /** 任务单号，主键 */
     @TableId(type = IdType.INPUT)
@@ -35,9 +33,6 @@ public class PooledOrderEntity {
 
     /** 状态：POOLING / ORCHESTRATING / ORCHESTRATED / FAILED / CANCELLED */
     private String status;
-
-    /** 入池时间 */
-    private LocalDateTime createTime;
 
     /** 入库最大堆高（仅入库单有值，单位按 WMS 约定） */
     private Integer maxHeight;
@@ -64,9 +59,6 @@ public class PooledOrderEntity {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
-
-    public LocalDateTime getCreateTime() { return createTime; }
-    public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
 
     public Integer getMaxHeight() { return maxHeight; }
     public void setMaxHeight(Integer maxHeight) { this.maxHeight = maxHeight; }

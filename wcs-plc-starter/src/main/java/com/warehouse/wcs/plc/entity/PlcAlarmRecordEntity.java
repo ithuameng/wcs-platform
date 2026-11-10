@@ -1,5 +1,7 @@
 package com.warehouse.wcs.plc.entity;
 
+import com.warehouse.wcs.entity.BaseEntity;
+
 import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
 
@@ -20,7 +22,7 @@ import java.time.LocalDateTime;
  */
 @Data
 @TableName("t_plc_alarm_record")
-public class PlcAlarmRecordEntity {
+public class PlcAlarmRecordEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -63,12 +65,4 @@ public class PlcAlarmRecordEntity {
 
     /** 恢复时间 */
     private LocalDateTime recoveredAt;
-
-    /** 创建时间 */
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createTime;
-
-    /** 更新时间 */
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updateTime;
 }

@@ -1,5 +1,7 @@
 package com.warehouse.wcs.plc.entity;
 
+import com.warehouse.wcs.entity.BaseEntity;
+
 import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
 
@@ -16,7 +18,7 @@ import java.time.LocalDateTime;
  */
 @Data
 @TableName("t_plc_device_stats")
-public class PlcDeviceStatsEntity {
+public class PlcDeviceStatsEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -53,12 +55,4 @@ public class PlcDeviceStatsEntity {
 
     /** 当前状态：ONLINE / OFFLINE / ERROR */
     private String currentStatus;
-
-    /** 创建时间 */
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createTime;
-
-    /** 更新时间 */
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updateTime;
 }

@@ -1,11 +1,11 @@
 package com.warehouse.wcs.plc.entity;
 
+import com.warehouse.wcs.entity.BaseEntity;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-
-import java.time.LocalDateTime;
 
 /**
  * PLC 复合条件规则头 — 映射 t_plc_rule 表
@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
  */
 @Data
 @TableName("t_plc_rule")
-public class PlcRuleEntity {
+public class PlcRuleEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -58,10 +58,4 @@ public class PlcRuleEntity {
 
     /** 备注 */
     private String description;
-
-    /** 创建时间 */
-    private LocalDateTime createTime;
-
-    /** 更新时间 */
-    private LocalDateTime updateTime;
 }

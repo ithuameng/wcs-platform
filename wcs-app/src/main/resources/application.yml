@@ -102,6 +102,14 @@ feature:
 # 在启用多场景模式后，将**被数据库场景配置覆盖**（通过 SceneConfigService）。
 # 这些 yml 配置仅在数据库无场景数据时作为降级默认值使用。
 wcs:
+  # ==========================================
+  # 登录认证（仅认证无权限；JWT 无状态）
+  # ==========================================
+  auth:
+    # JWT 签名密钥（生产环境务必修改为随机长字符串）
+    secret: "wcs-jwt-secret-2026-please-change-in-production"
+    # token 有效期（小时）
+    expire-hours: 2
   # ── S3 信号等待（SIGNAL_WAIT） ──
   # 事件驱动为主（PlcDataPublisher 变更事件），轮询用于对账兜底与超时检查。
   signal-wait:

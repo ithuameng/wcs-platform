@@ -3,14 +3,12 @@ package com.warehouse.wcs.entity;
 import com.baomidou.mybatisplus.annotation.*;
 import lombok.Data;
 
-import java.time.LocalDateTime;
-
 /**
  * 库位区域类型配置实体 — 映射 t_zone_type 表
  */
 @Data
 @TableName("t_zone_type")
-public class ZoneTypeEntity {
+public class ZoneTypeEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -32,10 +30,4 @@ public class ZoneTypeEntity {
 
     /** 是否启用 */
     private Boolean enabled;
-
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createTime;
-
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updateTime;
 }

@@ -1,4 +1,20 @@
 <script setup lang="ts">
+import { ref, onMounted } from "vue";
+import { me } from "@/api/auth";
+
+const displayName = ref("");
+const username = ref("");
+
+onMounted(async () => {
+  try {
+    const u = await me();
+    displayName.value = u.displayName || u.username || "";
+    username.value = u.username || "";
+  } catch {
+    /* 401 由 http.ts 统一跳登录 */
+  }
+});
+
 defineOptions({ inheritAttrs: false });
 </script>
 
@@ -6,9 +22,9 @@ defineOptions({ inheritAttrs: false });
   <div class="home-viz">
     <!-- 欢迎词居中，背景仅保留网格 -->
     <div class="viz-greet">
-      <h1 class="greet-hi">欢迎使用智能仓储控制系统</h1>
+      <h1 class="greet-hi">欢迎您，{{ displayName || "用户" }}</h1>
       <div class="greet-line"></div>
-      <p class="greet-sub">Welcome to Intelligent Warehouse Control System</p>
+      <p class="greet-sub">Welcome, {{ username || "User" }} · Intelligent Warehouse Control System</p>
     </div>
   </div>
 </template>
@@ -22,15 +38,6 @@ defineOptions({ inheritAttrs: false });
   border-radius: 10px;
   overflow: hidden;
   background-color: var(--surface);
-  /* 底噪网格铺满整张卡片 */
-  background-image:
-    repeating-linear-gradient(to right, var(--grid-line, var(--border)) 0 1px, transparent 1px 28px),
-    repeating-linear-gradient(to bottom, var(--grid-line, var(--border)) 0 1px, transparent 1px 28px);
-}
-@supports (color: color-mix(in srgb, red 50%, transparent)) {
-  .home-viz {
-    --grid-line: color-mix(in srgb, var(--border) 50%, transparent);
-  }
 }
 
 /* 欢迎词：整卡居中 */

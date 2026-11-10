@@ -1,13 +1,41 @@
 import axios from "axios";
 
+/** 登录 token 的 localStorage key（登录页/HTTP 层/SSE 共用） */
+export const TOKEN_KEY = "wcs-token";
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+/** 清除登录态并通知 App 切回登录页（401 时调用） */
+export function clearAuth() {
+  localStorage.removeItem(TOKEN_KEY);
+  window.dispatchEvent(new CustomEvent("wcs-auth-expired"));
+}
+
 const http = axios.create({
   baseURL: "/api",
   timeout: 15000,
 });
 
+// 请求拦截：携带 JWT
+http.interceptors.request.use((cfg) => {
+  const t = getToken();
+  if (t) {
+    cfg.headers.Authorization = `Bearer ${t}`;
+  }
+  return cfg;
+});
+
 http.interceptors.response.use(
   (res) => res,
-  (err) => Promise.reject(err)
+  (err) => {
+    // 401 = 未登录/token 过期 → 切回登录页（登录接口本身除外，避免错误提示被吞）
+    if (err?.response?.status === 401 && !err?.config?.url?.includes("/auth/login")) {
+      clearAuth();
+    }
+    return Promise.reject(err);
+  }
 );
 
 /** 兼容 Spring 返回 { success, data } 或直接 data 的包装 */

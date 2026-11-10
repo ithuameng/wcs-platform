@@ -2,13 +2,11 @@ package com.warehouse.wcs.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 
-import java.time.LocalDateTime;
-
 /**
  * 库位实体 — 映射 t_location 表
  */
 @TableName("t_location")
-public class LocationEntity {
+public class LocationEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -49,12 +47,6 @@ public class LocationEntity {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String palletCode;
 
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createTime;
-
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updateTime;
-
     // ========== Getter / Setter ==========
 
     public Long getId() { return id; }
@@ -92,12 +84,6 @@ public class LocationEntity {
 
     public String getPalletCode() { return palletCode; }
     public void setPalletCode(String palletCode) { this.palletCode = palletCode; }
-
-    public LocalDateTime getCreateTime() { return createTime; }
-    public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
-
-    public LocalDateTime getUpdateTime() { return updateTime; }
-    public void setUpdateTime(LocalDateTime updateTime) { this.updateTime = updateTime; }
 
     @Override
     public String toString() {

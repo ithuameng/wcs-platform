@@ -18,8 +18,6 @@ import {
   Sun,
   Moon,
   Columns2,
-  Maximize,
-  Minimize,
   FlaskConical,
   BarChart3,
   Router,
@@ -34,8 +32,17 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Upload,
+  FileSearch,
+  CircleUserRound,
+  KeyRound,
+  LogOut,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
+import { getToken } from "@/api/http";
+import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
 import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
 import MenuConfigDrawer from "@/components/MenuConfigDrawer.vue";
 import Modal from "@/components/Modal.vue";
@@ -52,6 +59,8 @@ import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
+import AuditLog from "@/views/AuditLog.vue";
+import Login from "@/views/Login.vue";
 import DeviceManage from "@/views/plc/DeviceManage.vue";
 import VariableManage from "@/views/plc/VariableManage.vue";
 import ProductManage from "@/views/plc/ProductManage.vue";
@@ -308,6 +317,94 @@ const isDark = ref(false);
 const connected = ref(false);
 const checkingHealth = ref(true);
 
+// ===== 登录门控 =====
+const loggedIn = ref(!!getToken());
+
+// ===== 当前用户信息 + 顶栏用户菜单 =====
+const currentUser = ref<{ username: string; displayName: string } | null>(null);
+const userMenuOpen = ref(false);
+
+async function loadCurrentUser() {
+  try {
+    currentUser.value = await me();
+  } catch {
+    currentUser.value = null; // 401 由 http.ts 统一跳登录
+  }
+}
+
+watch(loggedIn, (v) => {
+  userMenuOpen.value = false;
+  pwdDialogOpen.value = false;
+  if (v) loadCurrentUser();
+  else currentUser.value = null;
+});
+
+// 刷新页面时 token 仍在（loggedIn 初始即 true，watch 不触发），需单独恢复用户信息
+onMounted(() => {
+  if (loggedIn.value) loadCurrentUser();
+});
+
+function handleLogout() {
+  userMenuOpen.value = false;
+  apiLogout().catch(() => { /* 无状态登出，前端丢弃 token 即可 */ });
+  loggedIn.value = false;
+}
+
+// ===== 修改密码弹窗 =====
+const pwdDialogOpen = ref(false);
+const pwdOld = ref("");
+const pwdNew = ref("");
+const pwdConfirm = ref("");
+const pwdError = ref("");
+const pwdSuccess = ref(false);
+const pwdLoading = ref(false);
+
+function openPwdDialog() {
+  userMenuOpen.value = false;
+  pwdOld.value = "";
+  pwdNew.value = "";
+  pwdConfirm.value = "";
+  pwdError.value = "";
+  pwdSuccess.value = false;
+  pwdDialogOpen.value = true;
+}
+
+async function submitChangePassword() {
+  if (pwdLoading.value) return;
+  pwdError.value = "";
+  pwdSuccess.value = false;
+  if (!pwdOld.value || !pwdNew.value || !pwdConfirm.value) {
+    pwdError.value = "请填写完整";
+    return;
+  }
+  if (pwdNew.value.length < 6 || pwdNew.value.length > 32) {
+    pwdError.value = "新密码长度需为 6~32 位";
+    return;
+  }
+  if (pwdNew.value !== pwdConfirm.value) {
+    pwdError.value = "两次输入的新密码不一致";
+    return;
+  }
+  if (pwdNew.value === pwdOld.value) {
+    pwdError.value = "新密码不能与旧密码相同";
+    return;
+  }
+  pwdLoading.value = true;
+  try {
+    await apiChangePassword(pwdOld.value, pwdNew.value); // 成功后新 token 已在 api 内替换
+    pwdSuccess.value = true;
+    setTimeout(() => { pwdDialogOpen.value = false; }, 1200);
+  } catch (e: any) {
+    pwdError.value = e?.response?.data?.message || e?.message || "修改失败，请稍后重试";
+  } finally {
+    pwdLoading.value = false;
+  }
+}
+
+function onAuthExpired() {
+  loggedIn.value = false;
+}
+
 
 // ===== 快捷键配置 =====
 const HOTKEY_STORAGE_KEY = "wcs-hotkey-mapping";
@@ -353,6 +450,9 @@ const systemUpdateBusy = ref(false);
 
 // ===== 仿真实验室弹框 =====
 const simulationLabOpen = ref(false);
+
+// ===== 操作审计弹框 =====
+const auditLogOpen = ref(false);
 
 function loadHiddenMenus() {
   try {
@@ -415,25 +515,8 @@ function toggleSidebar() {
   localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed.value ? "1" : "0");
 }
 
-// ===== 全屏模式 =====
-const isFullscreen = ref(false);
-
-function toggleFullscreen() {
-  isFullscreen.value = !isFullscreen.value;
-}
-
 function onKeydown(e: KeyboardEvent) {
-  if (hotkeyDrawerOpen.value || systemUpdateOpen.value || simulationLabOpen.value) return;
-
-  if (e.key === "Escape") {
-    if (isFullscreen.value) isFullscreen.value = false;
-    return;
-  }
-  if (e.key === "F11") {
-    e.preventDefault();
-    isFullscreen.value = !isFullscreen.value;
-    return;
-  }
+  if (hotkeyDrawerOpen.value || systemUpdateOpen.value || simulationLabOpen.value || auditLogOpen.value) return;
 
   const target = e.target as HTMLElement;
   if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable) {
@@ -579,8 +662,9 @@ onMounted(() => {
 // ===== 前端偏好云端同步（清缓存自动恢复） =====
 const SYNC_PREF_KEYS = ["wcs-hotkey-mapping", "wcs-hidden-menus", "wcs-theme", "wcs-page-state", "wcs-sidebar-collapsed"];
 let prefsSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPrefsPayload = "";
 
-/** 防抖：把 localStorage 中的偏好全量同步到后端 */
+/** 防抖：把 localStorage 中的偏好全量同步到后端（内容未变化时跳过，避免切页等操作反复发请求） */
 function schedulePrefsSync() {
   if (prefsSyncTimer) clearTimeout(prefsSyncTimer);
   prefsSyncTimer = setTimeout(() => {
@@ -589,7 +673,10 @@ function schedulePrefsSync() {
       const v = localStorage.getItem(k);
       if (v != null) prefs[k] = v;
     }
-    savePrefs(prefs).catch(() => { /* 后端不可用时静默，本地照常工作 */ });
+    const payload = JSON.stringify(prefs);
+    if (payload === lastPrefsPayload) return;
+    lastPrefsPayload = payload;
+    savePrefs(prefs).catch(() => { lastPrefsPayload = ""; /* 后端不可用时静默，下次重试 */ });
   }, 800);
 }
 
@@ -678,15 +765,18 @@ onUnmounted(() => {
   clearInterval(timer);
   if (healthTimer) clearInterval(healthTimer);
   document.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("wcs-auth-expired", onAuthExpired);
 });
 </script>
 
 <template>
+  <!-- 登录页（未登录/登录过期） -->
+  <Login v-if="!loggedIn" @done="loggedIn = true" />
   <!-- 正常布局 -->
-  <div class="layout" :class="{ fullscreen: isFullscreen }">
+  <div v-else class="layout">
 
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
-    <header class="topnav" :class="{ 'fullscreen-hide': isFullscreen }">
+    <header class="topnav">
       <div class="brand" role="button" title="回到首页" @click="navigateTo('home')">
         <div class="logo"><WcsLogo :size="34" /></div>
         <span class="brand-sep" aria-hidden="true"></span>
@@ -724,9 +814,8 @@ onUnmounted(() => {
         <button class="act-btn" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
           <Columns2 :size="16" />
         </button>
-        <button class="act-btn" @click="toggleFullscreen" :title="isFullscreen ? '退出全屏 (F11)' : '全屏模式 (F11)'">
-          <Minimize v-if="isFullscreen" :size="16" />
-          <Maximize v-else :size="16" />
+        <button class="act-btn" @click="auditLogOpen = true" title="操作审计">
+          <FileSearch :size="16" />
         </button>
         <button class="act-btn" @click="systemUpdateOpen = true" title="服务更新">
           <Upload :size="16" />
@@ -746,11 +835,42 @@ onUnmounted(() => {
             <span class="clock-seg">{{ clockH }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockM }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockS }}</span>
           </span>
         </span>
+
+        <!-- 用户菜单 -->
+        <div class="user-chip-wrap">
+          <div v-if="userMenuOpen" class="user-menu-mask" @click="userMenuOpen = false"></div>
+          <button
+            class="user-btn"
+            :class="{ open: userMenuOpen }"
+            :title="currentUser ? `当前用户：${currentUser.displayName}` : ''"
+            @click="userMenuOpen = !userMenuOpen"
+          >
+            <CircleUserRound :size="16" />
+            <span class="user-name">{{ currentUser?.displayName || currentUser?.username || "…" }}</span>
+          </button>
+          <div v-if="userMenuOpen" class="user-menu">
+            <div class="user-menu-head">
+              <CircleUserRound :size="22" />
+              <div class="user-menu-id">
+                <strong>{{ currentUser?.displayName || "—" }}</strong>
+                <span>{{ currentUser?.username || "" }}</span>
+              </div>
+            </div>
+            <button class="user-menu-item" @click="openPwdDialog">
+              <KeyRound :size="14" />
+              <span>修改密码</span>
+            </button>
+            <button class="user-menu-item danger" @click="handleLogout">
+              <LogOut :size="14" />
+              <span>退出登录</span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
     <!-- ===== 面包屑 ===== -->
-    <div class="crumbbar" :class="{ 'fullscreen-hide': isFullscreen }">
+    <div class="crumbbar">
       <!-- 侧边栏折叠按钮 -->
       <button
         v-if="topTab !== 'home'"
@@ -786,7 +906,7 @@ onUnmounted(() => {
       <aside
         v-if="topTab !== 'home'"
         class="sidebar"
-        :class="{ collapsed: sidebarCollapsed, 'fullscreen-hide': isFullscreen }"
+        :class="{ collapsed: sidebarCollapsed }"
       >
         <div v-for="x in sidebarGroups" :key="x.g.title" class="sidebar-group">
           <div class="sidebar-group-head">
@@ -851,12 +971,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 全屏浮动退出按钮 -->
-    <button v-if="isFullscreen" class="fullscreen-exit" @click="isFullscreen = false" title="退出全屏 (Esc)">
-      <Minimize :size="18" />
-      <span>退出全屏</span>
-    </button>
-
     <!-- 快捷键配置抽屉 -->
     <HotkeyDrawer
       v-model:open="hotkeyDrawerOpen"
@@ -891,6 +1005,54 @@ onUnmounted(() => {
         <span>仿真实验室</span>
       </template>
       <SimulationLab />
+    </Modal>
+
+    <!-- 操作审计弹框 -->
+    <Modal v-model:open="auditLogOpen" :width="1180">
+      <template #title>
+        <FileSearch :size="15" />
+        <span>操作审计</span>
+      </template>
+      <div class="audit-modal-body">
+        <AuditLog />
+      </div>
+    </Modal>
+
+    <!-- 修改密码弹框 -->
+    <Modal v-model:open="pwdDialogOpen" :width="380">
+      <template #title>
+        <KeyRound :size="15" />
+        <span>修改密码</span>
+      </template>
+      <div class="pwd-form">
+        <label class="pwd-field">
+          <span>旧密码</span>
+          <input v-model="pwdOld" type="password" autocomplete="current-password" placeholder="请输入旧密码" />
+        </label>
+        <label class="pwd-field">
+          <span>新密码</span>
+          <input v-model="pwdNew" type="password" autocomplete="new-password" placeholder="6~32 位" />
+        </label>
+        <label class="pwd-field">
+          <span>确认新密码</span>
+          <input v-model="pwdConfirm" type="password" autocomplete="new-password" placeholder="再次输入新密码" />
+        </label>
+        <div v-if="pwdError" class="pwd-tip error">
+          <AlertCircle :size="14" />
+          <span>{{ pwdError }}</span>
+        </div>
+        <div v-if="pwdSuccess" class="pwd-tip ok">
+          <CheckCircle2 :size="14" />
+          <span>密码已修改</span>
+        </div>
+        <div class="pwd-actions">
+          <button type="button" class="pwd-btn ghost" @click="pwdDialogOpen = false">取消</button>
+          <button type="button" class="pwd-btn primary" :disabled="pwdLoading" @click="submitChangePassword">
+            <Loader2 v-if="pwdLoading" :size="14" class="spin" />
+            <template v-else>确认修改</template>
+          </button>
+        </div>
+      </div>
     </Modal>
 
   </div>
@@ -1118,6 +1280,206 @@ onUnmounted(() => {
 @keyframes colon-blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.2; }
+}
+
+/* ===== 顶栏用户菜单 ===== */
+.user-chip-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.user-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 12px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.user-btn:hover,
+.user-btn.open {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--surface-3);
+}
+.user-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.user-menu-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+}
+.user-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 59;
+  width: 216px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.user-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+  color: var(--primary);
+}
+.user-menu-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.user-menu-id strong {
+  font-size: 13px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-menu-id span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.user-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.user-menu-item:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.user-menu-item.danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ===== 修改密码弹框 ===== */
+.pwd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 2px 2px;
+}
+.pwd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pwd-field > span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.pwd-field input {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13.5px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.pwd-field input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+.pwd-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.pwd-tip.error {
+  border: 1px solid var(--danger-soft);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.pwd-tip.ok {
+  border: 1px solid var(--ok-soft, var(--border));
+  background: var(--ok-soft, var(--surface-2));
+  color: var(--ok, var(--primary));
+}
+.pwd-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 2px;
+}
+.pwd-btn {
+  height: 36px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: filter 0.15s, background 0.15s;
+}
+.pwd-btn.ghost {
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.pwd-btn.ghost:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.pwd-btn.primary {
+  border: none;
+  background: var(--primary);
+  color: #fff;
+}
+.pwd-btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.pwd-btn:disabled {
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+.spin {
+  animation: pwd-spin 1s linear infinite;
+}
+@keyframes pwd-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* ===== 面包屑 ===== */
@@ -1409,47 +1771,11 @@ onUnmounted(() => {
   background: #fff;
 }
 
-/* ===== 全屏模式 ===== */
-.layout.fullscreen {
-  position: fixed;
-  inset: 0;
-  z-index: 999;
-  background: var(--bg);
-}
-.layout.fullscreen .content,
-.layout.fullscreen .content-split {
-  padding: 0;
-}
-.fullscreen-hide {
-  display: none !important;
-}
-
-/* 浮动退出按钮 */
-.fullscreen-exit {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 1001;
+/* ===== 操作审计弹框内容区（固定高度，表格区域内滚动） ===== */
+.audit-modal-body {
+  height: min(640px, 72vh);
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 13px;
-  cursor: pointer;
-  opacity: 0.3;
-  transition: opacity 0.2s;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
-.fullscreen-exit:hover {
-  opacity: 1;
-  color: var(--primary);
-  border-color: var(--primary);
-}
-
 
 .spin {
   animation: spin 1s linear infinite;

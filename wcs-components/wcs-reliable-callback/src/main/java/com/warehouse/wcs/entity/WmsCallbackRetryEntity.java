@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  */
 @Data
 @TableName("t_wms_callback_retry")
-public class WmsCallbackRetryEntity {
+public class WmsCallbackRetryEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -45,12 +45,6 @@ public class WmsCallbackRetryEntity {
 
     /** 下次重试时间 */
     private LocalDateTime nextRetryTime;
-
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createTime;
-
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updateTime;
 
     // -- 便捷常量 --
 

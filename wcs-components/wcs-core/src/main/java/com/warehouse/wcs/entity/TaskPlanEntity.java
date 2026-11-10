@@ -2,13 +2,11 @@ package com.warehouse.wcs.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 
-import java.time.LocalDateTime;
-
 /**
  * 任务计划实体 — 映射 t_task_plan 表
  */
 @TableName("t_task_plan")
-public class TaskPlanEntity {
+public class TaskPlanEntity extends BaseEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -37,12 +35,6 @@ public class TaskPlanEntity {
     /** WMS下发的目标位置 */
     private String toCode;
 
-    @TableField(fill = FieldFill.INSERT)
-    private LocalDateTime createTime;
-
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private LocalDateTime updateTime;
-
     // ========== Getter / Setter ==========
 
     public Long getId() { return id; }
@@ -65,12 +57,6 @@ public class TaskPlanEntity {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
-
-    public LocalDateTime getCreateTime() { return createTime; }
-    public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
-
-    public LocalDateTime getUpdateTime() { return updateTime; }
-    public void setUpdateTime(LocalDateTime updateTime) { this.updateTime = updateTime; }
 
     public String getFromCode() { return fromCode; }
     public void setFromCode(String fromCode) { this.fromCode = fromCode; }
