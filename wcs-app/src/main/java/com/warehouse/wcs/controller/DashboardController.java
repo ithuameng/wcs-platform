@@ -424,7 +424,8 @@ public class DashboardController {
         try {
             List<PooledOrder> cleared = orderPoolService.clearAll();
             accumulationTimer.clear();
-            activeChannelManager.reset();
+            // 复位编排器（清活跃巷道/任务记录/倒计时信号/通道管理器），立即回到待命状态
+            orderPoolOrchestrator.resetForPoolClear();
             int notified = 0;
             for (PooledOrder order : cleared) {
                 if (order.getSource() != TaskSource.WMS) {

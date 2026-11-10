@@ -24,6 +24,7 @@ import jakarta.annotation.PreDestroy;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 蓄单池编排调度器（Spring Bean）—— 事件驱动状态机
@@ -76,8 +77,23 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     /** 超时检查间隔（毫秒） —— 由场景配置动态同步 */
     private volatile long timeoutCheckIntervalMs;
 
-    /** 编排执行线程池（单线程保证状态机串行） */
+    /** 编排执行线程池（单线程保证状态机串行；只做分发与状态收敛，不阻塞等待编排） */
     private final ExecutorService orchestrateExecutor;
+
+    /**
+     * 每巷道独立编排执行槽：同一巷道串行执行，不同巷道并行。
+     * 某巷道编排失败进入重试等待时只占用自己的槽，其他巷道不受影响。
+     */
+    private final Map<String, ExecutorService> aisleExecutors = new ConcurrentHashMap<>();
+
+    /** 正在执行编排的巷道（防止同一巷道重复投递堆积） */
+    private final Set<String> aisleInFlight = ConcurrentHashMap.newKeySet();
+
+    /** 当前轮次统计累加器（异步编排由各巷道执行槽完成时累加，仅供仪表盘展示） */
+    private final AtomicInteger roundSuccess = new AtomicInteger();
+    private final AtomicInteger roundFail = new AtomicInteger();
+    private volatile int roundTotal;
+    private volatile long roundStartTime;
 
     /** 是否正在编排中（防止倒计时重复触发） */
     private final AtomicBoolean orchestrating = new AtomicBoolean(false);
@@ -226,6 +242,26 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             timeoutChecker.shutdownNow();
         }
         orchestrateExecutor.shutdownNow();
+        aisleExecutors.values().forEach(ExecutorService::shutdownNow);
+        aisleExecutors.clear();
+        aisleInFlight.clear();
+    }
+
+    /**
+     * 清空蓄单池后的编排器复位：立即回到待命状态。
+     * <p>
+     * 清空活跃巷道/任务记录/预热承诺/在飞标记；正在执行槽中的重试会在下一轮
+     * poll 返回 null（订单已从池中移除）后自然退出，其完成回调因活跃集合为空而直接忽略。
+     */
+    public void resetForPoolClear() {
+        activeAisles.clear();
+        activeTasksByAisle.clear();
+        aisleStartTimes.clear();
+        pendingNextAisle = null;
+        activeChannelManager.reset();
+        orchestrating.set(false);
+        aisleInFlight.clear();
+        log.info("[蓄单编排器] 已复位（蓄单池被清空），回到待命状态");
     }
 
     // ==================== 事件入口 ====================
@@ -288,9 +324,14 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
                     pendingNextAisle, order.getTaskNo());
             return;
         }
-        if (activeAisles.contains(order.getStorageAisleCode())) {
-            log.info("[蓄单编排器] 活跃巷道 {} 有新订单入池 taskNo={}，触发继续编排",
-                    order.getStorageAisleCode(), order.getTaskNo());
+        String aisle = order.getStorageAisleCode();
+        boolean inActive = activeAisles.contains(aisle);
+        // 仅当上一批仍在进行（活跃集合非空）时才立即续编/补位（巷道已在活跃集合内，
+        // 或配额尚有富余可补位）；活跃集合为空（如清空池后）时新订单一律走蓄单倒计时，不跳过计时
+        if (!activeAisles.isEmpty()
+                && (inActive || activeAisles.size() < activeChannelManager.getMaxActiveChannels())) {
+            log.info("[蓄单编排器] 新订单入池 taskNo={}，巷道 {}（活跃={}，配额={}）→ 触发编排尝试",
+                    order.getTaskNo(), aisle, inActive, activeChannelManager.getMaxActiveChannels());
             orchestrateExecutor.submit(this::onNewOrderEvent);
         }
     }
@@ -304,9 +345,10 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     public void doOrchestrate() {
         long startTime = System.currentTimeMillis();
         int total = orderPoolService.getCurrentSize();
-        int successCount = 0;
-        int failCount = 0;
-        List<Map.Entry<String, String>> failDetails = new ArrayList<>();
+        roundTotal = total;
+        roundStartTime = startTime;
+        roundSuccess.set(0);
+        roundFail.set(0);
 
         log.info("[蓄单编排器] ========== 开始编排轮次，池内订单={} ==========", total);
 
@@ -317,18 +359,17 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             return;
         }
 
-        // 已有活跃巷道在批处理中：防御重入，直接继续编排现有活跃巷道
+        // 已有活跃巷道在批处理中：防御重入，把现有活跃巷道投递到各自执行槽
         if (!activeAisles.isEmpty()) {
-            log.debug("[蓄单编排器] 已有活跃巷道 {}，继续编排", activeAisles);
+            log.debug("[蓄单编排器] 已有活跃巷道 {}，投递编排执行槽", activeAisles);
             for (String aisle : activeAisles) {
-                int[] c = orchestrateAisleOrders(aisle);
-                successCount += c[0];
-                failCount += c[1];
+                dispatchAisleOrchestration(aisle);
             }
-            long duration = System.currentTimeMillis() - startTime;
-            lastStats = new OrchestrateStats(total, successCount, failCount,
-                    orderPoolService.getCurrentSize(), duration, failDetails);
-            enterWaitingOrSwitch();
+            // 配额未满时补位：某巷道在重试只占用自己的槽，不能饿死其他巷道的新订单
+            if (activeAisles.size() < activeChannelManager.getMaxActiveChannels()) {
+                refillActiveAisles();
+            }
+            // 编排在各自巷道槽内异步执行，完成后回调收敛，不阻塞调度线程
             return;
         }
 
@@ -344,24 +385,11 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         lockNewBatch(selected);
         log.info("[蓄单编排器] 锁定 {} 个活跃巷道作为本批处理巷道: {}", selected.size(), selected);
 
-        // 逐个编排活跃巷道所有订单
+        // 巷道间并行：每个巷道投递到自己的执行槽，互不等待
         for (String aisle : selected) {
-            int[] counts = orchestrateAisleOrders(aisle);
-            successCount += counts[0];
-            failCount += counts[1];
-            log.info("[蓄单编排器] 巷道 {} 编排阶段完成，成功={}，失败={}",
-                    aisle, counts[0], counts[1]);
+            dispatchAisleOrchestration(aisle);
         }
-
-        long duration = System.currentTimeMillis() - startTime;
-        lastStats = new OrchestrateStats(total, successCount, failCount,
-                orderPoolService.getCurrentSize(), duration, failDetails);
-
-        log.info("[蓄单编排器] ========== 本批活跃巷道编排阶段完成，成功={}，失败={}，耗时={}ms ==========",
-                successCount, failCount, duration);
-
-        // 编排完成后进入等待阶段
-        enterWaitingOrSwitch();
+        log.info("[蓄单编排器] ========== 本批活跃巷道已投递执行槽: {} ==========", selected);
     }
 
     /**
@@ -384,25 +412,31 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
      */
     private void onNewOrderEvent() {
         if (!enabled.get()) return;
-        if (activeAisles.isEmpty()) return;
 
-        // 逐个检查活跃巷道是否还有待编排订单（新入池或失败回滚的）
+        // 1) 活跃巷道内的待编排订单：投递到各自执行槽
         boolean anyPending = false;
         for (String aisle : activeAisles) {
             if (hasPendingOrders(aisle)) {
                 anyPending = true;
-                log.info("[蓄单编排器] 活跃巷道 {} 有新订单待编排", aisle);
-                int[] counts = orchestrateAisleOrders(aisle);
-                log.info("[蓄单编排器] 巷道 {} 继续编排完成，成功={}，失败={}", aisle, counts[0], counts[1]);
+                log.info("[蓄单编排器] 活跃巷道 {} 有新订单待编排，投递执行槽", aisle);
+                dispatchAisleOrchestration(aisle);
             }
         }
 
-        if (!anyPending) {
-            log.debug("[蓄单编排器] 新订单入池事件，但活跃巷道无待编排订单");
-            return;
+        // 2) 活跃集合未满配额：从池内补位。
+        //    某巷道无限重试时只占用自己的槽，不能让其余配额空着导致其他巷道新订单无人编排。
+        if (activeAisles.size() < activeChannelManager.getMaxActiveChannels()) {
+            int before = activeAisles.size();
+            refillActiveAisles();
+            if (activeAisles.size() > before) {
+                log.info("[蓄单编排器] 新订单触发补充活跃巷道 {} → {}", before, activeAisles);
+            }
         }
 
-        enterWaitingOrSwitch();
+        if (!anyPending && activeAisles.size() >= activeChannelManager.getMaxActiveChannels()) {
+            log.debug("[蓄单编排器] 新订单入池事件，配额已满且活跃巷道无待编排订单");
+        }
+        // 不在此处收敛：编排槽完成后统一回调 onAisleOrchestrationDone
     }
 
     // ==================== 巷道编排 ====================
@@ -470,6 +504,71 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         }
 
         return new int[]{successCount, failCount};
+    }
+
+    /**
+     * 异步投递某巷道的编排任务到该巷道专属执行槽。
+     * <p>
+     * 同一巷道串行执行（不会并发 poll 同一巷道的订单），不同巷道互不阻塞：
+     * 某巷道编排失败进入 sleep 重试时只占用自己的槽，其他巷道照常编排。
+     * 若该巷道已有编排在跑，直接忽略本次投递——待编排订单仍留在池里，
+     * 槽完成后回到调度线程做一次收敛时会重新发现并投递，不会丢事件。
+     */
+    private void dispatchAisleOrchestration(String aisle) {
+        if (!aisleInFlight.add(aisle)) {
+            log.debug("[蓄单编排器] 巷道 {} 编排执行中，跳过本次投递（完成后由收敛重新检查）", aisle);
+            return;
+        }
+        try {
+            executorForAisle(aisle).submit(() -> {
+                try {
+                    int[] counts = orchestrateAisleOrders(aisle);
+                    roundSuccess.addAndGet(counts[0]);
+                    roundFail.addAndGet(counts[1]);
+                    log.info("[蓄单编排器] 巷道 {} 编排槽完成，成功={}，失败={}", aisle, counts[0], counts[1]);
+                } catch (Exception e) {
+                    log.error("[蓄单编排器] 巷道 {} 编排槽异常", aisle, e);
+                } finally {
+                    aisleInFlight.remove(aisle);
+                    // 统一回到调度线程收敛状态机（清理/补位/换批/继续重试）
+                    submitQuietly(this::onAisleOrchestrationDone);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            aisleInFlight.remove(aisle);
+        }
+    }
+
+    /** 巷道专属单线程执行槽（懒创建） */
+    private ExecutorService executorForAisle(String aisle) {
+        return aisleExecutors.computeIfAbsent(aisle, a -> Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "order-pool-aisle-" + a);
+            t.setDaemon(true);
+            return t;
+        }));
+    }
+
+    private void submitQuietly(Runnable task) {
+        try {
+            orchestrateExecutor.submit(task);
+        } catch (RejectedExecutionException ignore) {
+            // 编排器已关闭，忽略
+        }
+    }
+
+    /** 某巷道编排槽完成后的状态机收敛（在调度线程执行） */
+    private void onAisleOrchestrationDone() {
+        if (!enabled.get()) return;
+        refreshLastStats();
+        if (activeAisles.isEmpty()) return;
+        enterWaitingOrSwitch();
+    }
+
+    /** 刷新最近一轮编排统计（异步编排累加结果） */
+    private void refreshLastStats() {
+        long duration = roundStartTime == 0 ? 0 : System.currentTimeMillis() - roundStartTime;
+        lastStats = new OrchestrateStats(roundTotal, roundSuccess.get(), roundFail.get(),
+                orderPoolService.getCurrentSize(), duration);
     }
 
     // ==================== 巷道预热 ====================
@@ -652,22 +751,15 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     private void enterWaitingOrSwitch() {
         if (activeAisles.isEmpty()) return;
 
-        // 阶段1：继续编排有待编排订单的活跃巷道（预热承诺切换期间跳过）
+        // 阶段1：有待编排订单的活跃巷道投递到各自执行槽（巷道间并行，失败重试只占用本巷道）
         if (pendingNextAisle == null) {
-            boolean repolled = false;
             for (String aisle : activeAisles) {
                 if (hasPendingOrders(aisle)) {
-                    repolled = true;
-                    log.info("[蓄单编排器] 巷道 {} 仍有待编排订单，继续编排", aisle);
-                    int[] counts = orchestrateAisleOrders(aisle);
-                    log.info("[蓄单编排器] 巷道 {} 继续编排完成，成功={}，失败={}", aisle, counts[0], counts[1]);
+                    log.info("[蓄单编排器] 巷道 {} 仍有待编排订单，投递执行槽继续编排", aisle);
+                    dispatchAisleOrchestration(aisle);
                 }
             }
-            // 编排过程中可能产生新的失败回滚订单，递归收敛（安全阀/重试间隔保证终止）
-            if (repolled && activeAisles.stream().anyMatch(this::hasPendingOrders)) {
-                enterWaitingOrSwitch();
-                return;
-            }
+            // 已投递的巷道仍有待编排订单，不会在阶段2被误清理；编排完成由槽回调继续收敛
         }
 
         // 阶段2：清理已完成的巷道（无待编排 + 无活跃任务）
@@ -678,8 +770,12 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             }
         }
         if (completed.isEmpty()) {
-            // 还有巷道在跑任务或待编排，进入等待
-            log.info("[蓄单编排器] 活跃巷道均在处理中，进入等待: {}", activeAisles);
+            // 无巷道可清理：若配额仍有富余（典型场景：某巷道无限重试只占用自己的槽），补位
+            if (activeAisles.size() < activeChannelManager.getMaxActiveChannels()) {
+                refillActiveAisles();
+            } else {
+                log.info("[蓄单编排器] 活跃巷道均在处理中，进入等待: {}", activeAisles);
+            }
             return;
         }
 
@@ -725,8 +821,7 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             pendingNextAisle = null;
             lockNewBatch(Collections.singletonList(nextAisle));
             log.info("[蓄单编排器] ★ 切换到预热承诺的巷道 {}", nextAisle);
-            orchestrateAisleOrders(nextAisle);
-            enterWaitingOrSwitch();
+            dispatchAisleOrchestration(nextAisle);
             return;
         }
 
@@ -749,14 +844,12 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         lockNewBatch(selected);
         log.info("[蓄单编排器] ★ 切换到新一批活跃巷道 {}", selected);
 
-        // 逐个编排新批次巷道
+        // 巷道间并行：新批次各巷道投递到自己的执行槽
         for (String aisle : selected) {
-            int[] counts = orchestrateAisleOrders(aisle);
-            log.info("[蓄单编排器] 巷道 {} 编排完成，成功={}，失败={}", aisle, counts[0], counts[1]);
+            dispatchAisleOrchestration(aisle);
         }
 
-        // 继续检查状态
-        enterWaitingOrSwitch();
+        // 编排槽完成后回调 onAisleOrchestrationDone 收敛状态机
     }
 
     /**
@@ -772,25 +865,21 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         List<String> candidate = activeChannelManager.recalculate(aisleCounts);
 
         long now = System.currentTimeMillis();
-        int added = 0;
+        List<String> addedAisles = new ArrayList<>();
         for (String aisle : candidate) {
-            if (added >= missing) break;
+            if (addedAisles.size() >= missing) break;
             if (activeAisles.contains(aisle)) continue;
             activeAisles.add(aisle);
             aisleStartTimes.put(aisle, now);
-            added++;
+            addedAisles.add(aisle);
             log.info("[蓄单编排器] 补充活跃巷道 {}", aisle);
         }
 
-        if (added > 0) {
-            for (String aisle : activeAisles) {
-                if (hasPendingOrders(aisle)) {
-                    int[] counts = orchestrateAisleOrders(aisle);
-                    log.info("[蓄单编排器] 巷道 {} 补充编排完成，成功={}，失败={}", aisle, counts[0], counts[1]);
-                }
+        // 只投递新补充的巷道：已在跑的巷道由收敛逻辑自行处理，避免反复给它打重试标记
+        for (String aisle : addedAisles) {
+            if (hasPendingOrders(aisle)) {
+                dispatchAisleOrchestration(aisle);
             }
-            // 新批次仍有完成/待处理的继续收敛
-            enterWaitingOrSwitch();
         }
     }
 
@@ -1006,7 +1095,8 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     }
 
     public boolean isOrchestrating() {
-        return orchestrating.get();
+        // 调度线程本身只做分发（快速返回），真实编排在进行中以各巷道执行槽为准
+        return orchestrating.get() || !aisleInFlight.isEmpty();
     }
 
     public OrchestrateStats getLastStats() {
