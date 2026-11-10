@@ -328,6 +328,13 @@ const avatarChar = computed(() => {
   return n.trim().charAt(0).toUpperCase() || "U";
 });
 
+/** 点击用户区以外任意位置时收起菜单 */
+function onDocClick(e: MouseEvent) {
+  if (!userMenuOpen.value) return;
+  const el = e.target as HTMLElement | null;
+  if (!el || !el.closest(".user-chip-wrap")) userMenuOpen.value = false;
+}
+
 async function loadCurrentUser() {
   try {
     currentUser.value = await me();
@@ -635,6 +642,8 @@ function toggleTheme() {
 }
 
 onMounted(() => {
+  // 用户菜单：点击外部收起
+  document.addEventListener("click", onDocClick);
   // 主题
   applyThemeFromStorage();
   // 页面记忆：恢复上次的页面和分屏状态
@@ -777,6 +786,7 @@ onUnmounted(() => {
   clearInterval(timer);
   if (healthTimer) clearInterval(healthTimer);
   document.removeEventListener("keydown", onKeydown);
+  document.removeEventListener("click", onDocClick);
   window.removeEventListener("wcs-auth-expired", onAuthExpired);
 });
 </script>
@@ -850,7 +860,6 @@ onUnmounted(() => {
 
         <!-- 用户菜单 -->
         <div class="user-chip-wrap">
-          <div v-if="userMenuOpen" class="user-menu-mask" @click="userMenuOpen = false"></div>
           <button
             class="user-btn"
             :class="{ open: userMenuOpen }"
@@ -1337,11 +1346,6 @@ onUnmounted(() => {
   width: 40px;
   height: 40px;
   font-size: 17px;
-}
-.user-menu-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 58;
 }
 .user-menu {
   position: absolute;
