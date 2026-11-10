@@ -1,20 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
-import { me } from "@/api/auth";
 import WcsLogo from "@/components/WcsLogo.vue";
-
-const displayName = ref("");
-const username = ref("");
-
-onMounted(async () => {
-  try {
-    const u = await me();
-    displayName.value = u.displayName || u.username || "";
-    username.value = u.username || "";
-  } catch {
-    /* 401 由 http.ts 统一跳登录 */
-  }
-});
 
 defineOptions({ inheritAttrs: false });
 </script>
@@ -31,10 +16,9 @@ defineOptions({ inheritAttrs: false });
 
     <!-- 欢迎区 -->
     <div class="viz-greet">
-      <span class="greet-tag mono anim" style="--i: 0">WCS · HOME</span>
-      <h1 class="greet-hi anim" style="--i: 1">欢迎您，{{ displayName || "用户" }}</h1>
-      <div class="greet-line anim" style="--i: 2"></div>
-      <p class="greet-sub anim" style="--i: 3">Welcome, {{ username || "User" }} · Intelligent Warehouse Control System</p>
+      <h1 class="greet-hi anim" style="--i: 0">欢迎您使用智能仓储控制系统</h1>
+      <div class="greet-line anim" style="--i: 1"></div>
+      <p class="greet-sub anim" style="--i: 2">Welcome · Intelligent Warehouse Control System</p>
     </div>
   </div>
 </template>
@@ -105,16 +89,6 @@ defineOptions({ inheritAttrs: false });
   text-align: left;
   padding: 0 clamp(32px, 8vw, 96px);
   pointer-events: none;
-}
-.greet-tag {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 3px;
-  color: var(--primary);
-  padding: 4px 10px;
-  border: 1px solid var(--primary-soft);
-  border-radius: 999px;
-  background: var(--primary-soft);
 }
 .greet-hi {
   margin: 20px 0 0;
