@@ -12,7 +12,6 @@ import {
   PlugZap,
   Layers,
   Cpu,
-  Link2,
   ListTree,
 } from "lucide-vue-next";
 import type { PlcDevice, PlcProduct } from "@/types/plc";
@@ -480,20 +479,6 @@ async function applyGroup() {
       </DataTable>
     </div>
 
-    <!-- 分组快捷面板 -->
-    <div v-if="groups.length" class="group-strip card">
-      <span class="group-strip-title"><Link2 :size="14" /> 分组</span>
-      <button
-        v-for="g in groups"
-        :key="g.groupName"
-        class="chip"
-        :class="{ active: filterGroup === g.groupName }"
-        @click="filterGroup = filterGroup === g.groupName ? '' : g.groupName"
-      >
-        {{ g.groupName }} <b>{{ g.count }}</b>
-      </button>
-    </div>
-
     <!-- 新增/编辑抽屉 -->
     <Drawer v-model:open="drawerOpen" :title="editing ? '编辑设备' : '新增设备'" :width="560">
       <div class="form-grid">
@@ -754,36 +739,6 @@ async function applyGroup() {
 .conn.off { color: var(--text-muted); }
 .conn.off .dot { background: var(--text-muted); }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-
-.group-strip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  flex-wrap: wrap;
-}
-.group-strip-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.chip {
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 12.5px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.chip b { margin-left: 4px; color: var(--text-muted); }
-.chip:hover { border-color: var(--primary); }
-.chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
-.chip.active b { color: #fff; }
 
 .form-grid {
   display: grid;
