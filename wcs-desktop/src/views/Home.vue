@@ -5,15 +5,8 @@ import WcsLogo from "@/components/WcsLogo.vue";
 
 const displayName = ref("");
 const username = ref("");
-const today = ref("");
-
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
 
 onMounted(async () => {
-  const d = new Date();
-  today.value = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   try {
     const u = await me();
     displayName.value = u.displayName || u.username || "";
@@ -39,13 +32,6 @@ defineOptions({ inheritAttrs: false });
       <h1 class="greet-hi anim" style="--i: 1">欢迎您，{{ displayName || "用户" }}</h1>
       <div class="greet-line anim" style="--i: 2"></div>
       <p class="greet-sub anim" style="--i: 3">Welcome, {{ username || "User" }} · Intelligent Warehouse Control System</p>
-    </div>
-
-    <!-- 右下角状态行 -->
-    <div class="viz-status mono anim" style="--i: 4">
-      <span>{{ today || "…" }}</span>
-      <span class="status-sep">/</span>
-      <span>v3.0 · Engine Ready</span>
     </div>
   </div>
 </template>
@@ -116,23 +102,6 @@ defineOptions({ inheritAttrs: false });
   font-weight: 500;
   letter-spacing: 1.6px;
   color: var(--text-muted);
-}
-
-/* 右下角状态行 */
-.viz-status {
-  position: absolute;
-  right: 22px;
-  bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  color: var(--text-muted);
-  opacity: 0.85;
-}
-.status-sep {
-  color: var(--border-strong);
 }
 
 /* 入场动效：依次上浮（ease-out-quart） */
