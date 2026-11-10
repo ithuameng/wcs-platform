@@ -33,7 +33,6 @@ import {
   PanelLeftOpen,
   Upload,
   FileSearch,
-  CircleUserRound,
   KeyRound,
   LogOut,
   AlertCircle,
@@ -322,6 +321,12 @@ const loggedIn = ref(!!getToken());
 // ===== 当前用户信息 + 顶栏用户菜单 =====
 const currentUser = ref<{ username: string; displayName: string } | null>(null);
 const userMenuOpen = ref(false);
+
+/** 头像字符：取姓名/用户名首字符 */
+const avatarChar = computed(() => {
+  const n = currentUser.value?.displayName || currentUser.value?.username || "";
+  return n.trim().charAt(0).toUpperCase() || "U";
+});
 
 async function loadCurrentUser() {
   try {
@@ -852,12 +857,11 @@ onUnmounted(() => {
             :title="currentUser ? `当前用户：${currentUser.displayName}` : ''"
             @click="userMenuOpen = !userMenuOpen"
           >
-            <CircleUserRound :size="16" />
-            <span class="user-name">{{ currentUser?.displayName || currentUser?.username || "…" }}</span>
+            <span class="user-avatar">{{ avatarChar }}</span>
           </button>
           <div v-if="userMenuOpen" class="user-menu">
             <div class="user-menu-head">
-              <CircleUserRound :size="22" />
+              <span class="user-avatar lg">{{ avatarChar }}</span>
               <div class="user-menu-id">
                 <strong>{{ currentUser?.displayName || "—" }}</strong>
                 <span>{{ currentUser?.username || "" }}</span>
@@ -1298,30 +1302,41 @@ onUnmounted(() => {
 .user-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 28px;
-  padding: 0 12px 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 13px;
   font-family: inherit;
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition: color 0.15s, background 0.15s;
 }
 .user-btn:hover,
 .user-btn.open {
-  color: var(--primary);
-  border-color: var(--primary);
-  background: var(--surface-3);
+  color: var(--text);
+  background: var(--surface-2);
 }
-.user-name {
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
+.user-avatar {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--primary), #38bdf8);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+  border: 2px solid var(--surface);
+  box-shadow: 0 2px 6px rgba(2, 8, 23, 0.2);
+}
+.user-avatar.lg {
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
 }
 .user-menu-mask {
   position: fixed;
@@ -1333,8 +1348,8 @@ onUnmounted(() => {
   top: calc(100% + 8px);
   right: 0;
   z-index: 59;
-  width: 216px;
-  padding: 6px;
+  width: 138px;
+  padding: 5px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
