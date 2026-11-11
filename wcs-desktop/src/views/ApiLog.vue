@@ -836,4 +836,11 @@ if (typeof window !== "undefined") {
 /* ====== 过渡动画 ====== */
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
+/* ===== 移动端适配 ===== */
+@media (max-width: 640px) {
+  /* KPI 双列排布：避免 flex:1 六项被压成细条 */
+  .kpi {
+    flex: 1 1 45%;
+  }
+}
 </style>

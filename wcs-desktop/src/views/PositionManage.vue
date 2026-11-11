@@ -1376,4 +1376,16 @@ onMounted(() => {
   opacity: 0;
   transform: translateX(20px);
 }
+/* ===== 移动端适配 ===== */
+@media (max-width: 640px) {
+  .row2,
+  .row3,
+  .ranges {
+    grid-template-columns: 1fr !important;
+  }
+  .seg-head,
+  .seg-row {
+    grid-template-columns: minmax(0, 1fr) 70px 56px !important;
+  }
+}
 </style>

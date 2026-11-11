@@ -525,4 +525,10 @@ function truncate(raw: string | null, max: number): string {
 .fade-leave-to {
   opacity: 0;
 }
+/* ===== 移动端适配 ===== */
+@media (max-width: 640px) {
+  .meta-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
 </style>

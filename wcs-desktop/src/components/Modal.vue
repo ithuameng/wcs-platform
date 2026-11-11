@@ -187,4 +187,18 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
     transition: none;
   }
 }
+
+/* ===== 移动端：窄屏弹框近全屏化（width 内联样式需 !important 覆盖） ===== */
+@media (max-width: 640px) {
+  .modal-mask { padding: 10px; }
+  .modal-dialog {
+    width: 100% !important;
+    max-height: calc(100dvh - 20px);
+    border-radius: var(--radius-sm);
+  }
+  .modal-head { padding: 12px 14px; }
+  .modal-title { font-size: 14px; }
+  .modal-body { padding: 14px; }
+  .modal-foot { padding: 10px 14px; }
+}
 </style>

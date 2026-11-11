@@ -572,7 +572,14 @@ function totalDiffCount(): number {
   flex: 1;
   min-height: 0;
 }
-@media (max-width: 1100px) { .body { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) {
+  /* 单列后改自然文档流：避免两行分摊固定高度挤压物模型表格 */
+  .page { height: auto; min-height: 100%; }
+  .body { grid-template-columns: 1fr; flex: none; }
+  .main { overflow: visible; }
+  /* 物模型表格自给上限内部滚动，保证可见 */
+  .pt-table-wrap { flex: none; max-height: 58vh; min-height: 200px; }
+}
 
 .panel-head {
   display: flex; align-items: center; gap: 8px;

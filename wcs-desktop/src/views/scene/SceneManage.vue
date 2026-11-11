@@ -2101,4 +2101,17 @@ textarea.input { resize: vertical; font-family: inherit; }
   .chain-layout { grid-template-columns: 1fr; }
   .strategy-palette { position: static; }
 }
+
+@media (max-width: 640px) {
+  /* 360px 卡片下限在窄屏会溢出，降为单列自适应 */
+  .scene-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .sec {
+    padding: 14px;
+  }
+  .form-row {
+    gap: 10px;
+  }
+}
 </style>

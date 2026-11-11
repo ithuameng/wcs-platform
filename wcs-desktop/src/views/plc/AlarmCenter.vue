@@ -247,6 +247,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           <CheckCheck :size="14" /> 批量确认（{{ checked.length }}）
         </button>
       </div>
+      <div class="tbl-scroll">
       <table class="tbl">
         <thead>
           <tr>
@@ -294,6 +295,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           </tr>
         </tbody>
       </table>
+      </div>
     </div>
 
     <!-- 历史告警 -->
@@ -302,6 +304,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
         <AlertTriangle :size="16" class="ic-hist" /><span>告警历史</span>
         <span class="panel-sub">共 {{ total }} 条</span>
       </div>
+      <div class="tbl-scroll">
       <table class="tbl">
         <thead>
           <tr>
@@ -347,6 +350,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           </tr>
         </tbody>
       </table>
+      </div>
       <div class="pager">
         <button class="btn btn-sm" :disabled="page <= 1" @click="page--">上一页</button>
         <span class="pg mono">第 {{ page }} / {{ totalPages }} 页</span>
@@ -530,4 +534,18 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
 .d-block { display: flex; flex-direction: column; gap: 6px; }
 .d-msg { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); font-size: 12.5px; line-height: 1.6; color: var(--text); }
 .d-msg.pre { white-space: pre-wrap; word-break: break-all; font-family: var(--mono); max-height: 260px; overflow: auto; }
+/* ===== 移动端适配 ===== */
+/* 裸表横向滚动容器（窄屏不裁剪列） */
+.tbl-scroll {
+  overflow-x: auto;
+}
+@media (max-width: 900px) {
+  .page {
+    gap: 10px;
+  }
+  .panel-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
 </style>

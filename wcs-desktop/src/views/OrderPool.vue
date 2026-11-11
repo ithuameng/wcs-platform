@@ -1840,4 +1840,35 @@ function demoData(): OrderPoolSnapshot {
     transform: translateY(8px);
   }
 }
+/* ===== 移动端适配 ===== */
+@media (max-width: 900px) {
+  /* 放弃「固定高度 + 内部滚动」的桌面模式，改为整页自然流：
+     否则单列 grid 两行会分摊固定高度，订单表格区被侧栏挤压塌陷 */
+  .pool-view {
+    height: auto;
+    min-height: 100%;
+  }
+  /* 主区 + 右侧栏 → 单列堆叠（侧栏落到主表格下方） */
+  .layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+    flex: none;
+  }
+  /* 订单表格不再吃剩余高度，自给上限内部滚动，保证一定可见 */
+  .table-card {
+    flex: none;
+  }
+  .tbl-scroll {
+    flex: none;
+    max-height: 58vh;
+    min-height: 220px;
+  }
+  .side {
+    max-height: none !important;
+    overflow: visible;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+}
 </style>

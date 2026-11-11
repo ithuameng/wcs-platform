@@ -1116,7 +1116,13 @@ function formatTime(t?: string | null): string {
   flex: 1;
   min-height: 0;
 }
-@media (max-width: 1100px) { .body { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) {
+  /* 单列后改自然文档流：避免两行分摊固定高度挤压规则详情区 */
+  .page { height: auto; min-height: 100%; }
+  .body { grid-template-columns: 1fr; flex: none; }
+  .side { overflow: visible; }
+  .main { overflow-y: visible; }
+}
 
 .panel-head {
   display: flex; align-items: center; gap: 8px;

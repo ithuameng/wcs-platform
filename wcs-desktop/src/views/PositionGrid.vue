@@ -3083,4 +3083,35 @@ function genMock(): Position[] {
   font-size: 12.5px;
   color: var(--text-muted);
 }
+/* ===== 移动端适配 ===== */
+@media (max-width: 640px) {
+  .grid-view {
+    --cell-size: 22px;
+    --row-header-width: 28px;
+    gap: 10px;
+    /* 自然文档流：不再固定高度，格子区完整展开（竖向随页面滚），
+       避免被换行后的工具栏挤压成一条缝 */
+    height: auto;
+    min-height: 100%;
+  }
+  /* 统计条单行横滑：不换行霸占大半屏 */
+  .toolbar .stats {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .toolbar .stats::-webkit-scrollbar {
+    display: none;
+  }
+  /* 格子画布（min-width: max-content）横向在自身容器内滚动；
+     高度由内容撑开，不出竖向滚动条 */
+  .aisles {
+    flex: none;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .row3 {
+    grid-template-columns: 1fr !important;
+  }
+}
 </style>

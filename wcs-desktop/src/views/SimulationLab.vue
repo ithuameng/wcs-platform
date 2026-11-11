@@ -496,4 +496,10 @@ onUnmounted(() => {
   .lab-page { gap: 14px; }
   .main-grid { grid-template-columns: 1fr; }
 }
+/* ===== 移动端适配 ===== */
+@media (max-width: 560px) {
+  .preset-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+}
 </style>

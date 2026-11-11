@@ -1764,4 +1764,11 @@ function mockAgvs(): AgvStatus[] {
   color: var(--success);
   border: 1px solid color-mix(in srgb, var(--success) 25%, transparent);
 }
+/* ===== 移动端适配 ===== */
+@media (max-width: 900px) {
+  /* 多列主体 → 纵向堆叠，任务流占满剩余高度 */
+  .body {
+    flex-direction: column;
+  }
+}
 </style>

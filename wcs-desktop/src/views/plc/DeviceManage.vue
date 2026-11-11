@@ -771,4 +771,10 @@ async function applyGroup() {
   color: var(--text-2);
 }
 .switch-row input { accent-color: var(--primary); }
+/* ===== 移动端适配 ===== */
+@media (max-width: 640px) {
+  .form-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
 </style>

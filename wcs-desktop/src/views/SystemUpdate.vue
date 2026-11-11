@@ -708,4 +708,10 @@ onUnmounted(() => {
     transform: rotate(360deg);
   }
 }
+/* ===== 移动端适配 ===== */
+@media (max-width: 640px) {
+  .info-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
 </style>

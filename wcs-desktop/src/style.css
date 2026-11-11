@@ -381,3 +381,47 @@ button:focus-visible,
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   移动端全局兜底（断点与 App.vue 顶栏一致：900px）
+   处理各页面共通的横向布局问题；页面特有布局在各页面内适配。
+   !important 用于压过页面内 scoped 样式的固定列数定义。
+   ============================================================ */
+@media (max-width: 900px) {
+  /* 多列统计行降为 2 列（flex-wrap 的行自动换行；grid 行在此收紧列数） */
+  .kpi-grid,
+  .stats-row,
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  /* 筛选/工具栏兜底换行（个别页面固定单行不 wrap） */
+  .filters-bar,
+  .toolbar,
+  .filter-bar,
+  .filters,
+  .chips {
+    flex-wrap: wrap !important;
+  }
+
+  /* 横向 chip 组 / 标签页：滑动而非撑破 */
+  .chip-group,
+  .filter-chips,
+  .tab-bar {
+    overflow-x: auto;
+    max-width: 100%;
+    scrollbar-width: none;
+  }
+  .chip-group::-webkit-scrollbar,
+  .filter-chips::-webkit-scrollbar,
+  .tab-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* 提升触控目标高度 */
+  .chip {
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+}

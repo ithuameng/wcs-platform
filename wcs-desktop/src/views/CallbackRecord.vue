@@ -789,4 +789,14 @@ function demoData(): CallbackResponse {
   align-items: center;
   gap: 6px;
 }
+/* ===== 移动端适配 ===== */
+@media (max-width: 640px) {
+  .meta-grid {
+    grid-template-columns: 1fr !important;
+  }
+  /* KPI 双列排布：避免 flex:1 六项被压成细条 */
+  .kpi-item {
+    flex: 1 1 45%;
+  }
+}
 </style>

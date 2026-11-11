@@ -1034,4 +1034,17 @@ onMounted(refresh);
   opacity: 0;
   transform: translateX(20px);
 }
+/* ===== 移动端适配 ===== */
+@media (max-width: 640px) {
+  .detail-summary {
+    grid-template-columns: 1fr !important;
+  }
+  /* 日期区间窄屏允许换行，输入框可收缩 */
+  .date-range {
+    flex-wrap: wrap;
+  }
+  .date-range .input {
+    max-width: 100%;
+  }
+}
 </style>

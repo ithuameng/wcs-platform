@@ -29,6 +29,8 @@ import {
   Cpu,
   Keyboard,
   Eye,
+  Menu,
+  X,
   PanelLeftClose,
   PanelLeftOpen,
   Upload,
@@ -289,6 +291,7 @@ function handleClick(it: NavItem) {
     return;
   }
   navigateTo(it.key);
+  if (isMobile.value) mobileSidebarOpen.value = false;
 }
 
 /** 切换顶部 tab：落到该 tab 的固定默认页面，默认页被隐藏时兜底到首个可见菜单项 */
@@ -538,6 +541,32 @@ function toggleSidebar() {
   localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed.value ? "1" : "0");
 }
 
+// ===== 移动端适配（≤900px）：顶栏收纳 + 侧边栏抽屉 =====
+const MQ_MOBILE = "(max-width: 900px)";
+const isMobile = ref(false);
+/** 移动端侧边栏抽屉（overlay，与桌面折叠状态互不干扰） */
+const mobileSidebarOpen = ref(false);
+/** 移动端顶栏功能抽屉（主题/审计/更新/仿真/菜单/快捷键） */
+const mobileToolsOpen = ref(false);
+let mqMobile: MediaQueryList | null = null;
+
+function onMqMobile(e: MediaQueryList | MediaQueryListEvent) {
+  isMobile.value = e.matches;
+  if (!e.matches) {
+    mobileSidebarOpen.value = false;
+    mobileToolsOpen.value = false;
+  } else if (splitMode.value) {
+    // 手机不支持分屏，强制回落单屏
+    splitMode.value = false;
+    topTab.value = tabOfPage(active.value);
+  }
+}
+
+function onSidebarToggle() {
+  if (isMobile.value) mobileSidebarOpen.value = !mobileSidebarOpen.value;
+  else toggleSidebar();
+}
+
 function onKeydown(e: KeyboardEvent) {
   if (hotkeyDrawerOpen.value || systemUpdateOpen.value || simulationLabOpen.value || auditLogOpen.value) return;
 
@@ -585,6 +614,7 @@ function navPaneDot(key: PageKey): "" | "L" | "R" | "LR" {
 }
 
 function toggleSplit() {
+  if (isMobile.value) return;
   splitMode.value = !splitMode.value;
   if (splitMode.value) {
     leftActive.value = active.value;
@@ -682,6 +712,10 @@ onMounted(() => {
   loadSidebarState();
   // 从后端恢复偏好（清缓存/换机器后自动恢复）
   restorePrefs();
+  // 移动端断点监听（进入窄屏时自动回落单屏）
+  mqMobile = window.matchMedia(MQ_MOBILE);
+  mqMobile.addEventListener("change", onMqMobile);
+  onMqMobile(mqMobile);
 });
 
 // ===== 前端偏好云端同步（清缓存自动恢复） =====
@@ -797,6 +831,7 @@ watch(
 onUnmounted(() => {
   clearInterval(timer);
   if (healthTimer) clearInterval(healthTimer);
+  mqMobile?.removeEventListener("change", onMqMobile);
   document.removeEventListener("keydown", onKeydown);
   document.removeEventListener("click", onDocClick);
   window.removeEventListener("wcs-auth-expired", onAuthExpired);
@@ -833,6 +868,9 @@ onUnmounted(() => {
       </nav>
 
       <div class="topnav-actions">
+        <button class="hamburger" title="功能菜单" @click="mobileToolsOpen = true">
+          <Menu :size="18" />
+        </button>
         <span class="status-chip">
           <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
           <span>
@@ -905,6 +943,50 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <!-- ===== 移动端：功能抽屉 + 遮罩（≤900px 才显示） ===== -->
+    <div v-if="mobileToolsOpen" class="drawer-mask" @click="mobileToolsOpen = false" />
+    <div class="tools-drawer" :class="{ open: mobileToolsOpen }">
+      <div class="tools-head">
+        <span>功能菜单</span>
+        <button class="tools-x" @click="mobileToolsOpen = false"><X :size="16" /></button>
+      </div>
+      <span class="status-chip">
+        <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
+        <span>
+          <template v-if="checkingHealth">正在检测...</template>
+          <template v-else-if="connected">服务连接正常</template>
+          <template v-else>服务连接异常</template>
+        </span>
+      </span>
+      <span class="clock mono">
+        <span class="clock-date">{{ clockDate }}</span>
+        <span class="clock-time">
+          <span class="clock-seg">{{ clockH }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockM }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockS }}</span>
+        </span>
+      </span>
+      <div class="tools-list">
+        <button class="tools-item" @click="toggleTheme(); mobileToolsOpen = false">
+          <Sun v-if="isDark" :size="15" /><Moon v-else :size="15" />
+          <span>{{ isDark ? "切换亮色" : "切换暗色" }}</span>
+        </button>
+        <button class="tools-item" @click="auditLogOpen = true; mobileToolsOpen = false">
+          <FileSearch :size="15" /><span>操作审计</span>
+        </button>
+        <button class="tools-item" @click="systemUpdateOpen = true; mobileToolsOpen = false">
+          <Upload :size="15" /><span>服务更新</span>
+        </button>
+        <button class="tools-item" @click="simulationLabOpen = true; mobileToolsOpen = false">
+          <FlaskConical :size="15" /><span>仿真实验室</span>
+        </button>
+        <button class="tools-item" @click="menuConfigOpen = true; mobileToolsOpen = false">
+          <Eye :size="15" /><span>菜单配置</span>
+        </button>
+        <button class="tools-item" @click="hotkeyDrawerOpen = true; mobileToolsOpen = false">
+          <Keyboard :size="15" /><span>快捷键配置</span>
+        </button>
+      </div>
+    </div>
+
     <!-- ===== 面包屑 ===== -->
     <div class="crumbbar">
       <!-- 侧边栏折叠按钮 -->
@@ -912,8 +994,8 @@ onUnmounted(() => {
         v-if="topTab !== 'home'"
         class="sidebar-toggle"
         :class="{ collapsed: sidebarCollapsed }"
-        :title="sidebarCollapsed ? '展开侧边菜单' : '收起侧边菜单'"
-        @click="toggleSidebar"
+        :title="isMobile ? '侧边菜单' : (sidebarCollapsed ? '展开侧边菜单' : '收起侧边菜单')"
+        @click="onSidebarToggle"
       >
         <PanelLeftClose v-if="!sidebarCollapsed" :size="14" />
         <PanelLeftOpen v-else :size="14" />
@@ -938,11 +1020,13 @@ onUnmounted(() => {
 
     <!-- ===== 主体：侧边栏 + 内容区 ===== -->
     <div class="main-body">
+      <!-- 移动端侧边抽屉遮罩 -->
+      <div v-if="mobileSidebarOpen" class="drawer-mask" @click="mobileSidebarOpen = false" />
       <!-- 侧边二级菜单（首页不显示） -->
       <aside
         v-if="topTab !== 'home'"
         class="sidebar"
-        :class="{ collapsed: sidebarCollapsed }"
+        :class="{ collapsed: sidebarCollapsed, 'mobile-open': mobileSidebarOpen }"
       >
         <div v-for="x in sidebarGroups" :key="x.g.title" class="sidebar-group">
           <div class="sidebar-group-head">
@@ -1829,4 +1913,167 @@ onUnmounted(() => {
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+/* ===== 移动端适配（≤900px，与全局断点一致） ===== */
+.hamburger,
+.drawer-mask,
+.tools-drawer {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  /* ---- 顶栏收纳：只留 logo + 3 个一级 tab + 头像 + 汉堡 ---- */
+  .topnav {
+    height: 54px;
+    gap: 8px;
+    padding: 0 12px;
+  }
+  .brand-sep,
+  .brand-txt {
+    display: none;
+  }
+  .topnav-menu {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .topnav-menu::-webkit-scrollbar { display: none; }
+  .top-tab {
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+  .topnav-actions { gap: 6px; }
+  .topnav-actions .act-btn { display: none; }
+  .topnav .status-chip,
+  .topnav .clock { display: none; }
+
+  .hamburger {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .hamburger:active { transform: scale(0.92); }
+
+  /* ---- 面包屑：可横向滑动，不撑破布局 ---- */
+  .crumbbar {
+    padding: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+  .crumbbar::-webkit-scrollbar { display: none; }
+
+  /* ---- 内容区 ---- */
+  .content { padding: 12px; }
+  .split-pane { padding: 12px; }
+  .content-split { flex-direction: column; }
+  .split-divider { width: 8px; cursor: default; }
+
+  /* ---- 侧边栏 → 左侧抽屉 ---- */
+  .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 96;
+    width: 236px !important;
+    max-width: 82vw;
+    padding: 14px 10px 20px !important;
+    border-right: 1px solid var(--border) !important;
+    background: var(--surface);
+    box-shadow: 0 10px 44px rgba(2, 8, 23, 0.4);
+    transform: translateX(-104%);
+    transition: transform 0.22s ease;
+  }
+  .sidebar.mobile-open { transform: translateX(0); }
+  /* 桌面折叠态在移动端不生效（抽屉有独立开合逻辑） */
+  .sidebar.collapsed {
+    width: 236px !important;
+    padding: 14px 10px 20px !important;
+    border-right: 1px solid var(--border) !important;
+  }
+
+  /* 抽屉/遮罩仅在移动端启用 */
+  .drawer-mask { display: block; }
+  .tools-drawer { display: flex; }
+}
+
+/* ---- 抽屉通用样式（结构样式与断点无关，默认隐藏） ---- */
+.drawer-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(2, 8, 23, 0.45);
+  backdrop-filter: blur(2px);
+}
+.tools-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 97;
+  width: 288px;
+  max-width: 86vw;
+  padding: 14px;
+  gap: 12px;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -10px 0 44px rgba(2, 8, 23, 0.35);
+  transform: translateX(104%);
+  transition: transform 0.22s ease;
+  overflow-y: auto;
+}
+.tools-drawer.open { transform: translateX(0); }
+.tools-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.tools-x {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.tools-x:hover { background: var(--surface-3); color: var(--text); }
+.tools-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+.tools-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.tools-item:hover { background: var(--surface-3); color: var(--text); }
+.tools-item:active { transform: scale(0.985); }
 </style>
