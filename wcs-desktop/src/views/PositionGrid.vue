@@ -25,9 +25,9 @@ import {
   Lock,
   SquareDashedBottom,
 } from "lucide-vue-next";
-import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv } from "@/api/ops";
-import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus } from "@/types";
-import { POSITION_STATE_TEXT, ZONE_OPTIONS } from "@/types";
+import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv, getOrderPool, cancelPoolOrder as apiCancelPoolOrder } from "@/api/ops";
+import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus, PooledOrder, OrderStatus } from "@/types";
+import { POSITION_STATE_TEXT, ZONE_OPTIONS, ORDER_STATUS_TEXT } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
 
@@ -70,6 +70,147 @@ const crossTaskNo = computed(() => crossHL?.taskNo.value);
 const crossStartCode = computed(() => crossHL?.fromCode.value ?? null);
 // 终点库位编码（用于显示"终"标记）
 const crossEndCode = computed(() => crossHL?.toCode.value ?? null);
+
+// ===== 蓄单池叠加：网格上感知池内待编排订单 =====
+const poolOrders = ref<PooledOrder[]>([]);
+const poolDrawerOpen = ref(false);
+/** 池内仍有效、等待编排的订单状态（已编排/已取消不叠加到网格） */
+const POOL_ACTIVE_STATUSES: string[] = ["POOLING", "ORCHESTRATING", "FAILED"];
+
+const activePoolOrders = computed(() =>
+  poolOrders.value.filter((o) => POOL_ACTIVE_STATUSES.includes(o.status))
+);
+
+/** 库位编码 → 关联池内订单（from 记为"待出"，to 记为"待入"） */
+const poolIndex = computed(() => {
+  const m = new Map<string, { inCount: number; outCount: number; orders: PooledOrder[] }>();
+  const put = (code: string | null | undefined, kind: "in" | "out", o: PooledOrder) => {
+    if (!code) return;
+    let e = m.get(code);
+    if (!e) {
+      e = { inCount: 0, outCount: 0, orders: [] };
+      m.set(code, e);
+    }
+    if (!e.orders.includes(o)) e.orders.push(o);
+    if (kind === "in") e.inCount++;
+    else e.outCount++;
+  };
+  for (const o of activePoolOrders.value) {
+    put(o.from, "out", o);
+    put(o.to, "in", o);
+  }
+  return m;
+});
+
+const poolSummary = computed(() => {
+  let inbound = 0;
+  let outbound = 0;
+  for (const o of activePoolOrders.value) {
+    if ((o.taskType || "").toUpperCase().includes("OUTBOUND")) outbound++;
+    else inbound++;
+  }
+  return { inbound, outbound, positions: poolIndex.value.size };
+});
+
+/** 网格角标：返回该库位关联的池内订单数量与类型配色 */
+function poolMark(p: Position) {
+  if (p._empty) return null;
+  const e = poolIndex.value.get(p.code);
+  if (!e) return null;
+  const cls = e.inCount > 0 && e.outCount > 0 ? "both" : e.inCount > 0 ? "in" : "out";
+  return { count: e.orders.length, cls, inCount: e.inCount, outCount: e.outCount };
+}
+
+function cellTitle(p: Position): string {
+  if (p._empty) return "";
+  const base = `${p.code} · ${p.zoneDesc || p.zone}`;
+  const m = poolMark(p);
+  if (!m) return base;
+  const parts: string[] = [];
+  if (m.inCount) parts.push(`待入 ${m.inCount}`);
+  if (m.outCount) parts.push(`待出 ${m.outCount}`);
+  return `${base} · 蓄单池 ${parts.join(" / ")}`;
+}
+
+const selectedPoolOrders = computed(() =>
+  selected.value ? poolIndex.value.get(selected.value.code)?.orders ?? [] : []
+);
+
+function poolTypeText(t: string): string {
+  const s = (t || "").toUpperCase();
+  if (s.includes("OUTBOUND")) return "出库";
+  if (s.includes("INBOUND")) return "入库";
+  if (s.includes("MOVE")) return "移库";
+  return t || "--";
+}
+
+function poolTypeClass(t: string): string {
+  const s = (t || "").toUpperCase();
+  if (s.includes("OUTBOUND")) return "out";
+  if (s.includes("INBOUND")) return "in";
+  return "move";
+}
+
+function canCancelPoolOrder(o: PooledOrder): boolean {
+  // 与蓄单池页面口径一致
+  return o.status === "POOLING" || o.status === "FAILED" || o.status === "ORCHESTRATING";
+}
+
+/** 优先级分级配色：<=10 紧急、<=50 较高、其余普通 */
+function poolPriClass(p: number | null | undefined): string {
+  const v = typeof p === "number" && !isNaN(p) ? p : 99;
+  if (v <= 10) return "urgent";
+  if (v <= 50) return "high";
+  return "normal";
+}
+
+function fmtPoolTime(v: any): string {
+  if (v == null) return "";
+  const ts = typeof v === "number" ? v : typeof v === "string" ? new Date(v).getTime() : 0;
+  if (!ts || isNaN(ts)) return "";
+  const d = new Date(ts);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/** 拉取蓄单池快照（失败时静默忽略，不影响网格） */
+async function loadPool() {
+  try {
+    const snap = await getOrderPool();
+    poolOrders.value = snap.orders ?? [];
+  } catch {
+    poolOrders.value = [];
+  }
+}
+
+/** 定位到订单关联库位（优先源位） */
+function locatePoolOrder(o: PooledOrder) {
+  const code = o.from || o.to;
+  if (!code) return;
+  const p = positions.value.find((x) => x.code === code);
+  if (!p) return;
+  poolDrawerOpen.value = false;
+  selected.value = p;
+}
+
+async function askCancelPoolOrder(o: PooledOrder) {
+  const ok = await confirm({
+    title: "取消池内订单",
+    message: `确认取消蓄单池订单 ${o.taskNo}？取消后该任务不再下发。`,
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    const res = await apiCancelPoolOrder(o.taskNo);
+    if (res.success) {
+      await loadPool();
+    } else {
+      taskMsg.value = { text: res.message || "取消失败", ok: false };
+    }
+  } catch (e: any) {
+    taskMsg.value = { text: e?.response?.data?.message || e?.message || "取消失败", ok: false };
+  }
+}
 
 // 统计：全部位置中有多少匹配高亮码
 const crossTotalInGrid = computed(() => {
@@ -530,9 +671,14 @@ async function submitTask() {
 
     const res = await createTask(req);
     if (res.success) {
-      taskMsg.value = { text: `任务创建成功: ${res.taskNo || ""}`, ok: true };
+      const pooled = res.message && /蓄单池/.test(res.message);
+      taskMsg.value = {
+        text: `任务创建成功: ${res.taskNo || ""}${pooled ? "（已入蓄单池，等待编排）" : ""}`,
+        ok: true,
+      };
       resetTaskForm();
       load(); // 刷新库位
+      loadPool(); // 刷新蓄单池角标（入库/出库会入池）
     } else {
       taskMsg.value = { text: res.message || "创建失败", ok: false };
     }
@@ -769,7 +915,10 @@ function toggleAuto() {
 }
 function startTimer() {
   stopTimer();
-  timer = window.setInterval(load, 4000);
+  timer = window.setInterval(() => {
+    load();
+    loadPool();
+  }, 4000);
 }
 function stopTimer() {
   if (timer) window.clearInterval(timer);
@@ -778,6 +927,7 @@ function stopTimer() {
 onMounted(() => {
   loadZoneTypes();
   load();
+  loadPool();
   loadAgv();
   if (autoRefresh.value) startTimer();
   document.addEventListener("keydown", onKeydown);
@@ -1050,6 +1200,18 @@ function genMock(): Position[] {
       <button class="cross-clear" @click="crossHL?.clear()">清除</button>
     </div>
 
+    <!-- 蓄单池待编排提示条 -->
+    <div v-if="activePoolOrders.length > 0" class="pool-banner">
+      <span class="pool-banner-dot"></span>
+      <span class="pool-banner-text">
+        蓄单池待编排 <b>{{ activePoolOrders.length }}</b> 条
+        <span class="pool-banner-sub">
+          入库 {{ poolSummary.inbound }} · 出库 {{ poolSummary.outbound }} · 涉及 {{ poolSummary.positions }} 个库位
+        </span>
+      </span>
+      <button class="pool-banner-btn" @click="poolDrawerOpen = true">查看订单</button>
+    </div>
+
     <div v-if="usingMock" class="mock-tip">
       ⚠ 后端未连接，当前展示<strong>演示数据</strong>，仅供界面设计预览。
     </div>
@@ -1075,6 +1237,10 @@ function genMock(): Position[] {
       <span class="lg">
         <i class="sw zone-bd-sample dock" />
         接驳区
+      </span>
+      <span class="lg">
+        <i class="sw pool-dot-sample" />
+        蓄单池待编排：橙=待出 · 绿=待入（数字为订单数）
       </span>
     </div>
 
@@ -1132,10 +1298,16 @@ function genMock(): Position[] {
                 matchCodes && !matchCodes.has(cell.code) ? 'dim' : '',
               ]"
               :style="{ borderColor: zoneBorder(cell) }"
-              :title="cell._empty ? '' : cell.code + ' · ' + (cell.zoneDesc || cell.zone)"
+              :title="cellTitle(cell)"
               @click="!cell._empty && handleCellClick(cell)"
               @contextmenu.prevent="!cell._empty && onCellContextMenu($event, cell)"
-            ></div>
+            >
+              <span
+                v-if="poolMark(cell)"
+                class="pool-badge"
+                :class="poolMark(cell)!.cls"
+              >{{ poolMark(cell)!.count }}</span>
+            </div>
           </template>
         </template>
       </div>
@@ -1171,12 +1343,17 @@ function genMock(): Position[] {
                 matchCodes && !matchCodes.has(p.code) ? 'dim' : '',
               ]"
               :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
-              :title="p.code + ' · ' + (p.zoneDesc || p.zone)"
+              :title="cellTitle(p)"
               @click="handleCellClick(p)"
               @contextmenu.prevent="onCellContextMenu($event, p)"
             >
               <CopyCode :text="p.code" class="chip-code" />
               <span class="chip-state">{{ p.statusText }}</span>
+              <span
+                v-if="poolMark(p)"
+                class="pool-badge"
+                :class="poolMark(p)!.cls"
+              >{{ poolMark(p)!.count }}</span>
             </div>
           </div>
         </div>
@@ -1259,6 +1436,50 @@ function genMock(): Position[] {
           <label>锁前状态</label>
           <b class="mono">{{ POSITION_STATE_TEXT[selected.preLockState as PositionState] ?? selected.preLockState }}</b>
         </div>
+
+        <div v-if="selectedPoolOrders.length" class="kv-pool">
+          <div class="pool-block-head">
+            <span class="pool-block-bar"></span>
+            <span class="pool-block-title">蓄单池订单</span>
+            <span class="pool-block-count">{{ selectedPoolOrders.length }}</span>
+            <span class="pool-block-hint">待编排</span>
+          </div>
+          <div class="pool-list">
+            <div
+              v-for="o in selectedPoolOrders"
+              :key="o.taskNo"
+              class="pool-card"
+              :class="poolTypeClass(o.taskType)"
+            >
+              <div class="pool-card-top">
+                <span class="pool-type" :class="poolTypeClass(o.taskType)">
+                  <i class="pool-type-dot"></i>{{ poolTypeText(o.taskType) }}
+                </span>
+                <span class="pool-no mono">{{ o.taskNo }}</span>
+                <span class="pool-state" :class="'ps-' + (o.status || '').toLowerCase()">
+                  <i class="pool-state-dot"></i>{{ ORDER_STATUS_TEXT[o.status as OrderStatus] ?? o.status }}
+                </span>
+              </div>
+              <div class="pool-route">
+                <span class="pool-code">{{ o.from ?? "—" }}</span>
+                <span class="pool-arrow">→</span>
+                <span class="pool-code" :class="{ auto: !o.to }">{{ o.to ?? "出池分配" }}</span>
+              </div>
+              <div class="pool-card-foot">
+                <span class="pool-pri" :class="poolPriClass(o.priority)" title="优先级：数值越小越优先">
+                  P{{ o.priority }}
+                </span>
+                <span v-if="o.aisle" class="pool-meta">
+                  <span class="pool-meta-k">巷道</span>{{ o.aisle }}
+                </span>
+                <span v-if="fmtPoolTime(o.createTime)" class="pool-meta">{{ fmtPoolTime(o.createTime) }}</span>
+                <button v-if="canCancelPoolOrder(o)" class="pool-cancel" @click="askCancelPoolOrder(o)">
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <template #footer>
@@ -1277,6 +1498,54 @@ function genMock(): Position[] {
           </button>
         </template>
       </template>
+    </Drawer>
+
+    <!-- 蓄单池订单抽屉 -->
+    <Drawer v-model:open="poolDrawerOpen">
+      <template #title>蓄单池待编排订单（{{ activePoolOrders.length }}）</template>
+      <div v-if="activePoolOrders.length" class="pool-summary">
+        <span class="pool-summary-item in">入库 {{ poolSummary.inbound }}</span>
+        <span class="pool-summary-item out">出库 {{ poolSummary.outbound }}</span>
+        <span class="pool-summary-tip">点击订单可定位到库位</span>
+      </div>
+
+      <div class="pool-list">
+        <div
+          v-for="o in activePoolOrders"
+          :key="o.taskNo"
+          class="pool-card clickable"
+          :class="poolTypeClass(o.taskType)"
+          @click="locatePoolOrder(o)"
+        >
+          <div class="pool-card-top">
+            <span class="pool-type" :class="poolTypeClass(o.taskType)">
+              <i class="pool-type-dot"></i>{{ poolTypeText(o.taskType) }}
+            </span>
+            <span class="pool-no mono">{{ o.taskNo }}</span>
+            <span class="pool-state" :class="'ps-' + (o.status || '').toLowerCase()">
+              <i class="pool-state-dot"></i>{{ ORDER_STATUS_TEXT[o.status as OrderStatus] ?? o.status }}
+            </span>
+          </div>
+          <div class="pool-route">
+            <span class="pool-code">{{ o.from ?? "—" }}</span>
+            <span class="pool-arrow">→</span>
+            <span class="pool-code" :class="{ auto: !o.to }">{{ o.to ?? "出池分配" }}</span>
+          </div>
+          <div class="pool-card-foot">
+            <span class="pool-pri" :class="poolPriClass(o.priority)" title="优先级：数值越小越优先">
+              P{{ o.priority }}
+            </span>
+            <span v-if="o.aisle" class="pool-meta">
+              <span class="pool-meta-k">巷道</span>{{ o.aisle }}
+            </span>
+            <span v-if="fmtPoolTime(o.createTime)" class="pool-meta">{{ fmtPoolTime(o.createTime) }}</span>
+            <button v-if="canCancelPoolOrder(o)" class="pool-cancel" @click.stop="askCancelPoolOrder(o)">
+              取消
+            </button>
+          </div>
+        </div>
+        <div v-if="!activePoolOrders.length" class="pool-empty">暂无待编排订单</div>
+      </div>
     </Drawer>
 
     <ConfirmModal
@@ -2461,4 +2730,357 @@ function genMock(): Position[] {
 .toast-leave-active { transition: 0.25s; }
 .toast-enter-from,
 .toast-leave-to { opacity: 0; transform: translateX(20px); }
+
+/* ===== 蓄单池待编排叠加 ===== */
+.pool-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(139, 92, 246, 0.14), rgba(139, 92, 246, 0.04));
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.pool-banner-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8b5cf6;
+  flex: none;
+  animation: pool-pulse 1.8s ease-out infinite;
+}
+@keyframes pool-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.5); }
+  70% { box-shadow: 0 0 0 7px rgba(139, 92, 246, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); }
+}
+.pool-banner-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pool-banner-text b {
+  color: #8b5cf6;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.pool-banner-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.pool-banner-btn {
+  margin-left: auto;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #8b5cf6;
+  background: transparent;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.pool-banner-btn:hover {
+  background: #8b5cf6;
+  color: #fff;
+}
+
+/* 单元格 / 平铺卡片的池内订单角标 */
+.pool-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  box-sizing: border-box;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 10px;
+  text-align: center;
+  color: #fff;
+  z-index: 6;
+  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.pool-badge.in { background: #16a34a; }
+.pool-badge.out { background: #ea580c; }
+.pool-badge.both { background: linear-gradient(135deg, #ea580c, #16a34a); }
+.pool-dot-sample {
+  background: linear-gradient(135deg, #ea580c, #16a34a);
+  border-color: transparent;
+}
+
+/* ===== 蓄单池订单卡片（库位详情 / 订单抽屉共用） ===== */
+.kv-pool {
+  display: block !important;
+  padding-bottom: 0 !important;
+  border-bottom: none !important;
+}
+/* 注意：.kv div 是 0,1,1 优先级的全局列布局，卡片内行布局需提高特异性覆盖 */
+.kv-pool .pool-block-head {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.pool-block-bar {
+  flex: none;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #a78bfa, #7c3aed);
+}
+.pool-block-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: 0.2px;
+}
+.pool-block-count {
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgba(139, 92, 246, 0.14);
+  color: #a78bfa;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.pool-block-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* 抽屉顶部统计 */
+.pool-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 11.5px;
+}
+.pool-summary-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+}
+.pool-summary-item::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pool-summary-item.in { color: #16a34a; }
+.pool-summary-item.out { color: #ea580c; }
+.pool-summary-tip {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.pool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kv-pool .pool-list {
+  gap: 10px;
+}
+
+/* 订单卡片 */
+.pool-list .pool-card {
+  --pool-accent: #8b5cf6;
+  display: block;
+  gap: 0;
+  position: relative;
+  padding: 10px 12px 9px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
+}
+.pool-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--pool-accent);
+  opacity: 0.9;
+}
+.pool-card.in { --pool-accent: #16a34a; }
+.pool-card.out { --pool-accent: #ea580c; }
+.pool-card.move { --pool-accent: #2563eb; }
+.pool-card.clickable {
+  cursor: pointer;
+}
+.pool-card.clickable:hover {
+  border-color: var(--pool-accent);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.1);
+}
+
+.pool-list .pool-card-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.pool-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 8px 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.pool-type-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pool-type.in { color: #16a34a; background: rgba(22, 163, 74, 0.12); }
+.pool-type.out { color: #ea580c; background: rgba(234, 88, 12, 0.12); }
+.pool-type.move { color: #2563eb; background: rgba(37, 99, 235, 0.12); }
+
+.pool-no {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pool-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.pool-state-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pool-state.ps-pooling { color: #0284c7; }
+.pool-state.ps-orchestrating { color: #7c3aed; }
+.pool-state.ps-orchestrated { color: #059669; }
+.pool-state.ps-failed { color: #dc2626; }
+.pool-state.ps-cancelled { color: var(--text-muted); }
+
+.pool-list .pool-route {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin: 9px 0 8px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.pool-code {
+  max-width: 46%;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pool-code.auto {
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+}
+.pool-arrow {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.pool-list .pool-card-foot {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.pool-pri {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-2);
+  background: var(--surface-3);
+}
+.pool-pri.high { color: #b45309; background: rgba(234, 179, 8, 0.16); }
+.pool-pri.urgent { color: #b91c1c; background: rgba(239, 68, 68, 0.14); }
+.pool-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.pool-meta-k {
+  opacity: 0.65;
+}
+.pool-cancel {
+  margin-left: auto;
+  padding: 2px 10px;
+  font-size: 11px;
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  border-radius: 5px;
+  background: transparent;
+  color: #dc2626;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.pool-cancel:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+.pool-empty {
+  padding: 24px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
 </style>
