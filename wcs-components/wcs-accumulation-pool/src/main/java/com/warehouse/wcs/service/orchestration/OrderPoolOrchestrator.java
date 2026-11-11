@@ -552,7 +552,13 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
                     Long anchoredAt = nextRetryByAisle.get(aisle);
                     long wait = anchoredAt == null ? 0 : anchoredAt - System.currentTimeMillis();
                     if (wait > 0) {
-                        sleep(wait);
+                        awaitRetrySlot(aisle, wait);
+                        // 等待期间订单被全部取消/清池：没有可重试的订单，立即退出重试节奏，
+                        // 由 finally 清理重试基准，界面马上回到待命状态
+                        if (!hasPendingOrders(aisle)) {
+                            log.info("[蓄单编排器] 巷道 {} 待编排订单已清空，结束重试等待", aisle);
+                            break;
+                        }
                     }
                 }
             }
@@ -1211,6 +1217,23 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             return hotAisles.get(0).getKey();
         } else {
             return aisleCounts.get(0).getKey();
+        }
+    }
+
+    /**
+     * 分段等待下一次重试时刻：每 200ms 探一次该巷道是否还有待编排订单。
+     * <p>
+     * 池内订单被取消/清空后能立即结束等待（不必等满整个重试间隔），
+     * 避免界面上仍显示"下次重试"倒计时、迟迟不回到待命。
+     */
+    private void awaitRetrySlot(String aisle, long millis) {
+        long end = System.currentTimeMillis() + millis;
+        while (true) {
+            long left = end - System.currentTimeMillis();
+            if (left <= 0) return;
+            sleep(Math.min(left, 200));
+            if (Thread.currentThread().isInterrupted()) return;
+            if (!hasPendingOrders(aisle)) return;
         }
     }
 

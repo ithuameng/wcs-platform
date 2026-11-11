@@ -727,6 +727,14 @@ public class TaskCommandService {
     private Map<String, Object> cancelPooledOrder(String taskNo) {
         // OrderPoolService.cancelOrder 内部已处理出库订单的预占位置回滚，无需重复调用
         if (orderPoolService != null && orderPoolService.cancelOrder(taskNo)) {
+            // 池内（含暂存区）已全部取消：立即复位编排器，与"清空蓄单池"表现一致。
+            // 否则重试节奏/活跃巷道残留，取消响应返回后界面仍是"重试中"倒计时，
+            // 要等编排线程退出或下一次轮询才回到待命。
+            if (orderPoolService.getCurrentSize() == 0
+                    && orderPoolService.getOrchestratingSize() == 0
+                    && orderPoolOrchestrator != null) {
+                orderPoolOrchestrator.resetForPoolClear();
+            }
             // 回调 WMS：蓄单池订单已取消（通过 TaskStatusNotifier SPI，宿主实现）
             PooledOrder cancelledOrder = orderPoolService.getCancelledOrder(taskNo);
             if (cancelledOrder != null && taskStatusNotifier != null) {

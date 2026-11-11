@@ -177,6 +177,11 @@ public class OrderPoolService implements PoolStateProvider {
         return orderMap.size();
     }
 
+    /** 编排中（已出池、暂存区）订单数 */
+    public int getOrchestratingSize() {
+        return orchestratingMap.size();
+    }
+
     /** 累计入池数 */
     public long getTotalPooledCount() {
         return totalPooledCount;
@@ -544,8 +549,8 @@ public class OrderPoolService implements PoolStateProvider {
             if (order.isOutbound()) {
                 rollbackPositionsForCancel(taskNo, order);
             }
-            // 如果取消后池子为空，停止倒计时
-            if (orderMap.isEmpty() && accumulationTimer != null) {
+            // 主池与暂存区都清空后停止倒计时，界面立即回到待命
+            if (orderMap.isEmpty() && orchestratingMap.isEmpty() && accumulationTimer != null) {
                 accumulationTimer.clear();
             }
             log.info("[蓄单池] 订单已取消 taskNo={}, type={}, 池内剩余={}", taskNo, order.getTaskType(), orderMap.size());
@@ -561,6 +566,10 @@ public class OrderPoolService implements PoolStateProvider {
             // 编排中订单可能已临时锁定源位/目标位，取消时需回滚
             if (orchestratingOrder.isOutbound()) {
                 rollbackPositionsForCancel(taskNo, orchestratingOrder);
+            }
+            // 主池与暂存区都清空后停止倒计时，界面立即回到待命
+            if (orderMap.isEmpty() && orchestratingMap.isEmpty() && accumulationTimer != null) {
+                accumulationTimer.clear();
             }
             log.info("[蓄单池] 编排中订单已取消 taskNo={}, type={}", taskNo, orchestratingOrder.getTaskType());
             return true;
