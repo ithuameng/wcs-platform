@@ -114,15 +114,29 @@ public class AccumulationTimer {
     }
 
     /**
-     * 获取当前剩余秒数
+     * 获取当前剩余秒数（向上取整：剩 19.2s 返回 20，与前端倒计时显示保持一致）
      */
     public int getRemainingSeconds() {
         long deadline = deadlineMillis.get();
         if (deadline == 0) {
             return 0;
         }
-        long remaining = (deadline - System.currentTimeMillis()) / 1000;
-        return (int) Math.max(0, remaining);
+        long remainingMs = deadline - System.currentTimeMillis();
+        if (remainingMs <= 0) {
+            return 0;
+        }
+        return (int) ((remainingMs + 999) / 1000);
+    }
+
+    /**
+     * 获取当前剩余毫秒数（不做秒级取整，供前端做精确倒计时）
+     */
+    public long getRemainingMillis() {
+        long deadline = deadlineMillis.get();
+        if (deadline == 0) {
+            return 0;
+        }
+        return Math.max(0, deadline - System.currentTimeMillis());
     }
 
     /**
@@ -148,7 +162,8 @@ public class AccumulationTimer {
      * 是否正在倒计时中
      */
     public boolean isCounting() {
-        return deadlineMillis.get() > 0 && getRemainingSeconds() > 0;
+        // 用毫秒判断，避免最后不足 1 秒时被秒级取整判成"未倒计时"
+        return deadlineMillis.get() > 0 && getRemainingMillis() > 0;
     }
 
     /**

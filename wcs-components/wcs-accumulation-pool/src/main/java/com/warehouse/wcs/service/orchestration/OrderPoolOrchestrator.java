@@ -89,6 +89,9 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
     /** 正在执行编排的巷道（防止同一巷道重复投递堆积） */
     private final Set<String> aisleInFlight = ConcurrentHashMap.newKeySet();
 
+    /** 各巷道下一次编排重试的触发时刻（毫秒时间戳）；为空表示当前没有巷道处于重试节奏 —— 供前端做真实倒计时 */
+    private final Map<String, Long> nextRetryByAisle = new ConcurrentHashMap<>();
+
     /** 当前轮次统计累加器（异步编排由各巷道执行槽完成时累加，仅供仪表盘展示） */
     private final AtomicInteger roundSuccess = new AtomicInteger();
     private final AtomicInteger roundFail = new AtomicInteger();
@@ -261,7 +264,36 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         activeChannelManager.reset();
         orchestrating.set(false);
         aisleInFlight.clear();
+        nextRetryByAisle.clear();
         log.info("[蓄单编排器] 已复位（蓄单池被清空），回到待命状态");
+    }
+
+    /**
+     * 距下次编排重试的剩余毫秒数：多巷道同时重试时取最近的一次（0 表示当前不在重试节奏中）
+     */
+    public long getNextRetryRemainingMs() {
+        long now = System.currentTimeMillis();
+        long min = 0;
+        for (Long at : nextRetryByAisle.values()) {
+            if (at == null) {
+                continue;
+            }
+            long remain = at - now;
+            if (remain <= 0) {
+                return 0;
+            }
+            if (min == 0 || remain < min) {
+                min = remain;
+            }
+        }
+        return min;
+    }
+
+    /**
+     * 是否处于重试节奏中（失败后按固定速率反复尝试）
+     */
+    public boolean isRetrying() {
+        return !nextRetryByAisle.isEmpty();
     }
 
     // ==================== 事件入口 ====================
@@ -462,45 +494,71 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         int failCount = 0;
         int consecutiveFailCount = 0;
         final int MAX_CONSECUTIVE_FAIL = 50;  // 连续失败安全阀
+        final long interval = Math.max(0, retryIntervalMs);
+        // 是否已进入"重试节奏"：一旦失败即按固定速率重试——每 interval 毫秒尝试一次，
+        // 尝试本身的耗时也算在间隔内，保证前端每轮倒计时都从同一时长重新开始
+        boolean retrying = false;
 
-        while (true) {
-            PooledOrder order = orderPoolService.pollByAisle(aisle);
-            if (order == null) {
-                // 该巷道没有更多待编排订单
-                break;
-            }
-
-            OrchestrateResult result = orchestrateSingle(order);
-
-            if (result.success) {
-                orderPoolService.confirmOrchestration(order.getTaskNo());
-                successCount++;
-
-                // 加入活跃任务集合
-                activeTasksByAisle
-                        .computeIfAbsent(aisle, k -> new ConcurrentHashMap<>())
-                        .put(order.getTaskNo(), System.currentTimeMillis());
-
-                log.info("[蓄单编排器] 巷道 {} 订单 {} 编排成功 (第 {} 个成功)", aisle, order.getTaskNo(), successCount);
-                consecutiveFailCount = 0;
-            } else {
-                failCount++;
-                consecutiveFailCount++;
-                log.warn("[蓄单编排器] 巷道 {} 订单 {} 编排失败: {}，回滚重试", aisle, order.getTaskNo(), result.failReason);
-
-                // 回滚到蓄单池（追加到列表末尾，不参与重排，让其他订单优先编排）
-                orderPoolService.rollbackOrchestration(order.getTaskNo());
-
-                // 安全阀：连续失败次数过多，避免无限循环
-                if (consecutiveFailCount >= MAX_CONSECUTIVE_FAIL) {
-                    log.error("[蓄单编排器] 巷道 {} 连续编排失败 {} 次，暂停本轮编排等待资源释放",
-                            aisle, consecutiveFailCount);
+        try {
+            while (true) {
+                PooledOrder order = orderPoolService.pollByAisle(aisle);
+                if (order == null) {
+                    // 该巷道没有更多待编排订单
                     break;
                 }
 
-                // 失败后等待一段时间再重试（不切换巷道）
-                sleep(retryIntervalMs);
+                // 重试节奏中：本次尝试开始即锚定下一次重试时刻（固定速率，不受尝试耗时影响）
+                if (retrying) {
+                    nextRetryByAisle.put(aisle, System.currentTimeMillis() + interval);
+                }
+
+                OrchestrateResult result = orchestrateSingle(order);
+
+                if (result.success) {
+                    retrying = false;
+                    nextRetryByAisle.remove(aisle);
+                    orderPoolService.confirmOrchestration(order.getTaskNo());
+                    successCount++;
+
+                    // 加入活跃任务集合
+                    activeTasksByAisle
+                            .computeIfAbsent(aisle, k -> new ConcurrentHashMap<>())
+                            .put(order.getTaskNo(), System.currentTimeMillis());
+
+                    log.info("[蓄单编排器] 巷道 {} 订单 {} 编排成功 (第 {} 个成功)", aisle, order.getTaskNo(), successCount);
+                    consecutiveFailCount = 0;
+                } else {
+                    failCount++;
+                    consecutiveFailCount++;
+                    log.warn("[蓄单编排器] 巷道 {} 订单 {} 编排失败: {}，回滚重试", aisle, order.getTaskNo(), result.failReason);
+
+                    // 回滚到蓄单池（追加到列表末尾，不参与重排，让其他订单优先编排）
+                    orderPoolService.rollbackOrchestration(order.getTaskNo());
+
+                    // 安全阀：连续失败次数过多，避免无限循环
+                    if (consecutiveFailCount >= MAX_CONSECUTIVE_FAIL) {
+                        log.error("[蓄单编排器] 巷道 {} 连续编排失败 {} 次，暂停本轮编排等待资源释放",
+                                aisle, consecutiveFailCount);
+                        break;
+                    }
+
+                    // 首次失败：从现在起建立重试节奏
+                    if (!retrying) {
+                        retrying = true;
+                        nextRetryByAisle.put(aisle, System.currentTimeMillis() + interval);
+                    }
+
+                    // 睡眠到锚定时刻（固定速率：下一轮尝试仍在 interval 之后开始）
+                    Long anchoredAt = nextRetryByAisle.get(aisle);
+                    long wait = anchoredAt == null ? 0 : anchoredAt - System.currentTimeMillis();
+                    if (wait > 0) {
+                        sleep(wait);
+                    }
+                }
             }
+        } finally {
+            // 本轮编排结束（订单耗尽 / 安全阀 / 异常），清除该巷道的重试基准
+            nextRetryByAisle.remove(aisle);
         }
 
         return new int[]{successCount, failCount};

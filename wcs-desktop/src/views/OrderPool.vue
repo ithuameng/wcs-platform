@@ -12,6 +12,10 @@ const loading = ref(false);
 const offline = ref(false);
 const lastError = ref<string | null>(null);
 const lastUpdate = ref<number | null>(null);
+/** 本轮倒计时的本地截止时刻（null 表示未在倒计时）；用于绝对时间倒数，避免刷新后重新起算 */
+const countdownDeadline = ref<number | null>(null);
+/** 下次编排重试的本地截止时刻（null 表示当前不在重试等待）；刷新页面不重置 */
+const retryDeadline = ref<number | null>(null);
 
 // ===== 筛选 =====
 const statusFilter = ref<OrderStatus | "ALL">("ALL");
@@ -85,7 +89,20 @@ async function load() {
     snapshot.value = r;
     offline.value = false;
     lastError.value = null;
-    lastUpdate.value = Date.now();
+    const localNow = Date.now();
+    lastUpdate.value = localNow;
+    // 用后端剩余毫秒换算出本轮倒计时的"本地截止时刻"，
+    // 之后本地按绝对时间倒数，不再依赖"快照剩余秒数 - 已过秒数"的推算
+    const leftMs =
+      typeof r.remainingMillis === "number"
+        ? r.remainingMillis
+        : r.counting
+          ? r.remainingSeconds * 1000
+          : 0;
+    countdownDeadline.value = r.counting && leftMs > 0 ? localNow + leftMs : null;
+    // 重试等待：用后端剩余毫秒换算出"下次重试"的本地截止时刻，刷新后从真实进度继续倒数
+    const retryMs = typeof r.nextRetryRemainingMs === "number" ? r.nextRetryRemainingMs : 0;
+    retryDeadline.value = retryMs > 0 ? localNow + retryMs : null;
     // 清理已不在池中的选中项
     const currentTaskNos = new Set(r.orders.map((o) => o.taskNo));
     for (const tno of [...selected.value]) {
@@ -115,16 +132,17 @@ watch([interval, paused], () => {
   else startTimer();
 });
 
-// ===== 每秒 tick（驱动相对时间与倒计时环平滑） =====
+// ===== 本地时钟 tick（驱动相对时间与倒计时环平滑推进） =====
 const tick = ref(Date.now());
 let tickTimer: number | null = null;
 
 onMounted(() => {
   load();
   startTimer();
+  // 500ms 粒度：倒计时环随本地时钟平滑推进，秒数跳变误差 ≤0.5s
   tickTimer = window.setInterval(() => {
     tick.value = Date.now();
-  }, 1000);
+  }, 500);
 });
 onUnmounted(() => {
   stopTimer();
@@ -187,16 +205,27 @@ const C = 2 * Math.PI * R;
 const displayRemaining = computed(() => {
   const s = snapshot.value;
   if (!s) return 0;
-  if (!s.counting) return s.remainingSeconds;
-  const elapsed = lastUpdate.value ? Math.floor((tick.value - lastUpdate.value) / 1000) : 0;
-  return Math.max(0, s.remainingSeconds - elapsed);
+  const dl = countdownDeadline.value;
+  if (dl != null) {
+    // 绝对时间倒数：向上取整到秒（剩 19.2s 显示 20s），到点瞬间归零，符合常规倒计时语义
+    return Math.max(0, Math.ceil((dl - tick.value) / 1000));
+  }
+  return Math.max(0, s.remainingSeconds);
 });
 const ringPct = computed(() => {
   const s = snapshot.value;
   if (!s || !s.accumulationSeconds) return 0;
-  return Math.max(0, Math.min(100, (displayRemaining.value / s.accumulationSeconds) * 100));
+  const dl = countdownDeadline.value;
+  const leftMs = dl != null ? Math.max(0, dl - tick.value) : (s.remainingSeconds ?? 0) * 1000;
+  return Math.max(0, Math.min(100, (leftMs / (s.accumulationSeconds * 1000)) * 100));
 });
 const ringOffset = computed(() => C * (1 - ringPct.value / 100));
+// 距下次编排重试的剩余秒数（重试等待中基于绝对截止时刻倒数，刷新页面不重置）
+const retryRemaining = computed(() => {
+  const dl = retryDeadline.value;
+  if (dl == null) return 0;
+  return Math.max(0, Math.ceil((dl - tick.value) / 1000));
+});
 
 // 编排器综合状态
 // 区分"重试中"(失败订单反复重试) 和 "执行中"(编排成功后等 AGV 回调)
@@ -213,7 +242,9 @@ const poolPhase = computed<"off" | "idle" | "counting" | "orchestrating" | "retr
     (o) => activeAisles.includes(o.aisle) && o.status === "FAILED"
   );
 
-  if (activeHasFailed) return "retrying";
+  // 后端明确的重试节奏优先：重试循环内订单会被 poll 出池，池内 FAILED 判断会
+  // 在"重试中/编排中"之间来回切换导致动画反复重启，故以后端标志为准
+  if (s.retrying || activeHasFailed) return "retrying";
   if (s.orchestrating) return "orchestrating";
   // 编排器未在编排中：如果活跃巷道有执行中任务，说明在等 AGV 回调，也是"编排中"
   if ((s.currentAisleActiveTasks ?? 0) > 0) {
@@ -223,13 +254,20 @@ const poolPhase = computed<"off" | "idle" | "counting" | "orchestrating" | "retr
   return "idle";
 });
 
-// 重试动画时长：等于 retryIntervalMs，每转一圈对应一次后端重试节奏
-// 仅设下限防止太快眩晕，不设上限以如实反映重试间隔
-const retrySpinDuration = computed(() => {
-  const ms = snapshot.value?.retryIntervalMs ?? 3000;
-  const sec = ms / 1000;
-  return Math.max(0.6, sec);
+// 重试间隔（毫秒）：后端真实生效值，是倒计时与动画的唯一基准
+const retryTotalMs = computed(() => snapshot.value?.retryIntervalMs ?? 3000);
+// 重试等待剩余比例 0~1（1=刚进入本轮等待，0=到点该重试）
+const retryRemainRatio = computed(() => {
+  const dl = retryDeadline.value;
+  const total = retryTotalMs.value;
+  if (dl == null || total <= 0) return 0;
+  const remain = Math.max(0, dl - tick.value);
+  return Math.max(0, Math.min(1, remain / total));
 });
+// 重试进度环：随剩余时间收缩，一圈严格等于一次重试间隔（不再用 CSS 无限动画）
+const retryOffset = computed(() => C * (1 - retryRemainRatio.value));
+// 重试间隔秒数（用于界面展示后端真实生效值，便于核对配置）
+const retryIntervalSec = computed(() => Math.round(retryTotalMs.value / 1000));
 
 // 主编排巷道列表（maxActiveChannels>1 时为多个；兼容旧接口：无 activeAisles 时回退到 currentAisle 单值）
 const currentAisles = computed<string[]>(() => {
@@ -720,7 +758,6 @@ function demoData(): OrderPoolSnapshot {
           <div
             class="ring-wrap"
             :class="{ counting: poolPhase === 'counting', orchestrating: poolPhase === 'orchestrating', retrying: poolPhase === 'retrying', off: poolPhase === 'off' }"
-            :style="poolPhase === 'retrying' ? { '--retry-duration': retrySpinDuration + 's' } : {}"
           >
             <svg viewBox="0 0 120 120" class="ring">
               <circle class="ring-bg" cx="60" cy="60" :r="R" />
@@ -734,23 +771,32 @@ function demoData(): OrderPoolSnapshot {
                 :stroke-dashoffset="ringOffset"
               />
               <circle
-                v-if="poolPhase === 'orchestrating' || poolPhase === 'retrying'"
-                class="ring-fg"
-                :class="{ 'ring-retrying': poolPhase === 'retrying', 'ring-orchestrating': poolPhase === 'orchestrating' }"
-                :style="poolPhase === 'retrying' ? { animationDuration: retrySpinDuration + 's' } : {}"
+                v-else-if="poolPhase === 'orchestrating'"
+                class="ring-fg ring-orchestrating"
                 cx="60"
                 cy="60"
                 :r="R"
                 :stroke-dasharray="C"
                 stroke-dashoffset="0"
               />
+              <!-- 重试倒计时环：剩余比例驱动，一圈严格等于一次重试间隔 -->
+              <circle
+                v-else-if="poolPhase === 'retrying'"
+                class="ring-fg ring-retrying"
+                cx="60"
+                cy="60"
+                :r="R"
+                :stroke-dasharray="C"
+                :stroke-dashoffset="retryOffset"
+              />
             </svg>
             <div class="ring-center">
               <template v-if="poolPhase === 'retrying'">
-                <div class="ring-icon-spin" :style="{ animationDuration: retrySpinDuration + 's' }">
-                  <RefreshCw :size="28" />
-                </div>
-                <div class="ring-label">重试中</div>
+                <template v-if="retryRemaining > 0">
+                  <div class="ring-num warn">{{ retryRemaining }}<span class="ring-unit">s</span></div>
+                  <div class="ring-label">下次重试</div>
+                </template>
+                <div v-else class="ring-label">重试中…</div>
               </template>
               <template v-else-if="poolPhase === 'orchestrating'">
                 <div class="ring-icon-static">
@@ -786,6 +832,10 @@ function demoData(): OrderPoolSnapshot {
             <div class="rm-row">
               <span>蓄单时长</span>
               <b>{{ snapshot?.accumulationSeconds ?? 0 }}s</b>
+            </div>
+            <div class="rm-row">
+              <span>重试间隔</span>
+              <b :class="poolPhase === 'retrying' ? 'warn' : 'muted'">{{ retryIntervalSec }}s</b>
             </div>
             <div class="rm-row">
               <span>预热目标</span>
@@ -1345,14 +1395,7 @@ function demoData(): OrderPoolSnapshot {
   border: 2px solid var(--success);
   animation: ringPulse 1.6s ease-out infinite;
 }
-.ring-wrap.retrying::after {
-  content: "";
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 2px solid var(--warning);
-  animation: ringPulse var(--retry-duration, 1.2s) ease-out infinite;
-}
+/* 重试状态不再使用无限扩散/旋转动画：倒计时与进度环均由后端剩余时间驱动，避免视觉周期与真实节奏脱节 */
 .ring-wrap.off {
   opacity: 0.5;
 }
@@ -1388,16 +1431,8 @@ function demoData(): OrderPoolSnapshot {
 }
 .ring-retrying {
   stroke: var(--warning);
-  animation: ringSpin var(--retry-duration, 2s) linear infinite;
-  transform-origin: center;
-}
-@keyframes ringSpin {
-  from {
-    stroke-dashoffset: 0;
-  }
-  to {
-    stroke-dashoffset: -327;
-  }
+  /* 进度环由剩余时间驱动（0.5s 线性过渡），不再用无限旋转动画 */
+  transition: stroke-dashoffset 0.5s linear;
 }
 .ring-center {
   position: absolute;
@@ -1417,6 +1452,9 @@ function demoData(): OrderPoolSnapshot {
 .ring-num.muted {
   color: var(--text-muted);
 }
+.ring-num.warn {
+  color: var(--warning);
+}
 .ring-unit {
   font-size: 14px;
   color: var(--text-muted);
@@ -1427,17 +1465,8 @@ function demoData(): OrderPoolSnapshot {
   color: var(--text-muted);
   margin-top: 4px;
 }
-.ring-icon-spin {
-  color: var(--warning);
-  animation: iconSpin var(--retry-duration, 1.5s) linear infinite;
-}
 .ring-icon-static {
   color: var(--success);
-}
-@keyframes iconSpin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 .ring-meta {
   flex: 1;

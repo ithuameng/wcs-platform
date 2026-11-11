@@ -291,6 +291,8 @@ export interface OrderPoolSnapshot {
   aisleCount: number;
   counting: boolean;
   remainingSeconds: number;
+  /** 剩余毫秒（精确倒计时，后端不支持时为空） */
+  remainingMillis?: number;
   accumulationSeconds: number;
   timerEnabled: boolean;
   maxActiveChannels: number;
@@ -302,6 +304,10 @@ export interface OrderPoolSnapshot {
   activeAisles?: string[];
   currentAisleActiveTasks?: number;
   retryIntervalMs?: number;
+  /** 距下次编排重试的剩余毫秒（重试等待期间的精确倒计时，后端不支持时为空） */
+  nextRetryRemainingMs?: number;
+  /** 是否处于重试节奏（失败后固定速率重试），后端不支持时按池内 FAILED 订单兜底判断 */
+  retrying?: boolean;
   prewarmEnabled?: boolean;
   pendingNextAisle?: string | null;
   lastStats?: OrchestrateStats;

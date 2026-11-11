@@ -336,6 +336,8 @@ public class DashboardController {
 
         resp.put("counting", accumulationTimer.isCounting());
         resp.put("remainingSeconds", accumulationTimer.getRemainingSeconds());
+        // 精确倒计时：剩余毫秒（前端据此换算出本地截止时刻，避免秒级取整造成的 ±1s 抖动）
+        resp.put("remainingMillis", accumulationTimer.getRemainingMillis());
         resp.put("accumulationSeconds", accumulationTimer.getAccumulationSeconds());
         resp.put("timerEnabled", accumulationTimer.isEnabled());
 
@@ -350,6 +352,10 @@ public class DashboardController {
         // 正在编排的活跃巷道集合（maxActiveChannels>1 时为多个，GUI 展示完整列表）
         resp.put("activeAisles", orderPoolOrchestrator.getActiveAisles());
         resp.put("retryIntervalMs", orderPoolOrchestrator.getRetryIntervalMs());
+        // 距下次编排重试的剩余毫秒（重试等待期间的精确倒计时基准，刷新页面不重置）
+        resp.put("nextRetryRemainingMs", orderPoolOrchestrator.getNextRetryRemainingMs());
+        // 是否处于重试节奏（失败后固定速率重试），前端据此稳定显示"重试中"，避免与"编排中"来回切换
+        resp.put("retrying", orderPoolOrchestrator.isRetrying());
 
         // 巷道预热状态（GUI 展示预热目标巷道）
         resp.put("prewarmEnabled", orderPoolOrchestrator.isPrewarmEnabled());
