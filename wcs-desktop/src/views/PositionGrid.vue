@@ -508,7 +508,7 @@ async function loadAgv() {
 }
 
 
-function isTaskSelected(p: Position): "start" | "end" | null {
+function isTaskSelected(p: Position): "start" | "end" | "way" | null {
   if (p._empty) return null;
   if (taskType.value === "MULTI_POINT") {
     const idx = taskWaypoints.value.indexOf(p.code);

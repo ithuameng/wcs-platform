@@ -32,6 +32,8 @@ const ulcScanning = ref(false);
 
 // ==================== 计算 ====================
 const replenish = computed(() => data.value?.replenish ?? { enabled: false, threshold: 0, intervalSec: 0 });
+/** 自动补空架卡片：存在激活场景且未开启"无移动空架"(固定支架模式) 时才显示 */
+const showReplenish = computed(() => !!activeScene.value && !activeScene.value.noRackMode);
 const dbSyncFail = computed(() => data.value?.dbSyncFailCount ?? 0);
 const unownedCount = computed(() => ulc.value?.unownedCount ?? 0);
 const unownedLocks = computed(() => ulc.value?.unownedLocks ?? []);

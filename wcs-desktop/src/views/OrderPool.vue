@@ -239,7 +239,7 @@ const poolPhase = computed<"off" | "idle" | "counting" | "orchestrating" | "retr
   // 避免编排器已换批但旧巷道残留FAILED导致状态显示错误）
   const activeAisles = s.activeChannels ?? [];
   const activeHasFailed = activeAisles.length > 0 && (s.orders ?? []).some(
-    (o) => activeAisles.includes(o.aisle) && o.status === "FAILED"
+    (o) => o.aisle != null && activeAisles.includes(o.aisle) && o.status === "FAILED"
   );
 
   // 后端明确的重试节奏优先：重试循环内订单会被 poll 出池，池内 FAILED 判断会
@@ -712,8 +712,8 @@ function demoData(): OrderPoolSnapshot {
                     <td><span class="tag" :class="typeClass(o.taskType)">{{ typeText(o.taskType) }}</span></td>
                     <td class="mono">
                       {{ o.aisle ?? "--" }}
-                      <span v-if="(snapshot?.activeChannels ?? []).includes(o.aisle)" class="cur-tag">活跃</span>
-                      <span v-else-if="(snapshot?.silentChannels ?? []).includes(o.aisle)" class="silent-tag">静默</span>
+                      <span v-if="o.aisle != null && (snapshot?.activeChannels ?? []).includes(o.aisle)" class="cur-tag">活跃</span>
+                      <span v-else-if="o.aisle != null && (snapshot?.silentChannels ?? []).includes(o.aisle)" class="silent-tag">静默</span>
                     </td>
                     <td class="path">
                       <span class="mono">{{ o.from ?? "--" }}</span>
