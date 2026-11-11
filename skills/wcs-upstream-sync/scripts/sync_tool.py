@@ -152,13 +152,13 @@ def next_tag(repo):
 def cmd_release(a):
     repo = Path(a.repo).resolve()
     rules = load_rules()
-    # sync/ 是 release 产物与工具目录, 其下一切改动不算脏 (不修改上游 .gitignore)
+    # tools/sync/ 是 release 产物与工具目录, 其下一切改动不算脏 (不修改上游 .gitignore)
     raw = git(repo, '-c', 'core.quotepath=false', 'status', '--porcelain')
     def _is_sync(l):
         p = l[3:].strip().strip('"') if len(l) > 3 else ''
-        return p.startswith('sync/') or ' sync/' in p
+        return p.startswith('tools/sync/') or ' tools/sync/' in p
     dirty = [l for l in raw.splitlines()
-             if l.strip() and not (l.startswith('?? sync/') or _is_sync(l))]
+             if l.strip() and not (l.startswith('?? tools/sync/') or _is_sync(l))]
     if dirty:
         raise SystemExit('上游工作区有未提交改动, 请先 commit 再 release:\n' + '\n'.join(dirty[:20]))
     tag = a.tag or next_tag(repo)
@@ -204,8 +204,8 @@ def cmd_release(a):
                    'packaged': len(zip_paths)},
         'files': files,
     }
-    out = repo / 'sync'
-    out.mkdir(exist_ok=True)
+    out = repo / 'tools' / 'sync'
+    out.mkdir(parents=True, exist_ok=True)
     # 固定文件名: 每次 release 覆盖, bat/下游永远取同一文件, 便于清理与判缺
     mpath = out / 'wcs-sync-manifest-latest.json'
     zpath = out / 'wcs-sync-latest-files.zip'
@@ -300,7 +300,10 @@ IGNORE_LOCAL_SCAN = ('.git', '.idea', 'logs', 'data', 'target', 'node_modules',
 def local_only_files(down, manifest_paths):
     out = []
     for root, dirs, names in os.walk(down):
-        dirs[:] = [d for d in dirs if d not in IGNORE_LOCAL_SCAN]
+        rel_root = str(Path(root).relative_to(down)).replace('\\', '/').strip('/')
+        dirs[:] = [d for d in dirs
+                   if d not in IGNORE_LOCAL_SCAN
+                   and f'{rel_root}/{d}'.lstrip('/') != 'tools/sync']
         for n in names:
             rel = str(Path(root, n).relative_to(down)).replace('\\', '/')
             if rel not in manifest_paths:

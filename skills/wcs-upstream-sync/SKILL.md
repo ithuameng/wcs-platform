@@ -29,7 +29,8 @@ description: WCS Platform 上游→下游增量同步工具。当用户要求"�
 
 - 脚本：`~/.codebuddy/skills/wcs-upstream-sync/scripts/sync_tool.py`
 - 排除规则：`~/.codebuddy/skills/wcs-upstream-sync/scripts/sync-rules.json`
-- 产物：上游 `<repo>/sync/` 下**固定名**的 `wcs-sync-manifest-latest.json` + `wcs-sync-latest-files.zip`（每次 release 覆盖）。**manifest 永远含全量文件清单**（任何新下游随时 init-baseline），zip 只装本次增量；历史版本由 git tag 承载，产物文件可随时删除，同步进度记录在下游 `sync-state/baseline.json`
+- 双击工具：`tools/sync/bat/`（1-生成同步包 / 2-下游建档 / 3-检查冲突 / 4-应用同步，`下游项目.txt` 为项目注册表）
+- 产物：上游 `<repo>/tools/sync/` 下**固定名**的 `wcs-sync-manifest-latest.json` + `wcs-sync-latest-files.zip`（每次 release 覆盖）。**manifest 永远含全量文件清单**（任何新下游随时 init-baseline），zip 只装本次增量；历史版本由 git tag 承载，产物文件可随时删除，同步进度记录在下游 `sync-state/baseline.json`
 - 下游状态：`<下游>/sync-state/`（baseline.json / report-*.md / review-*.md / history.jsonl）
 
 ## 命令速查

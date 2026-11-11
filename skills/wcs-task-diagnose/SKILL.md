@@ -9,6 +9,15 @@ description: WCS 任务全生命周期诊断（日志驱动）。当用户要求
 
 生产现场通常只有日志文件，不连数据库。本 skill 优先纯日志分析。
 
+## 快捷入口（先跑这个，省掉手工 grep）
+
+项目内已有一键诊断工具：
+
+- **双击** `tools/diagnose/诊断任务.bat` → 输入任务号（`SYS-9A9D2374`）或货位号（`B02-02-27-01`），自动检索 `logs/*.log` 及全部 `.gz` 归档，输出事件时间线、阶段判定、根因对照、关联货位/步骤/AGV，并把完整报告落到 `tools/diagnose/reports/`
+- 命令行：`py tools/diagnose/task_diagnose.py --code SYS-9A9D2374`；`--list` 列最近任务号；`--full` 不聚合逐行输出；`--log-dir` 指定日志目录
+- 输入 L 可列出最近任务号（不知道单号时用）；输入货位号则切换到货位溯源模式，输出状态变更史与责任任务
+- bat 只是交互壳，分析逻辑在 `task_diagnose.py`（纯标准库，需 Python 3）。现场无 Python 时按下面第 0~5 节手工执行
+
 ## 0. 找到并读取日志
 
 - 日志位置：`<部署目录>/logs/agv-wcs.log`，按天滚动归档为 `agv-wcs.log.YYYY-MM-DD.N.gz`

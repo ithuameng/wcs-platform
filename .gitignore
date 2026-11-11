@@ -89,6 +89,11 @@ yarn.lock
 
 /data/
 
-/sync/*.zip
-/sync/*.json
+/tools/sync/*.zip
+/tools/sync/*.json
 /sync-state
+
+# 诊断工具运行时产物与 Python 缓存
+__pycache__/
+*.pyc
+/tools/diagnose/reports/
