@@ -226,7 +226,7 @@ async function submit() {
   height: 360px;
   right: -170px;
   bottom: -160px;
-  background: rgba(249, 115, 22, 0.17);
+  background: rgba(56, 189, 248, 0.14);
   animation: drift-b 30s ease-in-out infinite alternate;
 }
 @keyframes drift-a {
