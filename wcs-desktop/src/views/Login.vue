@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { Loader2, User, Lock, AlertCircle } from "lucide-vue-next";
+import {
+  Loader2,
+  User,
+  Lock,
+  AlertCircle,
+  ArrowRight,
+  Workflow,
+  Route,
+  Activity,
+  Webhook,
+} from "lucide-vue-next";
+import WcsLogo from "@/components/WcsLogo.vue";
 import { login } from "@/api/auth";
 
 const emit = defineEmits<{ (e: "done"): void }>();
@@ -13,6 +24,14 @@ const password = ref("");
 const remember = ref(!!savedUsername);
 const error = ref("");
 const loading = ref(false);
+
+/** 左栏能力点：覆盖 接单 → 执行 → 监控 → 回调 的完整链路 */
+const capabilities = [
+  { icon: Workflow, title: "任务编排", desc: "蓄单池批量成组，按库区与巷道择优匹配" },
+  { icon: Route, title: "分步执行", desc: "步骤级下发与串行推进，异常自动回退" },
+  { icon: Activity, title: "实时监控", desc: "库位、任务与设备状态秒级刷新" },
+  { icon: Webhook, title: "可靠回调", desc: "结果投递带退避重试，全链路可追溯" },
+];
 
 async function submit() {
   if (loading.value) return;
@@ -40,165 +59,343 @@ async function submit() {
 
 <template>
   <div class="login">
-    <!-- 背景装饰：两团极淡光斑 -->
-    <i class="glow glow-a" aria-hidden="true"></i>
-    <i class="glow glow-b" aria-hidden="true"></i>
+    <div class="split">
+      <!-- ===== 左栏：品牌叙事（恒深海军蓝，不随主题变化） ===== -->
+      <aside class="brandpane">
+        <i class="grid-lines" aria-hidden="true"></i>
+        <i class="glow glow-a" aria-hidden="true"></i>
+        <i class="glow glow-b" aria-hidden="true"></i>
 
-    <main class="stage">
-      <!-- 品牌区：深底大字 -->
-      <header class="brand">
-        <h1 class="brand-name">智能仓储控制系统</h1>
-        <p class="brand-slogan">任务编排 · 分步执行 · 准时抵达</p>
-      </header>
+        <div class="brandpane-inner">
+          <header class="brand-head">
+            <span class="brand-logo"><WcsLogo :size="42" /></span>
+            <span class="brand-id">
+              <strong>智能仓储控制系统</strong>
+              <em>WCS · Warehouse Control System</em>
+            </span>
+          </header>
 
-      <!-- 登录卡 -->
-      <section class="card">
-        <h2 class="card-title">欢迎回来</h2>
-        <p class="card-sub">登录以继续，开始今天的工作</p>
+          <div class="brand-body">
+            <h1 class="brand-title">
+              把每一个任务<br />
+              编排成<span class="hl">一条清晰的路径</span>
+            </h1>
+            <p class="brand-sub">从 WMS 接单到 AGV 送达，全链路可视、可控、可回溯。</p>
 
-        <form @submit.prevent="submit">
-          <label class="field">
-            <span class="field-label">用户名</span>
-            <div class="field-input">
-              <User :size="16" class="field-icon" />
-              <input
-                v-model="username"
-                type="text"
-                placeholder="请输入用户名"
-                autocomplete="username"
-                autofocus
-              />
-            </div>
-          </label>
-
-          <label class="field">
-            <span class="field-label">密码</span>
-            <div class="field-input">
-              <Lock :size="16" class="field-icon" />
-              <input
-                v-model="password"
-                type="password"
-                placeholder="请输入密码"
-                autocomplete="current-password"
-              />
-            </div>
-          </label>
-
-          <div v-if="error" class="login-error" role="alert">
-            <AlertCircle :size="14" />
-            <span>{{ error }}</span>
+            <ul class="cap-list">
+              <li v-for="c in capabilities" :key="c.title" class="cap">
+                <span class="cap-ic"><component :is="c.icon" :size="16" /></span>
+                <span class="cap-txt">
+                  <strong>{{ c.title }}</strong>
+                  <span>{{ c.desc }}</span>
+                </span>
+              </li>
+            </ul>
           </div>
 
-          <label class="remember-row">
-            <input v-model="remember" type="checkbox" class="remember-box" />
-            <span>记住用户名</span>
-          </label>
+          <footer class="brand-foot">
+            <span class="copy">Copyright © 2026 智能仓储控制系统</span>
+          </footer>
+        </div>
+      </aside>
 
-          <button type="submit" class="submit-btn" :disabled="loading">
-            <Loader2 v-if="loading" :size="16" class="spin" />
-            <span>{{ loading ? "登录中…" : "登 录" }}</span>
-          </button>
-        </form>
-      </section>
-    </main>
+      <!-- ===== 右栏：登录表单（跟随应用明暗主题） ===== -->
+      <main class="formpane">
+        <div class="form-wrap">
+          <section class="card">
+            <h2 class="card-title">欢迎回来</h2>
+            <p class="card-sub">登录以继续，开始今天的工作</p>
 
-    <footer class="copy">Copyright © 2026 智能仓储控制系统 All Rights Reserved.</footer>
+            <form @submit.prevent="submit">
+              <label class="field">
+                <span class="field-label">用户名</span>
+                <div class="field-input">
+                  <User :size="16" class="field-icon" />
+                  <input
+                    v-model="username"
+                    type="text"
+                    placeholder="请输入用户名"
+                    autocomplete="username"
+                    autofocus
+                  />
+                </div>
+              </label>
+
+              <label class="field">
+                <span class="field-label">密码</span>
+                <div class="field-input">
+                  <Lock :size="16" class="field-icon" />
+                  <input
+                    v-model="password"
+                    type="password"
+                    placeholder="请输入密码"
+                    autocomplete="current-password"
+                  />
+                </div>
+              </label>
+
+              <div v-if="error" class="login-error" role="alert">
+                <AlertCircle :size="14" />
+                <span>{{ error }}</span>
+              </div>
+
+              <label class="remember-row">
+                <input v-model="remember" type="checkbox" class="remember-box" />
+                <span>记住用户名</span>
+              </label>
+
+              <button type="submit" class="submit-btn" :disabled="loading">
+                <Loader2 v-if="loading" :size="16" class="spin" />
+                <span>{{ loading ? "登录中…" : "登 录" }}</span>
+                <ArrowRight v-if="!loading" :size="16" class="btn-arrow" />
+              </button>
+            </form>
+          </section>
+
+          <p class="m-copy">Copyright © 2026 智能仓储控制系统</p>
+        </div>
+      </main>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .login {
-  position: relative;
-  z-index: 1;
+  flex: 1;
   min-height: 100%;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 44px 24px 64px;
-  overflow: hidden;
-  /* 恒定深色底：深海军蓝渐变 */
-  background: linear-gradient(135deg, #071120 0%, #0f1b33 46%, #14294b 100%);
+  overflow-y: auto;
+  background: transparent;
 }
 
-/* ===== 背景光斑：极淡、缓慢漂移 ===== */
+.split {
+  display: flex;
+  width: 100%;
+  min-height: 100%;
+  animation: split-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes split-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ============ 左栏：恒定深色品牌区 ============ */
+.brandpane {
+  position: relative;
+  /* 左 6.5 : 右 3.5 */
+  flex: 6.5 1 0;
+  min-width: 320px;
+  overflow: hidden;
+  /* 与 WcsLogo 图标底色同源的深海军蓝 */
+  background: linear-gradient(158deg, #1e293b 0%, #152034 44%, #0b1220 100%);
+  color: #e2e8f0;
+  /* 两栏接缝：暗色主题下右栏底色与左栏接近，需要一道细边分开 */
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+}
+
+/* 极淡网格肌理，向边缘淡出 */
+.grid-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.075) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(120% 90% at 20% 10%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(120% 90% at 20% 10%, #000 0%, transparent 78%);
+}
+
 .glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(100px);
+  filter: blur(90px);
   pointer-events: none;
 }
 .glow-a {
-  width: 520px;
-  height: 440px;
-  left: -140px;
-  top: -160px;
-  background: rgba(37, 99, 235, 0.28);
-  animation: drift-a 24s ease-in-out infinite alternate;
+  width: 460px;
+  height: 380px;
+  left: -160px;
+  top: -140px;
+  background: rgba(37, 99, 235, 0.3);
+  animation: drift-a 26s ease-in-out infinite alternate;
 }
 .glow-b {
-  width: 480px;
-  height: 420px;
-  right: -150px;
-  bottom: -180px;
-  background: rgba(249, 115, 22, 0.16);
-  animation: drift-b 28s ease-in-out infinite alternate;
+  width: 420px;
+  height: 360px;
+  right: -170px;
+  bottom: -160px;
+  background: rgba(249, 115, 22, 0.17);
+  animation: drift-b 30s ease-in-out infinite alternate;
 }
 @keyframes drift-a {
   from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(70px, 50px) scale(1.12); }
+  to { transform: translate(64px, 44px) scale(1.1); }
 }
 @keyframes drift-b {
-  from { transform: translate(0, 0) scale(1.08); }
-  to { transform: translate(-60px, -40px) scale(1); }
+  from { transform: translate(0, 0) scale(1.06); }
+  to { transform: translate(-52px, -36px) scale(1); }
 }
 
-/* ===== 舞台：品牌 + 卡片，整体入场 ===== */
-.stage {
+.brandpane-inner {
   position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  animation: stage-in 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@keyframes stage-in {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: none; }
+  justify-content: space-between;
+  gap: 44px;
+  padding: 52px 52px 36px;
 }
 
-.brand {
+.brand-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.brand-logo {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(2, 8, 23, 0.45);
+}
+.brand-id {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 30px;
-  text-align: center;
+  gap: 3px;
+  min-width: 0;
 }
-.brand-name {
-  margin: 4px 0 0;
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: 3px;
+.brand-id strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 2.2px;
   color: #f1f5f9;
 }
-.brand-slogan {
-  margin: 0;
-  font-size: 12px;
-  letter-spacing: 4px;
-  color: rgba(226, 232, 240, 0.6);
+.brand-id em {
+  font-style: normal;
+  font-size: 10.5px;
+  letter-spacing: 1.6px;
+  color: rgba(148, 163, 184, 0.85);
+  white-space: nowrap;
 }
 
-/* ===== 登录卡：跟随应用明暗主题 ===== */
+.brand-body {
+  margin-top: auto;
+  margin-bottom: auto;
+}
+.brand-title {
+  margin: 0 0 14px;
+  font-size: clamp(28px, 2.1vw, 36px);
+  line-height: 1.34;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #f8fafc;
+}
+.brand-title .hl {
+  color: #fb923c;
+}
+.brand-sub {
+  margin: 0 0 34px;
+  max-width: 460px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: rgba(203, 213, 225, 0.72);
+}
+
+/* 左栏变宽后能力点走两列，避免右侧大片空白 */
+.cap-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 28px;
+  max-width: 660px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.cap-ic {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(148, 163, 184, 0.09);
+  color: #93c5fd;
+}
+.cap-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cap-txt strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: #e2e8f0;
+}
+.cap-txt span {
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(148, 163, 184, 0.82);
+}
+
+.brand-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.copy {
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: rgba(148, 163, 184, 0.6);
+  white-space: nowrap;
+}
+
+/* ============ 右栏：表单区（跟随主题） ============ */
+.formpane {
+  flex: 3.5 1 0;
+  /* 表单区窄于 380px 会挤压输入框，此时让左栏退让 */
+  min-width: 380px;
+  display: grid;
+  place-items: center;
+  padding: 40px 28px;
+}
+.form-wrap {
+  width: min(392px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
 .card {
-  width: min(400px, calc(100vw - 48px));
-  padding: 28px 34px 30px;
+  width: 100%;
+  padding: 34px 32px 30px;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface);
   box-shadow:
-    0 2px 6px rgba(2, 8, 23, 0.18),
-    0 30px 80px -20px rgba(2, 8, 23, 0.55);
+    var(--shadow),
+    0 28px 70px -28px rgba(15, 23, 42, 0.35);
   display: flex;
   flex-direction: column;
+  animation: card-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+}
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
 }
 
 .card-title {
@@ -209,7 +406,7 @@ async function submit() {
   color: var(--text);
 }
 .card-sub {
-  margin: 0 0 24px;
+  margin: 0 0 26px;
   font-size: 12.5px;
   color: var(--text-muted);
 }
@@ -235,10 +432,10 @@ form {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 48px;
+  height: 46px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 11px;
   background: var(--surface-2);
   transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
@@ -266,6 +463,9 @@ form {
   font-size: 13.5px;
   font-family: inherit;
 }
+.field-input input::placeholder {
+  color: var(--text-muted);
+}
 
 .login-error {
   display: flex;
@@ -289,7 +489,7 @@ form {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 2px 0 18px;
+  margin: 2px 0 20px;
   font-size: 12.5px;
   color: var(--text-2);
   cursor: pointer;
@@ -303,13 +503,13 @@ form {
 }
 
 .submit-btn {
-  height: 48px;
+  height: 47px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border: none;
-  border-radius: 12px;
+  border-radius: 11px;
   background: var(--primary);
   color: #fff;
   font-size: 14.5px;
@@ -330,18 +530,11 @@ form {
   opacity: 0.75;
   cursor: not-allowed;
 }
-
-/* ===== 底部版权（恒定深底，用固定浅色） ===== */
-.copy {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  padding: 12px 0;
-  text-align: center;
-  color: rgba(226, 232, 240, 0.55);
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
+.submit-btn .btn-arrow {
+  transition: transform 0.18s ease;
+}
+.submit-btn:hover:not(:disabled) .btn-arrow {
+  transform: translateX(3px);
 }
 
 .spin {
@@ -351,13 +544,91 @@ form {
   to { transform: rotate(360deg); }
 }
 
-/* ===== 动效降级 ===== */
+/* 移动端版权（桌面端在左栏底部） */
+.m-copy {
+  display: none;
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ============ 响应式：窄屏降级为单栏 ============ */
+@media (max-width: 900px) {
+  .split {
+    flex-direction: column;
+  }
+  /* 左栏退化为顶部品牌条，只保留标识 */
+  .brandpane {
+    flex: none;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    border-right: none;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .brandpane-inner {
+    gap: 0;
+    padding: 26px 24px;
+  }
+  .brand-body,
+  .brand-foot {
+    display: none;
+  }
+  .brand-head {
+    justify-content: center;
+  }
+  .brand-id strong {
+    font-size: 14px;
+    letter-spacing: 1.6px;
+  }
+  .brand-id em {
+    display: none;
+  }
+  .formpane {
+    flex: 1;
+    min-width: 0;
+    padding: 34px 20px 44px;
+  }
+  .card {
+    padding: 28px 24px 26px;
+  }
+  .m-copy {
+    display: block;
+  }
+}
+
+/* ============ 矮屏（笔记本 768p 及以下）：收紧左栏留白 ============ */
+@media (max-height: 760px) and (min-width: 901px) {
+  .brandpane-inner {
+    padding: 38px 44px 28px;
+    gap: 28px;
+  }
+  .brand-title {
+    font-size: 26px;
+    margin-bottom: 10px;
+  }
+  .brand-sub {
+    margin-bottom: 24px;
+  }
+  .cap-list {
+    gap: 14px 24px;
+  }
+}
+
+/* ============ 动效降级 ============ */
 @media (prefers-reduced-motion: reduce) {
+  .split,
+  .card,
   .glow-a,
   .glow-b,
-  .login-error,
-  .stage {
+  .login-error {
     animation: none;
+  }
+  .submit-btn,
+  .submit-btn .btn-arrow {
+    transition: none;
   }
 }
 </style>
