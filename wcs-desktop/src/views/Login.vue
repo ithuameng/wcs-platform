@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { nextTick, ref, watch } from "vue";
 import {
   Loader2,
   User,
   Lock,
+  KeyRound,
   AlertCircle,
   ArrowRight,
   Workflow,
@@ -12,7 +13,7 @@ import {
   Webhook,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
-import { login } from "@/api/auth";
+import { login, register } from "@/api/auth";
 
 const emit = defineEmits<{ (e: "done"): void }>();
 
@@ -21,9 +22,87 @@ const USERNAME_KEY = "wcs-login-username";
 const savedUsername = localStorage.getItem(USERNAME_KEY) ?? "";
 const username = ref(savedUsername);
 const password = ref("");
+/** 只有勾选过"记住用户名"才允许带出用户名 */
 const remember = ref(!!savedUsername);
 const error = ref("");
 const loading = ref(false);
+
+/**
+ * 阻止浏览器密码管理器自动回填：
+ * 两个输入框初始 readonly，浏览器会跳过自动填充；用户点击/聚焦后才解除只读。
+ */
+const userLocked = ref(true);
+const pwdLocked = ref(true);
+const pwdInput = ref<HTMLInputElement | null>(null);
+
+function unlockUser() {
+  userLocked.value = false;
+}
+
+function unlockPwd() {
+  if (!pwdLocked.value) return;
+  pwdLocked.value = false;
+  nextTick(() => pwdInput.value?.focus());
+}
+
+/** 取消勾选立即清掉本地缓存的用户名，避免下次仍被带出 */
+watch(remember, (on) => {
+  if (!on) localStorage.removeItem(USERNAME_KEY);
+});
+
+/* ===== 注册 ===== */
+const mode = ref<"login" | "register">("login");
+const regUsername = ref("");
+const regDisplayName = ref("");
+const regPassword = ref("");
+const regPassword2 = ref("");
+const regCode = ref("");
+const regError = ref("");
+const regLoading = ref(false);
+
+async function submitRegister() {
+  if (regLoading.value) return;
+  regError.value = "";
+  const name = regUsername.value.trim();
+  if (!name || !regPassword.value || !regPassword2.value) {
+    regError.value = "请填写用户名和密码";
+    return;
+  }
+  if (name.length < 3 || name.length > 32 || !/^[a-zA-Z0-9_]+$/.test(name)) {
+    regError.value = "用户名需为 3~32 位字母、数字或下划线";
+    return;
+  }
+  if (regPassword.value.length < 6 || regPassword.value.length > 32) {
+    regError.value = "密码长度需为 6~32 位";
+    return;
+  }
+  if (regPassword.value !== regPassword2.value) {
+    regError.value = "两次输入的密码不一致";
+    return;
+  }
+  if (!regCode.value.trim()) {
+    regError.value = "请输入注册码";
+    return;
+  }
+  regLoading.value = true;
+  try {
+    await register(name, regDisplayName.value.trim(), regPassword.value, regCode.value.trim());
+    regPassword.value = "";
+    regPassword2.value = "";
+    regCode.value = "";
+    emit("done");
+  } catch (e: any) {
+    regError.value = e?.response?.data?.message || e?.message || "注册失败，请稍后重试";
+  } finally {
+    regLoading.value = false;
+  }
+}
+
+function switchMode(m: "login" | "register") {
+  mode.value = m;
+  error.value = "";
+  regError.value = "";
+}
 
 /** 左栏能力点：覆盖 接单 → 执行 → 监控 → 回调 的完整链路 */
 const capabilities = [
@@ -48,6 +127,7 @@ async function submit() {
     } else {
       localStorage.removeItem(USERNAME_KEY);
     }
+    password.value = "";
     emit("done");
   } catch (e: any) {
     error.value = e?.response?.data?.message || e?.message || "登录失败，请稍后重试";
@@ -103,10 +183,13 @@ async function submit() {
       <main class="formpane">
         <div class="form-wrap">
           <section class="card">
-            <h2 class="card-title">欢迎回来</h2>
-            <p class="card-sub">登录以继续，开始今天的工作</p>
+            <h2 class="card-title">{{ mode === "login" ? "欢迎回来" : "创建账号" }}</h2>
+            <p class="card-sub">
+              {{ mode === "login" ? "登录以继续，开始今天的工作" : "需管理员提供的注册码（一次性），注册后自动登录" }}
+            </p>
 
-            <form @submit.prevent="submit">
+            <!-- 登录 -->
+            <form v-if="mode === 'login'" autocomplete="off" @submit.prevent="submit">
               <label class="field">
                 <span class="field-label">用户名</span>
                 <div class="field-input">
@@ -114,9 +197,13 @@ async function submit() {
                   <input
                     v-model="username"
                     type="text"
+                    name="wcs-username"
                     placeholder="请输入用户名"
-                    autocomplete="username"
-                    autofocus
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    :readonly="userLocked"
+                    @focus="unlockUser"
                   />
                 </div>
               </label>
@@ -126,10 +213,14 @@ async function submit() {
                 <div class="field-input">
                   <Lock :size="16" class="field-icon" />
                   <input
+                    ref="pwdInput"
                     v-model="password"
                     type="password"
+                    name="wcs-password"
                     placeholder="请输入密码"
-                    autocomplete="current-password"
+                    autocomplete="new-password"
+                    :readonly="pwdLocked"
+                    @focus="unlockPwd"
                   />
                 </div>
               </label>
@@ -149,6 +240,102 @@ async function submit() {
                 <span>{{ loading ? "登录中…" : "登 录" }}</span>
                 <ArrowRight v-if="!loading" :size="16" class="btn-arrow" />
               </button>
+
+              <p class="switch-row">
+                还没有账号？<button type="button" class="link-btn" @click="switchMode('register')">立即注册</button>
+              </p>
+            </form>
+
+            <!-- 注册 -->
+            <form v-else autocomplete="off" @submit.prevent="submitRegister">
+              <label class="field">
+                <span class="field-label">用户名</span>
+                <div class="field-input">
+                  <User :size="16" class="field-icon" />
+                  <input
+                    v-model="regUsername"
+                    type="text"
+                    placeholder="3~32 位字母、数字或下划线"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    maxlength="32"
+                  />
+                </div>
+              </label>
+
+              <label class="field">
+                <span class="field-label">显示名 <em class="optional">（可选）</em></span>
+                <div class="field-input">
+                  <User :size="16" class="field-icon" />
+                  <input
+                    v-model="regDisplayName"
+                    type="text"
+                    placeholder="如不填，默认使用用户名"
+                    autocomplete="off"
+                    maxlength="32"
+                  />
+                </div>
+              </label>
+
+              <label class="field">
+                <span class="field-label">密码</span>
+                <div class="field-input">
+                  <Lock :size="16" class="field-icon" />
+                  <input
+                    v-model="regPassword"
+                    type="password"
+                    placeholder="6~32 位"
+                    autocomplete="new-password"
+                    maxlength="32"
+                  />
+                </div>
+              </label>
+
+              <label class="field">
+                <span class="field-label">确认密码</span>
+                <div class="field-input">
+                  <Lock :size="16" class="field-icon" />
+                  <input
+                    v-model="regPassword2"
+                    type="password"
+                    placeholder="再次输入密码"
+                    autocomplete="new-password"
+                    maxlength="32"
+                  />
+                </div>
+              </label>
+
+              <label class="field">
+                <span class="field-label">注册码</span>
+                <div class="field-input">
+                  <KeyRound :size="16" class="field-icon" />
+                  <input
+                    v-model="regCode"
+                    type="text"
+                    placeholder="请向管理员索取，一次性有效"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    maxlength="64"
+                  />
+                </div>
+              </label>
+
+              <div v-if="regError" class="login-error" role="alert">
+                <AlertCircle :size="14" />
+                <span>{{ regError }}</span>
+              </div>
+
+              <button type="submit" class="submit-btn" :disabled="regLoading">
+                <Loader2 v-if="regLoading" :size="16" class="spin" />
+                <span>{{ regLoading ? "注册中…" : "注 册" }}</span>
+                <ArrowRight v-if="!regLoading" :size="16" class="btn-arrow" />
+              </button>
+
+              <p class="switch-row">
+                已有账号？<button type="button" class="link-btn" @click="switchMode('login')">返回登录</button>
+              </p>
             </form>
           </section>
 
@@ -466,6 +653,10 @@ form {
 .field-input input::placeholder {
   color: var(--text-muted);
 }
+/* 初始 readonly 只为挡住浏览器自动填充，观感保持可编辑，点一下即可输入 */
+.field-input input:read-only {
+  cursor: pointer;
+}
 
 .login-error {
   display: flex;
@@ -500,6 +691,33 @@ form {
   height: 15px;
   accent-color: var(--primary);
   cursor: pointer;
+}
+
+/* 登录 / 注册切换行 */
+.switch-row {
+  margin: 18px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.link-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+  transition: filter 0.15s;
+}
+.link-btn:hover {
+  filter: brightness(1.15);
+  text-decoration: underline;
+}
+.optional {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .submit-btn {

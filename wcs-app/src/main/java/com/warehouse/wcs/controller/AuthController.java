@@ -25,10 +25,13 @@ public class AuthController {
 
     private final SysUserMapper userMapper;
     private final JwtUtils jwtUtils;
+    private final RegisterCodeService registerCodeService;
 
-    public AuthController(SysUserMapper userMapper, JwtUtils jwtUtils) {
+    public AuthController(SysUserMapper userMapper, JwtUtils jwtUtils,
+                          RegisterCodeService registerCodeService) {
         this.userMapper = userMapper;
         this.jwtUtils = jwtUtils;
+        this.registerCodeService = registerCodeService;
     }
 
     /** 登录：校验用户名密码（BCrypt），签发 JWT */
@@ -44,9 +47,13 @@ public class AuthController {
         SysUserEntity user = userMapper.selectOne(new LambdaQueryWrapper<SysUserEntity>()
                 .eq(SysUserEntity::getUsername, username.trim()));
 
-        if (user == null || Boolean.FALSE.equals(user.getEnabled())
+        if (user == null || user.getPassword() == null
                 || !cn.hutool.crypto.digest.BCrypt.checkpw(password, user.getPassword())) {
             return fail("用户名或密码错误");
+        }
+        // 密码正确后才提示禁用，避免未持有密码的人探测账号状态
+        if (Boolean.FALSE.equals(user.getEnabled())) {
+            return fail("账号已被禁用，请联系管理员");
         }
 
         String token = jwtUtils.createToken(user.getUsername(), user.getDisplayName());
@@ -54,6 +61,68 @@ public class AuthController {
         data.put("token", token);
         data.put("username", user.getUsername());
         data.put("displayName", user.getDisplayName() != null ? user.getDisplayName() : user.getUsername());
+        return success(data);
+    }
+
+    /** 注册：用户名唯一性 + 格式校验 → BCrypt 入库 → 直接签发 token（注册即登录） */
+    @PostMapping("/register")
+    public Map<String, Object> register(@RequestBody Map<String, String> body) {
+        String username = body.get("username");
+        String displayName = body.get("displayName");
+        String password = body.get("password");
+        String confirmPassword = body.get("confirmPassword");
+
+        // 注册码仅做非空校验，有效性（存在/未使用/未过期）在事务内校验，避免未持码者探测用户名
+        String regCode = body.get("registerCode");
+        if (regCode == null || regCode.isBlank()) {
+            return fail("请输入注册码");
+        }
+
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            return fail("用户名和密码不能为空");
+        }
+        username = username.trim();
+        if (username.length() < 3 || username.length() > 32
+                || !username.matches("^[a-zA-Z0-9_]+$")) {
+            return fail("用户名需为 3~32 位字母、数字或下划线");
+        }
+        if (password.length() < 6 || password.length() > 32) {
+            return fail("密码长度需为 6~32 位");
+        }
+        if (confirmPassword != null && !password.equals(confirmPassword)) {
+            return fail("两次输入的密码不一致");
+        }
+        if (displayName != null) {
+            displayName = displayName.trim();
+            if (displayName.length() > 32) {
+                return fail("显示名不能超过 32 位");
+            }
+        }
+
+        if (userMapper.selectCount(new LambdaQueryWrapper<SysUserEntity>()
+                .eq(SysUserEntity::getUsername, username)) > 0) {
+            return fail("用户名已被占用");
+        }
+
+        SysUserEntity user = new SysUserEntity();
+        user.setUsername(username);
+        user.setPassword(cn.hutool.crypto.digest.BCrypt.hashpw(password));
+        user.setDisplayName(displayName == null || displayName.isBlank() ? username : displayName);
+        user.setEnabled(true);
+        try {
+            // 消费注册码 + 创建用户在同一事务：注册码已被使用/过期在这里报错；用户重名时整体回滚，注册码不被浪费
+            registerCodeService.register(regCode.trim(), user);
+        } catch (IllegalStateException e) {
+            return fail(e.getMessage());
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            // 并发注册同名时由唯一索引 uk_username 兜底
+            return fail("用户名已被占用");
+        }
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("token", jwtUtils.createToken(user.getUsername(), user.getDisplayName()));
+        data.put("username", user.getUsername());
+        data.put("displayName", user.getDisplayName());
         return success(data);
     }
 

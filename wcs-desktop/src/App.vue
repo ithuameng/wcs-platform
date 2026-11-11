@@ -35,6 +35,7 @@ import {
   FileSearch,
   KeyRound,
   LogOut,
+  Ticket,
   AlertCircle,
   CheckCircle2,
   Loader2,
@@ -43,6 +44,7 @@ import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
 import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
 import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
+import RegisterCodeDialog from "@/components/RegisterCodeDialog.vue";
 import MenuConfigDrawer from "@/components/MenuConfigDrawer.vue";
 import Modal from "@/components/Modal.vue";
 import HomePage from "@/views/Home.vue";
@@ -346,6 +348,7 @@ async function loadCurrentUser() {
 watch(loggedIn, (v) => {
   userMenuOpen.value = false;
   pwdDialogOpen.value = false;
+  regCodeDialogOpen.value = false;
   if (v) loadCurrentUser();
   else currentUser.value = null;
 });
@@ -359,6 +362,15 @@ function handleLogout() {
   userMenuOpen.value = false;
   apiLogout().catch(() => { /* 无状态登出，前端丢弃 token 即可 */ });
   loggedIn.value = false;
+}
+
+// ===== 注册码弹窗（仅 admin 可见，后端二次校验） =====
+const regCodeDialogOpen = ref(false);
+const isAdmin = computed(() => (currentUser.value?.username || "").toLowerCase() === "admin");
+
+function openRegCodeDialog() {
+  userMenuOpen.value = false;
+  regCodeDialogOpen.value = true;
 }
 
 // ===== 修改密码弹窗 =====
@@ -876,6 +888,10 @@ onUnmounted(() => {
                 <span>{{ currentUser?.username || "" }}</span>
               </div>
             </div>
+            <button v-if="isAdmin" class="user-menu-item" @click="openRegCodeDialog">
+              <Ticket :size="14" />
+              <span>注册码</span>
+            </button>
             <button class="user-menu-item" @click="openPwdDialog">
               <KeyRound :size="14" />
               <span>修改密码</span>
@@ -1037,6 +1053,9 @@ onUnmounted(() => {
         <AuditLog />
       </div>
     </Modal>
+
+    <!-- 注册码弹框（仅 admin） -->
+    <RegisterCodeDialog v-model:open="regCodeDialogOpen" />
 
     <!-- 修改密码弹框 -->
     <Modal v-model:open="pwdDialogOpen" :width="380">

@@ -1395,6 +1395,26 @@ CREATE TABLE `t_sys_user`  (
 INSERT INTO `t_sys_user` VALUES (1, 'admin', '$2a$10$IETF0Q.GOMJ1dS330wlF/u8WnGeigOTSZ12KboNmatfhMDHHHN5oC', '系统管理员', 1, '2026-11-10 09:24:16', '2026-11-10 09:24:16', 'system', NULL);
 
 -- ----------------------------
+-- Table structure for t_register_code
+-- 注册码：仅 admin 可生成，一次性 + 限时（注册成功即作废）
+-- ----------------------------
+DROP TABLE IF EXISTS `t_register_code`;
+CREATE TABLE `t_register_code`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '注册码（唯一）',
+  `expire_at` datetime(0) NOT NULL COMMENT '过期时间',
+  `used_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '使用者用户名（NULL=未使用）',
+  `used_at` datetime(0) NULL DEFAULT NULL COMMENT '使用时间（NULL=未使用）',
+  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_code`(`code`) USING BTREE,
+  INDEX `idx_expire_at`(`expire_at`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '注册码表（一次性、限时，仅 admin 生成）' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
 -- Table structure for t_task_plan
 -- ----------------------------
 DROP TABLE IF EXISTS `t_task_plan`;
