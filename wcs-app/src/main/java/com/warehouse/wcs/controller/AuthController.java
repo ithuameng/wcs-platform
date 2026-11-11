@@ -1,6 +1,8 @@
-package com.warehouse.wcs.auth;
+package com.warehouse.wcs.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.warehouse.wcs.auth.JwtUtils;
+import com.warehouse.wcs.auth.RegisterCodeService;
 import com.warehouse.wcs.entity.SysUserEntity;
 import com.warehouse.wcs.mapper.SysUserMapper;
 import org.springframework.web.bind.annotation.GetMapping;
