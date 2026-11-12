@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   Loader2,
   User,
@@ -98,11 +98,83 @@ async function submitRegister() {
   }
 }
 
+/* ===== 登录 / 注册卡片翻转 ===== */
+const flipWrap = ref<HTMLElement | null>(null);
+const loginFace = ref<HTMLElement | null>(null);
+const regFace = ref<HTMLElement | null>(null);
+/** 与样式里翻转时长的一半一致：此时卡片正好转到 90°、宽度为 0，看不见 */
+const FLIP_HALF_MS = 330;
+const FLIP_MS = 660;
+let heightTimer = 0;
+let settleTimer = 0;
+/** 翻转窗口期内的时间戳：期间不响应 ResizeObserver 的高度调整 */
+let flippingUntil = 0;
+
+/**
+ * 隐藏面用 inert 屏蔽键盘焦点与辅助技术：
+ * 当前 Vue 版本未把 inert 当布尔属性，模板传 false 会渲染成 inert="false" 仍然生效，
+ * 因此直接操作 DOM 属性。
+ */
+function applyInert() {
+  loginFace.value?.toggleAttribute("inert", mode.value !== "login");
+  regFace.value?.toggleAttribute("inert", mode.value !== "register");
+}
+
+/** 卡片高度贴合当前展示面：正面矮、背面高，且错误提示出现时也能自动长高 */
+function syncCardHeight(animated: boolean) {
+  const wrap = flipWrap.value;
+  const face = mode.value === "login" ? loginFace.value : regFace.value;
+  if (!wrap || !face) return;
+  const next = `${face.offsetHeight}px`;
+  if (animated) {
+    wrap.style.height = next;
+    return;
+  }
+  // 瞬时生效：翻转中途卡片侧对用户，高度变化不可见
+  wrap.style.transition = "none";
+  wrap.style.height = next;
+  void wrap.offsetHeight;
+  wrap.style.transition = "";
+}
+
 function switchMode(m: "login" | "register") {
+  if (m === mode.value) return;
   mode.value = m;
   error.value = "";
   regError.value = "";
+  applyInert();
+  // 翻转窗口期内冻结 ResizeObserver 的高度跟随
+  flippingUntil = performance.now() + FLIP_MS + 80;
+  // 等卡片转到 90°（宽度为 0、完全侧对用户）时再换高度，跳变不可见
+  window.clearTimeout(heightTimer);
+  heightTimer = window.setTimeout(() => syncCardHeight(false), FLIP_HALF_MS);
+  // 翻转结束后再校准一次：此时文字换行已稳定，避免测量偏差让页面多出滚动条
+  window.clearTimeout(settleTimer);
+  settleTimer = window.setTimeout(() => syncCardHeight(true), FLIP_MS + 80);
 }
+
+onMounted(() => {
+  syncCardHeight(false);
+  applyInert();
+  const observer =
+    typeof ResizeObserver === "undefined"
+      ? null
+      : // 面内内容变化（如校验报错）时跟随调整卡片高度
+        new ResizeObserver(() => {
+          // 翻转过程中高度由 90° 切换和收尾校准负责，避免中途可见的高度伸缩
+          if (performance.now() < flippingUntil) return;
+          syncCardHeight(true);
+        });
+  if (observer) {
+    if (loginFace.value) observer.observe(loginFace.value);
+    if (regFace.value) observer.observe(regFace.value);
+  }
+  onUnmounted(() => {
+    observer?.disconnect();
+    window.clearTimeout(heightTimer);
+    window.clearTimeout(settleTimer);
+  });
+});
 
 /** 左栏能力点：覆盖 接单 → 执行 → 监控 → 回调 的完整链路 */
 const capabilities = [
@@ -182,162 +254,177 @@ async function submit() {
       <!-- ===== 右栏：登录表单（跟随应用明暗主题） ===== -->
       <main class="formpane">
         <div class="form-wrap">
-          <section class="card">
-            <h2 class="card-title">{{ mode === "login" ? "欢迎回来" : "创建账号" }}</h2>
-            <p class="card-sub">
-              {{ mode === "login" ? "登录以继续，开始今天的工作" : "需管理员提供的注册码（一次性），注册后自动登录" }}
-            </p>
+          <div class="card-stage">
+            <div ref="flipWrap" class="flip-stage" :class="{ 'is-flipped': mode === 'register' }">
+              <div class="flip-card">
+                <!-- 正面卡片：登录 -->
+                <div
+                  ref="loginFace"
+                  class="card flip-face face-front"
+                >
+                  <h2 class="card-title">欢迎回来</h2>
+                  <p class="card-sub">登录以继续，开始今天的工作</p>
 
-            <!-- 登录 -->
-            <form v-if="mode === 'login'" autocomplete="off" @submit.prevent="submit">
-              <label class="field">
-                <span class="field-label">用户名</span>
-                <div class="field-input">
-                  <User :size="16" class="field-icon" />
-                  <input
-                    v-model="username"
-                    type="text"
-                    name="wcs-username"
-                    placeholder="请输入用户名"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    :readonly="userLocked"
-                    @focus="unlockUser"
-                  />
+                  <form autocomplete="off" @submit.prevent="submit">
+                    <label class="field">
+                      <span class="field-label">用户名</span>
+                      <div class="field-input">
+                        <User :size="16" class="field-icon" />
+                        <input
+                          v-model="username"
+                          type="text"
+                          name="wcs-username"
+                          placeholder="请输入用户名"
+                          autocomplete="off"
+                          autocapitalize="off"
+                          spellcheck="false"
+                          :readonly="userLocked"
+                          @focus="unlockUser"
+                        />
+                      </div>
+                    </label>
+
+                    <label class="field">
+                      <span class="field-label">密码</span>
+                      <div class="field-input">
+                        <Lock :size="16" class="field-icon" />
+                        <input
+                          ref="pwdInput"
+                          v-model="password"
+                          type="password"
+                          name="wcs-password"
+                          placeholder="请输入密码"
+                          autocomplete="new-password"
+                          :readonly="pwdLocked"
+                          @focus="unlockPwd"
+                        />
+                      </div>
+                    </label>
+
+                    <div v-if="error" class="login-error" role="alert">
+                      <AlertCircle :size="14" />
+                      <span>{{ error }}</span>
+                    </div>
+
+                    <label class="remember-row">
+                      <input v-model="remember" type="checkbox" class="remember-box" />
+                      <span>记住用户名</span>
+                    </label>
+
+                    <button type="submit" class="submit-btn" :disabled="loading">
+                      <Loader2 v-if="loading" :size="16" class="spin" />
+                      <span>{{ loading ? "登录中…" : "登 录" }}</span>
+                      <ArrowRight v-if="!loading" :size="16" class="btn-arrow" />
+                    </button>
+
+                    <p class="switch-row">
+                      还没有账号？<button type="button" class="link-btn" @click="switchMode('register')">立即注册</button>
+                    </p>
+                  </form>
                 </div>
-              </label>
 
-              <label class="field">
-                <span class="field-label">密码</span>
-                <div class="field-input">
-                  <Lock :size="16" class="field-icon" />
-                  <input
-                    ref="pwdInput"
-                    v-model="password"
-                    type="password"
-                    name="wcs-password"
-                    placeholder="请输入密码"
-                    autocomplete="new-password"
-                    :readonly="pwdLocked"
-                    @focus="unlockPwd"
-                  />
+                <!-- 背面卡片：注册 -->
+                <div
+                  ref="regFace"
+                  class="card flip-face face-back"
+                >
+                  <h2 class="card-title">创建账号</h2>
+                  <p class="card-sub">需管理员提供的注册码（一次性），注册后自动登录</p>
+
+                  <form autocomplete="off" @submit.prevent="submitRegister">
+                    <label class="field">
+                      <span class="field-label">用户名</span>
+                      <div class="field-input">
+                        <User :size="16" class="field-icon" />
+                        <input
+                          v-model="regUsername"
+                          type="text"
+                          placeholder="3~32 位字母、数字或下划线"
+                          autocomplete="off"
+                          autocapitalize="off"
+                          spellcheck="false"
+                          maxlength="32"
+                        />
+                      </div>
+                    </label>
+
+                    <label class="field">
+                      <span class="field-label">显示名 <em class="optional">（可选）</em></span>
+                      <div class="field-input">
+                        <User :size="16" class="field-icon" />
+                        <input
+                          v-model="regDisplayName"
+                          type="text"
+                          placeholder="如不填，默认使用用户名"
+                          autocomplete="off"
+                          maxlength="32"
+                        />
+                      </div>
+                    </label>
+
+                    <label class="field">
+                      <span class="field-label">密码</span>
+                      <div class="field-input">
+                        <Lock :size="16" class="field-icon" />
+                        <input
+                          v-model="regPassword"
+                          type="password"
+                          placeholder="6~32 位"
+                          autocomplete="new-password"
+                          maxlength="32"
+                        />
+                      </div>
+                    </label>
+
+                    <label class="field">
+                      <span class="field-label">确认密码</span>
+                      <div class="field-input">
+                        <Lock :size="16" class="field-icon" />
+                        <input
+                          v-model="regPassword2"
+                          type="password"
+                          placeholder="再次输入密码"
+                          autocomplete="new-password"
+                          maxlength="32"
+                        />
+                      </div>
+                    </label>
+
+                    <label class="field">
+                      <span class="field-label">注册码</span>
+                      <div class="field-input">
+                        <KeyRound :size="16" class="field-icon" />
+                        <input
+                          v-model="regCode"
+                          type="text"
+                          placeholder="请向管理员索取，一次性有效"
+                          autocomplete="off"
+                          autocapitalize="off"
+                          spellcheck="false"
+                          maxlength="64"
+                        />
+                      </div>
+                    </label>
+
+                    <div v-if="regError" class="login-error" role="alert">
+                      <AlertCircle :size="14" />
+                      <span>{{ regError }}</span>
+                    </div>
+
+                    <button type="submit" class="submit-btn" :disabled="regLoading">
+                      <Loader2 v-if="regLoading" :size="16" class="spin" />
+                      <span>{{ regLoading ? "注册中…" : "注 册" }}</span>
+                      <ArrowRight v-if="!regLoading" :size="16" class="btn-arrow" />
+                    </button>
+
+                    <p class="switch-row">
+                      已有账号？<button type="button" class="link-btn" @click="switchMode('login')">返回登录</button>
+                    </p>
+                  </form>
                 </div>
-              </label>
-
-              <div v-if="error" class="login-error" role="alert">
-                <AlertCircle :size="14" />
-                <span>{{ error }}</span>
               </div>
-
-              <label class="remember-row">
-                <input v-model="remember" type="checkbox" class="remember-box" />
-                <span>记住用户名</span>
-              </label>
-
-              <button type="submit" class="submit-btn" :disabled="loading">
-                <Loader2 v-if="loading" :size="16" class="spin" />
-                <span>{{ loading ? "登录中…" : "登 录" }}</span>
-                <ArrowRight v-if="!loading" :size="16" class="btn-arrow" />
-              </button>
-
-              <p class="switch-row">
-                还没有账号？<button type="button" class="link-btn" @click="switchMode('register')">立即注册</button>
-              </p>
-            </form>
-
-            <!-- 注册 -->
-            <form v-else autocomplete="off" @submit.prevent="submitRegister">
-              <label class="field">
-                <span class="field-label">用户名</span>
-                <div class="field-input">
-                  <User :size="16" class="field-icon" />
-                  <input
-                    v-model="regUsername"
-                    type="text"
-                    placeholder="3~32 位字母、数字或下划线"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    maxlength="32"
-                  />
-                </div>
-              </label>
-
-              <label class="field">
-                <span class="field-label">显示名 <em class="optional">（可选）</em></span>
-                <div class="field-input">
-                  <User :size="16" class="field-icon" />
-                  <input
-                    v-model="regDisplayName"
-                    type="text"
-                    placeholder="如不填，默认使用用户名"
-                    autocomplete="off"
-                    maxlength="32"
-                  />
-                </div>
-              </label>
-
-              <label class="field">
-                <span class="field-label">密码</span>
-                <div class="field-input">
-                  <Lock :size="16" class="field-icon" />
-                  <input
-                    v-model="regPassword"
-                    type="password"
-                    placeholder="6~32 位"
-                    autocomplete="new-password"
-                    maxlength="32"
-                  />
-                </div>
-              </label>
-
-              <label class="field">
-                <span class="field-label">确认密码</span>
-                <div class="field-input">
-                  <Lock :size="16" class="field-icon" />
-                  <input
-                    v-model="regPassword2"
-                    type="password"
-                    placeholder="再次输入密码"
-                    autocomplete="new-password"
-                    maxlength="32"
-                  />
-                </div>
-              </label>
-
-              <label class="field">
-                <span class="field-label">注册码</span>
-                <div class="field-input">
-                  <KeyRound :size="16" class="field-icon" />
-                  <input
-                    v-model="regCode"
-                    type="text"
-                    placeholder="请向管理员索取，一次性有效"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    maxlength="64"
-                  />
-                </div>
-              </label>
-
-              <div v-if="regError" class="login-error" role="alert">
-                <AlertCircle :size="14" />
-                <span>{{ regError }}</span>
-              </div>
-
-              <button type="submit" class="submit-btn" :disabled="regLoading">
-                <Loader2 v-if="regLoading" :size="16" class="spin" />
-                <span>{{ regLoading ? "注册中…" : "注 册" }}</span>
-                <ArrowRight v-if="!regLoading" :size="16" class="btn-arrow" />
-              </button>
-
-              <p class="switch-row">
-                已有账号？<button type="button" class="link-btn" @click="switchMode('login')">返回登录</button>
-              </p>
-            </form>
-          </section>
+            </div>
+          </div>
 
           <p class="m-copy">Copyright © 2026 智能仓储控制系统</p>
         </div>
@@ -351,7 +438,11 @@ async function submit() {
   flex: 1;
   min-height: 100%;
   display: flex;
+  /* 卡片 3D 翻转会瞬时撑出溢出区域：x 方向裁掉、不产生横向滚动条；
+     y 方向滚动条槽位常驻，避免滚动条出现/消失导致左右栏宽度抖动 */
+  overflow-x: clip;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   background: transparent;
 }
 
@@ -578,11 +669,54 @@ async function submit() {
     0 28px 70px -28px rgba(15, 23, 42, 0.35);
   display: flex;
   flex-direction: column;
-  animation: card-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+  /* 入场动画放在外层舞台：卡片本身要承载 rotateY，不能被动画的 transform 覆盖 */
 }
 @keyframes card-in {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
+}
+
+/* ===== 登录 / 注册：整卡 3D 翻转 ===== */
+.card-stage {
+  width: 100%;
+  animation: card-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+}
+
+.flip-stage {
+  position: relative;
+  perspective: 1600px;
+  /* 两面高度不同：卡片转到 90°（侧对用户）时才切换高度 */
+  transition: height 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flip-card {
+  position: relative;
+  transform-style: preserve-3d;
+  /* 对称缓动：50% 时间点正好转到 90°，此刻切高度完全不可见 */
+  transition: transform 0.66s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.flip-stage.is-flipped .flip-card {
+  transform: rotateY(180deg);
+}
+
+.flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* 显式旋转 0°，确保各浏览器都按 3D 平面处理正面的背面隐藏 */
+.face-front {
+  transform: rotateY(0deg);
+}
+
+/* 正面卡片在文档流内撑开高度，背面卡片与其背对背叠放 */
+.face-back {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: rotateY(180deg);
 }
 
 .card-title {
@@ -845,7 +979,9 @@ form {
     animation: none;
   }
   .submit-btn,
-  .submit-btn .btn-arrow {
+  .submit-btn .btn-arrow,
+  .flip-stage,
+  .flip-card {
     transition: none;
   }
 }
