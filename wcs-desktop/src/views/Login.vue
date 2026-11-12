@@ -110,6 +110,26 @@ let settleTimer = 0;
 /** 翻转窗口期内的时间戳：期间不响应 ResizeObserver 的高度调整 */
 let flippingUntil = 0;
 
+/* ===== 表单区等比自适应：空间不足时整体缩小，永不出滚动条 ===== */
+const formPane = ref<HTMLElement | null>(null);
+const formWrap = ref<HTMLElement | null>(null);
+
+function fitForm() {
+  const pane = formPane.value;
+  const wrap = formWrap.value;
+  if (!pane || !wrap) return;
+  const cs = getComputedStyle(pane);
+  const px = (v: string) => parseFloat(v) || 0;
+  const availW = pane.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+  const availH = pane.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom);
+  // offsetWidth/offsetHeight 不受 transform 影响，可作为未缩放的原始尺寸
+  const w = wrap.offsetWidth;
+  const h = wrap.offsetHeight;
+  if (!w || !h || availW <= 0 || availH <= 0) return;
+  const scale = Math.min(1, availW / w, availH / h);
+  wrap.style.transform = scale > 0.995 ? "" : `scale(${scale.toFixed(4)})`;
+}
+
 /**
  * 隐藏面用 inert 屏蔽键盘焦点与辅助技术：
  * 当前 Vue 版本未把 inert 当布尔属性，模板传 false 会渲染成 inert="false" 仍然生效，
@@ -156,6 +176,7 @@ function switchMode(m: "login" | "register") {
 onMounted(() => {
   syncCardHeight(false);
   applyInert();
+  fitForm();
   const observer =
     typeof ResizeObserver === "undefined"
       ? null
@@ -169,8 +190,16 @@ onMounted(() => {
     if (loginFace.value) observer.observe(loginFace.value);
     if (regFace.value) observer.observe(regFace.value);
   }
+  // 视口或卡片尺寸变化时重新计算缩放比
+  const fitObserver =
+    typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => fitForm());
+  if (fitObserver) {
+    if (formPane.value) fitObserver.observe(formPane.value);
+    if (formWrap.value) fitObserver.observe(formWrap.value);
+  }
   onUnmounted(() => {
     observer?.disconnect();
+    fitObserver?.disconnect();
     window.clearTimeout(heightTimer);
     window.clearTimeout(settleTimer);
   });
@@ -252,8 +281,8 @@ async function submit() {
       </aside>
 
       <!-- ===== 右栏：登录表单（跟随应用明暗主题） ===== -->
-      <main class="formpane">
-        <div class="form-wrap">
+      <main ref="formPane" class="formpane">
+        <div ref="formWrap" class="form-wrap">
           <div class="card-stage">
             <div ref="flipWrap" class="flip-stage" :class="{ 'is-flipped': mode === 'register' }">
               <div class="flip-card">
@@ -436,20 +465,20 @@ async function submit() {
 <style scoped>
 .login {
   flex: 1;
-  min-height: 100%;
+  /* 锁死视口高度：页面本身永不滚动，避免滚动后左栏底部露出空白 */
+  height: 100%;
+  min-height: 0;
   display: flex;
-  /* 卡片 3D 翻转会瞬时撑出溢出区域：x 方向裁掉、不产生横向滚动条；
-     y 方向滚动条槽位常驻，避免滚动条出现/消失导致左右栏宽度抖动 */
-  overflow-x: clip;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
+  /* 卡片 3D 翻转会瞬时撑出溢出区域：直接裁掉，不产生任何页面级滚动条 */
+  overflow: hidden;
   background: transparent;
 }
 
 .split {
   display: flex;
   width: 100%;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
   animation: split-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes split-in {
@@ -646,8 +675,12 @@ async function submit() {
   flex: 3.5 1 0;
   /* 表单区窄于 380px 会挤压输入框，此时让左栏退让 */
   min-width: 380px;
-  display: grid;
-  place-items: center;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 空间不足时由 JS 等比缩小表单，任何情况下都不产生滚动条 */
+  overflow: hidden;
   padding: 40px 28px;
 }
 .form-wrap {
@@ -656,6 +689,9 @@ async function submit() {
   flex-direction: column;
   align-items: center;
   gap: 18px;
+  flex: 0 0 auto;
+  /* 缩放围绕自身中心，缩小后仍与表单区中心对齐 */
+  transform-origin: center center;
 }
 
 .card {
@@ -966,6 +1002,42 @@ form {
   }
   .cap-list {
     gap: 14px 24px;
+  }
+}
+
+/* ============ 矮屏：压缩表单规格，尽量避免右栏内部滚动 ============ */
+@media (max-height: 700px) {
+  .formpane {
+    padding: 22px 20px;
+  }
+  .form-wrap {
+    gap: 12px;
+  }
+  .card {
+    padding: 24px 26px 22px;
+  }
+  .card-title {
+    font-size: 21px;
+    margin-bottom: 4px;
+  }
+  .card-sub {
+    margin-bottom: 18px;
+  }
+  .field {
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+  .field-input {
+    height: 42px;
+  }
+  .remember-row {
+    margin: 0 0 14px;
+  }
+  .submit-btn {
+    height: 44px;
+  }
+  .switch-row {
+    margin-top: 14px;
   }
 }
 
