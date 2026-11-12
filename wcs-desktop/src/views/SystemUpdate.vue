@@ -295,8 +295,14 @@ async function startUpload() {
     startWaitRestart();
   } catch (e: any) {
     phase.value = "error";
-    message.value =
-      (e?.message || "上传失败") + "。若服务已开始重启，请稍后刷新页面确认结果。";
+    if (e?.response?.status === 413) {
+      // 413 由 Nginx 返回，请求未到达后端，也不会触发重启
+      message.value =
+        "文件超过了 Nginx 允许的上传大小（413）。请在服务器 Nginx 配置中为该站点添加 client_max_body_size 200m; 后执行 nginx -s reload 重试。";
+    } else {
+      message.value =
+        (e?.message || "上传失败") + "。若服务已开始重启，请稍后刷新页面确认结果。";
+    }
   }
 }
 
