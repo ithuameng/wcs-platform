@@ -1,6 +1,7 @@
-package com.warehouse.wcs.service.orchestration;
+package com.warehouse.wcs.service.orchestration.strategy;
 
 import com.warehouse.wcs.model.*;
+import com.warehouse.wcs.service.orchestration.*;
 import com.warehouse.wcs.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
