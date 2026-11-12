@@ -93,7 +93,3 @@ export const validateScene = (data: any) =>
   req<{ issues: ValidateIssue[]; errorCount: number; warningCount: number }>(
     http.post("/scene/validate", data)
   );
-export const compareScenes = (codeA: string, codeB: string) =>
-  req<any>(http.get("/scene/compare", { params: { codeA, codeB } }));
-
-

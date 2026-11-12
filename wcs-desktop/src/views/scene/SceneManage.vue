@@ -24,8 +24,6 @@ import {
   Globe,
   Link2,
   Activity,
-  Scale,
-  Braces,
   Box,
 } from "lucide-vue-next";
 import {
@@ -47,13 +45,9 @@ import {
   STRATEGY_DESC,
   STRATEGY_META,
 } from "./strategyPseudo";
-import SceneCompare from "./SceneCompare.vue";
-
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
 type View = "list" | "detail";
-
-const mainTab = ref<"config" | "compare">("config");
 
 const view = ref<View>("list");
 const scenes = ref<SceneConfig[]>([]);
@@ -853,18 +847,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="page">
-    <!-- ===== Tab 栏 ===== -->
-    <div class="tab-bar">
-      <button class="tab-bar-btn" :class="{ active: mainTab === 'config' }" @click="mainTab = 'config'">
-        <Braces :size="14" /> 场景配置
-      </button>
-      <button class="tab-bar-btn" :class="{ active: mainTab === 'compare' }" @click="mainTab = 'compare'">
-        <Scale :size="14" /> 场景对比
-      </button>
-    </div>
-
     <!-- ===== 场景配置视图 ===== -->
-    <template v-if="mainTab === 'config'">
       <template v-if="view === 'list'">
       <div class="head card">
         <div class="stats">
@@ -1521,7 +1504,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    </template>
 
     <ConfirmModal
       :open="confirmOpen"
@@ -1536,10 +1518,6 @@ onBeforeUnmount(() => {
       @cancel="onCancel"
     />
     <ToastHost />
-
-    <!-- ===== 场景对比视图 ===== -->
-    <SceneCompare v-if="mainTab === 'compare'" />
-
   </div>
 </template>
 
@@ -1550,26 +1528,6 @@ export default { name: "SceneManage" };
 
 <style scoped>
 .page { display: flex; flex-direction: column; gap: 14px; }
-
-/* Tab 栏 */
-.tab-bar {
-  display: flex; gap: 4px;
-  padding: 4px; border-radius: 10px;
-  background: var(--surface-2); border: 1px solid var(--border);
-}
-.tab-bar-btn {
-  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 8px 16px; border: none; border-radius: 7px;
-  background: transparent; color: var(--text-2);
-  font-size: 13px; font-weight: 500; cursor: pointer;
-  transition: all 0.15s;
-}
-.tab-bar-btn:hover { color: var(--text); background: var(--surface-3); }
-.tab-bar-btn.active {
-  background: var(--surface);
-  color: var(--primary); font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-}
 
 .head { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
 .stats { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
