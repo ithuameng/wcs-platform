@@ -73,7 +73,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     /** RCS 异常 status=6 后等待恢复的步骤（key=batchNumber），status=4 可从此恢复 */
     private final Map<String, TaskStep> recoverySteps = new ConcurrentHashMap<>();
 
-    /** 发生过「TO位解锁失败→回锁FROM」补偿的步骤（key=stepId），任务完成时定向释放其补偿锁 */
+    /** 发生过「FROM位补偿回锁」的步骤（key=stepId），任务完成时定向释放其补偿锁：
+     *  覆盖两条路径——①失败补偿 compensateReleasedPositions 回锁；②TO位解锁失败回锁FROM */
     private final Set<String> compensatedSteps = ConcurrentHashMap.newKeySet();
 
     public StepExecutor(PositionService positionService,
@@ -607,6 +608,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 String code = s.getFromPosition();
                 PositionState after = s.getAfterFromState();
                 if (positionService.lockPosition(code, after, failedStep.getTaskNo())) {
+                    // 登记补偿锁，任务整体完成（含人工强制完成）时由 releaseCompensatedPositions 定向释放
+                    compensatedSteps.add(s.getStepId());
                     log.warn("[任务失败补偿] 已释放的FROM位重新锁定待核对: taskNo={}, stepNo={}, 位置={}, 期望状态={}",
                             failedStep.getTaskNo(), s.getStepNo(), code, after.getDesc());
                 } else {
