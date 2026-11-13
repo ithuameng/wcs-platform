@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, reactive, type Component } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch, reactive } from "vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import CopyCode from "@/components/CopyCode.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
@@ -20,10 +20,6 @@ import {
   ArrowDownLeft,
   ArrowRightLeft,
   Send,
-  Package,
-  Rows3,
-  Lock,
-  SquareDashedBottom,
 } from "lucide-vue-next";
 import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv, getOrderPool, cancelPoolOrder as apiCancelPoolOrder } from "@/api/ops";
 import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus, PooledOrder, OrderStatus } from "@/types";
@@ -37,13 +33,6 @@ const STATE_DESC = {
   HAS_RACK_GOODS: "将库位状态设为有货",
   LOCKED: "将库位状态设为锁定",
 } as const;
-
-const STATE_ICON: Record<string, Component> = {
-  FREE: SquareDashedBottom,
-  HAS_RACK: Rows3,
-  HAS_RACK_GOODS: Package,
-  LOCKED: Lock,
-};
 
 defineProps<{ title?: string }>();
 
@@ -363,13 +352,38 @@ const ctxStates = computed(() => {
   return states.filter((s) => s !== pos.state);
 });
 
+const ctxMenuEl = ref<HTMLElement | null>(null);
+/** 菜单渲染后按真实尺寸计算的位置，保证不会被视口边界裁切 */
+const ctxMenuPos = ref({ left: 0, top: 0, ready: false });
+
+watch(
+  () => [ctxMenu.value.show, ctxMenu.value.x, ctxMenu.value.y] as const,
+  ([show]) => {
+    if (!show) {
+      ctxMenuPos.value.ready = false;
+      return;
+    }
+    const el = ctxMenuEl.value;
+    if (!el) return;
+    const margin = 8;
+    // offsetWidth/offsetHeight 不受入场动画 transform 影响，取的是完整尺寸
+    const { offsetWidth: w, offsetHeight: h } = el;
+    ctxMenuPos.value = {
+      left: Math.max(margin, Math.min(ctxMenu.value.x, window.innerWidth - w - margin)),
+      top: Math.max(margin, Math.min(ctxMenu.value.y, window.innerHeight - h - margin)),
+      ready: true,
+    };
+  },
+  { flush: "post" }
+);
+
 const ctxMenuStyle = computed(() => {
-  // 菜单实际高度估算：标题 + 复制 + 分隔 + 快捷创建(4项) + 分隔 + 状态修改(最多4项)
-  const menuHeight = 520;
-  return {
-    left: Math.min(ctxMenu.value.x, window.innerWidth - 200) + "px",
-    top: Math.min(ctxMenu.value.y, window.innerHeight - menuHeight) + "px",
-  };
+  const p = ctxMenuPos.value;
+  // 测量完成前先隐藏，避免菜单在错误位置闪一下
+  if (!p.ready) {
+    return { left: ctxMenu.value.x + "px", top: ctxMenu.value.y + "px", visibility: "hidden" };
+  }
+  return { left: p.left + "px", top: p.top + "px" };
 });
 
 function onCellContextMenu(e: MouseEvent, p: Position) {
@@ -1565,6 +1579,7 @@ function genMock(): Position[] {
     <div v-if="ctxMenu.show" class="ctx-backdrop" @click="closeCtxMenu" @click.right.prevent="closeCtxMenu" />
     <div
       v-if="ctxMenu.show"
+      ref="ctxMenuEl"
       class="ctx-menu"
       :style="ctxMenuStyle"
       @click.stop
@@ -1620,9 +1635,8 @@ function genMock(): Position[] {
         :class="s.toLowerCase()"
         @click="ctxUpdateState(s)"
       >
-        <span class="ctx-state-icon" :class="s.toLowerCase()">
-          <component :is="STATE_ICON[s]" :size="15" :stroke-width="2" />
-        </span>
+        <!-- 图标与网格中格子状态图标保持一致 -->
+        <span class="ctx-state-icon" :class="s.toLowerCase()" />
         <div class="ctx-state-body">
           <span class="ctx-state-label">{{ POSITION_STATE_TEXT[s] }}</span>
           <span class="ctx-state-desc">{{ STATE_DESC[s] }}</span>
@@ -2136,13 +2150,22 @@ function genMock(): Position[] {
 .ctx-menu {
   position: fixed;
   z-index: 601;
+  box-sizing: border-box;
   min-width: 170px;
+  /* 视口很窄时也不超出屏幕，避免出现横向滚动条 */
+  max-width: calc(100vw - 16px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0,0,0,.14);
   padding: 4px;
   animation: ctx-in .15s ease;
+  /* 窗口比菜单还矮时允许菜单自身纵向滚动，保证每一项都能看到 */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  /* 固定裁掉横向溢出，永远不出现横向滚动条 */
+  overflow-x: hidden;
+  overscroll-behavior: contain;
 }
 @keyframes ctx-in {
   from { opacity: 0; transform: scale(.94); }
@@ -2153,6 +2176,10 @@ function genMock(): Position[] {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-2);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ctx-menu-copy {
   color: var(--primary);
@@ -2204,6 +2231,10 @@ function genMock(): Position[] {
   padding: 10px 14px;
   border-radius: 6px;
   margin: 2px 8px;
+  box-sizing: border-box;
+  /* 允许内容收缩换行，不撑破菜单宽度 */
+  min-width: 0;
+  width: auto;
   transition: background 0.15s ease, border-color 0.15s ease;
   border: 1px solid transparent;
 }
@@ -2277,31 +2308,41 @@ function genMock(): Position[] {
   color: #c4b5fd;
 }
 
-/* 状态修改图标 */
+/* 状态修改图标：与网格中格子内的状态图标保持一致 */
 .ctx-state-icon {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
   flex: none;
+  background-repeat: no-repeat;
+  background-position: center;
 }
-.ctx-state-icon.free {
-  background: rgba(148, 163, 184, 0.12);
-  color: #94a3b8;
+/* 空闲：网格中为空底色小块 */
+.ctx-state-icon.free::after {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
 }
+/* 空架：蓝色空货架（与网格一致） */
 .ctx-state-icon.has_rack {
-  background: rgba(59, 130, 246, 0.12);
-  color: #93c5fd;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Crect x='0' y='8' width='14' height='2.5' rx='0.6' fill='%233b82f6'/%3E%3Crect x='2' y='10' width='1.8' height='3.5' rx='0.3' fill='%233b82f6'/%3E%3Crect x='10.2' y='10' width='1.8' height='3.5' rx='0.3' fill='%233b82f6'/%3E%3C/svg%3E");
+  background-size: 16px 16px;
 }
+/* 有货：纸箱图标（与网格存储区一致） */
 .ctx-state-icon.has_rack_goods {
-  background: rgba(16, 185, 129, 0.12);
-  color: #6ee7b7;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cdefs%3E%3ClinearGradient id='mgb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23e5ad66'/%3E%3Cstop offset='55%25' stop-color='%23bd7a2e'/%3E%3Cstop offset='100%25' stop-color='%23935414'/%3E%3C/linearGradient%3E%3ClinearGradient id='mgl' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f9e0b8'/%3E%3Cstop offset='100%25' stop-color='%23e0b273'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='4.8' width='16' height='13.6' rx='1.7' fill='url(%23mgb)'/%3E%3Crect x='2' y='4.8' width='16' height='2.4' rx='1.2' fill='url(%23mgl)'/%3E%3Crect x='9.25' y='4.8' width='1.5' height='13.6' fill='%23fdf1d9' opacity='0.9'/%3E%3Crect x='12.3' y='9.6' width='4.5' height='3.7' rx='0.6' fill='%23fbf6ea'/%3E%3Crect x='13' y='10.5' width='3.1' height='0.6' rx='0.3' fill='%23a89e88'/%3E%3Crect x='13' y='11.6' width='2.2' height='0.6' rx='0.3' fill='%23a89e88'/%3E%3Crect x='2.9' y='8.2' width='1.1' height='9.2' rx='0.55' fill='white' opacity='0.18'/%3E%3Crect x='2' y='17.4' width='16' height='1.2' rx='0.6' fill='%236b3c10' opacity='0.25'/%3E%3C/svg%3E");
+  background-size: 18px 18px;
 }
+/* 锁定：铜锁图标（与网格一致） */
 .ctx-state-icon.locked {
-  background: rgba(249, 115, 22, 0.12);
-  color: #fdba74;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='14' viewBox='0 0 12 14'%3E%3Cdefs%3E%3ClinearGradient id='mlockBody' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0%25' stop-color='%23d4a373'/%3E%3Cstop offset='50%25' stop-color='%23b87333'/%3E%3Cstop offset='100%25' stop-color='%239a5a20'/%3E%3C/linearGradient%3E%3ClinearGradient id='mlockShackle' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23c0c0c0'/%3E%3Cstop offset='50%25' stop-color='%23888888'/%3E%3Cstop offset='100%25' stop-color='%23666666'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M3 6.5V5a3 3 0 0 1 6 0v1.5' fill='none' stroke='url(%23mlockShackle)' stroke-width='2' stroke-linecap='round'/%3E%3Crect x='1.5' y='6' width='9' height='7' rx='1.2' fill='url(%23mlockBody)'/%3E%3Crect x='1.5' y='6' width='9' height='7' rx='1.2' fill='none' stroke='%237a3a10' stroke-width='0.4'/%3E%3Ccircle cx='6' cy='9.5' r='0.7' fill='%234a1a08'/%3E%3Cpath d='M6 10v1.5' stroke='%234a1a08' stroke-width='0.5'/%3E%3Crect x='2.2' y='6.3' width='1.5' height='5' rx='0.5' fill='white' opacity='0.15'/%3E%3C/svg%3E");
+  background-size: 13px 15px;
 }
 
 .ctx-task-body,
@@ -2311,6 +2352,9 @@ function genMock(): Position[] {
   align-items: flex-start;
   gap: 2px;
   line-height: 1.2;
+  /* 占满剩余宽度并可收缩，长描述自动换行而不是横向溢出 */
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .ctx-task-label,
@@ -2324,6 +2368,9 @@ function genMock(): Position[] {
 .ctx-state-desc {
   font-size: 11px;
   color: var(--text-muted);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 网格 */
