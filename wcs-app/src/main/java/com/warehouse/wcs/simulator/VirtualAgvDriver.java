@@ -211,16 +211,16 @@ public class VirtualAgvDriver implements AgvDriver {
             default: return;
         }
 
-        // 故障注入：随机延迟
-        if (faultInjectEnabled && ThreadLocalRandom.current().nextDouble() < 0.1) {
+        // 故障注入：随机延迟（50% 概率，额外延迟 5-15s）
+        if (faultInjectEnabled && ThreadLocalRandom.current().nextDouble() < 0.5) {
             long extraDelay = applySpeed(5000 + ThreadLocalRandom.current().nextInt(10000));
             log.warn("[VirtualAgvDriver] 故障注入: 延迟 +{}ms, batchNumber={}", extraDelay, task.batchNumber);
             delay += extraDelay;
         }
 
         ScheduledFuture<?> future = scheduler.schedule(() -> {
-            // 故障注入：随机模拟 AGV 离线
-            if (faultInjectEnabled && nextStatus == 4 && ThreadLocalRandom.current().nextDouble() < 0.05) {
+            // 故障注入：随机模拟 AGV 离线（80% 概率，任务推进到完成态时触发）
+            if (faultInjectEnabled && nextStatus == 4 && ThreadLocalRandom.current().nextDouble() < 0.8) {
                 log.warn("[VirtualAgvDriver] 故障注入: AGV离线, batchNumber={} 标记为异常", task.batchNumber);
                 stepExecutor.handleRcsCallback(task.batchNumber, 6, null);
                 tasks.remove(task.batchNumber);

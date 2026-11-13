@@ -116,11 +116,11 @@ public class SimulationController {
             }
             case "AGV_OFFLINE":
                 virtualAgvDriver.setFaultInjectEnabled(true);
-                result.put("message", "已激活AGV离线故障注入（概率5%）");
+                result.put("message", "已激活AGV离线故障注入（概率80%）");
                 break;
             case "NETWORK_DELAY":
                 virtualAgvDriver.setFaultInjectEnabled(true);
-                result.put("message", "已激活网络延迟故障注入（概率10%，延迟5-15s）");
+                result.put("message", "已激活网络延迟故障注入（概率50%，延迟5-15s）");
                 break;
             default:
                 result.put("message", "故障类型 " + type + " 未实现，已启用通用故障注入");
