@@ -41,6 +41,7 @@ public class VirtualAgvDriver implements AgvDriver {
     private static final Logger log = LoggerFactory.getLogger(VirtualAgvDriver.class);
 
     private final StepExecutor stepExecutor;
+    private final SimulationConfig config;
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4,
             r -> new Thread(r, "virtual-agv-" + new AtomicInteger().incrementAndGet()));
 
@@ -60,9 +61,16 @@ public class VirtualAgvDriver implements AgvDriver {
     /** 是否启用故障注入 */
     private volatile boolean faultInjectEnabled = false;
 
-    public VirtualAgvDriver(@Lazy StepExecutor stepExecutor) {
+    public VirtualAgvDriver(@Lazy StepExecutor stepExecutor, SimulationConfig config) {
         this.stepExecutor = stepExecutor;
-        log.info("[VirtualAgvDriver] 虚拟AGV驱动已初始化");
+        this.config = config;
+        // 使用 application-simulator.yml 中的 wcs.simulation.speed-multiplier / fault-inject 作为初始值，
+        // 页面上的倍速控制随后可通过接口覆盖
+        double initSpeed = config.getSpeedMultiplier();
+        this.speedMultiplier = initSpeed > 0 ? initSpeed : 1.0;
+        this.faultInjectEnabled = config.isFaultInject();
+        log.info("[VirtualAgvDriver] 虚拟AGV驱动已初始化: speedMultiplier={}x, faultInject={}",
+                this.speedMultiplier, this.faultInjectEnabled);
     }
 
     @Override

@@ -7,7 +7,7 @@ wcs:
   simulation:
     enabled: true
     # 默认倍速：1.0=正常速度，8.0=8倍速，64.0=极速
-    speed-multiplier: 1.0
+    speed-multiplier: 8.0
     # 模拟 AGV 数量
     agv-count: 5
     # 模拟库位数量
