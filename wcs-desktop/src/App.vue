@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Table2,
   Activity,
+  AlertTriangle,
   SlidersHorizontal,
   Layers,
   History,
@@ -72,6 +73,7 @@ import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import SystemUpdate from "@/views/SystemUpdate.vue";
+import ExceptionCenter from "@/views/ExceptionCenter.vue";
 import { fetchPrefs, savePrefs } from "@/api/prefs";
 
 type PageKey =
@@ -79,6 +81,7 @@ type PageKey =
   | "grid"
   | "table"
   | "monitor"
+  | "exception"
   | "control"
   | "pool"
   | "history"
@@ -153,6 +156,7 @@ const navGroups: NavGroup[] = [
     toneSoft: "rgba(37, 99, 235, 0.1)",
     items: [
       { key: "monitor", label: "任务监控", desc: "实时任务执行追踪", icon: Activity },
+      { key: "exception", label: "异常中心", desc: "任务异常单查询与处置", icon: AlertTriangle },
       { key: "pool", label: "蓄单池", desc: "订单蓄集与批量编排", icon: Layers },
     ],
   },
@@ -227,6 +231,7 @@ const pages: Record<PageKey, any> = {
   grid: PositionGrid,
   table: PositionManage,
   monitor: TaskMonitor,
+  exception: ExceptionCenter,
   control: ControlPanel,
   pool: OrderPool,
   history: TaskHistory,

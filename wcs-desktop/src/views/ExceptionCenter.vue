@@ -1,0 +1,591 @@
+<script setup lang="ts">
+import { ref, reactive, computed, onMounted } from "vue";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Inbox,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Wrench,
+} from "lucide-vue-next";
+import {
+  listExceptions,
+  getExceptionActions,
+  resolveException,
+  type ExceptionListResult,
+  type ResolveActionItem,
+  type TaskExceptionItem,
+} from "@/api/exceptions";
+
+// ==================== 常量 ====================
+const TYPE_TEXT: Record<string, string> = {
+  DISPATCH_FAIL: "下发失败",
+  DEVICE_OFFLINE: "设备离线",
+  PICK_FAIL: "取货失败",
+  DROP_FAIL: "放货失败",
+  LOCK_CONFLICT: "锁冲突",
+  TIMEOUT: "执行超时",
+  COMPENSATION_FAIL: "补偿失败",
+  STEP_FAIL: "步骤失败",
+  MANUAL: "人工介入",
+};
+
+const STATUS_TEXT: Record<string, string> = {
+  OPEN: "待处置",
+  RESOLVED: "已处置",
+  CLOSED: "已关闭",
+};
+
+// ==================== 状态 ====================
+const loading = ref(false);
+const rows = ref<TaskExceptionItem[]>([]);
+const total = ref(0);
+const openCount = ref(0);
+const resolvedCount = computed(() => total.value - openCount.value);
+
+const filter = reactive({
+  status: "OPEN" as string,
+  type: "" as string,
+  taskNo: "" as string,
+  positionCode: "" as string,
+});
+
+const notice = ref<{ type: "ok" | "err"; text: string } | null>(null);
+let noticeTimer: any = null;
+
+// 处置抽屉
+const resolveOpen = ref(false);
+const current = ref<TaskExceptionItem | null>(null);
+const actions = ref<ResolveActionItem[]>([]);
+const actionsLoading = ref(false);
+const resolving = ref<string | null>(null);
+
+// ==================== 数据 ====================
+async function fetchData() {
+  loading.value = true;
+  try {
+    const params: Record<string, any> = { limit: 300 };
+    if (filter.status) params.status = filter.status;
+    if (filter.type) params.type = filter.type;
+    if (filter.taskNo) params.taskNo = filter.taskNo;
+    if (filter.positionCode) params.positionCode = filter.positionCode;
+    const result: ExceptionListResult = await listExceptions(params);
+    rows.value = result.rows;
+    total.value = result.total;
+    openCount.value = result.openCount;
+  } catch (e: any) {
+    rows.value = [];
+    total.value = 0;
+    showNotice("err", e?.message || "查询失败");
+  } finally {
+    loading.value = false;
+  }
+}
+
+function showNotice(type: "ok" | "err", text: string) {
+  notice.value = { type, text };
+  if (noticeTimer) clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (notice.value = null), 4000);
+}
+
+function doSearch() {
+  fetchData();
+}
+
+function doReset() {
+  filter.status = "OPEN";
+  filter.type = "";
+  filter.taskNo = "";
+  filter.positionCode = "";
+  fetchData();
+}
+
+onMounted(fetchData);
+
+// ==================== 处置 ====================
+async function openResolve(row: TaskExceptionItem) {
+  current.value = row;
+  resolveOpen.value = true;
+  actions.value = [];
+  actionsLoading.value = true;
+  try {
+    actions.value = await getExceptionActions(row.exceptionNo);
+  } catch (e: any) {
+    showNotice("err", e?.message || "获取可用处置动作失败");
+  } finally {
+    actionsLoading.value = false;
+  }
+}
+
+function closeResolve() {
+  resolveOpen.value = false;
+  current.value = null;
+  actions.value = [];
+  resolving.value = null;
+}
+
+async function doResolve(action: ResolveActionItem) {
+  if (!current.value) return;
+  const tip =
+    action.action === "close"
+      ? `确认关闭异常单 ${current.value.exceptionNo}？（不再处置，仅归档）`
+      : `确认对 ${current.value.exceptionNo} 执行「${action.actionDesc}」？`;
+  if (!window.confirm(tip)) return;
+
+  resolving.value = action.action;
+  try {
+    await resolveException(current.value.exceptionNo, action.action);
+    showNotice("ok", `已执行「${action.actionDesc}」，异常单状态已更新`);
+    closeResolve();
+    fetchData();
+  } catch (e: any) {
+    showNotice("err", e?.message || "处置失败");
+  } finally {
+    resolving.value = null;
+  }
+}
+
+// ==================== 工具 ====================
+function typeText(t: string) {
+  return TYPE_TEXT[t] || t || "-";
+}
+
+function typeClass(t: string) {
+  if (t === "COMPENSATION_FAIL") return "danger";
+  if (t === "MANUAL") return "warn";
+  if (t === "TIMEOUT") return "info";
+  return "muted";
+}
+
+function statusText(s: string) {
+  return STATUS_TEXT[s] || s || "-";
+}
+
+function formatTime(raw: string | null) {
+  if (!raw) return "-";
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return raw.replace("T", " ").slice(0, 19);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+}
+</script>
+
+<template>
+  <div class="exc-root">
+    <!-- KPI -->
+    <div class="kpi-row">
+      <div class="kpi kpi-open">
+        <span class="kpi-label"><AlertTriangle :size="13" /> 待处置</span>
+        <span class="kpi-val num">{{ openCount }}</span>
+      </div>
+      <div class="kpi kpi-ok">
+        <span class="kpi-label"><CheckCircle2 :size="13" /> 已处置</span>
+        <span class="kpi-val num">{{ resolvedCount }}</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label"><Inbox :size="13" /> 当前列表</span>
+        <span class="kpi-val num">{{ total }}</span>
+      </div>
+    </div>
+
+    <!-- 筛选 -->
+    <div class="filter-bar">
+      <select v-model="filter.status" class="input w-status" @change="doSearch">
+        <option value="">全部状态</option>
+        <option value="OPEN">待处置</option>
+        <option value="RESOLVED">已处置</option>
+      </select>
+      <select v-model="filter.type" class="input w-type" @change="doSearch">
+        <option value="">全部类型</option>
+        <option v-for="(text, key) in TYPE_TEXT" :key="key" :value="key">{{ text }}</option>
+      </select>
+      <input v-model="filter.taskNo" class="input w-task" placeholder="任务号" @keyup.enter="doSearch" />
+      <input v-model="filter.positionCode" class="input w-pos" placeholder="库位" @keyup.enter="doSearch" />
+      <button class="btn btn-primary" :disabled="loading" @click="doSearch">
+        <Search :size="14" /> 查询
+      </button>
+      <button class="btn" :disabled="loading" @click="doReset">
+        <RotateCcw :size="14" /> 重置
+      </button>
+      <button class="btn" :disabled="loading" @click="fetchData">
+        <RefreshCw :size="14" :class="{ spin: loading }" /> 刷新
+      </button>
+    </div>
+
+    <div v-if="notice" class="notice" :class="notice.type">{{ notice.text }}</div>
+
+    <!-- 表格 -->
+    <div class="table-wrap">
+      <table class="exc-table">
+        <thead>
+          <tr>
+            <th style="width: 200px">异常单号</th>
+            <th style="width: 150px">任务号</th>
+            <th style="width: 70px">步骤</th>
+            <th style="width: 110px">类型</th>
+            <th style="width: 100px">库位</th>
+            <th>失败描述</th>
+            <th style="width: 90px">状态</th>
+            <th style="width: 150px">处置</th>
+            <th style="width: 90px">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.exceptionNo">
+            <td class="mono">{{ row.exceptionNo }}</td>
+            <td class="mono">{{ row.taskNo || "-" }}</td>
+            <td class="num">{{ row.stepNo != null ? "#" + row.stepNo : "-" }}</td>
+            <td>
+              <span class="type-chip" :class="typeClass(row.type)">{{ typeText(row.type) }}</span>
+            </td>
+            <td class="mono">{{ row.positionCode || "-" }}</td>
+            <td class="desc" :title="row.description || ''">{{ row.description || "-" }}</td>
+            <td>
+              <span class="status-chip" :class="row.status.toLowerCase()">{{ statusText(row.status) }}</span>
+            </td>
+            <td>
+              <div v-if="row.status === 'OPEN'" class="dim">待人工选择动作</div>
+              <div v-else class="dim">
+                {{ row.resolveBy || "-" }}
+                <span class="mono">{{ formatTime(row.resolveTime) }}</span>
+              </div>
+            </td>
+            <td>
+              <button
+                v-if="row.status === 'OPEN'"
+                class="btn btn-sm btn-primary"
+                @click="openResolve(row)"
+              >
+                <Wrench :size="12" /> 处置
+              </button>
+              <button v-else class="btn btn-sm" @click="openResolve(row)">详情</button>
+            </td>
+          </tr>
+          <tr v-if="rows.length === 0 && !loading">
+            <td colspan="9" class="empty">
+              <CheckCircle2 :size="20" />
+              <span>当前条件下没有异常单</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-if="loading" class="loading-mask">加载中...</div>
+    </div>
+
+    <!-- 处置抽屉 -->
+    <Teleport to="body">
+      <Transition name="fade">
+        <div v-if="resolveOpen" class="drawer-mask" @click.self="closeResolve">
+          <div class="drawer">
+            <div class="drawer-head">
+              <span>异常处置 · {{ current?.exceptionNo }}</span>
+              <button class="btn btn-sm" @click="closeResolve">关闭</button>
+            </div>
+            <div class="drawer-body" v-if="current">
+              <div class="meta-grid">
+                <div class="meta"><span class="meta-label">类型</span>
+                  <span class="type-chip" :class="typeClass(current.type)">{{ typeText(current.type) }}</span>
+                </div>
+                <div class="meta"><span class="meta-label">状态</span>
+                  <span class="status-chip" :class="current.status.toLowerCase()">{{ statusText(current.status) }}</span>
+                </div>
+                <div class="meta"><span class="meta-label">任务号</span><span class="mono">{{ current.taskNo || "-" }}</span></div>
+                <div class="meta"><span class="meta-label">步骤</span><span class="num">{{ current.stepNo != null ? "#" + current.stepNo : "-" }}</span></div>
+                <div class="meta"><span class="meta-label">源位置</span><span class="mono">{{ current.fromPosition || "-" }}</span></div>
+                <div class="meta"><span class="meta-label">目标位置</span><span class="mono">{{ current.toPosition || "-" }}</span></div>
+                <div class="meta"><span class="meta-label">发生时间</span><span class="mono">{{ formatTime(current.createTime) }}</span></div>
+                <div class="meta"><span class="meta-label">处置人</span><span>{{ current.resolveBy || "-" }}</span></div>
+                <div class="meta"><span class="meta-label">处置动作</span><span>{{ current.resolveAction || "-" }}</span></div>
+                <div class="meta"><span class="meta-label">处置时间</span><span class="mono">{{ formatTime(current.resolveTime) }}</span></div>
+              </div>
+
+              <div class="desc-block">
+                <div class="block-title">失败描述</div>
+                <div class="desc-text">{{ current.description || "-" }}</div>
+              </div>
+
+              <div class="action-block">
+                <div class="block-title">
+                  <Clock :size="13" /> 可用处置动作
+                </div>
+                <div v-if="actionsLoading" class="dim">加载中...</div>
+                <div v-else-if="current.status !== 'OPEN'" class="dim">
+                  该异常单已处置，不可重复操作
+                </div>
+                <div v-else class="action-list">
+                  <button
+                    v-for="a in actions"
+                    :key="a.action"
+                    class="btn action-btn"
+                    :class="a.action === 'close' ? '' : 'btn-primary'"
+                    :disabled="resolving !== null"
+                    @click="doResolve(a)"
+                  >
+                    <Wrench v-if="a.action !== 'close'" :size="13" />
+                    {{ resolving === a.action ? "执行中..." : a.actionDesc }}
+                  </button>
+                  <div v-if="actions.length === 0" class="dim">没有可用的处置动作</div>
+                </div>
+                <div class="hint">
+                  处置动作由后端 SPI 注册，新增处置方式无需改本页面。「就地落位」需现场确认货物已在目标位。
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+  </div>
+</template>
+
+<style scoped>
+.exc-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+}
+
+.kpi-row {
+  display: flex;
+  gap: 12px;
+}
+.kpi {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.kpi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.kpi-val {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+.kpi-open .kpi-val { color: var(--danger); }
+.kpi-ok .kpi-val { color: var(--success); }
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.w-status { width: 120px; }
+.w-type { width: 130px; }
+.w-task { width: 150px; }
+.w-pos { width: 120px; }
+
+.notice {
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.notice.ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.notice.err {
+  background: var(--danger-soft, rgba(220, 38, 38, 0.12));
+  color: var(--danger);
+}
+
+.table-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.exc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.exc-table th,
+.exc-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.exc-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.exc-table tbody tr:hover {
+  background: var(--surface-3);
+}
+.mono {
+  font-family: Consolas, "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+.desc {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.dim {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.empty {
+  text-align: center;
+  padding: 40px 0 !important;
+  color: var(--text-muted);
+}
+.empty span {
+  margin-left: 6px;
+}
+.loading-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.15);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.type-chip,
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.type-chip.danger { background: var(--danger-soft, rgba(220, 38, 38, 0.12)); color: var(--danger); }
+.type-chip.warn { background: var(--warning-soft, rgba(245, 158, 11, 0.15)); color: var(--warning, #f59e0b); }
+.type-chip.info { background: var(--primary-soft, rgba(59, 130, 246, 0.15)); color: var(--primary, #3b82f6); }
+.type-chip.muted { background: var(--surface-3); color: var(--text-muted); }
+
+.status-chip.open { background: var(--danger-soft, rgba(220, 38, 38, 0.12)); color: var(--danger); }
+.status-chip.resolved { background: var(--success-soft); color: var(--success); }
+.status-chip.closed { background: var(--surface-3); color: var(--text-muted); }
+
+/* 抽屉 */
+.drawer-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  justify-content: flex-end;
+}
+.drawer {
+  width: 560px;
+  max-width: 92vw;
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+}
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+}
+.meta-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.block-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.desc-block,
+.action-block {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+.desc-text {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.action-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.action-btn {
+  justify-content: flex-start;
+}
+.hint {
+  margin-top: 10px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+</style>

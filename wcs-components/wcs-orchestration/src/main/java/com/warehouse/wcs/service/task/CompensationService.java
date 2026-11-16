@@ -2,6 +2,7 @@ package com.warehouse.wcs.service.task;
 
 import com.warehouse.wcs.model.CompensationMode;
 import com.warehouse.wcs.model.CompensationTarget;
+import com.warehouse.wcs.model.ExceptionType;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.SceneConfig;
@@ -10,6 +11,7 @@ import com.warehouse.wcs.model.StepStatus;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.model.ZoneType;
 import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
+import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.orchestration.StepBuilder;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.position.PositionService;
@@ -51,16 +53,19 @@ public class CompensationService {
     private final ObjectProvider<SceneConfigProvider> sceneConfigProvider;
     private final PositionService positionService;
     private final TaskPlanStore taskPlanStore;
+    private final ExceptionService exceptionService;
 
     /** 待补偿步骤（key=原失败 stepId）：MANUAL 模式下挂起等人工，同时防止重复发起 */
     private final Map<String, TaskStep> pendingCompensations = new ConcurrentHashMap<>();
 
     public CompensationService(ObjectProvider<SceneConfigProvider> sceneConfigProvider,
                                PositionService positionService,
-                               TaskPlanStore taskPlanStore) {
+                               TaskPlanStore taskPlanStore,
+                               ExceptionService exceptionService) {
         this.sceneConfigProvider = sceneConfigProvider;
         this.positionService = positionService;
         this.taskPlanStore = taskPlanStore;
+        this.exceptionService = exceptionService;
     }
 
     // ==================== 配置读取 ====================
@@ -269,6 +274,9 @@ public class CompensationService {
         pendingCompensations.remove(originStep.getStepId());
         taskPlanStore.onStepFailed(originStep, true);
 
+        // 补偿失败必须沉淀异常单：这是"货状态不确定"的唯一可用凭据
+        exceptionService.reportCompensationFailed(originStep, "补偿失败，需人工处理：" + reason);
+
         log.error("[补偿] 失败并降级人工（不再自动重试）: taskNo={}, stepNo=#{}, 原因={}",
                 originStep.getTaskNo(), originStep.getStepNo(), reason);
     }
@@ -281,6 +289,11 @@ public class CompensationService {
         originStep.setFailReason(appendNote(originStep.getFailReason(), note));
         pendingCompensations.remove(originStep.getStepId());
         taskPlanStore.onStepFailed(originStep, true);
+
+        // 无自动收口路径（HOLD / 无可用落点）：落人工介入单，保证异常不会被日志淹没
+        exceptionService.report(ExceptionType.MANUAL, originStep.getTaskNo(), originStep.getStepNo(),
+                originStep.getStepId(), originStep.getToPosition(),
+                originStep.getFromPosition(), originStep.getToPosition(), note);
     }
 
     private String appendNote(String origin, String note) {

@@ -1,0 +1,61 @@
+package com.warehouse.wcs.service.exception;
+
+import com.warehouse.wcs.entity.TaskExceptionEntity;
+import com.warehouse.wcs.model.CompensationTarget;
+import com.warehouse.wcs.model.ExceptionType;
+import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.task.StepExecutor;
+import com.warehouse.wcs.service.task.TaskPlanStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+/**
+ * 处置动作：退回原货位（P2-2 内置实现）。
+ *
+ * <p>货在车上时下发反向搬运回失败步骤的 from 位，事务闭环，账实不变。
+ * 这是补偿失败后最保守的收口方式。</p>
+ *
+ * <p>本动作只负责"下发"，补偿执行结果由补偿链路负责：补偿成功步骤转 COMPENSATED，
+ * 补偿失败会另行落一张 {@link ExceptionType#COMPENSATION_FAIL} 异常单。</p>
+ */
+@Component
+public class RestoreResolveHandler implements ExceptionResolveSpi {
+
+    private static final Logger log = LoggerFactory.getLogger(RestoreResolveHandler.class);
+
+    private final TaskPlanStore taskPlanStore;
+
+    private final StepExecutor stepExecutor;
+
+    public RestoreResolveHandler(TaskPlanStore taskPlanStore, StepExecutor stepExecutor) {
+        this.taskPlanStore = taskPlanStore;
+        this.stepExecutor = stepExecutor;
+    }
+
+    @Override
+    public String action() {
+        return "restore";
+    }
+
+    @Override
+    public String actionDesc() {
+        return "退回原货位";
+    }
+
+    @Override
+    public boolean support(ExceptionType type) {
+        return true;
+    }
+
+    @Override
+    public void resolve(TaskExceptionEntity exception, String params) {
+        TaskStep step = ExceptionSteps.require(taskPlanStore, exception);
+        String error = stepExecutor.compensateFailedStep(step, CompensationTarget.ORIGIN);
+        if (error != null) {
+            throw new IllegalStateException(error);
+        }
+        log.warn("[处置] 退回原货位已下发: exceptionNo={}, taskNo={}, stepNo={}",
+                exception.getExceptionNo(), exception.getTaskNo(), exception.getStepNo());
+    }
+}

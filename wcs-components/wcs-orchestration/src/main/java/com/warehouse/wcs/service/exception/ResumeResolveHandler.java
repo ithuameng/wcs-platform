@@ -1,0 +1,60 @@
+package com.warehouse.wcs.service.exception;
+
+import com.warehouse.wcs.entity.TaskExceptionEntity;
+import com.warehouse.wcs.model.ExceptionType;
+import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.task.StepExecutor;
+import com.warehouse.wcs.service.task.TaskPlanStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+/**
+ * 处置动作：断点续做（P2-2 内置实现）。
+ *
+ * <p>把失败步骤重新下发一次，任务从该步骤继续推进。货物仍在车上，
+ * 只适用于搬运未真正开始的失败（下发失败、设备离线、超时）。</p>
+ *
+ * <p>若续做再次失败，会由失败出口重新落一张异常单（stepId 已变更，不会与旧单冲突）。</p>
+ */
+@Component
+public class ResumeResolveHandler implements ExceptionResolveSpi {
+
+    private static final Logger log = LoggerFactory.getLogger(ResumeResolveHandler.class);
+
+    private final TaskPlanStore taskPlanStore;
+
+    private final StepExecutor stepExecutor;
+
+    public ResumeResolveHandler(TaskPlanStore taskPlanStore, StepExecutor stepExecutor) {
+        this.taskPlanStore = taskPlanStore;
+        this.stepExecutor = stepExecutor;
+    }
+
+    @Override
+    public String action() {
+        return "resume";
+    }
+
+    @Override
+    public String actionDesc() {
+        return "断点续做";
+    }
+
+    @Override
+    public boolean support(ExceptionType type) {
+        // 补偿类异常已发生货位变更，续做会二次搬运；人工介入类需要现场处理
+        return type != ExceptionType.COMPENSATION_FAIL && type != ExceptionType.MANUAL;
+    }
+
+    @Override
+    public void resolve(TaskExceptionEntity exception, String params) {
+        TaskStep step = ExceptionSteps.require(taskPlanStore, exception);
+        if (!step.getStatus().canRetry()) {
+            throw new IllegalStateException("步骤当前状态不可续做: " + step.getStatus().getDesc());
+        }
+        log.warn("[处置] 断点续做: exceptionNo={}, taskNo={}, stepNo={}",
+                exception.getExceptionNo(), exception.getTaskNo(), exception.getStepNo());
+        stepExecutor.retryFailedStep(step);
+    }
+}

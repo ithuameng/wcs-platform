@@ -1,0 +1,248 @@
+package com.warehouse.wcs.service.exception;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.warehouse.wcs.context.UserContext;
+import com.warehouse.wcs.entity.TaskExceptionEntity;
+import com.warehouse.wcs.mapper.TaskExceptionMapper;
+import com.warehouse.wcs.model.ExceptionStatus;
+import com.warehouse.wcs.model.ExceptionType;
+import com.warehouse.wcs.model.TaskStep;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * 任务异常单服务（P2-1）。
+ *
+ * <p>职责收敛为三件事：记录事实、查询、按 SPI 处置。具体"怎么处置"由
+ * {@link ExceptionResolveSpi} 实现决定，本类不认识任何业务动作。</p>
+ */
+@Service
+public class ExceptionService {
+
+    private static final Logger log = LoggerFactory.getLogger(ExceptionService.class);
+
+    private static final DateTimeFormatter NO_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
+
+    private static final AtomicInteger SEQ = new AtomicInteger(0);
+
+    /** 单次查询上限，防止异常单历史累积后一次拉全表 */
+    private static final int MAX_LIMIT = 500;
+
+    private final TaskExceptionMapper exceptionMapper;
+
+    private final List<ExceptionResolveSpi> handlers;
+
+    public ExceptionService(TaskExceptionMapper exceptionMapper,
+                            List<ExceptionResolveSpi> handlers) {
+        this.exceptionMapper = exceptionMapper;
+        this.handlers = handlers != null ? handlers : Collections.emptyList();
+    }
+
+    // ------------------------------------------------------------------ 记录
+
+    /**
+     * 上报异常（幂等：同一 stepId 已有 OPEN 单时直接返回既有单，不重复建）。
+     *
+     * <p>异常上报本身不允许影响主流程：内部捕获异常只记日志，
+     * 保证"落异常单失败"不会把一次步骤失败放大成线程异常。</p>
+     */
+    public TaskExceptionEntity report(ExceptionType type, String taskNo, Integer stepNo, String stepId,
+                                      String positionCode, String fromPosition, String toPosition,
+                                      String description) {
+        ExceptionType resolvedType = type != null ? type : ExceptionType.STEP_FAIL;
+        try {
+            TaskExceptionEntity existing = findOpen(stepId, taskNo);
+            if (existing != null) {
+                return existing;
+            }
+            TaskExceptionEntity entity = new TaskExceptionEntity();
+            entity.setExceptionNo(nextNo());
+            entity.setTaskNo(taskNo);
+            entity.setStepNo(stepNo);
+            entity.setStepId(stepId);
+            entity.setType(resolvedType.name());
+            entity.setPositionCode(positionCode);
+            entity.setFromPosition(fromPosition);
+            entity.setToPosition(toPosition);
+            entity.setDescription(description);
+            entity.setStatus(ExceptionStatus.OPEN.name());
+            exceptionMapper.insert(entity);
+            log.warn("[异常单] 新建 {} type={} taskNo={} stepNo={} pos={} desc={}",
+                    entity.getExceptionNo(), resolvedType, taskNo, stepNo, positionCode, description);
+            return entity;
+        } catch (Exception e) {
+            log.error("[异常单] 上报失败（不影响主流程） taskNo={} stepNo={} type={}", taskNo, stepNo, resolvedType, e);
+            return null;
+        }
+    }
+
+    /** 步骤失败上报（类型由失败原因保守推断） */
+    public TaskExceptionEntity reportStepFailed(TaskStep step, String reason) {
+        if (step == null) {
+            return null;
+        }
+        return report(ExceptionType.fromReason(reason), step.getTaskNo(), step.getStepNo(), step.getStepId(),
+                step.getToPosition(), step.getFromPosition(), step.getToPosition(),
+                reason != null ? reason : "步骤执行失败");
+    }
+
+    /** 补偿链路异常上报（补偿失败/无落点等），统一归 COMPENSATION_FAIL */
+    public TaskExceptionEntity reportCompensationFailed(TaskStep step, String reason) {
+        if (step == null) {
+            return null;
+        }
+        return report(ExceptionType.COMPENSATION_FAIL, step.getTaskNo(), step.getStepNo(), step.getStepId(),
+                step.getToPosition(), step.getFromPosition(), step.getToPosition(),
+                reason != null ? reason : "补偿执行失败");
+    }
+
+    // ------------------------------------------------------------------ 查询
+
+    public TaskExceptionEntity getByNo(String exceptionNo) {
+        if (exceptionNo == null || exceptionNo.trim().isEmpty()) {
+            return null;
+        }
+        return exceptionMapper.selectOne(new LambdaQueryWrapper<TaskExceptionEntity>()
+                .eq(TaskExceptionEntity::getExceptionNo, exceptionNo.trim()));
+    }
+
+    public List<TaskExceptionEntity> list(String status, String type, String taskNo, String positionCode, int limit) {
+        int safeLimit = limit <= 0 ? 100 : Math.min(limit, MAX_LIMIT);
+        LambdaQueryWrapper<TaskExceptionEntity> wrapper = new LambdaQueryWrapper<>();
+        if (status != null && !status.trim().isEmpty()) {
+            wrapper.eq(TaskExceptionEntity::getStatus, status.trim().toUpperCase());
+        }
+        if (type != null && !type.trim().isEmpty()) {
+            wrapper.eq(TaskExceptionEntity::getType, type.trim().toUpperCase());
+        }
+        if (taskNo != null && !taskNo.trim().isEmpty()) {
+            wrapper.eq(TaskExceptionEntity::getTaskNo, taskNo.trim());
+        }
+        if (positionCode != null && !positionCode.trim().isEmpty()) {
+            wrapper.eq(TaskExceptionEntity::getPositionCode, positionCode.trim());
+        }
+        wrapper.orderByDesc(TaskExceptionEntity::getId).last("LIMIT " + safeLimit);
+        return exceptionMapper.selectList(wrapper);
+    }
+
+    public long countOpen() {
+        Long n = exceptionMapper.selectCount(new LambdaQueryWrapper<TaskExceptionEntity>()
+                .eq(TaskExceptionEntity::getStatus, ExceptionStatus.OPEN.name()));
+        return n != null ? n : 0L;
+    }
+
+    private TaskExceptionEntity findOpen(String stepId, String taskNo) {
+        LambdaQueryWrapper<TaskExceptionEntity> wrapper = new LambdaQueryWrapper<TaskExceptionEntity>()
+                .eq(TaskExceptionEntity::getStatus, ExceptionStatus.OPEN.name());
+        if (stepId != null && !stepId.trim().isEmpty()) {
+            wrapper.eq(TaskExceptionEntity::getStepId, stepId);
+        } else if (taskNo != null && !taskNo.trim().isEmpty()) {
+            wrapper.eq(TaskExceptionEntity::getTaskNo, taskNo);
+        } else {
+            return null;
+        }
+        List<TaskExceptionEntity> list = exceptionMapper.selectList(wrapper.last("LIMIT 1"));
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    // ------------------------------------------------------------------ 处置
+
+    /**
+     * 查询某异常单当前可用的处置动作（仅返回 support 该类型的实现）。
+     */
+    public List<Map<String, Object>> availableActions(String exceptionNo) {
+        TaskExceptionEntity entity = getByNo(exceptionNo);
+        if (entity == null) {
+            throw new IllegalArgumentException("异常单不存在: " + exceptionNo);
+        }
+        ExceptionType type = ExceptionType.fromOrDefault(entity.getType());
+        List<Map<String, Object>> actions = new ArrayList<>();
+        for (ExceptionResolveSpi handler : handlers) {
+            if (handler.support(type)) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("action", handler.action());
+                item.put("actionDesc", handler.actionDesc());
+                actions.add(item);
+            }
+        }
+        // 关闭是任何异常单都具备的动作，由本类直接处理，不走 SPI
+        Map<String, Object> close = new LinkedHashMap<>();
+        close.put("action", "close");
+        close.put("actionDesc", "关闭（无需处置）");
+        actions.add(close);
+        return actions;
+    }
+
+    /**
+     * 处置异常单：执行 SPI 动作，成功后置 RESOLVED 并留痕。
+     *
+     * <p>处置失败时不改状态（保持 OPEN），异常继续抛出由调用方提示。</p>
+     */
+    public TaskExceptionEntity resolve(String exceptionNo, String action, String params, String operator) {
+        TaskExceptionEntity entity = require(exceptionNo);
+        if (!ExceptionStatus.OPEN.name().equals(entity.getStatus())) {
+            throw new IllegalStateException("异常单已处置或已关闭: " + exceptionNo);
+        }
+        if (action == null || action.trim().isEmpty()) {
+            throw new IllegalArgumentException("处置动作不能为空");
+        }
+        String act = action.trim();
+
+        if ("close".equalsIgnoreCase(act)) {
+            return markResolved(entity, act, operator, "已关闭");
+        }
+
+        ExceptionType type = ExceptionType.fromOrDefault(entity.getType());
+        ExceptionResolveSpi handler = handlers.stream()
+                .filter(h -> act.equalsIgnoreCase(h.action()) && h.support(type))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "异常类型 " + type + " 不支持处置动作: " + act));
+
+        handler.resolve(entity, params);
+        return markResolved(entity, act, operator, handler.actionDesc());
+    }
+
+    private TaskExceptionEntity markResolved(TaskExceptionEntity entity, String action,
+                                             String operator, String actionDesc) {
+        entity.setStatus(ExceptionStatus.RESOLVED.name());
+        entity.setResolveAction(action);
+        entity.setResolveBy(resolveOperator(operator));
+        entity.setResolveTime(LocalDateTime.now());
+        exceptionMapper.updateById(entity);
+        log.info("[异常单] {} 处置完成 action={}({}) by={}",
+                entity.getExceptionNo(), action, actionDesc, entity.getResolveBy());
+        return entity;
+    }
+
+    private TaskExceptionEntity require(String exceptionNo) {
+        TaskExceptionEntity entity = getByNo(exceptionNo);
+        if (entity == null) {
+            throw new IllegalArgumentException("异常单不存在: " + exceptionNo);
+        }
+        return entity;
+    }
+
+    private String resolveOperator(String operator) {
+        if (operator != null && !operator.trim().isEmpty()) {
+            return operator.trim();
+        }
+        String ctx = UserContext.get();
+        return ctx != null && !ctx.trim().isEmpty() ? ctx : "system";
+    }
+
+    private String nextNo() {
+        int seq = Math.abs(SEQ.getAndIncrement() % 1000);
+        return "EXC" + LocalDateTime.now().format(NO_FMT) + String.format("%03d", seq);
+    }
+}

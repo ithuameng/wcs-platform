@@ -2,6 +2,7 @@ package com.warehouse.wcs.service.task;
 
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
+import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.task.step.DispatchHandler;
@@ -57,6 +58,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     private final StepKindRegistry stepKindRegistry;
     private final SignalWaitManager signalWaitManager;
     private final CompensationService compensationService;
+    private final ExceptionService exceptionService;
 
     /** S2 双路径开关：true=按 kind 分发到 StepRuntime 插件；false=本类老路径（原逻辑不动） */
     @org.springframework.beans.factory.annotation.Value("${feature.step-runtime.enabled:false}")
@@ -102,6 +104,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                         StepKindRegistry stepKindRegistry,
                         SignalWaitManager signalWaitManager,
                         CompensationService compensationService,
+                        ExceptionService exceptionService,
                         ValidateHandler validateHandler,
                         LockHandler lockHandler,
                         DispatchHandler dispatchHandler) {
@@ -112,6 +115,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         this.stepKindRegistry = stepKindRegistry;
         this.signalWaitManager = signalWaitManager;
         this.compensationService = compensationService;
+        this.exceptionService = exceptionService;
 
         // 硬编码注册顺序，不搞动态加载
         List<StepHandler> chain = new ArrayList<>(3);
@@ -615,6 +619,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         }
 
         taskPlanStore.onStepFailed(step);
+        // 所有失败统一沉淀异常单（不再只是任务表上的一个 FAILED 状态）
+        exceptionService.reportStepFailed(step, reason);
         releaseAgv(step);
         // 任务失败补偿：本任务内已释放 FROM 位的位置重新锁定，防止"状态已置空但物理未完成"
         // 的位置被后续任务的预分配误选中（现场事故：TSK261013000071 失败后
@@ -644,6 +650,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         if (!mode.isAuto()) {
             // MANUAL：挂起等人工选择去向，AGV 许可保持占用
             log.warn("[补偿] 等待人工选择去向: taskNo={}, stepNo=#{}", step.getTaskNo(), step.getStepNo());
+            exceptionService.reportStepFailed(step, step.getFailReason());
             return;
         }
 
@@ -809,6 +816,10 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         TaskStep compStep = compensationService.build(
                 taskPlanStore.getPlan(step.getTaskNo()), step, target);
         if (compStep == null) {
+            // 异常区满/无可用落点：人工发起补偿也走不通，必须留单
+            exceptionService.report(ExceptionType.MANUAL, step.getTaskNo(), step.getStepNo(), step.getStepId(),
+                    step.getToPosition(), step.getFromPosition(), step.getToPosition(),
+                    "人工补偿无可用落点（异常区已满或未配置）");
             return "构建补偿任务失败（无可用的异常区库位）";
         }
         // 人工补偿：若此前已释放过 AGV 许可（NONE 路径），标记复位以重新占用
@@ -818,6 +829,57 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         dispatchCompensation(compStep, step);
         log.warn("[补偿] 人工发起: taskNo={}, stepNo=#{}, 落点={}",
                 step.getTaskNo(), step.getStepNo(), target.getDesc());
+        return null;
+    }
+
+    /**
+     * 人工处置「就地落位」：确认货物已经在目标位上，直接记账收口，不再下发搬运。
+     *
+     * <p>适用场景：放货动作实际完成但回调丢失/超时，货已物理到位，重发搬运反而会撞货。
+     * 这是人工确认通道，由操作员目视确认后触发。</p>
+     *
+     * @return null=已受理；非 null=拒绝原因
+     */
+    public String localizeFailedStep(TaskStep step) {
+        if (step == null) {
+            return "步骤不存在";
+        }
+        if (!step.getStatus().isFailed()) {
+            return "只有 FAILED 状态可以就地落位，当前状态=" + step.getStatus().getDesc();
+        }
+        if (!isPickupDone(step)) {
+            return "取货未完成（货未在车上），无法就地落位";
+        }
+        if (step.getToPosition() == null) {
+            return "目标位置缺失，无法就地落位";
+        }
+        Position toPos = positionService.getPosition(step.getToPosition());
+        if (toPos == null) {
+            return "目标库位不存在: " + step.getToPosition();
+        }
+
+        // 目标位已有货：说明货确实到位（或已被占用），只做状态收口，不重复记账覆盖
+        boolean alreadyLoaded = toPos.getState() == PositionState.HAS_RACK_GOODS;
+        if (!alreadyLoaded) {
+            PositionState after = step.getAfterToState() != null
+                    ? step.getAfterToState() : PositionState.HAS_RACK_GOODS;
+            if (step.getPalletCode() != null) {
+                positionService.setPalletCode(step.getToPosition(), step.getPalletCode());
+            }
+            boolean released = positionService.unlockPosition(
+                    step.getToPosition(), after, step.lockToken(step.getToPosition()));
+            if (!released) {
+                positionService.updateState(step.getToPosition(), after);
+            }
+            log.info("TO位 {} → {}（就地落位记账）", step.getToPosition(), after.getDesc());
+        }
+
+        step.setAgvReleased(false);
+        step.setStatus(StepStatus.COMPENSATED);
+        taskPlanStore.onStepCompensated(step);
+        releaseAgv(step);
+        log.warn("[补偿] 就地落位完成: taskNo={}, stepNo=#{}, to={}, 已在该位={}",
+                step.getTaskNo(), step.getStepNo(), step.getToPosition(), alreadyLoaded);
         return null;
     }
 

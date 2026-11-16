@@ -111,6 +111,42 @@ CREATE TABLE `t_audit_log`  (
 -- ----------------------------
 
 -- ----------------------------
+-- Table structure for t_task_exception
+-- ----------------------------
+DROP TABLE IF EXISTS `t_task_exception`;
+CREATE TABLE `t_task_exception`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `exception_no` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '异常单号，唯一',
+  `task_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '任务单号',
+  `step_no` int(11) NULL DEFAULT NULL COMMENT '步骤序号',
+  `step_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '步骤唯一ID',
+  `type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '异常类型: DISPATCH_FAIL/DEVICE_OFFLINE/PICK_FAIL/DROP_FAIL/LOCK_CONFLICT/TIMEOUT/COMPENSATION_FAIL/STEP_FAIL/MANUAL',
+  `position_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '受影响库位',
+  `from_position` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '失败步骤源位置',
+  `to_position` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '失败步骤目标位置',
+  `description` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '失败描述（原始 failReason）',
+  `status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'OPEN' COMMENT '状态: OPEN/RESOLVED/CLOSED',
+  `resolve_action` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '处置动作: resume/restore/localize/close',
+  `resolve_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '处置人',
+  `resolve_time` datetime(0) NULL DEFAULT NULL COMMENT '处置时间',
+  `create_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_exception_no`(`exception_no`) USING BTREE,
+  INDEX `idx_exc_task_no`(`task_no`) USING BTREE,
+  INDEX `idx_exc_step_id`(`step_id`) USING BTREE,
+  INDEX `idx_exc_status`(`status`) USING BTREE,
+  INDEX `idx_exc_type`(`type`) USING BTREE,
+  INDEX `idx_exc_create_time`(`create_time`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务异常单' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_task_exception
+-- ----------------------------
+
+-- ----------------------------
 -- Table structure for t_location
 -- ----------------------------
 DROP TABLE IF EXISTS `t_location`;

@@ -1,0 +1,69 @@
+import http from "./http";
+import { unwrap } from "./http";
+
+/** 异常单（P2-1） */
+export interface TaskExceptionItem {
+  id: number;
+  exceptionNo: string;
+  taskNo: string;
+  stepNo: number | null;
+  stepId: string | null;
+  type: string;
+  positionCode: string | null;
+  fromPosition: string | null;
+  toPosition: string | null;
+  description: string | null;
+  status: "OPEN" | "RESOLVED" | "CLOSED" | string;
+  resolveAction: string | null;
+  resolveBy: string | null;
+  resolveTime: string | null;
+  createBy: string | null;
+  createTime: string | null;
+}
+
+/** 处置动作（由后端 SPI 实现自注册） */
+export interface ResolveActionItem {
+  action: string;
+  actionDesc: string;
+}
+
+export interface ExceptionListResult {
+  total: number;
+  rows: TaskExceptionItem[];
+  openCount: number;
+}
+
+/** 异常单列表 */
+export async function listExceptions(params: Record<string, any>): Promise<ExceptionListResult> {
+  const r: any = await http.get("/exceptions", { params }).then(unwrap);
+  return {
+    total: r?.total ?? 0,
+    rows: Array.isArray(r?.rows) ? (r.rows as TaskExceptionItem[]) : [],
+    openCount: r?.openCount ?? 0,
+  };
+}
+
+/** 待处置数量 */
+export async function getExceptionSummary(): Promise<number> {
+  const r: any = await http.get("/exceptions/summary").then(unwrap);
+  return r?.openCount ?? 0;
+}
+
+/** 某异常单可用的处置动作 */
+export async function getExceptionActions(exceptionNo: string): Promise<ResolveActionItem[]> {
+  const r: any = await http.get(`/exceptions/${encodeURIComponent(exceptionNo)}/actions`).then(unwrap);
+  return Array.isArray(r) ? (r as ResolveActionItem[]) : [];
+}
+
+/** 执行处置 */
+export async function resolveException(
+  exceptionNo: string,
+  action: string,
+  params?: string
+): Promise<TaskExceptionItem> {
+  return http
+    .post(`/exceptions/${encodeURIComponent(exceptionNo)}/resolve`, null, {
+      params: { action, ...(params ? { params } : {}) },
+    })
+    .then(unwrap);
+}

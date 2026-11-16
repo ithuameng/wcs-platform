@@ -47,6 +47,7 @@ public class AuditLogAspect {
     private static final Map<String, String> MODULE_NAMES = Map.ofEntries(
             Map.entry("Auth", "系统登录"),
             Map.entry("RegisterCode", "注册码管理"),
+            Map.entry("Exception", "异常中心"),
             Map.entry("Dashboard", "监控看板"),
             Map.entry("OpsTask", "任务操作"),
             Map.entry("ZoneType", "库区类型"),
