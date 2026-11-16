@@ -277,14 +277,17 @@ public class CompensationService {
     }
 
     /**
-     * 补偿完成后，取消计划内尚未派发的后续步骤（PENDING/BLOCKED）。
+     * 步骤收口（补偿完成或就地落位）后，取消计划内尚未派发的后续步骤（PENDING/BLOCKED）。
      *
      * <p>只取消未派发的步骤——EXECUTING/SUSPENDED 可能已在车辆上，需人工裁决，
      * 不在此自动处理。失败步骤本身及之前的步骤不受影响。
      * 取消仅持久化（{@link TaskPlanStore#onStepCancelled}），不触发 WMS 回调——
      * 对外语义仍是 FAILED（onStepCompensated 已回传）。</p>
+     *
+     * <p>public：就地落位（{@code StepExecutor#localizeFailedStep}）与补偿完成走
+     * 同样的收尾，防止多步骤任务的后续步骤变成僵尸任务。</p>
      */
-    private void cancelRemainingSteps(TaskStep originStep) {
+    public void cancelRemainingSteps(TaskStep originStep) {
         try {
             TaskPlan plan = taskPlanStore.getPlan(originStep.getTaskNo());
             if (plan == null || plan.getAllSteps() == null) {

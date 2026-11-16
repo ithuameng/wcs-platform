@@ -487,7 +487,8 @@ function formatTime(raw: string | null) {
 .exc-table th,
 .exc-table td {
   padding: 8px 10px;
-  text-align: left;
+  text-align: center;
+  vertical-align: middle;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -506,6 +507,37 @@ function formatTime(raw: string | null) {
 .mono {
   font-family: Consolas, "Courier New", monospace;
   font-variant-numeric: tabular-nums;
+}
+/* 行内操作按钮：紧凑软底胶囊。全局 .btn 是 34px 高的大按钮，
+   直接放进表格行显得笨重，且全局没有 .btn-sm，这里统一收小重做 */
+.exc-table .btn {
+  height: 26px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  gap: 5px;
+}
+/* 处置（OPEN 待处置）：主色软底，无描边，悬停实心 */
+.exc-table .btn.btn-primary {
+  background: var(--primary-soft, rgba(59, 130, 246, 0.12));
+  color: var(--primary);
+  border-color: transparent;
+  font-weight: 600;
+}
+.exc-table .btn.btn-primary:hover {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+}
+/* 详情（已处置/已关闭）：幽灵描边 */
+.exc-table .btn:not(.btn-primary) {
+  color: var(--text-muted);
+  background: transparent;
+}
+.exc-table .btn:not(.btn-primary):hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft, rgba(59, 130, 246, 0.1));
 }
 .num {
   font-variant-numeric: tabular-nums;

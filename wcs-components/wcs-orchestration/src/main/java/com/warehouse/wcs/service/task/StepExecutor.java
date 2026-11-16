@@ -1092,6 +1092,31 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         step.setStatus(StepStatus.COMPENSATED);
         taskPlanStore.onStepCompensated(step);
         releaseAgv(step);
+
+        // FROM 位收口：就地落位的前提是取货已完成（上方守卫），货确定在目标位，
+        // 源位必然已空。失败路径（compensateReleasedPositions / TO解锁失败回滚）
+        // 曾把 FROM 位回锁"待核对"，此处账已平，锁一并释放，避免源位永久锁定。
+        if (step.getFromPosition() != null && !step.getFromPosition().equals(step.getToPosition())) {
+            try {
+                Position fromPos = positionService.getPosition(step.getFromPosition());
+                if (fromPos != null && step.getTaskNo().equals(fromPos.getLockedByTask())) {
+                    PositionState fromState = step.getAfterFromState() != null
+                            ? step.getAfterFromState() : PositionState.FREE;
+                    positionService.unlockPosition(step.getFromPosition(), fromState,
+                            step.lockToken(step.getFromPosition()));
+                    log.info("FROM位 {} → {}（就地落位释放待核对锁）",
+                            step.getFromPosition(), fromState.getDesc());
+                }
+            } catch (Exception e) {
+                log.warn("[补偿] 就地落位释放FROM位失败: {} taskNo={}",
+                        step.getFromPosition(), step.getTaskNo(), e);
+            }
+        }
+        // 登记摘除：FROM 锁已在本方法内定向释放，任务后续收尾不再重复处理
+        compensatedSteps.remove(step.getStepId());
+        // 与补偿完成同口径：取消计划内未派发的后续步骤，避免僵尸任务
+        compensationService.cancelRemainingSteps(step);
+
         log.warn("[补偿] 就地落位完成: taskNo={}, stepNo=#{}, to={}, 已在该位={}",
                 step.getTaskNo(), step.getStepNo(), step.getToPosition(), alreadyLoaded);
         return null;
