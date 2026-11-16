@@ -11,6 +11,10 @@ import {
   previewGenerateLocations,
   importLocations,
   getZoneTypes,
+  getLocationLocks,
+  lockLocation,
+  releaseLocationLock,
+  releaseLocationLocks,
 } from "@/api/ops";
 import {
   Position,
@@ -20,6 +24,9 @@ import {
   LocationForm,
   BatchGenerateForm,
   type ZoneTypeRecord,
+  type LocationLockRecord,
+  LOCATION_LOCK_TYPE_OPTIONS,
+  LOCK_RELEASE_MODE_OPTIONS,
 } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -170,12 +177,15 @@ function normalizeStates(raw: unknown): PositionState[] {
 
 const availableStates = computed(() => {
   const zt = zoneTypes.value.find((z) => z.zoneCode === form.zone);
+  // P4-3：LOCKED 只能由任务 casLock 产生，人工改/建一律不给选项（后端同样拒绝）。
+  // 要冻结库位请用「业务锁」，它自带释放条件，不会造出解不掉的无主锁。
+  const withoutLocked = stateOrder.filter((s) => s !== "LOCKED");
   if (zt && zt.allowedStates) {
     const allowed = normalizeStates(zt.allowedStates);
-    return stateOrder.filter((s) => allowed.includes(s));
+    return withoutLocked.filter((s) => allowed.includes(s));
   }
   // 兼容旧硬编码兜底
-  let states = stateOrder;
+  let states = withoutLocked;
   if (form.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
   else if (form.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
   return states;
@@ -290,6 +300,123 @@ async function submitGen() {
     genOpen.value = false;
     refresh();
   } else toast(res.message || "生成失败", "err");
+}
+
+// ============ 库位业务锁（P4-3） ============
+const lockOpen = ref(false);
+const lockTarget = ref("");
+const lockItems = ref<LocationLockRecord[]>([]);
+const lockBusy = ref(false);
+const lockSubmitting = ref(false);
+const lockForm = reactive({
+  lockType: "QC" as string,
+  lockReason: "",
+  releaseMode: "MANUAL" as string,
+  releaseMinutes: 1440,
+});
+
+function fmtTs(ms: number | null): string {
+  return ms ? new Date(ms).toLocaleString() : "—";
+}
+
+async function openLockDialog(p: Position) {
+  lockTarget.value = p.code;
+  lockItems.value = [];
+  Object.assign(lockForm, { lockType: "QC", lockReason: "", releaseMode: "MANUAL", releaseMinutes: 1440 });
+  lockOpen.value = true;
+  await loadLocks();
+}
+
+async function loadLocks() {
+  if (!lockTarget.value) return;
+  lockBusy.value = true;
+  try {
+    lockItems.value = await getLocationLocks(lockTarget.value);
+  } catch (e: any) {
+    toast(e?.message || "查询业务锁失败", "err");
+  } finally {
+    lockBusy.value = false;
+  }
+}
+
+async function submitLock() {
+  if (lockSubmitting.value) return;
+  const payload: {
+    lockType: string;
+    lockReason?: string;
+    releaseMode: string;
+    releaseMinutes?: number;
+  } = {
+    lockType: lockForm.lockType,
+    releaseMode: lockForm.releaseMode,
+    lockReason: lockForm.lockReason.trim() || undefined,
+  };
+  if (lockForm.releaseMode === "TIME") {
+    if (!lockForm.releaseMinutes || lockForm.releaseMinutes <= 0) {
+      toast("请填写有效的释放时长（分钟）", "err");
+      return;
+    }
+    payload.releaseMinutes = lockForm.releaseMinutes;
+  }
+  lockSubmitting.value = true;
+  try {
+    const res = await lockLocation(lockTarget.value, payload);
+    if (res.success) {
+      toast(res.message || "已加业务锁", "ok");
+      await loadLocks();
+      refresh();
+    } else {
+      toast(res.message || "加锁失败", "err");
+    }
+  } catch (e: any) {
+    toast(e?.message || "加锁失败", "err");
+  } finally {
+    lockSubmitting.value = false;
+  }
+}
+
+async function releaseOne(lock: LocationLockRecord) {
+  const yes = await confirm({
+    title: "解除业务锁",
+    message: `确认解除库位 ${lock.locationCode} 的「${lock.lockTypeDesc}」锁？解除后该库位会立刻恢复可派单。`,
+    danger: true,
+    confirmText: "解除",
+  });
+  if (!yes) return;
+  try {
+    const res = await releaseLocationLock(lock.lockId);
+    if (res.success) {
+      toast(res.message || "已解除", "ok");
+      await loadLocks();
+      refresh();
+    } else {
+      toast(res.message || "解除失败", "err");
+    }
+  } catch (e: any) {
+    toast(e?.message || "解除失败", "err");
+  }
+}
+
+async function releaseAllLocks() {
+  const yes = await confirm({
+    title: "解除全部业务锁",
+    message: `确认解除库位 ${lockTarget.value} 的全部业务锁？解除后该库位会立刻恢复可派单。`,
+    danger: true,
+    confirmText: "全部解除",
+  });
+  if (!yes) return;
+  try {
+    const res = await releaseLocationLocks(lockTarget.value);
+    if (res.success) {
+      toast(res.message || "已解除", "ok");
+      await loadLocks();
+      refresh();
+    } else {
+      toast(res.message || "解除失败", "err");
+    }
+  } catch (e: any) {
+    toast(e?.message || "解除失败", "err");
+  }
 }
 
 // ============ 危险操作二次确认 ============
@@ -617,12 +744,16 @@ onMounted(() => {
             <td class="num">{{ p.level ?? "—" }}</td>
             <td>
               <span class="badge" :class="'s-' + p.state.toLowerCase()">{{ p.statusText }}</span>
+              <span v-if="p.businessLock" class="badge biz" :title="'业务锁：' + p.businessLock">
+                {{ p.businessLock }}
+              </span>
             </td>
             <td class="mono small">{{ p.lockTask || "—" }}</td>
             <td class="mono small">{{ p.preLockState ? (POSITION_STATE_TEXT[p.preLockState as PositionState] ?? p.preLockState) : "—" }}</td>
             <td class="mono small">{{ p.trayCode || "—" }}</td>
             <td class="op">
               <button class="btn-mini" @click="openEdit(p)">编辑</button>
+              <button class="btn-mini" :class="{ 'biz-on': !!p.businessLock }" @click="openLockDialog(p)">业务锁</button>
               <button class="btn-mini danger" @click="askUnlock(p)">解锁</button>
               <button class="btn-mini danger" @click="askDelete(p)">删除</button>
             </td>
@@ -652,6 +783,76 @@ onMounted(() => {
         下一页
       </button>
     </div>
+
+    <!-- 库位业务锁 -->
+    <Drawer v-model:open="lockOpen" :title="'业务锁 · ' + lockTarget">
+      <div class="form">
+        <div class="lock-hint">
+          业务锁与任务锁相互独立：被业务锁的库位不再接受任何新任务派单，在途任务照常跑完。
+          质检扣留 / 人工挂起的库位状态可能仍显示为空闲或有货 —— 看状态位是看不出来的。
+        </div>
+
+        <div class="lock-form">
+          <div class="row2">
+            <label class="fld">
+              <span>锁类型</span>
+              <select v-model="lockForm.lockType" class="select">
+                <option v-for="t in LOCATION_LOCK_TYPE_OPTIONS" :key="t.code" :value="t.code" :title="t.hint">
+                  {{ t.label }}
+                </option>
+              </select>
+            </label>
+            <label class="fld">
+              <span>释放方式</span>
+              <select v-model="lockForm.releaseMode" class="select">
+                <option v-for="m in LOCK_RELEASE_MODE_OPTIONS" :key="m.code" :value="m.code">
+                  {{ m.label }}
+                </option>
+              </select>
+            </label>
+          </div>
+          <div class="row2">
+            <label class="fld">
+              <span>锁原因</span>
+              <input v-model="lockForm.lockReason" class="inp" placeholder="如 质检待判定 / 客户退货待处理" />
+            </label>
+            <label v-if="lockForm.releaseMode === 'TIME'" class="fld">
+              <span>释放时长（分钟）</span>
+              <input v-model.number="lockForm.releaseMinutes" class="inp" type="number" min="1" />
+            </label>
+          </div>
+          <div class="lock-actions">
+            <button class="btn-mini primary" :disabled="lockSubmitting" @click="submitLock()">加锁</button>
+          </div>
+        </div>
+
+        <div class="lock-list">
+          <div class="lock-list-head">
+            <span>当前业务锁（{{ lockItems.length }}）</span>
+            <button v-if="lockItems.length" class="btn-mini ghost" @click="releaseAllLocks()">全部解除</button>
+          </div>
+          <div v-if="lockBusy" class="muted">加载中…</div>
+          <div v-else-if="lockItems.length === 0" class="muted">该库位当前没有业务锁</div>
+          <div v-for="l in lockItems" :key="l.lockId" class="lock-item">
+            <div class="lock-item-main">
+              <span class="badge biz">{{ l.lockTypeDesc }}</span>
+              <span class="lock-reason">{{ l.lockReason || "—" }}</span>
+              <button class="btn-mini danger" @click="releaseOne(l)">解除</button>
+            </div>
+            <div class="lock-item-sub">
+              <span>{{ l.releaseDesc }}</span>
+              <span>·</span>
+              <span>{{ l.lockedBy || "系统" }}</span>
+              <span>·</span>
+              <span>{{ fmtTs(l.createdAt) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn-mini ghost" @click="lockOpen = false">关闭</button>
+      </template>
+    </Drawer>
 
     <!-- 新增/编辑抽屉 -->
     <Drawer v-model:open="drawerOpen">
@@ -1097,6 +1298,73 @@ onMounted(() => {
 .badge.s-locked {
   background: rgba(245, 158, 11, 0.15);
   color: #fbbf24;
+}
+/* 业务锁徽章：与状态徽章用不同色系，避免被误读成"另一个状态" */
+.badge.biz {
+  margin-left: 6px;
+  background: rgba(168, 85, 247, 0.15);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.35);
+}
+.btn-mini.biz-on {
+  border-color: rgba(168, 85, 247, 0.55);
+  color: #c084fc;
+}
+.lock-hint {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  background: rgba(168, 85, 247, 0.08);
+  border-left: 3px solid rgba(168, 85, 247, 0.5);
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.lock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+.lock-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.lock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lock-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.lock-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+.lock-item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lock-reason {
+  flex: 1;
+  font-size: 13px;
+}
+.lock-item-sub {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 .pager {
   display: flex;

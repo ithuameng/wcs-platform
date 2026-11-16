@@ -7,6 +7,7 @@ import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,11 +25,13 @@ public class ResumeResolveHandler implements ExceptionResolveSpi {
 
     private final TaskPlanStore taskPlanStore;
 
-    private final StepExecutor stepExecutor;
+    /** 延迟解析：见 LocalizeResolveHandler 同类说明（构造器循环导致 Boot 3 启动失败） */
+    private final ObjectProvider<StepExecutor> stepExecutorProvider;
 
-    public ResumeResolveHandler(TaskPlanStore taskPlanStore, StepExecutor stepExecutor) {
+    public ResumeResolveHandler(TaskPlanStore taskPlanStore,
+                                ObjectProvider<StepExecutor> stepExecutorProvider) {
         this.taskPlanStore = taskPlanStore;
-        this.stepExecutor = stepExecutor;
+        this.stepExecutorProvider = stepExecutorProvider;
     }
 
     @Override
@@ -55,6 +58,6 @@ public class ResumeResolveHandler implements ExceptionResolveSpi {
         }
         log.warn("[处置] 断点续做: exceptionNo={}, taskNo={}, stepNo={}",
                 exception.getExceptionNo(), exception.getTaskNo(), exception.getStepNo());
-        stepExecutor.retryFailedStep(step);
+        stepExecutorProvider.getObject().retryFailedStep(step);
     }
 }

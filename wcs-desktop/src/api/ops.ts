@@ -18,6 +18,7 @@ import type {
   TaskCreateRequest,
   ZoneTypeRecord,
   UnownedLockCheckStatus,
+  LocationLockRecord,
 } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
 
@@ -57,6 +58,7 @@ function normalizePosition(p: PositionRaw): Position {
     lockTask: p.lockedByTask ?? null,
     preLockState: p.preLockState ?? null,
     trayCode: p.palletCode ?? null,
+    businessLock: p.businessLock ?? null,
   };
 }
 
@@ -109,6 +111,51 @@ export function forceUnlockLocation(code: string): Promise<OpResult> {
 /** 一键初始化全部库位（危险操作） */
 export function initializeLocations(): Promise<OpResult> {
   return http.post("/ops/locations/initialize").then((r) => r.data);
+}
+
+// ===== 库位业务锁（P4-3） =====
+
+/** 查询某库位的业务锁 */
+export async function getLocationLocks(code: string): Promise<LocationLockRecord[]> {
+  const r: any = await http
+    .get(`/ops/locations/${encodeURIComponent(code)}/locks`)
+    .then(unwrap);
+  return r.locks ?? [];
+}
+
+/** 查询全部业务锁（锁管理列表） */
+export async function getAllLocationLocks(): Promise<LocationLockRecord[]> {
+  const r: any = await http.get("/ops/location-locks").then(unwrap);
+  return r.locks ?? [];
+}
+
+/** 加业务锁 */
+export function lockLocation(
+  code: string,
+  payload: {
+    lockType: string;
+    lockReason?: string;
+    releaseMode?: string;
+    releaseMinutes?: number;
+    lockRef?: string;
+  },
+): Promise<OpResult & { lock?: LocationLockRecord }> {
+  return http.post(`/ops/locations/${encodeURIComponent(code)}/locks`, payload).then((r) => r.data);
+}
+
+/** 按 lockId 解除业务锁 */
+export function releaseLocationLock(lockId: string): Promise<OpResult> {
+  return http
+    .post(`/ops/location-locks/${encodeURIComponent(lockId)}/release`)
+    .then((r) => r.data);
+}
+
+/** 按库位解除业务锁（lockType 可选，缺省解全部） */
+export function releaseLocationLocks(code: string, lockType?: string): Promise<OpResult> {
+  const params = lockType ? { lockType } : undefined;
+  return http
+    .post(`/ops/locations/${encodeURIComponent(code)}/locks/release`, null, { params })
+    .then((r) => r.data);
 }
 
 /** 按规则批量生成库位 */

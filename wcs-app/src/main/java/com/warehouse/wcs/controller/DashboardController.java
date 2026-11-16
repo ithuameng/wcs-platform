@@ -1,8 +1,10 @@
 package com.warehouse.wcs.controller;
 
 import com.warehouse.wcs.constant.TaskSource;
+import com.warehouse.wcs.context.UserContext;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
+import com.warehouse.wcs.service.position.LocationLockService;
 import com.warehouse.wcs.service.position.LocationManageService;
 import com.warehouse.wcs.service.position.UnownedLockChecker;
 import com.warehouse.wcs.service.position.PositionService;
@@ -67,6 +69,7 @@ public class DashboardController {
     private final UnownedLockChecker unownedLockChecker;
     private final StepKindRegistry stepKindRegistry;
     private final StepTimeoutWatchdog stepTimeoutWatchdog;
+    private final LocationLockService locationLockService;
 
     private static final Logger log = LoggerFactory.getLogger(DashboardController.class);
 
@@ -90,7 +93,8 @@ public class DashboardController {
                                StepExecutor stepExecutor,
                                UnownedLockChecker unownedLockChecker,
                                StepKindRegistry stepKindRegistry,
-                               StepTimeoutWatchdog stepTimeoutWatchdog) {
+                               StepTimeoutWatchdog stepTimeoutWatchdog,
+                               LocationLockService locationLockService) {
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.positionService = positionService;
@@ -108,6 +112,7 @@ public class DashboardController {
         this.unownedLockChecker = unownedLockChecker;
         this.stepKindRegistry = stepKindRegistry;
         this.stepTimeoutWatchdog = stepTimeoutWatchdog;
+        this.locationLockService = locationLockService;
     }
 
     // ==================== 任务监控 ====================
@@ -262,6 +267,9 @@ public class DashboardController {
             PositionState preLockState = p.getPreLockState();
             m.put("preLockState", preLockState != null ? preLockState.name() : null);
             m.put("palletCode", p.getPalletCode());
+            // 业务锁摘要（P4-3）：前端据此显示"质检扣留/人工挂起"徽章，
+            // 与 state 无关 —— 被业务锁的库位状态可能仍是 FREE/HAS_RACK
+            m.put("businessLock", p.businessLockSummary());
             all.add(m);
         }
         // 按编码排序
@@ -729,6 +737,136 @@ public class DashboardController {
         }
     }
 
+    // ==================== 库位业务锁（P4-3） ====================
+
+    /** 全部业务锁（锁管理列表，按加锁时间倒序） */
+    @GetMapping("/location-locks")
+    public Map<String, Object> listLocationLocks() {
+        try {
+            List<Map<String, Object>> locks = new ArrayList<>();
+            for (LocationLock lock : locationLockService.listAll()) {
+                locks.add(locationLockService.toView(lock));
+            }
+            Map<String, Object> resp = ok("共 " + locks.size() + " 条业务锁");
+            resp.put("total", locks.size());
+            resp.put("locks", locks);
+            return resp;
+        } catch (Exception e) {
+            return err("查询业务锁失败: " + e.getMessage());
+        }
+    }
+
+    /** 单个库位的业务锁 */
+    @GetMapping("/locations/{code}/locks")
+    public Map<String, Object> listLocationLocksOf(@PathVariable("code") String code) {
+        try {
+            List<Map<String, Object>> locks = new ArrayList<>();
+            for (LocationLock lock : locationLockService.listByLocation(code)) {
+                locks.add(locationLockService.toView(lock));
+            }
+            Map<String, Object> resp = ok("库位 " + code + " 共 " + locks.size() + " 条业务锁");
+            resp.put("code", code);
+            resp.put("locks", locks);
+            return resp;
+        } catch (Exception e) {
+            return err("查询业务锁失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 加业务锁。
+     *
+     * <p>body：{@code lockType}(TASK/QC/HOLD/ISOLATION)、{@code lockReason}、
+     * {@code releaseMode}(TIME/MANUAL/EVENT)、{@code releaseMinutes} 或 {@code releaseAt}(epoch millis)、
+     * {@code lockRef}。</p>
+     */
+    @PostMapping("/locations/{code}/locks")
+    public Map<String, Object> lockLocation(@PathVariable("code") String code,
+                                            @RequestBody Map<String, Object> body) {
+        try {
+            String typeText = body.get("lockType") == null ? null : String.valueOf(body.get("lockType"));
+            LocationLockType type = LocationLockType.tryParse(typeText);
+            if (type == null) {
+                return err("未知锁类型: " + typeText + "（可选 TASK/QC/HOLD/ISOLATION）");
+            }
+            String modeText = body.get("releaseMode") == null ? null : String.valueOf(body.get("releaseMode"));
+            LockReleaseMode mode = (modeText == null || modeText.trim().isEmpty())
+                    ? LockReleaseMode.MANUAL : LockReleaseMode.tryParse(modeText);
+            if (mode == null) {
+                return err("未知释放方式: " + modeText + "（可选 TIME/MANUAL/EVENT）");
+            }
+            Long releaseAt = parseReleaseAt(body, mode);
+            if (mode == LockReleaseMode.TIME && releaseAt == null) {
+                return err("释放方式为「到期自动释放」时必须指定 releaseMinutes 或 releaseAt");
+            }
+            LocationLock lock = locationLockService.lock(code, type,
+                    body.get("lockReason") == null ? null : String.valueOf(body.get("lockReason")),
+                    mode, releaseAt,
+                    body.get("lockRef") == null ? null : String.valueOf(body.get("lockRef")),
+                    UserContext.get());
+            Map<String, Object> resp = ok("已为库位 " + code + " 加业务锁: " + type.getDesc());
+            resp.put("lock", locationLockService.toView(lock));
+            return resp;
+        } catch (IllegalArgumentException e) {
+            return err(e.getMessage());
+        } catch (Exception e) {
+            return err("加锁失败: " + e.getMessage());
+        }
+    }
+
+    /** 按 lockId 解除业务锁 */
+    @PostMapping("/location-locks/{lockId}/release")
+    public Map<String, Object> releaseLocationLock(@PathVariable("lockId") String lockId) {
+        try {
+            boolean released = locationLockService.release(lockId, UserContext.get());
+            return released ? ok("业务锁已解除: " + lockId) : err("业务锁不存在或已解除: " + lockId);
+        } catch (Exception e) {
+            return err("解除失败: " + e.getMessage());
+        }
+    }
+
+    /** 按库位解除业务锁（lockType 可选，缺省解全部） */
+    @PostMapping("/locations/{code}/locks/release")
+    public Map<String, Object> releaseLocationLocks(@PathVariable("code") String code,
+                                                    @RequestParam(value = "lockType", required = false) String lockType) {
+        try {
+            boolean specified = lockType != null && !lockType.trim().isEmpty();
+            LocationLockType type = specified ? LocationLockType.tryParse(lockType) : null;
+            if (specified && type == null) {
+                return err("未知锁类型: " + lockType);
+            }
+            int released = locationLockService.releaseByLocation(code, type, UserContext.get());
+            return ok("已解除 " + released + " 条业务锁: " + code);
+        } catch (Exception e) {
+            return err("解除失败: " + e.getMessage());
+        }
+    }
+
+    /** 解析释放时间：releaseAt(epoch millis) 优先，其次 releaseMinutes（分钟数） */
+    private Long parseReleaseAt(Map<String, Object> body, LockReleaseMode mode) {
+        if (mode != LockReleaseMode.TIME) {
+            return null;
+        }
+        Object at = body.get("releaseAt");
+        if (at != null && !String.valueOf(at).trim().isEmpty()) {
+            try {
+                return Long.parseLong(String.valueOf(at).trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        Object minutes = body.get("releaseMinutes");
+        if (minutes != null && !String.valueOf(minutes).trim().isEmpty()) {
+            try {
+                long m = Long.parseLong(String.valueOf(minutes).trim());
+                return m > 0 ? System.currentTimeMillis() + m * 60_000L : null;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
     // ==================== 无主锁巡检（运维开关） ====================
 
     /**
@@ -826,6 +964,8 @@ public class DashboardController {
     public Map<String, Object> initializeAll() {
         try {
             int count = positionService.initializeAllPositions();
+            // 全部库位被重建，业务锁必须重新挂载，否则所有业务锁在内存中失效
+            locationLockService.rebindAll();
             return ok("已初始化 " + count + " 个库位");
         } catch (Exception e) {
             return err("初始化失败: " + e.getMessage());

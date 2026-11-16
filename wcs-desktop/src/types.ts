@@ -20,6 +20,8 @@ export interface PositionRaw {
   lockedByTask?: string | null;
   preLockState?: string | null;
   palletCode?: string | null;
+  /** 业务锁摘要（质检扣留/人工挂起/隔离），无锁为 null */
+  businessLock?: string | null;
   [k: string]: any;
 }
 
@@ -38,8 +40,46 @@ export interface Position {
   lockTask: string | null;
   preLockState: string | null;
   trayCode: string | null;
+  /** 业务锁摘要（P4-3）：与 state 无关，被业务锁的库位状态可能仍是空闲/有货 */
+  businessLock: string | null;
   /** 网格空位标记（非真实库位） */
   _empty?: boolean;
+}
+
+// ===== 库位业务锁（P4-3） =====
+
+export type LocationLockType = 'TASK' | 'QC' | 'HOLD' | 'ISOLATION';
+export type LockReleaseMode = 'TIME' | 'MANUAL' | 'EVENT';
+
+/** 库位业务锁类型下拉选项（TASK 一般由系统打，人工主要用后三个） */
+export const LOCATION_LOCK_TYPE_OPTIONS: { code: LocationLockType; label: string; hint: string }[] = [
+  { code: 'QC', label: '质检扣留', hint: '待检/待判定，禁止出入库' },
+  { code: 'HOLD', label: '人工挂起', hint: '现场人为冻结，通常手动释放' },
+  { code: 'ISOLATION', label: '隔离待处理', hint: '异常货/待处理货，禁止自动派单' },
+  { code: 'TASK', label: '任务占位', hint: '跨天预约或外部预占' },
+];
+
+export const LOCK_RELEASE_MODE_OPTIONS: { code: LockReleaseMode; label: string }[] = [
+  { code: 'MANUAL', label: '仅人工释放' },
+  { code: 'TIME', label: '到期自动释放' },
+  { code: 'EVENT', label: '外部事件释放' },
+];
+
+export interface LocationLockRecord {
+  lockId: string;
+  locationCode: string;
+  lockType: LocationLockType;
+  lockTypeDesc: string;
+  lockReason: string | null;
+  releaseMode: LockReleaseMode;
+  releaseModeDesc: string;
+  /** 到期时间（epoch millis） */
+  releaseAt: number | null;
+  releaseDesc: string;
+  lockRef: string | null;
+  lockedBy: string | null;
+  createdAt: number;
+  expired: boolean;
 }
 
 /** 库位区域下拉选项（ZoneType 枚举） */

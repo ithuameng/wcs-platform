@@ -1,9 +1,11 @@
 package com.warehouse.wcs.service.task.gate;
 
+import com.warehouse.wcs.model.LocationLock;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.exception.ExceptionService;
+import com.warehouse.wcs.service.position.LocationLockService;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.spi.DeviceOnlineProvider;
 import org.slf4j.Logger;
@@ -12,8 +14,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
- * 派单门禁（P4-2）：下发 AGV 前做四证校验，不通过则阻塞而非失败。
+ * 派单门禁（P4-2/P4-3）：下发 AGV 前做五证校验，不通过则阻塞而非失败。
  *
  * <p>为什么独立于 {@code ValidateHandler}：ValidateHandler 管的是"这一步配得对不对"
  * （位置不存在、zone 非法 → 该 FAILED，人工改配置），门禁管的是"现在能不能发"
@@ -21,10 +25,11 @@ import org.springframework.stereotype.Component;
  * 两者判错方向的代价完全不同：把可自愈的情况判成 FAILED 会白烧一次重试并落异常单，
  * 把配置错误判成 BLOCKED 会让任务永远挂着。</p>
  *
- * <p>四证：</p>
+ * <p>五证：</p>
  * <ol>
  *   <li>设备在线 —— 依赖 {@link DeviceOnlineProvider}，无实现则视为在线；</li>
  *   <li>库位无他人占用 —— 源位/目标位不得被其他任务锁住；</li>
+ *   <li>库位无业务锁 —— 质检扣留/人工挂起/隔离中的库位一律不派（P4-3）；</li>
  *   <li>前置条件满足 —— 期望状态暂时不符（上游任务还没做完）也算阻塞；</li>
  *   <li>无未关闭异常单 —— 该位置还有账没平，先处置再派。</li>
  * </ol>
@@ -36,6 +41,7 @@ public class DispatchGate {
 
     private final PositionService positionService;
     private final ExceptionService exceptionService;
+    private final LocationLockService locationLockService;
     private final ObjectProvider<DeviceOnlineProvider> deviceOnlineProvider;
 
     /** 总开关：现场联调时可一键关掉门禁，回到"只按 ValidateHandler 校验"的老行为 */
@@ -44,9 +50,11 @@ public class DispatchGate {
 
     public DispatchGate(PositionService positionService,
                         ExceptionService exceptionService,
+                        LocationLockService locationLockService,
                         ObjectProvider<DeviceOnlineProvider> deviceOnlineProvider) {
         this.positionService = positionService;
         this.exceptionService = exceptionService;
+        this.locationLockService = locationLockService;
         this.deviceOnlineProvider = deviceOnlineProvider;
     }
 
@@ -87,13 +95,25 @@ public class DispatchGate {
             return conflict;
         }
 
-        // 证 3：前置条件（期望状态）；不符只可能"还没轮到"，因此按阻塞处理
+        // 证 3：无业务锁（质检扣留 / 人工挂起 / 隔离）
+        // 放在状态判定之前：业务锁的库位状态可能完全正常（FREE/HAS_RACK），
+        // 状态位看不出任何问题，只能靠这条拦截
+        String bizLock = businessLockConflict(from, "源位");
+        if (bizLock != null) {
+            return bizLock;
+        }
+        bizLock = businessLockConflict(to, "目标位");
+        if (bizLock != null) {
+            return bizLock;
+        }
+
+        // 证 4：前置条件（期望状态）；不符只可能"还没轮到"，因此按阻塞处理
         String precondition = preconditionMismatch(step, from, to);
         if (precondition != null) {
             return precondition;
         }
 
-        // 证 4：无未关闭异常单
+        // 证 5：无未关闭异常单
         if (exceptionService.hasOpenByPosition(from)) {
             return "源位存在未关闭异常单: " + from;
         }
@@ -119,6 +139,26 @@ public class DispatchGate {
             return role + "被其他任务占用: " + positionCode + " (lockedBy=" + lockedBy + ")";
         }
         return null;
+    }
+
+    /**
+     * 库位存在业务锁 → 阻塞原因；无锁 → null。
+     *
+     * <p>不做"本任务自己的锁放行"：业务锁不是任务加的性质锁，
+     * 即便锁是同一个任务链路里加的（如质检扣留），也不该继续往里派 ——
+     * 否则「库位无业务锁」这条证就形同虚设。</p>
+     */
+    private String businessLockConflict(String positionCode, String role) {
+        if (positionCode == null || positionCode.isEmpty()) {
+            return null;
+        }
+        if (!locationLockService.hasLock(positionCode)) {
+            return null;
+        }
+        String summary = locationLockService.summary(positionCode);
+        List<LocationLock> locks = locationLockService.listByLocation(positionCode);
+        String release = locks.isEmpty() ? "待人工处置" : locks.get(0).releaseDesc();
+        return String.format("%s被业务锁占用: %s（%s，%s）", role, positionCode, summary, release);
     }
 
     /** 期望状态暂时不匹配 → 阻塞原因；匹配或可重入 → null */

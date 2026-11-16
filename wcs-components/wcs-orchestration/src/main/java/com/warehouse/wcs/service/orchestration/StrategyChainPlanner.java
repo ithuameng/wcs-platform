@@ -511,15 +511,16 @@ public class StrategyChainPlanner {
             // ====== Phase 2: CAS预锁 ======
             long phase2Start = System.nanoTime();
             if (!tryLockSourceTarget(taskNo, sourceCode, sourceExpect, targetCode, targetExpect)) {
+                String preLockReason = preLockFailureReason(
+                        sourceCode, sourceExpect, targetCode, targetExpect);
                 timing.setPreLockNanos(System.nanoTime() - phase2Start);
                 timing.setTotalNanos(System.nanoTime() - totalStart);
                 trace.setPhaseTiming(timing);
                 trace.setSuccess(false);
-                trace.addFailureReason("源位/目标位预锁失败: 源=" + sourceCode + "(期望" + sourceExpect + "), 目标=" + targetCode + "(期望" + targetExpect + ")");
+                trace.addFailureReason(preLockReason);
                 trace.convertTimingToMs();
                 traceStore.store(trace);
-                List<String> reasons = Collections.singletonList(
-                        "源位/目标位预锁失败: 源=" + sourceCode + "(期望" + sourceExpect + "), 目标=" + targetCode + "(期望" + targetExpect + ")");
+                List<String> reasons = Collections.singletonList(preLockReason);
                 return OrchestrationResult.failure(reasons);
             }
             timing.setPreLockNanos(System.nanoTime() - phase2Start);
@@ -679,6 +680,28 @@ public class StrategyChainPlanner {
         if (expectedTo != null && toCode != null) {
             positionService.unlockPosition(toCode, expectedTo, taskNo);
         }
+    }
+
+    /**
+     * 预锁失败原因细化（P4-3）。
+     *
+     * <p>casLock 失败只反映"状态不符"，业务锁（HOLD/QC/ISOLATION）并不改变库位状态，
+     * 若不单独判断现场只会看到一句"预锁失败"而查不出根因。这里优先报业务锁。</p>
+     */
+    private String preLockFailureReason(String sourceCode, PositionState sourceExpect,
+                                        String targetCode, PositionState targetExpect) {
+        Position src = sourceCode != null ? positionService.getPosition(sourceCode) : null;
+        if (src != null && src.hasBusinessLock()) {
+            return "源位被业务锁占用: " + sourceCode + "（" + src.businessLockSummary()
+                    + "），请先释放该库位业务锁";
+        }
+        Position tgt = targetCode != null ? positionService.getPosition(targetCode) : null;
+        if (tgt != null && tgt.hasBusinessLock()) {
+            return "目标位被业务锁占用: " + targetCode + "（" + tgt.businessLockSummary()
+                    + "），请先释放该库位业务锁";
+        }
+        return "源位/目标位预锁失败: 源=" + sourceCode + "(期望" + sourceExpect
+                + "), 目标=" + targetCode + "(期望" + targetExpect + ")";
     }
 
     /**

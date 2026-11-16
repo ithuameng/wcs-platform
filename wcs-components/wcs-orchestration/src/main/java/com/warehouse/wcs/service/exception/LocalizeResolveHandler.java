@@ -7,6 +7,7 @@ import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,11 +25,18 @@ public class LocalizeResolveHandler implements ExceptionResolveSpi {
 
     private final TaskPlanStore taskPlanStore;
 
-    private final StepExecutor stepExecutor;
+    /**
+     * 延迟解析 StepExecutor：StepExecutor → CompensationService → ExceptionService(SPI 列表)
+     * → 本 Handler → StepExecutor 构成构造器循环，直接注入会导致 Spring Boot 3 启动失败
+     * （Boot 3 默认禁止循环引用，且构造器循环即便 allow-circular-references 也无法打破）。
+     * 本 Handler 只在人工处置时用到 StepExecutor，改为运行时查找即可断开环。
+     */
+    private final ObjectProvider<StepExecutor> stepExecutorProvider;
 
-    public LocalizeResolveHandler(TaskPlanStore taskPlanStore, StepExecutor stepExecutor) {
+    public LocalizeResolveHandler(TaskPlanStore taskPlanStore,
+                                  ObjectProvider<StepExecutor> stepExecutorProvider) {
         this.taskPlanStore = taskPlanStore;
-        this.stepExecutor = stepExecutor;
+        this.stepExecutorProvider = stepExecutorProvider;
     }
 
     @Override
@@ -49,7 +57,7 @@ public class LocalizeResolveHandler implements ExceptionResolveSpi {
     @Override
     public void resolve(TaskExceptionEntity exception, String params) {
         TaskStep step = ExceptionSteps.require(taskPlanStore, exception);
-        String error = stepExecutor.localizeFailedStep(step);
+        String error = stepExecutorProvider.getObject().localizeFailedStep(step);
         if (error != null) {
             throw new IllegalStateException(error);
         }

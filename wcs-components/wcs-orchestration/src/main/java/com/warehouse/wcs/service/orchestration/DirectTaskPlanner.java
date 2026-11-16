@@ -157,6 +157,19 @@ public class DirectTaskPlanner {
             return null;
         }
 
+        // 5.5 业务锁校验（P4-3）：业务锁不改变库位状态，casLock 只会报"状态不符"，
+        //     预锁前直接拦下并给出可读原因（HOLD 人工挂起 / QC 质检扣留 / ISOLATION 隔离）
+        if (fromPos.hasBusinessLock()) {
+            failureContext.setSingleFailureReason("源位被业务锁占用: " + fromCode
+                    + "（" + fromPos.businessLockSummary() + "），请先释放该库位业务锁");
+            return null;
+        }
+        if (toPos.hasBusinessLock()) {
+            failureContext.setSingleFailureReason("目标位被业务锁占用: " + toCode
+                    + "（" + toPos.businessLockSummary() + "），请先释放该库位业务锁");
+            return null;
+        }
+
         // 6. CAS 预锁源/目标位
         if (!positionService.lockPosition(fromCode, expectFrom, taskNo)) {
             failureContext.setSingleFailureReason("源位预锁失败: " + fromCode + " 期望=" + expectFrom.getDesc());

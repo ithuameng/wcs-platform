@@ -3,6 +3,10 @@ package com.warehouse.wcs.model;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
  * 库位模型（内存主副本 + 数据库持久化）
  *
@@ -42,6 +46,17 @@ public class Position {
 
     /** 托盘编码（HAS_RACK_GOODS 时记录当前承载的托盘条码，其余状态为 null） */
     private volatile String palletCode;
+
+    /**
+     * 业务锁列表（P4-3）：质检扣留 / 人工挂起 / 隔离等长期占有。
+     *
+     * <p>与 {@link #state} = LOCKED 完全独立：LOCKED 表示"有任务正在用"，
+     * 业务锁表示"业务上不允许动"。二者可并存 —— 在途任务照常跑完，
+     * 但 {@link #casLock} 会拒绝任何新的任务锁，从而让「库位无业务锁」这条门禁证真正成立。</p>
+     *
+     * <p>不可变列表：变更时整体替换引用，读侧无需加锁。</p>
+     */
+    private volatile List<LocationLock> businessLocks = Collections.emptyList();
 
     /**
      * 重启恢复：直接设置锁信息（不走 CAS），仅在启动时 PositionService 恢复活锁时调用。
@@ -108,9 +123,16 @@ public class Position {
      */
     public synchronized boolean casLock(PositionState expectedState, String taskId) {
         // 可重入：已被同一任务预锁定（编排阶段锁的）
+        // 业务锁判断必须放在可重入之后：库位被任务占用的过程中可能被补打 QC 锁，
+        // 此时在途任务继续走完是正确语义，不能因为新增业务锁而让已经在跑的步骤卡死
         if (this.lockedByTask != null && this.lockedByTask.equals(taskId)) {
             logDebug("CAS可重入: 本任务已预锁, token={}", taskId);
             return true;
+        }
+        List<LocationLock> locks = this.businessLocks;
+        if (!locks.isEmpty()) {
+            logDebug("CAS锁定失败: 存在业务锁 {}", locks.get(0).brief());
+            return false;
         }
         if (this.state == expectedState && this.lockedByTask == null) {
             // 记录锁前状态，供人工强制完成/取消时回滚使用
@@ -235,6 +257,50 @@ public class Position {
      */
     public synchronized boolean isUnownedLock() {
         return this.state == PositionState.LOCKED && this.lockedByTask == null;
+    }
+
+    // ---------- 业务锁（P4-3） ----------
+
+    /**
+     * 是否存在业务锁（质检扣留 / 人工挂起 / 隔离）。
+     *
+     * <p>门禁与派单可用性判定都以此为准，不要用 {@code state == LOCKED} 代替：
+     * 业务锁的库位状态可能仍是 FREE / HAS_RACK，状态位看不出任何异常。</p>
+     */
+    public boolean hasBusinessLock() {
+        return !businessLocks.isEmpty();
+    }
+
+    /** 业务锁列表（不可变，可能为空列表） */
+    public List<LocationLock> getBusinessLocks() {
+        return businessLocks;
+    }
+
+    /**
+     * 整体替换业务锁列表（由 LocationLockService 在加锁/解锁后调用）。
+     *
+     * <p>整体替换而非增删，避免读侧看到中间态；传 null 或空集合即视为"无业务锁"。</p>
+     */
+    public void setBusinessLocks(List<LocationLock> locks) {
+        this.businessLocks = (locks == null || locks.isEmpty())
+                ? Collections.emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(locks));
+    }
+
+    /** 业务锁摘要，如 "质检扣留(QC)"；无锁返回 null */
+    public String businessLockSummary() {
+        List<LocationLock> locks = this.businessLocks;
+        if (locks.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (LocationLock lock : locks) {
+            if (sb.length() > 0) {
+                sb.append('+');
+            }
+            sb.append(lock.getLockType() != null ? lock.getLockType().getDesc() : "未知锁");
+        }
+        return sb.toString();
     }
 
     // ---------- Getter ----------

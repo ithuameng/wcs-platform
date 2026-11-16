@@ -39,13 +39,16 @@ public class LocationManageService {
     private final PositionService positionService;
     private final LocationMapper locationMapper;
     private final ZoneTypeConfigService zoneTypeConfigService;
+    private final LocationLockService locationLockService;
 
     public LocationManageService(PositionService positionService,
                                  LocationMapper locationMapper,
-                                 ZoneTypeConfigService zoneTypeConfigService) {
+                                 ZoneTypeConfigService zoneTypeConfigService,
+                                 LocationLockService locationLockService) {
         this.positionService = positionService;
         this.locationMapper = locationMapper;
         this.zoneTypeConfigService = zoneTypeConfigService;
+        this.locationLockService = locationLockService;
         this.zoneTextToCode = buildZoneTextToCode();
     }
 
@@ -228,6 +231,11 @@ public class LocationManageService {
             return fail("未知区域编码: " + zoneCode);
         }
         PositionState state = parseState(str(body.get("state"), "FREE"));
+        // LOCKED 只能由任务 casLock 产生：人工造出来的 LOCKED 没有持锁任务，
+        // 任务解锁拿不到它、回滚也清不掉它，冷冻库位请改用业务锁
+        if (state == PositionState.LOCKED) {
+            return fail("禁止新增锁定状态的库位，请以正常状态创建，再用业务锁冻结");
+        }
         String aisleCode = str(body.get("aisleCode"), "").trim();
         int row = intOf(body.get("rowNo"), 1);
         int col = intOf(body.get("columnNo"), 1);
@@ -267,6 +275,12 @@ public class LocationManageService {
         PositionState state = body.containsKey("state")
                 ? parseState(str(body.get("state"), existing.getState().name()))
                 : existing.getState();
+        // P4-3：禁止人工把库位改成 LOCKED。
+        // 旧实现允许这么干，但它造出的是「无主锁」——没有持锁任务，解锁逻辑全走不到，
+        // 只能靠强制解锁兜底，而且没有任何释放条件。冻库位是业务诉求，交给业务锁表达。
+        if (state == PositionState.LOCKED) {
+            return fail("禁止人工把库位改为锁定状态，请使用业务锁（质检扣留 / 人工挂起 / 隔离）");
+        }
         String aisleCode = body.containsKey("aisleCode")
                 ? str(body.get("aisleCode"), existing.getAisleCode()) : existing.getAisleCode();
         int row = body.containsKey("rowNo") ? intOf(body.get("rowNo"), existing.getRowNo()) : existing.getRowNo();
@@ -274,24 +288,10 @@ public class LocationManageService {
         int layer = body.containsKey("layerNo") ? intOf(body.get("layerNo"), existing.getLayerNo()) : existing.getLayerNo();
 
         Position newPos = new Position(code, zoneCode, state, aisleCode, row, col, layer);
-        if (state == PositionState.LOCKED) {
-            // 人工把库位设为 LOCKED 时，记下锁前状态与锁定时间。
-            //
-            // 该路径不经过 casLock，无法提供 taskNo，因此 lockedByTask 仍为 null
-            // （即「无主锁」：任何任务的 casLock 都拿不到它，任务回滚也清不掉它）。
-            // 记录 preLockState 的意义在于：后续「强制解锁 / 重启清锁 / 巡检恢复」时
-            // 能恢复到真实的锁前状态，而不是因 preLockState 为 null 被兜底成 FREE，
-            // 从而避免丢失「有货」状态与托盘信息。
-            //
-            // 注：上面已拦截 existing 为 LOCKED 的情况，故此处 existing.getState() 必为真实业务状态。
-            newPos.setPreLockState(existing.getState());
-            newPos.setLockedAt(System.currentTimeMillis());
-            // 打 WARN：人工锁定会造出「LOCKED 但无持有任务」的无主锁，
-            // 任何任务都拿不到它、回滚也清不掉它，只能靠强制解锁，需要留痕便于追溯。
-            LOG.warn("人工锁定库位: {} {} → LOCKED (已记录锁前状态={}, 强制解锁时将恢复)",
-                    code, existing.getState().getDesc(), existing.getState().name());
-        }
         positionService.replacePosition(code, newPos);
+        // 新 Position 实例不带业务锁，必须从服务重新挂回去，否则一个被质检扣留的库位
+        // 只要有人编辑过一次就会"解锁"（数据库里锁还在，内存判定失效）
+        locationLockService.rebindLocation(code);
 
         // 托盘码：明确传了 palletCode 字段才更新（允许清空）
         if (body.containsKey("palletCode")) {
@@ -309,6 +309,11 @@ public class LocationManageService {
         if (existing == null) return fail("库位不存在: " + code);
         if (existing.getState() == PositionState.LOCKED) {
             return fail("库位处于锁定状态，禁止删除: " + code);
+        }
+        // 有业务锁的库位删掉后锁会变成"孤儿锁"（库位不存在，锁还在表里），
+        // 现场看不到也解不掉，必须先释放锁再删
+        if (locationLockService.hasLock(code)) {
+            return fail("库位存在业务锁（" + locationLockService.summary(code) + "），请先解除后再删除: " + code);
         }
         positionService.removePosition(code);
         return ok("已删除库位 " + code);
@@ -463,6 +468,13 @@ public class LocationManageService {
                 }
             }
 
+            // P4-3：CSV 里的「锁定」状态一律跳过 —— 与手工新增/修改保持一致，
+            // 不允许通过批量导入绕过限制造出无主锁
+            if (state == PositionState.LOCKED) {
+                skipLocked++;
+                continue;
+            }
+
             Position existing = positionService.getPosition(code);
             if (existing != null) {
                 if (existing.getState() == PositionState.LOCKED) {
@@ -485,6 +497,9 @@ public class LocationManageService {
             }
             success++;
         }
+
+        // 批量导入会替换/新建 Position 实例，业务锁需要全量重新挂载
+        locationLockService.rebindAll();
 
         Map<String, Object> result = ok();
         result.put("successCount", success);
