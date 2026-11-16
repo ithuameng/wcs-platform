@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch, reactive } from "vue";
+import type { CSSProperties } from "vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import CopyCode from "@/components/CopyCode.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
@@ -377,7 +378,7 @@ watch(
   { flush: "post" }
 );
 
-const ctxMenuStyle = computed(() => {
+const ctxMenuStyle = computed<CSSProperties>(() => {
   const p = ctxMenuPos.value;
   // 测量完成前先隐藏，避免菜单在错误位置闪一下
   if (!p.ready) {
@@ -998,6 +999,7 @@ function genMock(): Position[] {
                 ? `P${5000 + Math.floor(Math.random() * 4999)}`
                 : null,
             preLockState: null,
+            businessLock: null,
           });
         }
       }
@@ -1034,6 +1036,7 @@ function genMock(): Position[] {
             ? `P${5000 + Math.floor(Math.random() * 4999)}`
             : null,
         preLockState: null,
+        businessLock: null,
       });
     }
   }

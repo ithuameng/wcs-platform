@@ -1,6 +1,8 @@
 package com.warehouse.wcs.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
@@ -26,13 +28,16 @@ public class AssetEntity extends BaseEntity {
     /** 状态：IDLE / IN_USE / MISSING */
     private String status;
 
-    /** 当前所在库位编码（在途或未绑定为空） */
+    /** 当前所在库位编码（在途或未绑定为空；解绑时需要能写回 NULL，故用 ALWAYS 策略） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String positionCode;
 
-    /** 所在区域编码（从库位带出，便于按区域统计，避免统计时反复 join） */
+    /** 所在区域编码（从库位带出，便于按区域统计，避免统计时反复 join；解绑时需要能写回 NULL） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String zoneCode;
 
-    /** 占用中的任务号（status=IN_USE 时有值） */
+    /** 占用中的任务号（status=IN_USE 时有值；任务释放时需要能写回 NULL） */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String bindTaskNo;
 
     /** RCS/外部系统侧的载具号（如 AGV 读到的容器号，可与 assetCode 不同） */

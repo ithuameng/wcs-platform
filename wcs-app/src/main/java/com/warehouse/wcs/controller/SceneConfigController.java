@@ -1,6 +1,8 @@
 package com.warehouse.wcs.controller;
 
 import com.warehouse.wcs.entity.SceneConfigEntity;
+import com.warehouse.wcs.model.CompensationMode;
+import com.warehouse.wcs.model.CompensationTarget;
 import com.warehouse.wcs.model.DockStrategy;
 import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.service.config.SceneConfigService;
@@ -177,6 +179,7 @@ public class SceneConfigController {
     @PostMapping("/save")
     public Map<String, Object> saveScene(@RequestBody Map<String, Object> body) {
         SceneConfig scene = fromMap(body);
+        scene = inheritCompensationIfAbsent(scene);
         SceneConfig saved = sceneConfigService.saveOrUpdate(scene);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
@@ -422,6 +425,10 @@ public class SceneConfigController {
         map.put("globalDirect", scene.isGlobalDirect());
         map.put("dockStrategy", scene.getDockStrategy().name());
         map.put("noRackMode", scene.isNoRackMode());
+        map.put("compensationMode", scene.getCompensationMode() != null
+                ? scene.getCompensationMode().name() : CompensationMode.NONE.name());
+        map.put("compensationTarget", scene.getCompensationTarget() != null
+                ? scene.getCompensationTarget().name() : CompensationTarget.ORIGIN.name());
         map.put("replenishAutoStart", scene.isReplenishAutoStart());
         map.put("replenishThreshold", scene.getReplenishThreshold());
         map.put("replenishIntervalSec", scene.getReplenishIntervalSec());
@@ -461,6 +468,8 @@ public class SceneConfigController {
                 .globalDirect(getBool(body, "globalDirect", false))
                 .dockStrategy(DockStrategy.fromOrDefault((String) body.get("dockStrategy")))
                 .noRackMode(getBool(body, "noRackMode", false))
+                .compensationMode(parseCompensationMode(body.get("compensationMode")))
+                .compensationTarget(parseCompensationTarget(body.get("compensationTarget")))
                 .replenishAutoStart(getBool(body, "replenishAutoStart", false))
                 .replenishThreshold(getInt(body, "replenishThreshold", 3))
                 .replenishIntervalSec(getInt(body, "replenishIntervalSec", 30))
@@ -478,6 +487,47 @@ public class SceneConfigController {
                 .taskFlowRules((String) body.getOrDefault("taskFlowRules", "{}"))
                 .inboundTaskLabels((String) body.getOrDefault("inboundTaskLabels", "{}"))
                 .build();
+    }
+
+    /**
+     * 老前端或第三方调用未携带补偿字段时，继承库中原值。
+     *
+     * <p>否则 toEntity 会把 null 落成 NONE/ORIGIN——用户只是改个蓄单阈值，
+     * 就顺手把自动补偿关掉了，属于静默降级。</p>
+     */
+    private SceneConfig inheritCompensationIfAbsent(SceneConfig scene) {
+        if (scene.getSceneCode() == null || scene.getSceneCode().isEmpty()) {
+            return scene;
+        }
+        SceneConfig existing = sceneConfigService.getByCode(scene.getSceneCode());
+        if (existing == null) {
+            return scene;
+        }
+        if (scene.getCompensationMode() == null) {
+            scene = scene.toBuilder().compensationMode(existing.getCompensationMode()).build();
+        }
+        if (scene.getCompensationTarget() == null) {
+            scene = scene.toBuilder().compensationTarget(existing.getCompensationTarget()).build();
+        }
+        return scene;
+    }
+
+    /**
+     * 解析补偿模式。未携带该字段时返回 null，由 {@link #saveScene} 继承库中原值。
+     * 不能直接用默认值兜底——否则任何一次场景保存都会把库里的补偿策略静默改回 NONE。
+     */
+    private CompensationMode parseCompensationMode(Object raw) {
+        if (raw == null || String.valueOf(raw).trim().isEmpty()) {
+            return null;
+        }
+        return CompensationMode.fromOrDefault(String.valueOf(raw).trim().toUpperCase());
+    }
+
+    private CompensationTarget parseCompensationTarget(Object raw) {
+        if (raw == null || String.valueOf(raw).trim().isEmpty()) {
+            return null;
+        }
+        return CompensationTarget.fromOrDefault(String.valueOf(raw).trim().toUpperCase());
     }
 
     private boolean getBool(Map<String, Object> map, String key, boolean def) {

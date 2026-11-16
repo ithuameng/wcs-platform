@@ -193,7 +193,7 @@ const availableStates = computed(() => {
 watch(
   () => form.zone,
   () => {
-    if (!availableStates.value.includes(form.state as PositionState)) {
+    if (!(availableStates.value as PositionState[]).includes(form.state as PositionState)) {
       form.state = availableStates.value[0];
     }
   },
@@ -649,6 +649,7 @@ function mk(
     lockTask: lock || null,
     trayCode: tray || null,
     preLockState: null,
+    businessLock: null,
   };
 }
 

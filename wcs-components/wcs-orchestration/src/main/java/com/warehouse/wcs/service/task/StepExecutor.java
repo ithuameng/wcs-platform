@@ -874,12 +874,16 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         if (status != null && status == 4) {
             compensationTasks.remove(compStep.getStepId());
             compensationService.complete(compStep, originStep);
+            releaseUnusedTargetReservation(originStep);
             releaseAgv(originStep);
         } else if (status != null && (status == 5 || status == 6)) {
             // 补偿失败：只补一次，立即降级人工，绝不自动重试
             compensationTasks.remove(compStep.getStepId());
             compensationService.degrade(compStep, originStep,
                     failMsg != null ? failMsg : ("RCS补偿任务状态=" + status));
+            // 货已离位、补偿又没送达，FROM 位此刻是"空闲但物理上还可能退回来"的失真状态。
+            // 不锁住就会被别的任务预分配，人工再补偿时反而无处可退。
+            compensateReleasedPositions(originStep);
             releaseAgv(originStep);
         } else {
             // 中间状态（0/1/2/3）：继续等待后续回调
@@ -948,6 +952,50 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             }
         } catch (Exception e) {
             log.warn("[任务完成补偿] 释放补偿锁异常: taskNo={}", taskNo, e);
+        }
+    }
+
+    /**
+     * 补偿送达后撤销目标位预占。
+     *
+     * <p>货已退回起点，目标位从未被真正占用，但下发时预占的锁还在。
+     * 补偿成功不落异常单，这把锁没有任何待处理项能提醒运维——
+     * 不放就是该库位永久 LOCKED，只能靠人偶然发现。</p>
+     *
+     * <p>多段任务下，目标位若还要被后续未执行步骤取货，则保留预占。</p>
+     */
+    private void releaseUnusedTargetReservation(TaskStep originStep) {
+        String to = originStep.getToPosition();
+        if (to == null) {
+            return;
+        }
+        try {
+            Position pos = positionService.getPosition(to);
+            if (pos == null || pos.getState() != PositionState.LOCKED
+                    || !originStep.getTaskNo().equals(pos.getLockedByTask())) {
+                return;
+            }
+            TaskPlan plan = taskPlanStore.getPlan(originStep.getTaskNo());
+            if (plan != null) {
+                for (TaskStep s : plan.getAllSteps()) {
+                    if (s == originStep || !to.equals(s.getFromPosition())) {
+                        continue;
+                    }
+                    if (s.getStatus() != StepStatus.DONE
+                            && s.getStatus() != StepStatus.COMPENSATED
+                            && s.getStatus() != StepStatus.CANCELLED) {
+                        log.info("[补偿] 目标位仍被后续步骤引用，保留预占: {}", to);
+                        return;
+                    }
+                }
+            }
+            PositionState restore = pos.getPreLockState() != null
+                    ? pos.getPreLockState() : PositionState.FREE;
+            if (positionService.unlockPosition(to, restore, originStep.getTaskNo())) {
+                log.info("[补偿] 已撤销目标位预占: {} → {}", to, restore.getDesc());
+            }
+        } catch (Exception e) {
+            log.warn("[补偿] 撤销目标位预占失败: step={}, to={}", originStep.getStepId(), to, e);
         }
     }
 
