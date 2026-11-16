@@ -80,6 +80,11 @@
             </dependency>
             <dependency>
                 <groupId>com.warehouse</groupId>
+                <artifactId>wcs-asset</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
                 <artifactId>wcs-rule-engine</artifactId>
                 <version>${project.version}</version>
             </dependency>

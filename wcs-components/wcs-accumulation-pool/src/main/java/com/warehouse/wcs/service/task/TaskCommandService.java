@@ -12,6 +12,7 @@ import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
 import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
+import com.warehouse.wcs.service.orchestration.SegmentSpec;
 import com.warehouse.wcs.service.orchestration.TaskOrchestrator;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.pool.AccumulationTimer;
@@ -72,6 +73,9 @@ public class TaskCommandService {
     // 状态通知（SPI，可选 —— 无实现时静默跳过）
     private TaskStatusNotifier taskStatusNotifier;
 
+    // 载具台账钩子（SPI，可选 —— 未引入 wcs-asset 时静默降级）
+    private com.warehouse.wcs.spi.AssetLedgerHook assetLedgerHook;
+
     // 蓄单池相关（未启用时为 null）
     private OrderPoolService orderPoolService;
     private AccumulationTimer accumulationTimer;
@@ -85,6 +89,11 @@ public class TaskCommandService {
     @Autowired(required = false)
     public void setTaskStatusNotifier(TaskStatusNotifier taskStatusNotifier) {
         this.taskStatusNotifier = taskStatusNotifier;
+    }
+
+    @Autowired(required = false)
+    public void setAssetLedgerHook(com.warehouse.wcs.spi.AssetLedgerHook assetLedgerHook) {
+        this.assetLedgerHook = assetLedgerHook;
     }
 
     @Autowired(required = false)
@@ -323,6 +332,111 @@ public class TaskCommandService {
         return result;
     }
 
+    /**
+     * 处理多点任务（P3-2：逐段车型）——点位序列不变，只是每段可换车型，
+     * 用于"潜伏段 + 叉车段"这类跨品类链路。其余语义与
+     * {@link #processMultiPoint(String, List, String, String, TaskSource)} 完全一致。
+     *
+     * @param segmentVehicleClasses 逐段车型（空/1 个=统一，长度=点数-1=逐段）
+     * @param robotId               指定执行车辆（可空，非空时全部段同车，品类以车队配置为准）
+     */
+    public Map<String, Object> processMultiPoint(String taskNo, List<String> waypoints,
+                                                 List<String> segmentVehicleClasses,
+                                                 String robotId, TaskSource source) {
+        if (taskPlanStore.exists(taskNo))
+            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
+
+        TaskPlan plan = taskOrchestrator.buildMultiPointPlan(taskNo, waypoints, segmentVehicleClasses, robotId);
+        if (plan == null) {
+            throw new RuntimeException("多点任务编排失败: " + taskOrchestrator.getLastFailureSummary());
+        }
+        plan.setSource(source);
+        if (!taskPlanStore.savePlan(plan))
+            throw new RuntimeException("多点任务持久化失败: " + taskNo);
+
+        submitFirstSegment(plan, robotId, "多点任务");
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("message", "多点任务已下发(逐段车型): " + taskNo
+                + " (" + String.join("→", waypoints) + ", " + plan.getTotalSteps() + " 段)");
+        result.put("taskNo", taskNo);
+        result.put("taskType", plan.getTaskType());
+        result.put("waypoints", waypoints);
+        result.put("segmentVehicleClasses", segmentVehicleClasses);
+        result.put("totalSteps", plan.getTotalSteps());
+        return result;
+    }
+
+    // ================= 多段编排（P3-1：逐段车型 / 承载态 / 非车辆步骤） =================
+
+    /**
+     * 处理多段任务（P3-1）：由调用方给出段模板（每段可独立指定车型、指定车、步骤种类），
+     * 编译为多段计划后提交首段，后续段由现有 advance 链推进。
+     *
+     * <p>与多点任务的差别只有"段模板表达力"：多点只认点位序列 + 单一品类，
+     * 多段可以逐段换车、插入 SIGNAL_WAIT 等非车辆步骤。</p>
+     *
+     * @param segments            段模板列表（≥1，第一段必须为车辆步骤）
+     * @param defaultVehicleClass 段未指定品类时的默认值（可空，取 CARRY）
+     * @param defaultRobotId      段未指定车辆时的默认车辆（可空，则 RCS 按 robotTags 自主选车）
+     * @param taskType            任务类型文案（可空，取"多段搬运"）
+     */
+    public Map<String, Object> processMultiSegment(String taskNo, List<SegmentSpec> segments,
+                                                   String defaultVehicleClass, String defaultRobotId,
+                                                   String taskType, TaskSource source) {
+        if (taskPlanStore.exists(taskNo))
+            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
+        if (segments == null || segments.isEmpty())
+            throw new RuntimeException("多段任务至少需要 1 个段模板");
+
+        TaskPlan plan = taskOrchestrator.buildMultiSegmentPlan(taskNo, taskType, segments,
+                defaultVehicleClass, defaultRobotId);
+        if (plan == null) {
+            throw new RuntimeException("多段任务编排失败: " + taskOrchestrator.getLastFailureSummary());
+        }
+        plan.setSource(source);
+        if (!taskPlanStore.savePlan(plan))
+            throw new RuntimeException("多段任务持久化失败: " + taskNo);
+
+        // 首段可能自带段级指定车
+        TaskStep firstStep = plan.getAllSteps().get(0);
+        String firstRobot = firstStep.getAssignedAgvId() != null
+                ? firstStep.getAssignedAgvId() : defaultRobotId;
+        submitFirstSegment(plan, firstRobot, "多段任务");
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("message", "多段任务已下发: " + taskNo + " (" + plan.getTotalSteps() + " 段)");
+        result.put("taskNo", taskNo);
+        result.put("taskType", plan.getTaskType());
+        result.put("totalSteps", plan.getTotalSteps());
+        result.put("segments", segments.size());
+        return result;
+    }
+
+    /**
+     * 提交首段：指定车走定向提交，否则按品类提交；失败回滚计划 + 全部点位预锁。
+     */
+    private void submitFirstSegment(TaskPlan plan, String robotId, String actionLabel) {
+        String taskNo = plan.getTaskNo();
+        TaskStep firstStep = plan.getAllSteps().get(0);
+        try {
+            if (robotId != null && !robotId.isEmpty()) {
+                if (!agvTaskQueue.submitTo(robotId, firstStep)) {
+                    throw new RuntimeException("指定车辆不可用（不存在或类型不匹配）: " + robotId);
+                }
+            } else {
+                agvTaskQueue.submit(firstStep.getVehicleClass(), firstStep);
+            }
+        } catch (Exception e) {
+            log.error("[{}] 首段提交失败，回滚: taskNo={}", actionLabel, taskNo, e);
+            taskPlanStore.cancelPlan(taskNo);
+            positionService.rollbackPositionsByTaskNo(taskNo);
+            throw new RuntimeException(actionLabel + "提交失败: " + e.getMessage());
+        }
+    }
+
     // ================= 任务取消 =================
 
     /**
@@ -373,6 +487,9 @@ public class TaskCommandService {
 
         // 6. 标记任务为已取消
         taskPlanStore.cancelPlan(taskNo);
+
+        // 7. P4-4 载具台账：取消同样属于任务结束，释放该任务占用的载具
+        releaseAssetOccupation(taskNo);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
@@ -754,6 +871,20 @@ public class TaskCommandService {
         result.put("message", "任务不存在: " + taskNo);
         result.put("taskNo", taskNo);
         return result;
+    }
+
+    // ================= 载具台账 =================
+
+    /** 任务结束释放载具占用（台账异常不影响取消/编排主流程） */
+    private void releaseAssetOccupation(String taskNo) {
+        if (assetLedgerHook == null) {
+            return;
+        }
+        try {
+            assetLedgerHook.onTaskFinished(taskNo);
+        } catch (Exception e) {
+            log.debug("载具台账释放失败（忽略）: taskNo={}", taskNo, e);
+        }
     }
 
     // ================= 任务流向规则辅助 =================

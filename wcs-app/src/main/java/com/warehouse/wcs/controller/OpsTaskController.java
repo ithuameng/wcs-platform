@@ -3,6 +3,9 @@ package com.warehouse.wcs.controller;
 import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.constant.TaskDirection;
 import com.warehouse.wcs.constant.TaskSource;
+import com.warehouse.wcs.model.PositionState;
+import com.warehouse.wcs.model.StepKind;
+import com.warehouse.wcs.service.orchestration.SegmentSpec;
 import com.warehouse.wcs.service.wms.WmsTaskService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -138,10 +141,27 @@ public class OpsTaskController {
                         break;
                     }
 
+                    case "MULTI_SEGMENT": {
+                        // 多段任务（P3-1）：segments 为段模板数组，每段可独立指定车型/车辆/步骤种类。
+                        // 示例：
+                        // {"taskType":"MULTI_SEGMENT","fromCode":"ST-A01-01-1","segments":[
+                        //    {"toPosition":"JT-01","vehicleClass":"LATENT"},
+                        //    {"toPosition":"ST-A02-01-1","vehicleClass":"CARRY"}]}
+                        java.util.List<SegmentSpec> segments = parseSegments(params, fromCode);
+                        String msVehicleClass = asString(params.get("vehicleClass"));
+                        String msRobotId = asString(params.get("robotId"));
+                        String msTaskType = asString(params.get("subTaskType"));
+                        log.info("[Ops-创建任务] MULTI_SEGMENT taskNo={}, start={}, segments={}",
+                                taskNo, fromCode, segments);
+                        result = wmsTaskService.processMultiSegment(taskNo, segments,
+                                msVehicleClass, msRobotId, msTaskType);
+                        break;
+                    }
+
                     default:
                         return error("不支持的任务类型: " + taskType + "（支持 "
                                 + String.join(" / ", DirectionRegistry.supportedCodes())
-                                + " / P2P / MULTI_POINT）");
+                                + " / P2P / MULTI_POINT / MULTI_SEGMENT）");
                 }
             }
 
@@ -157,6 +177,82 @@ public class OpsTaskController {
             err.put("taskNo", taskNo);
             return err;
         }
+    }
+
+    /**
+     * 解析多段任务的段模板数组（P3-1）。
+     *
+     * <p>字段别名：{@code fromPosition}/{@code from}、{@code toPosition}/{@code to}；
+     * 首段 fromPosition 留空时取外层 {@code fromCode}（兼容统一入口的 fromCode 必填校验）。</p>
+     *
+     * @throws IllegalArgumentException 格式非法（外层 catch 统一转成 success=false）
+     */
+    @SuppressWarnings("unchecked")
+    private static java.util.List<SegmentSpec> parseSegments(Map<String, Object> params, String fromCode) {
+        Object raw = params.get("segments");
+        if (!(raw instanceof java.util.Collection)) {
+            throw new IllegalArgumentException("多段任务缺少 segments（段模板数组）");
+        }
+        java.util.List<SegmentSpec> segments = new java.util.ArrayList<>();
+        int idx = 0;
+        for (Object o : (java.util.Collection<Object>) raw) {
+            idx++;
+            if (!(o instanceof Map)) {
+                throw new IllegalArgumentException("segments 第 " + idx + " 项格式不正确（需要对象）");
+            }
+            Map<String, Object> m = (Map<String, Object>) o;
+
+            SegmentSpec spec = new SegmentSpec();
+            String kind = asString(m.get("stepKind"));
+            if (!isEmpty(kind)) {
+                try {
+                    spec.setStepKind(StepKind.valueOf(kind.trim().toUpperCase()));
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException("segments 第 " + idx + " 项 stepKind 非法: " + kind);
+                }
+            }
+
+            String from = asString(m.get("fromPosition"));
+            if (isEmpty(from)) {
+                from = asString(m.get("from"));
+            }
+            if (isEmpty(from) && idx == 1) {
+                from = fromCode;
+            }
+            spec.setFromPosition(from);
+            String to = asString(m.get("toPosition"));
+            if (isEmpty(to)) {
+                to = asString(m.get("to"));
+            }
+            spec.setToPosition(to);
+
+            spec.setVehicleClass(asString(m.get("vehicleClass")));
+            spec.setRobotId(asString(m.get("robotId")));
+            spec.setStepConfig(asString(m.get("stepConfig")));
+            spec.setStorageAisleCode(asString(m.get("storageAisleCode")));
+
+            String maxHeight = asString(m.get("maxHeight"));
+            if (!isEmpty(maxHeight)) {
+                try {
+                    spec.setMaxHeight(Integer.valueOf(maxHeight.trim()));
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("segments 第 " + idx + " 项 maxHeight 格式不正确: " + maxHeight);
+                }
+            }
+            String carry = asString(m.get("carryState"));
+            if (!isEmpty(carry)) {
+                try {
+                    spec.setCarryState(PositionState.valueOf(carry.trim().toUpperCase()));
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException("segments 第 " + idx + " 项 carryState 非法: " + carry);
+                }
+            }
+            segments.add(spec);
+        }
+        if (segments.isEmpty()) {
+            throw new IllegalArgumentException("多段任务 segments 不能为空数组");
+        }
+        return segments;
     }
 
     private Map<String, Object> error(String msg) {

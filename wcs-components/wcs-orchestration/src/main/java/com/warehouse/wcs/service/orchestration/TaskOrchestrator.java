@@ -35,6 +35,7 @@ public class TaskOrchestrator {
     private final VacatePlanner vacatePlanner;
     private final OrchestrationFailureContext failureContext;
     private final DirectionPlanBuilderRegistry directionPlanBuilderRegistry;
+    private final MultiSegmentPlanBuilder multiSegmentPlanBuilder;
 
     @Autowired
     public TaskOrchestrator(StrategyChainPlanner strategyChainPlanner,
@@ -42,13 +43,15 @@ public class TaskOrchestrator {
                             OutboundTargetAllocator outboundTargetAllocator,
                             VacatePlanner vacatePlanner,
                             OrchestrationFailureContext failureContext,
-                            DirectionPlanBuilderRegistry directionPlanBuilderRegistry) {
+                            DirectionPlanBuilderRegistry directionPlanBuilderRegistry,
+                            MultiSegmentPlanBuilder multiSegmentPlanBuilder) {
         this.strategyChainPlanner = strategyChainPlanner;
         this.directTaskPlanner = directTaskPlanner;
         this.outboundTargetAllocator = outboundTargetAllocator;
         this.vacatePlanner = vacatePlanner;
         this.failureContext = failureContext;
         this.directionPlanBuilderRegistry = directionPlanBuilderRegistry;
+        this.multiSegmentPlanBuilder = multiSegmentPlanBuilder;
         log.info("TaskOrchestrator 初始化完成 (门面模式, 协作组件已注入)");
     }
 
@@ -105,6 +108,37 @@ public class TaskOrchestrator {
     public TaskPlan buildMultiPointPlan(String taskNo, List<String> waypoints,
                                         String vehicleClass, String robotId) {
         return directTaskPlanner.buildMultiPointPlan(taskNo, waypoints, vehicleClass, robotId);
+    }
+
+    /** 构建多点任务计划（P3-2：逐段车型，语义与旧签名一致） */
+    public TaskPlan buildMultiPointPlan(String taskNo, List<String> waypoints,
+                                        List<String> segmentVehicleClasses, String robotId) {
+        return directTaskPlanner.buildMultiPointPlan(taskNo, waypoints, segmentVehicleClasses, robotId);
+    }
+
+    // ==================== 多段编排（P3-1：逐段车型 / 承载态 / 非车辆步骤） ====================
+
+    /**
+     * 构建多段任务计划（P3-1 引擎直通）。
+     *
+     * <p>与点位式多点任务的差别：每段可独立指定 {@code vehicleClass} / {@code robotId} /
+     * {@code stepKind} / 状态期望，且允许插入非车辆步骤（SIGNAL_WAIT）。
+     * 段间推进仍由 {@code StepExecutor} 的 advance 链完成，不新增执行语义。</p>
+     *
+     * @param segments            段模板列表（≥1）
+     * @param defaultVehicleClass 段未指定品类时的默认值（为空取 CARRY）
+     * @param defaultRobotId      段未指定车辆时的默认车辆（为空则 RCS 自主选车）
+     * @return 任务计划；失败返回 null（原因见 {@link #getLastFailureSummary()}）
+     */
+    public TaskPlan buildMultiSegmentPlan(String taskNo, List<SegmentSpec> segments,
+                                          String defaultVehicleClass, String defaultRobotId) {
+        return multiSegmentPlanBuilder.build(taskNo, segments, defaultVehicleClass, defaultRobotId);
+    }
+
+    /** 构建多段任务计划（自定义任务类型文案） */
+    public TaskPlan buildMultiSegmentPlan(String taskNo, String taskType, List<SegmentSpec> segments,
+                                          String defaultVehicleClass, String defaultRobotId) {
+        return multiSegmentPlanBuilder.build(taskNo, taskType, segments, defaultVehicleClass, defaultRobotId);
     }
 
     // ==================== 出库目标位分配（蓄单池） ====================

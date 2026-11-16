@@ -45,6 +45,13 @@ public class PositionService implements PositionRollback {
     private RackModeProvider rackModeProvider;
 
     /**
+     * 载具台账钩子（P4-4，可选）：由 wcs-asset 实现，未引入时静默降级。
+     * 库位↔载具绑定的真相源仍在本服务，台账只是跟随同步。
+     */
+    @Autowired(required = false)
+    private com.warehouse.wcs.spi.AssetLedgerHook assetLedgerHook;
+
+    /**
      * 无主锁「业务阻塞」登记表（可选）。
      * 仅用于在预锁失败时登记「该无主锁确实挡住了任务编排」，
      * 供 UnownedLockChecker 判定是否需要立即自愈。不参与任何业务逻辑，未装配时静默降级。
@@ -1024,9 +1031,11 @@ public class PositionService implements PositionRollback {
             }
         }
 
+        String oldPallet = pos.getPalletCode();
         pos.updateState(PositionState.HAS_RACK_GOODS);
         pos.setPalletCode(palletCode);
         syncStateToDb(pos);
+        notifyPalletChanged(pos, oldPallet);
         log.info("托盘绑定成功: {} {} → HAS_RACK_GOODS, pallet={}",
                 positionCode, isNoRackMode() ? "FREE" : "HAS_RACK", palletCode);
         return pos;
@@ -1055,9 +1064,11 @@ public class PositionService implements PositionRollback {
         }
 
         PositionState targetState = isNoRackMode() ? PositionState.FREE : PositionState.HAS_RACK;
+        String oldPallet = pos.getPalletCode();
         pos.updateState(targetState);
         pos.setPalletCode(null);
         syncStateToDb(pos);
+        notifyPalletChanged(pos, oldPallet);
         log.info("托盘解绑成功: {} HAS_RACK_GOODS → {}, pallet={}",
                 positionCode, targetState.name(), palletCode);
         return pos;
@@ -1090,12 +1101,36 @@ public class PositionService implements PositionRollback {
 
     /**
      * 更新仓位的托盘编码并同步到 DB（用于步骤完成时托盘码转移）
+     *
+     * <p>这是"库位↔载具"绑定的唯一写入口，因此也在这里把变更通知给载具台账（P4-4）。</p>
      */
     public void setPalletCode(String positionCode, String palletCode) {
         Position pos = getPosition(positionCode);
         if (pos != null) {
+            String oldPallet = pos.getPalletCode();
             pos.setPalletCode(palletCode);
             syncStateToDb(pos);
+            notifyPalletChanged(pos, oldPallet);
+        }
+    }
+
+    /**
+     * 载具台账同步（P4-4，可选）。台账未装配或异常都不影响库位主流程。
+     */
+    private void notifyPalletChanged(Position pos, String oldPalletCode) {
+        if (assetLedgerHook == null || pos == null) {
+            return;
+        }
+        String newPalletCode = pos.getPalletCode();
+        if (Objects.equals(oldPalletCode, newPalletCode)) {
+            return;
+        }
+        try {
+            assetLedgerHook.onPalletChanged(pos.getPositionCode(), pos.getZoneCode(),
+                    oldPalletCode, newPalletCode);
+        } catch (Exception e) {
+            log.warn("载具台账同步失败（忽略，不影响库位状态）: position={}, old={}, new={}",
+                    pos.getPositionCode(), oldPalletCode, newPalletCode, e);
         }
     }
 

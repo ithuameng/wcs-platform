@@ -42,6 +42,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  Package,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
@@ -74,6 +75,7 @@ import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import SystemUpdate from "@/views/SystemUpdate.vue";
 import ExceptionCenter from "@/views/ExceptionCenter.vue";
+import AssetLedger from "@/views/AssetLedger.vue";
 import { fetchPrefs, savePrefs } from "@/api/prefs";
 
 type PageKey =
@@ -96,7 +98,8 @@ type PageKey =
   | "plcRule"
   | "plcAlarm"
   | "plcDashboard"
-  | "sceneManage";
+  | "sceneManage"
+  | "asset";
 
 type TopTabKey = "home" | "ops" | "device";
 
@@ -145,6 +148,7 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
       { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
+      { key: "asset", label: "载具台账", desc: "托盘货架台账与丢失追溯", icon: Package },
     ],
   },
   {
@@ -239,6 +243,7 @@ const pages: Record<PageKey, any> = {
   callback: CallbackRecord,
   aisleDock: AisleDockConfig,
   zoneType: ZoneTypeManage,
+  asset: AssetLedger,
   trace: StrategyTraceViewer,
   plcDevice: DeviceManage,
   plcVariable: VariableManage,

@@ -33,6 +33,9 @@ public class DirectTaskPlanner {
     private final PositionService positionService;
     private final OrchestrationFailureContext failureContext;
 
+    /** 多段编排引擎（P3-1）：逐段车型的多点任务复用同一引擎 */
+    private final MultiSegmentPlanBuilder multiSegmentPlanBuilder;
+
     /** AGV 车队配置（可选注入：点对点指定车任务按 robotId 解析车辆类型） */
     private AgvFleetConfig agvFleetConfig;
 
@@ -43,9 +46,11 @@ public class DirectTaskPlanner {
 
     @Autowired
     public DirectTaskPlanner(PositionService positionService,
-                             OrchestrationFailureContext failureContext) {
+                             OrchestrationFailureContext failureContext,
+                             MultiSegmentPlanBuilder multiSegmentPlanBuilder) {
         this.positionService = positionService;
         this.failureContext = failureContext;
+        this.multiSegmentPlanBuilder = multiSegmentPlanBuilder;
     }
 
     // ==================== 点对点指定车编排 ====================
@@ -361,5 +366,45 @@ public class DirectTaskPlanner {
             failureContext.setSingleFailureReason("多点任务构建异常: " + e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * 构建多点任务计划（P3-2：逐段车型扩展）。
+     *
+     * <p>与 {@link #buildMultiPointPlan(String, List, String, String)} 语义完全一致
+     * （同样的点位校验、承载态推导、预锁与拆段规则），区别只在于每段可以指定不同
+     * 车辆品类 —— 用于"潜伏段 + 叉车段"这类混车型多点链路。</p>
+     *
+     * <p>{@code segmentVehicleClasses} 支持两种长度：</p>
+     * <ul>
+     *   <li>空 / 长度为 1：所有段统一使用该品类（等价于旧签名）；</li>
+     *   <li>长度 = 段数（waypoints.size() - 1）：逐段指定。</li>
+     * </ul>
+     * <p>全空品类回落到 CARRY；{@code robotId} 非空时按车队配置推导品类（指定车优先）。</p>
+     */
+    public TaskPlan buildMultiPointPlan(String taskNo, List<String> waypoints,
+                                        List<String> segmentVehicleClasses, String robotId) {
+        if (waypoints == null || waypoints.size() < 2) {
+            failureContext.setSingleFailureReason("多点任务至少需要 2 个位置点");
+            return null;
+        }
+        int segCount = waypoints.size() - 1;
+        List<String> vcList = segmentVehicleClasses != null ? segmentVehicleClasses : Collections.emptyList();
+        if (!vcList.isEmpty() && vcList.size() != 1 && vcList.size() != segCount) {
+            failureContext.setSingleFailureReason(String.format(
+                    "逐段车型数量非法: 需要 1 或 %d 个（对应 %d 个点位），实际 %d 个",
+                    segCount, waypoints.size(), vcList.size()));
+            return null;
+        }
+
+        List<SegmentSpec> segments = new ArrayList<>(segCount);
+        for (int j = 0; j < segCount; j++) {
+            String vc = null;
+            if (!vcList.isEmpty()) {
+                vc = vcList.size() == 1 ? vcList.get(0) : vcList.get(j);
+            }
+            segments.add(SegmentSpec.move(vc, waypoints.get(j), waypoints.get(j + 1)));
+        }
+        return multiSegmentPlanBuilder.build(taskNo, "多点搬运", segments, "CARRY", robotId);
     }
 }

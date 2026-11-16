@@ -806,7 +806,18 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><td>taskType</td><td>String</td><td>否</td><td>任务类型标签（如 "出库"、"入库"）；有值时携带</td></tr>
   <tr><td>fromCode</td><td>String</td><td>否</td><td>任务源仓位编码；有值时携带</td></tr>
   <tr><td>toCode</td><td>String</td><td>否</td><td><strong>目标仓位编码</strong>；有值时携带。WCS 启用蓄单池且 WMS 未指定目标位的出库任务，最终目标位在 <code>CREATED</code> 回调中通过此字段下发（见下方说明）</td></tr>
+  <tr><td>stage</td><td>String</td><td>否</td><td>阶段标识，取值与 <code>status</code> 一致（便于上游统一判读）；任务有明确步骤时携带</td></tr>
+  <tr><td>totalSegs</td><td>Integer</td><td>否</td><td>任务总段数（= 任务计划的 AGV 步骤数）；任务有明确步骤时携带</td></tr>
+  <tr><td>segNo</td><td>Integer</td><td>否</td><td>当前/失败段号，从 1 开始；<code>CREATED</code> 为 <code>0</code>，<code>DONE</code> 等于 <code>totalSegs</code></td></tr>
+  <tr><td>progress</td><td>Integer</td><td>否</td><td>已完成百分比 <code>0~100</code>；<code>CREATED</code> 为 <code>0</code>，<code>DONE</code> 为 <code>100</code></td></tr>
 </table>
+
+<div class="note">
+  <strong>附加进度字段说明：</strong><code>stage</code> / <code>totalSegs</code> / <code>segNo</code> / <code>progress</code>
+  为本次新增的附加字段，<strong>老版 WMS 直接忽略即可</strong>，不影响原有解析。<br>
+  受回调幂等规则约束（同一 <code>(taskNo, status)</code> 只回调一次），<code>EXECUTING</code> 不会逐段重复推送，
+  因此段级进度主要体现在 <code>FAILED</code>（可精确得知第几段失败）与 <code>DONE</code>（总段数/100%）上。
+</div>
 
 <h4>status 枚举值</h4>
 <table>

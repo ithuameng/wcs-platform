@@ -35,13 +35,56 @@ public class WmsCallbackService {
         if (plan.getSource() != TaskSource.WMS) {
             return;
         }
+        String externalStatus = toExternalStatus(status);
         CallbackRequest req = new CallbackRequest();
         req.setTaskNo(plan.getTaskNo());
-        req.setStatus(toExternalStatus(status));
+        req.setStatus(externalStatus);
         req.setTaskType(plan.getTaskType());
         req.setFromCode(plan.getFromCode());
         req.setToCode(plan.getToCode());
+        attachProgress(req, plan, externalStatus);
         reliableCallbackService.notifyStatus(req);
+    }
+
+    /**
+     * 进度字段扩展（P3-3）：在回调报文里附带段级进度，老上游忽略新字段即可。
+     *
+     * <p>字段：</p>
+     * <ul>
+     *   <li>{@code stage}：对外状态（CREATED / EXECUTING / DONE / FAILED / CANCELLED），便于上游统一判读；</li>
+     *   <li>{@code totalSegs}：任务总段数（= 计划步骤数）；</li>
+     *   <li>{@code segNo}：当前/失败段号（1-based；CREATED 为 0，DONE 等于 totalSegs）；</li>
+     *   <li>{@code progress}：已完成百分比 0~100（CREATED=0、DONE=100）。</li>
+     * </ul>
+     *
+     * <p><b>已知边界</b>：可靠回调的幂等键是 {@code (taskNo, status)}，因此同一任务
+     * EXECUTING 只上报一次 —— 多段任务的中途进度不会逐段推送，段级信息主要体现在
+     * FAILED（哪一段失败）与 DONE（总段数）上。若上游需要逐段跟踪，需新增独立的
+     * 进度通道（非状态回调），本类不擅自扩展对外契约。</p>
+     */
+    private void attachProgress(CallbackRequest req, TaskPlan plan, String externalStatus) {
+        int total = plan.getTotalSteps();
+        if (total <= 0) {
+            return;
+        }
+        String stage = externalStatus == null ? null : externalStatus.trim().toUpperCase();
+        int completed = Math.max(0, Math.min(plan.getCurrentStepIndex(), total));
+        int segNo;
+        int progress;
+        if ("CREATED".equals(stage)) {
+            segNo = 0;
+            progress = 0;
+        } else if ("DONE".equals(stage)) {
+            segNo = total;
+            progress = 100;
+        } else {
+            segNo = Math.min(completed + 1, total);
+            progress = (int) Math.round(completed * 100.0 / total);
+        }
+        req.addPayload("stage", stage != null ? stage : externalStatus);
+        req.addPayload("totalSegs", total);
+        req.addPayload("segNo", segNo);
+        req.addPayload("progress", progress);
     }
 
     /**

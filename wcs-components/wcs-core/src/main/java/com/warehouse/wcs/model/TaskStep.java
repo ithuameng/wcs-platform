@@ -51,6 +51,7 @@ public class TaskStep {
     private volatile String assignedAgvId;         // 执行此步骤的 AGV 实例 ID（多AGV模式）
     private volatile Integer maxHeight;             // 入库任务的最大堆高（仅最后一步写入，单位按 WMS 约定）
     private volatile boolean agvReleased;          // AGV 槽位/并发许可是否已释放（防止重复释放，重试时重置）
+    private volatile int retryCount;               // 自动重试已执行次数（P1-3，内存态：重启后任务已 FAILED，由人工接管）
 
     /** 存量兼容构造器：vehicleClass = stepType.name()，kind = VEHICLE_MOVE */
     public TaskStep(String taskNo, int stepNo, StepType stepType,
@@ -175,6 +176,13 @@ public class TaskStep {
     public void setMaxHeight(Integer maxHeight) { this.maxHeight = maxHeight; }
     public boolean isAgvReleased() { return agvReleased; }
     public void setAgvReleased(boolean agvReleased) { this.agvReleased = agvReleased; }
+    public int getRetryCount() { return retryCount; }
+    public void setRetryCount(int retryCount) { this.retryCount = retryCount; }
+
+    /** 自动重试计数自增，返回第几次重试（从 1 开始） */
+    public int incrementRetry() {
+        return ++retryCount;
+    }
 
     @Override
     public String toString() {

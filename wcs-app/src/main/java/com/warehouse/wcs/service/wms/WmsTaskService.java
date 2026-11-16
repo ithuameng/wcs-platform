@@ -195,6 +195,33 @@ public class WmsTaskService {
         return taskCommandService.processMultiPoint(taskNo, waypoints, vehicleClass, robotId, TaskSource.SYSTEM);
     }
 
+    /**
+     * 多点任务（P3-2：逐段车型）——点位序列不变，每段可换车型。
+     *
+     * @param segmentVehicleClasses 逐段车型（空/1 个=统一，长度=点数-1=逐段）
+     * @param robotId               指定执行车辆（可空）
+     */
+    public Map<String, Object> processMultiPoint(String taskNo, java.util.List<String> waypoints,
+                                                 java.util.List<String> segmentVehicleClasses, String robotId) {
+        return taskCommandService.processMultiPoint(taskNo, waypoints, segmentVehicleClasses, robotId,
+                TaskSource.SYSTEM);
+    }
+
+    /**
+     * 多段任务（P3-1）：调用方以段模板描述每段的车型/车辆/步骤种类，编译为多步计划下发。
+     *
+     * @param segments            段模板列表（≥1，第一段必须为车辆步骤）
+     * @param defaultVehicleClass 段未指定品类时的默认值（可空，取 CARRY）
+     * @param defaultRobotId      段未指定车辆时的默认车辆（可空，则 RCS 自主选车）
+     */
+    public Map<String, Object> processMultiSegment(String taskNo,
+                                                   java.util.List<com.warehouse.wcs.service.orchestration.SegmentSpec> segments,
+                                                   String defaultVehicleClass, String defaultRobotId,
+                                                   String taskType) {
+        return taskCommandService.processMultiSegment(taskNo, segments, defaultVehicleClass,
+                defaultRobotId, taskType, TaskSource.SYSTEM);
+    }
+
     // ================= 任务取消 =================
 
     public Map<String, Object> cancelTask(String taskNo) {

@@ -4,6 +4,7 @@ import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.task.gate.DispatchGate;
+import com.warehouse.wcs.service.task.retry.StepRetryScheduler;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.task.step.DispatchHandler;
@@ -61,10 +62,30 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     private final CompensationService compensationService;
     private final ExceptionService exceptionService;
     private final DispatchGate dispatchGate;
+    /** 自动重试策略（P1-3）：只对"物理状态未改变"的失败重试 */
+    private final RetryPolicy retryPolicy;
+    /** 延迟重试调度：退避在独立线程池里等，绝不阻塞回调线程 */
+    private final StepRetryScheduler retryScheduler;
 
     /** S2 双路径开关：true=按 kind 分发到 StepRuntime 插件；false=本类老路径（原逻辑不动） */
     @org.springframework.beans.factory.annotation.Value("${feature.step-runtime.enabled:false}")
     private boolean runtimeEnabled;
+
+    /** 载具台账钩子（P4-4，可选）：未引入 wcs-asset 时静默降级 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.warehouse.wcs.spi.AssetLedgerHook assetLedgerHook;
+
+    /** 任务结束释放载具占用（台账异常不影响任务完成） */
+    private void releaseAssetOccupation(String taskNo) {
+        if (assetLedgerHook == null) {
+            return;
+        }
+        try {
+            assetLedgerHook.onTaskFinished(taskNo);
+        } catch (Exception e) {
+            log.debug("载具台账释放失败（忽略）: taskNo={}", taskNo, e);
+        }
+    }
 
     /** Phase 1-3 同步处理链（不可变注册顺序） */
     private final List<StepHandler> syncChain;
@@ -108,6 +129,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                         CompensationService compensationService,
                         ExceptionService exceptionService,
                         DispatchGate dispatchGate,
+                        RetryPolicy retryPolicy,
+                        StepRetryScheduler retryScheduler,
                         ValidateHandler validateHandler,
                         LockHandler lockHandler,
                         DispatchHandler dispatchHandler) {
@@ -120,6 +143,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         this.compensationService = compensationService;
         this.exceptionService = exceptionService;
         this.dispatchGate = dispatchGate;
+        this.retryPolicy = retryPolicy;
+        this.retryScheduler = retryScheduler;
 
         // 硬编码注册顺序，不搞动态加载
         List<StepHandler> chain = new ArrayList<>(3);
@@ -645,13 +670,25 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 log.info("投递下一步: {} #{}/{} → AGV队列({})",
                         classLabel(nextStep), nextStep.getStepNo(),
                         plan.getTotalSteps(), typeDesc(nextStep));
-                agvTaskQueue.submit(nextStep.getVehicleClass(), nextStep);
+                // P3-1：段级指定车（多段混车型）必须走定向提交，否则会被空闲选车改派
+                String pinnedRobot = nextStep.getAssignedAgvId();
+                if (pinnedRobot == null || pinnedRobot.trim().isEmpty()
+                        || !agvTaskQueue.submitTo(pinnedRobot, nextStep)) {
+                    if (pinnedRobot != null && !pinnedRobot.trim().isEmpty()) {
+                        log.warn("定向提交失败，回落品类派发: task={}#{}, robot={}, class={}",
+                                nextStep.getTaskNo(), nextStep.getStepNo(), pinnedRobot,
+                                nextStep.getVehicleClass());
+                    }
+                    agvTaskQueue.submit(nextStep.getVehicleClass(), nextStep);
+                }
             }
         } else {
             log.info("========== 任务单完成: {} ==========", plan.getTaskNo());
             // 任务整体完成，释放任务失败时挂起的补偿锁（位置仍由本任务持有时才释放）
             releaseCompensatedPositions(plan.getTaskNo());
             printPlanSummary(plan);
+            // P4-4 载具台账：任务完成释放该任务占用的载具
+            releaseAssetOccupation(plan.getTaskNo());
         }
 
         releaseAgv(step);
@@ -676,6 +713,15 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
 
         positionService.setPalletCode(step.getToPosition(), palletCode);
         log.info("palletCode 转移: {} → {}, pallet={}", step.getFromPosition(), step.getToPosition(), palletCode);
+
+        // P4-4 载具台账：取货完成即视为该载具被任务占用（在途），任务结束再释放
+        if (assetLedgerHook != null) {
+            try {
+                assetLedgerHook.onTaskOccupy(step.getTaskNo(), palletCode);
+            } catch (Exception e) {
+                log.debug("载具台账占用同步失败（忽略）: taskNo={}, pallet={}", step.getTaskNo(), palletCode, e);
+            }
+        }
     }
 
     // ==================== 失败处理 ====================
@@ -693,6 +739,12 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             return;
         }
 
+        // P1-3 自动重试：只针对"物理状态未改变"的失败（下发失败/超时/设备离线）。
+        // 放在补偿拦截之后——货已在车上说明物理状态已改变，必须人工/补偿处置，不能自动重跑。
+        if (tryAutoRetry(step, reason)) {
+            return;
+        }
+
         taskPlanStore.onStepFailed(step);
         // 所有失败统一沉淀异常单（不再只是任务表上的一个 FAILED 状态）
         exceptionService.reportStepFailed(step, reason);
@@ -701,6 +753,45 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         // 的位置被后续任务的预分配误选中（现场事故：TSK261013000071 失败后
         // B04-02-21-01 仍为"空闲无空架"，被 075/077 连续预分配为目标位）
         compensateReleasedPositions(step);
+    }
+
+    /**
+     * 自动重试尝试（P1-3）。
+     *
+     * <p>命中条件：失败类型在白名单内 且 未达重试上限。</p>
+     *
+     * <p>命中后<b>不做</b>完整失败链路：</p>
+     * <ul>
+     *   <li>不落异常单——重试还没结束，先落单会让异常中心被"即将自愈"的失败灌满；</li>
+     *   <li>不回传 WMS——避免先报 FAILED 再报成功；</li>
+     *   <li>不做 FROM 位回锁——步骤马上要重新执行，回锁只会与自身抢锁。</li>
+     * </ul>
+     * <p>但<b>必须</b>释放 AGV 并发许可，否则重试永远拿不到车。</p>
+     *
+     * @return true=已安排重试（调用方不应再走失败链路）
+     */
+    private boolean tryAutoRetry(TaskStep step, String reason) {
+        ExceptionType type = ExceptionType.fromReason(reason);
+        if (!retryPolicy.canRetry(type, step.getRetryCount())) {
+            if (step.getRetryCount() > 0) {
+                log.error("[自动重试] 已重试 {} 次仍失败，停止重试转人工: taskNo={}, stepNo=#{}, type={}, reason={}",
+                        step.getRetryCount(), step.getTaskNo(), step.getStepNo(), type, reason);
+                step.setFailReason(reason + String.format("（已自动重试 %d 次）", step.getRetryCount()));
+            }
+            return false;
+        }
+
+        int attempt = step.incrementRetry();
+        long delay = retryPolicy.backoffMs(attempt);
+
+        // 落库 FAILED 但不通知 WMS：重试成功后会重新走完成链路
+        taskPlanStore.onStepFailed(step, false);
+        releaseAgv(step);
+        retryScheduler.schedule(step, delay, () -> retryFailedStep(step));
+
+        log.warn("[自动重试] 安排第 {}/{} 次重试: taskNo={}, stepNo=#{}, type={}, 退避={}ms, 原因={}",
+                attempt, retryPolicy.getMaxAttempts(), step.getTaskNo(), step.getStepNo(), type, delay, reason);
+        return true;
     }
 
     /**
@@ -995,6 +1086,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     // ==================== GUI 重试 ====================
 
     public void retryFailedStep(TaskStep step) {
+        // 人工重试优先于任何待触发的自动重试：先把登记取消，避免退避到点后又重跑一遍
+        retryScheduler.cancel(step);
         if (!step.getStatus().canRetry()) {
             log.warn("步骤 {} 不是 FAILED 状态({})，无法重试", step.getStepId(), step.getStatus());
             return;
@@ -1053,6 +1146,10 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     public boolean forceCompleteFailedStep(TaskStep step) {
         // SUSPENDED 同样受理：超时挂起最常见的原因就是回调丢了，车其实早已送达，
         // 此时人工确认后按"已送达"闭环是正确处置（重试反而会让车再跑一趟）
+        if (step != null) {
+            // 人工强制完成必须压过待触发的自动重试，否则重试会把已完成的步骤再跑一遍
+            retryScheduler.cancel(step);
+        }
         if (step == null || (!step.getStatus().isFailed() && !step.getStatus().isSuspended())) {
             log.warn("强制完成被拒绝: 步骤不是 FAILED/SUSPENDED 状态, step={}",
                     step == null ? "null" : step.getStepId() + "/" + step.getStatus());

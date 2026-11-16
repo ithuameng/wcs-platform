@@ -128,6 +128,19 @@ wcs:
   # PLC(S7) 对接总开关
   # ==========================================
   # false = 不加载任何 PLC 相关 Bean：不轮询、不连接、不监听、不暴露 API，所有 PLC 代码零执行
+  # 步骤自动重试（P1-3）
+  # 只重试"物理状态未改变"的失败：下发失败 / 超时 / 设备离线。
+  # 取货失败、放货失败、锁冲突、补偿失败一律不重试——物理事实已经发生，重跑只会二次事故。
+  retry:
+    enabled: true
+    # 重试上限（不含首次执行）。3 = 首次失败后再试 3 次
+    max-attempts: 3
+    # 退避：30s → 60s → 120s，封顶 300s（给 RCS/PLC 恢复留窗口，又不让任务挂太久）
+    backoff-base-ms: 30000
+    multiplier: 2.0
+    max-backoff-ms: 300000
+    # 可重试失败类型白名单（ExceptionType 枚举名，逗号分隔）
+    retryable-types: DISPATCH_FAIL,TIMEOUT,DEVICE_OFFLINE
   plc:
     enabled: true
     # 演示代码独立开关（DemoPlcDataListener / DemoRuleEventListener / PlcDemoController）
