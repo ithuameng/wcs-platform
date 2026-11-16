@@ -216,8 +216,8 @@ function formatTime(raw: string | null) {
     <div v-if="notice" class="notice" :class="notice.type">{{ notice.text }}</div>
 
     <!-- 表格 -->
-    <div class="table-wrap">
-      <table class="exc-table">
+    <div class="table-wrap" :class="{ 'is-empty': rows.length === 0 && !loading }">
+      <table v-if="rows.length > 0 || loading" class="exc-table">
         <thead>
           <tr>
             <th style="width: 200px">异常单号</th>
@@ -262,14 +262,12 @@ function formatTime(raw: string | null) {
               <button v-else class="btn btn-sm" @click="openResolve(row)">详情</button>
             </td>
           </tr>
-          <tr v-if="rows.length === 0 && !loading">
-            <td colspan="9" class="empty">
-              <CheckCircle2 :size="20" />
-              <span>当前条件下没有异常单</span>
-            </td>
-          </tr>
         </tbody>
       </table>
+      <div v-else class="empty">
+        <CheckCircle2 :size="20" />
+        <span>当前条件下没有异常单</span>
+      </div>
       <div v-if="loading" class="loading-mask">加载中...</div>
     </div>
 
@@ -451,13 +449,20 @@ function formatTime(raw: string | null) {
   font-size: 11.5px;
   color: var(--text-muted);
 }
-.empty {
-  text-align: center;
-  padding: 40px 0 !important;
-  color: var(--text-muted);
+/* 空状态：整块在表格区域内水平 + 垂直居中 */
+.table-wrap.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.empty span {
-  margin-left: 6px;
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
 }
 .loading-mask {
   position: absolute;

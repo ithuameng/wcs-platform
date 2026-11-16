@@ -736,7 +736,8 @@ onMounted(async () => {
 }
 .stat-icon-wrap.total   { background: #e0ebff; color: #2563eb; }
 .stat-icon-wrap.idle    { background: #dcfce7; color: #16a34a; }
-.stat-icon-wrap.inuse   { background: #dbeafe; color: #1d4ed8; }
+/* 占用改用紫色，与总量(蓝)区分，避免两个图标撞色 */
+.stat-icon-wrap.inuse   { background: #ede9fe; color: #7c3aed; }
 .stat-icon-wrap.missing { background: #fee2e2; color: #dc2626; }
 .stat-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .stat-num { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.2; }
@@ -864,7 +865,7 @@ onMounted(async () => {
 }
 .status-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .status-badge.st-idle { background: #dcfce7; color: #15803d; }
-.status-badge.st-inuse { background: #dbeafe; color: #1d4ed8; }
+.status-badge.st-inuse { background: #ede9fe; color: #6d28d9; }
 .status-badge.st-missing { background: #fee2e2; color: #b91c1c; }
 .pos-code {
   display: inline-flex;
@@ -1038,6 +1039,32 @@ onMounted(async () => {
   flex-wrap: wrap;
 }
 .bind-label { color: var(--text-muted); }
+
+/* ===== 暗色主题覆盖：对齐库区类型页（ZoneTypeManage）的配色风格 ===== */
+[data-theme="dark"] .stat-icon-wrap.total   { background: #1e293b; color: #60a5fa; }
+[data-theme="dark"] .stat-icon-wrap.idle    { background: #052e16; color: #4ade80; }
+[data-theme="dark"] .stat-icon-wrap.inuse   { background: #2e1065; color: #a78bfa; }
+[data-theme="dark"] .stat-icon-wrap.missing { background: #450a0a; color: #f87171; }
+
+[data-theme="dark"] .status-badge.st-idle    { background: rgba(74, 222, 128, .16); color: #6ee7b7; }
+[data-theme="dark"] .status-badge.st-inuse   { background: rgba(167, 139, 250, .16); color: #c4b5fd; }
+[data-theme="dark"] .status-badge.st-missing { background: rgba(248, 113, 113, .16); color: #fca5a5; }
+
+[data-theme="dark"] .data-tbl tbody tr.row-missing { background: rgba(248, 113, 113, .07); }
+[data-theme="dark"] .toggle-dot.on  { box-shadow: 0 0 0 3px rgba(74, 222, 128, .18); }
+[data-theme="dark"] .toggle-dot.off { background: #475569; }
+
+[data-theme="dark"] .ico-btn.del:hover  { color: #f87171; }
+[data-theme="dark"] .ico-btn.warn:hover { color: #fbbf24; }
+[data-theme="dark"] .ico-btn.ok:hover   { color: #4ade80; }
+[data-theme="dark"] .warn-text { color: #fbbf24; }
+[data-theme="dark"] .fld > span em { color: #f87171; }
+
+[data-theme="dark"] .form-err {
+  background: rgba(248, 113, 113, .10);
+  color: #f87171;
+}
+[data-theme="dark"] .tgl-knob { background: #374151; }
 </style>
 
 
