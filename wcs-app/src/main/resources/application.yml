@@ -138,6 +138,24 @@ wcs:
     # 轮询节拍 500ms，10 次 ≈ 5~10 秒内感知掉线
     offline:
       fail-threshold: 10
+    # 通道可靠性（P4-1）：写后回读、连接退避、应用层心跳
+    reliability:
+      # 写后回读等待（ms）：PLC 写返回只代表报文发出，值需下一扫描周期才落地，
+      # 写完立刻回读必然读到旧值。须大于现场 PLC 一个扫描周期。
+      write-verify-delay-ms: 200
+      # 写入尝试总次数：2 = 首写 + 回读不一致时重试一次；1 = 不重试（仅首写后校验）
+      write-verify-max-attempts: 2
+      # 连接退避：设备离线时不再每次轮询都发起 TCP 连接（防连接风暴）
+      # 前 2 次失败按 first 快速重试（网络抖动后秒级恢复），之后指数拉长到 max 封顶
+      reconnect-first-delay-ms: 200
+      reconnect-max-delay-ms: 1000
+      # 应用层心跳：只补"没有轮询变量"的设备（轮询覆盖的由 PlcPollEngine 负责）
+      # 静默超过 silent-timeout 才主动探测，避免与轮询重复读
+      heartbeat-enabled: true
+      heartbeat-interval-ms: 5000
+      heartbeat-silent-timeout-ms: 10000
+      # 首延迟留出启动连接时间，避免把"启动中"误判为离线
+      heartbeat-initial-delay-ms: 15000
     # 钉钉机器人告警出口（DingTalkActionExecutor，actionType=DINGTALK）
     # 默认关闭；开启后在规则的 actionConfig 里配置 accessToken/secret 即可推送告警到钉钉群
     dingtalk:

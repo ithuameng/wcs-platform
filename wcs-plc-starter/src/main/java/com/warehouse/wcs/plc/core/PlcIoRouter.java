@@ -36,15 +36,19 @@ public class PlcIoRouter {
     private final PlcVariableService variableService;
     @SuppressWarnings("unused")
     private final ModbusConnectionManager modbusConnectionManager;
+    private final PlcReliabilityConfig reliability;
 
     public PlcIoRouter(DriverRegistry driverRegistry,
                        PlcVariableService variableService,
-                       ModbusConnectionManager modbusConnectionManager) {
+                       ModbusConnectionManager modbusConnectionManager,
+                       PlcReliabilityConfig reliability) {
         this.driverRegistry = driverRegistry;
         this.variableService = variableService;
         this.modbusConnectionManager = modbusConnectionManager;
-        log.info("[PlcIoRouter] 初始化完成，已注册驱动: {}",
-                driverRegistry.getRegisteredProtocols());
+        this.reliability = reliability;
+        log.info("[PlcIoRouter] 初始化完成，已注册驱动: {}，写后回读延迟={}ms，写入尝试={}次",
+                driverRegistry.getRegisteredProtocols(),
+                reliability.getWriteVerifyDelayMs(), reliability.getWriteVerifyMaxAttempts());
     }
 
     /**
@@ -67,8 +71,15 @@ public class PlcIoRouter {
     /**
      * 按变量名写入。
      *
-     * <p>若变量开启了 {@code writeVerify}，写入后回读比对；
-     * 不一致则抛出 IllegalStateException，使调用方（控制器/规则引擎）感知写入未生效。
+     * <p>若变量开启了 {@code writeVerify}，写入后<b>延迟</b>回读比对：
+     * PLC 写命令返回只代表报文发出，值要在下一个扫描周期才落进 DB/寄存器，
+     * 立即回读必然读到旧值（旧实现即因此稳定误报）。故：
+     * <pre>
+     *   写 → 等待 writeVerifyDelayMs(默认 200ms) → 读 → 一致则通过
+     *                                            → 不一致重写一次 → 再等 → 再读
+     *                                            → 仍不一致抛 PLC_WRITE_FAIL
+     * </pre>
+     * 报错带 {@code PLC_WRITE_FAIL} 前缀，便于上层按错误码区分"写入未落地"与其他异常。
      */
     public void writeVar(String deviceCode, String varName, Object value) {
         PlcVariableEntity v = variableService.getByVarName(deviceCode, varName);
@@ -87,15 +98,54 @@ public class PlcIoRouter {
         Object rawToWrite = PlcValueTransformer.reverse(value, v, type);
         driver.write(deviceCode, v.getVarAddress(), type, rawToWrite);
 
-        if (Boolean.TRUE.equals(v.getWriteVerify()) && isWritable(v.getReadWrite())) {
-            // 回读拿到的是原始值，与实际下发的原始值比对
-            Object actual = driver.read(deviceCode, v.getVarAddress(), type, v.getStrLength());
-            if (!canonicalEquals(type, rawToWrite, actual)) {
-                throw new IllegalStateException(String.format(
-                        "写后回读校验失败 device=%s var=%s 地址=%s 写入=%s 回读=%s",
-                        deviceCode, varName, v.getVarAddress(), rawToWrite, actual));
+        // 未开启回读校验：保持原行为，写一次即返回
+        if (!Boolean.TRUE.equals(v.getWriteVerify())) {
+            return;
+        }
+        writeVerify(deviceCode, varName, v, driver, type, rawToWrite);
+    }
+
+    /**
+     * 写后延迟回读校验，不一致则重写一次。
+     *
+     * <p>首写已由调用方完成，故第 1 轮只等不写，第 2 轮起才重写。
+     */
+    private void writeVerify(String deviceCode, String varName, PlcVariableEntity v,
+                             PlcDriver driver, PlcDataType type, Object rawToWrite) {
+        int maxAttempts = reliability.getWriteVerifyMaxAttempts();
+        long delayMs = reliability.getWriteVerifyDelayMs();
+        Object actual = null;
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            if (attempt > 1) {
+                log.warn("写后回读不一致，重写一次 device={} var={}（第 {} 轮）", deviceCode, varName, attempt - 1);
+                driver.write(deviceCode, v.getVarAddress(), type, rawToWrite);
             }
-            log.info("写后回读校验通过 device={} var={}", deviceCode, varName);
+            awaitScanCycle(delayMs, deviceCode, varName);
+            actual = driver.read(deviceCode, v.getVarAddress(), type, v.getStrLength());
+            if (canonicalEquals(type, rawToWrite, actual)) {
+                log.info("写后回读校验通过 device={} var={} 尝试={}次", deviceCode, varName, attempt);
+                return;
+            }
+        }
+
+        throw new IllegalStateException(String.format(
+                "PLC_WRITE_FAIL device=%s var=%s 地址=%s 写入=%s 回读=%s（共尝试 %d 次仍不一致）",
+                deviceCode, varName, v.getVarAddress(), rawToWrite, actual, maxAttempts));
+    }
+
+    /** 等待 PLC 一个扫描周期，让写入值真正落到寄存器/DB */
+    private void awaitScanCycle(long delayMs, String deviceCode, String varName) {
+        if (delayMs <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(delayMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(String.format(
+                    "PLC_WRITE_FAIL device=%s var=%s 回读等待被中断，写入结果未知",
+                    deviceCode, varName));
         }
     }
 
