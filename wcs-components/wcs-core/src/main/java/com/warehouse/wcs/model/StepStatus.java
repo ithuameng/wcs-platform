@@ -9,6 +9,13 @@ package com.warehouse.wcs.model;
  */
 public enum StepStatus {
     PENDING("待执行"),
+    /**
+     * 已阻塞：下发前门禁不通过（设备离线/库位被他人占用/存在未关闭异常单）。
+     * 属于"暂时不能发"而非失败，不消耗重试次数、不落异常单，条件恢复后自动放行。
+     */
+    BLOCKED("已阻塞"),
+    /** 已挂起：超时或人工暂停，等介入，不自动流转 */
+    SUSPENDED("已挂起"),
     EXECUTING("执行中"),
     DONE("已完成"),
     FAILED("执行失败"),
@@ -28,6 +35,26 @@ public enum StepStatus {
 
     /** 待执行（尚未下发 AGV） */
     public boolean isPending() {
+        return this == PENDING;
+    }
+
+    /** 已被门禁阻塞（等待条件恢复） */
+    public boolean isBlocked() {
+        return this == BLOCKED;
+    }
+
+    /** 已挂起（等人工/外部事件） */
+    public boolean isSuspended() {
+        return this == SUSPENDED;
+    }
+
+    /**
+     * 是否可下发 AGV。
+     *
+     * <p>只有 PENDING 可发；BLOCKED/SUSPENDED 必须先被显式放行回 PENDING，
+     * 避免"门禁刚拒绝、重扫线程又立刻下发"的竞争。</p>
+     */
+    public boolean isDispatchable() {
         return this == PENDING;
     }
 

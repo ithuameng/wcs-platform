@@ -389,6 +389,10 @@ function statusBadge(s: string) {
       return "badge-success";
     case "EXECUTING":
       return "badge-primary";
+    case "BLOCKED":
+      return "badge-warning";
+    case "SUSPENDED":
+      return "badge-muted";
     case "FAILED":
       return "badge-danger";
     case "COMPENSATED":

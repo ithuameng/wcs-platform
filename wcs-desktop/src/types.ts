@@ -97,10 +97,20 @@ export interface BatchGenerateForm {
 }
 
 // ===== 任务 =====
-export type StepStatus = 'PENDING' | 'EXECUTING' | 'DONE' | 'FAILED' | 'COMPENSATED' | 'CANCELLED';
+export type StepStatus =
+  | 'PENDING'
+  | 'BLOCKED'
+  | 'SUSPENDED'
+  | 'EXECUTING'
+  | 'DONE'
+  | 'FAILED'
+  | 'COMPENSATED'
+  | 'CANCELLED';
 
 export const STEP_STATUS_TEXT: Record<StepStatus, string> = {
   PENDING: '待执行',
+  BLOCKED: '已阻塞',
+  SUSPENDED: '已挂起',
   EXECUTING: '执行中',
   DONE: '已完成',
   FAILED: '失败',

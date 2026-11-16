@@ -3,6 +3,7 @@ package com.warehouse.wcs.service.task;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.exception.ExceptionService;
+import com.warehouse.wcs.service.task.gate.DispatchGate;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.task.step.DispatchHandler;
@@ -59,6 +60,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     private final SignalWaitManager signalWaitManager;
     private final CompensationService compensationService;
     private final ExceptionService exceptionService;
+    private final DispatchGate dispatchGate;
 
     /** S2 双路径开关：true=按 kind 分发到 StepRuntime 插件；false=本类老路径（原逻辑不动） */
     @org.springframework.beans.factory.annotation.Value("${feature.step-runtime.enabled:false}")
@@ -105,6 +107,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                         SignalWaitManager signalWaitManager,
                         CompensationService compensationService,
                         ExceptionService exceptionService,
+                        DispatchGate dispatchGate,
                         ValidateHandler validateHandler,
                         LockHandler lockHandler,
                         DispatchHandler dispatchHandler) {
@@ -116,6 +119,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         this.signalWaitManager = signalWaitManager;
         this.compensationService = compensationService;
         this.exceptionService = exceptionService;
+        this.dispatchGate = dispatchGate;
 
         // 硬编码注册顺序，不搞动态加载
         List<StepHandler> chain = new ArrayList<>(3);
@@ -201,6 +205,13 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         log.info("开始执行 {} (AGV={})", step, step.getAssignedAgvId());
         log.info("==================================================");
 
+        // P4-2 派单门禁：四证不全 → BLOCKED（不算失败、不烧重试次数、不落异常单）
+        String blockReason = dispatchGate.check(step);
+        if (blockReason != null) {
+            blockStep(step, blockReason);
+            return;
+        }
+
         // S2 双路径开关：新框架按 kind 分发到 runtime 插件（未注册种类 → 明确失败，不静默吞掉）
         if (runtimeEnabled) {
             StepRuntime runtime = stepKindRegistry.resolveRuntime(step.getKind());
@@ -284,6 +295,70 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         } else {
             agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
         }
+    }
+
+    // ==================== P4-2 派单门禁：阻塞与放行 ====================
+
+    /**
+     * 门禁拒绝：把步骤置为 BLOCKED 并记录原因。
+     *
+     * <p>与 {@link #failStep} 的区别是整个设计的核心：</p>
+     * <ul>
+     *   <li>不算失败 —— 不累加 retryCount，不进补偿流程；</li>
+     *   <li>不落异常单 —— 车离线/位置暂被占是运营常态，全落单会把异常中心淹掉；</li>
+     *   <li>不动计划状态 —— 这一步对外还什么都没发生，WMS 不该看到任何变化。</li>
+     * </ul>
+     */
+    private void blockStep(TaskStep step, String reason) {
+        step.setStatus(StepStatus.BLOCKED);
+        step.setFailReason("门禁拒绝: " + reason);
+        taskPlanStore.onStepBlocked(step);
+
+        // 老槽位模式：submit 时已 CAS 占位，不归还会让这台车永久 busy；
+        // RCS 直通模式：车根本没被占用，releaseAgv 会误报"空闲"进而触发蓄单池提前派单，必须跳过
+        if (!agvTaskQueue.isRcsAssign()) {
+            releaseAgv(step);
+        }
+        log.warn("[门禁] 阻塞下发: task={}, stepNo=#{}, 原因={}",
+                step.getTaskNo(), step.getStepNo(), reason);
+    }
+
+    /**
+     * 尝试放行一个 BLOCKED 步骤（由重扫线程调用）。
+     *
+     * @return true=已重新投递；false=条件仍未满足
+     */
+    public boolean resumeBlockedStep(TaskStep step) {
+        if (step == null || !step.getStatus().isBlocked()) {
+            return false;
+        }
+        String reason = dispatchGate.check(step);
+        if (reason != null) {
+            String newReason = "门禁拒绝: " + reason;
+            // 只在原因变化时写库，避免每 30 秒刷一次同样的日志和 UPDATE
+            if (!newReason.equals(step.getFailReason())) {
+                step.setFailReason(newReason);
+                taskPlanStore.onStepBlocked(step);
+                log.info("[门禁] 阻塞原因更新: task={}, stepNo=#{}, 原因={}",
+                        step.getTaskNo(), step.getStepNo(), reason);
+            }
+            return false;
+        }
+
+        step.setStatus(StepStatus.PENDING);
+        step.setFailReason(null);
+        // 老模式下槽位已在阻塞时归还，重投后要能再次释放
+        step.setAgvReleased(false);
+        taskPlanStore.onStepUnblocked(step);
+        log.info("[门禁] 条件恢复，重新投递: task={}, stepNo=#{}", step.getTaskNo(), step.getStepNo());
+
+        String vc = step.getVehicleClass();
+        if (vc != null && !vc.trim().isEmpty()) {
+            agvTaskQueue.submit(vc, step);
+        } else {
+            agvTaskQueue.submitDirect(step);
+        }
+        return true;
     }
 
     // ==================== RCS 异步回调处理 ====================

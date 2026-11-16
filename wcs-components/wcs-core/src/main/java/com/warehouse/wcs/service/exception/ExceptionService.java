@@ -141,6 +141,25 @@ public class ExceptionService {
         return n != null ? n : 0L;
     }
 
+    /**
+     * 该库位是否存在未关闭的异常单（P4-2 派单门禁用）。
+     *
+     * <p>命中主库位、源位、目标位任一即视为"这个位置还有账没平"，
+     * 在人工处置前不再对该位置派新单。</p>
+     */
+    public boolean hasOpenByPosition(String positionCode) {
+        if (positionCode == null || positionCode.trim().isEmpty()) {
+            return false;
+        }
+        String code = positionCode.trim();
+        Long n = exceptionMapper.selectCount(new LambdaQueryWrapper<TaskExceptionEntity>()
+                .eq(TaskExceptionEntity::getStatus, ExceptionStatus.OPEN.name())
+                .and(w -> w.eq(TaskExceptionEntity::getPositionCode, code)
+                        .or().eq(TaskExceptionEntity::getFromPosition, code)
+                        .or().eq(TaskExceptionEntity::getToPosition, code)));
+        return n != null && n > 0;
+    }
+
     private TaskExceptionEntity findOpen(String stepId, String taskNo) {
         LambdaQueryWrapper<TaskExceptionEntity> wrapper = new LambdaQueryWrapper<TaskExceptionEntity>()
                 .eq(TaskExceptionEntity::getStatus, ExceptionStatus.OPEN.name());

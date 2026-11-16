@@ -245,6 +245,13 @@ public class TaskPlanStore {
      */
     @Order(0)
     @EventListener(ApplicationReadyEvent.class)
+    /**
+     * 计划只读快照（门禁重扫线程用；外部不要直接访问 planMap）。
+     */
+    public List<TaskPlan> snapshotPlans() {
+        return new ArrayList<>(planMap.values());
+    }
+
     public void resumeExecution() {
         // ===== Phase 2a: 先提交 EXECUTING 任务（已有 AGV 指令，抢占忙闲标记） =====
         // CRITICAL: EXECUTING 必须优先提交，否则 PENDING 任务可能先抢占 AGV 忙闲标记，
@@ -550,6 +557,31 @@ public class TaskPlanStore {
             log.debug("步骤持久化(CANCELLED): stepId={}", step.getStepId());
         } catch (Exception e) {
             log.error("步骤状态持久化失败(CANCELLED): stepId={}", step.getStepId(), e);
+        }
+    }
+
+    /**
+     * 步骤被派单门禁阻塞时调用（status=BLOCKED）。
+     *
+     * <p>不改变计划状态、不通知 WMS：这一步还什么都没做，对外不应出现任何状态。
+     * 门禁条件恢复后由重扫线程放行回 PENDING 重新投递。</p>
+     */
+    public void onStepBlocked(TaskStep step) {
+        try {
+            updateStepInDb(step);
+            log.debug("步骤持久化(BLOCKED): stepId={}", step.getStepId());
+        } catch (Exception e) {
+            log.error("步骤状态持久化失败(BLOCKED): stepId={}", step.getStepId(), e);
+        }
+    }
+
+    /** 步骤由 BLOCKED 放行为 PENDING 时调用（仅持久化） */
+    public void onStepUnblocked(TaskStep step) {
+        try {
+            updateStepInDb(step);
+            log.info("步骤解除阻塞回到PENDING: stepId={}, taskNo={}", step.getStepId(), step.getTaskNo());
+        } catch (Exception e) {
+            log.error("步骤解除阻塞持久化失败: stepId={}", step.getStepId(), e);
         }
     }
 
