@@ -2264,7 +2264,8 @@ function genMock(): Position[] {
   box-sizing: border-box;
   /* 允许内容收缩换行，不撑破菜单宽度 */
   min-width: 0;
-  width: auto;
+  /* 统一宽度：所有选项卡片与菜单同宽（减去左右 margin），悬停描边框不再随内容变化 */
+  width: calc(100% - 16px);
   transition: background 0.15s ease, border-color 0.15s ease;
   border: 1px solid transparent;
 }
