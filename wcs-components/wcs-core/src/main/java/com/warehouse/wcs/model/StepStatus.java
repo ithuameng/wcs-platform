@@ -96,11 +96,15 @@ public enum StepStatus {
     /**
      * 是否允许人工重试。
      *
+     * <p>SUSPENDED 也允许：超时挂起后车可能真的没动（重发是唯一出路），
+     * 也可能只是回调迟到（此时回调仍会把它推到 DONE）。重试会用新 stepId 重投，
+     * 旧 batchNumber 的回调自然找不到目标而被丢弃，不会双重完成。</p>
+     *
      * <p>COMPENSATED 不允许重试：货物已被挪走（退回原位或送异常区），
      * 原步骤的 from 位状态已不再成立，重试只会造成状态错乱，
      * 必须由人工新建任务处理。</p>
      */
     public boolean canRetry() {
-        return this == FAILED;
+        return this == FAILED || this == SUSPENDED;
     }
 }

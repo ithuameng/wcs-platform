@@ -1048,11 +1048,13 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
      * <p>与正常回调的差异：FAILED 步骤已从 {@code pendingSteps} 移除，这里重新注册后再触发，
      * 使状态机与人工意图一致。TO 位/托盘将按「已送达」流转，不可撤销。</p>
      *
-     * @return true=已受理；false=步骤不为 FAILED 状态，未做任何变更
+     * @return true=已受理；false=步骤不为 FAILED/SUSPENDED 状态，未做任何变更
      */
     public boolean forceCompleteFailedStep(TaskStep step) {
-        if (step == null || !step.getStatus().isFailed()) {
-            log.warn("强制完成被拒绝: 步骤不是 FAILED 状态, step={}",
+        // SUSPENDED 同样受理：超时挂起最常见的原因就是回调丢了，车其实早已送达，
+        // 此时人工确认后按"已送达"闭环是正确处置（重试反而会让车再跑一趟）
+        if (step == null || (!step.getStatus().isFailed() && !step.getStatus().isSuspended())) {
+            log.warn("强制完成被拒绝: 步骤不是 FAILED/SUSPENDED 状态, step={}",
                     step == null ? "null" : step.getStepId() + "/" + step.getStatus());
             return false;
         }

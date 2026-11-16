@@ -11,6 +11,7 @@ import com.warehouse.wcs.service.pool.ActiveChannelManager;
 import com.warehouse.wcs.service.pool.OrderPoolService;
 import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
 import com.warehouse.wcs.service.replenish.AutoReplenishScheduler;
+import com.warehouse.wcs.service.task.watchdog.StepTimeoutWatchdog;
 import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskHistoryService;
 import com.warehouse.wcs.service.task.TaskPlanStore;
@@ -65,6 +66,7 @@ public class DashboardController {
     private final StepExecutor stepExecutor;
     private final UnownedLockChecker unownedLockChecker;
     private final StepKindRegistry stepKindRegistry;
+    private final StepTimeoutWatchdog stepTimeoutWatchdog;
 
     private static final Logger log = LoggerFactory.getLogger(DashboardController.class);
 
@@ -87,7 +89,8 @@ public class DashboardController {
                                LocationManageService locationManageService,
                                StepExecutor stepExecutor,
                                UnownedLockChecker unownedLockChecker,
-                               StepKindRegistry stepKindRegistry) {
+                               StepKindRegistry stepKindRegistry,
+                               StepTimeoutWatchdog stepTimeoutWatchdog) {
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.positionService = positionService;
@@ -104,6 +107,7 @@ public class DashboardController {
         this.stepExecutor = stepExecutor;
         this.unownedLockChecker = unownedLockChecker;
         this.stepKindRegistry = stepKindRegistry;
+        this.stepTimeoutWatchdog = stepTimeoutWatchdog;
     }
 
     // ==================== 任务监控 ====================
@@ -776,6 +780,45 @@ public class DashboardController {
     public Map<String, Object> scanUnownedLockNow() {
         unownedLockChecker.scanNow();
         return ok("已手动触发一次无主锁巡检，结果详见日志");
+    }
+
+    // ==================== 步骤超时看门狗（运维开关） ====================
+
+    /** 看门狗状态：开关 + 超时阈值 + 扫描间隔 */
+    @GetMapping("/watchdog/status")
+    public Map<String, Object> watchdogStatus() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("enabled", stepTimeoutWatchdog.isEnabled());
+        data.put("stepTimeoutMinutes", stepTimeoutWatchdog.getStepTimeoutMinutes());
+        data.put("scanIntervalSec", stepTimeoutWatchdog.getScanIntervalSec());
+
+        Map<String, Object> resp = ok("步骤超时看门狗状态");
+        resp.put("data", data);
+        return resp;
+    }
+
+    /** 开启 / 关闭步骤超时看门狗 */
+    @PostMapping("/watchdog/toggle")
+    public Map<String, Object> toggleWatchdog(@RequestParam("enabled") boolean enabled) {
+        stepTimeoutWatchdog.setEnabled(enabled);
+        return ok("步骤超时看门狗已" + (enabled ? "开启" : "关闭"));
+    }
+
+    /** 热更新超时阈值（分钟）：下一轮扫描生效，无需重启 */
+    @PostMapping("/watchdog/timeout")
+    public Map<String, Object> updateWatchdogTimeout(@RequestParam("minutes") int minutes) {
+        if (minutes <= 0) {
+            return err("超时阈值必须大于 0 分钟");
+        }
+        stepTimeoutWatchdog.setStepTimeoutMinutes(minutes);
+        return ok("超时阈值已更新为 " + minutes + " 分钟，下一轮扫描生效");
+    }
+
+    /** 手动触发一次超时巡检（不受 enabled 开关限制） */
+    @PostMapping("/watchdog/scan")
+    public Map<String, Object> scanWatchdogNow() {
+        stepTimeoutWatchdog.scanNow();
+        return ok("已手动触发一次步骤超时巡检，结果详见日志");
     }
 
     /** 一键初始化全部库位（危险操作） */

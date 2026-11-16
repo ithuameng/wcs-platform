@@ -252,6 +252,25 @@ public class TaskPlanStore {
         return new ArrayList<>(planMap.values());
     }
 
+    /**
+     * 按 stepId 查内存中的步骤（看门狗拿 DB 超时行后需要回写内存对象）。
+     *
+     * @return 不在内存计划中的返回 null（历史残留步骤）
+     */
+    public TaskStep findStep(String stepId) {
+        if (stepId == null || stepId.trim().isEmpty()) {
+            return null;
+        }
+        for (TaskPlan plan : planMap.values()) {
+            for (TaskStep step : plan.getAllSteps()) {
+                if (stepId.equals(step.getStepId())) {
+                    return step;
+                }
+            }
+        }
+        return null;
+    }
+
     public void resumeExecution() {
         // ===== Phase 2a: 先提交 EXECUTING 任务（已有 AGV 指令，抢占忙闲标记） =====
         // CRITICAL: EXECUTING 必须优先提交，否则 PENDING 任务可能先抢占 AGV 忙闲标记，

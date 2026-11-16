@@ -85,7 +85,8 @@ const filteredTasks = computed(() => {
 });
 
 function hasFailed(t: TaskPlan) {
-  return t.steps.some((s) => s.status === "FAILED");
+  // 挂起（超时）与失败同属"需要人工处理"的步骤，一并纳入异常筛选
+  return t.steps.some((s) => s.status === "FAILED" || s.status === "SUSPENDED");
 }
 function hasExecuting(t: TaskPlan) {
   return t.steps.some((s) => s.status === "EXECUTING");
@@ -138,7 +139,7 @@ const stats = computed(() => {
   for (const t of activeTasks.value)
     for (const s of t.steps) {
       if (s.status === "EXECUTING") executing++;
-      else if (s.status === "FAILED") failed++;
+      else if (s.status === "FAILED" || s.status === "SUSPENDED") failed++;
       else if (s.status === "PENDING") pending++;
     }
   completed = tasks.value.length - activeTasks.value.length;
@@ -307,7 +308,7 @@ async function onPickup(s: TaskStep) {
   runOp("pickup", s.stepId, () => pickupStep(s.stepId));
 }
 async function onComplete(s: TaskStep) {
-  const isFailed = s.status === "FAILED";
+  const isFailed = s.status === "FAILED" || s.status === "SUSPENDED";
   // 强制完成按取货状态分流：已取货只动目标位，未取货会一并处理源位
   const failMsg = `步骤 ${s.stepId} 当前为异常状态\n原因：${s.failReason || "未知原因"}\n\n`;
   const pickupMsg = s.pickupCompleted
@@ -724,19 +725,21 @@ function mockAgvs(): AgvStatus[] {
                           <PackageCheck :size="14" /> 取货完成
                         </button>
                       </template>
-                      <!-- 手动完成：车辆步骤 EXECUTING=模拟 RCS 完成回调；FAILED=异常兜底；
+                      <!-- 手动完成：车辆步骤 EXECUTING=模拟 RCS 完成回调；FAILED/SUSPENDED=异常兜底；
                            非车辆步骤=人工放行（跳过信号等待直接推进） -->
                       <button
-                        v-if="(s.status === 'EXECUTING' || s.status === 'FAILED') && hasOp(s, 'FORCE_COMPLETE')"
+                        v-if="(s.status === 'EXECUTING' || s.status === 'FAILED' || s.status === 'SUSPENDED') && hasOp(s, 'FORCE_COMPLETE')"
                         class="btn"
-                        :class="{ 'btn-force': s.status === 'FAILED' }"
+                        :class="{ 'btn-force': s.status === 'FAILED' || s.status === 'SUSPENDED' }"
                         :disabled="isPending('complete', s.stepId)"
                         :title="
                           isNonVehicle(s)
                             ? '人工放行：跳过信号等待直接完成并推进任务'
                             : s.status === 'FAILED'
                               ? '强制完成异常步骤（重试仍失败时使用，按 AGV 已送达处理并推进任务）'
-                              : '模拟 RCS 任务完成回调'
+                              : s.status === 'SUSPENDED'
+                                ? '人工确认 AGV 实际已送达（超时挂起最常见的原因是回调丢失），按完成处理并推进任务'
+                                : '模拟 RCS 任务完成回调'
                         "
                         @click="onComplete(s)"
                       >
@@ -744,9 +747,10 @@ function mockAgvs(): AgvStatus[] {
                         {{ isNonVehicle(s) && s.status === 'EXECUTING' ? '人工放行' : '手动完成' }}
                       </button>
                       <button
-                        v-if="s.status === 'FAILED'"
+                        v-if="s.status === 'FAILED' || s.status === 'SUSPENDED'"
                         class="btn btn-retry"
                         :disabled="isPending('retry', s.stepId)"
+                        :title="s.status === 'SUSPENDED' ? '确认车没动过时重发（新 stepId 重投，旧回调自动作废）' : ''"
                         @click="onRetry(s)"
                       >
                         <RotateCcw :size="14" /> 重试
