@@ -30,7 +30,12 @@ export interface ResolveActionItem {
 export interface ExceptionListResult {
   total: number;
   rows: TaskExceptionItem[];
+  /** 全局待处置数（不受筛选影响） */
   openCount: number;
+  /** 全局已处置数（RESOLVED） */
+  resolvedCount: number;
+  /** 全局已关闭数（CLOSED） */
+  closedCount: number;
 }
 
 /** 异常单列表 */
@@ -40,6 +45,8 @@ export async function listExceptions(params: Record<string, any>): Promise<Excep
     total: r?.total ?? 0,
     rows: Array.isArray(r?.rows) ? (r.rows as TaskExceptionItem[]) : [],
     openCount: r?.openCount ?? 0,
+    resolvedCount: r?.resolvedCount ?? 0,
+    closedCount: r?.closedCount ?? 0,
   };
 }
 

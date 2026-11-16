@@ -44,6 +44,8 @@ public class ExceptionController {
             data.put("total", rows.size());
             data.put("rows", rows);
             data.put("openCount", exceptionService.countOpen());
+            data.put("resolvedCount", exceptionService.countResolved());
+            data.put("closedCount", exceptionService.countClosed());
             return ok(data, null);
         } catch (Exception e) {
             return fail("查询异常单失败: " + e.getMessage());

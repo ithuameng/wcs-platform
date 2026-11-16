@@ -30,6 +30,7 @@ import {
 } from "@/api/ops";
 import type { TaskPlan, TaskStep, AgvStatus } from "@/types";
 import { STEP_STATUS_TEXT } from "@/types";
+import { getActiveScene } from "@/api/scene";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
@@ -111,12 +112,22 @@ function locateTask(t: TaskPlan) {
   }
   crossHL.set(t.taskNo, codes, t.fromCode, t.toCode);
 }
-/** 已完成/已取消的任务不应再显示 */
+/** 已完成/已取消/已补偿收尾的任务不应再显示 */
 function isTaskActive(t: TaskPlan): boolean {
   if (t.steps.length === 0) return true;
-  const allDone = t.steps.every((s) => s.status === "DONE");
   const anyCancelled = t.steps.some((s) => s.status === "CANCELLED");
-  return !allDone && !anyCancelled;
+  if (anyCancelled) return false;
+  const allDone = t.steps.every((s) => s.status === "DONE");
+  if (allDone) return false;
+  // 有已补偿步骤且不再存在需要人工/系统处理的环节（无 FAILED/EXECUTING/SUSPENDED/PENDING/BLOCKED）
+  // → 视为已收尾（补偿是终态，任务不会再推进）
+  const anyCompensated = t.steps.some((s) => s.status === "COMPENSATED");
+  if (anyCompensated) {
+    const liveStates = ["EXECUTING", "FAILED", "SUSPENDED", "PENDING", "BLOCKED"];
+    const hasLive = t.steps.some((s) => liveStates.includes(s.status as string));
+    if (!hasLive) return false;
+  }
+  return true;
 }
 
 /** 活跃任务：正在执行的优先，其余按 taskNo 升序（代理创建时间） */
@@ -253,9 +264,19 @@ function changeInterval() {
   startTimer();
 }
 
+/** 场景配置的补偿落点（MANUAL 模式下人工补偿按钮的推荐预选，仅作高亮提示） */
+const sceneCompensationTarget = ref<"ORIGIN" | "ABNORMAL_AREA" | null>(null);
+
 onMounted(() => {
   refresh(false);
   startTimer();
+  // 拉取激活场景的补偿落点配置（MANUAL 模式的推荐项），失败静默（不影响监控）
+  getActiveScene()
+    .then((s: any) => {
+      const t = s?.compensationTarget;
+      sceneCompensationTarget.value = t === "ORIGIN" || t === "ABNORMAL_AREA" ? t : null;
+    })
+    .catch(() => { sceneCompensationTarget.value = null; });
 });
 onBeforeUnmount(stopTimer);
 
@@ -709,6 +730,14 @@ function mockAgvs(): AgvStatus[] {
                       >·已挂起</template
                     >
                   </span>
+                  <!-- 补偿运行徽标：反向搬运下发中（补偿步骤不进任务步骤列表，经 compensation 视图暴露） -->
+                  <span
+                    v-if="s.compensation"
+                    class="badge badge-warning comp-badge"
+                    :title="`反向搬运执行中: ${s.compensation.fromPosition || '-'} → ${s.compensation.toPosition || '-'}（RCS状态 ${s.compensation.agvStatus ?? '-'}）`"
+                  >
+                    <Undo2 :size="11" /> 补偿中 · 至 {{ s.compensation.toPosition || "-" }}
+                  </span>
                   <span class="s-route mono">
                     {{ s.from || "-" }} <ArrowRight :size="12" /> {{ s.to || "-" }}
                   </span>
@@ -759,19 +788,21 @@ function mockAgvs(): AgvStatus[] {
                       <template v-if="s.status === 'FAILED' && s.pickupCompleted && hasOp(s, 'COMPENSATE')">
                         <button
                           class="btn btn-retry"
+                          :class="{ 'btn-recommended': sceneCompensationTarget === 'ORIGIN' }"
                           :disabled="isPending('compensate', s.stepId)"
-                          title="下发反向搬运，把车上的货退回取货前的原货位（事务闭环）"
+                          :title="`下发反向搬运，把车上的货退回取货前的原货位（事务闭环）${sceneCompensationTarget === 'ORIGIN' ? '（场景配置推荐）' : ''}`"
                           @click="onCompensate(s, 'ORIGIN')"
                         >
-                          <Undo2 :size="14" /> 退回原位
+                          <Undo2 :size="14" /> 退回原位{{ sceneCompensationTarget === 'ORIGIN' ? ' ★' : '' }}
                         </button>
                         <button
                           class="btn btn-retry"
+                          :class="{ 'btn-recommended': sceneCompensationTarget === 'ABNORMAL_AREA' }"
                           :disabled="isPending('compensate', s.stepId)"
-                          title="下发反向搬运，把车上的货送到异常区（需先配置 ABNORMAL_AREA 库位）"
+                          :title="`下发反向搬运，把车上的货送到异常区（需先配置 ABNORMAL_AREA 库位）${sceneCompensationTarget === 'ABNORMAL_AREA' ? '（场景配置推荐）' : ''}`"
                           @click="onCompensate(s, 'ABNORMAL_AREA')"
                         >
-                          <AlertTriangle :size="14" /> 送异常区
+                          <AlertTriangle :size="14" /> 送异常区{{ sceneCompensationTarget === 'ABNORMAL_AREA' ? ' ★' : '' }}
                         </button>
                       </template>
                     </div>
@@ -1384,6 +1415,27 @@ function mockAgvs(): AgvStatus[] {
   font-weight: 600;
   color: var(--text);
 }
+/* 补偿中徽标：呼吸动画提示反向搬运正在进行 */
+.comp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  animation: comp-pulse 1.6s ease-in-out infinite;
+}
+@keyframes comp-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .comp-badge {
+    animation: none;
+  }
+}
 .s-route {
   display: inline-flex;
   align-items: center;
@@ -1497,6 +1549,18 @@ function mockAgvs(): AgvStatus[] {
   border-color: var(--warning);
   color: var(--warning);
   background: var(--warning-soft);
+}
+/* 场景配置推荐的补偿落点：主色描边 + 轻底色提示 */
+.btn-recommended {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.btn-recommended:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+  filter: brightness(1.05);
 }
 .btn-force:hover:not(:disabled) {
   border-color: var(--success);

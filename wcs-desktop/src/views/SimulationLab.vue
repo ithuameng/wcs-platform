@@ -136,7 +136,7 @@ onUnmounted(() => {
 
         <div class="fault-toggle-row">
           <span class="fault-desc">
-            {{ status?.faultInjectEnabled ? "已开启 · 50% 随机延迟 + 80% AGV 离线" : "开启后随机注入延迟与离线故障" }}
+            {{ status?.faultInjectEnabled ? "已开启 · 50% 随机延迟 + 80% AGV 异常（可恢复离线→自动恢复 / 明确失败→触发补偿）" : "开启后随机注入延迟与异常故障" }}
           </span>
           <button
             class="toggle-switch"

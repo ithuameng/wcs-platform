@@ -79,6 +79,27 @@ const DOCK_STRATEGY_TEXT: Record<string, string> = {
   SKIP: "跳过接驳位",
   NO_DOCK: "无接驳位仓库",
 };
+/** 查看态摘要：补偿配置文案 */
+const COMPENSATION_MODE_TEXT: Record<string, string> = {
+  NONE: "不补偿",
+  AUTO: "自动补偿",
+  MANUAL: "人工补偿",
+};
+const COMPENSATION_MODE_DESC: Record<string, string> = {
+  NONE: "失败即回传，货留车上人工处理",
+  AUTO: "失败即自动下发反向搬运",
+  MANUAL: "失败后挂起，等人工决策去向",
+};
+const COMPENSATION_TARGET_TEXT: Record<string, string> = {
+  ORIGIN: "退回原货位",
+  ABNORMAL_AREA: "送异常区",
+  HOLD: "原地待人工",
+};
+const COMPENSATION_TARGET_DESC: Record<string, string> = {
+  ORIGIN: "账实不变，对 WMS 无影响",
+  ABNORMAL_AREA: "货位变化，需回传 WMS",
+  HOLD: "保持车上，等人工处理",
+};
 
 function setFlowRule(tt: string, key: keyof FlowRule, val: string | string[]) {
   const rule = flowRules[tt];
@@ -1413,6 +1434,31 @@ onBeforeUnmount(() => {
                 <div class="sum-row"><span class="sum-key">全域直运</span><span class="sum-val">{{ form.globalDirect ? '开启' : '关闭' }}</span></div>
                 <div class="sum-row"><span class="sum-key">无移动空架</span><span class="sum-val">{{ form.noRackMode ? '开启' : '关闭' }}</span></div>
                 <div class="sum-row"><span class="sum-key">直运巷道</span><span class="sum-val mono">{{ form.directAisles || '—' }}</span></div>
+              </div>
+            </div>
+
+            <div class="card sec summary-card" id="sec-compensation">
+              <div class="sec-head"><AlertTriangle :size="16" class="sec-ic" /> 失败补偿 <small class="muted">步骤失败且货已在车上时的去向</small></div>
+              <div class="sum-kv">
+                <div class="sum-row">
+                  <span class="sum-key">补偿模式</span>
+                  <span class="sum-val">
+                    <span class="badge" :class="form.compensationMode === 'NONE' ? 'badge-muted' : 'badge-success'">
+                      {{ COMPENSATION_MODE_TEXT[form.compensationMode] || form.compensationMode }}
+                    </span>
+                    <span class="muted" style="margin-left:8px;">{{ COMPENSATION_MODE_DESC[form.compensationMode] || '—' }}</span>
+                  </span>
+                </div>
+                <div class="sum-row">
+                  <span class="sum-key">补偿落点</span>
+                  <span class="sum-val">
+                    <template v-if="form.compensationMode !== 'NONE'">
+                      {{ COMPENSATION_TARGET_TEXT[form.compensationTarget] || form.compensationTarget }}
+                      <span class="muted" style="margin-left:8px;">{{ COMPENSATION_TARGET_DESC[form.compensationTarget] || '—' }}</span>
+                    </template>
+                    <span v-else class="muted">不适用（未启用补偿）</span>
+                  </span>
+                </div>
               </div>
             </div>
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, onMounted } from "vue";
 import {
   AlertTriangle,
+  Archive,
   CheckCircle2,
   Clock,
   Inbox,
@@ -18,6 +19,8 @@ import {
   type ResolveActionItem,
   type TaskExceptionItem,
 } from "@/api/exceptions";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import { useConfirm, confirm } from "@/composables/useConfirm";
 
 // ==================== 常量 ====================
 const TYPE_TEXT: Record<string, string> = {
@@ -42,8 +45,10 @@ const STATUS_TEXT: Record<string, string> = {
 const loading = ref(false);
 const rows = ref<TaskExceptionItem[]>([]);
 const total = ref(0);
+/** 全局统计（来自后端 countOpen/countResolved/countClosed，不受筛选条件影响） */
 const openCount = ref(0);
-const resolvedCount = computed(() => total.value - openCount.value);
+const resolvedCount = ref(0);
+const closedCount = ref(0);
 
 const filter = reactive({
   status: "OPEN" as string,
@@ -62,6 +67,9 @@ const actions = ref<ResolveActionItem[]>([]);
 const actionsLoading = ref(false);
 const resolving = ref<string | null>(null);
 
+// 统一确认弹窗（替代浏览器原生 confirm）
+const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
+
 // ==================== 数据 ====================
 async function fetchData() {
   loading.value = true;
@@ -75,6 +83,8 @@ async function fetchData() {
     rows.value = result.rows;
     total.value = result.total;
     openCount.value = result.openCount;
+    resolvedCount.value = result.resolvedCount;
+    closedCount.value = result.closedCount;
   } catch (e: any) {
     rows.value = [];
     total.value = 0;
@@ -128,11 +138,16 @@ function closeResolve() {
 
 async function doResolve(action: ResolveActionItem) {
   if (!current.value) return;
-  const tip =
-    action.action === "close"
+  const isClose = action.action === "close";
+  const ok = await confirm({
+    title: isClose ? "关闭异常单" : "执行处置动作",
+    message: isClose
       ? `确认关闭异常单 ${current.value.exceptionNo}？（不再处置，仅归档）`
-      : `确认对 ${current.value.exceptionNo} 执行「${action.actionDesc}」？`;
-  if (!window.confirm(tip)) return;
+      : `确认对 ${current.value.exceptionNo} 执行「${action.actionDesc}」？\n执行后将按所选处置方式收口该异常单。`,
+    danger: !isClose,
+    confirmText: isClose ? "关闭" : "执行",
+  });
+  if (!ok) return;
 
   resolving.value = action.action;
   try {
@@ -148,6 +163,15 @@ async function doResolve(action: ResolveActionItem) {
 }
 
 // ==================== 工具 ====================
+/** 处置动作图标映射（未知动作兜底扳手） */
+const ACTION_ICONS: Record<string, any> = {
+  close: Archive,
+  PLACE_HERE: CheckCircle2,
+};
+function actionIcon(action: string) {
+  return ACTION_ICONS[action] || Wrench;
+}
+
 function typeText(t: string) {
   return TYPE_TEXT[t] || t || "-";
 }
@@ -173,7 +197,7 @@ function formatTime(raw: string | null) {
 
 <template>
   <div class="exc-root">
-    <!-- KPI -->
+    <!-- KPI（全局统计，不受筛选影响） -->
     <div class="kpi-row">
       <div class="kpi kpi-open">
         <span class="kpi-label"><AlertTriangle :size="13" /> 待处置</span>
@@ -184,7 +208,11 @@ function formatTime(raw: string | null) {
         <span class="kpi-val num">{{ resolvedCount }}</span>
       </div>
       <div class="kpi">
-        <span class="kpi-label"><Inbox :size="13" /> 当前列表</span>
+        <span class="kpi-label"><Inbox :size="13" /> 已关闭</span>
+        <span class="kpi-val num">{{ closedCount }}</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label"><Search :size="13" /> 当前列表</span>
         <span class="kpi-val num">{{ total }}</span>
       </div>
     </div>
@@ -195,6 +223,7 @@ function formatTime(raw: string | null) {
         <option value="">全部状态</option>
         <option value="OPEN">待处置</option>
         <option value="RESOLVED">已处置</option>
+        <option value="CLOSED">已关闭</option>
       </select>
       <select v-model="filter.type" class="input w-type" @change="doSearch">
         <option value="">全部类型</option>
@@ -312,17 +341,45 @@ function formatTime(raw: string | null) {
                   该异常单已处置，不可重复操作
                 </div>
                 <div v-else class="action-list">
+                  <!-- 处置类动作：整行卡片，图标 + 标题 + 动作码 -->
                   <button
-                    v-for="a in actions"
+                    v-for="a in actions.filter((x) => x.action !== 'close')"
                     :key="a.action"
-                    class="btn action-btn"
-                    :class="a.action === 'close' ? '' : 'btn-primary'"
+                    class="action-card is-primary"
                     :disabled="resolving !== null"
                     @click="doResolve(a)"
                   >
-                    <Wrench v-if="a.action !== 'close'" :size="13" />
-                    {{ resolving === a.action ? "执行中..." : a.actionDesc }}
+                    <span class="ac-icon">
+                      <component :is="actionIcon(a.action)" :size="16" />
+                    </span>
+                    <span class="ac-text">
+                      <span class="ac-title">{{ a.actionDesc }}</span>
+                      <span class="ac-code mono">{{ a.action }}</span>
+                    </span>
+                    <span v-if="resolving === a.action" class="ac-executing">执行中…</span>
                   </button>
+
+                  <!-- 归档类动作：独立分栏，弱化展示 -->
+                  <div v-if="actions.some((x) => x.action === 'close')" class="ac-divider">
+                    <span>归档</span>
+                  </div>
+                  <button
+                    v-for="a in actions.filter((x) => x.action === 'close')"
+                    :key="a.action"
+                    class="action-card is-close"
+                    :disabled="resolving !== null"
+                    @click="doResolve(a)"
+                  >
+                    <span class="ac-icon">
+                      <Archive :size="16" />
+                    </span>
+                    <span class="ac-text">
+                      <span class="ac-title">{{ a.actionDesc }}</span>
+                      <span class="ac-code mono">{{ a.action }}</span>
+                    </span>
+                    <span v-if="resolving === a.action" class="ac-executing">执行中…</span>
+                  </button>
+
                   <div v-if="actions.length === 0" class="dim">没有可用的处置动作</div>
                 </div>
                 <div class="hint">
@@ -334,6 +391,20 @@ function formatTime(raw: string | null) {
         </div>
       </Transition>
     </Teleport>
+
+    <!-- 统一确认弹窗 -->
+    <ConfirmModal
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :danger="confirmDanger"
+      :confirm-text="confirmOkText"
+      :cancel-text="confirmCancelText"
+      :busy="confirmBusy"
+      @update:open="confirmOpen = $event"
+      @confirm="onOk"
+      @cancel="onCancel"
+    />
   </div>
 </template>
 
@@ -565,13 +636,92 @@ function formatTime(raw: string | null) {
   white-space: pre-wrap;
   word-break: break-all;
 }
+/* 处置动作卡片：纵向排列，图标 + 标题 + 动作码 */
 .action-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px;
 }
-.action-btn {
-  justify-content: flex-start;
+.action-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+.action-card:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  transform: translateY(-1px);
+}
+.action-card:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ac-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--primary-soft, rgba(59, 130, 246, 0.12));
+  color: var(--primary);
+}
+.ac-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.ac-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.ac-code {
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.3px;
+}
+.ac-executing {
+  font-size: 12px;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+/* 归档分栏标题 */
+.ac-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.ac-divider::before,
+.ac-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+/* 归档动作：弱化样式 */
+.action-card.is-close:hover:not(:disabled) {
+  border-color: var(--text-muted);
+  background: var(--surface-2);
+  transform: none;
+}
+.action-card.is-close .ac-icon {
+  background: var(--surface-3);
+  color: var(--text-muted);
 }
 .hint {
   margin-top: 10px;

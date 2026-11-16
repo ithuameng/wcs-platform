@@ -159,6 +159,8 @@ public class DashboardController {
                 sm.put("failReason", s.getFailReason());
                 sm.put("requestData", s.getRequestData());
                 sm.put("responseData", s.getResponseData());
+                // 补偿运行视图：该步骤正在执行反向搬运时非 null（compStepId/from/to/AGV状态）
+                sm.put("compensation", stepExecutor.getCompensationView(s.getStepId()));
                 steps.add(sm);
             }
             m.put("doneSteps", done);

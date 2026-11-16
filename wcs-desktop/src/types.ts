@@ -88,6 +88,7 @@ export const ZONE_OPTIONS: { code: string; label: string }[] = [
   { code: "OUTBOUND_BUFFER", label: "出库缓存区" },
   { code: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
   { code: "DOCK", label: "接驳区" },
+  { code: "ABNORMAL_AREA", label: "异常区" },
   { code: "STORAGE", label: "存储区" },
 ];
 
@@ -180,6 +181,13 @@ export interface TaskStep {
   failReason?: string | null;
   requestData?: string | null;
   responseData?: string | null;
+  /** 补偿运行视图：该步骤正在执行反向搬运时非 null（补偿步骤不落库，仅经此暴露） */
+  compensation?: {
+    compStepId: string;
+    fromPosition: string | null;
+    toPosition: string | null;
+    agvStatus: number | null;
+  } | null;
   [k: string]: any;
 }
 

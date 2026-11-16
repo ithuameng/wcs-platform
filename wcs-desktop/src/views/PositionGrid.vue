@@ -248,12 +248,15 @@ function normalizeStates(raw: unknown): PositionState[] {
 }
 
 const availableStates = computed(() => {
+  // 业务锁（P4-3）：LOCKED 只能由任务 casLock 产生，人工设置会被后端拒绝
+  // （会产生无持锁任务的无主锁），冻结库位请走业务锁
+  const selectable: Position["state"][] = ["FREE", "HAS_RACK", "HAS_RACK_GOODS"];
   const zt = zoneTypes.value.find((z) => z.zoneCode === form.zone);
   if (zt && zt.allowedStates) {
     const allowed = normalizeStates(zt.allowedStates);
-    return stateOrder.filter((s) => allowed.includes(s));
+    return selectable.filter((s) => allowed.includes(s));
   }
-  let states = stateOrder;
+  let states = selectable;
   if (form.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
   else if (form.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
   return states;
@@ -339,7 +342,11 @@ const ctxMenu = ref<{
 const ctxStates = computed(() => {
   const pos = ctxMenu.value.position;
   if (!pos) return [];
-  let states: Position["state"][] = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"];
+  // 任务锁定中的库位禁止任何状态修改（后端拒绝），提供空列表并显示引导提示
+  if (pos.state === "LOCKED") return [];
+  // 业务锁（P4-3）：不再提供「改为锁定」——人工造 LOCKED 会被后端拒绝（无主锁），
+  // 冻结库位请使用业务锁（质检扣留 / 人工挂起 / 隔离）
+  let states: Position["state"][] = ["FREE", "HAS_RACK", "HAS_RACK_GOODS"];
   // 按库区类型的允许状态过滤（与新增/编辑表单 availableStates 同口径）
   const zt = zoneTypes.value.find((z) => z.zoneCode === pos.zone);
   if (zt && zt.allowedStates) {
@@ -413,10 +420,13 @@ async function ctxUpdateState(state: Position["state"]) {
       pallet: p.trayCode || "",
     });
     if (res.success) {
+      showToast(`已修改为「${POSITION_STATE_TEXT[state]}」`, "ok");
       load();
+    } else {
+      showToast(res.message || "修改失败", "err");
     }
-  } catch {
-    // silent
+  } catch (e: any) {
+    showToast(e?.response?.data?.message || e?.message || "请求失败", "err");
   }
 }
 
@@ -719,6 +729,7 @@ const ZONE_BORDER: Record<string, string> = {
   OUTBOUND_BUFFER: "var(--warning)",
   OUTBOUND_RACK_BUFFER: "var(--info)",
   DOCK: "var(--accent)",
+  ABNORMAL_AREA: "var(--danger)", // 异常区：danger 红，警示语义与其他库区区分
 };
 const ZONE_BORDER_COLORS = ["var(--success)", "var(--warning)", "var(--info)", "var(--accent)", "#ec4899", "#14b8a6"];
 function zoneBorder(p: Position): string | undefined {
@@ -1256,6 +1267,10 @@ function genMock(): Position[] {
         接驳区
       </span>
       <span class="lg">
+        <i class="sw zone-bd-sample abnormal" />
+        异常区
+      </span>
+      <span class="lg">
         <i class="sw pool-dot-sample" />
         蓄单池待编排：橙=待出 · 绿=待入（数字为订单数）
       </span>
@@ -1631,6 +1646,10 @@ function genMock(): Position[] {
       </button>
       <div class="ctx-menu-sep" />
       <div class="ctx-menu-section">状态修改</div>
+      <!-- 任务锁定中的库位不可改状态，给出业务引导 -->
+      <div v-if="ctxStates.length === 0" class="ctx-menu-hint">
+        任务锁定中的库位禁止修改状态；如需冻结库位请使用「业务锁」，如需释放请「强制解锁」
+      </div>
       <button
         v-for="s in ctxStates"
         :key="s"
@@ -2225,6 +2244,14 @@ function genMock(): Position[] {
   padding: 6px 14px 4px;
   font-weight: 600;
 }
+/* 状态修改不可用时的引导提示 */
+.ctx-menu-hint {
+  padding: 8px 14px 10px;
+  max-width: 260px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
 
 .ctx-menu-item.ctx-task,
 .ctx-menu-item.ctx-state {
@@ -2650,6 +2677,7 @@ function genMock(): Position[] {
 .zone-bd-sample.outbound { border-color: var(--warning); }
 .zone-bd-sample.orb { border-color: var(--info); }
 .zone-bd-sample.dock { border-color: var(--accent); }
+.zone-bd-sample.abnormal { border-color: var(--danger); }
 .empty-state {
   width: 100%;
   padding: 40px;

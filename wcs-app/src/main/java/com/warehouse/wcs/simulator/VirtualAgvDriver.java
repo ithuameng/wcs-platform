@@ -219,12 +219,31 @@ public class VirtualAgvDriver implements AgvDriver {
         }
 
         ScheduledFuture<?> future = scheduler.schedule(() -> {
-            // 故障注入：随机模拟 AGV 离线（80% 概率，任务推进到完成态时触发）
+            // 故障注入：随机模拟 AGV 异常（80% 概率，任务推进到完成态时触发）。
+            // 异常分两类，与 WCS 补偿框架语义对齐：
+            //   · 60% 可恢复离线（status=6）：WCS 标记 FAILED 进入恢复队列等待 RCS 自愈，
+            //     延迟后 AGV 恢复并发 status=4 继续配送（真实场景中 RCS 会自己恢复）；
+            //   · 20% 明确失败（status=5）：RCS 不会恢复，WCS 补偿框架接管——
+            //     AUTO 模式自动下发反向搬运 / MANUAL 模式落异常单等人工。
             if (faultInjectEnabled && nextStatus == 4 && ThreadLocalRandom.current().nextDouble() < 0.8) {
-                log.warn("[VirtualAgvDriver] 故障注入: AGV离线, batchNumber={} 标记为异常", task.batchNumber);
-                stepExecutor.handleRcsCallback(task.batchNumber, 6, null);
-                tasks.remove(task.batchNumber);
-                activeAgvCount.decrementAndGet();
+                double r = ThreadLocalRandom.current().nextDouble();
+                if (r < config.getFaultRecoverableRatio()) {
+                    // 可恢复离线：先报异常，随后"自愈"继续把货送到
+                    log.warn("[VirtualAgvDriver] 故障注入: AGV离线(可恢复), batchNumber={} 标记为异常", task.batchNumber);
+                    stepExecutor.handleRcsCallback(task.batchNumber, 6, null);
+                    long recoverDelay = applySpeed(8000 + ThreadLocalRandom.current().nextInt(8000));
+                    scheduler.schedule(() -> {
+                        log.warn("[VirtualAgvDriver] 故障注入: AGV恢复, 继续配送 batchNumber={}", task.batchNumber);
+                        stepExecutor.handleRcsCallback(task.batchNumber, 4, null);
+                        onTaskCompleted(task);
+                    }, recoverDelay, TimeUnit.MILLISECONDS);
+                } else {
+                    // 明确失败：车辆故障不可恢复，任务取消，由 WCS 补偿接管
+                    log.warn("[VirtualAgvDriver] 故障注入: AGV故障(不可恢复), batchNumber={} 明确失败", task.batchNumber);
+                    stepExecutor.handleRcsCallback(task.batchNumber, 5, null);
+                    tasks.remove(task.batchNumber);
+                    activeAgvCount.decrementAndGet();
+                }
                 return;
             }
 

@@ -136,9 +136,59 @@ public class ExceptionService {
     }
 
     public long countOpen() {
+        return countByStatus(ExceptionStatus.OPEN);
+    }
+
+    public long countResolved() {
+        return countByStatus(ExceptionStatus.RESOLVED);
+    }
+
+    public long countClosed() {
+        return countByStatus(ExceptionStatus.CLOSED);
+    }
+
+    private long countByStatus(ExceptionStatus status) {
         Long n = exceptionMapper.selectCount(new LambdaQueryWrapper<TaskExceptionEntity>()
-                .eq(TaskExceptionEntity::getStatus, ExceptionStatus.OPEN.name()));
+                .eq(TaskExceptionEntity::getStatus, status.name()));
         return n != null ? n : 0L;
+    }
+
+    /**
+     * 补偿完成时自动关闭该步骤的关联 OPEN 异常单。
+     *
+     * <p>补偿成功意味着"货状态不确定"的账已经平了。若不自动关闭，派单门禁
+     * （DispatchGate 按 {@link #hasOpenByPosition} 检查）会持续阻塞该库位的后续派单，
+     * 逼着人工再去异常中心关一次单。此处按 stepId（兜底 taskNo+stepNo）定向关闭，
+     * 留痕 action=AUTO_COMPENSATE、操作人=system，与人工处置语义区分。</p>
+     *
+     * @return 关闭的异常单数量（异常时返回 0，不影响补偿主流程）
+     */
+    public int autoResolveByStep(String taskNo, Integer stepNo, String stepId, String note) {
+        try {
+            LambdaQueryWrapper<TaskExceptionEntity> wrapper = new LambdaQueryWrapper<TaskExceptionEntity>()
+                    .eq(TaskExceptionEntity::getStatus, ExceptionStatus.OPEN.name());
+            if (stepId != null && !stepId.trim().isEmpty()) {
+                wrapper.eq(TaskExceptionEntity::getStepId, stepId);
+            } else if (taskNo != null && !taskNo.trim().isEmpty() && stepNo != null) {
+                wrapper.eq(TaskExceptionEntity::getTaskNo, taskNo)
+                        .eq(TaskExceptionEntity::getStepNo, stepNo);
+            } else {
+                return 0;
+            }
+            List<TaskExceptionEntity> opens = exceptionMapper.selectList(wrapper);
+            for (TaskExceptionEntity entity : opens) {
+                markResolved(entity, "AUTO_COMPENSATE", "system",
+                        "补偿完成自动关闭" + (note != null && !note.isEmpty() ? "：" + note : ""));
+            }
+            if (!opens.isEmpty()) {
+                log.info("[异常单] 补偿完成自动关闭 {} 张关联单: taskNo={} stepNo={}",
+                        opens.size(), taskNo, stepNo);
+            }
+            return opens.size();
+        } catch (Exception e) {
+            log.error("[异常单] 补偿自动关闭失败（不影响主流程） taskNo={} stepNo={}", taskNo, stepNo, e);
+            return 0;
+        }
     }
 
     /**
@@ -218,7 +268,7 @@ public class ExceptionService {
         String act = action.trim();
 
         if ("close".equalsIgnoreCase(act)) {
-            return markResolved(entity, act, operator, "已关闭");
+            return markClosed(entity, act, operator);
         }
 
         ExceptionType type = ExceptionType.fromOrDefault(entity.getType());
@@ -241,6 +291,19 @@ public class ExceptionService {
         exceptionMapper.updateById(entity);
         log.info("[异常单] {} 处置完成 action={}({}) by={}",
                 entity.getExceptionNo(), action, actionDesc, entity.getResolveBy());
+        return entity;
+    }
+
+    /**
+     * 关闭异常单（无需处置，仅归档）：落 CLOSED 状态，与 SPI 处置的 RESOLVED 区分。
+     */
+    private TaskExceptionEntity markClosed(TaskExceptionEntity entity, String action, String operator) {
+        entity.setStatus(ExceptionStatus.CLOSED.name());
+        entity.setResolveAction(action);
+        entity.setResolveBy(resolveOperator(operator));
+        entity.setResolveTime(LocalDateTime.now());
+        exceptionMapper.updateById(entity);
+        log.info("[异常单] {} 已关闭（无需处置）by={}", entity.getExceptionNo(), entity.getResolveBy());
         return entity;
     }
 

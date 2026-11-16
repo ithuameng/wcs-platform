@@ -1122,6 +1122,28 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 .anyMatch(t -> t.originStep.getStepId().equals(stepId));
     }
 
+    /**
+     * 该步骤的补偿任务运行视图（前端展示用），无运行中补偿返回 null。
+     *
+     * <p>补偿步骤是内存短动作（不落库、不进 plan），前端只能经由本视图看到
+     * 反向搬运的执行状态。</p>
+     */
+    public java.util.Map<String, Object> getCompensationView(String stepId) {
+        return compensationTasks.values().stream()
+                .filter(t -> t.originStep.getStepId().equals(stepId))
+                .findFirst()
+                .map(t -> {
+                    TaskStep c = t.compStep;
+                    java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+                    m.put("compStepId", c.getStepId());
+                    m.put("fromPosition", c.getFromPosition());
+                    m.put("toPosition", c.getToPosition());
+                    m.put("agvStatus", c.getAgvStatus());
+                    return m;
+                })
+                .orElse(null);
+    }
+
     /** 人工补偿条件（不看 compensation_mode，运维通道） */
     private boolean canManuallyCompensate(TaskStep step) {
         return isPickupDone(step)

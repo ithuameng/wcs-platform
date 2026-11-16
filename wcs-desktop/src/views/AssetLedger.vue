@@ -931,8 +931,9 @@ onMounted(async () => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  min-height: 100%;
   gap: 10px;
-  padding: 64px 20px;
+  padding: 32px 20px;
   color: var(--text-muted);
   font-size: 13px;
 }

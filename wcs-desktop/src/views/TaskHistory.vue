@@ -9,9 +9,23 @@ import {
   HistoryStep,
   HISTORY_STATUS_TEXT,
   HISTORY_STATUS_ORDER,
+  STEP_STATUS_TEXT,
   TASK_TYPE_TEXT,
   TASK_TYPE_OPTIONS,
 } from "@/types";
+
+/** 步骤状态中文（含 COMPENSATED/CANCELLED/SUSPENDED 等全部状态） */
+function stepStatusText(s?: string | null) {
+  return (STEP_STATUS_TEXT as Record<string, string>)[s ?? ""] ?? s ?? "—";
+}
+/** 步骤状态徽章配色 */
+function stepStatusClass(s?: string | null) {
+  if (s === "DONE") return "s-done";
+  if (s === "FAILED") return "s-failed";
+  if (s === "CANCELLED") return "s-cancelled";
+  if (s === "COMPENSATED") return "s-cancelled"; // 已补偿复用紫色系（终态、非失败）
+  return "s-other";
+}
 
 // ============ 时间默认值(今天) ============
 function pad2(n: number) {
@@ -528,8 +542,8 @@ onMounted(refresh);
                 <td class="mono dim">{{ st.fromPosition || "—" }}</td>
                 <td class="mono dim">{{ st.toPosition || "—" }}</td>
                 <td>
-                  <span class="badge" :class="st.status === 'DONE' ? 's-done' : st.status === 'FAILED' ? 's-failed' : 's-other'">
-                    {{ st.status === "DONE" ? "完成" : st.status === "FAILED" ? "失败" : st.status || "—" }}
+                  <span class="badge" :class="stepStatusClass(st.status)">
+                    {{ stepStatusText(st.status) }}
                   </span>
                 </td>
                 <td class="mono dim">{{ st.assignedAgvId || "—" }}</td>

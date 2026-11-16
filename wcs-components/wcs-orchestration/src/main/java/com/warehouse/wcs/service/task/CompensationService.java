@@ -238,6 +238,23 @@ public class CompensationService {
             log.error("[补偿] 落点状态写入失败: {} taskNo={}", position, originStep.getTaskNo(), e);
         }
 
+        // 账已平（货确定送达落点）：释放 degrade 路径回锁的 FROM 位"待核对"锁。
+        // 送异常区时 FROM 位确定已空，恢复其期望状态；退回原位时落点==FROM 位，
+        // 上面 unlockPosition 已按载荷状态释放（锁已清），此处按占用者校验后自然跳过。
+        if (originStep.getFromPosition() != null && !originStep.getFromPosition().equals(position)) {
+            try {
+                Position fromPos = positionService.getPosition(originStep.getFromPosition());
+                if (fromPos != null && originStep.getTaskNo().equals(fromPos.getLockedByTask())) {
+                    PositionState fromState = originStep.getAfterFromState() != null
+                            ? originStep.getAfterFromState() : PositionState.FREE;
+                    positionService.unlockPosition(originStep.getFromPosition(), fromState, originStep.getTaskNo());
+                    log.info("[补偿] 已释放FROM位待核对锁: {} → {}", originStep.getFromPosition(), fromState.getDesc());
+                }
+            } catch (Exception e) {
+                log.warn("[补偿] 释放FROM位待核对锁失败: {} taskNo={}", originStep.getFromPosition(), originStep.getTaskNo(), e);
+            }
+        }
+
         originStep.setStatus(StepStatus.COMPENSATED);
         originStep.setFailReason(appendNote(originStep.getFailReason(),
                 "已补偿至 " + position + "（" + state.getDesc() + "）"));
@@ -245,8 +262,54 @@ public class CompensationService {
 
         // 落库（status=COMPENSATED）+ 对外回传 FAILED
         taskPlanStore.onStepCompensated(originStep);
+
+        // 原步骤已终态，计划内未派发的后续步骤不再推进，自动取消
+        // （否则 PENDING 步骤永远挂着，前端任务监控会出现"僵尸任务"）
+        cancelRemainingSteps(originStep);
+
+        // 自动关闭该步骤的关联 OPEN 异常单，解除派单门禁（DispatchGate 按
+        // hasOpenByPosition 检查）对该库位后续派单的持续阻塞
+        exceptionService.autoResolveByStep(originStep.getTaskNo(), originStep.getStepNo(),
+                originStep.getStepId(), "货物已反向搬运至 " + position);
+
         log.warn("[补偿] 完成: taskNo={}, stepNo=#{}, 落点={}",
                 originStep.getTaskNo(), originStep.getStepNo(), position);
+    }
+
+    /**
+     * 补偿完成后，取消计划内尚未派发的后续步骤（PENDING/BLOCKED）。
+     *
+     * <p>只取消未派发的步骤——EXECUTING/SUSPENDED 可能已在车辆上，需人工裁决，
+     * 不在此自动处理。失败步骤本身及之前的步骤不受影响。
+     * 取消仅持久化（{@link TaskPlanStore#onStepCancelled}），不触发 WMS 回调——
+     * 对外语义仍是 FAILED（onStepCompensated 已回传）。</p>
+     */
+    private void cancelRemainingSteps(TaskStep originStep) {
+        try {
+            TaskPlan plan = taskPlanStore.getPlan(originStep.getTaskNo());
+            if (plan == null || plan.getAllSteps() == null) {
+                return;
+            }
+            boolean cancelledAny = false;
+            for (TaskStep s : plan.getAllSteps()) {
+                if (s.getStepNo() <= originStep.getStepNo()) {
+                    continue;
+                }
+                if (s.getStatus() == StepStatus.PENDING || s.getStatus() == StepStatus.BLOCKED) {
+                    s.setStatus(StepStatus.CANCELLED);
+                    s.setFailReason(appendNote(s.getFailReason(),
+                            "前置步骤 #" + originStep.getStepNo() + " 已补偿，本步骤自动取消"));
+                    taskPlanStore.onStepCancelled(s);
+                    cancelledAny = true;
+                }
+            }
+            if (cancelledAny) {
+                log.warn("[补偿] 已自动取消未派发的后续步骤: taskNo={}, 自步骤#{}之后",
+                        originStep.getTaskNo(), originStep.getStepNo());
+            }
+        } catch (Exception e) {
+            log.warn("[补偿] 取消后续步骤异常: taskNo={}", originStep.getTaskNo(), e);
+        }
     }
 
     /**
