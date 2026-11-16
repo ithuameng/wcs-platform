@@ -3,6 +3,7 @@ package com.warehouse.wcs.service.task;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.warehouse.wcs.constant.TaskSource;
+import com.warehouse.wcs.constant.TaskStatus;
 import com.warehouse.wcs.entity.TaskPlanEntity;
 import com.warehouse.wcs.entity.TaskStepEntity;
 import com.warehouse.wcs.mapper.TaskPlanMapper;
@@ -252,7 +253,7 @@ public class TaskPlanStore {
         for (TaskPlan plan : planMap.values()) {
             TaskStep currentStep = plan.getCurrentStep();
             if (currentStep == null) continue;
-            if (currentStep.getStatus() != StepStatus.EXECUTING) continue;
+            if (!currentStep.getStatus().isExecuting()) continue;
 
             try {
                 agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
@@ -270,7 +271,7 @@ public class TaskPlanStore {
         for (TaskPlan plan : planMap.values()) {
             TaskStep currentStep = plan.getCurrentStep();
             if (currentStep == null) continue;
-            if (currentStep.getStatus() != StepStatus.PENDING) continue;
+            if (!currentStep.getStatus().isPending()) continue;
 
             try {
                 agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
@@ -399,7 +400,7 @@ public class TaskPlanStore {
 
             // 标记所有非 DONE 步骤为 CANCELLED
             for (TaskStep step : plan.getAllSteps()) {
-                if (step.getStatus() != StepStatus.DONE) {
+                if (!step.getStatus().isDone()) {
                     TaskStepEntity stepEntity = new TaskStepEntity();
                     stepEntity.setStatus("CANCELLED");
                     stepEntity.setFailReason("任务已取消");
@@ -493,17 +494,48 @@ public class TaskPlanStore {
      * 由 StepExecutor 在设置 FAILED 后调用
      */
     public void onStepFailed(TaskStep step) {
+        onStepFailed(step, true);
+    }
+
+    /**
+     * 步骤失败时调用（可控是否回传 WMS）。
+     *
+     * <p>补偿流程接管时传 {@code notifyWms=false}：先落库置 FAILED，但把对外回传推迟到
+     * 补偿有结果之后，避免 WMS 先收到 FAILED、随后又收到一次状态。</p>
+     */
+    public void onStepFailed(TaskStep step, boolean notifyWms) {
         try {
             updateStepInDb(step);
             updatePlanStatusInDb(step.getTaskNo(), "FAILED");
-            log.debug("步骤持久化(FAILED): stepId={}", step.getStepId());
-            // 通知任务状态 SPI：任务执行失败
+            log.debug("步骤持久化(FAILED): stepId={}, notifyWms={}", step.getStepId(), notifyWms);
+            if (notifyWms) {
+                // 通知任务状态 SPI：任务执行失败
+                TaskPlan plan = planMap.get(step.getTaskNo());
+                if (plan != null) {
+                    notifyStatus(plan, "FAILED");
+                }
+            }
+        } catch (Exception e) {
+            log.error("步骤状态持久化失败(FAILED): stepId={}", step.getStepId(), e);
+        }
+    }
+
+    /**
+     * 步骤补偿完成时调用（status=COMPENSATED）。
+     *
+     * <p>计划状态保持 FAILED 不变（对外语义：这次搬运没成功）。此时才补发一次 FAILED 回传，
+     * 让 WMS 拿到补偿后的最终货位信息。COMPENSATED 不进入对外契约。</p>
+     */
+    public void onStepCompensated(TaskStep step) {
+        try {
+            updateStepInDb(step);
+            log.debug("步骤持久化(COMPENSATED): stepId={}", step.getStepId());
             TaskPlan plan = planMap.get(step.getTaskNo());
             if (plan != null) {
                 notifyStatus(plan, "FAILED");
             }
         } catch (Exception e) {
-            log.error("步骤状态持久化失败(FAILED): stepId={}", step.getStepId(), e);
+            log.error("步骤状态持久化失败(COMPENSATED): stepId={}", step.getStepId(), e);
         }
     }
 
@@ -613,7 +645,7 @@ public class TaskPlanStore {
         int count = 0;
         for (TaskPlan plan : planMap.values()) {
             TaskStep currentStep = plan.getCurrentStep();
-            if (currentStep != null && currentStep.getStatus() != StepStatus.DONE) {
+            if (currentStep != null && !currentStep.getStatus().isDone()) {
                 count++;
             }
         }
@@ -631,7 +663,7 @@ public class TaskPlanStore {
         for (TaskPlan plan : planMap.values()) {
             if ("跨区补空架".equals(plan.getTaskType())) {
                 TaskStep currentStep = plan.getCurrentStep();
-                if (currentStep != null && currentStep.getStatus() != StepStatus.DONE) {
+                if (currentStep != null && !currentStep.getStatus().isDone()) {
                     count++;
                 }
             }
@@ -641,7 +673,7 @@ public class TaskPlanStore {
             long dbCount = taskPlanMapper.selectCount(
                     new LambdaQueryWrapper<TaskPlanEntity>()
                             .eq(TaskPlanEntity::getTaskType, "跨区补空架")
-                            .notIn(TaskPlanEntity::getStatus, "DONE", "CANCELLED", "FAILED"));
+                            .notIn(TaskPlanEntity::getStatus, TaskStatus.terminalNames()));
             count = Math.max(count, (int) dbCount);
         } catch (Exception e) {
             log.warn("查询数据库补空架任务数失败: {}", e.getMessage());

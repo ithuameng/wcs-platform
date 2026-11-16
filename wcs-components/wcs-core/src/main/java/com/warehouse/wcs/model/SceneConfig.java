@@ -86,6 +86,25 @@ public class SceneConfig {
     @Builder.Default
     boolean noRackMode = false;
 
+    // ==================== 失败补偿 ====================
+
+    /**
+     * 失败补偿模式。
+     *
+     * <p>步骤失败且货物仍在车上时：NONE=维持历史行为（立即回传 WMS，货留车上等人工）；
+     * AUTO=自动下发反向搬运；MANUAL=挂起等人工决策。</p>
+     */
+    @Builder.Default
+    CompensationMode compensationMode = CompensationMode.NONE;
+
+    /**
+     * 补偿落点：ORIGIN=退回原货位；ABNORMAL_AREA=送异常区；HOLD=原地待人工。
+     *
+     * <p>MANUAL 模式下该值为人工面板的默认推荐项，不自动执行。</p>
+     */
+    @Builder.Default
+    CompensationTarget compensationTarget = CompensationTarget.ORIGIN;
+
     // ==================== 自动补空架 ====================
 
     boolean replenishAutoStart;

@@ -18,12 +18,14 @@ import {
   Inbox,
   CircleDot,
   FileJson,
+  Undo2,
 } from "lucide-vue-next";
 import {
   getTasks,
   pickupStep,
   completeStep,
   retryStep,
+  compensateStep,
   cancelTask,
 } from "@/api/ops";
 import type { TaskPlan, TaskStep, AgvStatus } from "@/types";
@@ -327,6 +329,21 @@ function onRetry(s: TaskStep) {
   runOp("retry", s.stepId, () => retryStep(s.stepId));
 }
 
+/** 人工补偿：下发反向搬运把货退回落点 */
+async function onCompensate(s: TaskStep, target: 'ORIGIN' | 'ABNORMAL_AREA') {
+  const label = target === 'ORIGIN' ? '退回原货位' : '送异常区';
+  const ok = await confirm({
+    title: `补偿：${label}`,
+    message:
+      `将下发一次反向搬运，把 AGV 上的货物${label}。\n\n` +
+      `· 补偿只尝试一次，失败自动转人工\n` +
+      `· 任务对外状态仍为失败，不会向 WMS 报成功`,
+    confirmText: "确认下发",
+  });
+  if (!ok) return;
+  runOp("compensate", s.stepId, () => compensateStep(s.stepId, target));
+}
+
 /* 取消任务：二次确认 */
 async function askCancel(t: TaskPlan) {
   const ok = await confirm({
@@ -374,6 +391,8 @@ function statusBadge(s: string) {
       return "badge-primary";
     case "FAILED":
       return "badge-danger";
+    case "COMPENSATED":
+      return "badge-warning";
     case "CANCELLED":
       return "badge-muted";
     default:
@@ -728,6 +747,25 @@ function mockAgvs(): AgvStatus[] {
                       >
                         <RotateCcw :size="14" /> 重试
                       </button>
+                      <!-- 失败补偿：仅当货已在车上（取货完成）才有意义 -->
+                      <template v-if="s.status === 'FAILED' && s.pickupCompleted && hasOp(s, 'COMPENSATE')">
+                        <button
+                          class="btn btn-retry"
+                          :disabled="isPending('compensate', s.stepId)"
+                          title="下发反向搬运，把车上的货退回取货前的原货位（事务闭环）"
+                          @click="onCompensate(s, 'ORIGIN')"
+                        >
+                          <Undo2 :size="14" /> 退回原位
+                        </button>
+                        <button
+                          class="btn btn-retry"
+                          :disabled="isPending('compensate', s.stepId)"
+                          title="下发反向搬运，把车上的货送到异常区（需先配置 ABNORMAL_AREA 库位）"
+                          @click="onCompensate(s, 'ABNORMAL_AREA')"
+                        >
+                          <AlertTriangle :size="14" /> 送异常区
+                        </button>
+                      </template>
                     </div>
                     <button
                       v-if="s.requestData || s.responseData"

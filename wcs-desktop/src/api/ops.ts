@@ -152,6 +152,16 @@ export function retryStep(stepId: string): Promise<OpResult> {
   return http.post(`/ops/tasks/${stepId}/retry`).then((r) => r.data);
 }
 
+/** 人工补偿失败步骤：把车上的货退回原货位或送异常区 */
+export function compensateStep(stepId: string, target: 'ORIGIN' | 'ABNORMAL_AREA'): Promise<OpResult> {
+  return http.post(`/ops/tasks/${stepId}/compensate`, null, { params: { target } }).then((r) => r.data);
+}
+
+/** 人工确认原地待处理：不下发搬运，仅释放 AGV 并回传 WMS */
+export function holdStep(stepId: string): Promise<OpResult> {
+  return http.post(`/ops/tasks/${stepId}/hold`).then((r) => r.data);
+}
+
 /** 取消任务 */
 export function cancelTask(taskNo: string): Promise<OpResult> {
   return http.post(`/ops/tasks/${taskNo}/cancel`).then((r) => r.data);

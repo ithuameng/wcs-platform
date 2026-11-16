@@ -56,6 +56,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     private final AgvDriver agvDriver;
     private final StepKindRegistry stepKindRegistry;
     private final SignalWaitManager signalWaitManager;
+    private final CompensationService compensationService;
 
     /** S2 双路径开关：true=按 kind 分发到 StepRuntime 插件；false=本类老路径（原逻辑不动） */
     @org.springframework.beans.factory.annotation.Value("${feature.step-runtime.enabled:false}")
@@ -77,12 +78,30 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
      *  覆盖两条路径——①失败补偿 compensateReleasedPositions 回锁；②TO位解锁失败回锁FROM */
     private final Set<String> compensatedSteps = ConcurrentHashMap.newKeySet();
 
+    /**
+     * 正在执行的补偿步骤（key=补偿步骤自己的 stepId/batchNumber）。
+     * 独立于 {@link #pendingSteps}：补偿步骤不能混进正常回调链，否则会推进 plan 编排状态机。
+     */
+    private final Map<String, CompensationTask> compensationTasks = new ConcurrentHashMap<>();
+
+    /** 补偿步骤与原步骤的绑定 */
+    private static final class CompensationTask {
+        final TaskStep compStep;
+        final TaskStep originStep;
+
+        CompensationTask(TaskStep compStep, TaskStep originStep) {
+            this.compStep = compStep;
+            this.originStep = originStep;
+        }
+    }
+
     public StepExecutor(PositionService positionService,
                         AgvTaskQueue agvTaskQueue,
                         TaskPlanStore taskPlanStore,
                         AgvDriver agvDriver,
                         StepKindRegistry stepKindRegistry,
                         SignalWaitManager signalWaitManager,
+                        CompensationService compensationService,
                         ValidateHandler validateHandler,
                         LockHandler lockHandler,
                         DispatchHandler dispatchHandler) {
@@ -92,6 +111,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         this.agvDriver = agvDriver;
         this.stepKindRegistry = stepKindRegistry;
         this.signalWaitManager = signalWaitManager;
+        this.compensationService = compensationService;
 
         // 硬编码注册顺序，不搞动态加载
         List<StepHandler> chain = new ArrayList<>(3);
@@ -119,7 +139,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         int recovered = 0;
         for (TaskPlan plan : allPlans) {
             for (TaskStep step : plan.getAllSteps()) {
-                if (step.isPickupCompleted() && step.getStatus() == StepStatus.EXECUTING) {
+                if (step.isPickupCompleted() && step.getStatus().isExecuting()) {
                     fromReleasedSteps.put(step.getStepId(), true);
                     recovered++;
                     log.info("恢复取货完成标记: stepId={}, taskNo={}, stepNo=#{}",
@@ -148,7 +168,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         int rehydrated = 0;
         for (TaskPlan plan : taskPlanStore.getAllPlans()) {
             for (TaskStep step : plan.getAllSteps()) {
-                if (step.getStatus() != StepStatus.EXECUTING) {
+                if (!step.getStatus().isExecuting()) {
                     continue;
                 }
                 StepRuntime runtime = stepKindRegistry.resolveRuntime(step.getKind());
@@ -191,7 +211,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         // ── 老路径（原逻辑不动，保留一个版本周期） ──
 
         // 恢复路径：AGV 指令已下发，库位锁已保留，跳过错→直接注册等待回调
-        boolean isResume = step.getStatus() == StepStatus.EXECUTING
+        boolean isResume = step.getStatus().isExecuting()
                 && step.getAgvCommandId() != null && !step.getAgvCommandId().isEmpty();
 
         if (isResume) {
@@ -272,6 +292,15 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
      * @param pickupCompleted AGV 是否已完成取货（仅 status=3 时有效，可为 null）
      */
     public void handleRcsCallback(String batchNumber, Integer status, Integer pickupCompleted) {
+        // 补偿步骤优先分流：它有自己的完成语义（写落点 + 原步骤置 COMPENSATED），
+        // 绝不能落进正常回调链去推进 plan 编排状态机
+        CompensationTask comp = compensationTasks.get(batchNumber);
+        if (comp != null) {
+            log.info("[补偿] 收到RCS回调: cmdId={}, status={}", batchNumber, status);
+            onCompensationCallback(comp.compStep, comp.originStep, status, null);
+            return;
+        }
+
         // 先查正常等待队列，再查异常恢复队列（RCS status=6 → failStep 后 status=4 恢复）
         TaskStep step = pendingSteps.remove(batchNumber);
         if (step == null) {
@@ -503,7 +532,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         if (plan == null) return false;
         for (int i = currentStep.getStepNo(); i < plan.getTotalSteps(); i++) {
             TaskStep later = plan.getAllSteps().get(i);
-            if (later.getStatus() == StepStatus.DONE) continue;
+            if (later.getStatus().isDone()) continue;
             boolean fromMatch = positionCode.equals(later.getFromPosition());
             boolean toMatch = positionCode.equals(later.getToPosition());
             if (fromMatch && later.getExpectFromState() != null) return true;
@@ -578,12 +607,111 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 typeDesc(step), step.getAssignedAgvId());
         step.setStatus(StepStatus.FAILED);
         step.setFailReason(reason);
+
+        // 失败补偿接管：compensation_mode 默认 NONE，直接走原逻辑（行为完全不变）
+        if (compensationService.shouldIntercept(step, isPickupDone(step))) {
+            handleFailureWithCompensation(step);
+            return;
+        }
+
         taskPlanStore.onStepFailed(step);
         releaseAgv(step);
         // 任务失败补偿：本任务内已释放 FROM 位的位置重新锁定，防止"状态已置空但物理未完成"
         // 的位置被后续任务的预分配误选中（现场事故：TSK261013000071 失败后
         // B04-02-21-01 仍为"空闲无空架"，被 075/077 连续预分配为目标位）
         compensateReleasedPositions(step);
+    }
+
+    /**
+     * 补偿流程接管失败处理。
+     *
+     * <p>与老路径的差异：</p>
+     * <ul>
+     *   <li>不立即回传 WMS（{@code notifyWms=false}）——等补偿有结果后统一回传；</li>
+     *   <li>不释放 AGV 并发许可——车背着货还在，许可必须占着，否则并发数虚高；</li>
+     *   <li>不做 {@code compensateReleasedPositions} 回锁——FROM 位即将被货物填回，
+     *       回锁只会让落点写入更麻烦。</li>
+     * </ul>
+     */
+    private void handleFailureWithCompensation(TaskStep step) {
+        CompensationMode mode = compensationService.currentMode();
+        taskPlanStore.onStepFailed(step, false);
+        compensationService.registerPending(step);
+
+        log.warn("[补偿] 步骤失败进入补偿流程: mode={}, taskNo={}, stepNo=#{}, from={}, to={}",
+                mode, step.getTaskNo(), step.getStepNo(), step.getFromPosition(), step.getToPosition());
+
+        if (!mode.isAuto()) {
+            // MANUAL：挂起等人工选择去向，AGV 许可保持占用
+            log.warn("[补偿] 等待人工选择去向: taskNo={}, stepNo=#{}", step.getTaskNo(), step.getStepNo());
+            return;
+        }
+
+        CompensationTarget target = compensationService.currentTarget();
+        if (!target.requiresMove()) {
+            compensationService.settleAsFailed(step, "落点=原地待处理，等待人工");
+            releaseAgv(step);
+            compensateReleasedPositions(step);
+            return;
+        }
+
+        TaskStep compStep = compensationService.build(
+                taskPlanStore.getPlan(step.getTaskNo()), step, target);
+        if (compStep == null) {
+            compensationService.settleAsFailed(step, "无可用的补偿落点，等待人工");
+            releaseAgv(step);
+            compensateReleasedPositions(step);
+            return;
+        }
+        dispatchCompensation(compStep, step);
+    }
+
+    /** 下发补偿搬运，并把补偿步骤注册到独立队列等待 RCS 回调 */
+    private void dispatchCompensation(TaskStep compStep, TaskStep originStep) {
+        compensationTasks.put(compStep.getStepId(), new CompensationTask(compStep, originStep));
+        compStep.setStatus(StepStatus.EXECUTING);
+        compStep.setAgvCommandId(compStep.getStepId());
+        compStep.setAgvStatus(0);
+
+        if (!agvDriver.isEnabled()) {
+            log.info("[补偿] AgvDriver未启用，直接按送达处理: cmdId={}", compStep.getStepId());
+            onCompensationCallback(compStep, originStep, 4, null);
+            return;
+        }
+        try {
+            String result = agvDriver.dispatchTask(compStep.getRequestData());
+            compStep.setResponseData(result);
+            cn.hutool.json.JSONObject resp = cn.hutool.json.JSONUtil.parseObj(result);
+            Integer code = resp.getInt("code");
+            if (code != null && code != 0) {
+                onCompensationCallback(compStep, originStep, 5, resp.getStr("msg", "AGV返回异常"));
+                return;
+            }
+            log.info("[补偿] 已下发反向搬运: cmdId={}, {} → {}",
+                    compStep.getStepId(), compStep.getFromPosition(), compStep.getToPosition());
+        } catch (Exception e) {
+            onCompensationCallback(compStep, originStep, 5, "AGV下发失败: " + e.getMessage());
+        }
+    }
+
+    /** 补偿结果收口（status 语义与 RCS 一致：4=完成，5/6=失败） */
+    private void onCompensationCallback(TaskStep compStep, TaskStep originStep,
+                                        Integer status, String failMsg) {
+        compStep.setAgvStatus(status);
+        if (status != null && status == 4) {
+            compensationTasks.remove(compStep.getStepId());
+            compensationService.complete(compStep, originStep);
+            releaseAgv(originStep);
+        } else if (status != null && (status == 5 || status == 6)) {
+            // 补偿失败：只补一次，立即降级人工，绝不自动重试
+            compensationTasks.remove(compStep.getStepId());
+            compensationService.degrade(compStep, originStep,
+                    failMsg != null ? failMsg : ("RCS补偿任务状态=" + status));
+            releaseAgv(originStep);
+        } else {
+            // 中间状态（0/1/2/3）：继续等待后续回调
+            log.info("[补偿] 中间状态继续等待: cmdId={}, status={}", compStep.getStepId(), status);
+        }
     }
 
     /**
@@ -650,10 +778,87 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         }
     }
 
+    // ==================== 人工补偿 ====================
+
+    /**
+     * 人工发起补偿：把失败步骤车上的货送到指定落点（退回原位 / 送异常区）。
+     *
+     * <p>不受 {@code compensation_mode} 限制——即使配置为 NONE，运维仍可手工救货。</p>
+     *
+     * @return null=已受理；非 null=拒绝原因
+     */
+    public String compensateFailedStep(TaskStep step, CompensationTarget target) {
+        if (step == null) {
+            return "步骤不存在";
+        }
+        if (!step.getStatus().isFailed()) {
+            return "只有 FAILED 状态可以发起补偿，当前状态=" + step.getStatus().getDesc();
+        }
+        if (!canManuallyCompensate(step)) {
+            return "该步骤不满足补偿条件（非车辆搬运 / 取货未完成 / 位置信息缺失）";
+        }
+        if (target == null || !target.requiresMove()) {
+            return "请选择有效的补偿落点";
+        }
+        boolean running = compensationTasks.values().stream()
+                .anyMatch(t -> t.originStep.getStepId().equals(step.getStepId()));
+        if (running) {
+            return "该步骤的补偿任务正在执行中";
+        }
+
+        TaskStep compStep = compensationService.build(
+                taskPlanStore.getPlan(step.getTaskNo()), step, target);
+        if (compStep == null) {
+            return "构建补偿任务失败（无可用的异常区库位）";
+        }
+        // 人工补偿：若此前已释放过 AGV 许可（NONE 路径），标记复位以重新占用
+        step.setAgvReleased(false);
+        compensationService.registerPending(step);
+        taskPlanStore.onStepFailed(step, false);
+        dispatchCompensation(compStep, step);
+        log.warn("[补偿] 人工发起: taskNo={}, stepNo=#{}, 落点={}",
+                step.getTaskNo(), step.getStepNo(), target.getDesc());
+        return null;
+    }
+
+    /**
+     * 人工确认「原地待处理」：不下发搬运，释放 AGV 许可并回传 WMS。
+     *
+     * @return null=已受理；非 null=拒绝原因
+     */
+    public String holdFailedStep(TaskStep step) {
+        if (step == null) {
+            return "步骤不存在";
+        }
+        if (!step.getStatus().isFailed()) {
+            return "只有 FAILED 状态可以确认待处理，当前状态=" + step.getStatus().getDesc();
+        }
+        compensationService.settleAsFailed(step, "人工确认原地待处理");
+        step.setAgvReleased(false);
+        releaseAgv(step);
+        log.warn("[补偿] 人工确认原地待处理: taskNo={}, stepNo=#{}", step.getTaskNo(), step.getStepNo());
+        return null;
+    }
+
+    /** 该步骤是否正在执行补偿（前端展示用） */
+    public boolean isCompensating(String stepId) {
+        return compensationTasks.values().stream()
+                .anyMatch(t -> t.originStep.getStepId().equals(stepId));
+    }
+
+    /** 人工补偿条件（不看 compensation_mode，运维通道） */
+    private boolean canManuallyCompensate(TaskStep step) {
+        return isPickupDone(step)
+                && step.getKind() == StepKind.VEHICLE_MOVE
+                && step.getVehicleClass() != null
+                && step.getFromPosition() != null
+                && step.getToPosition() != null;
+    }
+
     // ==================== GUI 重试 ====================
 
     public void retryFailedStep(TaskStep step) {
-        if (step.getStatus() != StepStatus.FAILED) {
+        if (!step.getStatus().canRetry()) {
             log.warn("步骤 {} 不是 FAILED 状态({})，无法重试", step.getStepId(), step.getStatus());
             return;
         }
@@ -709,11 +914,14 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
      * @return true=已受理；false=步骤不为 FAILED 状态，未做任何变更
      */
     public boolean forceCompleteFailedStep(TaskStep step) {
-        if (step == null || step.getStatus() != StepStatus.FAILED) {
+        if (step == null || !step.getStatus().isFailed()) {
             log.warn("强制完成被拒绝: 步骤不是 FAILED 状态, step={}",
                     step == null ? "null" : step.getStepId() + "/" + step.getStatus());
             return false;
         }
+
+        // 人工强制完成会覆盖补偿流程，清理待补偿登记与补偿中的任务绑定
+        compensationService.removePending(step.getStepId());
 
         boolean pickupDone = isPickupDone(step);
         log.warn("人工强制完成失败步骤: stepId={}, taskNo={}, stepNo=#{}, 取货已完成={} (FROM位将{})，原失败原因={}",

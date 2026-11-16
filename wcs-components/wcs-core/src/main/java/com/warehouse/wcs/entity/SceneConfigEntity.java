@@ -106,6 +106,24 @@ public class SceneConfigEntity extends BaseEntity {
      */
     private Boolean noRackMode;
 
+    // ==================== 失败补偿 ====================
+
+    /**
+     * 失败补偿模式：
+     *   NONE   — 不补偿（默认，历史行为）
+     *   AUTO   — 自动补偿（失败即下发反向搬运）
+     *   MANUAL — 人工补偿（失败后等人工选择去向）
+     */
+    private String compensationMode;
+
+    /**
+     * 补偿落点：
+     *   ORIGIN        — 退回原货位
+     *   ABNORMAL_AREA — 送异常区
+     *   HOLD          — 原地待人工
+     */
+    private String compensationTarget;
+
     // ==================== 自动补空架 ====================
 
     private Boolean replenishAutoStart;

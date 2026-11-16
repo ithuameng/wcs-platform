@@ -45,8 +45,19 @@ public enum ZoneType {
 
     STORAGE("STORAGE", "存储区",
             EnumSet.of(PositionState.FREE,
-                       PositionState.HAS_RACK_GOODS, PositionState.LOCKED));
+                       PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
     // 注意：STORAGE 的 allowedStates 不含 HAS_RACK
+
+    /**
+     * 异常区 — 任务失败后无法退回原位的货物临时落点。
+     *
+     * <p>不参与任何正常出入库策略分配（策略链永远不会主动选它），
+     * 只由补偿流程显式投递。状态最宽松：既可能落空架（HAS_RACK），
+     * 也可能落带托盘货物（HAS_RACK_GOODS），因此四种状态全部允许。</p>
+     */
+    ABNORMAL_AREA("ABNORMAL_AREA", "异常区",
+            EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
+                       PositionState.HAS_RACK_GOODS, PositionState.LOCKED));
 
     private final String code;
     private final String desc;

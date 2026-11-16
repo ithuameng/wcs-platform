@@ -39,6 +39,10 @@ export interface SceneConfig {
   globalDirect?: boolean;
   dockStrategy?: string;
   noRackMode?: boolean;
+  /** 失败补偿模式：NONE / AUTO / MANUAL */
+  compensationMode?: string;
+  /** 补偿落点：ORIGIN / ABNORMAL_AREA / HOLD */
+  compensationTarget?: string;
   replenishAutoStart?: boolean;
   replenishThreshold?: number;
   replenishIntervalSec?: number;

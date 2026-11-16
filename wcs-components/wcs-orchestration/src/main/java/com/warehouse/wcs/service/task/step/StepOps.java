@@ -19,6 +19,8 @@ public enum StepOps {
     RETRY,
     /** 强制完成 / 人工放行（文案由前端按 kind 呈现） */
     FORCE_COMPLETE,
+    /** 失败补偿：下发反向搬运把车上的货退回原货位或送异常区（仅车辆步骤、且已取货） */
+    COMPENSATE,
     /** 取消 */
     CANCEL;
 

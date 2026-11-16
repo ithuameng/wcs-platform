@@ -25,6 +25,7 @@ import {
   Link2,
   Activity,
   Box,
+  AlertTriangle,
 } from "lucide-vue-next";
 import {
   listScenes,
@@ -114,6 +115,8 @@ function blankForm() {
     globalDirect: false,
     dockStrategy: "NORMAL",
     noRackMode: false,
+    compensationMode: "NONE",
+    compensationTarget: "ORIGIN",
     replenishAutoStart: false,
     replenishThreshold: 3,
     replenishIntervalSec: 30,
@@ -250,6 +253,8 @@ function fillForm(scene: SceneConfig) {
     globalDirect: !!scene.globalDirect,
     dockStrategy: scene.dockStrategy || "NORMAL",
     noRackMode: !!scene.noRackMode,
+    compensationMode: scene.compensationMode || "NONE",
+    compensationTarget: scene.compensationTarget || "ORIGIN",
     replenishAutoStart: !!scene.replenishAutoStart,
     replenishThreshold: scene.replenishThreshold ?? 3,
     replenishIntervalSec: scene.replenishIntervalSec ?? 30,
@@ -654,6 +659,8 @@ function currentFormData(): any {
     globalDirect: isOn("globalDirect"),
     dockStrategy: form.dockStrategy || "NORMAL",
     noRackMode: isOn("noRackMode"),
+    compensationMode: form.compensationMode || "NONE",
+    compensationTarget: form.compensationTarget || "ORIGIN",
     replenishAutoStart: isOn("replenishAutoStart"),
     replenishThreshold: parseInt(form.replenishThreshold) || 3,
     replenishIntervalSec: parseInt(form.replenishIntervalSec) || 30,
@@ -1075,6 +1082,37 @@ onBeforeUnmount(() => {
                   <button class="btn btn-xs" @click="addDirectAisle"><Plus :size="12" /> 添加</button>
                 </div>
               </div>
+            </div>
+          </div>
+
+          <!-- 失败补偿 -->
+          <div class="card sec" id="sec-compensation">
+            <div class="sec-head"><AlertTriangle :size="16" class="sec-ic" /> 失败补偿 <small class="muted">步骤失败且货已在车上时的去向</small></div>
+            <div class="form-row">
+              <label class="field">
+                <span class="field-lbl">补偿模式</span>
+                <select v-model="form.compensationMode" class="input" :disabled="!isEditing && !isNewScene">
+                  <option value="NONE">NONE — 不补偿（失败即回传，货留车上人工处理）</option>
+                  <option value="AUTO">AUTO — 自动补偿（失败即下发反向搬运）</option>
+                  <option value="MANUAL">MANUAL — 人工补偿（失败后挂起等人工决策）</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-lbl">补偿落点</span>
+                <select
+                  v-model="form.compensationTarget"
+                  class="input"
+                  :disabled="(!isEditing && !isNewScene) || form.compensationMode === 'NONE'"
+                >
+                  <option value="ORIGIN">ORIGIN — 退回原货位（账实不变）</option>
+                  <option value="ABNORMAL_AREA">ABNORMAL_AREA — 送异常区（货位变化需回传）</option>
+                  <option value="HOLD">HOLD — 原地待人工</option>
+                </select>
+              </label>
+            </div>
+            <div class="hint muted" style="font-size:12px;line-height:1.7;">
+              补偿是「反向搬运」而非回滚：取货前失败的步骤不会补偿；补偿只尝试一次，失败自动降级为人工处理。
+              选择「送异常区」前需先在库位管理中创建 ABNORMAL_AREA 区域的库位。
             </div>
           </div>
 

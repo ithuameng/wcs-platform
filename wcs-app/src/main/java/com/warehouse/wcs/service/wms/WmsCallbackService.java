@@ -37,7 +37,7 @@ public class WmsCallbackService {
         }
         CallbackRequest req = new CallbackRequest();
         req.setTaskNo(plan.getTaskNo());
-        req.setStatus(status);
+        req.setStatus(toExternalStatus(status));
         req.setTaskType(plan.getTaskType());
         req.setFromCode(plan.getFromCode());
         req.setToCode(plan.getToCode());
@@ -54,6 +54,24 @@ public class WmsCallbackService {
      * @param fromCode 源位置（可选）
      * @param toCode   目标位置（可选）
      */
+    /**
+     * 内部状态 → 对外任务状态映射。
+     *
+     * <p>对外契约只有 CREATED / EXECUTING / DONE / FAILED / CANCELLED 五个值。
+     * COMPENSATED（已补偿）是 WCS 内部状态：从 WMS 视角这次搬运并没有成功，
+     * 绝不能报 DONE（会造成库位账实不符），统一上报 FAILED 让 WMS 侧自行处置。</p>
+     */
+    private String toExternalStatus(String status) {
+        if (status == null) {
+            return null;
+        }
+        String s = status.trim().toUpperCase();
+        if ("COMPENSATED".equals(s) || "COMPENSATING".equals(s)) {
+            return "FAILED";
+        }
+        return status;
+    }
+
     public void notifyPooledOrderStatus(String taskNo, String status, TaskSource source,
                                          String taskType, String fromCode, String toCode) {
         if (source != TaskSource.WMS) {
@@ -61,7 +79,7 @@ public class WmsCallbackService {
         }
         CallbackRequest req = new CallbackRequest();
         req.setTaskNo(taskNo);
-        req.setStatus(status);
+        req.setStatus(toExternalStatus(status));
         req.setTaskType(taskType);
         req.setFromCode(fromCode);
         req.setToCode(toCode);

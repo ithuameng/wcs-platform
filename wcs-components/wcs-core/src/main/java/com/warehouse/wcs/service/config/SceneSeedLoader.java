@@ -4,6 +4,8 @@ import cn.hutool.core.io.IoUtil;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import com.warehouse.wcs.model.CompensationMode;
+import com.warehouse.wcs.model.CompensationTarget;
 import com.warehouse.wcs.model.DockStrategy;
 import com.warehouse.wcs.model.SceneConfig;
 import org.slf4j.Logger;
@@ -78,6 +80,8 @@ public final class SceneSeedLoader {
                         .globalDirect(s.getBool("globalDirect", false))
                         .dockStrategy(DockStrategy.fromOrDefault(s.getStr("dockStrategy")))
                         .noRackMode(s.getBool("noRackMode", false))
+                        .compensationMode(CompensationMode.fromOrDefault(s.getStr("compensationMode")))
+                        .compensationTarget(CompensationTarget.fromOrDefault(s.getStr("compensationTarget")))
                         .replenishAutoStart(s.getBool("replenishAutoStart", false))
                         .replenishThreshold(s.getInt("replenishThreshold", 3))
                         .replenishIntervalSec(s.getInt("replenishIntervalSec", 30))

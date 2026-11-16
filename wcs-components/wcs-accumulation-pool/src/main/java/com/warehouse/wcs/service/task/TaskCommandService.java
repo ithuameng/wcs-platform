@@ -401,14 +401,14 @@ public class TaskCommandService {
 
         // 全部未下发 → 允许
         boolean allPending = steps.stream()
-                .allMatch(s -> s.getStatus() == StepStatus.PENDING);
+                .allMatch(s -> s.getStatus().isPending());
         if (allPending) {
             return null;
         }
 
         // 步骤1 是否已完成取货？
         // 注意：步骤1完成后 fromReleasedSteps 会被清理，所以需同时判断状态是否为 DONE
-        boolean step1Picked = step1.getStatus() == StepStatus.DONE
+        boolean step1Picked = step1.getStatus().isDone()
                 || stepExecutor.isPickupCompleted(step1.getStepId());
         if (!step1Picked) {
             return null; // 步骤1未取货，允许取消

@@ -99,7 +99,7 @@ public class RcsController {
         }
 
         // 1.1 仅执行中的步骤可放行（防已完成/已取消步骤被重复放行）
-        if (step.getStatus() != StepStatus.EXECUTING) {
+        if (!step.getStatus().isExecuting()) {
             String reason = String.format("步骤未在执行中: status=%s", step.getStatus());
             log.warn("取卸货权限申请拒绝: batchNumber={}, taskType={}, {}", batchNumber, taskType, reason);
             return RcsPickPermissionResponse.denied(step.getFromPosition(), reason);

@@ -115,7 +115,7 @@ public class ValidateHandler implements StepHandler {
 
     /** 恢复路径判定 */
     static boolean isResume(TaskStep step) {
-        return step.getStatus() == StepStatus.EXECUTING
+        return step.getStatus().isExecuting()
                 && step.getAgvCommandId() != null && !step.getAgvCommandId().isEmpty();
     }
 

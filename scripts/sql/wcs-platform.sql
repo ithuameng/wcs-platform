@@ -1341,6 +1341,8 @@ CREATE TABLE `t_scene_config`  (
   `global_direct` tinyint(1) NULL DEFAULT 0 COMMENT '是否全域直运（所有巷道均为直运）',
   `dock_strategy` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'NORMAL' COMMENT '接驳位策略: NORMAL/SKIP/NO_DOCK',
   `no_rack_mode` tinyint(1) NULL DEFAULT 0 COMMENT '是否无移动空架（固定支架模式），绑定托盘时无需先绑定空架',
+  `compensation_mode` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'NONE' COMMENT '失败补偿模式: NONE(不补偿)/AUTO(自动反向搬运)/MANUAL(人工决策)',
+  `compensation_target` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'ORIGIN' COMMENT '补偿落点: ORIGIN(退回原货位)/ABNORMAL_AREA(送异常区)/HOLD(原地待人工)',
   `replenish_auto_start` tinyint(1) NULL DEFAULT 0 COMMENT '启动时自动补空架',
   `replenish_threshold` int(11) NULL DEFAULT 3 COMMENT '补空架阈值',
   `replenish_interval_sec` int(11) NULL DEFAULT 30 COMMENT '补空架检测间隔(秒)',
@@ -1369,7 +1371,7 @@ CREATE TABLE `t_scene_config`  (
 -- ----------------------------
 -- Records of t_scene_config
 -- ----------------------------
-INSERT INTO `t_scene_config` VALUES (143, 'DIRECT_CARRY_NO_RACK', '直接搬运仓库（无移动支架）', '无移动支架：搬运AGV直达，源位搬走后不留空架，只有FREE/HAS_RACK_GOODS/LOCKED三种状态', 1, 0, 1, 1, 1, 1, 0, '[\"DirectCarryNoRackStrategy\"]', '[\"DirectCarryNoRackStrategy\"]', '[]', '[\"NormalMoveStrategy\"]', '', 1, 'SKIP', 1, 0, 3, 30, 0, 300, 4, 30, 30000, 30000, 0, 600000, 0, '', 2, '{\"INBOUND\":{\"sourceZones\":[\"INBOUND_BUFFER\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}},\"OUTBOUND\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"OUTBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"出库\"}},\"REPLENISH\":{\"sourceZones\":[\"DOCK\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"INBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"DOCK\":\"跨区补空架\",\"OUTBOUND_BUFFER\":\"跨区补空架\"}},\"MOVE\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"移库\"}}}', '{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}', 'SINGLE_AISLE', '2026-10-30 09:44:48', '2026-11-07 14:45:39', NULL, NULL);
+INSERT INTO `t_scene_config` (`id`, `scene_code`, `scene_name`, `description`, `active`, `latent_enabled`, `carry_enabled`, `inbound_enabled`, `outbound_enabled`, `move_enabled`, `replenish_enabled`, `inbound_strategy_chain`, `outbound_strategy_chain`, `replenish_strategy_chain`, `move_strategy_chain`, `direct_aisles`, `global_direct`, `dock_strategy`, `no_rack_mode`, `compensation_mode`, `compensation_target`, `replenish_auto_start`, `replenish_threshold`, `replenish_interval_sec`, `order_pool_enabled`, `accumulation_seconds`, `max_active_channels`, `max_wait_minutes`, `retry_interval_ms`, `timeout_check_interval_ms`, `aisle_priority_enabled`, `aisle_priority_max_wait_ms`, `hot_aisle_enabled`, `high_priority_aisles`, `hot_aisle_boost_factor`, `task_flow_rules`, `inbound_task_labels`, `order_pool_mode`, `create_time`, `update_time`, `create_by`, `update_by`) VALUES (143, 'DIRECT_CARRY_NO_RACK', '直接搬运仓库（无移动支架）', '无移动支架：搬运AGV直达，源位搬走后不留空架，只有FREE/HAS_RACK_GOODS/LOCKED三种状态', 1, 0, 1, 1, 1, 1, 0, '[\"DirectCarryNoRackStrategy\"]', '[\"DirectCarryNoRackStrategy\"]', '[]', '[\"NormalMoveStrategy\"]', '', 1, 'SKIP', 1, 'NONE', 'ORIGIN', 0, 3, 30, 0, 300, 4, 30, 30000, 30000, 0, 600000, 0, '', 2, '{\"INBOUND\":{\"sourceZones\":[\"INBOUND_BUFFER\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}},\"OUTBOUND\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"OUTBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"出库\"}},\"REPLENISH\":{\"sourceZones\":[\"DOCK\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"INBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"DOCK\":\"跨区补空架\",\"OUTBOUND_BUFFER\":\"跨区补空架\"}},\"MOVE\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"移库\"}}}', '{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}', 'SINGLE_AISLE', '2026-10-30 09:44:48', '2026-11-07 14:45:39', NULL, NULL);
 
 -- ----------------------------
 -- Table structure for t_sys_user
@@ -1594,7 +1596,7 @@ CREATE TABLE `t_zone_type`  (
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_zone_code`(`zone_code`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 6 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '库位区域类型配置表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 7 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '库位区域类型配置表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_zone_type
@@ -1604,6 +1606,8 @@ INSERT INTO `t_zone_type` VALUES (2, 'OUTBOUND_BUFFER', '出库缓存区', 'BUFF
 INSERT INTO `t_zone_type` VALUES (3, 'DOCK', '接驳位', 'DOCK', 'FREE,HAS_RACK,HAS_RACK_GOODS,LOCKED', 4, 1, '2026-06-21 13:23:49', '2026-07-05 12:32:40', NULL, NULL);
 INSERT INTO `t_zone_type` VALUES (4, 'STORAGE', '存储区', 'STORAGE', 'FREE,HAS_RACK_GOODS,LOCKED', 5, 1, '2026-06-21 13:23:49', '2026-07-05 12:32:40', NULL, NULL);
 INSERT INTO `t_zone_type` VALUES (5, 'OUTBOUND_RACK_BUFFER', '出库空架缓存区', 'BUFFER', 'HAS_RACK,HAS_RACK_GOODS,LOCKED', 3, 1, '2026-07-05 12:32:40', '2026-07-05 12:32:40', NULL, NULL);
+-- 异常区：任务失败后无法退回原位的货物临时落点，不参与任何正常策略分配，只由补偿流程显式投递
+INSERT INTO `t_zone_type` VALUES (6, 'ABNORMAL_AREA', '异常区', 'BUFFER', 'FREE,HAS_RACK,HAS_RACK_GOODS,LOCKED', 9, 1, '2026-11-16 10:00:00', '2026-11-16 10:00:00', NULL, NULL);
 
 -- ----------------------------
 -- Function structure for currval

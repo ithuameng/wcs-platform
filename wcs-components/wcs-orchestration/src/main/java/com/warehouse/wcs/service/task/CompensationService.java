@@ -1,0 +1,292 @@
+package com.warehouse.wcs.service.task;
+
+import com.warehouse.wcs.model.CompensationMode;
+import com.warehouse.wcs.model.CompensationTarget;
+import com.warehouse.wcs.model.Position;
+import com.warehouse.wcs.model.PositionState;
+import com.warehouse.wcs.model.SceneConfig;
+import com.warehouse.wcs.model.StepKind;
+import com.warehouse.wcs.model.StepStatus;
+import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.model.ZoneType;
+import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
+import com.warehouse.wcs.service.orchestration.StepBuilder;
+import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.service.position.PositionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 步骤失败补偿（Saga 反向恢复）。
+ *
+ * <p><b>背景</b>：WCS 搬运是不可逆物理动作，没有数据库式回滚，只能再跑一次反向搬运。
+ * 步骤失败且货物已经在车上时，系统必须回答一个问题：货去哪？</p>
+ *
+ * <ul>
+ *   <li>{@link CompensationTarget#ORIGIN} — 退回失败步骤的 FROM 位，事务闭环，WCS 账实恢复</li>
+ *   <li>{@link CompensationTarget#ABNORMAL_AREA} — 送异常区，货位变化由 WMS 回传携带</li>
+ * </ul>
+ *
+ * <p><b>硬约束</b>：</p>
+ * <ol>
+ *   <li>只处理「取货已完成」的失败 —— 取货前失败没有物理位移，补偿是空跑；</li>
+ *   <li>补偿步骤绝不进入 {@code plan.getSteps()} / {@code planMap} 推进链 —— 否则会冒充原步骤成功，
+ *       把编排状态机推错位；本类构造的补偿步骤只在本类与 StepExecutor 的独立队列间流转；</li>
+ *   <li>只补一次：补偿自身失败立即降级人工，禁止自动重试（否则 AGV 无限空跑）。</li>
+ * </ol>
+ *
+ * <p><b>不落库</b>：补偿步骤是秒级短动作，不写 {@code t_task_step}。进程重启后补偿队列丢失，
+ * 原步骤仍保持 FAILED，人工可重新发起。这是有意的取舍——补偿失败本身就是需要人工介入的信号。</p>
+ */
+@Component
+public class CompensationService {
+
+    private static final Logger log = LoggerFactory.getLogger(CompensationService.class);
+
+    private final ObjectProvider<SceneConfigProvider> sceneConfigProvider;
+    private final PositionService positionService;
+    private final TaskPlanStore taskPlanStore;
+
+    /** 待补偿步骤（key=原失败 stepId）：MANUAL 模式下挂起等人工，同时防止重复发起 */
+    private final Map<String, TaskStep> pendingCompensations = new ConcurrentHashMap<>();
+
+    public CompensationService(ObjectProvider<SceneConfigProvider> sceneConfigProvider,
+                               PositionService positionService,
+                               TaskPlanStore taskPlanStore) {
+        this.sceneConfigProvider = sceneConfigProvider;
+        this.positionService = positionService;
+        this.taskPlanStore = taskPlanStore;
+    }
+
+    // ==================== 配置读取 ====================
+
+    /** 当前场景配置，无 Provider 实现时返回 null（视为不补偿） */
+    private SceneConfig currentConfig() {
+        SceneConfigProvider provider = sceneConfigProvider.getIfAvailable();
+        return provider != null ? provider.getActiveScene() : null;
+    }
+
+    /** 当前补偿模式，任何异常/缺失都兜底 NONE（历史配置零影响） */
+    public CompensationMode currentMode() {
+        SceneConfig cfg = currentConfig();
+        return cfg != null && cfg.getCompensationMode() != null
+                ? cfg.getCompensationMode() : CompensationMode.NONE;
+    }
+
+    /** 当前补偿落点，兜底 ORIGIN */
+    public CompensationTarget currentTarget() {
+        SceneConfig cfg = currentConfig();
+        return cfg != null && cfg.getCompensationTarget() != null
+                ? cfg.getCompensationTarget() : CompensationTarget.ORIGIN;
+    }
+
+    // ==================== 接管判定 ====================
+
+    /**
+     * 该失败是否由补偿流程接管。
+     *
+     * <p>接管意味着调用方<b>不得</b>立即回传 WMS、<b>不得</b>释放 AGV 许可——由补偿结束时统一收口。</p>
+     *
+     * @param step       失败的步骤
+     * @param pickupDone 该步骤取货是否已完成（货在车上）
+     */
+    public boolean shouldIntercept(TaskStep step, boolean pickupDone) {
+        CompensationMode mode = currentMode();
+        if (!mode.isEnabled()) {
+            return false;
+        }
+        if (!pickupDone) {
+            // 取货前失败：没有物理位移，补偿无意义，保持历史 FAILED 行为
+            return false;
+        }
+        if (step.getKind() != StepKind.VEHICLE_MOVE || step.getVehicleClass() == null) {
+            // 非车辆步骤（信号等待等）没有物理搬运
+            return false;
+        }
+        if (step.getFromPosition() == null || step.getToPosition() == null) {
+            return false;
+        }
+        // RCS 状态 6 = 异常可自动恢复：交给 RCS 自行恢复，此时抢跑反向搬运会与其自动恢复打架，
+        // 造成同一托货被搬两次。只有 5（明确失败/取消）才由 WCS 接管补偿。
+        if (step.getAgvStatus() != null && step.getAgvStatus() == 6) {
+            log.info("[补偿] RCS状态=6(可自动恢复)，不接管补偿: taskNo={}, stepNo=#{}",
+                    step.getTaskNo(), step.getStepNo());
+            return false;
+        }
+        return true;
+    }
+
+    /** 登记待补偿步骤（MANUAL 挂起用，同时幂等防止重复发起） */
+    public void registerPending(TaskStep step) {
+        pendingCompensations.put(step.getStepId(), step);
+    }
+
+    /** 是否为待补偿步骤 */
+    public boolean isPending(String stepId) {
+        return pendingCompensations.containsKey(stepId);
+    }
+
+    /** 移除待补偿登记 */
+    public TaskStep removePending(String stepId) {
+        return pendingCompensations.remove(stepId);
+    }
+
+    // ==================== 构造补偿步骤 ====================
+
+    /**
+     * 构造反向搬运步骤（不落库、不进 plan）。
+     *
+     * <p>方向：{@code from = 失败步骤的 to}（货当前所在）→ {@code to = 落点}。
+     * 车辆品类沿用失败步骤——货就在这辆车上，不该换品类。</p>
+     *
+     * @return 补偿步骤；落点不可用（异常区已满）时返回 null
+     */
+    public TaskStep build(TaskPlan plan, TaskStep failedStep, CompensationTarget target) {
+        if (target == null || !target.requiresMove()) {
+            return null;
+        }
+
+        String targetPosition;
+        if (target == CompensationTarget.ABNORMAL_AREA) {
+            Position slot = positionService.findAndLock(
+                    ZoneType.ABNORMAL_AREA, PositionState.FREE, failedStep.getTaskNo());
+            if (slot == null) {
+                log.error("[补偿] 异常区无可用库位，无法送异常区: taskNo={}, stepNo=#{}",
+                        failedStep.getTaskNo(), failedStep.getStepNo());
+                return null;
+            }
+            targetPosition = slot.getPositionCode();
+            log.info("[补偿] 已锁定异常区库位: {} (taskNo={})", targetPosition, failedStep.getTaskNo());
+        } else {
+            targetPosition = failedStep.getFromPosition();
+        }
+
+        PositionState payloadState = inferPayloadState(failedStep);
+        String stepId = com.warehouse.wcs.utils.SnowflakeIdGenerator.nextStepId();
+
+        TaskStep comp = new TaskStep(
+                stepId, failedStep.getTaskNo(), failedStep.getStepNo(),
+                StepKind.VEHICLE_MOVE, failedStep.getVehicleClass(), null,
+                failedStep.getToPosition(),          // 货当前所在（失败步骤的目标位）
+                targetPosition,                       // 落点
+                null, null,                           // 不走责任链校验，expect 全空
+                null,                                 // 不动 FROM 位
+                payloadState,                         // 落点应变为
+                StepBuilder.buildRequestData(stepId, failedStep.getVehicleClass(),
+                        failedStep.getToPosition(), targetPosition),
+                null, null, null);
+
+        log.info("[补偿] 构造反向搬运: taskNo={}, stepNo=#{}, {} → {} (落点={}), 载荷状态={}",
+                failedStep.getTaskNo(), failedStep.getStepNo(), failedStep.getToPosition(),
+                targetPosition, target.getDesc(), payloadState.getDesc());
+        return comp;
+    }
+
+    /**
+     * 推断车上载荷对应的库位状态。
+     *
+     * <p>取货前 FROM 位的状态就是货物的原始形态：空架还是带托盘货物。
+     * 推到不出来时按「带托盘货物」保守处理（宁可多记货物，不可丢货）。</p>
+     */
+    private PositionState inferPayloadState(TaskStep step) {
+        if (step.getExpectFromState() == PositionState.HAS_RACK) {
+            return PositionState.HAS_RACK;
+        }
+        return PositionState.HAS_RACK_GOODS;
+    }
+
+    // ==================== 补偿收口 ====================
+
+    /**
+     * 补偿送达：落点状态落地 + 托盘码回写 + 原步骤置 COMPENSATED + 对外回传。
+     *
+     * <p>对外状态仍是 {@code FAILED}——从 WMS 视角这次搬运没有完成，绝不能报 DONE。</p>
+     */
+    public void complete(TaskStep compStep, TaskStep originStep) {
+        String position = compStep.getToPosition();
+        PositionState state = compStep.getAfterToState();
+
+        try {
+            Position landed = positionService.getPosition(position);
+            if (landed != null && landed.getLockedByTask() != null
+                    && !originStep.getTaskNo().equals(landed.getLockedByTask())) {
+                // 落点已被其他任务锁定：物理上货已经送到，必须记账，但这里必须留痕（可能是并发抢占）
+                log.error("[补偿] 落点已被其他任务锁定，仍按实际送达记账: {} 占用者={}，本任务={}",
+                        position, landed.getLockedByTask(), originStep.getTaskNo());
+            }
+            positionService.updateState(position, state);
+            if (originStep.getPalletCode() != null && !originStep.getPalletCode().isEmpty()) {
+                positionService.setPalletCode(position, originStep.getPalletCode());
+            }
+            landed = positionService.getPosition(position);
+            if (landed != null && landed.getLockedByTask() != null
+                    && originStep.getTaskNo().equals(landed.getLockedByTask())) {
+                positionService.unlockPosition(position, state, originStep.getTaskNo());
+            }
+            log.info("[补偿] 送达落点: {} → {}, pallet={}", position, state.getDesc(), originStep.getPalletCode());
+        } catch (Exception e) {
+            log.error("[补偿] 落点状态写入失败: {} taskNo={}", position, originStep.getTaskNo(), e);
+        }
+
+        originStep.setStatus(StepStatus.COMPENSATED);
+        originStep.setFailReason(appendNote(originStep.getFailReason(),
+                "已补偿至 " + position + "（" + state.getDesc() + "）"));
+        pendingCompensations.remove(originStep.getStepId());
+
+        // 落库（status=COMPENSATED）+ 对外回传 FAILED
+        taskPlanStore.onStepCompensated(originStep);
+        log.warn("[补偿] 完成: taskNo={}, stepNo=#{}, 落点={}",
+                originStep.getTaskNo(), originStep.getStepNo(), position);
+    }
+
+    /**
+     * 补偿失败：立即降级人工，不再自动重试。
+     *
+     * <p>释放已占用的落点锁，原步骤保持 FAILED，此时才对外回传（避免 WMS 长时间无响应后再收到二次状态）。</p>
+     */
+    public void degrade(TaskStep compStep, TaskStep originStep, String reason) {
+        if (compStep != null && compStep.getToPosition() != null) {
+            try {
+                Position target = positionService.getPosition(compStep.getToPosition());
+                if (target != null && originStep.getTaskNo().equals(target.getLockedByTask())) {
+                    positionService.unlockPosition(compStep.getToPosition(), PositionState.FREE,
+                            originStep.getTaskNo());
+                    log.info("[补偿] 已释放落点锁: {}", compStep.getToPosition());
+                }
+            } catch (Exception e) {
+                log.warn("[补偿] 释放落点锁失败: {}", compStep.getToPosition(), e);
+            }
+        }
+
+        originStep.setStatus(StepStatus.FAILED);
+        originStep.setFailReason(appendNote(originStep.getFailReason(),
+                "补偿失败，需人工处理：" + reason));
+        pendingCompensations.remove(originStep.getStepId());
+        taskPlanStore.onStepFailed(originStep, true);
+
+        log.error("[补偿] 失败并降级人工（不再自动重试）: taskNo={}, stepNo=#{}, 原因={}",
+                originStep.getTaskNo(), originStep.getStepNo(), reason);
+    }
+
+    /**
+     * 无需搬运的收口（HOLD / 无可用落点）：原步骤保持 FAILED，对外回传。
+     */
+    public void settleAsFailed(TaskStep originStep, String note) {
+        originStep.setStatus(StepStatus.FAILED);
+        originStep.setFailReason(appendNote(originStep.getFailReason(), note));
+        pendingCompensations.remove(originStep.getStepId());
+        taskPlanStore.onStepFailed(originStep, true);
+    }
+
+    private String appendNote(String origin, String note) {
+        if (origin == null || origin.isEmpty()) {
+            return note;
+        }
+        return origin + " | " + note;
+    }
+}

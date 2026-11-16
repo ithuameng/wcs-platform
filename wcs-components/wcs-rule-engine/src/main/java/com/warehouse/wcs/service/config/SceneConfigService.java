@@ -6,6 +6,8 @@ import com.warehouse.wcs.entity.SceneConfigEntity;
 import com.warehouse.wcs.entity.TaskPlanEntity;
 import com.warehouse.wcs.mapper.SceneConfigMapper;
 import com.warehouse.wcs.mapper.TaskPlanMapper;
+import com.warehouse.wcs.model.CompensationMode;
+import com.warehouse.wcs.model.CompensationTarget;
 import com.warehouse.wcs.model.DockStrategy;
 import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.spi.PoolStateProvider;
@@ -300,6 +302,8 @@ public class SceneConfigService implements SceneConfigProvider {
                 .globalDirect(Boolean.TRUE.equals(entity.getGlobalDirect()))
                 .dockStrategy(DockStrategy.fromOrDefault(entity.getDockStrategy()))
                 .noRackMode(Boolean.TRUE.equals(entity.getNoRackMode()))
+                .compensationMode(CompensationMode.fromOrDefault(entity.getCompensationMode()))
+                .compensationTarget(CompensationTarget.fromOrDefault(entity.getCompensationTarget()))
                 .replenishAutoStart(Boolean.TRUE.equals(entity.getReplenishAutoStart()))
                 .replenishThreshold(entity.getReplenishThreshold() != null ? entity.getReplenishThreshold() : 3)
                 .replenishIntervalSec(entity.getReplenishIntervalSec() != null ? entity.getReplenishIntervalSec() : 30)
@@ -338,6 +342,10 @@ public class SceneConfigService implements SceneConfigProvider {
         entity.setGlobalDirect(scene.isGlobalDirect());
         entity.setDockStrategy(scene.getDockStrategy().name());
         entity.setNoRackMode(scene.isNoRackMode());
+        entity.setCompensationMode(scene.getCompensationMode() != null
+                ? scene.getCompensationMode().name() : CompensationMode.NONE.name());
+        entity.setCompensationTarget(scene.getCompensationTarget() != null
+                ? scene.getCompensationTarget().name() : CompensationTarget.ORIGIN.name());
         entity.setReplenishAutoStart(scene.isReplenishAutoStart());
         entity.setReplenishThreshold(scene.getReplenishThreshold());
         entity.setReplenishIntervalSec(scene.getReplenishIntervalSec());

@@ -127,7 +127,7 @@ public class DashboardController {
             int done = 0;
             List<Map<String, Object>> steps = new ArrayList<>();
             for (TaskStep s : plan.getAllSteps()) {
-                if (s.getStatus() == StepStatus.DONE) done++;
+                if (s.getStatus().isDone()) done++;
                 Map<String, Object> sm = new LinkedHashMap<>();
                 sm.put("stepNo", s.getStepNo());
                 sm.put("stepId", s.getStepId());
@@ -624,7 +624,7 @@ public class DashboardController {
                 }
                 return ok("非车辆步骤已人工放行: " + stepId);
             }
-            if (step.getStatus() == StepStatus.FAILED) {
+            if (step.getStatus().isFailed()) {
                 if (!stepExecutor.forceCompleteFailedStep(step)) {
                     return err("强制完成失败: 步骤状态为 " + step.getStatus() + "，需为 FAILED");
                 }
@@ -648,11 +648,53 @@ public class DashboardController {
         try {
             TaskStep step = taskPlanStore.findStepByStepId(stepId);
             if (step == null) return err("步骤不存在: " + stepId);
-            if (step.getStatus() != StepStatus.FAILED) return err("步骤不是 FAILED 状态，无法重试: " + step.getStatus());
+            if (!step.getStatus().canRetry()) return err("步骤不是 FAILED 状态，无法重试: " + step.getStatus());
             stepExecutor.retryFailedStep(step);
             return ok("重试已提交: " + stepId);
         } catch (Exception e) {
             return err("重试失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 人工补偿失败步骤：把 AGV 上的货送到指定落点。
+     *
+     * @param target ORIGIN=退回原货位（默认） / ABNORMAL_AREA=送异常区
+     */
+    @PostMapping("/tasks/{stepId}/compensate")
+    public Map<String, Object> compensateStep(@PathVariable("stepId") String stepId,
+                                              @RequestParam(value = "target", required = false) String target) {
+        try {
+            TaskStep step = taskPlanStore.findStepByStepId(stepId);
+            if (step == null) {
+                return err("步骤不存在: " + stepId);
+            }
+            CompensationTarget t = CompensationTarget.fromOrDefault(target);
+            String error = stepExecutor.compensateFailedStep(step, t);
+            if (error != null) {
+                return err(error);
+            }
+            return ok("补偿已下发(" + t.getDesc() + "): " + stepId);
+        } catch (Exception e) {
+            return err("补偿失败: " + e.getMessage());
+        }
+    }
+
+    /** 人工确认原地待处理：不下发搬运，释放 AGV 并回传 WMS */
+    @PostMapping("/tasks/{stepId}/hold")
+    public Map<String, Object> holdStep(@PathVariable("stepId") String stepId) {
+        try {
+            TaskStep step = taskPlanStore.findStepByStepId(stepId);
+            if (step == null) {
+                return err("步骤不存在: " + stepId);
+            }
+            String error = stepExecutor.holdFailedStep(step);
+            if (error != null) {
+                return err(error);
+            }
+            return ok("已确认原地待处理: " + stepId);
+        } catch (Exception e) {
+            return err("确认失败: " + e.getMessage());
         }
     }
 
