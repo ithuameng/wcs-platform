@@ -61,6 +61,14 @@ export interface AssetListQuery {
   status?: string;
   keyword?: string;
   limit?: number;
+  /** 偏移量（从 0 开始），与 limit 配合实现分页 */
+  offset?: number;
+}
+
+/** 分页查询结果：当前页数据 + 同筛选条件下的总条数 */
+export interface AssetPageResult {
+  rows: AssetItem[];
+  total: number;
 }
 
 /** 业务写操作：后端统一返回 { success, message, data? } */
@@ -81,6 +89,27 @@ export async function listAssets(query: AssetListQuery = {}): Promise<AssetItem[
   if (Array.isArray(r)) return r as AssetItem[];
   if (Array.isArray(r?.data)) return r.data as AssetItem[];
   return [];
+}
+
+/**
+ * 台账分页查询（列表 + 总数）。
+ *
+ * <p>与 {@link listAssets} 走同一接口，只是额外取回 {@code total}；
+ * 不能用 unwrap（它只返回 data，会丢掉 total），这里直接读原始报文。</p>
+ */
+export async function listAssetsPaged(query: AssetListQuery = {}): Promise<AssetPageResult> {
+  const res: any = await http.get("/asset/list", { params: query });
+  const payload = res?.data;
+  if (payload && typeof payload === "object" && payload.success === false) {
+    throw new Error(payload.message || "台账加载失败");
+  }
+  const rows: AssetItem[] = Array.isArray(payload?.data)
+    ? payload.data
+    : Array.isArray(payload)
+      ? payload
+      : [];
+  const total = Number(payload?.total ?? rows.length) || 0;
+  return { rows, total };
 }
 
 /** 总量 + 按区域明细 */

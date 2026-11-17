@@ -156,7 +156,34 @@ public class AssetService {
      */
     public List<AssetEntity> list(String zoneCode, String assetType, String status,
                                   String keyword, Integer limit) {
+        return list(zoneCode, assetType, status, keyword, limit, null);
+    }
+
+    /**
+     * 台账分页列表（配合 {@link #count} 使用，供前端分页查询）。
+     *
+     * @param limit  每页条数（默认 200，上限 1000）
+     * @param offset 偏移量（从 0 开始，可空=第一页）
+     */
+    public List<AssetEntity> list(String zoneCode, String assetType, String status,
+                                  String keyword, Integer limit, Integer offset) {
         int cap = limit == null || limit <= 0 ? 200 : Math.min(limit, 1000);
+        int start = offset == null || offset < 0 ? 0 : offset;
+        LambdaQueryWrapper<AssetEntity> qw = buildQuery(zoneCode, assetType, status, keyword);
+        qw.orderByAsc(AssetEntity::getZoneCode).orderByAsc(AssetEntity::getAssetCode);
+        qw.last("limit " + start + "," + cap);
+        return assetMapper.selectList(qw);
+    }
+
+    /** 同一筛选条件下的台账总条数（不受 limit/offset 影响，供分页器显示总数） */
+    public long count(String zoneCode, String assetType, String status, String keyword) {
+        Long n = assetMapper.selectCount(buildQuery(zoneCode, assetType, status, keyword));
+        return n == null ? 0L : n;
+    }
+
+    /** 列表与计数共用的筛选条件，保证两者口径完全一致 */
+    private LambdaQueryWrapper<AssetEntity> buildQuery(String zoneCode, String assetType,
+                                                       String status, String keyword) {
         LambdaQueryWrapper<AssetEntity> qw = new LambdaQueryWrapper<>();
         if (notBlank(zoneCode)) {
             qw.likeRight(AssetEntity::getZoneCode, zoneCode);
@@ -173,9 +200,7 @@ public class AssetService {
                     .or().like(AssetEntity::getPositionCode, kw)
                     .or().like(AssetEntity::getBindTaskNo, kw));
         }
-        qw.orderByAsc(AssetEntity::getZoneCode).orderByAsc(AssetEntity::getAssetCode);
-        qw.last("limit " + cap);
-        return assetMapper.selectList(qw);
+        return qw;
     }
 
     /** 载具类型字典（启用优先，按 sort_no 排序） */

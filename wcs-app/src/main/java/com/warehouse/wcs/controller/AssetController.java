@@ -39,25 +39,29 @@ public class AssetController {
     // ==================== 查询 ====================
 
     /**
-     * 台账列表。
+     * 台账列表（分页）。
      *
      * @param zoneCode  区域编码（前缀匹配，可空）
      * @param assetType 载具类型（精确，可空）
      * @param status    IDLE / IN_USE / MISSING（可空）
      * @param keyword   载具码 / 库位码 / 任务号 模糊（可空）
-     * @param limit     最大条数（默认 200，上限 1000）
+     * @param limit     每页条数（默认 200，上限 1000）
+     * @param offset    偏移量（从 0 开始，可空=第一页）
+     * @return {@code data} 为当前页数据，{@code total} 为同筛选条件下的总条数（不受分页影响）
      */
     @GetMapping("/list")
     public Map<String, Object> list(@RequestParam(required = false) String zoneCode,
                                     @RequestParam(required = false) String assetType,
                                     @RequestParam(required = false) String status,
                                     @RequestParam(required = false) String keyword,
-                                    @RequestParam(required = false) Integer limit) {
-        List<AssetEntity> data = assetService.list(zoneCode, assetType, status, keyword, limit);
+                                    @RequestParam(required = false) Integer limit,
+                                    @RequestParam(required = false) Integer offset) {
+        List<AssetEntity> data = assetService.list(zoneCode, assetType, status, keyword, limit, offset);
+        long total = assetService.count(zoneCode, assetType, status, keyword);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
         result.put("data", data);
-        result.put("total", data.size());
+        result.put("total", total);
         return result;
     }
 

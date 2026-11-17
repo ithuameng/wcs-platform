@@ -11,7 +11,7 @@ import { toast } from "@/composables/useToast";
 import { getPositions } from "@/api/ops";
 import type { Position } from "@/types";
 import {
-  ASSET_STATUS_TEXT, listAssets, getAssetStats, listAssetTypes, saveAsset, deleteAsset,
+  ASSET_STATUS_TEXT, listAssetsPaged, getAssetStats, listAssetTypes, saveAsset, deleteAsset,
   markAssetMissing, markAssetFound, bindAsset, unbindAsset, syncAssetsFromPositions,
   saveAssetType, deleteAssetType,
 } from "@/api/asset";
@@ -54,21 +54,73 @@ function statusClass(s: string): string {
   return "st-idle";
 }
 
+// ==================== 分页（服务端分页，交互对齐库位表格管理页） ====================
+/** “全部”选项的哨兵值：一次取后端上限条数 */
+const ALL_PAGE_SIZE = 99999;
+/** 后端单次查询上限（AssetService 里 limit 硬上限 1000） */
+const FETCH_CAP = 1000;
+
+const pageSize = ref(50);
+const page = ref(1);
+const total = ref(0);
+const hasFilter = computed(() =>
+  !!(statusFilter.value || typeFilter.value || zoneFilter.value || keyword.value.trim())
+);
+const pageCount = computed(() =>
+  pageSize.value >= ALL_PAGE_SIZE
+    ? 1
+    : Math.max(1, Math.ceil(total.value / pageSize.value))
+);
+const pageList = computed(() => {
+  const pages = pageCount.value;
+  const cur = page.value;
+  const arr: number[] = [];
+  const push = (n: number) => {
+    if (n >= 1 && n <= pages && !arr.includes(n)) arr.push(n);
+  };
+  push(1);
+  push(cur - 1);
+  push(cur);
+  push(cur + 1);
+  push(pages);
+  arr.sort((a, b) => a - b);
+  const out: (number | string)[] = [];
+  let prev = 0;
+  for (const n of arr) {
+    if (prev && n - prev > 1) out.push("…");
+    out.push(n);
+    prev = n;
+  }
+  return out;
+});
+
 async function fetchLedger() {
   loading.value = true;
   try {
-    rows.value = await listAssets({
+    const all = pageSize.value >= ALL_PAGE_SIZE;
+    const limit = all ? FETCH_CAP : pageSize.value;
+    const offset = all ? 0 : (page.value - 1) * pageSize.value;
+    const r = await listAssetsPaged({
       zoneCode: zoneFilter.value || undefined,
       assetType: typeFilter.value || undefined,
       status: statusFilter.value || undefined,
       keyword: keyword.value.trim() || undefined,
-      limit: 200,
+      limit,
+      offset,
     });
+    rows.value = r.rows;
+    total.value = r.total;
   } catch (e: any) {
     rows.value = [];
+    total.value = 0;
     toast("error", e?.message || "台账加载失败");
   } finally {
     loading.value = false;
+    // 删除/筛选后当前页可能已越界，回退到最后一页
+    if (page.value > pageCount.value) {
+      page.value = pageCount.value;
+      await fetchLedger();
+    }
   }
 }
 async function fetchStats() {
@@ -92,12 +144,31 @@ async function loadAll() {
 let keywordTimer: number | undefined;
 watch(keyword, () => {
   window.clearTimeout(keywordTimer);
-  keywordTimer = window.setTimeout(fetchLedger, 300);
+  keywordTimer = window.setTimeout(() => {
+    page.value = 1;
+    fetchLedger();
+  }, 300);
 });
-watch([statusFilter, typeFilter, zoneFilter], fetchLedger);
+// 筛选条件变化一律回到第一页，否则会停在越界页显示空表
+watch([statusFilter, typeFilter, zoneFilter], () => {
+  page.value = 1;
+  fetchLedger();
+});
+watch(pageSize, () => {
+  page.value = 1;
+  fetchLedger();
+});
+
+/** 分页跳转（“…”占位不响应） */
+function goPage(n: number | string) {
+  if (typeof n !== "number" || n === page.value) return;
+  page.value = Math.min(Math.max(1, n), pageCount.value);
+  fetchLedger();
+}
 
 /** 统计卡点击 = 快捷筛选 */
 function pickStatus(s: string) {
+  page.value = 1;
   statusFilter.value = statusFilter.value === s ? "" : s;
 }
 
@@ -383,8 +454,14 @@ onMounted(async () => {
         </div>
         <div v-else-if="!rows.length" class="center-msg empty-state">
           <div class="empty-icon-wrap"><Package :size="44" /></div>
-          <h3>台账暂无数据</h3>
-          <p>库位绑定载具时系统会自动登记；也可点上方「从库位反补」导入现有托盘码</p>
+          <template v-if="hasFilter">
+            <h3>没有匹配的载具</h3>
+            <p>当前筛选条件下没有台账记录，换个条件或清空筛选再试</p>
+          </template>
+          <template v-else>
+            <h3>台账暂无数据</h3>
+            <p>库位绑定载具时系统会自动登记；也可点上方「从库位反补」导入现有托盘码</p>
+          </template>
         </div>
         <table v-else class="data-tbl">
           <thead>
@@ -430,9 +507,26 @@ onMounted(async () => {
         </table>
       </div>
 
-      <div class="tbl-foot">
-        最多显示 200 条，当前 {{ rows.length }} 条 · 台账总量 {{ stats.total }} 个
-        <span v-if="rows.length >= 200" class="warn-text">（已达上限，请用筛选缩小范围）</span>
+      <!-- 分页（对齐库位表格管理页的交互） -->
+      <div class="pager">
+        <span class="pager-info">
+          共 {{ total }} 条，第 {{ page }} / {{ pageCount }} 页
+        </span>
+        <select v-model.number="pageSize" class="sel page-size">
+          <option :value="20">20/页</option>
+          <option :value="50">50/页</option>
+          <option :value="100">100/页</option>
+          <option :value="ALL_PAGE_SIZE">全部</option>
+        </select>
+        <button class="pager-btn" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
+        <template v-for="(n, i) in pageList" :key="i">
+          <span v-if="n === '…'" class="pager-ellipsis">…</span>
+          <button v-else class="pager-btn" :class="{ on: n === page }" @click="goPage(n)">{{ n }}</button>
+        </template>
+        <button class="pager-btn" :disabled="page >= pageCount" @click="goPage(page + 1)">下一页</button>
+        <span v-if="pageSize >= ALL_PAGE_SIZE && total > FETCH_CAP" class="warn-text">
+          （单次最多加载 {{ FETCH_CAP }} 条，请用筛选缩小范围）
+        </span>
       </div>
     </template>
     <!-- ==================== 类型字典视图 ==================== -->
@@ -655,10 +749,12 @@ onMounted(async () => {
 <style scoped>
 .asset-page {
   padding: 0;
-  margin-top: 1px;
+  /* 不能留 margin-top：height:100% 再叠 1px 外边距，会比可用高度多 1px，
+     父级 .content 是 overflow:auto，多出 1px 就整个页面出现竖向滚动条 */
   height: 100%;
   display: flex;
   flex-direction: column;
+  /* 正常情况不滚（滚动只发生在表格区），极窄/极矮视口下才整体滚动兜底 */
   overflow: auto;
   gap: 16px;
 }
@@ -773,6 +869,8 @@ onMounted(async () => {
 /* ===== 表格 ===== */
 .tbl-wrap {
   flex: 1;
+  /* flex 子项默认 min-height:auto，表格行多时会把整列顶高、把外层撑出滚动条 */
+  min-height: 0;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -894,7 +992,40 @@ onMounted(async () => {
 .ico-btn.warn:hover { color: #d97706; }
 .ico-btn.ok:hover { color: #16a34a; }
 
-.tbl-foot { font-size: 12px; color: var(--text-muted); }
+/* ===== 分页 ===== */
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  padding-bottom: 4px;
+  /* 高度紧张时优先压缩表格，不要把分页器按钮压扁 */
+  flex-shrink: 0;
+}
+.pager-info { font-size: 12px; color: var(--text-muted); margin-right: 2px; }
+.pager .page-size { height: 30px; max-width: 100px; padding: 0 8px; font-size: 12px; }
+.pager-btn {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all .15s;
+}
+.pager-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.pager-btn:disabled { opacity: .45; cursor: not-allowed; }
+.pager-btn.on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  font-weight: 600;
+}
+.pager-ellipsis { color: var(--text-muted); padding: 0 2px; }
 .warn-text { color: #d97706; }
 
 /* ===== 状态提示 ===== */
