@@ -244,9 +244,8 @@ function formatTime(raw: string | null) {
 
     <div v-if="notice" class="notice" :class="notice.type">{{ notice.text }}</div>
 
-    <!-- 表格：骨架常驻，加载态只做细进度条提示，不做整块遮罩/切换，避免刷新闪烁 -->
+    <!-- 表格：骨架常驻，刷新时不再叠加表头动画提示，避免左上角一闪 -->
     <div class="table-wrap">
-      <div class="loading-bar" :class="{ active: loading }"></div>
       <table class="exc-table">
         <thead>
           <tr>
@@ -579,26 +578,6 @@ function formatTime(raw: string | null) {
   padding-bottom: 24px;
   color: var(--text-muted);
   font-size: 13px;
-}
-/* 刷新进度条：恒定占位 2px（不引起布局跳动），仅请求中显示流动色带 */
-.loading-bar {
-  position: sticky;
-  top: 0;
-  left: 0;
-  height: 2px;
-  z-index: 2;
-  pointer-events: none;
-  background: transparent;
-}
-.loading-bar.active {
-  background: linear-gradient(90deg, transparent 0%, var(--primary) 50%, transparent 100%);
-  background-size: 45% 100%;
-  background-repeat: no-repeat;
-  animation: loading-flow 0.9s linear infinite;
-}
-@keyframes loading-flow {
-  from { background-position: -45% 0; }
-  to { background-position: 145% 0; }
 }
 
 .type-chip,
