@@ -363,12 +363,6 @@ onMounted(async () => {
           <option value="">全部区域</option>
           <option v-for="z in zoneOptions" :key="z" :value="z">{{ z }}</option>
         </select>
-        <div class="filter-chips">
-          <button class="chip" :class="{ on: !statusFilter }" @click="statusFilter = ''">全部</button>
-          <button class="chip" :class="{ on: statusFilter === 'IDLE' }" @click="pickStatus('IDLE')">空闲</button>
-          <button class="chip" :class="{ on: statusFilter === 'IN_USE' }" @click="pickStatus('IN_USE')">占用</button>
-          <button class="chip" :class="{ on: statusFilter === 'MISSING' }" @click="pickStatus('MISSING')">丢失</button>
-        </div>
         <div class="toolbar-actions">
           <button class="btn btn-ghost" :disabled="syncing" @click="doSync">
             <Download :size="14" /><span>从库位反补</span>
@@ -390,8 +384,7 @@ onMounted(async () => {
         <div v-else-if="!rows.length" class="center-msg empty-state">
           <div class="empty-icon-wrap"><Package :size="44" /></div>
           <h3>台账暂无数据</h3>
-          <p>库位绑定载具时系统会自动登记；也可点「从库位反补」导入现有托盘码</p>
-          <button class="btn btn-primary" @click="doSync"><Download :size="16" /> 从库位反补</button>
+          <p>库位绑定载具时系统会自动登记；也可点上方「从库位反补」导入现有托盘码</p>
         </div>
         <table v-else class="data-tbl">
           <thead>
@@ -774,27 +767,6 @@ onMounted(async () => {
   max-width: 180px;
 }
 .sel:focus { border-color: var(--primary); }
-.filter-chips {
-  display: flex;
-  gap: 4px;
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
-  padding: 3px;
-}
-.chip {
-  height: 28px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all .15s;
-}
-.chip:hover { color: var(--text); background: var(--surface); }
-.chip.on { background: var(--surface); color: var(--primary); box-shadow: 0 1px 3px rgba(0, 0, 0, .06); }
 .toolbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
 .hint-text { font-size: 12px; color: var(--text-muted); }
 
