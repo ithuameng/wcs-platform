@@ -120,7 +120,7 @@ public class SimulationController {
                 break;
             case "NETWORK_DELAY":
                 virtualAgvDriver.setFaultInjectEnabled(true);
-                result.put("message", "已激活网络延迟故障注入（概率50%，延迟5-15s）");
+                result.put("message", "已激活网络延迟故障注入（概率20%，延迟3-8s）");
                 break;
             default:
                 result.put("message", "故障类型 " + type + " 未实现，已启用通用故障注入");

@@ -211,9 +211,9 @@ public class VirtualAgvDriver implements AgvDriver {
             default: return;
         }
 
-        // 故障注入：随机延迟（50% 概率，额外延迟 5-15s）
-        if (faultInjectEnabled && ThreadLocalRandom.current().nextDouble() < 0.5) {
-            long extraDelay = applySpeed(5000 + ThreadLocalRandom.current().nextInt(10000));
+        // 故障注入：随机延迟（20% 概率，额外延迟 3-8s）
+        if (faultInjectEnabled && ThreadLocalRandom.current().nextDouble() < 0.2) {
+            long extraDelay = applySpeed(3000 + ThreadLocalRandom.current().nextInt(5000));
             log.warn("[VirtualAgvDriver] 故障注入: 延迟 +{}ms, batchNumber={}", extraDelay, task.batchNumber);
             delay += extraDelay;
         }
