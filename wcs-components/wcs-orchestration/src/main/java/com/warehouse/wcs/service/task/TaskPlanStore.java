@@ -562,6 +562,18 @@ public class TaskPlanStore {
             }
         } catch (Exception e) {
             log.error("步骤状态持久化失败(COMPENSATED): stepId={}", step.getStepId(), e);
+        } finally {
+            // 补偿完成即任务收尾：必须释放蓄单编排器中的活跃任务占位，
+            // 否则 getActiveTaskCount() 恒大于 0，蓄单池会一直停留在"编排中"且该巷道无法退出活跃集合。
+            // 放在 finally 中，即使步骤落库失败也要释放，避免池状态永久卡死。
+            if (aisleTaskCompletionCallback != null) {
+                try {
+                    aisleTaskCompletionCallback.onTaskFinished(
+                            step.getTaskNo(), step.getStorageAisleCode(), false);
+                } catch (Exception ex) {
+                    log.warn("巷道任务补偿完成回调异常: taskNo={}", step.getTaskNo(), ex);
+                }
+            }
         }
     }
 
