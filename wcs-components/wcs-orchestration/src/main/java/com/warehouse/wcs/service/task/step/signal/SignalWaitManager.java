@@ -57,53 +57,96 @@ public class SignalWaitManager {
         final TaskStep step;
         final SignalWaitSpec spec;
         final StepCompletionGateway gateway;
-        final long deadline;          // 0 = 无超时
-        volatile String lastValue;    // EDGE 游标（内存级）
+        final long deadline;                    // 0 = 无超时
+        final List<CondState> conditions;       // 生效条件运行态（≥1，单条件为长度 1）
+
+        /**
+         * 条件运行态：期望值/匹配模式注册时定死；满足状态动态维护。
+         * LEVEL：satisfied=当前值匹配（动态，值回落取消）；EDGE：satisfied=捕获过匹配跳变（粘性）。
+         */
+        static final class CondState {
+            final SignalWaitSpec.Condition cond;
+            final String effectiveMode;
+            volatile String lastValue;          // EDGE 游标（内存级）
+            volatile boolean satisfied;
+
+            CondState(SignalWaitSpec.Condition cond, String effectiveMode) {
+                this.cond = cond;
+                this.effectiveMode = effectiveMode;
+            }
+        }
 
         Waiter(TaskStep step, SignalWaitSpec spec, StepCompletionGateway gateway, long deadline) {
             this.step = step;
             this.spec = spec;
             this.gateway = gateway;
             this.deadline = deadline;
+            List<CondState> list = new ArrayList<>();
+            for (SignalWaitSpec.Condition c : spec.effectiveConditions()) {
+                String mode = c.getMode() != null && !c.getMode().isEmpty()
+                        ? ("EDGE".equalsIgnoreCase(c.getMode()) ? "EDGE" : "LEVEL")
+                        : spec.effectiveMode();
+                list.add(new CondState(c, mode));
+            }
+            this.conditions = list;
+        }
+
+        /** 本 waiter 监听的全部信号 key */
+        java.util.Set<String> keys() {
+            java.util.Set<String> set = new java.util.HashSet<>();
+            for (CondState c : conditions) {
+                set.add(signalKey(c.cond.getDevice(), c.cond.getTag()));
+            }
+            return set;
         }
     }
 
     // ==================== 注册 / 注销（runtime 调用） ====================
 
     /**
-     * 注册等待。注册后立即读一次当前值（LEVEL 立即判定，重启 reconcile 同路径）。
+     * 注册等待。注册后立即读一次每个条件的当前值（LEVEL 立即判定，重启 reconcile 同路径；
+     * 多条件 ALL 组注册即全部满足会同步完成）。多条件注册瞬间同时监听全部信号——
+     * EDGE 跳变乱序安全（谁先到都接得住）。
      *
-     * @throws IllegalStateException fanout=false 且该信号已被其他任务占用
+     * @throws IllegalStateException fanout=false 且某条件信号已被其他任务占用
      */
     public void register(TaskStep step, SignalWaitSpec spec, StepCompletionGateway gateway) {
-        String key = signalKey(spec.getDevice(), spec.getTag());
-        if (!spec.effectiveFanout()) {
-            for (Waiter w : waiters.values()) {
-                if (signalKey(w.spec.getDevice(), w.spec.getTag()).equals(key)) {
-                    throw new IllegalStateException("信号已被任务占用(fanout=false): device=" + spec.getDevice()
-                            + ", tag=" + spec.getTag() + ", 占用任务=" + w.step.getTaskNo());
-                }
-            }
-        }
         long deadline = 0;
         if (spec.getTimeout() != null && !spec.getTimeout().isEmpty()) {
             deadline = System.currentTimeMillis() + Duration.parse(spec.getTimeout()).toMillis();
         }
         Waiter waiter = new Waiter(step, spec, gateway, deadline);
-        waiters.put(step.getStepId(), waiter);
-        log.info("信号等待注册: stepId={}, taskNo={} #{}, device={}, tag={}, expect={}, mode={}, timeout={}, onTimeout={}",
-                step.getStepId(), step.getTaskNo(), step.getStepNo(),
-                spec.getDevice(), spec.getTag(), spec.getExpect(),
-                spec.effectiveMode(), spec.getTimeout(), spec.effectiveOnTimeout());
-
-        // 立即读一次当前值：LEVEL 模式信号已满足则立即完成（NATURAL，重启 reconcile 同路径）
-        String current = readQuietly(spec.getDevice(), spec.getTag());
-        if (current != null) {
-            waiter.lastValue = current;
-            if (matches(waiter, current, null)) {
-                consume(waiter, current, "register");
+        // fanout 占用检查：新 waiter 的每个条件 key 不得与现有 waiter 冲突
+        if (!spec.effectiveFanout()) {
+            for (Waiter w : waiters.values()) {
+                for (String key : waiter.keys()) {
+                    if (w.keys().contains(key)) {
+                        throw new IllegalStateException("信号已被任务占用(fanout=false): key=" + key
+                                + ", 占用任务=" + w.step.getTaskNo());
+                    }
+                }
             }
         }
+        waiters.put(step.getStepId(), waiter);
+        log.info("信号等待注册: stepId={}, taskNo={} #{}, conditions={}, logic={}, fanout={}, timeout={}, onTimeout={}",
+                step.getStepId(), step.getTaskNo(), step.getStepNo(),
+                describeConditions(waiter), spec.effectiveLogic(), spec.effectiveFanout(),
+                spec.getTimeout(), spec.effectiveOnTimeout());
+
+        // 立即读一次每个条件的当前值：LEVEL 已满足则置位（NATURAL，重启 reconcile 同路径）；
+        // EDGE 仅设游标起点，跳变须由后续事件/轮询的 prev→value 捕获
+        for (Waiter.CondState c : waiter.conditions) {
+            String current = readQuietly(c.cond.getDevice(), c.cond.getTag());
+            if (current == null) {
+                continue;
+            }
+            c.lastValue = current;
+            if ("EDGE".equals(c.effectiveMode)) {
+                continue;
+            }
+            c.satisfied = expectEquals(c, current);
+        }
+        evaluate(waiter, "register", null);
     }
 
     /** 注销等待（取消/强制完成/重复注册防护）；返回是否确有注销 */
@@ -184,16 +227,17 @@ public class SignalWaitManager {
             }
         }
 
-        // 2. 信号重读对账（同一 device+tag 只读一次）
-        Map<String, List<Waiter>> byKey = new ConcurrentHashMap<>();
+        // 2. 信号重读对账（按 waiter 的每个条件 key 归并，同一 device+tag 只读一次）
+        Map<String, String[]> byKey = new ConcurrentHashMap<>();
         for (Waiter w : waiters.values()) {
-            byKey.computeIfAbsent(signalKey(w.spec.getDevice(), w.spec.getTag()),
-                    k -> new ArrayList<>()).add(w);
+            for (Waiter.CondState c : w.conditions) {
+                byKey.computeIfAbsent(signalKey(c.cond.getDevice(), c.cond.getTag()),
+                        k -> new String[]{c.cond.getDevice(), c.cond.getTag()});
+            }
         }
-        for (Map.Entry<String, List<Waiter>> e : byKey.entrySet()) {
-            List<Waiter> list = e.getValue();
-            String device = list.get(0).spec.getDevice();
-            String tag = list.get(0).spec.getTag();
+        for (Map.Entry<String, String[]> e : byKey.entrySet()) {
+            String device = e.getValue()[0];
+            String tag = e.getValue()[1];
             String value = readQuietly(device, tag);
             if (value == null) {
                 continue;
@@ -214,35 +258,59 @@ public class SignalWaitManager {
             return;
         }
         for (Waiter w : new ArrayList<>(waiters.values())) {
-            if (!w.spec.getDevice().equals(device) || !w.spec.getTag().equals(tag)) {
+            Waiter.CondState target = null;
+            for (Waiter.CondState c : w.conditions) {
+                if (c.cond.getDevice().equals(device) && c.cond.getTag().equals(tag)) {
+                    target = c;
+                    break;
+                }
+            }
+            if (target == null) {
                 continue;
             }
             // EDGE 游标：先取旧值作 previous（事件未带 previousValue 时用本地游标），再推进
-            String prev = previousValue != null ? previousValue : w.lastValue;
-            w.lastValue = value;
-            if (matches(w, value, prev)) {
-                consume(w, value, source);
-                if (!w.spec.effectiveFanout()) {
-                    return; // 首次匹配消费
+            String prev = previousValue != null ? previousValue : target.lastValue;
+            target.lastValue = value;
+            // LEVEL：当前值匹配即满足（动态，可回退）；EDGE：构成一次"非期望→期望"跳变才置位（粘性）
+            if ("EDGE".equals(target.effectiveMode)) {
+                if (prev != null && !expectEquals(target, prev) && expectEquals(target, value)) {
+                    target.satisfied = true;
                 }
+            } else {
+                target.satisfied = expectEquals(target, value);
+            }
+            // 更新后评估整组（ALL 全满足 / ANY 任一满足 → 消费完成）
+            evaluate(w, source, device + "." + tag + "=" + value);
+        }
+    }
+
+    /**
+     * 整组满足评估：ALL=全部条件 satisfied；ANY=任一条件 satisfied。
+     * 单条件 waiter（存量格式）退化为"该条件 satisfied 即完成"，与原行为一致。
+     */
+    private void evaluate(Waiter w, String source, String lastChange) {
+        if (!waiters.containsKey(w.step.getStepId())) {
+            return; // 已被消费/取消
+        }
+        int hit = 0;
+        for (Waiter.CondState c : w.conditions) {
+            if (c.satisfied) {
+                hit++;
             }
         }
-    }
-
-    /** LEVEL：当前值匹配即完成；EDGE：previous→value 构成一次"非期望→期望"跳变才算 */
-    private boolean matches(Waiter w, String value, String previousValue) {
-        boolean now = expectEquals(w, value);
-        if ("EDGE".equals(w.spec.effectiveMode())) {
-            return previousValue != null && !expectEquals(w, previousValue) && now;
+        boolean done = "ANY".equals(w.spec.effectiveLogic())
+                ? hit >= 1
+                : hit == w.conditions.size();
+        if (done) {
+            consume(w, lastChange != null ? lastChange : "conditions", source);
         }
-        return now; // LEVEL
     }
 
-    private boolean expectEquals(Waiter w, String value) {
-        if (w.spec.getExpect() == null || value == null) {
+    private boolean expectEquals(Waiter.CondState c, String value) {
+        if (c.cond.getExpect() == null || value == null) {
             return false;
         }
-        return normalize(w.spec.getExpect()).equals(normalize(value));
+        return normalize(c.cond.getExpect()).equals(normalize(value));
     }
 
     /**
@@ -269,12 +337,12 @@ public class SignalWaitManager {
         }
     }
 
-    /** 消费：fanout=false 移除注册 → ACK 回写（尽力而为）→ 完成步骤（推进链） */
+    /** 消费：移除注册 → ACK 回写（尽力而为）→ 完成步骤（推进链） */
     private void consume(Waiter w, String value, String source) {
         waiters.remove(w.step.getStepId());
-        log.info("信号匹配，步骤完成: stepId={}, taskNo={} #{}, device={}, tag={}, value={}, source={}",
+        log.info("信号匹配，步骤完成: stepId={}, taskNo={} #{}, conditions=[{}], lastChange={}, source={}",
                 w.step.getStepId(), w.step.getTaskNo(), w.step.getStepNo(),
-                w.spec.getDevice(), w.spec.getTag(), value, source);
+                describeConditions(w), value, source);
 
         writeAckQuietly(w);
 
@@ -287,8 +355,17 @@ public class SignalWaitManager {
 
     private void handleTimeout(Waiter w) {
         waiters.remove(w.step.getStepId());
-        String detail = "信号等待超时(" + w.spec.getTimeout() + "): device=" + w.spec.getDevice()
-                + ", tag=" + w.spec.getTag() + ", expect=" + w.spec.getExpect();
+        StringBuilder sb = new StringBuilder("信号等待超时(").append(w.spec.getTimeout()).append("): ");
+        for (int i = 0; i < w.conditions.size(); i++) {
+            Waiter.CondState c = w.conditions.get(i);
+            sb.append(c.cond.getDevice()).append("/").append(c.cond.getTag())
+                    .append(" expect=").append(c.cond.getExpect())
+                    .append(c.satisfied ? "[已满足]" : "[未满足]");
+            if (i < w.conditions.size() - 1) {
+                sb.append(" ").append(w.spec.effectiveLogic()).append(" ");
+            }
+        }
+        String detail = sb.toString();
         if ("FAIL".equals(w.spec.effectiveOnTimeout())) {
             log.error("SIGNAL_WAIT 超时→FAIL: stepId={}, {}", w.step.getStepId(), detail);
             try {
@@ -349,10 +426,26 @@ public class SignalWaitManager {
         for (Iterator<Waiter> it = waiters.values().iterator(); it.hasNext(); ) {
             Waiter w = it.next();
             sb.append(w.step.getTaskNo()).append("#").append(w.step.getStepNo())
-                    .append("(").append(w.spec.getDevice()).append("/").append(w.spec.getTag())
-                    .append(" expect=").append(w.spec.getExpect()).append(")");
+                    .append("(").append(describeConditions(w)).append(")");
             if (it.hasNext()) {
                 sb.append(", ");
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 条件组描述：device/tag expect=x [已满足|未满足]，多条件以 logic 连接 */
+    private static String describeConditions(Waiter w) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < w.conditions.size(); i++) {
+            Waiter.CondState c = w.conditions.get(i);
+            sb.append(c.cond.getDevice()).append("/").append(c.cond.getTag())
+                    .append(" expect=").append(c.cond.getExpect());
+            if (w.conditions.size() > 1) {
+                sb.append(c.satisfied ? "[已满足]" : "[未满足]");
+            }
+            if (i < w.conditions.size() - 1) {
+                sb.append(" ").append(w.spec.effectiveLogic()).append(" ");
             }
         }
         return sb.toString();

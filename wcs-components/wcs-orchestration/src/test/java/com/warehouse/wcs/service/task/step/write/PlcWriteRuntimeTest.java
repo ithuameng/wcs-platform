@@ -139,4 +139,66 @@ class PlcWriteRuntimeTest {
         verify(gateway).complete(step);
         verify(gateway, never()).failStep(any(), anyString());
     }
+
+    // ==================== 批量写入（配方场景） ====================
+
+    private static final String BATCH_CONFIG =
+            "{\"writes\":["
+                    + "{\"device\":\"PLC-01\",\"tag\":\"R.Mode\",\"value\":\"3\"},"
+                    + "{\"device\":\"PLC-01\",\"tag\":\"R.Slot\",\"value\":\"7\"},"
+                    + "{\"device\":\"PLC-01\",\"tag\":\"R.Speed\",\"value\":\"1200\",\"pulseMs\":0}"
+                    + "]}";
+
+    @Test
+    @DisplayName("批量写入全部成功 → complete，逐条按序透传")
+    void batchWriteSuccess() {
+        TaskStep step = step(BATCH_CONFIG);
+        runtime.start(new StepContext(step, gateway));
+
+        verify(bridge).writeSignal("PLC-01", "R.Mode", "3", null);
+        verify(bridge).writeSignal("PLC-01", "R.Slot", "7", null);
+        verify(bridge).writeSignal("PLC-01", "R.Speed", "1200", 0L);
+        verify(gateway).complete(step);
+        verify(gateway, never()).failStep(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("批量写入第 2 条失败 → failStep（整组重试语义）")
+    void batchWritePartialFailure() {
+        doThrow(new RuntimeException("write timeout"))
+                .when(bridge).writeSignal("PLC-01", "R.Slot", "7", null);
+        TaskStep step = step(BATCH_CONFIG);
+        runtime.start(new StepContext(step, gateway));
+
+        verify(gateway).failStep(eq(step), anyString());
+        verify(gateway, never()).complete(any());
+    }
+
+    @Test
+    @DisplayName("批量写入缺条目必填项 → failStep")
+    void batchWriteMissingField() {
+        TaskStep step = step("{\"writes\":[{\"device\":\"PLC-01\",\"tag\":\"R.Mode\",\"value\":\"3\"},"
+                + "{\"device\":\"PLC-01\",\"tag\":\"R.Slot\"}]}");
+        runtime.start(new StepContext(step, gateway));
+
+        verify(bridge, never()).writeSignal(anyString(), anyString(), anyString(), any());
+        verify(gateway).failStep(eq(step), anyString());
+    }
+
+    @Test
+    @DisplayName("批量写入 verify=true 逐条回读一致 → complete")
+    void batchWriteVerify() {
+        TaskStep step = step("{\"writes\":["
+                + "{\"device\":\"PLC-01\",\"tag\":\"R.Mode\",\"value\":\"3\"},"
+                + "{\"device\":\"PLC-01\",\"tag\":\"R.Slot\",\"value\":\"7\"}],\"verify\":true}");
+        when(bridge.readSignal("PLC-01", "R.Mode")).thenReturn("3.0");
+        when(bridge.readSignal("PLC-01", "R.Slot")).thenReturn("7");
+
+        runtime.start(new StepContext(step, gateway));
+
+        verify(bridge).readSignal("PLC-01", "R.Mode");
+        verify(bridge).readSignal("PLC-01", "R.Slot");
+        verify(gateway).complete(step);
+        verify(gateway, never()).failStep(any(), anyString());
+    }
 }

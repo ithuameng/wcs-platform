@@ -48,7 +48,20 @@ public class SignalWaitRuntime implements StepRuntime {
             ctx.gateway().failStep(step, "SIGNAL_WAIT stepConfig 解析失败: " + e.getMessage());
             return;
         }
-        if (spec == null || isBlank(spec.getDevice()) || isBlank(spec.getTag()) || isBlank(spec.getExpect())) {
+        if (spec == null) {
+            ctx.gateway().failStep(step, "SIGNAL_WAIT stepConfig 缺失");
+            return;
+        }
+        // 多条件格式：校验每条 device/tag/expect；单条件格式：校验顶层（存量兼容）
+        if (spec.getConditions() != null && !spec.getConditions().isEmpty()) {
+            for (int i = 0; i < spec.getConditions().size(); i++) {
+                SignalWaitSpec.Condition c = spec.getConditions().get(i);
+                if (isBlank(c.getDevice()) || isBlank(c.getTag()) || isBlank(c.getExpect())) {
+                    ctx.gateway().failStep(step, "SIGNAL_WAIT conditions[" + i + "] 缺少必填项 device/tag/expect");
+                    return;
+                }
+            }
+        } else if (isBlank(spec.getDevice()) || isBlank(spec.getTag()) || isBlank(spec.getExpect())) {
             ctx.gateway().failStep(step, "SIGNAL_WAIT stepConfig 缺少必填项 device/tag/expect");
             return;
         }
