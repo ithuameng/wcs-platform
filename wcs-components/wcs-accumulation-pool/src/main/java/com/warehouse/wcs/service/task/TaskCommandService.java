@@ -73,9 +73,6 @@ public class TaskCommandService {
     // 状态通知（SPI，可选 —— 无实现时静默跳过）
     private TaskStatusNotifier taskStatusNotifier;
 
-    // 载具台账钩子（SPI，可选 —— 未引入 wcs-asset 时静默降级）
-    private com.warehouse.wcs.spi.AssetLedgerHook assetLedgerHook;
-
     // 蓄单池相关（未启用时为 null）
     private OrderPoolService orderPoolService;
     private AccumulationTimer accumulationTimer;
@@ -89,11 +86,6 @@ public class TaskCommandService {
     @Autowired(required = false)
     public void setTaskStatusNotifier(TaskStatusNotifier taskStatusNotifier) {
         this.taskStatusNotifier = taskStatusNotifier;
-    }
-
-    @Autowired(required = false)
-    public void setAssetLedgerHook(com.warehouse.wcs.spi.AssetLedgerHook assetLedgerHook) {
-        this.assetLedgerHook = assetLedgerHook;
     }
 
     @Autowired(required = false)
@@ -550,9 +542,6 @@ public class TaskCommandService {
         // 6. 标记任务为已取消
         taskPlanStore.cancelPlan(taskNo);
 
-        // 7. P4-4 载具台账：取消同样属于任务结束，释放该任务占用的载具
-        releaseAssetOccupation(taskNo);
-
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
         result.put("message", "任务已取消: " + taskNo);
@@ -933,20 +922,6 @@ public class TaskCommandService {
         result.put("message", "任务不存在: " + taskNo);
         result.put("taskNo", taskNo);
         return result;
-    }
-
-    // ================= 载具台账 =================
-
-    /** 任务结束释放载具占用（台账异常不影响取消/编排主流程） */
-    private void releaseAssetOccupation(String taskNo) {
-        if (assetLedgerHook == null) {
-            return;
-        }
-        try {
-            assetLedgerHook.onTaskFinished(taskNo);
-        } catch (Exception e) {
-            log.debug("载具台账释放失败（忽略）: taskNo={}", taskNo, e);
-        }
     }
 
     // ================= 任务流向规则辅助 =================

@@ -287,7 +287,9 @@ public class LocationLockService implements InitializingBean {
     /** 全部业务锁（按加锁时间倒序，前端锁管理列表用） */
     public List<LocationLock> listAll() {
         return lockById.values().stream()
-                .sorted(Comparator.comparingLong(LocationLock::getCreatedAt).reversed())
+                // 最新锁在前；lockId 为 UUID，作次级排序仅保证同毫秒场景的结果确定性
+                .sorted(Comparator.comparingLong(LocationLock::getCreatedAt).reversed()
+                        .thenComparing(LocationLock::getLockId))
                 .collect(Collectors.toList());
     }
 

@@ -43,10 +43,6 @@
         </dependency>
         <dependency>
             <groupId>com.warehouse</groupId>
-            <artifactId>wcs-asset</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.warehouse</groupId>
             <artifactId>wcs-rule-engine</artifactId>
         </dependency>
         <dependency>

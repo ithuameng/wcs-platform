@@ -71,22 +71,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     @org.springframework.beans.factory.annotation.Value("${feature.step-runtime.enabled:false}")
     private boolean runtimeEnabled;
 
-    /** 载具台账钩子（P4-4，可选）：未引入 wcs-asset 时静默降级 */
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private com.warehouse.wcs.spi.AssetLedgerHook assetLedgerHook;
-
-    /** 任务结束释放载具占用（台账异常不影响任务完成） */
-    private void releaseAssetOccupation(String taskNo) {
-        if (assetLedgerHook == null) {
-            return;
-        }
-        try {
-            assetLedgerHook.onTaskFinished(taskNo);
-        } catch (Exception e) {
-            log.debug("载具台账释放失败（忽略）: taskNo={}", taskNo, e);
-        }
-    }
-
     /** Phase 1-3 同步处理链（不可变注册顺序） */
     private final List<StepHandler> syncChain;
 
@@ -687,8 +671,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             // 任务整体完成，释放任务失败时挂起的补偿锁（位置仍由本任务持有时才释放）
             releaseCompensatedPositions(plan.getTaskNo());
             printPlanSummary(plan);
-            // P4-4 载具台账：任务完成释放该任务占用的载具
-            releaseAssetOccupation(plan.getTaskNo());
         }
 
         releaseAgv(step);
@@ -713,15 +695,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
 
         positionService.setPalletCode(step.getToPosition(), palletCode);
         log.info("palletCode 转移: {} → {}, pallet={}", step.getFromPosition(), step.getToPosition(), palletCode);
-
-        // P4-4 载具台账：取货完成即视为该载具被任务占用（在途），任务结束再释放
-        if (assetLedgerHook != null) {
-            try {
-                assetLedgerHook.onTaskOccupy(step.getTaskNo(), palletCode);
-            } catch (Exception e) {
-                log.debug("载具台账占用同步失败（忽略）: taskNo={}, pallet={}", step.getTaskNo(), palletCode, e);
-            }
-        }
     }
 
     // ==================== 失败处理 ====================

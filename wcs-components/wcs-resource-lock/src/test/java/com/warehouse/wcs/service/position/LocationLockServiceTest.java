@@ -117,8 +117,11 @@ class LocationLockServiceTest {
         service.lock(P1, LocationLockType.HOLD, "盘点", LockReleaseMode.MANUAL, null, null, "admin");
 
         assertThat(service.listByLocation(P1)).hasSize(2);
-        assertThat(service.summary(P1))
-                .isEqualTo(LocationLockType.QC.getDesc() + "+" + LocationLockType.HOLD.getDesc());
+        // summary 为"加锁时间倒序"拼接（最新在前），两条同毫秒内顺序不保证——只断言内容包含两种锁
+        String summary = service.summary(P1);
+        assertThat(summary).isNotNull();
+        assertThat(summary.split("\\+")).containsExactlyInAnyOrder(
+                LocationLockType.QC.getDesc(), LocationLockType.HOLD.getDesc());
     }
 
     @Test

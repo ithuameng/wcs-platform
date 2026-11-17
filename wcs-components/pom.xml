@@ -25,7 +25,6 @@
         <module>wcs-robot-task-queue</module>
         <module>wcs-accumulation-pool</module>
         <module>wcs-resource-lock</module>
-        <module>wcs-asset</module>
         <module>wcs-rule-engine</module>
         <module>wcs-orchestration</module>
     </modules>
