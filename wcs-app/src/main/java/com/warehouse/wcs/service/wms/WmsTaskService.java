@@ -184,6 +184,22 @@ public class WmsTaskService {
     }
 
     /**
+     * 原语任务：单步下发 RCS 原语动作（MOVE 移动 / LOAD 取货 / UNLOAD 卸货）。
+     *
+     * @param rcsType     RCS 原语类型（MOVE/LOAD/UNLOAD）
+     * @param targetCode  目标点位
+     * @param robotId     指定执行车辆 ID（必填）
+     * @param unloadState 卸货落架状态（仅 UNLOAD 有效，可空）
+     * @param palletCode  卸货托盘码（仅 UNLOAD + HAS_RACK_GOODS 有效，可空）
+     */
+    public Map<String, Object> processPrimitive(String taskNo, String rcsType, String targetCode,
+                                                String robotId, String unloadState, String palletCode,
+                                                TaskSource source) {
+        return taskCommandService.processPrimitive(taskNo, rcsType, targetCode, robotId,
+                unloadState, palletCode, source);
+    }
+
+    /**
      * 多点任务（S4 路线B）：点位序列拆分为连续 VEHICLE_MOVE 步骤下发。
      *
      * @param waypoints    点位序列（≥2 个）

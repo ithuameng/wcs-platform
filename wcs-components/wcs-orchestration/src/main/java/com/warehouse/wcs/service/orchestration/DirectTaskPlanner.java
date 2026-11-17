@@ -1,6 +1,7 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.config.AgvFleetConfig;
+import com.warehouse.wcs.constant.CommonConst;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.position.PositionService;
 import org.slf4j.Logger;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 指定车直连任务编排（Spring Bean）。
@@ -406,5 +408,184 @@ public class DirectTaskPlanner {
             segments.add(SegmentSpec.move(vc, waypoints.get(j), waypoints.get(j + 1)));
         }
         return multiSegmentPlanBuilder.build(taskNo, "多点搬运", segments, "CARRY", robotId);
+    }
+
+    // ==================== 原语任务编排（AGV_MOVE / AGV_LOAD / AGV_UNLOAD） ====================
+
+    /**
+     * 构建原语任务计划：单步下发 RCS 原语动作（MOVE 移动 / LOAD 取货 / UNLOAD 卸货）。
+     *
+     * <p>与 P2P 的区别：requestData 不带 sourceCode（RCS 原语动作无起点语义），
+     * 且 robotId 必填（原语动作必须指定车辆，不走 robotTags 自主选车）。</p>
+     *
+     * <p>三种语义的库位记账：</p>
+     * <ul>
+     *   <li><b>MOVE（空车移动）</b>：纯车辆指令，不动任何库位账（无预锁、无状态变化），
+     *       目标可以是任意点位（含非库位编码，如充电桩）；</li>
+     *   <li><b>LOAD（到位取货）</b>：目标位须存在且有货（HAS_RACK / HAS_RACK_GOODS），
+     *       CAS 预锁目标位；内部建模为 fromPosition=目标位 的单边步骤——复用取货链路
+     *       （托盘码暂存到步骤、完成后目标位 → FREE 并清托盘码）；</li>
+     *   <li><b>UNLOAD（车上卸货）</b>：目标位须存在且空闲，CAS 预锁；落架状态可选
+     *       HAS_RACK（空架）/ HAS_RACK_GOODS（带货，可附 palletCode 记录托盘归属）。</li>
+     * </ul>
+     *
+     * @param rcsType     RCS 原语类型（MOVE/LOAD/UNLOAD，大小写不敏感）
+     * @param targetCode  目标点位（移动目的地 / 取货位 / 卸货位）
+     * @param robotId     指定执行车辆 ID（必填）
+     * @param unloadState 卸货落架状态（仅 UNLOAD 有效：HAS_RACK/HAS_RACK_GOODS，默认 HAS_RACK_GOODS）
+     * @param palletCode  卸货托盘码（仅 UNLOAD + HAS_RACK_GOODS 有效，可选）
+     * @return 任务计划；失败返回 null（通过 getLastFailureReasons 查询原因）
+     */
+    public TaskPlan buildPrimitivePlan(String taskNo, String rcsType, String targetCode,
+                                       String robotId, String unloadState, String palletCode) {
+        // 1. 原语类型校验
+        String type = rcsType == null ? "" : rcsType.trim().toUpperCase(Locale.ROOT);
+        boolean isMove = CommonConst.RCS_TYPE.MOVE.equals(type);
+        boolean isLoad = CommonConst.RCS_TYPE.LOAD.equals(type);
+        boolean isUnload = CommonConst.RCS_TYPE.UNLOAD.equals(type);
+        if (!isMove && !isLoad && !isUnload) {
+            failureContext.setSingleFailureReason(
+                    "不支持的原语任务类型: " + rcsType + "（可选 MOVE/LOAD/UNLOAD）");
+            return null;
+        }
+
+        // 2. robotId 必填 + 车辆存在性（品类推导同 P2P）
+        if (robotId == null || robotId.isEmpty()) {
+            failureContext.setSingleFailureReason("原语任务必须指定 robotId");
+            return null;
+        }
+        String vehicleClass = agvFleetConfig != null ? agvFleetConfig.classOfAgv(robotId) : null;
+        if (vehicleClass == null) {
+            failureContext.setSingleFailureReason("指定车辆不存在于车队配置: " + robotId);
+            return null;
+        }
+
+        // 3. 目标点位校验（MOVE 允许任意点位编码；LOAD/UNLOAD 必须是真实库位）
+        if (targetCode == null || targetCode.trim().isEmpty()) {
+            failureContext.setSingleFailureReason("目标位置不能为空");
+            return null;
+        }
+        String target = targetCode.trim();
+        Position targetPos = positionService.getPosition(target);
+
+        try {
+            String stepId = StepBuilder.generateStepId();
+            // 原语请求体：batchNumber=stepId、type=原语类型、targetCode=目标点、
+            // robotId 必填、无 sourceCode、无 robotTags（RCS 原语动作契约）
+            String requestData = StepBuilder.buildPrimitiveRequestData(stepId, type, target, robotId);
+
+            TaskStep step;
+            String label;
+            if (isMove) {
+                // —— MOVE：纯车辆指令，不动库位账（expect/after 全空，完成链路自动跳过记账） ——
+                // from/to 双写 target：t_task_step 两列 NOT NULL（SIGNAL_WAIT 同款先例）
+                step = new TaskStep(stepId, taskNo, 1, StepKind.VEHICLE_MOVE, vehicleClass, null,
+                        target, target, null, null, null, null,
+                        requestData, null, null, null);
+                label = "移动";
+            } else if (isLoad) {
+                // —— LOAD：目标位须有货，预锁后按取货链路收口（→FREE，托盘码暂存到步骤） ——
+                if (targetPos == null) {
+                    failureContext.setSingleFailureReason("目标位置不存在: " + target);
+                    return null;
+                }
+                if (targetPos.hasBusinessLock()) {
+                    failureContext.setSingleFailureReason("目标位被业务锁占用: " + target
+                            + "（" + targetPos.businessLockSummary() + "），请先释放该库位业务锁");
+                    return null;
+                }
+                PositionState cur = targetPos.getState();
+                if (cur != PositionState.HAS_RACK && cur != PositionState.HAS_RACK_GOODS) {
+                    failureContext.setSingleFailureReason(String.format(
+                            "目标位状态不可取货: %s 期望=有货 实际=%s", target,
+                            cur != null ? cur.getDesc() : "未知"));
+                    return null;
+                }
+                if (!positionService.lockPosition(target, cur, taskNo)) {
+                    failureContext.setSingleFailureReason("目标位预锁失败: " + target
+                            + " 期望=" + cur.getDesc() + " lockedBy=" + targetPos.getLockedByTask());
+                    return null;
+                }
+                // 内部建模为单边取货步骤：fromPosition=目标位（expectFrom=当前态 → afterFrom=FREE）；
+                // to 双写 target：t_task_step 两列 NOT NULL（SIGNAL_WAIT 同款先例），
+                // 记账安全——TO 释放块以 afterToState != null 为守卫，此处 afterTo=null 自动跳过
+                step = new TaskStep(stepId, taskNo, 1, StepKind.VEHICLE_MOVE, vehicleClass, null,
+                        target, target, cur, null, PositionState.FREE, null,
+                        requestData, null, null, null);
+                label = "取货";
+            } else {
+                // —— UNLOAD：目标位须空闲，预锁后按落架状态记账 ——
+                if (targetPos == null) {
+                    failureContext.setSingleFailureReason("目标位置不存在: " + target);
+                    return null;
+                }
+                if (targetPos.hasBusinessLock()) {
+                    failureContext.setSingleFailureReason("目标位被业务锁占用: " + target
+                            + "（" + targetPos.businessLockSummary() + "），请先释放该库位业务锁");
+                    return null;
+                }
+                if (targetPos.getState() != PositionState.FREE) {
+                    failureContext.setSingleFailureReason(String.format(
+                            "目标位状态不可卸货: %s 期望=空闲 实际=%s",
+                            target, targetPos.getState().getDesc()));
+                    return null;
+                }
+                PositionState afterTo = PositionState.HAS_RACK_GOODS;
+                if (unloadState != null && !unloadState.trim().isEmpty()) {
+                    try {
+                        afterTo = PositionState.valueOf(unloadState.trim().toUpperCase(Locale.ROOT));
+                    } catch (IllegalArgumentException e) {
+                        failureContext.setSingleFailureReason(
+                                "卸货落架状态非法: " + unloadState + "（可选 HAS_RACK/HAS_RACK_GOODS）");
+                        return null;
+                    }
+                }
+                if (afterTo != PositionState.HAS_RACK && afterTo != PositionState.HAS_RACK_GOODS) {
+                    failureContext.setSingleFailureReason(
+                            "卸货落架状态只能是 HAS_RACK（空架）或 HAS_RACK_GOODS（带货）");
+                    return null;
+                }
+                if (!PositionState.isValidForZone(afterTo, targetPos.getZoneType())) {
+                    failureContext.setSingleFailureReason(String.format(
+                            "目标位区域校验失败: %s(%s) 不允许 after=%s",
+                            target, targetPos.getZoneCode(), afterTo.getDesc()));
+                    return null;
+                }
+                if (!positionService.lockPosition(target, PositionState.FREE, taskNo)) {
+                    failureContext.setSingleFailureReason("目标位预锁失败: " + target
+                            + " 期望=空闲 lockedBy=" + targetPos.getLockedByTask());
+                    return null;
+                }
+                // 单边列兜底：t_task_step.from/to_position 均为 NOT NULL（SIGNAL_WAIT 同款先例），
+                // from 侧填 target 占位；记账安全——FROM 释放块以 afterFromState != null 为守卫，
+                // 此处 afterFrom=null 自动跳过，不会触碰目标位账目
+                step = new TaskStep(stepId, taskNo, 1, StepKind.VEHICLE_MOVE, vehicleClass, null,
+                        target, target, null, PositionState.FREE, null, afterTo,
+                        requestData, null, null, null);
+                // 托盘码：completion 阶段 transferPalletCode 按 step.palletCode 直接写入目标位
+                if (palletCode != null && !palletCode.trim().isEmpty()
+                        && afterTo == PositionState.HAS_RACK_GOODS) {
+                    step.setPalletCode(palletCode.trim());
+                }
+                label = "卸货";
+            }
+            step.setAssignedAgvId(robotId);
+
+            TaskPlan plan = new TaskPlan(taskNo);
+            plan.setTaskType(label);
+            plan.setFromCode(isLoad ? target : null);
+            plan.setToCode(target);
+            plan.addStep(step);
+
+            log.info("[原语] 任务编排成功: taskNo={}, type={}, target={}, agv={}, class={}",
+                    taskNo, type, target, robotId, vehicleClass);
+            return plan;
+        } catch (Exception e) {
+            // 构建异常：按 taskNo 回滚已预锁的位置（MOVE 无预锁，回滚为空操作）
+            positionService.rollbackPositionsByTaskNo(taskNo);
+            log.error("[原语] 任务构建异常，已回滚预锁: taskNo={}, type={}", taskNo, type, e);
+            failureContext.setSingleFailureReason("原语任务构建异常: " + e.getMessage());
+            return null;
+        }
     }
 }

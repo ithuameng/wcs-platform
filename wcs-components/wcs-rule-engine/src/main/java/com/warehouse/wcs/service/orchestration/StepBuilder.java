@@ -141,6 +141,34 @@ public final class StepBuilder {
     }
 
     /**
+     * 构建原语类任务（MOVE 移动 / LOAD 取货 / UNLOAD 卸货，见 {@link CommonConst.RCS_TYPE}）的
+     * RCS 请求体（JSON）。
+     *
+     * <p>与运输任务（TRANSPORT）的区别：</p>
+     * <ul>
+     *   <li><b>不下发 sourceCode</b>：原语动作由车辆在当前位置/目标点直接执行，
+     *       RCS 不需要起点点位；</li>
+     *   <li><b>必须指定 robotId</b>：原语动作对车辆有明确要求（空车移动 / 到位取货 /
+     *       车上卸货），不走 robotTags 自主选车，请求体只写 robotId、不填 robotTags；</li>
+     *   <li>不写 shelfHeightUpperLimit（原语动作不涉及货架搬运高度约束）。</li>
+     * </ul>
+     *
+     * @param rcsType    RCS 原语类型（CommonConst.RCS_TYPE.MOVE / LOAD / UNLOAD）
+     * @param targetCode 目标点位编码（移动目的地 / 取货位 / 卸货位）
+     * @param robotId    指定执行车辆 ID（必填，调用方负责校验）
+     */
+    public static String buildPrimitiveRequestData(String stepId, String rcsType,
+                                                   String targetCode, String robotId) {
+        RcsTaskDto rcsTaskDto = new RcsTaskDto();
+        rcsTaskDto.setBatchNumber(stepId);
+        rcsTaskDto.setType(rcsType);
+        rcsTaskDto.setTargetCode(targetCode);
+        // 原语任务必填 robotId：不填 robotTags（与指定车语义一致，RCS 精确派发）
+        rcsTaskDto.setRobotId(robotId);
+        return JSONUtil.toJsonStr(rcsTaskDto);
+    }
+
+    /**
      * 校验位置的目标状态是否允许在当前位置的区域内
      */
     public static void validateZone(PositionService ps, String code, PositionState state,

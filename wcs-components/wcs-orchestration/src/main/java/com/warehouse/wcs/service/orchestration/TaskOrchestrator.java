@@ -116,6 +116,12 @@ public class TaskOrchestrator {
         return directTaskPlanner.buildMultiPointPlan(taskNo, waypoints, segmentVehicleClasses, robotId);
     }
 
+    /** 构建原语任务计划（AGV 移动/取货/卸货，无 sourceCode，robotId 必填） */
+    public TaskPlan buildPrimitivePlan(String taskNo, String rcsType, String targetCode,
+                                       String robotId, String unloadState, String palletCode) {
+        return directTaskPlanner.buildPrimitivePlan(taskNo, rcsType, targetCode, robotId, unloadState, palletCode);
+    }
+
     // ==================== 多段编排（P3-1：逐段车型 / 承载态 / 非车辆步骤） ====================
 
     /**

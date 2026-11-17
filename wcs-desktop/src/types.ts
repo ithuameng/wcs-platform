@@ -207,7 +207,9 @@ export interface TaskPlan {
 
 /** 任务创建请求（运营端） */
 export interface TaskCreateRequest {
-  taskType: 'INBOUND' | 'OUTBOUND' | 'MOVE' | 'P2P' | 'MULTI_POINT';
+  taskType: 'INBOUND' | 'OUTBOUND' | 'MOVE' | 'P2P' | 'MULTI_POINT'
+    // 车辆原语任务（单步直连指定车，RCS 请求无 sourceCode、robotId 必填）
+    | 'AGV_MOVE' | 'AGV_LOAD' | 'AGV_UNLOAD';
   fromCode: string;
   toCode?: string;
   maxHeight?: number;
@@ -215,6 +217,10 @@ export interface TaskCreateRequest {
   priority?: number;
   /** 点对点任务：指定执行车辆 ID（如 CARRY-01）；多点任务可选用（段间同车） */
   robotId?: string;
+  /** AGV_UNLOAD：卸货落架状态（HAS_RACK 空架 / HAS_RACK_GOODS 带货，默认带货） */
+  unloadState?: string;
+  /** AGV_UNLOAD + HAS_RACK_GOODS：卸货托盘码（可选，记账到目标位） */
+  palletCode?: string;
   /** 多点任务：途经点+终点序列（不含 fromCode 起点，按经过顺序） */
   waypoints?: string[];
   /** 多点任务：车辆品类（可空默认 CARRY；指定 robotId 时以后者为准） */

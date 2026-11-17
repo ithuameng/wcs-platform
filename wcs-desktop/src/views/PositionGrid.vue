@@ -17,6 +17,9 @@ import {
   Unlock,
   Check,
   Copy,
+  Navigation,
+  PackageOpen,
+  PackagePlus,
   ArrowUpRight,
   ArrowDownLeft,
   ArrowRightLeft,
@@ -490,8 +493,36 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
     taskWaypoints.value = [pos.code];
     if (agvList.value.length === 0) loadAgv(); // 品类下拉选项来自车队配置
     taskMsg.value = { text: `已选起点: ${pos.code}，继续点击追加途经点（≥2 个点后可提交）`, ok: true };
+  } else if (isPrimitiveTask(type)) {
+    // 车辆原语（AGV移动/取货/卸货）：无起点语义，右击位置 = 目标点位，只差选车
+    taskEnd.value = pos;
+    if (agvList.value.length === 0) loadAgv();
+    taskMsg.value = { text: `已选目标位: ${pos.code}（点击其他库位可改选），请选择车辆后提交`, ok: true };
   }
 }
+
+/** 是否车辆原语任务（AGV 移动/取货/卸货：单步直连，无 sourceCode，robotId 必填） */
+function isPrimitiveTask(type: TaskCreateRequest["taskType"]): boolean {
+  return type === "AGV_MOVE" || type === "AGV_LOAD" || type === "AGV_UNLOAD";
+}
+
+/** 右键菜单原语入口禁用判断：按格子状态预校验，避免点了必被后端拒绝 */
+function ctxPrimitiveDisabled(type: TaskCreateRequest["taskType"]): boolean {
+  const pos = ctxMenu.value.position;
+  if (!pos || pos._empty) return type !== "AGV_MOVE"; // 移动允许任意点位
+  if (type === "AGV_LOAD") {
+    // 取货：目标位须有货（有空架 / 空架有货）
+    return pos.state !== "HAS_RACK" && pos.state !== "HAS_RACK_GOODS";
+  }
+  if (type === "AGV_UNLOAD") {
+    // 卸货：目标位须空闲（任务锁定中的格子状态为 LOCKED，同样不放货）
+    return pos.state !== "FREE";
+  }
+  return false;
+}
+
+const taskUnloadState = ref("HAS_RACK_GOODS"); // AGV_UNLOAD 落架状态
+const taskPalletCode = ref(""); // AGV_UNLOAD 托盘码（可选）
 
 // ===== Toast =====
 const toasts = ref<{ id: number; text: string; type: string }[]>([]);
@@ -542,6 +573,10 @@ function isTaskSelected(p: Position): "start" | "end" | "way" | null {
     if (idx > 0) return "way"; // 途经点单独高亮，多点选择时可见已选网格
     return null;
   }
+  if (isPrimitiveTask(taskType.value)) {
+    // 原语任务只有一个目标位，按 end 高亮
+    return taskEnd.value && taskEnd.value.code === p.code ? "end" : null;
+  }
   if (taskStart.value && taskStart.value.code === p.code) return "start";
   if (taskEnd.value && taskEnd.value.code === p.code) return "end";
   return null;
@@ -579,6 +614,22 @@ function handleCellClick(p: Position) {
     taskStart.value = null;
     taskEnd.value = null; // 重置终点
     taskMsg.value = { text: "", ok: false };
+    return;
+  }
+  // 原语任务：只有目标位，点击即改选
+  if (isPrimitiveTask(taskType.value)) {
+    if (taskEnd.value?.code === p.code) {
+      taskEnd.value = null;
+      taskMsg.value = { text: "已取消目标位，请点击选择目标库位", ok: false };
+      return;
+    }
+    taskEnd.value = p;
+    taskMsg.value = {
+      text: taskRobotId.value
+        ? `已选目标位: ${p.code}，可提交`
+        : `已选目标位: ${p.code}，请选择车辆后提交`,
+      ok: true,
+    };
     return;
   }
   if (taskEnd.value?.code === p.code) {
@@ -628,6 +679,8 @@ function resetTaskForm(clearMsg = false) {
   taskMaxHeight.value = null;
   taskPriority.value = null;
   taskRobotId.value = "";
+  taskUnloadState.value = "HAS_RACK_GOODS";
+  taskPalletCode.value = "";
   if (clearMsg) taskMsg.value = { text: "", ok: false };
 }
 
@@ -659,6 +712,45 @@ function onTaskTypeChange() {
 }
 
 async function submitTask() {
+  // 原语任务：无起点语义，只要求目标位 + 车辆
+  if (isPrimitiveTask(taskType.value)) {
+    if (!taskEnd.value) {
+      taskMsg.value = { text: "请先点击选择目标库位", ok: false };
+      return;
+    }
+    if (!taskRobotId.value) {
+      taskMsg.value = { text: "请选择指定车辆（原语任务必须指定车辆）", ok: false };
+      return;
+    }
+    taskSubmitting.value = true;
+    taskMsg.value = { text: "正在创建任务...", ok: true };
+    try {
+      const req: TaskCreateRequest = {
+        taskType: taskType.value,
+        fromCode: taskEnd.value.code, // 原语任务无起点，fromCode 占位传目标位（后端不校验）
+        toCode: taskEnd.value.code,
+        robotId: taskRobotId.value,
+      };
+      if (taskType.value === "AGV_UNLOAD") {
+        req.unloadState = taskUnloadState.value;
+        const pallet = taskPalletCode.value.trim();
+        if (pallet) req.palletCode = pallet;
+      }
+      const res = await createTask(req);
+      if (res.success) {
+        taskMsg.value = { text: res.message || "任务已下发", ok: true };
+        load();
+        loadAgv();
+      } else {
+        taskMsg.value = { text: res.message || "创建失败", ok: false };
+      }
+    } catch (e: any) {
+      taskMsg.value = { text: e?.message || "创建失败", ok: false };
+    } finally {
+      taskSubmitting.value = false;
+    }
+    return;
+  }
   if (!taskStart.value) {
     taskMsg.value = { text: "请先选择起点", ok: false };
     return;
@@ -1131,6 +1223,9 @@ function genMock(): Position[] {
           <option value="MOVE">移库</option>
           <option value="P2P">点对点搬运</option>
           <option value="MULTI_POINT">多点搬运</option>
+          <option value="AGV_MOVE">移动</option>
+          <option value="AGV_LOAD">取货</option>
+          <option value="AGV_UNLOAD">卸货</option>
         </select>
 
         <template v-if="taskType === 'INBOUND' || taskType === 'OUTBOUND'">
@@ -1145,7 +1240,7 @@ function genMock(): Position[] {
           />
         </template>
 
-        <template v-if="taskType !== 'OUTBOUND' && taskType !== 'P2P' && taskType !== 'MULTI_POINT'">
+        <template v-if="taskType !== 'OUTBOUND' && taskType !== 'P2P' && taskType !== 'MULTI_POINT' && !isPrimitiveTask(taskType)">
           <label>限高 (mm)</label>
           <input
             type="number"
@@ -1157,6 +1252,33 @@ function genMock(): Position[] {
         </template>
         <template v-else-if="taskType === 'OUTBOUND'">
           <span class="task-hint">目标位置可选，不选则自动分配</span>
+        </template>
+        <!-- 车辆原语任务：目标位（点击网格可改选）+ 车辆必选；UNLOAD 附落架状态/托盘码 -->
+        <template v-else-if="isPrimitiveTask(taskType)">
+          <span class="task-hint">
+            {{ taskType === 'AGV_MOVE' ? "空车移动，不动库位账" : taskType === 'AGV_LOAD' ? "目标位须有货，取货后账目转出" : "目标位须空闲，卸货后按落架状态记账" }}
+            · 点击网格可改选目标位
+          </span>
+          <label>指定车辆</label>
+          <select v-model="taskRobotId" class="task-type-select" :disabled="agvLoading">
+            <option value="" disabled>请选择车辆</option>
+            <option v-for="a in agvList" :key="a.agvId" :value="a.agvId" :disabled="a.busy">
+              {{ a.agvId }}（{{ a.type }}）{{ a.busy ? "· 忙碌" : "" }}
+            </option>
+          </select>
+          <template v-if="taskType === 'AGV_UNLOAD'">
+            <label>落架状态</label>
+            <select v-model="taskUnloadState" class="task-type-select">
+              <option value="HAS_RACK_GOODS">带货卸放（空架有货）</option>
+              <option value="HAS_RACK">空架卸放（有空架无货）</option>
+            </select>
+            <input
+              v-if="taskUnloadState === 'HAS_RACK_GOODS'"
+              v-model="taskPalletCode"
+              class="task-pallet-input"
+              placeholder="托盘码（可选）"
+            />
+          </template>
         </template>
         <template v-else-if="taskType === 'P2P'">
           <label>指定车辆</label>
@@ -1189,7 +1311,7 @@ function genMock(): Position[] {
         </template>
         <template v-if="taskEnd">
           <span class="task-tag end">
-            <i class="task-tag-dot e"></i>终点: {{ taskEnd.code }}
+            <i class="task-tag-dot e"></i>{{ isPrimitiveTask(taskType) ? "目标位" : "终点" }}: {{ taskEnd.code }}
           </span>
         </template>
 
@@ -1645,6 +1767,41 @@ function genMock(): Position[] {
         </div>
       </button>
       <div class="ctx-menu-sep" />
+      <div class="ctx-menu-section">车辆原语</div>
+      <button
+        class="ctx-menu-item ctx-task prim-move"
+        :disabled="ctxPrimitiveDisabled('AGV_MOVE')"
+        @click="ctxQuickCreateTask('AGV_MOVE')"
+      >
+        <span class="ctx-task-icon"><Navigation :size="16" /></span>
+        <div class="ctx-task-body">
+          <span class="ctx-task-label">移动</span>
+          <span class="ctx-task-desc">空车移动到该点位，不动库位账</span>
+        </div>
+      </button>
+      <button
+        class="ctx-menu-item ctx-task prim-load"
+        :disabled="ctxPrimitiveDisabled('AGV_LOAD')"
+        @click="ctxQuickCreateTask('AGV_LOAD')"
+      >
+        <span class="ctx-task-icon"><PackageOpen :size="16" /></span>
+        <div class="ctx-task-body">
+          <span class="ctx-task-label">取货</span>
+          <span class="ctx-task-desc">指定车辆到该位取货（须有货）</span>
+        </div>
+      </button>
+      <button
+        class="ctx-menu-item ctx-task prim-unload"
+        :disabled="ctxPrimitiveDisabled('AGV_UNLOAD')"
+        @click="ctxQuickCreateTask('AGV_UNLOAD')"
+      >
+        <span class="ctx-task-icon"><PackagePlus :size="16" /></span>
+        <div class="ctx-task-body">
+          <span class="ctx-task-label">卸货</span>
+          <span class="ctx-task-desc">车上货卸到该位（须空闲）</span>
+        </div>
+      </button>
+      <div class="ctx-menu-sep" />
       <div class="ctx-menu-section">状态修改</div>
       <!-- 任务锁定中的库位不可改状态，给出业务引导 -->
       <div v-if="ctxStates.length === 0" class="ctx-menu-hint">
@@ -1903,6 +2060,16 @@ function genMock(): Position[] {
 }
 .task-height-input {
   width: 90px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+}
+/* AGV卸货托盘码输入：文本比限高数字长，单独放宽 */
+.task-pallet-input {
+  width: 170px;
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -2290,6 +2457,28 @@ function genMock(): Position[] {
 .ctx-menu-item.ctx-task.p2p:hover {
   border-color: rgba(139, 92, 246, 0.25);
   background: rgba(139, 92, 246, 0.06);
+}
+/* 车辆原语 hover：移动=青、取货=琥珀、卸货=紫 */
+.ctx-menu-item.ctx-task.prim-move:hover {
+  border-color: rgba(6, 182, 212, 0.25);
+  background: rgba(6, 182, 212, 0.06);
+}
+.ctx-menu-item.ctx-task.prim-load:hover {
+  border-color: rgba(245, 158, 11, 0.25);
+  background: rgba(245, 158, 11, 0.06);
+}
+.ctx-menu-item.ctx-task.prim-unload:hover {
+  border-color: rgba(168, 85, 247, 0.25);
+  background: rgba(168, 85, 247, 0.06);
+}
+/* 原语入口按格子状态预校验：状态不符时禁用并弱化 */
+.ctx-menu-item.ctx-task:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ctx-menu-item.ctx-task:disabled:hover {
+  border-color: transparent;
+  background: transparent;
 }
 
 /* 状态修改 hover */

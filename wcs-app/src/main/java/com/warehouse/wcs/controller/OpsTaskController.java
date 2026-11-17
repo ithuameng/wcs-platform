@@ -58,6 +58,20 @@ public class OpsTaskController {
         if (isEmpty(taskType)) {
             return error("taskType 不能为空");
         }
+
+        String taskNo = "SYS-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+
+        // 原语任务（AGV 移动/取货/卸货）：无起点语义（RCS 请求不传 sourceCode），
+        // toCode=目标点位、robotId 必填，不走 fromCode 必填校验
+        String taskTypeUpper = taskType.trim().toUpperCase(java.util.Locale.ROOT);
+        if ("AGV_MOVE".equals(taskTypeUpper) || "AGV_LOAD".equals(taskTypeUpper)
+                || "AGV_UNLOAD".equals(taskTypeUpper)) {
+            return createPrimitiveTask(taskTypeUpper, taskNo, toCode,
+                    asString(params.get("robotId")),
+                    asString(params.get("unloadState")),
+                    asString(params.get("palletCode")));
+        }
+
         if (isEmpty(fromCode)) {
             return error("fromCode 不能为空");
         }
@@ -82,8 +96,6 @@ public class OpsTaskController {
                 return error("priority 必须为 0~999 的整数: " + priorityStr);
             }
         }
-
-        String taskNo = "SYS-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 
         try {
             Map<String, Object> result;
@@ -176,6 +188,44 @@ public class OpsTaskController {
             err.put("message", e.getMessage());
             err.put("taskNo", taskNo);
             return err;
+        }
+    }
+
+    /**
+     * 创建原语任务（AGV 移动 / 取货 / 卸货，单步直连指定车辆）。
+     *
+     * <pre>
+     * 移动: { "taskType": "AGV_MOVE",   "toCode": "充电桩/任意点位", "robotId": "80001" }
+     * 取货: { "taskType": "AGV_LOAD",   "toCode": "ST-A01-01-1",   "robotId": "80001" }（目标位须有货）
+     * 卸货: { "taskType": "AGV_UNLOAD", "toCode": "ST-A02-01-1",   "robotId": "80001",
+     *            "unloadState": "HAS_RACK_GOODS", "palletCode": "P00123" }（unloadState/palletCode 可选）
+     * </pre>
+     *
+     * <p>RCS 请求契约：type=MOVE/LOAD/UNLOAD，targetCode=toCode，robotId 必填，
+     * 不传 sourceCode 与 robotTags。任务 source=SYSTEM，不回调 WMS。</p>
+     */
+    private Map<String, Object> createPrimitiveTask(String taskTypeUpper, String taskNo,
+                                                    String toCode, String robotId,
+                                                    String unloadState, String palletCode) {
+        if (isEmpty(toCode)) {
+            return error(taskTypeUpper + " 任务缺少 toCode（目标点位）");
+        }
+        if (isEmpty(robotId)) {
+            return error(taskTypeUpper + " 任务缺少 robotId（原语任务必须指定车辆）");
+        }
+        // AGV_MOVE/AGV_LOAD/AGV_UNLOAD → RCS 原语类型 MOVE/LOAD/UNLOAD
+        String rcsType = taskTypeUpper.substring("AGV_".length());
+        log.info("[Ops-创建任务] {} taskNo={}, target={}, robotId={}, unloadState={}, palletCode={}",
+                taskTypeUpper, taskNo, toCode, robotId, unloadState, palletCode);
+        try {
+            Map<String, Object> result = wmsTaskService.processPrimitive(taskNo, rcsType, toCode,
+                    robotId, unloadState, palletCode, TaskSource.SYSTEM);
+            result.put("taskNo", taskNo);
+            return result;
+        } catch (Exception e) {
+            log.error("[Ops-创建任务] 原语任务失败 taskNo={}, type={}, target={}",
+                    taskNo, taskTypeUpper, toCode, e);
+            return error(e.getMessage());
         }
     }
 

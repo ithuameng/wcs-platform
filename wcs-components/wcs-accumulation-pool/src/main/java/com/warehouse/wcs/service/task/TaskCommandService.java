@@ -276,6 +276,68 @@ public class TaskCommandService {
         return result;
     }
 
+    // ================= 原语任务（AGV 移动 / 取货 / 卸货） =================
+
+    /**
+     * 处理原语任务：单步下发 RCS 原语动作（MOVE 移动 / LOAD 取货 / UNLOAD 卸货）。
+     *
+     * <p>与 P2P 同流程（即时下发、不入蓄单池、失败回滚），区别仅在编排语义：
+     * 无 sourceCode、robotId 必填，记账按原语类型见
+     * {@link com.warehouse.wcs.service.orchestration.DirectTaskPlanner#buildPrimitivePlan}。</p>
+     *
+     * @param rcsType     RCS 原语类型（MOVE/LOAD/UNLOAD）
+     * @param targetCode  目标点位（移动目的地 / 取货位 / 卸货位）
+     * @param robotId     指定执行车辆 ID（必填）
+     * @param unloadState 卸货落架状态（仅 UNLOAD：HAS_RACK/HAS_RACK_GOODS，可空默认 HAS_RACK_GOODS）
+     * @param palletCode  卸货托盘码（仅 UNLOAD + HAS_RACK_GOODS，可选）
+     */
+    public Map<String, Object> processPrimitive(String taskNo, String rcsType, String targetCode,
+                                                String robotId, String unloadState, String palletCode,
+                                                TaskSource source) {
+        if (taskPlanStore.exists(taskNo))
+            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
+
+        TaskPlan plan = taskOrchestrator.buildPrimitivePlan(taskNo, rcsType, targetCode,
+                robotId, unloadState, palletCode);
+        if (plan == null) {
+            String detail = taskOrchestrator.getLastFailureSummary();
+            throw new RuntimeException("原语任务编排失败: " + detail);
+        }
+        plan.setSource(source);
+
+        if (!taskPlanStore.savePlan(plan)) {
+            // 持久化失败（如步骤列约束冲突）：任务单整体回滚，同步释放预锁，
+            // 避免任务号不存在而库位仍被其锁定（孤儿锁）
+            positionService.rollbackPositionsByTaskNo(taskNo);
+            throw new RuntimeException("原语任务持久化失败: " + taskNo);
+        }
+
+        // 定向提交到指定车辆（失败回滚：取消计划 + 释放预锁；MOVE 无预锁，回滚为空操作）
+        TaskStep firstStep = plan.getAllSteps().get(0);
+        boolean submitted;
+        try {
+            submitted = agvTaskQueue.submitTo(robotId, firstStep);
+        } catch (Exception e) {
+            log.error("[原语] 提交指定车辆失败: robotId={}, taskNo={}", robotId, taskNo, e);
+            submitted = false;
+        }
+        if (!submitted) {
+            taskPlanStore.cancelPlan(taskNo);
+            positionService.rollbackPositionsByTaskNo(taskNo);
+            throw new RuntimeException("原语任务提交失败: 指定车辆不可用（不存在或类型不匹配）: " + robotId);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("message", "原语任务已下发: " + taskNo
+                + " (类型=" + plan.getTaskType() + ", 车辆=" + robotId + ")");
+        result.put("taskNo", taskNo);
+        result.put("taskType", plan.getTaskType());
+        result.put("robotId", robotId);
+        result.put("totalSteps", plan.getTotalSteps());
+        return result;
+    }
+
     // ================= 多点任务（S4 路线B） =================
 
     /**
