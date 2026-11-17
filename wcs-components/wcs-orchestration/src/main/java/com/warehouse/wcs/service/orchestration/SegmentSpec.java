@@ -81,6 +81,14 @@ public class SegmentSpec {
         return spec;
     }
 
+    /** 便捷构造：PLC 写入段（在链条当前点位写指令，stepConfig 见 {@link PlcWriteSpec}） */
+    public static SegmentSpec plcWrite(String stepConfig) {
+        SegmentSpec spec = new SegmentSpec();
+        spec.stepKind = StepKind.PLC_WRITE;
+        spec.stepConfig = stepConfig;
+        return spec;
+    }
+
     // ---------- 链式设置（便于编排代码与反序列化后补齐） ----------
 
     public SegmentSpec vehicle(String vehicleClass) {

@@ -10,7 +10,9 @@ public enum StepKind {
     /** 车辆搬运：下发一次 RCS 运输任务并等待回调（存量唯一种类） */
     VEHICLE_MOVE("车辆搬运"),
     /** 信号等待：等待外部信号（PLC 点位等）满足期望值后完成，不占车辆（S3） */
-    SIGNAL_WAIT("信号等待");
+    SIGNAL_WAIT("信号等待"),
+    /** PLC 写入：向 PLC 点位写入指令值（可选写后回读校验），写成功即完成，不占车辆 */
+    PLC_WRITE("PLC写入");
 
     private final String desc;
 

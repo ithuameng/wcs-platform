@@ -171,7 +171,9 @@ function showDetail(it: HistoryItem) {
  */
 function stepKindText(st: HistoryStep) {
   if (st.kind && st.kind !== "VEHICLE_MOVE") {
-    return st.kind === "SIGNAL_WAIT" ? "信号等待" : st.kind;
+    if (st.kind === "SIGNAL_WAIT") return "信号等待";
+    if (st.kind === "PLC_WRITE") return "PLC写入";
+    return st.kind;
   }
   if (st.stepType === "LATENT") return "潜伏";
   if (st.stepType === "CARRY") return "搬运";
