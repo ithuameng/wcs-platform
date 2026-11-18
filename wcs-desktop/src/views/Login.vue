@@ -263,6 +263,40 @@ async function submit() {
             </h1>
             <p class="brand-sub">从 WMS 接单到 AGV 送达，全链路可视、可控、可回溯。</p>
 
+            <!-- 路径编排：光路被逐渐绘出，节点随到位点亮，光珠沿线持续流转 -->
+            <svg class="route-viz" viewBox="0 0 600 120" fill="none" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+              <defs>
+                <linearGradient id="route-grad" gradientUnits="userSpaceOnUse" x1="30" y1="96" x2="570" y2="24">
+                  <stop offset="0" stop-color="#60a5fa" stop-opacity="0.15" />
+                  <stop offset="0.55" stop-color="#60a5fa" />
+                  <stop offset="1" stop-color="#38bdf8" />
+                </linearGradient>
+              </defs>
+              <!-- 底线：隐约可见的"待编排"路径 -->
+              <path class="rv-base" pathLength="100"
+                d="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
+              <!-- 光路：入场时从 0 绘制到全长 -->
+              <path class="rv-draw" pathLength="100"
+                d="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
+              <!-- 节点：入库口 / 巷道转折 / 货位 -->
+              <g class="rv-node n1"><circle cx="30" cy="96" r="4" /><circle cx="30" cy="96" r="9" class="ring" /></g>
+              <g class="rv-node n2"><circle cx="400" cy="60" r="4" /><circle cx="400" cy="60" r="9" class="ring" /></g>
+              <g class="rv-node n3"><circle cx="570" cy="24" r="4" /><circle cx="570" cy="24" r="9" class="ring" /></g>
+              <!-- 流转光珠：主珠 + 两颗渐弱尾珠（相位回拨形成拖尾） -->
+              <circle class="rv-orb" r="2.6" fill="#7cc4fb">
+                <animateMotion dur="9s" begin="2.4s" repeatCount="indefinite"
+                  path="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
+              </circle>
+              <circle class="rv-orb tail" r="1.8" fill="#60a5fa">
+                <animateMotion dur="9s" begin="2.2s" repeatCount="indefinite"
+                  path="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
+              </circle>
+              <circle class="rv-orb tail" r="1.2" fill="#60a5fa">
+                <animateMotion dur="9s" begin="2.05s" repeatCount="indefinite"
+                  path="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
+              </circle>
+            </svg>
+
             <ul class="cap-list">
               <li v-for="c in capabilities" :key="c.title" class="cap">
                 <span class="cap-ic"><component :is="c.icon" :size="16" /></span>
@@ -609,6 +643,101 @@ async function submit() {
   font-size: 13px;
   line-height: 1.7;
   color: rgba(203, 213, 225, 0.72);
+}
+
+/* ============ 路径编排动画 ============ */
+/* 隐喻即产品：路径被"编排"绘出 → 节点（任务节点）依次点亮 → 光珠（任务）持续流转。
+   pathLength=100 归一化：绘制进度 0→100 线性对应路径位置百分比，
+   节点点亮 delay = 绘制时长 × 节点在路径上的位置。 */
+.route-viz {
+  display: block;
+  width: min(560px, 100%);
+  height: auto;
+  margin: 0 0 34px;
+  /* 底线 */
+  --rv-draw-dur: 2.4s;
+}
+.rv-base {
+  stroke: rgba(148, 163, 184, 0.3);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 3 7;
+}
+.rv-draw {
+  stroke: url(#route-grad);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: rv-draw var(--rv-draw-dur) cubic-bezier(0.65, 0, 0.35, 1) 0.5s forwards;
+}
+@keyframes rv-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* 节点：静态灰点 + 到位点亮（点亮后保持微光呼吸） */
+.rv-node circle {
+  fill: rgba(148, 163, 184, 0.55);
+}
+.rv-node .ring {
+  fill: rgba(96, 165, 250, 0.2);
+  stroke: none;
+  opacity: 0;
+  transform-origin: center;
+  transform-box: fill-box;
+}
+.n1 .ring { animation: rv-node-pop 0.7s ease-out 0.55s forwards; }
+.n2 .ring { animation: rv-node-pop 0.7s ease-out calc(0.5s + var(--rv-draw-dur) * 0.55) forwards; }
+.n3 .ring { animation: rv-node-pop 0.7s ease-out calc(0.5s + var(--rv-draw-dur) * 0.96) forwards; }
+@keyframes rv-node-pop {
+  0% { opacity: 0; transform: scale(0.4); }
+  45% { opacity: 1; transform: scale(1.25); }
+  100% { opacity: 0.75; transform: scale(1); }
+}
+.n1 circle:first-child,
+.n2 circle:first-child,
+.n3 circle:first-child {
+  animation: rv-node-core 0.6s ease-out forwards;
+}
+.n1 circle:first-child { animation-delay: 0.6s; }
+.n2 circle:first-child { animation-delay: calc(0.55s + var(--rv-draw-dur) * 0.55); }
+.n3 circle:first-child { animation-delay: calc(0.55s + var(--rv-draw-dur) * 0.96); }
+@keyframes rv-node-core {
+  to { fill: #93c5fd; }
+}
+
+/* 光珠流转：只在路径绘制完成后出现（SMIL begin=2.4s），持续循环 */
+.rv-orb {
+  opacity: 0;
+  animation: rv-orb-in 0.8s ease-out 2.5s forwards;
+}
+@keyframes rv-orb-in {
+  to { opacity: 1; }
+}
+.rv-orb.tail {
+  animation-delay: 2.35s;
+}
+
+/* ============ 左栏叙事入场编排 ============ */
+.brand-title {
+  animation: brand-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.brand-sub {
+  animation: brand-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+}
+.route-viz {
+  animation: brand-up 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
+}
+.cap-list .cap {
+  animation: brand-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.cap-list .cap:nth-child(1) { animation-delay: 0.26s; }
+.cap-list .cap:nth-child(2) { animation-delay: 0.32s; }
+.cap-list .cap:nth-child(3) { animation-delay: 0.38s; }
+.cap-list .cap:nth-child(4) { animation-delay: 0.44s; }
+@keyframes brand-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 /* 左栏变宽后能力点走两列，避免右侧大片空白 */
@@ -1001,6 +1130,10 @@ form {
   .cap-list {
     gap: 14px 24px;
   }
+  .route-viz {
+    margin-bottom: 24px;
+    max-height: 96px;
+  }
 }
 
 /* ============ 矮屏：压缩表单规格，尽量避免右栏内部滚动 ============ */
@@ -1045,9 +1178,21 @@ form {
   .card,
   .glow-a,
   .glow-b,
-  .login-error {
+  .login-error,
+  .brand-title,
+  .brand-sub,
+  .route-viz,
+  .rv-draw,
+  .rv-node .ring,
+  .rv-node circle:first-child,
+  .cap-list .cap {
     animation: none;
   }
+  /* 降级为静态画面：路径完整呈现、节点全亮、光珠隐藏 */
+  .rv-draw { stroke-dashoffset: 0; }
+  .rv-node .ring { opacity: 0.75; }
+  .rv-node circle:first-child { fill: #93c5fd; }
+  .rv-orb { display: none; }
   .submit-btn,
   .submit-btn .btn-arrow,
   .flip-stage,
