@@ -93,7 +93,6 @@
             </td>
             <td>
               <span class="badge" :style="{ background: statusStyle(row.retryStatus).bg, color: statusStyle(row.retryStatus).fg }">
-                <span class="dot" :style="{ background: statusStyle(row.retryStatus).fg }"></span>
                 {{ statusStyle(row.retryStatus).label }}
               </span>
             </td>
@@ -645,11 +644,6 @@ function demoData(): CallbackResponse {
   border-radius: var(--radius-sm);
   font-size: 11.5px;
   font-weight: 500;
-}
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
 }
 .retry-over { color: #ef4444; font-weight: 600; }
 

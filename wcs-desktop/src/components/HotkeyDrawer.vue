@@ -182,7 +182,6 @@ onMounted(() => {
             class="hotkey-record-btn recording"
             @click="cancelRecord"
           >
-            <span class="record-dot" />
             录制中...
           </button>
           <button
@@ -334,19 +333,6 @@ onMounted(() => {
   gap: 6px;
   min-width: 80px;
   justify-content: center;
-}
-
-.record-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--primary);
-  animation: pulse-dot 1s infinite;
-}
-
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
 }
 
 .hotkey-clear-btn {

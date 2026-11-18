@@ -315,15 +315,7 @@ function switchTopTab(key: TopTabKey) {
   if (first) navigateTo(first.key);
 }
 
-const clockDate = ref('');
-const clockH = ref('00');
-const clockM = ref('00');
-const clockS = ref('00');
-let timer: ReturnType<typeof setInterval>;
-
 const isDark = ref(false);
-const connected = ref(false);
-const checkingHealth = ref(true);
 
 // ===== 登录门控 =====
 const loggedIn = ref(!!getToken());
@@ -669,18 +661,6 @@ function onDragEnd() {
   document.removeEventListener("mouseup", onDragEnd);
 }
 
-async function checkHealth() {
-  try {
-    const res = await fetch("/actuator/health");
-    connected.value = res.ok;
-  } catch {
-    connected.value = false;
-  }
-  checkingHealth.value = false;
-}
-
-let healthTimer: ReturnType<typeof setInterval> | null = null;
-
 function toggleTheme() {
   isDark.value = !isDark.value;
   document.documentElement.setAttribute("data-theme", isDark.value ? "dark" : "light");
@@ -695,18 +675,6 @@ onMounted(() => {
   applyThemeFromStorage();
   // 页面记忆：恢复上次的页面和分屏状态
   applyPageStateFromStorage();
-  // 时钟
-  timer = setInterval(() => {
-    const d = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    clockDate.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    clockH.value = pad(d.getHours());
-    clockM.value = pad(d.getMinutes());
-    clockS.value = pad(d.getSeconds());
-  }, 1000);
-  // 健康检查
-  checkHealth();
-  healthTimer = setInterval(checkHealth, 10000);
   // 键盘事件
   document.addEventListener("keydown", onKeydown);
   // 加载快捷键配置
@@ -836,8 +804,6 @@ watch(
 );
 
 onUnmounted(() => {
-  clearInterval(timer);
-  if (healthTimer) clearInterval(healthTimer);
   mqMobile?.removeEventListener("change", onMqMobile);
   document.removeEventListener("keydown", onKeydown);
   document.removeEventListener("click", onDocClick);
@@ -878,14 +844,6 @@ onUnmounted(() => {
         <button class="hamburger" title="功能菜单" @click="mobileToolsOpen = true">
           <Menu :size="18" />
         </button>
-        <span class="status-chip">
-          <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
-          <span>
-            <template v-if="checkingHealth">正在检测...</template>
-            <template v-else-if="connected">服务连接正常</template>
-            <template v-else>服务连接异常</template>
-          </span>
-        </span>
         <button class="act-btn" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
           <Sun v-if="isDark" :size="16" />
           <Moon v-else :size="16" />
@@ -908,12 +866,6 @@ onUnmounted(() => {
         <button class="act-btn" @click="hotkeyDrawerOpen = true" title="快捷键配置">
           <Keyboard :size="16" />
         </button>
-        <span class="clock mono">
-          <span class="clock-date">{{ clockDate }}</span>
-          <span class="clock-time">
-            <span class="clock-seg">{{ clockH }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockM }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockS }}</span>
-          </span>
-        </span>
 
         <!-- 用户菜单 -->
         <div class="user-chip-wrap">
@@ -957,20 +909,6 @@ onUnmounted(() => {
         <span>功能菜单</span>
         <button class="tools-x" @click="mobileToolsOpen = false"><X :size="16" /></button>
       </div>
-      <span class="status-chip">
-        <span class="dot" :class="{ on: connected, off: !connected && !checkingHealth, checking: checkingHealth }" />
-        <span>
-          <template v-if="checkingHealth">正在检测...</template>
-          <template v-else-if="connected">服务连接正常</template>
-          <template v-else>服务连接异常</template>
-        </span>
-      </span>
-      <span class="clock mono">
-        <span class="clock-date">{{ clockDate }}</span>
-        <span class="clock-time">
-          <span class="clock-seg">{{ clockH }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockM }}</span><span class="clock-colon">:</span><span class="clock-seg">{{ clockS }}</span>
-        </span>
-      </span>
       <div class="tools-list">
         <button class="tools-item" @click="toggleTheme(); mobileToolsOpen = false">
           <Sun v-if="isDark" :size="15" /><Moon v-else :size="15" />
@@ -1311,19 +1249,6 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.status-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  font-size: 11.5px;
-  color: var(--text-2);
-  white-space: nowrap;
-}
 .act-btn {
   width: 26px;
   height: 26px;
@@ -1346,70 +1271,6 @@ onUnmounted(() => {
   color: #fff;
   background: var(--primary);
   border-color: var(--primary);
-}
-
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  box-shadow: 0 0 0 2px transparent;
-  flex-shrink: 0;
-  transition: all 0.3s;
-}
-.dot.on {
-  background: var(--success);
-  box-shadow: 0 0 0 2px var(--success-soft);
-}
-.dot.off {
-  background: var(--danger);
-  box-shadow: 0 0 0 2px var(--danger-soft);
-}
-.dot.checking {
-  background: var(--warning);
-  box-shadow: 0 0 0 2px var(--warning-soft);
-  animation: pulse-dot 1s infinite;
-}
-@keyframes pulse-dot {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
-
-.clock {
-  font-size: 12px;
-  color: var(--text-2);
-  background: transparent;
-  border: none;
-  padding: 2px 4px;
-  border-radius: var(--radius-sm);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.clock-date {
-  color: var(--text-muted);
-  font-size: 11px;
-}
-.clock-time {
-  display: flex;
-  align-items: center;
-  gap: 0;
-}
-.clock-seg {
-  display: inline-block;
-  min-width: 1.3em;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.5px;
-  color: var(--text);
-}
-.clock-colon {
-  color: var(--text-muted);
-  animation: colon-blink 2s step-end infinite;
-}
-@keyframes colon-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.2; }
 }
 
 /* ===== 顶栏用户菜单 ===== */
@@ -1951,8 +1812,6 @@ onUnmounted(() => {
   }
   .topnav-actions { gap: 6px; }
   .topnav-actions .act-btn { display: none; }
-  .topnav .status-chip,
-  .topnav .clock { display: none; }
 
   .hamburger {
     display: grid;

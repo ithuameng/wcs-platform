@@ -101,7 +101,6 @@
         <span class="capacity-badge">{{ records.length }}/{{ capacity }}</span>
 
         <div class="live-indicator" :class="{ active: autoRefresh }">
-          <span class="live-dot"></span>
           <span class="live-text">{{ autoRefresh ? '自动刷新' : '已暂停' }}</span>
         </div>
 
@@ -653,23 +652,6 @@ onUnmounted(() => {
   color: var(--success);
   border-color: rgba(34, 197, 94, 0.3);
   background: rgba(34, 197, 94, 0.08);
-}
-
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-muted);
-}
-
-.live-indicator.active .live-dot {
-  background: var(--success);
-  animation: pulse 1.5s infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(1.2); }
 }
 
 .spin {

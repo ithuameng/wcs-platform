@@ -1965,7 +1965,7 @@ function genMock(): Position[] {
                 </span>
                 <span class="pool-no mono">{{ o.taskNo }}</span>
                 <span class="pool-state" :class="'ps-' + (o.status || '').toLowerCase()">
-                  <i class="pool-state-dot"></i>{{ ORDER_STATUS_TEXT[o.status as OrderStatus] ?? o.status }}
+                  {{ ORDER_STATUS_TEXT[o.status as OrderStatus] ?? o.status }}
                 </span>
               </div>
               <div class="pool-route">
@@ -2031,7 +2031,7 @@ function genMock(): Position[] {
             </span>
             <span class="pool-no mono">{{ o.taskNo }}</span>
             <span class="pool-state" :class="'ps-' + (o.status || '').toLowerCase()">
-              <i class="pool-state-dot"></i>{{ ORDER_STATUS_TEXT[o.status as OrderStatus] ?? o.status }}
+              {{ ORDER_STATUS_TEXT[o.status as OrderStatus] ?? o.status }}
             </span>
           </div>
           <div class="pool-route">
@@ -3955,12 +3955,6 @@ function genMock(): Position[] {
   flex: none;
   font-size: 11px;
   color: var(--text-muted);
-}
-.pool-state-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
 }
 .pool-state.ps-pooling { color: #0284c7; }
 .pool-state.ps-orchestrating { color: #7c3aed; }

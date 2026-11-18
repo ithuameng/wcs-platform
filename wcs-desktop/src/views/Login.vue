@@ -624,17 +624,16 @@ async function submit() {
 .cap {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
 }
+/* 左栏恒为深海军蓝，图标直接裸放，不做底块：
+   跟随主题的 --surface-2/--border 在亮色下会变成白色方块，固定半透明底也仍是多余装饰 */
 .cap-ic {
-  width: 32px;
-  height: 32px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
+  /* 让 16px 图标与右侧 13.5px 标题在视觉上居中对齐 */
+  margin-top: 2px;
   color: #93c5fd;
 }
 .cap-txt {

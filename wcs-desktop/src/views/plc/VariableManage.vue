@@ -757,7 +757,7 @@ const historyOption = computed(() => {
               <td><span class="badge badge-muted">{{ v.dataType }}</span></td>
               <td>
                 <span class="rw" :class="v.readWrite">
-                  <span class="dot" />{{ PLC_RW_TEXT[v.readWrite] || v.readWrite }}
+                  {{ PLC_RW_TEXT[v.readWrite] || v.readWrite }}
                 </span>
               </td>
               <td>
@@ -1098,13 +1098,9 @@ const historyOption = computed(() => {
 .inline-input { width: 160px; height: 28px; padding: 0 8px; font-size: 12.5px; }
 
 .rw { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
-.rw .dot { width: 7px; height: 7px; border-radius: 50%; }
 .rw.READ { color: var(--info); }
-.rw.READ .dot { background: var(--info); }
 .rw.WRITE { color: var(--warning); }
-.rw.WRITE .dot { background: var(--warning); }
 .rw.READ_WRITE { color: var(--success); }
-.rw.READ_WRITE .dot { background: var(--success); }
 
 .switch {
   width: 34px; height: 18px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);

@@ -293,7 +293,6 @@ onMounted(fetchList);
             </td>
             <td class="col-cat">
               <span class="cat-badge" :class="'cat-' + (z.zoneCategory || '').toLowerCase()">
-                <component :is="categoryIcon(z.zoneCategory)" :size="12" />
                 {{ catLabel(z.zoneCategory) }}
               </span>
             </td>
@@ -627,35 +626,54 @@ onMounted(fetchList);
   color: var(--text);
 }
 
-/* 大类徽章 */
+/* 大类徽章 — Linear 风格：半透明语义底 + 1px 同色描边 */
 .cat-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
-  border-radius: 6px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 600;
+  line-height: 18px;
   white-space: nowrap;
 }
-.cat-buffer  { background: #fef3c7; color: #92400e; }
-.cat-dock    { background: #dbeafe; color: #1e40af; }
-.cat-storage { background: #d1fae5; color: #065f46; }
+.cat-buffer {
+  background: color-mix(in srgb, var(--accent-brand) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent-brand) 30%, transparent);
+  color: var(--accent-brand-600);
+}
+.cat-dock {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  color: var(--primary-600);
+}
+.cat-storage {
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+  color: var(--success);
+}
 
-/* 状态标签 */
+/* 允许状态标签 — 同一套 Linear 语义色，随主题自动变化 */
 .st-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .st-tag {
+  --c: var(--text-muted);
   display: inline-block;
-  padding: 3px 10px;
-  border-radius: 5px;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  color: var(--c);
   font-size: 12px;
   font-weight: 600;
+  line-height: 18px;
   letter-spacing: 0.2px;
 }
-.st-free  { background: rgba(107, 114, 128, 0.12); color: #4b5563; }
-.st-rack  { background: rgba(37, 99, 235, 0.12); color: #1d4ed8; }
-.st-goods { background: rgba(22, 163, 74, 0.12); color: #15803d; }
-.st-locked{ background: rgba(234, 88, 12, 0.12); color: #c2410c; }
+.st-free  { --c: var(--text-2); }
+.st-rack  { --c: var(--primary); }
+.st-goods { --c: var(--success); }
+.st-locked{ --c: var(--warning); }
 
 .sort-badge {
   font-family: var(--font-mono);
@@ -899,14 +917,14 @@ onMounted(fetchList);
 .chk-card:hover { border-color: #a5b4fc; }
 .chk-card.checked { border-color: var(--primary); }
 .chk-card.checked .chk-card-label { color: var(--primary); }
-.chk-card.st-free.checked       { border-color: #6b7280; background: rgba(107,114,128,0.15); }
-.chk-card.st-free.checked .chk-card-label       { color: #4b5563; }
-.chk-card.st-rack.checked       { border-color: #2563eb; background: rgba(37,99,235,0.15); }
-.chk-card.st-rack.checked .chk-card-label       { color: #1d4ed8; }
-.chk-card.st-goods.checked      { border-color: #16a34a; background: rgba(22,163,74,0.15); }
-.chk-card.st-goods.checked .chk-card-label      { color: #15803d; }
-.chk-card.st-locked.checked     { border-color: #ea580c; background: rgba(234,88,12,0.15); }
-.chk-card.st-locked.checked .chk-card-label     { color: #c2410c; }
+.chk-card.st-free.checked       { border-color: color-mix(in srgb, var(--text-2) 50%, transparent); background: color-mix(in srgb, var(--text-2) 12%, transparent); }
+.chk-card.st-free.checked .chk-card-label       { color: var(--text-2); }
+.chk-card.st-rack.checked       { border-color: color-mix(in srgb, var(--primary) 55%, transparent); background: var(--primary-soft); }
+.chk-card.st-rack.checked .chk-card-label       { color: var(--primary); }
+.chk-card.st-goods.checked      { border-color: color-mix(in srgb, var(--success) 55%, transparent); background: var(--success-soft); }
+.chk-card.st-goods.checked .chk-card-label      { color: var(--success); }
+.chk-card.st-locked.checked     { border-color: color-mix(in srgb, var(--warning) 55%, transparent); background: var(--warning-soft); }
+.chk-card.st-locked.checked .chk-card-label     { color: var(--warning); }
 
 /* 暗色主题覆盖 */
 [data-theme="dark"] .stat-icon-wrap.total    { background: #1e293b; color: #60a5fa; }
@@ -916,14 +934,7 @@ onMounted(fetchList);
 [data-theme="dark"] .stat-icon-wrap.enabled  { background: #052e16; color: #4ade80; }
 [data-theme="dark"] .stat-icon-wrap.disabled { background: #27272a; color: #71717a; }
 
-[data-theme="dark"] .cat-buffer  { background: #422006; color: #fbbf24; }
-[data-theme="dark"] .cat-dock    { background: #172554; color: #93c5fd; }
-[data-theme="dark"] .cat-storage { background: #052e16; color: #6ee7b7; }
-
-[data-theme="dark"] .st-free  { background: rgba(148,163,184,0.18); color: #94a3b8 !important; }
-[data-theme="dark"] .st-rack  { background: rgba(96,165,250,0.18); color: #93c5fd !important; }
-[data-theme="dark"] .st-goods { background: rgba(74,222,128,0.18); color: #6ee7b7 !important; }
-[data-theme="dark"] .st-locked{ background: rgba(251,146,60,0.18); color: #fb923c !important; }
+/* 大类徽章 / 状态标签已改用语义变量，深浅主题自动适配，无需覆盖 */
 
 [data-theme="dark"] .toggle-dot.on {
   background: rgba(74,222,128,0.20);
@@ -952,14 +963,7 @@ onMounted(fetchList);
 [data-theme="dark"] .tgl-knob::after { background: #94a3b8; }
 [data-theme="dark"] .tgl input:checked + .tgl-knob { background: var(--primary); }
 
-[data-theme="dark"] .chk-card.st-free.checked       { background: rgba(148,163,184,0.20); border-color: #94a3b8; }
-[data-theme="dark"] .chk-card.st-free.checked .chk-card-label       { color: #94a3b8; }
-[data-theme="dark"] .chk-card.st-rack.checked       { background: rgba(96,165,250,0.20); border-color: #60a5fa; }
-[data-theme="dark"] .chk-card.st-rack.checked .chk-card-label       { color: #60a5fa; }
-[data-theme="dark"] .chk-card.st-goods.checked      { background: rgba(74,222,128,0.20); border-color: #4ade80; }
-[data-theme="dark"] .chk-card.st-goods.checked .chk-card-label      { color: #4ade80; }
-[data-theme="dark"] .chk-card.st-locked.checked     { background: rgba(251,146,60,0.20); border-color: #fb923c; }
-[data-theme="dark"] .chk-card.st-locked.checked .chk-card-label     { color: #fb923c; }
+/* 允许状态勾选卡同样走语义变量，深浅主题自动适配 */
 
 /* 开关 */
 .tgl { position: relative; display: inline-block; width: 44px; height: 24px; cursor: pointer; }

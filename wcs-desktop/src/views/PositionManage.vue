@@ -712,7 +712,7 @@ onMounted(() => {
         :class="['c-' + s.toLowerCase(), { on: filterState === s }]"
         @click="toggleStateChip(s)"
       >
-        <span class="dot" />{{ STATE_DESC[s] }}
+        {{ STATE_DESC[s] }}
         <b>{{ stats[s] }}</b>
       </button>
     </div>
@@ -1206,12 +1206,6 @@ onMounted(() => {
 .chip:hover {
   background: var(--surface-3);
   color: var(--text-2);
-}
-.chip .dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
 }
 .chip b {
   color: var(--text);

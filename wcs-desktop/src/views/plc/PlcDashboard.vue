@@ -701,7 +701,6 @@ function fmtTime(v: any): string {
             <div class="rt-sub">
               <span class="rt-var">{{ w.config?.varName }} · {{ w.config?.deviceCode }}</span>
               <span v-if="cardStatus(w, lastVal(w.id)).cls" class="rt-status" :class="cardStatus(w, lastVal(w.id)).cls">
-                <span class="dot" />
                 {{ cardStatus(w, lastVal(w.id)).label }}
               </span>
             </div>
@@ -725,7 +724,6 @@ function fmtTime(v: any): string {
             <div class="rt-sub">
               <span class="rt-var">{{ w.config?.varName }} · {{ w.config?.deviceCode }}</span>
               <span v-if="cardStatus(w, lastVal(w.id)).cls" class="rt-status" :class="cardStatus(w, lastVal(w.id)).cls">
-                <span class="dot" />
                 {{ cardStatus(w, lastVal(w.id)).label }}
               </span>
             </div>
@@ -749,7 +747,6 @@ function fmtTime(v: any): string {
             <div class="rt-sub">
               <span class="rt-var">{{ w.config?.varName }} · {{ w.config?.deviceCode }}</span>
               <span v-if="cardStatus(w, lastVal(w.id)).cls" class="rt-status" :class="cardStatus(w, lastVal(w.id)).cls">
-                <span class="dot" />
                 {{ cardStatus(w, lastVal(w.id)).label }}
               </span>
             </div>
@@ -1020,13 +1017,9 @@ function fmtTime(v: any): string {
 .rt-sub { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
 .rt-var { font-size: 11.5px; color: var(--text-muted); }
 .rt-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500; padding: 1px 7px; border-radius: var(--radius-sm); }
-.rt-status .dot { width: 7px; height: 7px; border-radius: 50%; }
 .rt-status.ok { color: var(--success); background: var(--success-soft); }
-.rt-status.ok .dot { background: var(--success); }
 .rt-status.warn { color: var(--warning); background: var(--warning-soft); }
-.rt-status.warn .dot { background: var(--warning); }
 .rt-status.alert { color: var(--danger); background: var(--danger-soft); }
-.rt-status.alert .dot { background: var(--danger); }
 .spark { width: 100%; height: 36px; margin-top: 8px; }
 .spark-empty { font-size: 12px; color: var(--text-muted); margin-top: 8px; }
 

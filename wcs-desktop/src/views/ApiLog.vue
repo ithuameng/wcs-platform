@@ -401,8 +401,8 @@ if (typeof window !== "undefined") {
           <span class="mono" :title="row.apiPath">{{ row.apiPath }}</span>
         </template>
         <template #cell-success="{ row }">
-          <span v-if="row.success === 1" class="badge badge-ok"><CheckCircle2 :size="12" /> 成功</span>
-          <span v-else class="badge badge-fail"><AlertCircle :size="12" /> 失败</span>
+          <span v-if="row.success === 1" class="badge badge-ok">成功</span>
+          <span v-else class="badge badge-fail">失败</span>
         </template>
         <template #cell-durationMs="{ row }">
           <span class="mono dur" :class="durationClass(row.durationMs)">{{ row.durationMs }}ms</span>

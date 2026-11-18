@@ -453,7 +453,6 @@ async function applyGroup() {
         </template>
         <template #cell-status="{ row }">
           <span class="conn" :class="row.connected ? 'on' : 'off'">
-            <span class="dot" />
             {{ row.connected ? "在线" : "离线" }}
           </span>
           <span v-if="!row.enabled" class="badge badge-muted">停用</span>
@@ -730,16 +729,8 @@ async function applyGroup() {
   font-size: 12.5px;
   font-weight: 600;
 }
-.conn .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
 .conn.on { color: var(--success); }
-.conn.on .dot { background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); animation: pulse 1.6s ease-in-out infinite; }
 .conn.off { color: var(--text-muted); }
-.conn.off .dot { background: var(--text-muted); }
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 
 .form-grid {
   display: grid;

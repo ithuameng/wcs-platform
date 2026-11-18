@@ -705,42 +705,7 @@ onMounted(refresh);
   background: var(--primary-soft);
   color: var(--text);
 }
-/* 类型色彩 */
-.c-inbound {
-  color: var(--primary);
-}
-.c-outbound {
-  color: #ea580c;
-}
-.c-replenish {
-  color: #9333ea;
-}
-.c-move {
-  color: #0d9488;
-}
-.c-return {
-  color: #b45309;
-}
-/* 状态色彩 */
-.s-done {
-  color: var(--success);
-}
-.s-failed {
-  color: var(--danger);
-}
-.s-cancelled {
-  color: #a855f7;
-}
-.s-other {
-  color: var(--text-muted);
-}
-/* 来源色彩 */
-.src-wms {
-  color: var(--primary);
-}
-.src-sys {
-  color: var(--text-muted);
-}
+/* 类型 / 状态 / 来源色彩统一见下方 .badge 规则（Linear 风格） */
 
 .offline-bar {
   background: var(--warning-soft);
@@ -799,54 +764,85 @@ onMounted(refresh);
   color: var(--text-muted);
   padding: 28px;
 }
+/* 徽章 — Linear 风格：半透明语义底 + 1px 同色描边 + 语义色文字 */
 .badge {
-  display: inline-block;
-  padding: 2px 9px;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  color: var(--text-2);
   font-size: 12px;
   font-weight: 600;
+  line-height: 18px;
 }
 .badge.s-done {
   background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+  color: var(--success);
 }
 .badge.s-failed {
   background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+  color: var(--danger);
 }
 .badge.s-cancelled {
   background: var(--info-soft);
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
+  color: var(--info);
 }
 .badge.s-other {
-  background: rgba(100, 116, 139, 0.12);
+  color: var(--text-muted);
 }
 .badge.c-inbound {
   background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  color: var(--primary-600);
 }
 .badge.c-outbound {
-  background: rgba(234, 88, 12, 0.12);
+  background: var(--accent-brand-soft);
+  border-color: color-mix(in srgb, var(--accent-brand) 32%, transparent);
+  color: var(--accent-brand-600);
 }
 .badge.c-replenish {
   background: var(--info-soft);
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
+  color: var(--info);
 }
 .badge.c-move {
-  background: rgba(13, 148, 136, 0.12);
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+  color: var(--success);
 }
 .badge.c-return {
-  background: rgba(180, 83, 9, 0.12);
+  background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+  color: var(--warning);
 }
 .badge.c-other {
-  background: rgba(100, 116, 139, 0.12);
   color: var(--text-muted);
 }
 .badge.source {
-  background: rgba(100, 116, 139, 0.1);
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  border-color: color-mix(in srgb, var(--text-muted) 22%, transparent);
+  color: var(--text-2);
+}
+.badge.src-wms {
+  color: var(--primary-600);
+}
+.badge.src-sys {
+  color: var(--text-muted);
 }
 
 .step-type.st-latent {
   background: var(--primary-soft);
-  color: #60a5fa;
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  color: var(--primary-600);
 }
 .step-type.st-carry {
   background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
   color: var(--warning);
 }
 
