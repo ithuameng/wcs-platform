@@ -48,6 +48,53 @@ const layer = ref(1);
 const autoRefresh = ref(true);
 const selected = ref<Position | null>(null);
 
+// ===== 网格缩放：拖动矩阵右下角调整格子尺寸（14~48px），双击复位 =====
+const cellSize = ref(24);
+const cellSizeLabel = computed(() => `${Math.round(cellSize.value)}px`);
+const gridViewStyle = computed<CSSProperties>(() => ({ "--cell-size": `${cellSize.value}px` } as CSSProperties));
+const resizing = ref(false);
+let resizeOrigin = { x: 0, y: 0, size: 24 };
+let pendingSize: number | null = null;
+let resizeRaf = 0;
+function applyPendingSize() {
+  resizeRaf = 0;
+  if (pendingSize == null) return;
+  cellSize.value = pendingSize;
+  pendingSize = null;
+}
+function onGridResizeDown(e: PointerEvent) {
+  resizing.value = true;
+  resizeOrigin = { x: e.clientX, y: e.clientY, size: cellSize.value };
+  pendingSize = null;
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+}
+function onGridResizeMove(e: PointerEvent) {
+  if (!resizing.value) return;
+  const dx = e.clientX - resizeOrigin.x;
+  const dy = e.clientY - resizeOrigin.y;
+  // 面板宽度 = 列数 × 格宽，横向按 1:1 折算 → 手柄右下角始终贴着鼠标移动
+  const cols = Math.max(1, globalMaxCol.value);
+  const fromX = dx / cols;
+  const rowCount = gridRows.value.filter((r) => r.type === "row").length;
+  const fromY = rowCount ? dy / rowCount : fromX;
+  // 以主拖动轴为准，斜向拖动时避免两轴互相抵消
+  const delta = Math.abs(dx) >= Math.abs(dy) ? fromX : fromY;
+  pendingSize = Math.min(48, Math.max(14, resizeOrigin.size + delta));
+  if (!resizeRaf) resizeRaf = requestAnimationFrame(applyPendingSize);
+}
+function onGridResizeUp(e: PointerEvent) {
+  if (resizeRaf) { cancelAnimationFrame(resizeRaf); resizeRaf = 0; }
+  applyPendingSize();
+  resizing.value = false;
+  const el = e.currentTarget as HTMLElement;
+  if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
+}
+function resetGridSize() {
+  if (resizeRaf) { cancelAnimationFrame(resizeRaf); resizeRaf = 0; }
+  pendingSize = null;
+  cellSize.value = 24;
+}
+
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
 // 跨页面联动：接收 TaskMonitor 高亮要求
@@ -1090,6 +1137,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopTimer();
   if (changeTimer) window.clearTimeout(changeTimer);
+  if (resizeRaf) cancelAnimationFrame(resizeRaf);
   document.removeEventListener("keydown", onKeydown);
 });
 
@@ -1187,7 +1235,7 @@ function genMock(): Position[] {
 </script>
 
 <template>
-  <div class="grid-view">
+  <div class="grid-view" :class="{ scaling: resizing }" :style="gridViewStyle">
     <!-- 工具栏 -->
     <div class="toolbar">
       <div class="stats">
@@ -1508,6 +1556,19 @@ function genMock(): Position[] {
             </div>
           </template>
         </template>
+        <!-- 右下角拖拽手柄：调整格子尺寸，双击复位 -->
+        <div
+          class="grid-resizer"
+          :class="{ on: resizing }"
+          title="拖动缩放网格 · 双击复位到 24px"
+          @pointerdown.prevent.stop="onGridResizeDown"
+          @pointermove="onGridResizeMove"
+          @pointerup="onGridResizeUp"
+          @pointercancel="onGridResizeUp"
+          @dblclick.stop="resetGridSize"
+        >
+          <span v-if="resizing" class="grid-size-tip">{{ cellSizeLabel }}</span>
+        </div>
       </div>
 
       <!-- 无坐标的平铺区（缓存/接驳位） -->
@@ -2699,6 +2760,7 @@ function genMock(): Position[] {
 
 /* 统一网格容器 */
 .matrix.unified {
+  position: relative;
   display: grid;
   gap: 3px;
   min-width: max-content;
@@ -2708,6 +2770,59 @@ function genMock(): Position[] {
   padding: 12px 14px 14px;
   box-shadow: var(--shadow-sm);
   width: fit-content;
+}
+/* 右下角缩放手柄：斜纹三角，拖动改 --cell-size；absolute 不占网格单元 */
+.grid-resizer {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  z-index: 9;
+  /* 22px 命中区，比视觉三角大，拖动更容易抓住 */
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  cursor: nwse-resize;
+  touch-action: none;
+  user-select: none;
+  background-color: transparent;
+  background-image:
+    linear-gradient(135deg, transparent 46%, var(--border-strong) 46%, var(--border-strong) 54%, transparent 54%),
+    linear-gradient(135deg, transparent 68%, var(--border-strong) 68%, var(--border-strong) 76%, transparent 76%);
+  transition: background-color 0.15s;
+}
+.grid-resizer:hover,
+.grid-resizer.on {
+  background-color: var(--primary-soft);
+  background-image:
+    linear-gradient(135deg, transparent 46%, var(--primary) 46%, var(--primary) 54%, transparent 54%),
+    linear-gradient(135deg, transparent 68%, var(--primary) 68%, var(--primary) 76%, transparent 76%);
+}
+.grid-size-tip {
+  position: absolute;
+  right: 26px;
+  bottom: 2px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow-sm);
+}
+/* 拖动期间关掉格子过渡/动画和 hover 变形，避免跟手延迟 */
+.grid-view.scaling .cell,
+.grid-view.scaling .chip {
+  transition: none !important;
+  pointer-events: none;
+}
+.grid-view.scaling .cell.hl,
+.grid-view.scaling .cell.changed,
+.grid-view.scaling .cell.cross-hl {
+  animation: none !important;
 }
 /* 巷道分隔 - 窄通道带：暗底 + 居中巷道号，强化"排—巷道—排"空间结构 */
 .aisle-sep {
@@ -3499,7 +3614,8 @@ function genMock(): Position[] {
 /* ===== 移动端适配 ===== */
 @media (max-width: 640px) {
   .grid-view {
-    --cell-size: 22px;
+    /* 内联 style 优先级更高，这里用 !important 保持窄屏默认 22px */
+    --cell-size: 22px !important;
     --row-header-width: 28px;
     gap: 10px;
     /* 自然文档流：不再固定高度，格子区完整展开（竖向随页面滚），
