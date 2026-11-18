@@ -2216,7 +2216,6 @@ function genMock(): Position[] {
               <span class="ctx-task-label">{{ t.label }}</span>
               <span class="ctx-task-desc">{{ t.desc }}</span>
             </div>
-            <span v-if="ctxRecentRank(t.type) < 2" class="ctx-recent">常用</span>
           </button>
           <div class="ctx-menu-sep" />
           <div class="ctx-menu-section">车辆原语</div>
@@ -2232,7 +2231,6 @@ function genMock(): Position[] {
               <span class="ctx-task-label">{{ t.label }}</span>
               <span class="ctx-task-desc">{{ t.desc }}</span>
             </div>
-            <span v-if="ctxRecentRank(t.type) < 2" class="ctx-recent">常用</span>
           </button>
         </template>
       </template>
@@ -2974,17 +2972,6 @@ function genMock(): Position[] {
   padding: 4px;
   animation: ctx-in 0.12s ease;
 }
-.ctx-recent {
-  flex: none;
-  margin-left: auto;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--primary-soft);
-  color: var(--primary-600);
-  font-size: 10px;
-  font-weight: 700;
-}
-
 /* 右键任务创建快捷入口 & 状态修改入口 */
 .ctx-menu-section {
   font-size: 10px;
