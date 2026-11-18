@@ -197,11 +197,18 @@ public class PlcController {
     @GetMapping("/variable/list")
     public Map<String, Object> listVariable(@RequestParam(required = false) String deviceCode) {
         try {
-            List<Map<String, Object>> data = new ArrayList<>();
+            List<PlcVariableEntity> vars = new ArrayList<>();
             for (PlcVariableEntity v : variableService.listAll()) {
                 if (deviceCode != null && !deviceCode.equals(v.getDeviceCode())) {
                     continue;
                 }
+                vars.add(v);
+            }
+            // 缓存来自 ConcurrentHashMap，顺序不稳定；对外返回时按变量名升序，保证点表页面展示有序
+            vars.sort(Comparator.comparing(PlcVariableEntity::getVarName,
+                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
+            List<Map<String, Object>> data = new ArrayList<>();
+            for (PlcVariableEntity v : vars) {
                 data.add(toVarMap(v));
             }
             return ok("data", data);
