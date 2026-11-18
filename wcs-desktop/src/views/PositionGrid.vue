@@ -164,12 +164,16 @@ function poolMark(p: Position) {
 function cellTitle(p: Position): string {
   if (p._empty) return "";
   const base = `${p.code} · ${p.zoneDesc || p.zone}`;
-  const m = poolMark(p);
-  if (!m) return base;
   const parts: string[] = [];
-  if (m.inCount) parts.push(`待入 ${m.inCount}`);
-  if (m.outCount) parts.push(`待出 ${m.outCount}`);
-  return `${base} · 蓄单池 ${parts.join(" / ")}`;
+  if (p.businessLock) parts.push(`业务锁：${p.businessLock}`);
+  const m = poolMark(p);
+  if (m) {
+    const pool: string[] = [];
+    if (m.inCount) pool.push(`待入 ${m.inCount}`);
+    if (m.outCount) pool.push(`待出 ${m.outCount}`);
+    parts.push(`蓄单池 ${pool.join(" / ")}`);
+  }
+  return parts.length ? `${base} · ${parts.join(" · ")}` : base;
 }
 
 const selectedPoolOrders = computed(() =>
@@ -1460,6 +1464,10 @@ function genMock(): Position[] {
         {{ POSITION_STATE_TEXT[s] }}
       </span>
       <span class="lg">
+        <i class="sw biz-lock-sample" />
+        业务锁（质检扣留 / 人工挂起 / 隔离）
+      </span>
+      <span class="lg">
         <i class="sw zone-bd-sample inbound" />
         入库缓存区
       </span>
@@ -1536,6 +1544,7 @@ function genMock(): Position[] {
                 crossStartCode === cell.code ? 'cross-start' : '',
                 crossEndCode === cell.code ? 'cross-end' : '',
                 changedCodes.has(cell.code) ? 'changed' : '',
+                cell.businessLock ? 'biz-locked' : '',
                 matchCodes && matchCodes.has(cell.code) ? 'hl' : '',
                 matchCodes && !matchCodes.has(cell.code) ? 'dim' : '',
               ]"
@@ -1549,6 +1558,12 @@ function genMock(): Position[] {
                 class="path-no"
                 :class="isTaskSelected(cell) || ''"
               >{{ taskOrderLabel(cell) }}</span>
+              <span v-if="cell.businessLock" class="biz-lock-veil" />
+              <span
+                v-if="cell.businessLock"
+                class="biz-lock-mark"
+                :title="'业务锁：' + cell.businessLock + '（禁止新任务占用）'"
+              />
               <span
                 v-if="poolMark(cell)"
                 class="pool-badge"
@@ -1600,6 +1615,7 @@ function genMock(): Position[] {
                 crossStartCode === p.code ? 'cross-start' : '',
                 crossEndCode === p.code ? 'cross-end' : '',
                 changedCodes.has(p.code) ? 'changed' : '',
+                p.businessLock ? 'biz-locked' : '',
                 matchCodes && matchCodes.has(p.code) ? 'hl' : '',
                 matchCodes && !matchCodes.has(p.code) ? 'dim' : '',
               ]"
@@ -1615,6 +1631,12 @@ function genMock(): Position[] {
               >{{ taskOrderLabel(p) }}</span>
               <CopyCode :text="p.code" class="chip-code" />
               <span class="chip-state">{{ p.statusText }}</span>
+              <span v-if="p.businessLock" class="biz-lock-veil" />
+              <span
+                v-if="p.businessLock"
+                class="biz-lock-mark"
+                :title="'业务锁：' + p.businessLock + '（禁止新任务占用）'"
+              />
               <span
                 v-if="poolMark(p)"
                 class="pool-badge"
@@ -1697,6 +1719,10 @@ function genMock(): Position[] {
         <div>
           <label>锁定任务</label>
           <b class="mono">{{ selected?.lockTask ?? "—" }}</b>
+        </div>
+        <div v-if="selected?.businessLock">
+          <label>业务锁</label>
+          <b class="biz-lock-text">{{ selected.businessLock }}</b>
         </div>
         <div v-if="selected?.preLockState">
           <label>锁前状态</label>
@@ -2461,6 +2487,27 @@ function genMock(): Position[] {
 .sw.FREE {
   background-color: var(--surface-3);
   border-color: var(--border-strong);
+}
+/* 业务锁图例：红底禁止符，与格子角标同款 */
+.sw.biz-lock-sample {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger-soft);
+}
+.sw.biz-lock-sample::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 2px;
+  width: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: #fff;
+  transform: rotate(-45deg);
 }
 /* 空架：蓝色空货架图标（与网格一致） */
 .sw.HAS_RACK {
@@ -3315,6 +3362,49 @@ function genMock(): Position[] {
   background: #8b5cf6;
   color: #fff;
 }
+
+/* 业务锁 = 业务上禁用：整格斜纹遮罩 + 状态图标淡化 + 红色禁止符 */
+.biz-lock-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: inherit;
+  background: repeating-linear-gradient(
+    135deg,
+    rgba(100, 116, 139, 0) 0 3px,
+    rgba(100, 116, 139, 0.3) 3px 5px
+  );
+  pointer-events: none;
+}
+.cell.biz-locked::after,
+.cell.biz-locked.zone-bd::after { opacity: 0.28; }
+.biz-lock-mark {
+  position: absolute;
+  left: -5px;
+  bottom: -5px;
+  z-index: 7;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger-soft), 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.biz-lock-mark::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 2px;
+  width: 7px;
+  height: 2px;
+  border-radius: 1px;
+  background: #fff;
+  transform: rotate(-45deg);
+}
+.cell.chip .biz-lock-mark { left: -6px; bottom: -6px; }
+.biz-lock-text { color: var(--danger); font-weight: 700; }
 
 /* 单元格 / 平铺卡片的池内订单角标 */
 .pool-badge {
