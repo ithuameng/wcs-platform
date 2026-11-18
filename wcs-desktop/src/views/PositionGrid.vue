@@ -994,10 +994,11 @@ const zoneCounts = computed(() => {
   return map;
 });
 
+// 统计口径 = 全部库位（跨所有层），层级切换只影响网格渲染，不改统计数字
 const stats = computed(() => {
   const c: Record<string, number> = { total: 0 };
   for (const s of stateOrder) c[s] = 0;
-  for (const p of layerFilteredPositions.value) {
+  for (const p of positions.value) {
     c.total++;
     if (c[p.state] != null) c[p.state]++;
   }
