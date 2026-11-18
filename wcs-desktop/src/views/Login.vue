@@ -7,12 +7,7 @@ import {
   KeyRound,
   AlertCircle,
   ArrowRight,
-  Workflow,
-  Route,
-  Activity,
-  Webhook,
 } from "lucide-vue-next";
-import WcsLogo from "@/components/WcsLogo.vue";
 import { login, register } from "@/api/auth";
 
 const emit = defineEmits<{ (e: "done"): void }>();
@@ -205,14 +200,6 @@ onMounted(() => {
   });
 });
 
-/** 左栏能力点：覆盖 接单 → 执行 → 监控 → 回调 的完整链路 */
-const capabilities = [
-  { icon: Workflow, title: "任务编排", desc: "蓄单池批量成组，按库区与巷道择优匹配" },
-  { icon: Route, title: "分步执行", desc: "步骤级下发与串行推进，异常自动回退" },
-  { icon: Activity, title: "实时监控", desc: "库位、任务与设备状态秒级刷新" },
-  { icon: Webhook, title: "可靠回调", desc: "结果投递带退避重试，全链路可追溯" },
-];
-
 async function submit() {
   if (loading.value) return;
   error.value = "";
@@ -240,83 +227,12 @@ async function submit() {
 
 <template>
   <div class="login">
-    <div class="split">
-      <!-- ===== 左栏：品牌叙事（恒深海军蓝，不随主题变化） ===== -->
-      <aside class="brandpane">
-        <i class="grid-lines" aria-hidden="true"></i>
-        <i class="glow glow-a" aria-hidden="true"></i>
-        <i class="glow glow-b" aria-hidden="true"></i>
+    <!-- 氛围层：网格肌理 -->
+    <i class="grid-lines" aria-hidden="true"></i>
 
-        <div class="brandpane-inner">
-          <header class="brand-head">
-            <span class="brand-logo"><WcsLogo :size="42" /></span>
-            <span class="brand-id">
-              <strong>智能仓储控制系统</strong>
-              <em>WCS · Warehouse Control System</em>
-            </span>
-          </header>
-
-          <div class="brand-body">
-            <h1 class="brand-title">
-              把每一个任务<br />
-              编排成<span class="hl">一条清晰的路径</span>
-            </h1>
-            <p class="brand-sub">从 WMS 接单到 AGV 送达，全链路可视、可控、可回溯。</p>
-
-            <!-- 路径编排：光路被逐渐绘出，节点随到位点亮，光珠沿线持续流转 -->
-            <svg class="route-viz" viewBox="0 0 600 120" fill="none" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
-              <defs>
-                <linearGradient id="route-grad" gradientUnits="userSpaceOnUse" x1="30" y1="96" x2="570" y2="24">
-                  <stop offset="0" stop-color="#60a5fa" stop-opacity="0.15" />
-                  <stop offset="0.55" stop-color="#60a5fa" />
-                  <stop offset="1" stop-color="#38bdf8" />
-                </linearGradient>
-              </defs>
-              <!-- 底线：隐约可见的"待编排"路径 -->
-              <path class="rv-base" pathLength="100"
-                d="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
-              <!-- 光路：入场时从 0 绘制到全长 -->
-              <path class="rv-draw" pathLength="100"
-                d="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
-              <!-- 节点：入库口 / 巷道转折 / 货位 -->
-              <g class="rv-node n1"><circle cx="30" cy="96" r="4" /><circle cx="30" cy="96" r="9" class="ring" /></g>
-              <g class="rv-node n2"><circle cx="400" cy="60" r="4" /><circle cx="400" cy="60" r="9" class="ring" /></g>
-              <g class="rv-node n3"><circle cx="570" cy="24" r="4" /><circle cx="570" cy="24" r="9" class="ring" /></g>
-              <!-- 流转光珠：主珠 + 两颗渐弱尾珠（相位回拨形成拖尾） -->
-              <circle class="rv-orb" r="2.6" fill="#7cc4fb">
-                <animateMotion dur="9s" begin="2.4s" repeatCount="indefinite"
-                  path="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
-              </circle>
-              <circle class="rv-orb tail" r="1.8" fill="#60a5fa">
-                <animateMotion dur="9s" begin="2.2s" repeatCount="indefinite"
-                  path="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
-              </circle>
-              <circle class="rv-orb tail" r="1.2" fill="#60a5fa">
-                <animateMotion dur="9s" begin="2.05s" repeatCount="indefinite"
-                  path="M 30 96 H 380 Q 400 96 400 76 V 44 Q 400 24 420 24 H 570" />
-              </circle>
-            </svg>
-
-            <ul class="cap-list">
-              <li v-for="c in capabilities" :key="c.title" class="cap">
-                <span class="cap-ic"><component :is="c.icon" :size="16" /></span>
-                <span class="cap-txt">
-                  <strong>{{ c.title }}</strong>
-                  <span>{{ c.desc }}</span>
-                </span>
-              </li>
-            </ul>
-          </div>
-
-          <footer class="brand-foot">
-            <span class="copy">Copyright © 2026 智能仓储控制系统</span>
-          </footer>
-        </div>
-      </aside>
-
-      <!-- ===== 右栏：登录表单（跟随应用明暗主题） ===== -->
-      <main ref="formPane" class="formpane">
-        <div ref="formWrap" class="form-wrap">
+    <!-- 登录表单 -->
+    <main ref="formPane" class="formpane">
+      <div ref="formWrap" class="form-wrap">
           <div class="card-stage">
             <div ref="flipWrap" class="flip-stage" :class="{ 'is-flipped': mode === 'register' }">
               <div class="flip-card">
@@ -489,53 +405,28 @@ async function submit() {
             </div>
           </div>
 
-          <p class="m-copy">Copyright © 2026 智能仓储控制系统</p>
         </div>
       </main>
-    </div>
+
+      <p class="copy">Copyright © 2026 智能仓储控制系统</p>
   </div>
 </template>
 
 <style scoped>
 .login {
+  position: relative;
   flex: 1;
-  /* 锁死视口高度：页面本身永不滚动，避免滚动后左栏底部露出空白 */
+  /* 锁死视口高度：页面本身永不滚动 */
   height: 100%;
   min-height: 0;
   display: flex;
   /* 卡片 3D 翻转会瞬时撑出溢出区域：直接裁掉，不产生任何页面级滚动条 */
   overflow: hidden;
-  background: transparent;
+  /* 恒定深海军蓝：与 WcsLogo 图标底色同源，整页即品牌区 */
+  background: linear-gradient(168deg, #1e293b 0%, #152034 48%, #0b1220 100%);
 }
 
-.split {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  animation: split-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@keyframes split-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-/* ============ 左栏：恒定深色品牌区 ============ */
-.brandpane {
-  position: relative;
-  /* 左 6.5 : 右 3.5 */
-  flex: 6.5 1 0;
-  min-width: 320px;
-  overflow: hidden;
-  /* 与 WcsLogo 图标底色同源的深海军蓝 */
-  background: linear-gradient(158deg, #1e293b 0%, #152034 44%, #0b1220 100%);
-  color: #e2e8f0;
-  /* 两栏接缝：暗色主题下右栏底色与左栏接近，需要一道细边分开 */
-  border-right: 1px solid rgba(148, 163, 184, 0.14);
-  display: flex;
-}
-
-/* 极淡网格肌理，向边缘淡出 */
+/* 极淡网格肌理，向四周淡出 */
 .grid-lines {
   position: absolute;
   inset: 0;
@@ -544,264 +435,31 @@ async function submit() {
     linear-gradient(to right, rgba(148, 163, 184, 0.075) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(148, 163, 184, 0.075) 1px, transparent 1px);
   background-size: 46px 46px;
-  -webkit-mask-image: radial-gradient(120% 90% at 20% 10%, #000 0%, transparent 78%);
-  mask-image: radial-gradient(120% 90% at 20% 10%, #000 0%, transparent 78%);
+  -webkit-mask-image: radial-gradient(90% 80% at 50% 42%, #000 0%, transparent 85%);
+  mask-image: radial-gradient(90% 80% at 50% 42%, #000 0%, transparent 85%);
 }
 
-.glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-  pointer-events: none;
-}
-.glow-a {
-  width: 460px;
-  height: 380px;
-  left: -160px;
-  top: -140px;
-  background: rgba(37, 99, 235, 0.3);
-  animation: drift-a 26s ease-in-out infinite alternate;
-}
-.glow-b {
-  width: 420px;
-  height: 360px;
-  right: -170px;
-  bottom: -160px;
-  background: rgba(56, 189, 248, 0.14);
-  animation: drift-b 30s ease-in-out infinite alternate;
-}
-@keyframes drift-a {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(64px, 44px) scale(1.1); }
-}
-@keyframes drift-b {
-  from { transform: translate(0, 0) scale(1.06); }
-  to { transform: translate(-52px, -36px) scale(1); }
-}
 
-.brandpane-inner {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 44px;
-  padding: 52px 52px 36px;
-}
+/* ============ 入场编排 ============ */
 
-.brand-head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.brand-logo {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  border-radius: var(--radius);
-}
-.brand-id {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.brand-id strong {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 2.2px;
-  color: #f1f5f9;
-}
-.brand-id em {
-  font-style: normal;
-  font-size: 10.5px;
-  letter-spacing: 1.6px;
-  color: rgba(148, 163, 184, 0.85);
-  white-space: nowrap;
-}
-
-.brand-body {
-  margin-top: auto;
-  margin-bottom: auto;
-}
-.brand-title {
-  margin: 0 0 14px;
-  font-size: clamp(28px, 2.1vw, 36px);
-  line-height: 1.34;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: #f8fafc;
-}
-.brand-title .hl {
-  color: #fb923c;
-}
-.brand-sub {
-  margin: 0 0 34px;
-  max-width: 460px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: rgba(203, 213, 225, 0.72);
-}
-
-/* ============ 路径编排动画 ============ */
-/* 隐喻即产品：路径被"编排"绘出 → 节点（任务节点）依次点亮 → 光珠（任务）持续流转。
-   pathLength=100 归一化：绘制进度 0→100 线性对应路径位置百分比，
-   节点点亮 delay = 绘制时长 × 节点在路径上的位置。 */
-.route-viz {
-  display: block;
-  width: min(560px, 100%);
-  height: auto;
-  margin: 0 0 34px;
-  /* 底线 */
-  --rv-draw-dur: 2.4s;
-}
-.rv-base {
-  stroke: rgba(148, 163, 184, 0.3);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-dasharray: 3 7;
-}
-.rv-draw {
-  stroke: url(#route-grad);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation: rv-draw var(--rv-draw-dur) cubic-bezier(0.65, 0, 0.35, 1) 0.5s forwards;
-}
-@keyframes rv-draw {
-  to { stroke-dashoffset: 0; }
-}
-
-/* 节点：静态灰点 + 到位点亮（点亮后保持微光呼吸） */
-.rv-node circle {
-  fill: rgba(148, 163, 184, 0.55);
-}
-.rv-node .ring {
-  fill: rgba(96, 165, 250, 0.2);
-  stroke: none;
-  opacity: 0;
-  transform-origin: center;
-  transform-box: fill-box;
-}
-.n1 .ring { animation: rv-node-pop 0.7s ease-out 0.55s forwards; }
-.n2 .ring { animation: rv-node-pop 0.7s ease-out calc(0.5s + var(--rv-draw-dur) * 0.55) forwards; }
-.n3 .ring { animation: rv-node-pop 0.7s ease-out calc(0.5s + var(--rv-draw-dur) * 0.96) forwards; }
-@keyframes rv-node-pop {
-  0% { opacity: 0; transform: scale(0.4); }
-  45% { opacity: 1; transform: scale(1.25); }
-  100% { opacity: 0.75; transform: scale(1); }
-}
-.n1 circle:first-child,
-.n2 circle:first-child,
-.n3 circle:first-child {
-  animation: rv-node-core 0.6s ease-out forwards;
-}
-.n1 circle:first-child { animation-delay: 0.6s; }
-.n2 circle:first-child { animation-delay: calc(0.55s + var(--rv-draw-dur) * 0.55); }
-.n3 circle:first-child { animation-delay: calc(0.55s + var(--rv-draw-dur) * 0.96); }
-@keyframes rv-node-core {
-  to { fill: #93c5fd; }
-}
-
-/* 光珠流转：只在路径绘制完成后出现（SMIL begin=2.4s），持续循环 */
-.rv-orb {
-  opacity: 0;
-  animation: rv-orb-in 0.8s ease-out 2.5s forwards;
-}
-@keyframes rv-orb-in {
-  to { opacity: 1; }
-}
-.rv-orb.tail {
-  animation-delay: 2.35s;
-}
-
-/* ============ 左栏叙事入场编排 ============ */
-.brand-title {
-  animation: brand-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.brand-sub {
-  animation: brand-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
-}
-.route-viz {
-  animation: brand-up 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
-}
-.cap-list .cap {
-  animation: brand-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.cap-list .cap:nth-child(1) { animation-delay: 0.26s; }
-.cap-list .cap:nth-child(2) { animation-delay: 0.32s; }
-.cap-list .cap:nth-child(3) { animation-delay: 0.38s; }
-.cap-list .cap:nth-child(4) { animation-delay: 0.44s; }
-@keyframes brand-up {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-/* 左栏变宽后能力点走两列，避免右侧大片空白 */
-.cap-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 28px;
-  max-width: 660px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cap {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-/* 左栏恒为深海军蓝，图标直接裸放，不做底块：
-   跟随主题的 --surface-2/--border 在亮色下会变成白色方块，固定半透明底也仍是多余装饰 */
-.cap-ic {
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  /* 让 16px 图标与右侧 13.5px 标题在视觉上居中对齐 */
-  margin-top: 2px;
-  color: #93c5fd;
-}
-.cap-txt {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.cap-txt strong {
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  color: #e2e8f0;
-}
-.cap-txt span {
-  font-size: 12px;
-  line-height: 1.55;
-  color: rgba(148, 163, 184, 0.82);
-}
-
-.brand-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
 .copy {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(14px, 3vh, 32px);
+  transform: translateX(-50%);
+  z-index: 2;
   font-size: 11.5px;
   letter-spacing: 0.08em;
-  color: rgba(148, 163, 184, 0.6);
+  color: rgba(148, 163, 184, 0.55);
   white-space: nowrap;
 }
 
-/* ============ 右栏：表单区（跟随主题） ============ */
+/* ============ 表单区 ============ */
 .formpane {
-  flex: 3.5 1 0;
-  /* 表单区窄于 380px 会挤压输入框，此时让左栏退让 */
-  min-width: 380px;
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  width: 100%;
   min-height: 0;
   display: flex;
   align-items: center;
@@ -1059,84 +717,17 @@ form {
   to { transform: rotate(360deg); }
 }
 
-/* 移动端版权（桌面端在左栏底部） */
-.m-copy {
-  display: none;
-  margin: 0;
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-/* ============ 响应式：窄屏降级为单栏 ============ */
+/* ============ 响应式：窄屏收紧留白 ============ */
 @media (max-width: 900px) {
-  .split {
-    flex-direction: column;
-  }
-  /* 左栏退化为顶部品牌条，只保留标识 */
-  .brandpane {
-    flex: none;
-    width: 100%;
-    max-width: none;
-    min-width: 0;
-    border-right: none;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-  }
-  .brandpane-inner {
-    gap: 0;
-    padding: 26px 24px;
-  }
-  .brand-body,
-  .brand-foot {
-    display: none;
-  }
-  .brand-head {
-    justify-content: center;
-  }
-  .brand-id strong {
-    font-size: 14px;
-    letter-spacing: 1.6px;
-  }
-  .brand-id em {
-    display: none;
-  }
   .formpane {
-    flex: 1;
-    min-width: 0;
     padding: 34px 20px 44px;
   }
   .card {
     padding: 28px 24px 26px;
   }
-  .m-copy {
-    display: block;
-  }
 }
 
-/* ============ 矮屏（笔记本 768p 及以下）：收紧左栏留白 ============ */
-@media (max-height: 760px) and (min-width: 901px) {
-  .brandpane-inner {
-    padding: 38px 44px 28px;
-    gap: 28px;
-  }
-  .brand-title {
-    font-size: 26px;
-    margin-bottom: 10px;
-  }
-  .brand-sub {
-    margin-bottom: 24px;
-  }
-  .cap-list {
-    gap: 14px 24px;
-  }
-  .route-viz {
-    margin-bottom: 24px;
-    max-height: 96px;
-  }
-}
-
-/* ============ 矮屏：压缩表单规格，尽量避免右栏内部滚动 ============ */
+/* ============ 矮屏：压缩表单规格，尽量避免内部滚动 ============ */
 @media (max-height: 700px) {
   .formpane {
     padding: 22px 20px;
@@ -1170,29 +761,17 @@ form {
   .switch-row {
     margin-top: 14px;
   }
+  .copy {
+    bottom: 10px;
+  }
 }
 
 /* ============ 动效降级 ============ */
 @media (prefers-reduced-motion: reduce) {
-  .split,
   .card,
-  .glow-a,
-  .glow-b,
-  .login-error,
-  .brand-title,
-  .brand-sub,
-  .route-viz,
-  .rv-draw,
-  .rv-node .ring,
-  .rv-node circle:first-child,
-  .cap-list .cap {
+  .login-error {
     animation: none;
   }
-  /* 降级为静态画面：路径完整呈现、节点全亮、光珠隐藏 */
-  .rv-draw { stroke-dashoffset: 0; }
-  .rv-node .ring { opacity: 0.75; }
-  .rv-node circle:first-child { fill: #93c5fd; }
-  .rv-orb { display: none; }
   .submit-btn,
   .submit-btn .btn-arrow,
   .flip-stage,
