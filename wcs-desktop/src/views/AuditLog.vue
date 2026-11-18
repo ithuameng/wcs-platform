@@ -302,9 +302,9 @@ function truncate(raw: string | null, max: number): string {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 10px 16px;
+  padding: 9px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .kpi-label {
@@ -312,9 +312,10 @@ function truncate(raw: string | null, max: number): string {
   color: var(--text-muted);
 }
 .kpi-val {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 600;
   color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .kpi-ok .kpi-val { color: var(--success); }
 .kpi-fail .kpi-val { color: var(--danger); }
@@ -344,7 +345,7 @@ function truncate(raw: string | null, max: number): string {
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .audit-table {
@@ -387,9 +388,9 @@ function truncate(raw: string | null, max: number): string {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
   font-weight: 600;
 }
 .result-chip.ok {
@@ -453,10 +454,10 @@ function truncate(raw: string | null, max: number): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 18px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border);
-  font-weight: 700;
-  font-size: 14px;
+  font-weight: 600;
+  font-size: 13px;
 }
 .drawer-body {
   flex: 1;
@@ -483,9 +484,9 @@ function truncate(raw: string | null, max: number): string {
   color: var(--text-muted);
 }
 .err-block {
-  padding: 10px 12px;
+  padding: 9px 11px;
   border: 1px solid var(--danger-soft);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--danger-soft);
   color: var(--danger);
   font-size: 12.5px;
@@ -494,7 +495,7 @@ function truncate(raw: string | null, max: number): string {
 }
 .json-block {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
 }
 .json-title {

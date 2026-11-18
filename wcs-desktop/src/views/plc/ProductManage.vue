@@ -556,7 +556,7 @@ function totalDiffCount(): number {
   padding: 8px 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface-2);
 }
-.stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+.stat .num { font-size: 19px; font-weight: 600; font-family: var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
 .stat.s-dev .num { color: var(--info); }
 .stat .lbl { font-size: 12px; color: var(--text-2); }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -599,13 +599,13 @@ function totalDiffCount(): number {
 .prod:hover { background: var(--surface-2); }
 .prod.active { background: var(--primary-soft); }
 .prod-ic {
-  width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+  width: 34px; height: 34px; border-radius: var(--radius-sm); flex-shrink: 0;
   display: grid; place-items: center; background: var(--surface-3); color: var(--primary-600);
 }
 .prod.active .prod-ic { background: var(--primary); color: #fff; }
 .prod-main { flex: 1; min-width: 0; }
 .prod-code {
-  font-size: 13px; font-weight: 700; color: var(--text);
+  font-size: 13px; font-weight: 600; color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .prod-name { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -670,16 +670,16 @@ function totalDiffCount(): number {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 12px; background: var(--surface-2); font-size: 13px;
 }
-.code { font-weight: 700; }
+.code { font-weight: 600; }
 .diff-cnt { font-size: 12px; color: var(--text-muted); }
 .diff-row { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); align-items: flex-start; }
-.diff-tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; flex-shrink: 0; margin-top: 2px; }
+.diff-tag { font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: var(--radius-sm); flex-shrink: 0; margin-top: 2px; }
 .diff-tag.add { background: var(--success-soft); color: var(--success); }
 .diff-tag.mod { background: var(--warning-soft); color: var(--warning); }
 .diff-tag.del { background: var(--surface-3); color: var(--text-muted); }
 .diff-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
-  font-size: 12px; padding: 2px 8px; border-radius: 999px;
+  font-size: 12px; padding: 1px 7px; border-radius: var(--radius-sm);
   background: var(--surface-2); border: 1px solid var(--border);
 }
 .chip i { font-style: normal; color: var(--text-muted); font-size: 11px; }

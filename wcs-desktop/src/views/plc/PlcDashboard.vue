@@ -917,12 +917,12 @@ function fmtTime(v: any): string {
   background: var(--text-muted); opacity: .6;
 }
 .stat-icon {
-  width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+  width: 26px; height: 26px; border-radius: var(--radius-sm); flex-shrink: 0;
   display: grid; place-items: center;
   background: var(--surface-3); color: var(--text-2);
 }
 .stat-main { display: flex; flex-direction: column; line-height: 1.15; }
-.stat .num { font-size: 20px; font-weight: 800; color: var(--text); letter-spacing: .5px; }
+.stat .num { font-size: 19px; font-weight: 600; color: var(--text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .stat .num-sub { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .stat .lbl { font-size: 12px; color: var(--text-2); }
 .stat-ok::before { background: var(--success); box-shadow: 0 0 8px var(--success); }
@@ -1005,8 +1005,9 @@ function fmtTime(v: any): string {
 /* ==================== 数值卡 ==================== */
 .widget-body { padding: 14px; position: relative; min-height: 86px; display: flex; flex-direction: column; }
 .rt-val {
-  font-size: 30px; font-weight: 800; font-family: var(--mono); color: var(--text);
+  font-size: 26px; font-weight: 600; font-family: var(--mono); color: var(--text);
   line-height: 1.1; transition: color .2s; display: flex; align-items: baseline;
+  font-variant-numeric: tabular-nums;
 }
 .rt-num { display: inline-block; animation: numPop .35s ease; }
 .rt-val.warn { color: var(--warning); text-shadow: 0 0 18px var(--warning-soft); }
@@ -1018,7 +1019,7 @@ function fmtTime(v: any): string {
 .rt-unit { font-size: 14px; font-weight: 600; color: var(--text-muted); margin-left: 6px; }
 .rt-sub { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
 .rt-var { font-size: 11.5px; color: var(--text-muted); }
-.rt-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
+.rt-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 500; padding: 1px 7px; border-radius: var(--radius-sm); }
 .rt-status .dot { width: 7px; height: 7px; border-radius: 50%; }
 .rt-status.ok { color: var(--success); background: var(--success-soft); }
 .rt-status.ok .dot { background: var(--success); }
@@ -1033,7 +1034,7 @@ function fmtTime(v: any): string {
 .gauge-body { min-height: 168px; }
 .gauge { width: 100%; height: 130px; }
 .gauge-active { filter: drop-shadow(0 0 5px var(--gauge-glow, rgba(34, 211, 238, .4))); }
-.gauge-val { font-size: 24px; font-weight: 800; font-family: var(--mono); fill: var(--text); }
+.gauge-val { font-size: 20px; font-weight: 600; font-family: var(--mono); fill: var(--text); }
 .gauge-unit { font-size: 10px; fill: var(--text-muted); }
 .gauge-scale { font-size: 9px; fill: var(--text-muted); font-family: var(--mono); }
 .gauge-pct { font-size: 9px; fill: var(--text-2); font-family: var(--mono); }
@@ -1042,16 +1043,16 @@ function fmtTime(v: any): string {
 .switch-body { min-height: 86px; gap: 10px; }
 .sw-row { display: flex; align-items: center; justify-content: space-between; }
 .sw-state {
-  font-size: 12px; font-weight: 800; font-family: var(--mono);
-  padding: 2px 10px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; font-family: var(--mono);
+  padding: 1px 7px; border-radius: var(--radius-sm);
   color: var(--text-muted); background: var(--surface-3);
 }
 .sw-state.on { color: var(--success); background: var(--success-soft); box-shadow: 0 0 10px var(--success-soft); }
 .sw-toggle {
   position: relative; display: flex; align-items: center; justify-content: center; gap: 10px;
-  height: 40px; border-radius: 999px; border: 1px solid var(--border-strong);
+  height: 32px; border-radius: var(--radius); border: 1px solid var(--border-strong);
   background: var(--surface-3); color: var(--text-2);
-  cursor: pointer; transition: all .2s; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: background .15s, border-color .15s, color .15s; font-size: 12.5px; font-weight: 500;
 }
 .sw-toggle:hover { border-color: var(--text-muted); }
 .sw-toggle.on {
@@ -1075,11 +1076,11 @@ function fmtTime(v: any): string {
 .status-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; max-height: 320px; overflow-y: auto; }
 .sg-item {
   display: flex; flex-direction: column; gap: 2px;
-  border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
-  padding: 7px 9px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  padding: 6px 8px;
 }
 .sg-name { font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sg-val { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--text); }
+.sg-val { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); font-family: var(--mono); }
 .sg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .sg-dot.err { background: var(--danger); }
 .status-empty { color: var(--text-muted); font-size: 13px; padding: 24px; text-align: center; }
@@ -1090,7 +1091,7 @@ function fmtTime(v: any): string {
 .alarm-list { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow-y: auto; }
 .alarm-item {
   display: flex; align-items: center; gap: 8px;
-  padding: 6px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
   font-size: 12px;
 }
 .alarm-msg { flex: 1; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

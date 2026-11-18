@@ -2287,26 +2287,26 @@ function genMock(): Position[] {
   /* 库位状态语义色：淡底 + 同色描边，深浅主题各一套 */
   --st-free-bg: var(--surface-3);
   --st-free-line: var(--border-strong);
-  --st-rack-bg: rgba(59, 130, 246, 0.16);
-  --st-rack-line: rgba(59, 130, 246, 0.8);
-  --st-goods-bg: rgba(217, 119, 6, 0.2);
-  --st-goods-line: rgba(217, 119, 6, 0.85);
-  --st-locked-bg: rgba(220, 38, 38, 0.17);
-  --st-locked-line: rgba(220, 38, 38, 0.85);
+  --st-rack-bg: rgba(94, 106, 210, 0.12);
+  --st-rack-line: rgba(94, 106, 210, 0.6);
+  --st-goods-bg: rgba(181, 130, 42, 0.14);
+  --st-goods-line: rgba(181, 130, 42, 0.7);
+  --st-locked-bg: rgba(207, 79, 91, 0.12);
+  --st-locked-line: rgba(207, 79, 91, 0.7);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   height: 100%;
 }
 [data-theme="dark"] .grid-view {
   --st-free-bg: #1b2438;
   --st-free-line: #3b4863;
-  --st-rack-bg: rgba(59, 130, 246, 0.24);
-  --st-rack-line: #60a5fa;
-  --st-goods-bg: rgba(245, 158, 11, 0.22);
-  --st-goods-line: #fbbf24;
-  --st-locked-bg: rgba(248, 113, 113, 0.2);
-  --st-locked-line: #f87171;
+  --st-rack-bg: rgba(94, 106, 210, 0.18);
+  --st-rack-line: rgba(160, 143, 224, 0.7);
+  --st-goods-bg: rgba(209, 160, 75, 0.16);
+  --st-goods-line: rgba(209, 160, 75, 0.7);
+  --st-locked-bg: rgba(224, 108, 117, 0.14);
+  --st-locked-line: rgba(224, 108, 117, 0.7);
 }
 
 /* 工具栏 */
@@ -2314,28 +2314,28 @@ function genMock(): Position[] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .stats {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .stat {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 80px;
-  padding: 8px 10px;
+  min-width: 74px;
+  padding: 5px 9px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
 }
 .stat-n {
-  font-size: 19px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 600;
   color: var(--text);
   line-height: 1.1;
 }
@@ -2350,19 +2350,19 @@ function genMock(): Position[] {
   color: var(--text-2);
 }
 .stat.HAS_RACK .stat-n {
-  color: #1d4ed8;
+  color: var(--primary-600);
 }
 .stat.HAS_RACK_GOODS .stat-n {
-  color: #15803d;
+  color: var(--warning);
 }
 .stat.LOCKED .stat-n {
-  color: #ea580c;
+  color: var(--danger);
 }
 
 .tools {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .search {
@@ -2372,7 +2372,7 @@ function genMock(): Position[] {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 0 10px;
+  padding: 0 8px;
   color: var(--text-muted);
   transition: border-color 0.15s;
 }
@@ -2384,7 +2384,7 @@ function genMock(): Position[] {
   border: none !important;
   box-shadow: none !important;
   outline: none !important;
-  width: 180px;
+  width: 160px;
 }
 /* 搜索框聚焦不显示聚焦环（光晕/描边），仅由外层容器显示边框色 */
 .search .input:focus,
@@ -2401,7 +2401,7 @@ function genMock(): Position[] {
   background: var(--surface-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 3px;
+  padding: 2px;
 }
 .seg-ico {
   color: var(--text-muted);
@@ -2410,9 +2410,9 @@ function genMock(): Position[] {
 .seg-btn {
   border: none;
   background: transparent;
-  padding: 5px 11px;
-  border-radius: 6px;
-  font-size: 12.5px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-2);
   cursor: pointer;
@@ -2440,18 +2440,18 @@ function genMock(): Position[] {
 .zone-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 .tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 5px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.14s;
@@ -2469,10 +2469,10 @@ function genMock(): Position[] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  padding: 0 5px;
-  height: 18px;
-  border-radius: 9px;
+  min-width: 16px;
+  padding: 0 4px;
+  height: 16px;
+  border-radius: var(--radius-sm);
   background: var(--surface-3);
   font-size: 11px;
   color: var(--text-2);
@@ -2486,9 +2486,9 @@ function genMock(): Position[] {
   background: var(--warning-soft);
   color: var(--warning);
   border: 1px solid var(--warning);
-  padding: 8px 14px;
+  padding: 5px 10px;
   border-radius: var(--radius-sm);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 /* ===== 任务创建面板 ===== */
@@ -2554,7 +2554,7 @@ function genMock(): Position[] {
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -2659,15 +2659,14 @@ function genMock(): Position[] {
   min-width: 14px;
   height: 14px;
   padding: 0 2px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, #fff 85%, transparent);
   background: var(--primary);
   color: #fff;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 12px;
   text-align: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
   pointer-events: none;
 }
 .path-no.start { background: var(--primary); }
@@ -2751,7 +2750,7 @@ function genMock(): Position[] {
 }
 .ctx-lock-list-head {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-2);
 }
 .ctx-lock-muted { font-size: 12px; color: var(--text-muted); }
@@ -2812,15 +2811,15 @@ function genMock(): Position[] {
 /* 图例 */
 .legend {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
 }
 .lg {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
-  color: var(--text-2);
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 .sw {
   flex: none;
@@ -2897,10 +2896,10 @@ function genMock(): Position[] {
   max-width: calc(100vw - 16px);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.14);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
   padding: 4px;
-  animation: ctx-in .15s ease;
+  animation: ctx-in 0.12s ease;
   /* 窗口比菜单还矮时允许菜单自身纵向滚动，保证每一项都能看到 */
   max-height: calc(100vh - 16px);
   overflow-y: auto;
@@ -2927,15 +2926,15 @@ function genMock(): Position[] {
   font-weight: 500;
 }
 .ctx-menu-copy:hover {
-  background: rgba(96, 165, 250, 0.1);
+  background: var(--primary-soft);
 }
 .ctx-menu-item {
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 6px 10px;
+  padding: 5px 9px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -2967,8 +2966,8 @@ function genMock(): Position[] {
   overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
   padding: 4px;
   animation: ctx-in 0.12s ease;
 }
@@ -2978,7 +2977,7 @@ function genMock(): Position[] {
   text-transform: uppercase;
   letter-spacing: 0.8px;
   color: var(--text-muted);
-  padding: 6px 14px 4px;
+  padding: 5px 12px 3px;
   font-weight: 600;
 }
 /* 状态修改不可用时的引导提示 */
@@ -2994,9 +2993,9 @@ function genMock(): Position[] {
 .ctx-menu-item.ctx-state {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 6px;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
   margin: 2px 8px;
   box-sizing: border-box;
   /* 允许内容收缩换行，不撑破菜单宽度 */
@@ -3182,8 +3181,8 @@ function genMock(): Position[] {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px 14px 14px;
-  box-shadow: var(--shadow-sm);
+  padding: 10px 12px 12px;
+  box-shadow: none;
   width: fit-content;
 }
 /* 右下角缩放手柄：斜纹三角，拖动改 --cell-size；absolute 不占网格单元 */
@@ -3217,11 +3216,11 @@ function genMock(): Position[] {
   right: 26px;
   bottom: 2px;
   padding: 2px 7px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: var(--primary);
   color: #fff;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 15px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -3244,34 +3243,26 @@ function genMock(): Position[] {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 24px;
-  padding: 0 16px;
-  border-radius: 5px;
-  background: linear-gradient(90deg, transparent, rgba(167, 139, 250, 0.1) 10%, rgba(167, 139, 250, 0.1) 90%, transparent);
-  border-top: 1px dashed rgba(167, 139, 250, 0.28);
-  border-bottom: 1px dashed rgba(167, 139, 250, 0.28);
-  color: #a78bfa;
+  gap: 8px;
+  height: 20px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, transparent, var(--info-soft) 10%, var(--info-soft) 90%, transparent);
+  border-top: 1px dashed var(--border);
+  border-bottom: 1px dashed var(--border);
+  color: var(--info);
 }
 .aisle-sep-line {
   flex: 1;
   height: 0;
-  border-bottom: 1px dashed rgba(167, 139, 250, 0.35);
+  border-bottom: 1px dashed var(--border-strong);
 }
 .aisle-sep-text {
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10.5px;
+  font-weight: 600;
   letter-spacing: 2px;
   white-space: nowrap;
-}
-[data-theme="light"] .aisle-sep {
-  color: #7c3aed;
-  background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.07) 10%, rgba(124, 58, 237, 0.07) 90%, transparent);
-  border-color: rgba(124, 58, 237, 0.28);
-}
-[data-theme="light"] .aisle-sep-line {
-  border-color: rgba(124, 58, 237, 0.35);
 }
 
 .matrix {
@@ -3307,7 +3298,7 @@ function genMock(): Position[] {
 }
 .flat-aisle-code {
   font-family: var(--font-mono);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 13px;
   color: var(--text);
   letter-spacing: 0.5px;
@@ -3342,7 +3333,7 @@ function genMock(): Position[] {
   white-space: nowrap;
 }
 .row-num {
-  font-weight: 700;
+  font-weight: 600;
 }
 .row-aisle-tag {
   font-size: 9px;
@@ -3464,7 +3455,7 @@ function genMock(): Position[] {
 }
 .chip-code {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
   font-family: var(--mono);
 }
@@ -3542,7 +3533,7 @@ function genMock(): Position[] {
 
 .drawer-code {
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
 }
 .drawer-code .copy-icon {
@@ -3630,14 +3621,13 @@ function genMock(): Position[] {
   height: 16px;
   border-radius: 50%;
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 600;
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 10;
   line-height: 1;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
 }
 .cell.cross-start::before {
   content: "起";
@@ -3660,10 +3650,9 @@ function genMock(): Position[] {
 }
 .toast {
   padding: 10px 16px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   font-size: 13px;
   color: #fff;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   min-width: 160px;
 }
 .toast.ok { background: #16a34a; }
@@ -3771,7 +3760,7 @@ function genMock(): Position[] {
   transform: rotate(-45deg);
 }
 .cell.chip .biz-lock-mark { left: -6px; bottom: -6px; }
-.biz-lock-text { color: var(--danger); font-weight: 700; }
+.biz-lock-text { color: var(--danger); font-weight: 600; }
 
 /* 单元格 / 平铺卡片的池内订单角标 */
 .pool-badge {
@@ -3782,16 +3771,15 @@ function genMock(): Position[] {
   min-width: 12px;
   height: 12px;
   padding: 0 2px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, #fff 75%, transparent);
   font-size: 8px;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 10px;
   text-align: center;
   color: #fff;
   z-index: 6;
   pointer-events: none;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 .pool-badge.in { background: #16a34a; }
 .pool-badge.out { background: #ea580c; }
@@ -3833,12 +3821,12 @@ function genMock(): Position[] {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 9px;
-  background: rgba(139, 92, 246, 0.14);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: #a78bfa;
   font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 18px;
   text-align: center;
 }
@@ -3856,7 +3844,7 @@ function genMock(): Position[] {
   margin-bottom: 12px;
   padding: 8px 11px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   font-size: 11.5px;
 }
@@ -3898,9 +3886,9 @@ function genMock(): Position[] {
   position: relative;
   padding: 10px 12px 9px 13px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--surface-2);
-  transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
+  transition: border-color 0.18s;
 }
 .pool-card::before {
   content: "";
@@ -3921,8 +3909,6 @@ function genMock(): Position[] {
 }
 .pool-card.clickable:hover {
   border-color: var(--pool-accent);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.1);
 }
 
 .pool-list .pool-card-top {
@@ -3937,7 +3923,7 @@ function genMock(): Position[] {
   gap: 4px;
   flex: none;
   padding: 2px 8px 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.35;
@@ -4029,10 +4015,10 @@ function genMock(): Position[] {
 .pool-pri {
   flex: none;
   padding: 1px 7px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-2);
   background: var(--surface-3);
 }

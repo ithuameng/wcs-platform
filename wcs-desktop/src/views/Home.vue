@@ -29,7 +29,7 @@ defineOptions({ inheritAttrs: false });
   height: 100%;
   min-height: 0;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   overflow: hidden;
   background-color: var(--surface);
 }
@@ -93,7 +93,7 @@ defineOptions({ inheritAttrs: false });
 .greet-hi {
   margin: 20px 0 0;
   font-size: clamp(30px, 5vh, 54px);
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 3px;
   line-height: 1.25;
   color: var(--text);

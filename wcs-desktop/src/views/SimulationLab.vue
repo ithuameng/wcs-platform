@@ -428,7 +428,7 @@ onUnmounted(() => {
 
 .fault-icon-box {
   width: 34px; height: 34px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -469,7 +469,7 @@ onUnmounted(() => {
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   font-family: var(--mono);
   display: grid;
   place-items: center;

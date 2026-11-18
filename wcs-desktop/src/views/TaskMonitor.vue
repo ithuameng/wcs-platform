@@ -1055,35 +1055,38 @@ function mockAgvs(): AgvStatus[] {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
-  min-width: 96px;
-  padding: 8px 14px;
-  border-radius: var(--radius-sm);
+  gap: 1px;
+  min-width: 92px;
+  padding: 7px 12px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface-2);
+  color: inherit;
   cursor: pointer;
   font-family: inherit;
-  transition: all 0.14s;
+  transition: background 0.12s, border-color 0.12s;
 }
 .stat.plain {
   cursor: default;
 }
 .stat:not(.plain):hover {
-  border-color: var(--primary);
+  border-color: var(--border-strong);
+  background: var(--surface-3);
 }
 .stat.on:not(.plain) {
   border-color: var(--primary);
   background: var(--primary-soft);
 }
 .stat .num {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 600;
   font-family: var(--mono);
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 .stat .lbl {
-  font-size: 12px;
-  color: var(--text-2);
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 .stat.s-exec .num {
   color: var(--primary);
@@ -1167,7 +1170,7 @@ function mockAgvs(): AgvStatus[] {
 }
 .tasks::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
 }
 .tasks::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
@@ -1190,7 +1193,7 @@ function mockAgvs(): AgvStatus[] {
 /* ===== 任务卡片 ===== */
 .task {
   position: relative;
-  padding: 14px 16px 14px 20px;
+  padding: 11px 14px 11px 16px;
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -1199,7 +1202,7 @@ function mockAgvs(): AgvStatus[] {
 }
 .task.cross-selected {
   border-color: var(--warning);
-  background: linear-gradient(to right, rgba(234, 88, 12, 0.06), transparent 50%);
+  background: linear-gradient(to right, var(--warning-soft), transparent 50%);
 }
 .bar {
   position: absolute;
@@ -1231,8 +1234,8 @@ function mockAgvs(): AgvStatus[] {
   place-items: center;
 }
 .tno {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
 }
 .tno .copy-icon {
   width: 16px;
@@ -1248,12 +1251,12 @@ function mockAgvs(): AgvStatus[] {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-2);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  padding: 3px 10px;
-  border-radius: 999px;
+  padding: 2px 9px;
+  border-radius: var(--radius-sm);
 }
 .btn-cancel:hover:not(:disabled) {
   border-color: var(--danger);
@@ -1265,10 +1268,11 @@ function mockAgvs(): AgvStatus[] {
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text-muted);
-  padding: 4px 9px;
-  border-radius: 999px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1276,7 +1280,7 @@ function mockAgvs(): AgvStatus[] {
 .btn-locate:hover {
   border-color: var(--warning);
   color: var(--warning);
-  background: rgba(234, 88, 12, 0.08);
+  background: var(--warning-soft);
 }
 .btn-locate.on {
   background: var(--warning);
@@ -1293,14 +1297,14 @@ function mockAgvs(): AgvStatus[] {
 }
 .p-track {
   flex: 1;
-  height: 6px;
-  border-radius: 999px;
+  height: 4px;
+  border-radius: var(--radius-sm);
   background: var(--surface-3);
   overflow: hidden;
 }
 .p-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   transition: width 0.4s ease;
 }
 .p-txt {
@@ -1325,7 +1329,7 @@ function mockAgvs(): AgvStatus[] {
   background: var(--surface-2);
 }
 .step.EXECUTING {
-  background: rgba(37, 99, 235, 0.08);
+  background: var(--primary-soft);
   border-left: 3px solid var(--primary);
 }
 .s-rail {
@@ -1358,19 +1362,15 @@ function mockAgvs(): AgvStatus[] {
 .s-dot {
   position: relative;
   z-index: 1;
-  width: 14px;
-  height: 14px;
-  margin-top: 4px;
-  border-radius: 2px;
+  width: 13px;
+  height: 13px;
+  margin-top: 3px;
+  border-radius: 50%;
   background: var(--surface);
   border: 2px solid var(--border-strong);
   display: grid;
   place-items: center;
   color: #fff;
-  transform: rotate(45deg);
-}
-.s-dot > * {
-  transform: rotate(-45deg);
 }
 .s-dot.DONE {
   background: var(--success);
@@ -1380,7 +1380,7 @@ function mockAgvs(): AgvStatus[] {
   background: var(--primary);
   border-color: var(--primary);
   animation: pulse 1.4s ease-in-out infinite;
-  box-shadow: 0 0 6px rgba(37, 99, 235, 0.4);
+  box-shadow: 0 0 6px var(--primary-soft);
 }
 .s-dot.FAILED {
   background: var(--danger);
@@ -1495,12 +1495,12 @@ function mockAgvs(): AgvStatus[] {
 .s-raw-toggle:hover {
   color: var(--primary);
   border-color: var(--primary);
-  background: rgba(59, 130, 246, 0.08);
+  background: var(--primary-soft);
 }
 .s-raw-toggle.open {
   color: var(--primary);
   border-color: var(--primary);
-  background: rgba(59, 130, 246, 0.12);
+  background: var(--primary-soft);
 }
 .s-raw-body {
   margin-top: 8px;
@@ -1581,12 +1581,12 @@ function mockAgvs(): AgvStatus[] {
 }
 .a-title {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
 }
 .a-group-t {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.6px;
   color: var(--text-muted);
   margin-bottom: 6px;
@@ -1634,7 +1634,7 @@ function mockAgvs(): AgvStatus[] {
   color: var(--text-2);
   background: var(--surface-3);
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
 }
 .a-empty {
   font-size: 12px;
@@ -1692,7 +1692,7 @@ function mockAgvs(): AgvStatus[] {
   position: fixed;
   inset: 0;
   z-index: 300;
-  background: rgba(0, 0, 0, 0.35);
+  background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1702,8 +1702,8 @@ function mockAgvs(): AgvStatus[] {
   max-height: 72vh;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1721,7 +1721,7 @@ function mockAgvs(): AgvStatus[] {
   align-items: center;
   gap: 10px;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
 }
 .agv-modal-close {
@@ -1767,9 +1767,10 @@ function mockAgvs(): AgvStatus[] {
   background: var(--danger-soft);
 }
 .agv-stat-num {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 600;
   color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .agv-stat.has-fail .agv-stat-num {
   color: var(--danger);
@@ -1789,7 +1790,7 @@ function mockAgvs(): AgvStatus[] {
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
 }
 .agv-section-title.fail {
@@ -1840,7 +1841,7 @@ function mockAgvs(): AgvStatus[] {
 .meta-tag {
   font-size: 11px;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--success-soft);
   color: var(--success);
   font-weight: 500;

@@ -448,7 +448,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
   padding: 8px 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface-2);
 }
-.stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+.stat .num { font-size: 19px; font-weight: 600; font-family: var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
 .stat.s-active .num { color: var(--danger); }
 .stat.s-now .num { color: var(--warning); }
 .stat .lbl { font-size: 12px; color: var(--text-2); }
@@ -482,8 +482,8 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
 .msg { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ops { white-space: nowrap; }
 .lv {
-  display: inline-block; padding: 2px 9px; border-radius: 999px;
-  font-size: 12px; font-weight: 600;
+  display: inline-block; padding: 1px 7px; border-radius: var(--radius-sm);
+  font-size: 12px; font-weight: 500;
 }
 .op {
   width: 24px; height: 24px; display: inline-grid; place-items: center;

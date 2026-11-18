@@ -54,7 +54,7 @@ function onEsc(e: KeyboardEvent) {
 .drawer-mask {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.6);
   display: flex;
   justify-content: flex-end;
   z-index: 50;
@@ -67,19 +67,19 @@ function onEsc(e: KeyboardEvent) {
   border-left: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-lg);
 }
 .drawer-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 18px;
+  padding: 13px 16px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 .drawer-head h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -97,7 +97,7 @@ function onEsc(e: KeyboardEvent) {
   color: var(--text);
 }
 .drawer-body {
-  padding: 16px 18px;
+  padding: 14px 16px;
   overflow: auto;
   flex: 1;
 }
@@ -106,7 +106,7 @@ function onEsc(e: KeyboardEvent) {
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding: 12px 18px;
+  padding: 10px 16px;
   border-top: 1px solid var(--border);
   flex-shrink: 0;
 }
@@ -114,11 +114,11 @@ function onEsc(e: KeyboardEvent) {
 /* transition */
 .drawer-slide-enter-active,
 .drawer-slide-leave-active {
-  transition: opacity 0.25s;
+  transition: opacity 0.18s;
 }
 .drawer-slide-enter-active .drawer-panel,
 .drawer-slide-leave-active .drawer-panel {
-  transition: transform 0.25s;
+  transition: transform 0.18s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .drawer-slide-enter-from,
 .drawer-slide-leave-to {

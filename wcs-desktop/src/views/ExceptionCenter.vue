@@ -433,9 +433,9 @@ function formatTime(raw: string | null) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
+  padding: 9px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .kpi-label {
@@ -446,9 +446,10 @@ function formatTime(raw: string | null) {
   color: var(--text-muted);
 }
 .kpi-val {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 18px;
+  font-weight: 600;
   color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .kpi-open .kpi-val { color: var(--danger); }
 .kpi-ok .kpi-val { color: var(--success); }
@@ -466,7 +467,7 @@ function formatTime(raw: string | null) {
 
 .notice {
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font-size: 12.5px;
 }
 .notice.ok {
@@ -484,7 +485,7 @@ function formatTime(raw: string | null) {
   min-height: 0;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .exc-table {
@@ -505,9 +506,9 @@ function formatTime(raw: string | null) {
   top: 0;
   z-index: 1;
   background: var(--surface-2);
-  color: var(--text-muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
 }
 .exc-table tbody tr:hover {
   background: var(--surface-3);
@@ -520,8 +521,8 @@ function formatTime(raw: string | null) {
    直接放进表格行显得笨重，且全局没有 .btn-sm，这里统一收小重做 */
 .exc-table .btn {
   height: 26px;
-  padding: 0 14px;
-  border-radius: 999px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   gap: 5px;
 }
@@ -530,12 +531,12 @@ function formatTime(raw: string | null) {
   background: var(--primary-soft, rgba(59, 130, 246, 0.12));
   color: var(--primary);
   border-color: transparent;
-  font-weight: 600;
+  font-weight: 500;
 }
 .exc-table .btn.btn-primary:hover {
   background: var(--primary);
+  border-color: var(--primary);
   color: #fff;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
 }
 /* 详情（已处置/已关闭）：幽灵描边 */
 .exc-table .btn:not(.btn-primary) {
@@ -584,10 +585,10 @@ function formatTime(raw: string | null) {
 .status-chip {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
 }
 .type-chip.danger { background: var(--danger-soft, rgba(220, 38, 38, 0.12)); color: var(--danger); }
 .type-chip.warn { background: var(--warning-soft, rgba(245, 158, 11, 0.15)); color: var(--warning, #f59e0b); }
@@ -613,6 +614,7 @@ function formatTime(raw: string | null) {
   height: 100%;
   background: var(--surface);
   border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
 }
@@ -660,7 +662,7 @@ function formatTime(raw: string | null) {
 .desc-block,
 .action-block {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 12px;
 }
 .desc-text {
@@ -679,20 +681,19 @@ function formatTime(raw: string | null) {
 .action-card {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  padding: 10px 14px;
+  padding: 9px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--surface);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+  transition: border-color 0.12s ease, background 0.12s ease;
 }
 .action-card:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  transform: translateY(-1px);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
 }
 .action-card:disabled {
   opacity: 0.55;
@@ -702,10 +703,10 @@ function formatTime(raw: string | null) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--primary-soft, rgba(59, 130, 246, 0.12));
   color: var(--primary);
 }

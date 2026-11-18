@@ -555,8 +555,8 @@ onUnmounted(() => {
 }
 .progress-bar {
   flex: 1;
-  height: 7px;
-  border-radius: 999px;
+  height: 5px;
+  border-radius: var(--radius-sm);
   background: var(--surface-3);
   overflow: hidden;
 }
@@ -640,7 +640,7 @@ onUnmounted(() => {
   display: grid;
   place-items: center;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   background: var(--surface-3);
   color: var(--text-muted);
   transition: all 0.2s;

@@ -239,7 +239,7 @@ onMounted(() => {
   margin-bottom: 12px;
   padding: 8px 12px;
   background: var(--surface-2);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 
 .hotkey-list {
@@ -252,8 +252,8 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
   transition: background 0.15s;
 }
 
@@ -369,17 +369,20 @@ onMounted(() => {
 }
 
 .btn-mini {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: 8px;
-  padding: 7px 12px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: 0.15s;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  height: 30px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+  border-radius: var(--radius);
+  padding: 0 11px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
 
 .btn-mini:hover {
@@ -418,7 +421,7 @@ onMounted(() => {
   padding: 10px 20px;
   background: var(--success);
   color: #fff;
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 13px;
   font-weight: 500;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);

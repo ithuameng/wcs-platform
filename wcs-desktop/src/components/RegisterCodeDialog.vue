@@ -191,7 +191,7 @@ function statusText(s: RegisterCodeItem["status"]) {
 .rc-gen {
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   display: flex;
   flex-direction: column;
@@ -217,7 +217,7 @@ function statusText(s: RegisterCodeItem["status"]) {
 .rc-ttl-btn {
   padding: 5px 12px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-2);
   font-size: 12px;
@@ -242,21 +242,17 @@ function statusText(s: RegisterCodeItem["status"]) {
   gap: 7px;
   height: 40px;
   border: none;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--primary);
   color: #fff;
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--primary) 26%, transparent);
-  transition: filter 0.15s, transform 0.1s;
+  transition: filter 0.15s;
 }
 .rc-create:hover:not(:disabled) {
   filter: brightness(1.07);
-}
-.rc-create:active:not(:disabled) {
-  transform: scale(0.995);
 }
 .rc-create:disabled {
   opacity: 0.7;
@@ -273,7 +269,7 @@ function statusText(s: RegisterCodeItem["status"]) {
 .rc-latest {
   padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border));
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--primary-soft);
   animation: rc-in 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
@@ -290,7 +286,7 @@ function statusText(s: RegisterCodeItem["status"]) {
 }
 .rc-latest-tag {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 1px;
   color: var(--primary);
 }
@@ -307,12 +303,12 @@ function statusText(s: RegisterCodeItem["status"]) {
   flex: 1;
   min-width: 0;
   padding: 10px 14px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px dashed color-mix(in srgb, var(--primary) 45%, var(--border));
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 4px;
   color: var(--text);
   user-select: all;
@@ -325,7 +321,7 @@ function statusText(s: RegisterCodeItem["status"]) {
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-2);
   font-size: 12px;
@@ -349,7 +345,7 @@ function statusText(s: RegisterCodeItem["status"]) {
   gap: 6px;
   padding: 8px 10px;
   border: 1px solid var(--danger-soft);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--danger-soft);
   color: var(--danger);
   font-size: 12.5px;
@@ -390,7 +386,7 @@ function statusText(s: RegisterCodeItem["status"]) {
 .rc-empty {
   padding: 18px;
   border: 1px dashed var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   text-align: center;
   font-size: 12.5px;
   color: var(--text-muted);
@@ -402,7 +398,7 @@ function statusText(s: RegisterCodeItem["status"]) {
   max-height: 260px;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 .rc-row {
   display: grid;
@@ -425,7 +421,7 @@ function statusText(s: RegisterCodeItem["status"]) {
 }
 .rc-badge {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;

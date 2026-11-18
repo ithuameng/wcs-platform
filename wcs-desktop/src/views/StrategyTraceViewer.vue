@@ -615,7 +615,7 @@ onUnmounted(() => {
 .icon-btn {
   width: 32px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-muted);
@@ -694,8 +694,8 @@ onUnmounted(() => {
 
 .kpi-card {
   position: relative;
-  padding: 16px;
-  border-radius: 12px;
+  padding: 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--border);
   display: flex;
@@ -709,7 +709,7 @@ onUnmounted(() => {
   right: 10px;
   top: 6px;
   font-size: 60px;
-  font-weight: 800;
+  font-weight: 600;
   opacity: 0.04;
   line-height: 1;
   pointer-events: none;
@@ -720,9 +720,10 @@ onUnmounted(() => {
 }
 
 .kpi-value {
-  font-size: 26px;
-  font-weight: 800;
-  line-height: 1.1;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
   margin-bottom: 4px;
 }
 
@@ -773,8 +774,8 @@ onUnmounted(() => {
 }
 
 .direction-chip {
-  padding: 3px 8px;
-  border-radius: 10px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text-muted);
@@ -799,9 +800,9 @@ onUnmounted(() => {
 
 .chip-count {
   padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.2);
-  font-weight: 700;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, #fff 20%, transparent);
+  font-weight: 600;
   font-size: 10px;
 }
 
@@ -811,8 +812,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--border);
 }
@@ -823,8 +824,8 @@ onUnmounted(() => {
 }
 
 .filter-chip {
-  padding: 6px 14px;
-  border-radius: 8px;
+  padding: 5px 11px;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
@@ -859,9 +860,11 @@ onUnmounted(() => {
 
 .search-box input {
   width: 100%;
-  padding: 7px 28px 7px 32px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  height: 30px;
+  padding: 0 26px 0 30px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
   background: var(--background);
   color: var(--text);
   font-size: 12px;
@@ -898,7 +901,7 @@ onUnmounted(() => {
   min-height: 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 14px;
   overflow: auto;
 }
@@ -912,8 +915,8 @@ onUnmounted(() => {
 }
 
 .section-title {
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
 }
 
@@ -933,8 +936,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px;
-  border-radius: 10px;
+  padding: 12px;
+  border-radius: var(--radius);
   background: var(--background);
   border: 1px solid var(--border);
 }
@@ -1048,7 +1051,7 @@ onUnmounted(() => {
 
 .record-card {
   position: relative;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--background);
   border: 1px solid var(--border);
   overflow: hidden;
@@ -1129,15 +1132,15 @@ onUnmounted(() => {
 
 .record-task-no {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 .record-type {
   font-size: 10px;
-  padding: 2px 6px;
-  border-radius: 8px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
 }
 
@@ -1149,8 +1152,8 @@ onUnmounted(() => {
 
 .record-status {
   font-size: 10px;
-  padding: 2px 6px;
-  border-radius: 8px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
 }
 
@@ -1166,8 +1169,8 @@ onUnmounted(() => {
 
 .retry-badge {
   font-size: 10px;
-  padding: 2px 6px;
-  border-radius: 8px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
   background: rgba(245, 158, 11, 0.15);
   color: var(--warning);
   font-weight: 600;
@@ -1295,7 +1298,7 @@ onUnmounted(() => {
 
 .record-time {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
   display: flex;
   align-items: center;
@@ -1342,7 +1345,7 @@ onUnmounted(() => {
 .detail-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 12px;
 }
 
@@ -1357,7 +1360,7 @@ onUnmounted(() => {
 .detail-card-header h4 {
   margin: 0;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .detail-subtitle {
@@ -1398,7 +1401,7 @@ onUnmounted(() => {
 
 .fail-text {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 16px;
 }
 
@@ -1473,10 +1476,10 @@ onUnmounted(() => {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: rgba(239, 68, 68, 0.12);
+  background: var(--danger-soft);
   color: var(--danger);
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1553,7 +1556,7 @@ onUnmounted(() => {
 
 .node-name {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
 }
 

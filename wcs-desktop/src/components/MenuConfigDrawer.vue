@@ -185,7 +185,7 @@ watch(() => props.open, (val) => {
   margin-bottom: 12px;
   padding: 8px 12px;
   background: var(--surface-2);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   line-height: 1.6;
 }
 
@@ -198,12 +198,12 @@ watch(() => props.open, (val) => {
 .menu-cfg-tab {
   padding: 10px 8px 6px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .menu-cfg-tab-title {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.5px;
   color: var(--primary);
   padding: 0 6px 8px;
@@ -219,7 +219,7 @@ watch(() => props.open, (val) => {
 
 .menu-cfg-group-title {
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-2);
   letter-spacing: 0.5px;
 }
@@ -248,7 +248,7 @@ watch(() => props.open, (val) => {
   align-items: center;
   justify-content: space-between;
   padding: 7px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background 0.15s, opacity 0.15s;
 }
@@ -321,7 +321,7 @@ watch(() => props.open, (val) => {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 7px 12px;
   font-size: 13px;
   cursor: pointer;
@@ -366,7 +366,7 @@ watch(() => props.open, (val) => {
   padding: 10px 20px;
   background: var(--success);
   color: #fff;
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 13px;
   font-weight: 500;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);

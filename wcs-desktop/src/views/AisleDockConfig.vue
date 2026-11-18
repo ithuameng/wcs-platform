@@ -769,14 +769,15 @@ function demoData() {
 }
 .stat-item {
   flex: 1;
-  padding: 14px 18px;
-  border-radius: 10px;
+  padding: 11px 14px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
 .stat-num {
-  font-size: 28px;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 .stat-label {
@@ -901,8 +902,8 @@ function demoData() {
 .aisle-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px;
+  border-radius: var(--radius);
+  padding: 14px;
   cursor: pointer;
   transition: 0.15s;
 }
@@ -921,8 +922,8 @@ function demoData() {
   margin-bottom: 12px;
 }
 .aisle-code {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text);
 }
 .dock-count {
@@ -931,9 +932,9 @@ function demoData() {
   margin-left: 8px;
 }
 .config-badge {
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
   font-weight: 500;
 }
 .badge-done { background: var(--primary-soft); color: var(--primary); }
@@ -949,9 +950,9 @@ function demoData() {
   border-top: 1px solid var(--border);
 }
 .channel-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -1131,8 +1132,8 @@ function demoData() {
   display: table-cell;
   text-align: center;
   vertical-align: middle;
-  padding: 10px 4px;
-  border-radius: 8px;
+  padding: 8px 4px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-2);
   cursor: pointer;
@@ -1207,8 +1208,8 @@ function demoData() {
   padding: 6px 0 8px;
 }
 .row-header-label {
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
 }
 .row-dock-count {

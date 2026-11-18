@@ -566,8 +566,7 @@ async function submit() {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(2, 8, 23, 0.45);
+  border-radius: var(--radius);
 }
 .brand-id {
   display: flex;
@@ -597,7 +596,7 @@ async function submit() {
   margin: 0 0 14px;
   font-size: clamp(28px, 2.1vw, 36px);
   line-height: 1.34;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.5px;
   color: #f8fafc;
 }
@@ -633,9 +632,9 @@ async function submit() {
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(148, 163, 184, 0.09);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
   color: #93c5fd;
 }
 .cap-txt {
@@ -758,7 +757,7 @@ async function submit() {
 .card-title {
   margin: 0 0 6px;
   font-size: 24px;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: 0.5px;
   color: var(--text);
 }
@@ -835,7 +834,7 @@ form {
   padding: 8px 10px;
   margin-bottom: 12px;
   border: 1px solid var(--danger-soft);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--danger-soft);
   color: var(--danger);
   font-size: 12.5px;

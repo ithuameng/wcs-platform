@@ -518,9 +518,9 @@ if (typeof window !== "undefined") {
   z-index: 9999;
   background: var(--text, #0f172a);
   color: #fff;
-  padding: 8px 18px;
-  border-radius: 8px;
-  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: var(--radius);
+  font-size: 12.5px;
   pointer-events: none;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
@@ -536,8 +536,8 @@ if (typeof window !== "undefined") {
   min-width: 120px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 14px 16px;
+  border-radius: var(--radius);
+  padding: 11px 14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -546,7 +546,7 @@ if (typeof window !== "undefined") {
 .kpi-ok { border-left-color: var(--success, #22c55e); }
 .kpi-fail { border-left-color: var(--danger, #ef4444); }
 .kpi-label { font-size: 12px; color: var(--text-muted); }
-.kpi-val { font-size: 22px; font-weight: 700; color: var(--text); }
+.kpi-val { font-size: 20px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .kpi-val small { font-size: 13px; font-weight: 500; color: var(--text-muted); margin-left: 2px; }
 
 /* ====== 离线提示 ====== */
@@ -556,9 +556,9 @@ if (typeof window !== "undefined") {
   gap: 8px;
   background: var(--warning-soft);
   color: var(--warning);
-  padding: 8px 14px;
-  border-radius: 8px;
-  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: var(--radius);
+  font-size: 12.5px;
 }
 
 /* ====== 筛选栏 ====== */
@@ -569,8 +569,8 @@ if (typeof window !== "undefined") {
   flex-wrap: wrap;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 14px;
+  border-radius: var(--radius);
+  padding: 9px 12px;
 }
 .date-range {
   display: flex;
@@ -626,8 +626,8 @@ if (typeof window !== "undefined") {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 12px;
-  border-radius: 8px;
+  padding: 5px 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   font-size: 13px;
   cursor: pointer;
@@ -667,7 +667,7 @@ if (typeof window !== "undefined") {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 /* 失败行高亮（DataTable 组件内行） */
@@ -726,7 +726,7 @@ if (typeof window !== "undefined") {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 7px 12px;
   font-size: 13px;
   cursor: pointer;
@@ -827,7 +827,7 @@ if (typeof window !== "undefined") {
   word-break: break-all;
   color: var(--text);
   padding: 14px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface-2);
   border: 1px solid var(--border);
 }

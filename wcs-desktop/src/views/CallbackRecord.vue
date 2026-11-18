@@ -549,14 +549,14 @@ function demoData(): CallbackResponse {
 }
 .kpi-item {
   flex: 1;
-  padding: 12px;
-  border-radius: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--border);
   position: relative;
   overflow: hidden;
 }
-.kpi-num { font-size: 24px; font-weight: 700; }
+.kpi-num { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .kpi-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 .kpi-bar {
   position: absolute;
@@ -579,7 +579,7 @@ function demoData(): CallbackResponse {
   flex: 1;
   min-height: 0;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   overflow: auto;
   background: var(--surface);
 }
@@ -641,9 +641,9 @@ function demoData(): CallbackResponse {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
-  border-radius: 12px;
-  font-size: 12px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
   font-weight: 500;
 }
 .dot {
@@ -692,10 +692,10 @@ function demoData(): CallbackResponse {
 }
 .btn-mini {
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   color: var(--text);
-  border-radius: 8px;
-  padding: 7px 12px;
+  border-radius: var(--radius);
+  padding: 6px 10px;
   font-size: 13px;
   cursor: pointer;
   transition: 0.15s;
@@ -771,8 +771,8 @@ function demoData(): CallbackResponse {
 .code-block {
   background: var(--surface-3);
   color: var(--text);
-  padding: 14px;
-  border-radius: 8px;
+  padding: 12px;
+  border-radius: var(--radius);
   font-size: 12px;
   font-family: monospace;
   overflow: auto;

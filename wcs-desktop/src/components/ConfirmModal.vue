@@ -67,7 +67,7 @@ function ok() {
 .confirm-mask {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -78,20 +78,20 @@ function ok() {
   max-width: 90vw;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   box-shadow: var(--shadow-md);
-  padding: 16px 18px;
+  padding: 14px 16px;
 }
 .confirm-dialog.danger {
-  border-top: 3px solid var(--danger);
+  border-top: 2px solid var(--danger);
 }
 .confirm-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--text-1);
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text);
   margin-bottom: 10px;
 }
 .confirm-icon {
@@ -122,10 +122,10 @@ function ok() {
   cursor: not-allowed;
 }
 .confirm-body {
-  font-size: 13.5px;
+  font-size: 12.5px;
   color: var(--text-2);
-  line-height: 1.8;
-  margin-bottom: 16px;
+  line-height: 1.7;
+  margin-bottom: 14px;
   white-space: pre-line;
 }
 .confirm-foot {
@@ -138,9 +138,9 @@ function ok() {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 6px 16px;
-  border-radius: 6px;
-  font-size: 13px;
+  padding: 5px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
   cursor: pointer;
   transition: all 0.15s;
   border: 1px solid var(--border);
@@ -173,7 +173,7 @@ function ok() {
 }
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.2s;
+  transition: opacity 0.14s;
 }
 .fade-enter-from,
 .fade-leave-to {

@@ -139,9 +139,9 @@ const navGroups: NavGroup[] = [
     title: "库位",
     icon: LayoutGrid,
     tab: "ops",
-    tone: "#2563eb",
-    tone2: "#38bdf8",
-    toneSoft: "rgba(37, 99, 235, 0.1)",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
     items: [
       { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
       { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
@@ -151,9 +151,9 @@ const navGroups: NavGroup[] = [
     title: "任务",
     icon: Activity,
     tab: "ops",
-    tone: "#2563eb",
-    tone2: "#38bdf8",
-    toneSoft: "rgba(37, 99, 235, 0.1)",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
     items: [
       { key: "monitor", label: "任务监控", desc: "实时任务执行追踪", icon: Activity },
       { key: "exception", label: "异常中心", desc: "任务异常单查询与处置", icon: AlertTriangle },
@@ -164,9 +164,9 @@ const navGroups: NavGroup[] = [
     title: "配置",
     icon: SlidersHorizontal,
     tab: "ops",
-    tone: "#2563eb",
-    tone2: "#38bdf8",
-    toneSoft: "rgba(37, 99, 235, 0.1)",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
     items: [
       { key: "control", label: "控制面板", desc: "系统运行参数控制", icon: SlidersHorizontal },
       { key: "aisleDock", label: "接驳位配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
@@ -177,9 +177,9 @@ const navGroups: NavGroup[] = [
     title: "记录",
     icon: History,
     tab: "ops",
-    tone: "#2563eb",
-    tone2: "#38bdf8",
-    toneSoft: "rgba(37, 99, 235, 0.1)",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
     items: [
       { key: "history", label: "任务历史", desc: "历史任务查询统计", icon: History },
       { key: "apilog", label: "接口日志", desc: "外部接口调用留痕", icon: ScrollText },
@@ -191,9 +191,9 @@ const navGroups: NavGroup[] = [
     title: "场景",
     icon: Braces,
     tab: "ops",
-    tone: "#2563eb",
-    tone2: "#38bdf8",
-    toneSoft: "rgba(37, 99, 235, 0.1)",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
     ],
@@ -202,9 +202,9 @@ const navGroups: NavGroup[] = [
     title: "管理",
     icon: Boxes,
     tab: "device",
-    tone: "#2563eb",
-    tone2: "#38bdf8",
-    toneSoft: "rgba(37, 99, 235, 0.1)",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
     items: [
       { key: "plcProduct", label: "产品物模型", desc: "产品与物料模型", icon: Boxes },
       { key: "plcDevice", label: "设备管理", desc: "PLC 设备台账", icon: Router },
@@ -216,9 +216,9 @@ const navGroups: NavGroup[] = [
     title: "运行监控",
     icon: LayoutDashboard,
     tab: "device",
-    tone: "#2563eb",
-    tone2: "#38bdf8",
-    toneSoft: "rgba(37, 99, 235, 0.1)",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
     items: [
       { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard },
       { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing },
@@ -854,7 +854,7 @@ onUnmounted(() => {
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav">
       <div class="brand" role="button" title="回到首页" @click="navigateTo('home')">
-        <div class="logo"><WcsLogo :size="34" /></div>
+        <div class="logo"><WcsLogo :size="28" /></div>
         <span class="brand-sep" aria-hidden="true"></span>
         <div class="brand-txt">
           <strong>智能仓储控制系统</strong>
@@ -1203,13 +1203,13 @@ onUnmounted(() => {
   position: relative;
   z-index: 60;
   flex-shrink: 0;
-  height: 62px;
+  height: 52px;
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 0 22px;
+  gap: 14px;
+  padding: 0 18px;
   background: var(--surface);
-  opacity: 0.94;
+  opacity: 0.96;
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
@@ -1219,9 +1219,9 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   padding-right: 0;
-  height: 36px;
+  height: 32px;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: opacity 0.15s;
 }
@@ -1229,9 +1229,9 @@ onUnmounted(() => {
   opacity: 0.85;
 }
 .logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   background: transparent;
@@ -1239,7 +1239,7 @@ onUnmounted(() => {
 /* logo 与系统名之间的分隔线：让两者成为一组规范标识，而不是并排两块 */
 .brand-sep {
   width: 1px;
-  height: 18px;
+  height: 16px;
   flex-shrink: 0;
   background: var(--border);
 }
@@ -1251,10 +1251,10 @@ onUnmounted(() => {
 }
 /* 系统名从"标题"降为"说明"：字号、字重、颜色都退一档，字距拉开 */
 .brand-txt strong {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 1.6px;
-  color: var(--text-muted);
+  letter-spacing: 1.2px;
+  color: var(--text-2);
   white-space: nowrap;
   transition: color 0.15s;
 }
@@ -1275,14 +1275,14 @@ onUnmounted(() => {
 .top-tab {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 38px;
-  padding: 0 16px;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -1294,10 +1294,10 @@ onUnmounted(() => {
   color: var(--text);
 }
 .top-tab.active {
-  background: rgba(37, 99, 235, 0.1);
+  background: var(--primary-soft);
   color: var(--primary);
   font-weight: 600;
-  border-color: rgba(37, 99, 235, 0.35);
+  border-color: var(--primary-soft);
 }
 .top-tab.active svg {
   color: var(--primary);
@@ -1307,31 +1307,31 @@ onUnmounted(() => {
 .topnav-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .status-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 12px;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-2);
   white-space: nowrap;
 }
 .act-btn {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: transparent;
   color: var(--text-2);
   cursor: pointer;
   padding: 0;
@@ -1339,7 +1339,7 @@ onUnmounted(() => {
 }
 .act-btn:hover {
   color: var(--primary);
-  border-color: var(--primary);
+  border-color: var(--border);
   background: var(--surface-3);
 }
 .act-btn.active {
@@ -1353,21 +1353,21 @@ onUnmounted(() => {
   height: 8px;
   border-radius: 50%;
   background: var(--text-muted);
-  box-shadow: 0 0 0 3px transparent;
+  box-shadow: 0 0 0 2px transparent;
   flex-shrink: 0;
   transition: all 0.3s;
 }
 .dot.on {
   background: var(--success);
-  box-shadow: 0 0 0 3px var(--success-soft);
+  box-shadow: 0 0 0 2px var(--success-soft);
 }
 .dot.off {
   background: var(--danger);
-  box-shadow: 0 0 0 3px var(--danger-soft);
+  box-shadow: 0 0 0 2px var(--danger-soft);
 }
 .dot.checking {
   background: var(--warning);
-  box-shadow: 0 0 0 3px var(--warning-soft);
+  box-shadow: 0 0 0 2px var(--warning-soft);
   animation: pulse-dot 1s infinite;
 }
 @keyframes pulse-dot {
@@ -1376,19 +1376,19 @@ onUnmounted(() => {
 }
 
 .clock {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-2);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  padding: 3px 10px;
-  border-radius: 999px;
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .clock-date {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 .clock-time {
   display: flex;
@@ -1438,19 +1438,19 @@ onUnmounted(() => {
   background: var(--surface-2);
 }
 .user-avatar {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary), #38bdf8);
+  background: linear-gradient(135deg, var(--primary), var(--accent));
   color: #fff;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   flex-shrink: 0;
-  border: 2px solid var(--surface);
-  box-shadow: 0 2px 6px rgba(2, 8, 23, 0.2);
+  border: 1px solid var(--surface);
+  box-shadow: none;
 }
 .user-avatar.lg {
   width: 40px;
@@ -1462,12 +1462,12 @@ onUnmounted(() => {
   top: calc(100% + 8px);
   right: 0;
   z-index: 59;
-  width: 138px;
+  width: 170px;
   padding: 5px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.14);
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1501,12 +1501,12 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
+  padding: 6px 10px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: 12px;
   font-family: inherit;
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
@@ -1538,27 +1538,27 @@ onUnmounted(() => {
   color: var(--text-2);
 }
 .pwd-field input {
-  height: 38px;
-  padding: 0 12px;
+  height: 34px;
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-family: inherit;
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .pwd-field input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
+  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 .pwd-tip {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font-size: 12.5px;
 }
 .pwd-tip.error {
@@ -1578,13 +1578,13 @@ onUnmounted(() => {
   margin-top: 2px;
 }
 .pwd-btn {
-  height: 36px;
-  padding: 0 18px;
+  height: 32px;
+  padding: 0 16px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border-radius: 9px;
-  font-size: 13px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -1620,15 +1620,15 @@ onUnmounted(() => {
 
 /* ===== 面包屑 ===== */
 .crumbbar {
-  height: 34px;
+  height: 30px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 22px;
+  padding: 0 18px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .crumb-root {
   color: var(--text-muted);
@@ -1647,8 +1647,8 @@ onUnmounted(() => {
 /* 面包屑里的分屏窗格标签 */
 .pane-label {
   cursor: pointer;
-  padding: 2px 8px;
-  border-radius: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
   transition: all 0.15s;
   border: 1px solid transparent;
 }
@@ -1664,7 +1664,7 @@ onUnmounted(() => {
 /* 二级菜单项上的 L/R 指示器 */
 .nav-pane-dot {
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 600;
   width: 20px;
   height: 18px;
   display: flex;
@@ -1694,16 +1694,16 @@ onUnmounted(() => {
 
 /* ===== 侧边二级菜单 ===== */
 .sidebar {
-  width: 196px;
+  width: 190px;
   flex-shrink: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px 10px 20px;
+  padding: 10px 8px 16px;
   border-right: 1px solid var(--border);
   background: var(--surface-2);
 }
 .sidebar-group {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .sidebar-group:last-child {
   margin-bottom: 0;
@@ -1712,9 +1712,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 8px 7px;
-  font-size: 11px;
-  font-weight: 700;
+  padding: 0 8px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
   letter-spacing: 0.8px;
   color: var(--text-muted);
 }
@@ -1722,15 +1722,15 @@ onUnmounted(() => {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 6px 9px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   text-align: left;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -1740,8 +1740,8 @@ onUnmounted(() => {
   color: var(--text);
 }
 .sidebar-item.active {
-  background: rgba(37, 99, 235, 0.1);
-  border-color: rgba(37, 99, 235, 0.3);
+  background: var(--primary-soft);
+  border-color: var(--primary-soft);
   color: var(--primary);
   font-weight: 600;
 }
@@ -1761,9 +1761,9 @@ onUnmounted(() => {
 .sidebar-pane-dot {
   flex-shrink: 0;
   font-size: 9.5px;
-  font-weight: 700;
+  font-weight: 600;
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: var(--primary);
   color: #fff;
 }
@@ -1781,11 +1781,11 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text-2);
   cursor: pointer;
@@ -1798,8 +1798,8 @@ onUnmounted(() => {
 .sidebar-toggle:hover {
   color: #fff;
   border-color: var(--primary);
-  background: linear-gradient(135deg, #2563eb, #38bdf8);
-  box-shadow: 0 3px 12px var(--primary-soft);
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+  box-shadow: var(--shadow-sm);
 }
 .sidebar-toggle:hover svg {
   transform: scale(1.12);
@@ -1809,7 +1809,7 @@ onUnmounted(() => {
 }
 /* 收起态：主色描边提示当前侧边栏已收起 */
 .sidebar-toggle.collapsed {
-  border-color: rgba(37, 99, 235, 0.35);
+  border-color: var(--primary-soft);
   color: var(--primary);
 }
 /* 尊重系统减弱动效设置 */
@@ -1825,7 +1825,7 @@ onUnmounted(() => {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: 18px 22px;
+  padding: 14px 18px;
   /* 内容超宽/超高时出现滚动条可拖动查看（如库位网格视图在窄视口下会超出内容区） */
   overflow: auto;
 }
@@ -1836,19 +1836,19 @@ onUnmounted(() => {
 }
 .page-slide-enter-active {
   transition:
-    opacity 0.24s cubic-bezier(0.22, 0.61, 0.36, 1),
-    transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+    opacity 0.16s cubic-bezier(0.22, 0.61, 0.36, 1),
+    transform 0.16s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .page-slide-leave-active {
-  transition: opacity 0.14s ease-in, transform 0.14s ease-in;
+  transition: opacity 0.12s ease-in, transform 0.12s ease-in;
 }
 .page-slide-enter-from {
   opacity: 0;
-  transform: translateX(-24px);
+  transform: translateX(-12px);
 }
 .page-slide-leave-to {
   opacity: 0;
-  transform: translateX(12px);
+  transform: translateX(8px);
 }
 @media (prefers-reduced-motion: reduce) {
   .page-slide-enter-active,
@@ -1873,17 +1873,17 @@ onUnmounted(() => {
   min-width: 0;
   /* 分屏后栏宽减半，库位网格等宽内容会超出栏宽，需允许横向滚动查看全貌 */
   overflow: auto;
-  padding: 18px;
+  padding: 14px;
   transition: border-color 0.15s;
-  border: 2px solid transparent;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
 }
 .split-pane.focused {
-  border-color: var(--primary);
+  border-color: var(--primary-soft);
   background: var(--primary-soft);
 }
 .split-divider {
-  width: 12px;
+  width: 8px;
   flex-shrink: 0;
   cursor: col-resize;
   display: flex;
@@ -1897,8 +1897,8 @@ onUnmounted(() => {
   background: var(--primary);
 }
 .divider-handle {
-  width: 3px;
-  height: 40px;
+  width: 2px;
+  height: 32px;
   border-radius: 2px;
   background: var(--text-muted);
   transition: background 0.15s;
@@ -1931,7 +1931,7 @@ onUnmounted(() => {
 @media (max-width: 900px) {
   /* ---- 顶栏收纳：只留 logo + 3 个一级 tab + 头像 + 汉堡 ---- */
   .topnav {
-    height: 54px;
+    height: 48px;
     gap: 8px;
     padding: 0 12px;
   }
@@ -1995,7 +1995,7 @@ onUnmounted(() => {
     padding: 14px 10px 20px !important;
     border-right: 1px solid var(--border) !important;
     background: var(--surface);
-    box-shadow: 0 10px 44px rgba(2, 8, 23, 0.4);
+    box-shadow: var(--shadow-lg);
     transform: translateX(-104%);
     transition: transform 0.22s ease;
   }
@@ -2033,7 +2033,7 @@ onUnmounted(() => {
   flex-direction: column;
   background: var(--surface);
   border-left: 1px solid var(--border);
-  box-shadow: -10px 0 44px rgba(2, 8, 23, 0.35);
+  box-shadow: var(--shadow-lg);
   transform: translateX(104%);
   transition: transform 0.22s ease;
   overflow-y: auto;
@@ -2043,18 +2043,18 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--text);
 }
 .tools-x {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -2070,12 +2070,12 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px;
+  padding: 10px;
   border: none;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-family: inherit;
   text-align: left;
   cursor: pointer;

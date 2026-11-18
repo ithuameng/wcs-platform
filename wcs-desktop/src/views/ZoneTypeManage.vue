@@ -460,27 +460,26 @@ onMounted(fetchList);
   cursor: default;
 }
 .stat-card:hover {
-  border-color: var(--primary);
-  box-shadow: 0 2px 12px rgba(37, 99, 235, 0.08);
-  transform: translateY(-1px);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
 }
 .stat-icon-wrap {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
-.stat-icon-wrap.total    { background: #e0ebff; color: #2563eb; }
-.stat-icon-wrap.buffer   { background: #fef3c7; color: #d97706; }
-.stat-icon-wrap.dock     { background: #dbeafe; color: #1d4ed8; }
-.stat-icon-wrap.storage  { background: #d1fae5; color: #15803d; }
-.stat-icon-wrap.enabled  { background: #dcfce7; color: #16a34a; }
-.stat-icon-wrap.disabled { background: #f3f4f6; color: #9ca3af; }
+.stat-icon-wrap.total    { background: var(--primary-soft); color: var(--primary); }
+.stat-icon-wrap.buffer   { background: var(--warning-soft); color: var(--warning); }
+.stat-icon-wrap.dock     { background: var(--info-soft); color: var(--info); }
+.stat-icon-wrap.storage  { background: var(--success-soft); color: var(--success); }
+.stat-icon-wrap.enabled  { background: var(--success-soft); color: var(--success); }
+.stat-icon-wrap.disabled { background: var(--surface-3); color: var(--text-muted); }
 .stat-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.stat-num { font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.2; }
+.stat-num { font-size: 19px; font-weight: 600; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stat-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 
 /* ==================== 工具栏 ==================== */

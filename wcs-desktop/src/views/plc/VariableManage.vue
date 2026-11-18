@@ -1032,7 +1032,7 @@ const historyOption = computed(() => {
   border: 1px solid var(--border);
   background: var(--surface-2);
 }
-.stat .num { font-size: 20px; font-weight: 700; font-family: var(--mono); color: var(--text); }
+.stat .num { font-size: 19px; font-weight: 600; font-family: var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
 .stat.s-poll .num { color: var(--primary); }
 .stat .lbl { font-size: 12px; color: var(--text-2); }
 
@@ -1107,7 +1107,7 @@ const historyOption = computed(() => {
 .rw.READ_WRITE .dot { background: var(--success); }
 
 .switch {
-  width: 34px; height: 18px; border-radius: 999px; border: 1px solid var(--border-strong);
+  width: 34px; height: 18px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--surface-3); position: relative; cursor: pointer; transition: all 0.2s; padding: 0;
 }
 .switch .knob {

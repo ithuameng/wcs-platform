@@ -142,18 +142,18 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 36px;
-  padding: 5px 11px;
+  min-height: 30px;
+  padding: 4px 10px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  border-radius: var(--radius);
+  background: var(--surface-2);
   color: var(--text);
-  font-size: 13px;
+  font-size: 12.5px;
   font-family: inherit;
   cursor: pointer;
   text-align: left;
   box-sizing: border-box;
-  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
 }
 .ds-trigger:hover:not(:disabled) {
   border-color: var(--text-muted);
@@ -164,7 +164,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
 }
 .ds.open .ds-trigger {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
+  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
 /* 多选胶囊标签 */
@@ -202,7 +202,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
 }
 .ds-tag-x:hover {
   opacity: 1;
-  background: rgba(37, 99, 235, 0.14);
+  background: var(--primary-soft);
 }
 
 /* 单选内容 */
@@ -261,10 +261,10 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
   min-width: 100%;
   z-index: 300;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-md);
-  padding: 4px;
+  padding: 3px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -275,10 +275,10 @@ onBeforeUnmount(() => document.removeEventListener("click", onDocClick));
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
-  border-radius: 7px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--text-2);
   transition: background 0.12s, color 0.12s;
 }

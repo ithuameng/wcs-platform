@@ -627,7 +627,7 @@ onMounted(refresh);
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 5px 8px;
   font-size: 13px;
   outline: none;
@@ -641,7 +641,7 @@ onMounted(refresh);
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 5px 8px;
   font-size: 13px;
   outline: none;
@@ -657,7 +657,7 @@ onMounted(refresh);
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 7px 10px;
   font-size: 13px;
   outline: none;
@@ -687,8 +687,8 @@ onMounted(refresh);
   gap: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
-  color: var(--text-2, #475569);
-  border-radius: 999px;
+  color: var(--text-2);
+  border-radius: var(--radius-sm);
   padding: 5px 11px;
   font-size: 12px;
   cursor: pointer;
@@ -744,10 +744,10 @@ onMounted(refresh);
 
 .offline-bar {
   background: var(--warning-soft);
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
   color: var(--warning);
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 13px;
 }
 
@@ -755,7 +755,7 @@ onMounted(refresh);
   flex: 1;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 .table {
@@ -854,7 +854,7 @@ onMounted(refresh);
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   color: var(--text-2);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 7px 12px;
   font-size: 13px;
   cursor: pointer;
@@ -924,7 +924,7 @@ onMounted(refresh);
 }
 .steps-wrap {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   overflow: auto;
 }
 .steps-table {
@@ -1026,10 +1026,9 @@ onMounted(refresh);
 }
 .toast {
   padding: 10px 16px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   font-size: 13px;
   color: #fff;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   min-width: 160px;
 }
 .toast.ok {

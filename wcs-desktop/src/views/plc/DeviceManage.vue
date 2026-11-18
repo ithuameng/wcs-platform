@@ -636,10 +636,11 @@ async function applyGroup() {
   background: var(--surface-2);
 }
 .stat .num {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 19px;
+  font-weight: 600;
   font-family: var(--mono);
   color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .stat.s-on .num { color: var(--success); }
 .stat .lbl {

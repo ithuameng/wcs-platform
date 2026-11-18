@@ -972,7 +972,7 @@ function demoData(): OrderPoolSnapshot {
 }
 .prewarm-bar b {
   color: var(--info);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .layout {
@@ -1014,25 +1014,27 @@ function demoData(): OrderPoolSnapshot {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-  padding: 12px 10px;
+  padding: 10px;
   text-align: center;
+  transition: background 0.12s, border-color 0.12s;
 }
 .kpi.clickable {
   cursor: pointer;
 }
 .kpi.clickable:hover {
-  border-color: var(--primary);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
 }
 .kpi-current {
   border-color: var(--primary);
   background: var(--primary-soft);
 }
 .kpi-num {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 19px;
+  font-weight: 600;
   color: var(--text-1);
   font-family: var(--mono);
+  letter-spacing: -0.01em;
 }
 .kpi-num.ok {
   color: var(--success);
@@ -1072,23 +1074,25 @@ function demoData(): OrderPoolSnapshot {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface);
   cursor: pointer;
   font-size: 12px;
   color: var(--text-2);
-  transition: all 0.12s;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
 .chip:hover {
-  border-color: var(--primary);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
 }
 .chip.active {
   background: var(--primary-soft);
   border-color: var(--primary);
   color: var(--primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 .c-dot {
   width: 8px;
@@ -1099,7 +1103,7 @@ function demoData(): OrderPoolSnapshot {
   font-family: var(--mono);
   font-size: 11px;
   background: var(--surface-3);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   padding: 0 6px;
   color: var(--text-2);
 }
@@ -1123,17 +1127,21 @@ function demoData(): OrderPoolSnapshot {
   color: var(--text-muted);
 }
 .search input {
-  padding: 6px 10px 6px 28px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  height: 30px;
+  padding: 0 10px 0 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
   color: var(--text-1);
-  font-size: 13px;
+  font-size: 12.5px;
+  font-family: inherit;
   width: 200px;
   outline: none;
+  transition: border-color 0.12s, box-shadow 0.12s;
 }
 .search input:focus {
   border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 
 /* 表格 */
@@ -1170,12 +1178,14 @@ function demoData(): OrderPoolSnapshot {
   flex-wrap: wrap;
 }
 .th-tools select {
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
   color: var(--text-1);
   font-size: 12px;
+  font-family: inherit;
   outline: none;
 }
 .last-update {
@@ -1195,14 +1205,15 @@ function demoData(): OrderPoolSnapshot {
 .tbl {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .tbl th {
   text-align: center;
   vertical-align: middle;
-  padding: 9px 10px;
-  color: var(--text-muted);
-  font-weight: 600;
+  padding: 8px 10px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
   position: sticky;
@@ -1443,11 +1454,12 @@ function demoData(): OrderPoolSnapshot {
   justify-content: center;
 }
 .ring-num {
-  font-size: 28px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 600;
   color: var(--text-1);
   font-family: var(--mono);
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 .ring-num.muted {
   color: var(--text-muted);
@@ -1508,9 +1520,10 @@ function demoData(): OrderPoolSnapshot {
 }
 .stat-val {
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   font-family: var(--mono);
   color: var(--text-1);
+  font-variant-numeric: tabular-nums;
 }
 .stat-val.ok {
   color: var(--success);
@@ -1545,7 +1558,7 @@ function demoData(): OrderPoolSnapshot {
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background 0.12s;
   position: relative;
@@ -1616,7 +1629,7 @@ function demoData(): OrderPoolSnapshot {
   display: inline-block;
   font-size: 10px;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--warning);
   color: #fff;
   font-weight: 600;
@@ -1627,7 +1640,7 @@ function demoData(): OrderPoolSnapshot {
   display: inline-block;
   font-size: 10px;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--info);
   color: #fff;
   font-weight: 600;
@@ -1638,7 +1651,7 @@ function demoData(): OrderPoolSnapshot {
   display: inline-block;
   font-size: 10px;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--text-muted);
   color: #fff;
   font-weight: 600;
@@ -1727,7 +1740,7 @@ function demoData(): OrderPoolSnapshot {
   justify-content: center;
   gap: 6px;
   padding: 8px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   border: 1px solid var(--primary);
   background: var(--primary);
   color: #fff;
@@ -1809,7 +1822,7 @@ function demoData(): OrderPoolSnapshot {
   min-width: 200px;
   max-width: 340px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-md);

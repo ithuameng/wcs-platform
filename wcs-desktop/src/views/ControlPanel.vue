@@ -286,7 +286,7 @@ onMounted(() => { fetchData(); });
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 .card.warn { border-color: var(--warning); }
@@ -317,9 +317,9 @@ onMounted(() => { fetchData(); });
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 16px;
-  border-radius: 10px;
-  border: 2px solid var(--border);
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text-muted);
   font-size: 14px;
@@ -342,9 +342,9 @@ onMounted(() => { fetchData(); });
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: var(--surface-3);
-  border-radius: 8px;
-  padding: 12px 14px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 10px 12px;
 }
 .meta-row {
   display: flex;
@@ -370,7 +370,7 @@ onMounted(() => { fetchData(); });
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--danger);
   color: #fff;
   font-size: 12px;
@@ -385,7 +385,7 @@ onMounted(() => { fetchData(); });
   align-items: center;
   gap: 6px;
   padding: 8px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
@@ -404,7 +404,7 @@ onMounted(() => { fetchData(); });
   flex-direction: column;
   gap: 6px;
   background: var(--danger-soft);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 10px 12px;
   max-height: 140px;
   overflow-y: auto;
@@ -415,18 +415,19 @@ onMounted(() => { fetchData(); });
   gap: 10px;
   font-size: 12px;
 }
-.unowned-code { color: var(--danger); font-weight: 700; }
+.unowned-code { color: var(--danger); font-weight: 600; }
 .unowned-zone { color: var(--text-muted); }
 .unowned-pallet { margin-left: auto; color: var(--text-muted); }
 
-.val-red { color: var(--danger); font-weight: 700; }
-.val-amber { color: var(--warning); font-weight: 700; }
+.val-red { color: var(--danger); font-weight: 600; }
+.val-amber { color: var(--warning); font-weight: 600; }
 
 /* ====== DB ====== */
 .db-count {
-  font-size: 40px;
-  font-weight: 800;
+  font-size: 36px;
+  font-weight: 600;
   color: var(--success);
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   display: flex;
   align-items: baseline;
