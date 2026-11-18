@@ -3240,7 +3240,8 @@ function genMock(): Position[] {
 .grid-view.scaling .cell.cross-hl {
   animation: none !important;
 }
-/* 巷道分隔 - 窄通道带：暗底 + 居中巷道号，强化"排—巷道—排"空间结构 */
+/* 巷道分隔 - 窄通道带：颜色整体后退（底色 6%、文字混入 muted），结构靠双虚线表达；
+   color-mix 派生让明暗模式共用一套规则，暗色下不再形成横贯的亮紫带 */
 .aisle-sep {
   grid-column: 1 / -1;
   display: flex;
@@ -3249,15 +3250,21 @@ function genMock(): Position[] {
   height: 20px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, transparent, var(--info-soft) 10%, var(--info-soft) 90%, transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--info) 6%, transparent) 10%,
+    color-mix(in srgb, var(--info) 6%, transparent) 90%,
+    transparent
+  );
   border-top: 1px dashed var(--border);
   border-bottom: 1px dashed var(--border);
-  color: var(--info);
+  color: color-mix(in srgb, var(--info) 65%, var(--text-muted));
 }
 .aisle-sep-line {
   flex: 1;
   height: 0;
-  border-bottom: 1px dashed var(--border-strong);
+  border-bottom: 1px dashed var(--border);
 }
 .aisle-sep-text {
   font-family: var(--font-mono);
