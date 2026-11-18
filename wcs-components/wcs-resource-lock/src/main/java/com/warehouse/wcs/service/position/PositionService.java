@@ -1180,17 +1180,6 @@ public class PositionService implements PositionRollback {
     private static final int DB_SYNC_MAX_RETRIES = 3;
     private static final long[] DB_SYNC_BACKOFF_MS = {100, 300, 500};
 
-    /** DB 同步失败累计次数（供监控用，复位后归零） */
-    private volatile long dbSyncFailCount = 0;
-
-    public long getDbSyncFailCount() {
-        return dbSyncFailCount;
-    }
-
-    public void resetDbSyncFailCount() {
-        this.dbSyncFailCount = 0;
-    }
-
     private void syncStateToDb(Position pos) {
         Exception lastEx = null;
         for (int attempt = 1; attempt <= DB_SYNC_MAX_RETRIES; attempt++) {
@@ -1219,8 +1208,7 @@ public class PositionService implements PositionRollback {
                 }
             }
         }
-        // 所有重试均失败 → 告警升级
-        dbSyncFailCount++;
+        // 所有重试均失败 → 告警升级（error 日志）
         log.error("[DB双写不一致] 仓位 {} 同步失败（已重试{}次）: state={}, lockedBy={}, lockedAt={}, pallet={}, preLockState={} — {}",
                 pos.getPositionCode(), DB_SYNC_MAX_RETRIES,
                 pos.getState(), pos.getLockedByTask(), pos.getLockedAt(),

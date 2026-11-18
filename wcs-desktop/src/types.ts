@@ -498,7 +498,6 @@ export interface ReplenishStatus {
 export interface ControlStatus {
   replenish: ReplenishStatus;
   agv: AgvStatus[];
-  dbSyncFailCount: number;
 }
 
 // ===== 无主锁巡检 =====

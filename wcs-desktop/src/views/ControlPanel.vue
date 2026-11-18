@@ -3,9 +3,7 @@ import { ref, computed, onMounted } from "vue";
 import {
   RefreshCw,
   Power,
-  AlertTriangle,
   Circle,
-  ArrowDownUp,
   Settings2,
   ShieldAlert,
 } from "lucide-vue-next";
@@ -34,7 +32,6 @@ const ulcScanning = ref(false);
 const replenish = computed(() => data.value?.replenish ?? { enabled: false, threshold: 0, intervalSec: 0 });
 /** 自动补空架卡片：存在激活场景且未开启"无移动空架"(固定支架模式) 时才显示 */
 const showReplenish = computed(() => !!activeScene.value && !activeScene.value.noRackMode);
-const dbSyncFail = computed(() => data.value?.dbSyncFailCount ?? 0);
 const unownedCount = computed(() => ulc.value?.unownedCount ?? 0);
 const unownedLocks = computed(() => ulc.value?.unownedLocks ?? []);
 
@@ -66,7 +63,6 @@ function demoData(): ControlStatus {
   return {
     replenish: { enabled: true, threshold: 3, intervalSec: 30 },
     agv: [],
-    dbSyncFailCount: 0,
   };
 }
 
@@ -127,100 +123,49 @@ onMounted(() => { fetchData(); });
 
 <template>
   <div class="ctrl-root">
-    <!-- ====== 卡片区 ====== -->
-    <div class="card-grid">
+    <!-- ====== 设置面板：左说明 + 右操作 ====== -->
+    <div class="panel">
 
       <!-- 自动补空架（仅当存在场景且未配置"无移动空架"时显示） -->
-      <div v-if="showReplenish" class="card card-replenish">
-        <div class="card-head">
-          <Settings2 :size="18" />
-          <span>自动补空架</span>
+      <div v-if="showReplenish" class="sec">
+        <div class="sec-info">
+          <div class="sec-name">
+            <Settings2 :size="14" />
+            自动补空架
+          </div>
+          <p class="sec-desc">
+            入库缓存区空闲架数低于 <b>{{ replenish.threshold }}</b> 个时，每
+            <b>{{ replenish.intervalSec }}</b> 秒自动生成补空架任务
+          </p>
         </div>
-        <div class="card-body">
-          <div class="toggle-row">
-            <button
-              class="toggle"
-              :class="{ on: replenish.enabled, busy: toggling }"
-              :disabled="toggling"
-              @click="doToggleReplenish"
-            >
-              <span class="toggle-knob">
-                <Power v-if="replenish.enabled" :size="13" />
-                <Circle v-else :size="13" />
-              </span>
-              <span class="toggle-label">{{ replenish.enabled ? '已开启' : '已关闭' }}</span>
-            </button>
-          </div>
-          <div class="replenish-meta">
-            <div class="meta-row">
-              <span class="meta-lbl">检测阈值</span>
-              <span class="meta-val">{{ replenish.threshold }} 个空架</span>
-            </div>
-            <div class="meta-row">
-              <span class="meta-lbl">检测间隔</span>
-              <span class="meta-val">{{ replenish.intervalSec }} 秒</span>
-            </div>
-            <div class="meta-hint">
-              <ArrowDownUp :size="12" />
-              入库缓存区空闲架数 &lt; 阈值时自动生成补空架任务
-            </div>
-          </div>
+        <div class="sec-actions">
+          <button
+            class="toggle"
+            :class="{ on: replenish.enabled, busy: toggling }"
+            :disabled="toggling"
+            @click="doToggleReplenish"
+          >
+            <span class="toggle-knob">
+              <Power v-if="replenish.enabled" :size="12" />
+              <Circle v-else :size="12" />
+            </span>
+            <span class="toggle-label">{{ replenish.enabled ? '已开启' : '已关闭' }}</span>
+          </button>
         </div>
       </div>
 
       <!-- 无主锁巡检 -->
-      <div class="card card-unowned" :class="{ warn: unownedCount > 0 }">
-        <div class="card-head">
-          <ShieldAlert :size="18" />
-          <span>无主锁巡检</span>
-          <span v-if="unownedCount > 0" class="head-badge">{{ unownedCount }}</span>
-        </div>
-        <div class="card-body">
-          <div class="toggle-row">
-            <button
-              class="toggle"
-              :class="{ on: ulc?.enabled, busy: ulcToggling }"
-              :disabled="ulcToggling || !ulc"
-              @click="doToggleUnownedLockCheck"
-            >
-              <span class="toggle-knob">
-                <Power v-if="ulc?.enabled" :size="13" />
-                <Circle v-else :size="13" />
-              </span>
-              <span class="toggle-label">{{ ulc?.enabled ? '已开启' : '已关闭' }}</span>
-            </button>
-            <button
-              class="btn-scan"
-              :disabled="ulcScanning || !ulc"
-              title="立即执行一次巡检（不受开关限制）"
-              @click="doScanUnownedLock"
-            >
-              <RefreshCw :size="13" :class="{ spinning: ulcScanning }" />
-              {{ ulcScanning ? '巡检中' : '立即巡检' }}
-            </button>
+      <div class="sec" :class="{ warn: unownedCount > 0 }">
+        <div class="sec-info">
+          <div class="sec-name">
+            <ShieldAlert :size="14" />
+            无主锁巡检
+            <span v-if="unownedCount > 0" class="head-badge">{{ unownedCount }}</span>
           </div>
-
-          <div class="ulc-meta">
-            <div class="meta-row">
-              <span class="meta-lbl">当前无主锁</span>
-              <span class="meta-val" :class="{ 'val-red': unownedCount > 0 }">{{ unownedCount }} 个</span>
-            </div>
-            <div class="meta-row">
-              <span class="meta-lbl">检测间隔</span>
-              <span class="meta-val">{{ ulc?.intervalSec ?? '-' }} 秒</span>
-            </div>
-            <div class="meta-row">
-              <span class="meta-lbl">自动恢复</span>
-              <span class="meta-val" :class="{ 'val-amber': ulc && !ulc.autoRecover }">
-                {{ ulc?.autoRecover ? '已开启' : '关闭（仅告警）' }}
-              </span>
-            </div>
-            <div class="meta-row">
-              <span class="meta-lbl">恢复条件</span>
-              <span class="meta-val">{{ ulc?.recoverOnlyWhenBlocked ? '仅阻塞业务时' : '发现即恢复' }}</span>
-            </div>
-          </div>
-
+          <p class="sec-desc">
+            每 <b>{{ ulc?.intervalSec ?? '-' }}</b> 秒检测「锁定但无任务持有」的库位并自动恢复；
+            当前无主锁 <b :class="{ 'val-red': unownedCount > 0 }">{{ unownedCount }}</b> 个
+          </p>
           <div v-if="unownedCount > 0" class="unowned-list">
             <div v-for="p in unownedLocks" :key="p.code" class="unowned-item">
               <span class="unowned-code">{{ p.code }}</span>
@@ -228,33 +173,29 @@ onMounted(() => { fetchData(); });
               <span class="unowned-pallet">{{ p.palletCode || '无托盘' }}</span>
             </div>
           </div>
-
-          <div class="meta-hint">
-            <ShieldAlert :size="12" />
-            状态为「锁定」但有任务持有的库位会导致编排永久卡死，巡检将自动检测并恢复
-          </div>
         </div>
-      </div>
-
-      <!-- DB 双写监控 -->
-      <div class="card card-db" :class="{ warn: dbSyncFail > 0 }">
-        <div class="card-head">
-          <AlertTriangle :size="18" />
-          <span>DB 双写监控</span>
-        </div>
-        <div class="card-body">
-          <div class="db-count" :class="{ fail: dbSyncFail > 0 }">
-            {{ dbSyncFail }}
-            <span class="db-unit">次失败</span>
-          </div>
-          <div class="db-hint">
-            <template v-if="dbSyncFail === 0">
-              <Circle :size="10" class="c-green" /> 库位状态内存 ↔ 数据库同步正常
-            </template>
-            <template v-else>
-              <AlertTriangle :size="10" class="c-red" /> 存在 {{ dbSyncFail }} 次双写失败，建议排查
-            </template>
-          </div>
+        <div class="sec-actions">
+          <button
+            class="btn-scan"
+            :disabled="ulcScanning || !ulc"
+            title="立即执行一次巡检（不受开关限制）"
+            @click="doScanUnownedLock"
+          >
+            <RefreshCw :size="12" :class="{ spinning: ulcScanning }" />
+            {{ ulcScanning ? '巡检中' : '立即巡检' }}
+          </button>
+          <button
+            class="toggle"
+            :class="{ on: ulc?.enabled, busy: ulcToggling }"
+            :disabled="ulcToggling || !ulc"
+            @click="doToggleUnownedLockCheck"
+          >
+            <span class="toggle-knob">
+              <Power v-if="ulc?.enabled" :size="12" />
+              <Circle v-else :size="12" />
+            </span>
+            <span class="toggle-label">{{ ulc?.enabled ? '已开启' : '已关闭' }}</span>
+          </button>
         </div>
       </div>
 
@@ -267,62 +208,69 @@ onMounted(() => { fetchData(); });
 .ctrl-root {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  align-items: flex-start;
 }
 
 .spinning { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ====== 卡片网格 ====== */
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
-}
-@media (max-width: 900px) {
-  .card-grid { grid-template-columns: 1fr; }
-}
-
-.card {
+/* ====== 设置面板：Linear 设置页式分段列表 ====== */
+.panel {
+  width: min(660px, 100%);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
 }
-.card.warn { border-color: var(--warning); }
-.card-head {
+
+.sec {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 16px;
+}
+.sec + .sec { border-top: 1px solid var(--border); }
+.sec.warn { border-left: 2px solid var(--danger); }
+
+.sec-info {
+  flex: 1;
+  min-width: 0;
+}
+.sec-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.sec-name svg { color: var(--text-muted); flex-shrink: 0; }
+.sec-desc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+.sec-desc b { color: var(--text); font-weight: 600; }
+
+.sec-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--text);
-  background: var(--surface-2);
-}
-.card-body {
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  flex-shrink: 0;
 }
 
-/* ====== 补空架开关 ====== */
-.toggle-row {
-  display: flex;
-  align-items: center;
-}
+/* ====== 开关（紧凑版） ====== */
 .toggle {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
+  gap: 7px;
+  padding: 5px 11px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: 0.2s;
@@ -337,59 +285,30 @@ onMounted(() => { fetchData(); });
 .toggle-knob { display: flex; }
 .toggle-label { white-space: nowrap; }
 
-.replenish-meta,
-.ulc-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: var(--surface-2);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-}
-.meta-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-}
-.meta-lbl { color: var(--text-muted); }
-.meta-val { color: var(--text); font-weight: 600; }
-.meta-hint {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  line-height: 1.5;
-  padding-top: 4px;
-  border-top: 1px dashed var(--border);
-}
-
 /* ====== 无主锁巡检 ====== */
 .head-badge {
-  margin-left: auto;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   border-radius: var(--radius-sm);
   background: var(--danger);
   color: #fff;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .btn-scan {
-  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
+  padding: 5px 11px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
   transition: 0.2s;
 }
@@ -399,14 +318,16 @@ onMounted(() => { fetchData(); });
 }
 .btn-scan:disabled { opacity: 0.6; cursor: wait; }
 
+/* 告警列表：说明句下方展开 */
 .unowned-list {
+  margin-top: 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   background: var(--danger-soft);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  max-height: 140px;
+  padding: 8px 10px;
+  max-height: 120px;
   overflow-y: auto;
 }
 .unowned-item {
@@ -422,27 +343,10 @@ onMounted(() => { fetchData(); });
 .val-red { color: var(--danger); font-weight: 600; }
 .val-amber { color: var(--warning); font-weight: 600; }
 
-/* ====== DB ====== */
-.db-count {
-  font-size: 36px;
-  font-weight: 600;
-  color: var(--success);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+/* 窄屏：操作件退到说明下方 */
+@media (max-width: 640px) {
+  .sec { flex-direction: column; align-items: stretch; gap: 10px; }
+  .sec-actions { justify-content: flex-end; }
 }
-.db-count.fail { color: var(--danger); }
-.db-unit { font-size: 14px; font-weight: 500; color: var(--text-muted); }
-.db-hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-.c-green { color: var(--success); }
-.c-red { color: var(--danger); }
 
 </style>

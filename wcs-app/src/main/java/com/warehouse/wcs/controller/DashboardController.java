@@ -590,7 +590,6 @@ public class DashboardController {
         replenish.put("intervalSec", autoReplenishScheduler.getIntervalSec());
         resp.put("replenish", replenish);
         resp.put("agv", buildAgvList());
-        resp.put("dbSyncFailCount", positionService.getDbSyncFailCount());
         return resp;
     }
 
