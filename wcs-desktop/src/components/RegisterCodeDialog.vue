@@ -419,24 +419,32 @@ function statusText(s: RegisterCodeItem["status"]) {
   letter-spacing: 1.5px;
   color: var(--text);
 }
+/* 状态徽章：与全局 .badge 同规格（半透明语义底 + 1px 同色描边） */
 .rc-badge {
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
   white-space: nowrap;
 }
 .rc-badge.unused {
-  color: var(--success, #16a34a);
-  background: color-mix(in srgb, var(--success, #16a34a) 14%, transparent);
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
 }
 .rc-badge.used {
-  color: var(--text-muted);
+  color: var(--text-2);
   background: var(--surface-3);
+  border-color: color-mix(in srgb, var(--text-muted) 24%, transparent);
 }
 .rc-badge.expired {
   color: var(--warning);
   background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
 }
 .rc-row-exp {
   color: var(--text-muted);

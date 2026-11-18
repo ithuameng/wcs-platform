@@ -676,18 +676,17 @@ if (typeof window !== "undefined") {
 
 .mono { font-family: "SF Mono", "Cascadia Code", "Consolas", monospace; font-size: 12.5px; }
 
-/* ====== Badge ====== */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 600;
+/* ====== Badge：基础规格统一走全局 .badge，此处只保留语义配色 ====== */
+.badge-ok {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
 }
-.badge-ok { background: rgba(34, 197, 94, 0.12); color: #16a34a; }
-.badge-fail { background: rgba(239, 68, 68, 0.12); color: #dc2626; }
+.badge-fail {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
 
 /* ====== 耗时 ====== */
 .dur { font-weight: 600; }

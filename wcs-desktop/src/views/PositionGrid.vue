@@ -2549,24 +2549,26 @@ function genMock(): Position[] {
   color: var(--text-muted, #999);
   font-size: 12.5px;
 }
+/* 统一规格：半透明语义底 + 1px 半透明同色描边 */
 .task-tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
+  padding: 1px 7px;
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
 }
 .task-tag.start {
   background: var(--primary-soft);
   color: var(--primary-600);
-  border: 1px solid var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
 }
 .task-tag.end {
   background: var(--success-soft);
   color: var(--success);
-  border: 1px solid var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
 }
 .task-tag-dot {
   width: 8px;
@@ -4006,18 +4008,32 @@ function genMock(): Position[] {
   font-size: 11px;
   color: var(--text-muted);
 }
+/* 优先级标签：与全局 .badge 同规格（半透明语义底 + 1px 同色描边） */
 .pool-pri {
+  display: inline-flex;
+  align-items: center;
   flex: none;
   padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
   border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
   color: var(--text-2);
   background: var(--surface-3);
+  white-space: nowrap;
 }
-.pool-pri.high { color: #b45309; background: rgba(234, 179, 8, 0.16); }
-.pool-pri.urgent { color: #b91c1c; background: rgba(239, 68, 68, 0.14); }
+.pool-pri.high {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+}
+.pool-pri.urgent {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
 .pool-meta {
   display: inline-flex;
   align-items: center;

@@ -931,15 +931,33 @@ function demoData() {
   color: var(--text-muted);
   margin-left: 8px;
 }
+/* 配置徽章：与全局 .badge 同规格（半透明语义底 + 1px 同色描边） */
 .config-badge {
+  display: inline-flex;
+  align-items: center;
   padding: 1px 7px;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: 11.5px;
   font-weight: 500;
+  line-height: 1.7;
+  white-space: nowrap;
 }
-.badge-done { background: var(--primary-soft); color: var(--primary); }
-.badge-row { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
-.badge-none { background: var(--surface-2); color: var(--text-muted); }
+.badge-done {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.badge-row {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.badge-none {
+  background: var(--surface-3);
+  color: var(--text-2);
+  border-color: color-mix(in srgb, var(--text-muted) 24%, transparent);
+}
 
 /* ===== 通道行 ===== */
 .channel-row {
@@ -988,13 +1006,17 @@ function demoData() {
   justify-content: flex-end;
 }
 .dock-tag {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
   font-family: monospace;
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--surface-3);
+  color: var(--text-2);
 }
 .dock-more {
   font-size: 11px;

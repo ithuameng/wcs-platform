@@ -764,19 +764,7 @@ onMounted(refresh);
   color: var(--text-muted);
   padding: 28px;
 }
-/* 徽章 — Linear 风格：半透明语义底 + 1px 同色描边 + 语义色文字 */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 8px;
-  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-}
+/* 徽章基础规格（尺寸/字号/描边）统一走全局 style.css 的 .badge，这里只保留语义配色 */
 .badge.s-done {
   background: var(--success-soft);
   border-color: color-mix(in srgb, var(--success) 30%, transparent);
@@ -793,7 +781,9 @@ onMounted(refresh);
   color: var(--info);
 }
 .badge.s-other {
-  color: var(--text-muted);
+  background: var(--surface-3);
+  border-color: color-mix(in srgb, var(--text-muted) 24%, transparent);
+  color: var(--text-2);
 }
 .badge.c-inbound {
   background: var(--primary-soft);
@@ -829,10 +819,14 @@ onMounted(refresh);
   color: var(--text-2);
 }
 .badge.src-wms {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
   color: var(--primary-600);
 }
 .badge.src-sys {
-  color: var(--text-muted);
+  background: var(--surface-3);
+  border-color: color-mix(in srgb, var(--text-muted) 24%, transparent);
+  color: var(--text-2);
 }
 
 .step-type.st-latent {

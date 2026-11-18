@@ -581,23 +581,55 @@ function formatTime(raw: string | null) {
   font-size: 13px;
 }
 
+/* 类型 / 状态标签：与全局 .badge 同规格（半透明语义底 + 1px 同色描边） */
 .type-chip,
 .status-chip {
   display: inline-flex;
   align-items: center;
   padding: 1px 7px;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: 11.5px;
   font-weight: 500;
+  line-height: 1.7;
+  white-space: nowrap;
 }
-.type-chip.danger { background: var(--danger-soft, rgba(220, 38, 38, 0.12)); color: var(--danger); }
-.type-chip.warn { background: var(--warning-soft, rgba(245, 158, 11, 0.15)); color: var(--warning, #f59e0b); }
-.type-chip.info { background: var(--primary-soft, rgba(59, 130, 246, 0.15)); color: var(--primary, #3b82f6); }
-.type-chip.muted { background: var(--surface-3); color: var(--text-muted); }
+.type-chip.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+.type-chip.warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+}
+.type-chip.info {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.type-chip.muted {
+  background: var(--surface-3);
+  color: var(--text-2);
+  border-color: color-mix(in srgb, var(--text-muted) 24%, transparent);
+}
 
-.status-chip.open { background: var(--danger-soft, rgba(220, 38, 38, 0.12)); color: var(--danger); }
-.status-chip.resolved { background: var(--success-soft); color: var(--success); }
-.status-chip.closed { background: var(--surface-3); color: var(--text-muted); }
+.status-chip.open {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+.status-chip.resolved {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+}
+.status-chip.closed {
+  background: var(--surface-3);
+  color: var(--text-2);
+  border-color: color-mix(in srgb, var(--text-muted) 24%, transparent);
+}
 
 /* 抽屉 */
 .drawer-mask {

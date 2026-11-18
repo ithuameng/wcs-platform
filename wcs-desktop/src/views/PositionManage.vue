@@ -1298,36 +1298,33 @@ onMounted(() => {
   font-size: 13px;
   pointer-events: none;
 }
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  border-radius: var(--radius-sm);
-  font-size: 11.5px;
-  font-weight: 500;
-}
+/* 库位状态徽章：基础规格统一走全局 .badge，此处只保留状态配色 */
 .badge.s-free {
-  background: rgba(156, 163, 175, 0.15);
-  color: var(--text-muted);
+  background: var(--surface-3);
+  color: var(--text-2);
+  border-color: color-mix(in srgb, var(--text-muted) 24%, transparent);
 }
 .badge.s-has_rack {
   background: var(--primary-soft);
   color: var(--primary-600);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
 }
 .badge.s-has_rack_goods {
   background: var(--success-soft);
   color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
 }
 .badge.s-locked {
   background: var(--warning-soft);
   color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
 }
 /* 业务锁徽章：与状态徽章用不同色系，避免被误读成"另一个状态" */
 .badge.biz {
   margin-left: 6px;
   background: var(--info-soft);
   color: var(--info);
-  border: 1px solid var(--info);
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
 }
 .btn-mini.biz-on {
   border-color: var(--info);

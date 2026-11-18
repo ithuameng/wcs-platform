@@ -596,13 +596,17 @@ onUnmounted(() => {
 }
 
 .capacity-badge {
-  padding: 4px 10px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 
 .header-actions {
@@ -1119,43 +1123,43 @@ onUnmounted(() => {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-.record-type {
-  font-size: 10px;
-  padding: 1px 6px;
+/* 类型 / 状态 / 重试标签：与全局 .badge 同规格（半透明语义底 + 1px 同色描边） */
+.record-type,
+.record-status,
+.retry-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  padding: 1px 7px;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-weight: 600;
+  white-space: nowrap;
 }
 
-.type-inbound { background: rgba(59, 130, 246, 0.12); color: var(--primary); }
-.type-outbound { background: rgba(34, 197, 94, 0.12); color: var(--success); }
-.type-replenish { background: rgba(245, 158, 11, 0.12); color: var(--warning); }
-.type-move { background: rgba(168, 85, 247, 0.12); color: var(--accent); }
-.type-unknown { background: var(--surface-card); color: var(--text-muted); }
-
-.record-status {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-}
+.type-inbound { background: var(--primary-soft); color: var(--primary); border-color: color-mix(in srgb, var(--primary) 30%, transparent); }
+.type-outbound { background: var(--success-soft); color: var(--success); border-color: color-mix(in srgb, var(--success) 30%, transparent); }
+.type-replenish { background: var(--warning-soft); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+.type-move { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.type-unknown { background: var(--surface-3); color: var(--text-2); border-color: color-mix(in srgb, var(--text-muted) 24%, transparent); }
 
 .record-status.success {
-  background: rgba(34, 197, 94, 0.12);
+  background: var(--success-soft);
   color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
 }
 
 .record-status.failed {
-  background: rgba(239, 68, 68, 0.12);
+  background: var(--danger-soft);
   color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
 }
 
 .retry-badge {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: var(--radius-sm);
-  background: rgba(245, 158, 11, 0.15);
+  background: var(--warning-soft);
   color: var(--warning);
-  font-weight: 600;
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
 }
 
 .record-path {
@@ -1586,21 +1590,24 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 10px;
-  border: 1px solid;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  border: 1px solid transparent;
+  white-space: nowrap;
 }
 
 .candidate-tag.selected {
-  background: rgba(34, 197, 94, 0.1);
-  border-color: rgba(34, 197, 94, 0.3);
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
   color: var(--success);
 }
 
 .candidate-tag.rejected {
-  background: rgba(239, 68, 68, 0.08);
-  border-color: rgba(239, 68, 68, 0.25);
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
   color: var(--danger);
 }
 

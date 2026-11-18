@@ -1201,8 +1201,12 @@ function formatTime(t?: string | null): string {
 .muted-txt { color: var(--text-muted); }
 .muted { color: var(--text-muted); }
 .chip-val {
-  font-size: 12px; padding: 1px 7px; border-radius: var(--radius-sm);
+  display: inline-flex; align-items: center;
+  font-size: 11.5px; font-weight: 500; line-height: 1.7;
+  padding: 1px 7px; border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
   background: var(--primary-soft); color: var(--primary-600);
+  white-space: nowrap;
 }
 .empty-mini {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;

@@ -455,12 +455,16 @@ onUnmounted(() => {
   color: var(--danger);
 }
 .tag-bad {
-  display: inline-block;
-  font-size: 11px;
-  padding: 0 5px;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: var(--radius-sm);
   background: var(--danger-soft);
   color: var(--danger);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
   margin-left: 4px;
   white-space: nowrap;
 }

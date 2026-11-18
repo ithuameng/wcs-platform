@@ -673,19 +673,28 @@ function totalDiffCount(): number {
 .code { font-weight: 600; }
 .diff-cnt { font-size: 12px; color: var(--text-muted); }
 .diff-row { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); align-items: flex-start; }
-.diff-tag { font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: var(--radius-sm); flex-shrink: 0; margin-top: 2px; }
-.diff-tag.add { background: var(--success-soft); color: var(--success); }
-.diff-tag.mod { background: var(--warning-soft); color: var(--warning); }
-.diff-tag.del { background: var(--surface-3); color: var(--text-muted); }
+/* 差异/变量标签：与全局 .badge 同规格（半透明语义底 + 1px 同色描边） */
+.diff-tag {
+  display: inline-flex; align-items: center;
+  font-size: 11.5px; font-weight: 500; line-height: 1.7;
+  padding: 1px 7px; border: 1px solid transparent;
+  border-radius: var(--radius-sm); flex-shrink: 0; margin-top: 2px;
+}
+.diff-tag.add { background: var(--success-soft); color: var(--success); border-color: color-mix(in srgb, var(--success) 30%, transparent); }
+.diff-tag.mod { background: var(--warning-soft); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+.diff-tag.del { background: var(--surface-3); color: var(--text-2); border-color: color-mix(in srgb, var(--text-muted) 24%, transparent); }
 .diff-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
-  font-size: 12px; padding: 1px 7px; border-radius: var(--radius-sm);
-  background: var(--surface-2); border: 1px solid var(--border);
+  display: inline-flex; align-items: center;
+  font-size: 11.5px; font-weight: 500; line-height: 1.7;
+  padding: 1px 7px; border-radius: var(--radius-sm);
+  background: var(--surface-3); border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
+  color: var(--text-2);
 }
 .chip i { font-style: normal; color: var(--text-muted); font-size: 11px; }
-.chip-add { border-color: var(--success-soft); color: var(--success); }
-.chip-mod { border-color: var(--warning-soft); color: var(--warning); }
-.chip-del { border-color: var(--border); color: var(--text-muted); text-decoration: line-through; }
+.chip-add { border-color: color-mix(in srgb, var(--success) 30%, transparent); background: var(--success-soft); color: var(--success); }
+.chip-mod { border-color: color-mix(in srgb, var(--warning) 30%, transparent); background: var(--warning-soft); color: var(--warning); }
+.chip-del { border-color: color-mix(in srgb, var(--text-muted) 24%, transparent); background: var(--surface-3); color: var(--text-2); text-decoration: line-through; }
 .diff-ok { padding: 10px 12px; color: var(--success); font-size: 13px; border-top: 1px solid var(--border); }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

@@ -1335,23 +1335,32 @@ function demoData(): OrderPoolSnapshot {
   font-weight: 600;
   margin-right: 8px;
 }
+/* 角标统一规格：半透明语义底 + 1px 同色描边 + 11.5px/500 */
 .cur-tag {
-  display: inline-block;
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+  border-radius: var(--radius-sm);
   background: var(--warning-soft);
   color: var(--warning);
   margin-left: 4px;
   font-family: var(--mono);
 }
 .silent-tag {
-  display: inline-block;
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.08);
-  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-2);
   margin-left: 4px;
   font-family: var(--mono);
 }
@@ -1614,10 +1623,15 @@ function demoData(): OrderPoolSnapshot {
   flex-shrink: 0;
 }
 .aisle-tasks {
-  display: inline-block;
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+  border-radius: var(--radius-sm);
   background: var(--warning-soft);
   color: var(--warning);
   font-family: var(--mono);
@@ -1626,35 +1640,44 @@ function demoData(): OrderPoolSnapshot {
   text-align: center;
 }
 .aisle-cur-tag {
-  display: inline-block;
-  font-size: 10px;
-  padding: 2px 6px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
   border-radius: var(--radius-sm);
-  background: var(--warning);
-  color: #fff;
-  font-weight: 600;
+  background: var(--warning-soft);
+  color: var(--warning);
   flex-shrink: 0;
   animation: aisleTagPulse 1.5s ease-in-out infinite;
 }
 .aisle-pre-tag {
-  display: inline-block;
-  font-size: 10px;
-  padding: 2px 6px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--info) 30%, transparent);
   border-radius: var(--radius-sm);
-  background: var(--info);
-  color: #fff;
-  font-weight: 600;
+  background: var(--info-soft);
+  color: var(--info);
   flex-shrink: 0;
   animation: aisleTagPulse 1.5s ease-in-out infinite;
 }
 .aisle-silent-tag {
-  display: inline-block;
-  font-size: 10px;
-  padding: 2px 6px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
   border-radius: var(--radius-sm);
-  background: var(--text-muted);
-  color: #fff;
-  font-weight: 600;
+  background: var(--surface-3);
+  color: var(--text-2);
   flex-shrink: 0;
 }
 @keyframes aisleTagPulse {
@@ -1712,25 +1735,32 @@ function demoData(): OrderPoolSnapshot {
   margin: 4px 0 0;
 }
 
-/* 标签 */
+/* 标签：与全局 .badge 同规格（半透明语义底 + 1px 同色描边） */
 .tag {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  white-space: nowrap;
 }
 .tag-primary {
   background: var(--primary-soft);
   color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
 }
 .tag-warning {
   background: var(--warning-soft);
   color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
 }
 .tag-info {
   background: var(--info-soft);
   color: var(--info);
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
 }
 
 /* 按钮 */

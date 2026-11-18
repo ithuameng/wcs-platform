@@ -384,22 +384,28 @@ function truncate(raw: string | null, max: number): string {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 结果标签：与全局 .badge 同规格（半透明语义底 + 1px 同色描边） */
 .result-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 1px 7px;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1.7;
+  white-space: nowrap;
 }
 .result-chip.ok {
   background: var(--success-soft);
   color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
 }
 .result-chip.fail {
   background: var(--danger-soft);
   color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
 }
 .empty {
   display: flex;

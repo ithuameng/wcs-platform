@@ -1839,16 +1839,22 @@ function mockAgvs(): AgvStatus[] {
   color: var(--text-muted);
 }
 .meta-tag {
-  font-size: 11px;
-  padding: 1px 6px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
   border-radius: var(--radius-sm);
   background: var(--success-soft);
   color: var(--success);
-  font-weight: 500;
+  white-space: nowrap;
 }
 .meta-tag.pending {
   background: var(--surface-3);
-  color: var(--text-muted);
+  color: var(--text-2);
+  border-color: color-mix(in srgb, var(--text-muted) 24%, transparent);
 }
 .asc-fail {
   font-size: 12px;
@@ -1865,16 +1871,7 @@ function mockAgvs(): AgvStatus[] {
   padding: 20px 0;
 }
 
-.badge-warning {
-  background: var(--warning-soft);
-  color: var(--warning);
-  border: 1px solid color-mix(in srgb, var(--warning) 25%, transparent);
-}
-.badge-success {
-  background: var(--success-soft);
-  color: var(--success);
-  border: 1px solid color-mix(in srgb, var(--success) 25%, transparent);
-}
+/* 语义徽章统一走全局 style.css 的 .badge / .badge-*（含 1px 同色描边） */
 /* ===== 移动端适配 ===== */
 @media (max-width: 900px) {
   /* 多列主体 → 纵向堆叠，任务流占满剩余高度 */

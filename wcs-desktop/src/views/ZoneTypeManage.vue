@@ -604,22 +604,30 @@ onMounted(fetchList);
 .col-code, .col-name { white-space: nowrap; }
 
 .id-badge {
-  display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-  background: var(--surface-2);
-  padding: 2px 8px;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: var(--text-2);
+  background: var(--surface-3);
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
+  border-radius: var(--radius-sm);
 }
 .zcode {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.7;
   background: var(--primary-soft);
-  padding: 3px 8px;
-  border-radius: 4px;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  border-radius: var(--radius-sm);
   color: var(--primary-600);
-  font-weight: 600;
+  font-weight: 500;
 }
 .zone-name {
   font-weight: 500;
@@ -631,12 +639,12 @@ onMounted(fetchList);
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
+  padding: 1px 7px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
   white-space: nowrap;
 }
 .cat-buffer {
@@ -659,16 +667,17 @@ onMounted(fetchList);
 .st-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .st-tag {
   --c: var(--text-muted);
-  display: inline-block;
-  padding: 2px 9px;
-  border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--c) 10%, transparent);
   color: var(--c);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-  letter-spacing: 0.2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  white-space: nowrap;
 }
 .st-free  { --c: var(--text-2); }
 .st-rack  { --c: var(--primary); }

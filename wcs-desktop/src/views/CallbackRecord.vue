@@ -628,23 +628,20 @@ function demoData(): CallbackResponse {
   white-space: nowrap;
 }
 
+/* 标签基础规格与全局 .badge 一致：半透明底 + 1px 同色描边 */
 .tag {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 11px;
-  background: var(--surface-2);
-  color: var(--text);
-}
-.badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
   border-radius: var(--radius-sm);
   font-size: 11.5px;
   font-weight: 500;
+  line-height: 1.7;
+  background: var(--surface-3);
+  color: var(--text-2);
 }
+/* .badge 基础规格统一走全局 style.css */
 .retry-over { color: #ef4444; font-weight: 600; }
 
 .op-cell {
