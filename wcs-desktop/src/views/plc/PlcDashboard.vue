@@ -84,6 +84,7 @@ function saveStorage() {
 async function loadDevices() {
   try {
     devices.value = await getDevices();
+    lastUpdate.value = new Date().toLocaleTimeString();
   } catch (e: any) {
     toast("error", e?.message || "加载设备失败");
   }
@@ -204,6 +205,7 @@ async function pollStatuses() {
         map[v.varName] = val === null || val === undefined ? "ERR" : normVal(val);
       }
       statusMap.value = { ...statusMap.value, [w.id]: map };
+      lastUpdate.value = new Date().toLocaleTimeString();
     } catch {
       // 整组失败保持旧值
     }
@@ -213,6 +215,7 @@ async function pollStatuses() {
 async function pollAlarms() {
   try {
     alarmCount.value = await getActiveAlarmCount();
+    lastUpdate.value = new Date().toLocaleTimeString();
   } catch {
     // 忽略
   }
@@ -639,7 +642,7 @@ function fmtTime(v: any): string {
           <option value="">全部设备</option>
           <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }}</option>
         </select>
-        <span class="upd mono"><span class="upd-dot" /> 更新 {{ lastUpdate }}</span>
+        <span class="upd mono">{{ lastUpdate }}</span>
         <button class="btn" @click="openAdd"><Plus :size="15" /> 添加卡片</button>
         <button class="btn" @click="exportConfig"><Download :size="15" /> 导出配置</button>
         <label class="btn btn-file">
@@ -930,15 +933,7 @@ function fmtTime(v: any): string {
 
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sel-dev { min-width: 180px; }
-.upd { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
-.upd-dot {
-  width: 7px; height: 7px; border-radius: 50%; background: var(--success);
-  animation: updBlink 2.4s ease-in-out infinite;
-}
-@keyframes updBlink {
-  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--success); }
-  50% { opacity: .45; box-shadow: 0 0 6px 2px transparent; }
-}
+.upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
 .hidden-file { display: none; }
 .btn-danger { color: var(--danger); border-color: var(--danger-soft); }
 .btn-danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
