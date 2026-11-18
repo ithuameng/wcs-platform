@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, reactive } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch, reactive, nextTick } from "vue";
 import type { CSSProperties } from "vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import CopyCode from "@/components/CopyCode.vue";
@@ -24,11 +24,15 @@ import {
   ArrowDownLeft,
   ArrowRightLeft,
   Send,
+  ChevronRight,
+  LockKeyhole,
+  UnlockKeyhole,
 } from "lucide-vue-next";
-import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv, getOrderPool, cancelPoolOrder as apiCancelPoolOrder } from "@/api/ops";
-import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus, PooledOrder, OrderStatus } from "@/types";
-import { POSITION_STATE_TEXT, ZONE_OPTIONS, ORDER_STATUS_TEXT } from "@/types";
+import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv, getOrderPool, cancelPoolOrder as apiCancelPoolOrder, lockLocation, releaseLocationLocks, getLocationLocks, releaseLocationLock } from "@/api/ops";
+import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus, PooledOrder, OrderStatus, LocationLockRecord } from "@/types";
+import { POSITION_STATE_TEXT, ZONE_OPTIONS, ORDER_STATUS_TEXT, LOCATION_LOCK_TYPE_OPTIONS, LOCK_RELEASE_MODE_OPTIONS } from "@/types";
 import Drawer from "@/components/Drawer.vue";
+import Modal from "@/components/Modal.vue";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
 
 const STATE_DESC = {
@@ -451,10 +455,12 @@ const ctxMenuStyle = computed<CSSProperties>(() => {
 function onCellContextMenu(e: MouseEvent, p: Position) {
   if (creatingTask.value || p._empty) return;
   e.preventDefault();
+  closeCtxSubmenu();
   ctxMenu.value = { show: true, x: e.clientX, y: e.clientY, position: p };
 }
 
 function closeCtxMenu() {
+  closeCtxSubmenu();
   ctxMenu.value.show = false;
 }
 
@@ -500,6 +506,7 @@ async function ctxCopyCode() {
 function ctxQuickCreateTask(type: TaskCreateRequest["taskType"]) {
   const p = ctxMenu.value.position;
   if (!p) return;
+  recordCtxTask(type);
   closeCtxMenu();
 
   // 出库：右击位置 = 起点(fromCode)，目标位置可选（不选则系统自动分配）
@@ -570,6 +577,214 @@ function ctxPrimitiveDisabled(type: TaskCreateRequest["taskType"]): boolean {
     return pos.state !== "FREE";
   }
   return false;
+}
+
+// ===== 右键菜单：二级子菜单 + 上下文过滤 + 最近使用 =====
+type CtxSubmenu = "tasks" | "states" | "lock";
+const ctxSubmenu = ref<CtxSubmenu | null>(null);
+const ctxSubmenuAnchor = ref<{ left: number; right: number; top: number } | null>(null);
+const ctxSubmenuEl = ref<HTMLElement | null>(null);
+const ctxSubmenuMeasuredTop = ref<number | null>(null);
+let ctxSubmenuTimer: number | undefined;
+
+function openCtxSubmenu(name: CtxSubmenu, e: MouseEvent) {
+  if (ctxSubmenuTimer) window.clearTimeout(ctxSubmenuTimer);
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  ctxSubmenuAnchor.value = { left: r.left, right: r.right, top: r.top };
+  ctxSubmenuMeasuredTop.value = null;
+  ctxSubmenu.value = name;
+  // 浮层渲染后按真实高度重新定位，保证底部一两个选项不会被视口裁掉
+  nextTick(() => {
+    const h = ctxSubmenuEl.value?.offsetHeight ?? 0;
+    if (h) {
+      ctxSubmenuMeasuredTop.value = Math.max(8, Math.min(r.top - 6, window.innerHeight - h - 8));
+    }
+  });
+}
+function cancelCtxSubmenuClose() {
+  if (ctxSubmenuTimer) window.clearTimeout(ctxSubmenuTimer);
+}
+function scheduleCtxSubmenuClose() {
+  cancelCtxSubmenuClose();
+  // 留一点时间让鼠标从触发器移到子菜单
+  ctxSubmenuTimer = window.setTimeout(() => { ctxSubmenu.value = null; }, 140);
+}
+function closeCtxSubmenu() {
+  cancelCtxSubmenuClose();
+  ctxSubmenu.value = null;
+}
+/** 子菜单渲染在主菜单外部，避免被主菜单的 overflow 裁切；贴边时自动翻到左侧 */
+const ctxSubmenuStyle = computed<CSSProperties>(() => {
+  const a = ctxSubmenuAnchor.value;
+  if (!a) return { visibility: "hidden" } as CSSProperties;
+  const subW = 268;
+  const gap = 6;
+  const left = a.right + gap + subW <= window.innerWidth - 8
+    ? a.right + gap
+    : Math.max(8, a.left - subW - gap);
+  const top = ctxSubmenuMeasuredTop.value ?? Math.max(8, Math.min(a.top - 6, window.innerHeight - 360));
+  return { left: `${left}px`, top: `${top}px`, width: `${subW}px` } as CSSProperties;
+});
+
+interface CtxTaskItem {
+  type: TaskCreateRequest["taskType"];
+  label: string;
+  desc: string;
+  icon: any;
+  cls: string;
+  primitive?: boolean;
+}
+const ctxTaskItems: CtxTaskItem[] = [
+  { type: "OUTBOUND", label: "出库任务", desc: "从该库位出库，可指定目标位", icon: ArrowUpRight, cls: "out" },
+  { type: "INBOUND", label: "入库任务", desc: "从该库位入库到目标位", icon: ArrowDownLeft, cls: "in" },
+  { type: "MOVE", label: "移库任务", desc: "从该库位移到另一库位", icon: ArrowRightLeft, cls: "move" },
+  { type: "P2P", label: "点对点搬运", desc: "指定车辆，从该库位搬到另一库位", icon: Send, cls: "p2p" },
+  { type: "MULTI_POINT", label: "多点搬运", desc: "依次选点，拆分为多段连续搬运", icon: ArrowRightLeft, cls: "move" },
+  { type: "AGV_MOVE", label: "移动", desc: "空车移动到该点位，不动库位账", icon: Navigation, cls: "prim-move", primitive: true },
+  { type: "AGV_LOAD", label: "取货", desc: "指定车辆到该位取货（须有货）", icon: PackageOpen, cls: "prim-load", primitive: true },
+  { type: "AGV_UNLOAD", label: "卸货", desc: "车上货卸到该位（须空闲）", icon: PackagePlus, cls: "prim-unload", primitive: true },
+];
+const CTX_RECENT_KEY = "wcs-ctx-recent-tasks";
+const ctxRecent = ref<string[]>([]);
+try {
+  const saved = localStorage.getItem(CTX_RECENT_KEY);
+  if (saved) ctxRecent.value = JSON.parse(saved).filter((t: any) => typeof t === "string");
+} catch { /* 忽略损坏的本地记录 */ }
+function recordCtxTask(type: string) {
+  ctxRecent.value = [type, ...ctxRecent.value.filter((t) => t !== type)].slice(0, 3);
+  try { localStorage.setItem(CTX_RECENT_KEY, JSON.stringify(ctxRecent.value)); } catch { /* 隐私模式忽略 */ }
+}
+function ctxRecentRank(type: string): number {
+  const i = ctxRecent.value.indexOf(type);
+  return i < 0 ? 99 : i;
+}
+/** 任务锁或业务锁中的库位不允许新建任务，直接隐藏对应入口 */
+const ctxCreateBlocked = computed(() => {
+  const p = ctxMenu.value.position;
+  return !!p && (p.state === "LOCKED" || !!p.businessLock);
+});
+const ctxVisibleTasks = computed(() =>
+  ctxTaskItems
+    .filter((t) => !ctxCreateBlocked.value && (!t.primitive || !ctxPrimitiveDisabled(t.type)))
+    .sort((a, b) => ctxRecentRank(a.type) - ctxRecentRank(b.type))
+);
+const ctxQuickTasks = computed(() => ctxVisibleTasks.value.filter((t) => !t.primitive));
+const ctxPrimitiveTasks = computed(() => ctxVisibleTasks.value.filter((t) => t.primitive));
+
+// ===== 业务锁管理：与表格管理页同款的锁类型 / 释放方式 / 原因 =====
+const ctxLockOpen = ref(false);
+const ctxLockTarget = ref("");
+const ctxLocks = ref<LocationLockRecord[]>([]);
+const ctxLockBusy = ref(false);
+const ctxLockSubmitting = ref(false);
+const ctxLockForm = reactive({
+  lockType: "QC" as string,
+  lockReason: "",
+  releaseMode: "MANUAL" as string,
+  releaseMinutes: 1440,
+});
+
+async function loadCtxLocks() {
+  if (!ctxLockTarget.value) return;
+  ctxLockBusy.value = true;
+  try {
+    ctxLocks.value = await getLocationLocks(ctxLockTarget.value);
+  } catch {
+    ctxLocks.value = [];
+  } finally {
+    ctxLockBusy.value = false;
+  }
+}
+function openCtxLockDialog() {
+  const p = ctxMenu.value.position;
+  if (!p) return;
+  closeCtxMenu();
+  ctxLockTarget.value = p.code;
+  Object.assign(ctxLockForm, { lockType: "QC", lockReason: "", releaseMode: "MANUAL", releaseMinutes: 1440 });
+  ctxLockOpen.value = true;
+  loadCtxLocks();
+}
+async function submitCtxLock() {
+  if (ctxLockSubmitting.value) return;
+  const payload: { lockType: string; lockReason?: string; releaseMode: string; releaseMinutes?: number } = {
+    lockType: ctxLockForm.lockType,
+    releaseMode: ctxLockForm.releaseMode,
+  };
+  const reason = ctxLockForm.lockReason.trim();
+  if (reason) payload.lockReason = reason;
+  if (ctxLockForm.releaseMode === "TIME") {
+    if (!ctxLockForm.releaseMinutes || ctxLockForm.releaseMinutes <= 0) {
+      showToast("请填写有效的释放时长（分钟）", "err");
+      return;
+    }
+    payload.releaseMinutes = ctxLockForm.releaseMinutes;
+  }
+  ctxLockSubmitting.value = true;
+  try {
+    const res = await lockLocation(ctxLockTarget.value, payload);
+    showToast(res.message || "已加业务锁", "ok");
+    await loadCtxLocks();
+    load();
+  } catch (e: any) {
+    showToast(e?.response?.data?.message || e?.message || "加锁失败", "err");
+  } finally {
+    ctxLockSubmitting.value = false;
+  }
+}
+async function releaseCtxLock(lock: LocationLockRecord) {
+  const ok = await confirm({
+    title: "解除业务锁",
+    message: `确认解除库位 ${lock.locationCode} 的「${lock.lockTypeDesc}」锁？`,
+    danger: true,
+    confirmText: "解除",
+  });
+  if (!ok) return;
+  try {
+    const res = await releaseLocationLock(lock.lockId);
+    showToast(res.message || "已解除", "ok");
+    await loadCtxLocks();
+    load();
+  } catch (e: any) {
+    showToast(e?.response?.data?.message || e?.message || "解除失败", "err");
+  }
+}
+async function ctxReleaseBizLock() {
+  const p = ctxMenu.value.position;
+  if (!p) return;
+  closeCtxMenu();
+  const ok = await confirm({
+    title: "解除业务锁",
+    message: `确认解除库位 ${p.code} 的全部业务锁？`,
+    danger: true,
+    confirmText: "解除",
+  });
+  if (!ok) return;
+  try {
+    const res = await releaseLocationLocks(p.code);
+    showToast(res.message || "已解除业务锁", "ok");
+    load();
+  } catch (e: any) {
+    showToast(e?.response?.data?.message || e?.message || "解除失败", "err");
+  }
+}
+async function ctxForceUnlock() {
+  const p = ctxMenu.value.position;
+  if (!p) return;
+  closeCtxMenu();
+  const ok = await confirm({
+    title: "强制解锁",
+    message: `确认强制解锁库位 ${p.code}？（${p.lockTask ? "锁定任务：" + p.lockTask : "当前未锁定"}）`,
+    danger: true,
+    confirmText: "解锁",
+  });
+  if (!ok) return;
+  try {
+    const res = await forceUnlockLocation(p.code);
+    showToast(res.message || "解锁成功", "ok");
+    load();
+  } catch (e: any) {
+    showToast(e?.response?.data?.message || e?.message || "解锁失败", "err");
+  }
 }
 
 const taskUnloadState = ref("HAS_RACK_GOODS"); // AGV_UNLOAD 落架状态
@@ -1143,6 +1358,7 @@ onBeforeUnmount(() => {
   stopTimer();
   if (changeTimer) window.clearTimeout(changeTimer);
   if (resizeRaf) cancelAnimationFrame(resizeRaf);
+  closeCtxSubmenu();
   document.removeEventListener("keydown", onKeydown);
 });
 
@@ -1840,6 +2056,66 @@ function genMock(): Position[] {
       </div>
     </Drawer>
 
+    <!-- 业务锁管理：锁类型 / 释放方式 / 原因 与表格管理页一致 -->
+    <Modal v-model:open="ctxLockOpen" :title="`业务锁 · ${ctxLockTarget}`" :width="560" :busy="ctxLockSubmitting">
+      <div class="ctx-lock-form">
+        <div class="row2">
+          <label class="fld">
+            <span>锁类型</span>
+            <select v-model="ctxLockForm.lockType" class="inp select">
+              <option
+                v-for="t in LOCATION_LOCK_TYPE_OPTIONS"
+                :key="t.code"
+                :value="t.code"
+                :title="t.hint"
+              >{{ t.label }}</option>
+            </select>
+          </label>
+          <label class="fld">
+            <span>释放方式</span>
+            <select v-model="ctxLockForm.releaseMode" class="inp select">
+              <option
+                v-for="m in LOCK_RELEASE_MODE_OPTIONS"
+                :key="m.code"
+                :value="m.code"
+              >{{ m.label }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="row2">
+          <label class="fld">
+            <span>锁原因</span>
+            <input v-model="ctxLockForm.lockReason" class="inp" placeholder="如 质检待判定 / 客户退货待处理" />
+          </label>
+          <label v-if="ctxLockForm.releaseMode === 'TIME'" class="fld">
+            <span>释放时长（分钟）</span>
+            <input v-model.number="ctxLockForm.releaseMinutes" class="inp" type="number" min="1" />
+          </label>
+        </div>
+      </div>
+
+      <div class="ctx-lock-list">
+        <div class="ctx-lock-list-head">当前业务锁</div>
+        <div v-if="ctxLockBusy" class="ctx-lock-muted">加载中…</div>
+        <div v-else-if="!ctxLocks.length" class="ctx-lock-muted">该库位当前没有业务锁</div>
+        <div v-for="l in ctxLocks" :key="l.lockId" class="ctx-lock-item">
+          <div class="ctx-lock-item-main">
+            <b>{{ l.lockTypeDesc }}</b>
+            <span>{{ l.lockReason || "—" }}</span>
+            <span>{{ l.releaseDesc }}</span>
+          </div>
+          <button class="btn-mini danger" :disabled="ctxLockSubmitting" @click="releaseCtxLock(l)">解除</button>
+        </div>
+      </div>
+
+      <template #footer>
+        <button class="btn-mini ghost" @click="ctxLockOpen = false">关闭</button>
+        <button class="btn-mini primary" :disabled="ctxLockSubmitting" @click="submitCtxLock">
+          <LockKeyhole :size="14" /> 加锁
+        </button>
+      </template>
+    </Modal>
+
     <ConfirmModal
       :open="confirmOpen"
       :title="confirmTitle"
@@ -1853,7 +2129,7 @@ function genMock(): Position[] {
       @cancel="onCancel"
     />
 
-    <!-- 右键切换状态菜单 -->
+    <!-- 右键菜单：主菜单只保留 4 项，其余收进二级菜单 -->
     <div v-if="ctxMenu.show" class="ctx-backdrop" @click="closeCtxMenu" @click.right.prevent="closeCtxMenu" />
     <div
       v-if="ctxMenu.show"
@@ -1868,97 +2144,134 @@ function genMock(): Position[] {
         复制库位编码
       </button>
       <div class="ctx-menu-sep" />
-      <div class="ctx-menu-section">快捷创建</div>
-      <button class="ctx-menu-item ctx-task out" @click="ctxQuickCreateTask('OUTBOUND')">
-        <span class="ctx-task-icon"><ArrowUpRight :size="16" /></span>
-        <div class="ctx-task-body">
-          <span class="ctx-task-label">出库任务</span>
-          <span class="ctx-task-desc">从该库位出库，可指定目标位</span>
-        </div>
-      </button>
-      <button class="ctx-menu-item ctx-task in" @click="ctxQuickCreateTask('INBOUND')">
-        <span class="ctx-task-icon"><ArrowDownLeft :size="16" /></span>
-        <div class="ctx-task-body">
-          <span class="ctx-task-label">入库任务</span>
-          <span class="ctx-task-desc">从该库位入库到目标位</span>
-        </div>
-      </button>
-      <button class="ctx-menu-item ctx-task move" @click="ctxQuickCreateTask('MOVE')">
-        <span class="ctx-task-icon"><ArrowRightLeft :size="16" /></span>
-        <div class="ctx-task-body">
-          <span class="ctx-task-label">移库任务</span>
-          <span class="ctx-task-desc">从该库位移到另一库位</span>
-        </div>
-      </button>
-      <button class="ctx-menu-item ctx-task p2p" @click="ctxQuickCreateTask('P2P')">
-        <span class="ctx-task-icon"><Send :size="16" /></span>
-        <div class="ctx-task-body">
-          <span class="ctx-task-label">点对点搬运</span>
-          <span class="ctx-task-desc">指定车辆，从该库位搬到另一库位</span>
-        </div>
-      </button>
-      <button class="ctx-menu-item ctx-task move" @click="ctxQuickCreateTask('MULTI_POINT')">
-        <span class="ctx-task-icon"><ArrowRightLeft :size="16" /></span>
-        <div class="ctx-task-body">
-          <span class="ctx-task-label">多点搬运</span>
-          <span class="ctx-task-desc">依次选点，拆分为多段连续搬运</span>
-        </div>
-      </button>
-      <div class="ctx-menu-sep" />
-      <div class="ctx-menu-section">车辆原语</div>
-      <button
-        class="ctx-menu-item ctx-task prim-move"
-        :disabled="ctxPrimitiveDisabled('AGV_MOVE')"
-        @click="ctxQuickCreateTask('AGV_MOVE')"
+      <div
+        class="ctx-group"
+        @mouseenter="openCtxSubmenu('tasks', $event)"
+        @mouseleave="scheduleCtxSubmenuClose"
       >
-        <span class="ctx-task-icon"><Navigation :size="16" /></span>
-        <div class="ctx-task-body">
-          <span class="ctx-task-label">移动</span>
-          <span class="ctx-task-desc">空车移动到该点位，不动库位账</span>
-        </div>
-      </button>
-      <button
-        class="ctx-menu-item ctx-task prim-load"
-        :disabled="ctxPrimitiveDisabled('AGV_LOAD')"
-        @click="ctxQuickCreateTask('AGV_LOAD')"
-      >
-        <span class="ctx-task-icon"><PackageOpen :size="16" /></span>
-        <div class="ctx-task-body">
-          <span class="ctx-task-label">取货</span>
-          <span class="ctx-task-desc">指定车辆到该位取货（须有货）</span>
-        </div>
-      </button>
-      <button
-        class="ctx-menu-item ctx-task prim-unload"
-        :disabled="ctxPrimitiveDisabled('AGV_UNLOAD')"
-        @click="ctxQuickCreateTask('AGV_UNLOAD')"
-      >
-        <span class="ctx-task-icon"><PackagePlus :size="16" /></span>
-        <div class="ctx-task-body">
-          <span class="ctx-task-label">卸货</span>
-          <span class="ctx-task-desc">车上货卸到该位（须空闲）</span>
-        </div>
-      </button>
-      <div class="ctx-menu-sep" />
-      <div class="ctx-menu-section">状态修改</div>
-      <!-- 任务锁定中的库位不可改状态，给出业务引导 -->
-      <div v-if="ctxStates.length === 0" class="ctx-menu-hint">
-        任务锁定中的库位禁止修改状态；如需冻结库位请使用「业务锁」，如需释放请「强制解锁」
+        <button
+          class="ctx-menu-item ctx-menu-parent"
+          :class="{ on: ctxSubmenu === 'tasks' }"
+          @click="openCtxSubmenu('tasks', $event)"
+        >
+          <Plus :size="15" /> 创建任务
+          <ChevronRight class="ctx-chevron" :size="14" />
+        </button>
       </div>
-      <button
-        v-for="s in ctxStates"
-        :key="s"
-        class="ctx-menu-item ctx-state"
-        :class="s.toLowerCase()"
-        @click="ctxUpdateState(s)"
+      <div
+        class="ctx-group"
+        @mouseenter="openCtxSubmenu('states', $event)"
+        @mouseleave="scheduleCtxSubmenuClose"
       >
-        <!-- 图标与网格中格子状态图标保持一致 -->
-        <span class="ctx-state-icon" :class="s.toLowerCase()" />
-        <div class="ctx-state-body">
-          <span class="ctx-state-label">{{ POSITION_STATE_TEXT[s] }}</span>
-          <span class="ctx-state-desc">{{ STATE_DESC[s] }}</span>
+        <button
+          class="ctx-menu-item ctx-menu-parent"
+          :class="{ on: ctxSubmenu === 'states' }"
+          @click="openCtxSubmenu('states', $event)"
+        >
+          <Pencil :size="15" /> 修改状态
+          <ChevronRight class="ctx-chevron" :size="14" />
+        </button>
+      </div>
+      <div
+        class="ctx-group"
+        @mouseenter="openCtxSubmenu('lock', $event)"
+        @mouseleave="scheduleCtxSubmenuClose"
+      >
+        <button
+          class="ctx-menu-item ctx-menu-parent"
+          :class="{ on: ctxSubmenu === 'lock' }"
+          @click="openCtxSubmenu('lock', $event)"
+        >
+          <LockKeyhole :size="15" /> 业务锁 / 解锁
+          <ChevronRight class="ctx-chevron" :size="14" />
+        </button>
+      </div>
+    </div>
+
+    <!-- 二级菜单渲染在主菜单外，避免被主菜单的 overflow 裁切 -->
+    <div
+      v-if="ctxMenu.show && ctxSubmenu"
+      ref="ctxSubmenuEl"
+      class="ctx-submenu"
+      :style="ctxSubmenuStyle"
+      @mouseenter="cancelCtxSubmenuClose"
+      @mouseleave="scheduleCtxSubmenuClose"
+      @click.stop
+    >
+      <template v-if="ctxSubmenu === 'tasks'">
+        <div v-if="ctxCreateBlocked" class="ctx-menu-hint">
+          当前库位被业务锁或任务占用，禁止新建任务。可在「业务锁 / 解锁」中处理。
         </div>
-      </button>
+        <template v-else>
+          <div class="ctx-menu-section">常用任务</div>
+          <button
+            v-for="t in ctxQuickTasks"
+            :key="t.type"
+            class="ctx-menu-item ctx-task"
+            :class="t.cls"
+            @click="ctxQuickCreateTask(t.type)"
+          >
+            <span class="ctx-task-icon"><component :is="t.icon" :size="16" /></span>
+            <div class="ctx-task-body">
+              <span class="ctx-task-label">{{ t.label }}</span>
+              <span class="ctx-task-desc">{{ t.desc }}</span>
+            </div>
+            <span v-if="ctxRecentRank(t.type) < 2" class="ctx-recent">常用</span>
+          </button>
+          <div class="ctx-menu-sep" />
+          <div class="ctx-menu-section">车辆原语</div>
+          <button
+            v-for="t in ctxPrimitiveTasks"
+            :key="t.type"
+            class="ctx-menu-item ctx-task"
+            :class="t.cls"
+            @click="ctxQuickCreateTask(t.type)"
+          >
+            <span class="ctx-task-icon"><component :is="t.icon" :size="16" /></span>
+            <div class="ctx-task-body">
+              <span class="ctx-task-label">{{ t.label }}</span>
+              <span class="ctx-task-desc">{{ t.desc }}</span>
+            </div>
+            <span v-if="ctxRecentRank(t.type) < 2" class="ctx-recent">常用</span>
+          </button>
+        </template>
+      </template>
+
+      <template v-else-if="ctxSubmenu === 'states'">
+        <div class="ctx-menu-section">修改库位状态</div>
+        <div v-if="ctxStates.length === 0" class="ctx-menu-hint">
+          任务锁定中的库位禁止修改状态；如需冻结库位请使用「业务锁」，如需释放请「强制解锁」
+        </div>
+        <button
+          v-for="s in ctxStates"
+          :key="s"
+          class="ctx-menu-item ctx-state"
+          :class="s.toLowerCase()"
+          @click="ctxUpdateState(s)"
+        >
+          <span class="ctx-state-icon" :class="s.toLowerCase()" />
+          <div class="ctx-state-body">
+            <span class="ctx-state-label">{{ POSITION_STATE_TEXT[s] }}</span>
+            <span class="ctx-state-desc">{{ STATE_DESC[s] }}</span>
+          </div>
+        </button>
+      </template>
+
+      <template v-else>
+        <div class="ctx-menu-section">业务锁</div>
+        <button class="ctx-menu-item" @click="openCtxLockDialog">
+          <LockKeyhole :size="15" /> 管理业务锁…
+        </button>
+        <button v-if="ctxMenu.position?.businessLock" class="ctx-menu-item" @click="ctxReleaseBizLock">
+          <UnlockKeyhole :size="15" /> 解除全部业务锁
+        </button>
+        <template v-if="ctxMenu.position?.locked">
+          <div class="ctx-menu-sep" />
+          <button class="ctx-menu-item" @click="ctxForceUnlock">
+            <Unlock :size="15" /> 强制解锁（任务锁）
+          </button>
+        </template>
+      </template>
     </div>
   </div>
   <!-- Toast -->
@@ -2419,6 +2732,44 @@ function genMock(): Position[] {
   grid-template-columns: 1fr 1fr 1fr;
   gap: 10px;
 }
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.btn-mini.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.btn-mini.danger:hover { background: var(--danger-soft); }
+.ctx-lock-form { display: flex; flex-direction: column; gap: 12px; }
+.ctx-lock-list {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ctx-lock-list-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.ctx-lock-muted { font-size: 12px; color: var(--text-muted); }
+.ctx-lock-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.ctx-lock-item-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ctx-lock-item-main b { color: var(--danger); }
+.ctx-lock-item-main span { color: var(--text-muted); }
 .drawer-msg {
   font-size: 13px;
   padding: 6px 10px;
@@ -2603,6 +2954,35 @@ function genMock(): Position[] {
   height: 1px;
   background: var(--border);
   margin: 4px 10px;
+}
+
+/* 二级菜单：触发器与浮层 */
+.ctx-group { position: relative; }
+.ctx-menu-parent { font-weight: 600; }
+.ctx-menu-parent.on { background: var(--surface-2); color: var(--primary-600); }
+.ctx-chevron { margin-left: auto; color: var(--text-muted); }
+.ctx-submenu {
+  position: fixed;
+  z-index: 602;
+  box-sizing: border-box;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  padding: 4px;
+  animation: ctx-in 0.12s ease;
+}
+.ctx-recent {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--primary-soft);
+  color: var(--primary-600);
+  font-size: 10px;
+  font-weight: 700;
 }
 
 /* 右键任务创建快捷入口 & 状态修改入口 */
