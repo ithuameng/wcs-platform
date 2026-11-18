@@ -582,6 +582,17 @@ function isTaskSelected(p: Position): "start" | "end" | "way" | null {
   return null;
 }
 
+/** 任务路径序号徽标：多点任务按选择顺序 1/2/3…，两点任务显示 起/终 */
+function taskOrderLabel(p: Position): string | null {
+  if (p._empty) return null;
+  if (taskType.value === "MULTI_POINT") {
+    const idx = taskWaypoints.value.indexOf(p.code);
+    return idx < 0 ? null : String(idx + 1);
+  }
+  const role = isTaskSelected(p);
+  return role === "start" ? "起" : role === "end" ? "终" : null;
+}
+
 function handleCellClick(p: Position) {
   if (!creatingTask.value) {
     editingMode.value = false;
@@ -832,6 +843,11 @@ function zoneBorder(p: Position): string | undefined {
   for (let i = 0; i < p.zone.length; i++) hash = (hash * 31 + p.zone.charCodeAt(i)) | 0;
   return ZONE_BORDER_COLORS[Math.abs(hash) % ZONE_BORDER_COLORS.length];
 }
+/** 区域色条颜色通过变量传给 CSS，使左侧色条与同色微光共用一份色值 */
+function cellStyle(p: Position): CSSProperties {
+  const c = zoneBorder(p);
+  return c ? ({ borderColor: c, "--zone-color": c } as CSSProperties) : {};
+}
 
 function zoneText(zone?: string): string {
   if (!zone) return "";
@@ -846,11 +862,32 @@ const stateOrder: Position["state"][] = [
   "LOCKED",
 ];
 
+// 状态突变脉冲：只对比真实数据的前后状态，首次加载/演示数据不闪
+const changedCodes = ref<Set<string>>(new Set());
+let prevStates = new Map<string, Position["state"]>();
+let changeTimer: number | undefined;
+function trackStateChanges(data: Position[]) {
+  if (prevStates.size === 0) {
+    prevStates = new Map(data.map((p) => [p.code, p.state]));
+    return;
+  }
+  const changed = new Set<string>();
+  for (const p of data) {
+    if (prevStates.has(p.code) && prevStates.get(p.code) !== p.state) changed.add(p.code);
+  }
+  prevStates = new Map(data.map((p) => [p.code, p.state]));
+  if (!changed.size) return;
+  changedCodes.value = changed;
+  if (changeTimer) window.clearTimeout(changeTimer);
+  changeTimer = window.setTimeout(() => { changedCodes.value = new Set(); }, 800);
+}
+
 async function load() {
   loading.value = true;
   try {
     const data = await getPositions();
     positions.value = data;
+    trackStateChanges(data);
     usingMock.value = false;
   } catch {
     positions.value = genMock();
@@ -1052,6 +1089,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   stopTimer();
+  if (changeTimer) window.clearTimeout(changeTimer);
   document.removeEventListener("keydown", onKeydown);
 });
 
@@ -1448,14 +1486,20 @@ function genMock(): Position[] {
                 crossCodes.has(cell.code) ? 'cross-hl' : '',
                 crossStartCode === cell.code ? 'cross-start' : '',
                 crossEndCode === cell.code ? 'cross-end' : '',
+                changedCodes.has(cell.code) ? 'changed' : '',
                 matchCodes && matchCodes.has(cell.code) ? 'hl' : '',
                 matchCodes && !matchCodes.has(cell.code) ? 'dim' : '',
               ]"
-              :style="{ borderColor: zoneBorder(cell) }"
+              :style="cellStyle(cell)"
               :title="cellTitle(cell)"
               @click="!cell._empty && handleCellClick(cell)"
               @contextmenu.prevent="!cell._empty && onCellContextMenu($event, cell)"
             >
+              <span
+                v-if="taskOrderLabel(cell)"
+                class="path-no"
+                :class="isTaskSelected(cell) || ''"
+              >{{ taskOrderLabel(cell) }}</span>
               <span
                 v-if="poolMark(cell)"
                 class="pool-badge"
@@ -1493,14 +1537,20 @@ function genMock(): Position[] {
                 crossCodes.has(p.code) ? 'cross-hl' : '',
                 crossStartCode === p.code ? 'cross-start' : '',
                 crossEndCode === p.code ? 'cross-end' : '',
+                changedCodes.has(p.code) ? 'changed' : '',
                 matchCodes && matchCodes.has(p.code) ? 'hl' : '',
                 matchCodes && !matchCodes.has(p.code) ? 'dim' : '',
               ]"
-              :style="zoneBorder(p) ? { borderLeftColor: zoneBorder(p), borderLeftWidth: '3px' } : undefined"
+              :style="cellStyle(p)"
               :title="cellTitle(p)"
               @click="handleCellClick(p)"
               @contextmenu.prevent="onCellContextMenu($event, p)"
             >
+              <span
+                v-if="taskOrderLabel(p)"
+                class="path-no"
+                :class="isTaskSelected(p) || ''"
+              >{{ taskOrderLabel(p) }}</span>
               <CopyCode :text="p.code" class="chip-code" />
               <span class="chip-state">{{ p.statusText }}</span>
               <span
@@ -1835,10 +1885,29 @@ function genMock(): Position[] {
 .grid-view {
   --cell-size: 24px;
   --row-header-width: 34px;
+  /* 库位状态语义色：淡底 + 同色描边，深浅主题各一套 */
+  --st-free-bg: var(--surface-3);
+  --st-free-line: var(--border-strong);
+  --st-rack-bg: rgba(59, 130, 246, 0.16);
+  --st-rack-line: rgba(59, 130, 246, 0.8);
+  --st-goods-bg: rgba(217, 119, 6, 0.2);
+  --st-goods-line: rgba(217, 119, 6, 0.85);
+  --st-locked-bg: rgba(220, 38, 38, 0.17);
+  --st-locked-line: rgba(220, 38, 38, 0.85);
   display: flex;
   flex-direction: column;
   gap: 16px;
   height: 100%;
+}
+[data-theme="dark"] .grid-view {
+  --st-free-bg: #1b2438;
+  --st-free-line: #3b4863;
+  --st-rack-bg: rgba(59, 130, 246, 0.24);
+  --st-rack-line: #60a5fa;
+  --st-goods-bg: rgba(245, 158, 11, 0.22);
+  --st-goods-line: #fbbf24;
+  --st-locked-bg: rgba(248, 113, 113, 0.2);
+  --st-locked-line: #f87171;
 }
 
 /* 工具栏 */
@@ -2181,6 +2250,31 @@ function genMock(): Position[] {
   opacity: 0.35;
   cursor: not-allowed;
 }
+/* 任务路径序号徽标：多点按选择顺序 1/2/3…，两点任务显示 起/终 */
+.path-no {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 8;
+  box-sizing: border-box;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 2px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: var(--primary);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+.path-no.start { background: var(--primary); }
+.path-no.end { background: var(--success); }
+.path-no.way { background: var(--warning); color: #1f2937; }
+.cell.chip .path-no { top: -7px; right: -7px; }
 
 /* 抽屉表单 */
 .drawer-code {
@@ -2615,35 +2709,39 @@ function genMock(): Position[] {
   box-shadow: var(--shadow-sm);
   width: fit-content;
 }
-/* 巷道分隔 - 细线 + 居中文字 */
+/* 巷道分隔 - 窄通道带：暗底 + 居中巷道号，强化"排—巷道—排"空间结构 */
 .aisle-sep {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 22px;
-  padding: 0 20px;
+  gap: 12px;
+  height: 24px;
+  padding: 0 16px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, transparent, rgba(167, 139, 250, 0.1) 10%, rgba(167, 139, 250, 0.1) 90%, transparent);
+  border-top: 1px dashed rgba(167, 139, 250, 0.28);
+  border-bottom: 1px dashed rgba(167, 139, 250, 0.28);
   color: #a78bfa;
-  opacity: 0.55;
 }
 .aisle-sep-line {
   flex: 1;
   height: 0;
-  border-bottom: 1px dashed rgba(167, 139, 250, .35);
+  border-bottom: 1px dashed rgba(167, 139, 250, 0.35);
 }
 .aisle-sep-text {
   font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 1.5px;
+  font-weight: 700;
+  letter-spacing: 2px;
   white-space: nowrap;
 }
-/* 白天模式：紫色加深 */
 [data-theme="light"] .aisle-sep {
   color: #7c3aed;
+  background: linear-gradient(90deg, transparent, rgba(124, 58, 237, 0.07) 10%, rgba(124, 58, 237, 0.07) 90%, transparent);
+  border-color: rgba(124, 58, 237, 0.28);
 }
 [data-theme="light"] .aisle-sep-line {
-  border-color: rgba(124, 58, 237, .35);
+  border-color: rgba(124, 58, 237, 0.35);
 }
 
 .matrix {
@@ -2735,14 +2833,16 @@ function genMock(): Position[] {
   transition: transform 0.1s, box-shadow 0.1s;
   position: relative;
   background: var(--surface-3);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.04);
+  box-shadow: var(--st-ring, inset 0 0 0 1px transparent), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
+/* 状态双层编码：淡语义底 + 同色 1px 内描边，图标保留 */
 .cell.FREE {
-  background: var(--surface-3);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.04);
+  background: var(--st-free-bg);
+  --st-ring: inset 0 0 0 1px var(--st-free-line);
 }
 .cell.HAS_RACK {
-  background: var(--surface-3);
+  background: var(--st-rack-bg);
+  --st-ring: inset 0 0 0 1px var(--st-rack-line);
 }
 .cell.HAS_RACK::after {
   content: "";
@@ -2753,7 +2853,8 @@ function genMock(): Position[] {
   opacity: 0.95;
 }
 .cell.HAS_RACK_GOODS {
-  background: var(--surface-3);
+  background: var(--st-goods-bg);
+  --st-ring: inset 0 0 0 1px var(--st-goods-line);
 }
 .cell.HAS_RACK_GOODS::after {
   content: "";
@@ -2773,7 +2874,8 @@ function genMock(): Position[] {
   background-position: center calc(50% + 0.6px);
 }
 .cell.LOCKED {
-  background: var(--surface-3);
+  background: var(--st-locked-bg);
+  --st-ring: inset 0 0 0 1px var(--st-locked-line);
 }
 .cell.LOCKED::after {
   content: "";
@@ -2797,6 +2899,16 @@ function genMock(): Position[] {
 .cell.dim:hover {
   opacity: 0.55;
   filter: grayscale(0.3);
+}
+/* 状态突变：仅在真实状态变化时闪一次描边（800ms 后移除 class） */
+@keyframes state-changed {
+  0%   { box-shadow: var(--st-ring), 0 0 0 0 rgba(59, 130, 246, 0.7); }
+  60%  { box-shadow: var(--st-ring), 0 0 0 4px rgba(59, 130, 246, 0); }
+  100% { box-shadow: var(--st-ring), 0 0 0 0 rgba(59, 130, 246, 0); }
+}
+.cell.changed {
+  animation: state-changed 0.8s ease-out;
+  z-index: 4;
 }
 /* 过滤/搜索命中 → 橙色呼吸高亮 */
 @keyframes breathe {
@@ -2854,9 +2966,10 @@ function genMock(): Position[] {
   z-index: 3;
 }
 
-/* 非存储区边框 */
+/* 非存储区：加粗左侧色条 + 同色微光，与状态描边叠加而非互相覆盖 */
 .cell.zone-bd {
-  border-width: 2px;
+  border-left-width: 3px;
+  box-shadow: var(--st-ring, inset 0 0 0 1px transparent), inset 4px 0 8px -4px var(--zone-color);
 }
 /* 图例采样块 */
 .zone-bd-sample {
