@@ -694,8 +694,8 @@ onMounted(() => {
   loadHiddenMenus();
   // 加载侧边栏折叠状态
   loadSidebarState();
-  // 从后端恢复偏好（清缓存/换机器后自动恢复）
-  restorePrefs();
+  // 从后端恢复偏好（清缓存/换机器后自动恢复）——仅在已登录时调用，避免登录页 401
+  if (loggedIn.value) restorePrefs();
   // 移动端断点监听（进入窄屏时自动回落单屏）
   mqMobile = window.matchMedia(MQ_MOBILE);
   mqMobile.addEventListener("change", onMqMobile);
@@ -711,6 +711,8 @@ let lastPrefsPayload = "";
 
 /** 防抖：把 localStorage 中的偏好全量同步到后端（内容未变化时跳过，避免切页等操作反复发请求） */
 function schedulePrefsSync() {
+  // 未登录（含登录页）时不同步：登录页初始化主题/侧边栏也会触发本函数，避免 401
+  if (!loggedIn.value) return;
   if (prefsSyncTimer) clearTimeout(prefsSyncTimer);
   prefsSyncTimer = setTimeout(() => {
     const prefs: Record<string, string> = {};
@@ -805,6 +807,8 @@ watch(loggedIn, (v) => {
   splitMode.value = false;
   active.value = "home";
   topTab.value = "home";
+  // 登录成功后再从后端恢复偏好（未登录时不调用，避免 401）
+  restorePrefs();
 });
 
 // 偏好自动同步：界面配置变化（快捷键/隐藏菜单/主题/页面布局）防抖同步到后端
