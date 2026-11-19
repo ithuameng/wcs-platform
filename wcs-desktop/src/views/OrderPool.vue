@@ -1777,10 +1777,13 @@ function demoData(): OrderPoolSnapshot {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: opacity 0.12s;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
+/* Linear 风格 hover：同色系平滑加深一档（color-mix 基于当前主题色，深浅主题表现一致） */
 .btn:hover {
-  opacity: 0.9;
+  background: color-mix(in srgb, var(--primary) 85%, #000);
+  border-color: color-mix(in srgb, var(--primary) 85%, #000);
+  color: #fff;
 }
 .btn.danger {
   background: var(--danger);
@@ -1788,8 +1791,8 @@ function demoData(): OrderPoolSnapshot {
   color: #fff !important;
 }
 .btn.danger:hover {
-  background: var(--danger-600, #c91b1b);
-  border-color: var(--danger-600, #c91b1b);
+  background: color-mix(in srgb, var(--danger) 85%, #000);
+  border-color: color-mix(in srgb, var(--danger) 85%, #000);
   color: #fff !important;
 }
 .btn-mini {
