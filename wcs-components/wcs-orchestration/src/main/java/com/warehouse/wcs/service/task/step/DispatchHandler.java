@@ -76,6 +76,9 @@ public class DispatchHandler implements StepHandler {
         // 4. 通过 AgvDriver 下发
         if (agvDriver.isEnabled()) {
             try {
+                // TODO RCS接收状态控制-恢复：下发前调用 RCS 的"恢复接收任务"接口（针对本步骤
+                //  assignedAgvId 对应的车），解除上一次下发后设置的"暂停接收"，否则 RCS 会拒绝新任务。
+                //  首次下发（该车此前未被暂停）时恢复接口应可幂等调用或按 RCS 语义忽略。
                 String result = agvDriver.dispatchTask(finalRequestData);
                 log.info("AgvDriver响应: {}", result);
                 step.setResponseData(result);
@@ -96,6 +99,10 @@ public class DispatchHandler implements StepHandler {
             log.info("AgvDriver未启用(isEnabled=false)，跳过下发，默认成功");
             step.setResponseData("{\"driverEnabled\":false,\"result\":\"skipped\"}");
         }
+
+        // TODO RCS接收状态控制-暂停：下发成功后立即调用 RCS 的"暂停接收任务"接口（针对本车），
+        //  防止 RCS 在该车空闲窗口自动触发充电/回库等后台任务导致现场异常。
+        //  调用失败需告警但不阻断流程（AGV 已在执行本任务）。
 
         log.info("Phase 3 下发AGV指令完成 ✓");
         return true;

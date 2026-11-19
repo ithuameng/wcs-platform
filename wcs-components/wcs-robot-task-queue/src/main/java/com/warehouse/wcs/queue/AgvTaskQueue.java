@@ -49,6 +49,12 @@ public class AgvTaskQueue {
     // ── RCS 自主分配模式开关（rcs.rcs-assign） ──
     private final boolean rcsAssign;
 
+    // ── 任务级车辆锁开关（wcs.vehicle-lock.granularity=task；仅 rcs-assign=false 时生效） ──
+    private final boolean taskLevelLock;
+
+    // ── 任务级锁注册表：key=vehicleClass#taskNo → agvId ──
+    private final Map<String, String> taskVehicleLocks = new ConcurrentHashMap<>();
+
     // ── 直通下发共用线程池（RCS 自主分配模式使用，替代单台 AGV 的 worker 线程） ──
     private final ExecutorService directExecutor;
 
@@ -66,11 +72,15 @@ public class AgvTaskQueue {
                         VehicleClassRegistry vehicleClassRegistry,
                         @Value("${wcs.aisle-priority.enabled:false}") boolean aislePriorityEnabled,
                         @Value("${wcs.aisle-priority.max-wait-ms:30000}") long maxWaitMs,
-                        @Value("${rcs.rcs-assign:false}") boolean rcsAssign) {
+                        @Value("${rcs.rcs-assign:false}") boolean rcsAssign,
+                        @Value("${wcs.vehicle-lock.granularity:step}") String vehicleLockGranularity) {
         this.vehicleClassRegistry = vehicleClassRegistry;
         this.aislePriorityEnabled = aislePriorityEnabled;
         this.maxWaitMs = maxWaitMs;
         this.rcsAssign = rcsAssign;
+        // 任务级车辆锁仅在旧模式（WCS 选车）下生效；RCS 自主分配模式无槽位概念，恒为步骤直通
+        this.taskLevelLock = !rcsAssign && "task".equalsIgnoreCase(
+                vehicleLockGranularity != null ? vehicleLockGranularity.trim() : "step");
 
         // 初始化共享队列（按车队配置的品类建池）
         initSlots(fleetConfig);
@@ -82,8 +92,9 @@ public class AgvTaskQueue {
             return t;
         });
 
-        log.info("AGV任务队列初始化: 品类={}, 巷道优先={}, maxWaitMs={}ms, RCS自主分配={}",
-                typeToAgvIds.keySet(), aislePriorityEnabled, maxWaitMs, rcsAssign);
+        log.info("AGV任务队列初始化: 品类={}, 巷道优先={}, maxWaitMs={}ms, RCS自主分配={}, 车辆锁粒度={}",
+                typeToAgvIds.keySet(), aislePriorityEnabled, maxWaitMs, rcsAssign,
+                taskLevelLock ? "task(任务级)" : "step(步骤级)");
     }
 
     private void initSlots(AgvFleetConfig fleetConfig) {
@@ -184,6 +195,25 @@ public class AgvTaskQueue {
             return;
         }
 
+        // ===== 任务级锁：同任务同品类步骤强制复用已锁车辆（不参与空闲选车） =====
+        String lockedAgv = taskLockOwner(vc, step.getTaskNo());
+        if (lockedAgv != null) {
+            AgvSlot lockedSlot = slots.get(lockedAgv);
+            if (lockedSlot != null) {
+                if (!lockedSlot.busy.get()) {
+                    // 理论不该发生（锁存在则槽位应忙），防御性补齐，避免其它任务抢走该车
+                    lockedSlot.busy.set(true);
+                }
+                step.setAssignedAgvId(lockedAgv);
+                log.info("{} 任务锁复用车辆, 立即执行: task={}#{}, agv={}",
+                        typeLabel(vc), step.getTaskNo(), step.getStepNo(), lockedAgv);
+                lockedSlot.worker.execute(() -> executor.executeStep(step));
+                return;
+            }
+            // 锁指向的车辆已不存在（车队配置变更），清锁后走正常选车
+            releaseTaskLock(vc, step.getTaskNo());
+        }
+
         List<String> agvIds = typeToAgvIds.get(vc);
         if (agvIds == null || agvIds.isEmpty()) {
             log.error("拒绝提交：品类 {} 无可用 AGV（检查 rcs.fleet 配置）", vc);
@@ -195,8 +225,12 @@ public class AgvTaskQueue {
             AgvSlot slot = slots.get(agvId);
             if (slot == null) continue;
 
+            // TODO RCS车辆状态校验：锁车前调用 RCS 的 AGV 状态查询接口，
+            //  判断该车能否接任务（故障/低电量/其它异常状态不可下发），
+            //  状态不可用则 continue 跳过该车；全部不可用时步骤应留在共享队列等待。
             if (slot.busy.compareAndSet(false, true)) {
                 step.setAssignedAgvId(agvId);
+                registerTaskLock(vc, step.getTaskNo(), agvId);
                 log.info("{} 空闲选中, 立即执行: task={}#{}, agv={}",
                         typeLabel(vc), step.getTaskNo(), step.getStepNo(), agvId);
                 doExecute(slot, step);
@@ -293,6 +327,8 @@ public class AgvTaskQueue {
         }
 
         // 旧模式：busy 标记控制"空闲选车"；本方法不参与选车，仅标记并投递
+        // TODO RCS车辆状态校验：指定车提交前也应调用 RCS 状态接口校验该车能否接任务，
+        //  不可用时可返回 false 让调用方回滚（与车辆不存在/品类不匹配同一处理路径）
         boolean queued = !slot.busy.compareAndSet(false, true);
         log.info("定向指定车提交: agvId={}({}), task={}#{}, {}",
                 agvId, typeLabel(slot.vehicleClass), step.getTaskNo(), step.getStepNo(),
@@ -304,14 +340,26 @@ public class AgvTaskQueue {
     /**
      * 重启恢复提交：RCS 自主分配模式下用直通注册（防 EXECUTING 步骤回调丢失），
      * 旧模式退化为 submit（按槽位选车）。
+     *
+     * <p>任务级锁模式：按步骤持久化的 assignedAgvId 重建任务锁并补齐 busy 标记，
+     * 使重启后同任务后续步骤仍复用原车（assignedAgvId 已随步骤落库，数据基础现成）。</p>
      */
     public void submitForResume(TaskStep step) {
         if (rcsAssign) {
             submitDirect(step);
-        } else {
-            submit(step.getVehicleClass() != null ? step.getVehicleClass()
-                    : (step.getStepType() != null ? step.getStepType().name() : null), step);
+            return;
         }
+        String resumeAgv = step.getAssignedAgvId();
+        if (taskLevelLock && resumeAgv != null && !resumeAgv.isEmpty()) {
+            AgvSlot slot = slots.get(resumeAgv);
+            if (slot != null) {
+                slot.busy.set(true);
+                registerTaskLock(slot.vehicleClass, step.getTaskNo(), resumeAgv);
+                log.info("重启恢复重建任务锁: task={}, agv={}", step.getTaskNo(), resumeAgv);
+            }
+        }
+        submit(step.getVehicleClass() != null ? step.getVehicleClass()
+                : (step.getStepType() != null ? step.getStepType().name() : null), step);
     }
 
     /**
@@ -319,6 +367,53 @@ public class AgvTaskQueue {
      */
     public boolean isRcsAssign() {
         return rcsAssign;
+    }
+
+    // ── 任务级车辆锁（wcs.vehicle-lock.granularity=task；仅 rcs-assign=false 模式生效） ──
+
+    /**
+     * 任务级车辆锁是否启用。
+     *
+     * <p>启用后同一任务同品类的所有车辆步骤复用第一次选中的 AGV，
+     * 任务计划中该品类最后一个车辆步骤完成前不释放槽位 busy。
+     * rcs-assign=true（RCS 自主分配）模式恒为 false，不影响直通逻辑。</p>
+     */
+    public boolean isTaskLevelLock() {
+        return taskLevelLock;
+    }
+
+    /** 任务锁 key：品类#任务号（同任务 LATENT/CARRY 段各自独立锁车） */
+    private static String lockKey(String vehicleClass, String taskNo) {
+        return vehicleClass + "#" + taskNo;
+    }
+
+    /** 查询任务当前锁定的车辆；未启用任务级锁或未锁返回 null */
+    public String taskLockOwner(String vehicleClass, String taskNo) {
+        if (!taskLevelLock || taskNo == null) {
+            return null;
+        }
+        return taskVehicleLocks.get(lockKey(vehicleClass, taskNo));
+    }
+
+    /** 登记任务锁（未启用任务级锁时为空操作，不产生任何行为差异） */
+    public void registerTaskLock(String vehicleClass, String taskNo, String agvId) {
+        if (!taskLevelLock || taskNo == null || agvId == null || agvId.isEmpty()) {
+            return;
+        }
+        taskVehicleLocks.put(lockKey(vehicleClass, taskNo), agvId);
+        log.info("任务锁登记: task={}, class={}, agv={}（任务级锁，该品类车辆步骤全部完成前不释放）",
+                taskNo, vehicleClass, agvId);
+    }
+
+    /** 释放任务锁（未启用任务级锁时为空操作） */
+    public void releaseTaskLock(String vehicleClass, String taskNo) {
+        if (!taskLevelLock || taskNo == null) {
+            return;
+        }
+        String removed = taskVehicleLocks.remove(lockKey(vehicleClass, taskNo));
+        if (removed != null) {
+            log.info("任务锁释放: task={}, class={}, agv={}", taskNo, vehicleClass, removed);
+        }
     }
 
     // ── 执行步骤（异步） ──
@@ -370,10 +465,15 @@ public class AgvTaskQueue {
 
         ConcurrentLinkedDeque<TaskStep> queue = queueFor(slot.vehicleClass);
 
+        // TODO RCS车辆状态校验：接下一个任务前同样需要调用 RCS 的 AGV 状态查询接口，
+        //  确认这台车当前可接任务（故障/低电量不可派）。状态不可用时不要从队列出队，
+        //  直接标记 busy=false 并通知空闲监听器，让任务留给其它可用车。
+
         // 1. 从共享队列取下一个任务
         TaskStep next = selectNextStep(queue, slot.vehicleClass, justFinishedTaskNo);
         if (next != null) {
             next.setAssignedAgvId(agvId);
+            registerTaskLock(slot.vehicleClass, next.getTaskNo(), agvId);
             log.info("{} 取下一个步骤: task={}#{}", typeLabel(slot.vehicleClass),
                     next.getTaskNo(), next.getStepNo());
             doExecute(slot, next);
@@ -387,6 +487,7 @@ public class AgvTaskQueue {
         next = selectNextStep(queue, slot.vehicleClass, justFinishedTaskNo);
         if (next != null && slot.busy.compareAndSet(false, true)) {
             next.setAssignedAgvId(agvId);
+            registerTaskLock(slot.vehicleClass, next.getTaskNo(), agvId);
             log.info("{} double-check 取到步骤: task={}#{}", typeLabel(slot.vehicleClass),
                     next.getTaskNo(), next.getStepNo());
             doExecute(slot, next);
@@ -680,6 +781,24 @@ public class AgvTaskQueue {
         if (removed > 0) {
             log.info("从AGV队列移除 {} 个 PENDING 步骤: taskNo={}", removed, taskNo);
         }
+        // 任务级锁同步清理：锁释放后把对应槽位归还空闲（busy 可能因门禁阻塞/重试挂起仍为 true）
+        if (taskLevelLock && taskNo != null) {
+            String suffix = "#" + taskNo;
+            for (String key : taskVehicleLocks.keySet()) {
+                if (!key.endsWith(suffix)) {
+                    continue;
+                }
+                String agvId = taskVehicleLocks.remove(key);
+                if (agvId == null) {
+                    continue;
+                }
+                log.info("任务取消，清理任务锁: taskNo={}, key={}, agv={}", taskNo, key, agvId);
+                AgvSlot slot = slots.get(agvId);
+                if (slot != null && slot.busy.compareAndSet(true, false)) {
+                    onAgvIdle(agvId);
+                }
+            }
+        }
         return removed;
     }
 
@@ -692,7 +811,8 @@ public class AgvTaskQueue {
         for (AgvSlot slot : slots.values()) {
             slot.busy.set(false);
         }
-        log.info("AGV任务队列已清空，忙闲标记已重置");
+        taskVehicleLocks.clear();
+        log.info("AGV任务队列已清空，忙闲标记与任务锁已重置");
     }
 
     // ── 强制空闲（AI/运维干预） ──

@@ -302,8 +302,73 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         if (agvTaskQueue.isRcsAssign()) {
             agvTaskQueue.onAgvIdleForClass(step.getVehicleClass(), step.getTaskNo());
         } else {
+            // TODO RCS接收状态控制-恢复：中止路径（失败/取消/补偿收口）车辆停在"暂停接收"状态，
+            //  必须调用 RCS 的"恢复接收任务"接口，否则该车永远不会被 RCS 再次派发（含充电）。
+            // 任务级锁模式：中止路径（失败/取消/补偿收口）清任务锁后释放车辆
+            if (agvTaskQueue.isTaskLevelLock()) {
+                agvTaskQueue.releaseTaskLock(step.getVehicleClass(), step.getTaskNo());
+            }
             agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
         }
+    }
+
+    /**
+     * 步骤自然完成后的 AGV 收口（任务级锁感知）。
+     *
+     * <p>步骤级锁（默认）：等价于 {@link #releaseAgv}。</p>
+     *
+     * <p>任务级锁（wcs.vehicle-lock.granularity=task，仅 rcs-assign=false 生效）：
+     * 任务计划中还有同品类未完成车辆步骤时保持锁（busy 不释放），同任务后续步骤
+     * 经 {@code submit()} 的任务锁路由复用原车；该品类最后一个车辆步骤完成时才真正释放。
+     * rcs-assign=true 直通模式完全不受影响。</p>
+     */
+    private void releaseAgvOnStepDone(TaskStep step) {
+        if (agvTaskQueue.isTaskLevelLock()) {
+            TaskStep nextSame = findNextVehicleStepOfSameClass(step);
+            if (nextSame != null) {
+                String pinned = nextSame.getAssignedAgvId();
+                if (pinned == null || pinned.trim().isEmpty()
+                        || pinned.equalsIgnoreCase(step.getAssignedAgvId())) {
+                    log.info("任务级锁保持: task={}, class={}, agv={}, 任务还有同品类车辆步骤 #{}",
+                            step.getTaskNo(), step.getVehicleClass(), step.getAssignedAgvId(),
+                            nextSame.getStepNo());
+                    return;
+                }
+                // 下一步已被段级指定到其它车辆：释放本车并清锁，由指定车路径（submitTo）接管
+                log.info("任务级锁换车: task={}, class={}, 步骤#{} 指定车={}, 释放原车={}",
+                        step.getTaskNo(), step.getVehicleClass(), nextSame.getStepNo(),
+                        pinned, step.getAssignedAgvId());
+            }
+        }
+        agvTaskQueue.releaseTaskLock(step.getVehicleClass(), step.getTaskNo());
+        releaseAgv(step);
+    }
+
+    /** 任务计划中当前步骤之后第一个同品类、未终态（DONE/CANCELLED/COMPENSATED）的车辆步骤；无则 null */
+    private TaskStep findNextVehicleStepOfSameClass(TaskStep step) {
+        TaskPlan plan = taskPlanStore.getPlan(step.getTaskNo());
+        if (plan == null || plan.getAllSteps() == null) {
+            return null;
+        }
+        String vc = step.getVehicleClass() != null ? step.getVehicleClass().trim().toUpperCase() : null;
+        if (vc == null || vc.isEmpty()) {
+            return null;
+        }
+        for (TaskStep s : plan.getAllSteps()) {
+            if (s.getStepNo() <= step.getStepNo()) {
+                continue;
+            }
+            if (s.getStatus().isDone()
+                    || s.getStatus() == StepStatus.CANCELLED
+                    || s.getStatus() == StepStatus.COMPENSATED) {
+                continue;
+            }
+            if (s.getVehicleClass() == null || !vc.equalsIgnoreCase(s.getVehicleClass().trim())) {
+                continue;
+            }
+            return s;
+        }
+        return null;
     }
 
     // ==================== P4-2 派单门禁：阻塞与放行 ====================
@@ -324,8 +389,12 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         taskPlanStore.onStepBlocked(step);
 
         // 老槽位模式：submit 时已 CAS 占位，不归还会让这台车永久 busy；
-        // RCS 直通模式：车根本没被占用，releaseAgv 会误报"空闲"进而触发蓄单池提前派单，必须跳过
-        if (!agvTaskQueue.isRcsAssign()) {
+        // RCS 直通模式：车根本没被占用，releaseAgv 会误报"空闲"进而触发蓄单池提前派单，必须跳过；
+        // 任务级锁模式：保持任务锁与 busy，门禁恢复重投时经 submit() 的任务锁路由回到原车
+        if (agvTaskQueue.isTaskLevelLock()) {
+            log.info("[门禁] 任务级锁保持: task={}, class={}, agv={}, 等待门禁恢复后原车重投",
+                    step.getTaskNo(), step.getVehicleClass(), step.getAssignedAgvId());
+        } else if (!agvTaskQueue.isRcsAssign()) {
             releaseAgv(step);
         }
         log.warn("[门禁] 阻塞下发: task={}, stepNo=#{}, 原因={}",
@@ -668,12 +737,16 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             }
         } else {
             log.info("========== 任务单完成: {} ==========", plan.getTaskNo());
+            // TODO RCS接收状态控制-恢复：任务整体完成，最后一次下发后的"暂停接收"在此解除——
+            //  调用 RCS 的"恢复接收任务"接口（针对本任务的车辆，可能有多台/多品类），
+            //  让 RCS 重新接管该车的后台调度（充电等）。步骤级/任务级锁两种粒度都要覆盖。
             // 任务整体完成，释放任务失败时挂起的补偿锁（位置仍由本任务持有时才释放）
             releaseCompensatedPositions(plan.getTaskNo());
             printPlanSummary(plan);
         }
 
-        releaseAgv(step);
+        // 步骤完成收口：步骤级锁直接释放；任务级锁按"是否还有同品类车辆步骤"决定保持或释放
+        releaseAgvOnStepDone(step);
     }
 
     // ==================== palletCode 转移 ====================
@@ -759,7 +832,14 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
 
         // 落库 FAILED 但不通知 WMS：重试成功后会重新走完成链路
         taskPlanStore.onStepFailed(step, false);
-        releaseAgv(step);
+        // 步骤级锁：释放 AGV 并发许可，重试重新选车；
+        // 任务级锁：保持任务锁与 busy，重试重投时经 submit() 的任务锁路由回到原车
+        if (agvTaskQueue.isTaskLevelLock()) {
+            log.warn("[自动重试] 任务级锁保持: task={}, class={}, agv={}, 重试将回原车执行",
+                    step.getTaskNo(), step.getVehicleClass(), step.getAssignedAgvId());
+        } else {
+            releaseAgv(step);
+        }
         retryScheduler.schedule(step, delay, () -> retryFailedStep(step));
 
         log.warn("[自动重试] 安排第 {}/{} 次重试: taskNo={}, stepNo=#{}, type={}, 退避={}ms, 原因={}",

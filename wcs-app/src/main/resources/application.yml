@@ -87,6 +87,13 @@ rcs:
     CARRY:  { robotTag: "1", enabled: true }
     # CTU:  { robotTag: "3", enabled: false }   # 新品类示例：取消注释即接入
 
+# ── 车辆锁粒度（仅 rcs-assign=false 时生效） ──
+# step: 步骤级锁（默认，当前行为）——每步完成即释放车；
+# task: 任务级锁——同任务同品类步骤复用首次选中的车，该品类最后一个车辆步骤完成才释放。
+#       中途步骤失败/取消/补偿收口会立即清锁放车，避免车辆被死锁挂住。
+vehicle-lock:
+  granularity: task
+
 # ── S2 步骤执行框架开关 ──
 # true : StepExecutor 按 kind 分发到 StepRuntime 插件（新路径，支持非车辆步骤扩展）
 # false: 老路径（默认，StepExecutor 内联运输逻辑，保留一个版本周期）
