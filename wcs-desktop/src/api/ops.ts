@@ -407,3 +407,23 @@ export function deleteZoneType(id: number): Promise<{ success: boolean; message?
 export function reloadZoneTypes(): Promise<{ success: boolean; message?: string }> {
   return http.post("/zone-type/reload").then((r) => r.data);
 }
+
+// ===== 日志下载 =====
+export interface LogFileMeta {
+  name: string;
+  size: number;
+  lastModified: number;
+  gz: boolean;
+}
+
+/** 日志文件列表（.log 当前文件 + .log.*.gz 归档） */
+export function getLogFiles(): Promise<{ dir: string; files: LogFileMeta[] }> {
+  return http.get("/ops/log-files").then(unwrap);
+}
+
+/** 下载日志原文件（.gz 保持压缩包），走 axios 以携带 JWT */
+export function downloadLogFile(name: string): Promise<Blob> {
+  return http
+    .get("/ops/log-files/download", { params: { name }, responseType: "blob", timeout: 120000 })
+    .then((r) => r.data as Blob);
+}

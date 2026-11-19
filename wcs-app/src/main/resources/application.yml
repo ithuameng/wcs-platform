@@ -110,6 +110,9 @@ wcs:
     secret: "wcs-jwt-secret-2026-please-change-in-production"
     # token 有效期（小时）
     expire-hours: 2
+  # ── 日志查看（前端"日志查看"面板读取的目录，相对路径按进程工作目录解析） ──
+  log-viewer:
+    dir: logs
   # ── S3 信号等待（SIGNAL_WAIT） ──
   # 事件驱动为主（PlcDataPublisher 变更事件），轮询用于对账兜底与超时检查。
   signal-wait:

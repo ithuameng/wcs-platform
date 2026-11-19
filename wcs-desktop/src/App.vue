@@ -12,6 +12,7 @@ import {
   Layers,
   History,
   ScrollText,
+  Download,
   Webhook,
   Boxes,
   ArrowRightLeft,
@@ -73,6 +74,7 @@ import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import SystemUpdate from "@/views/SystemUpdate.vue";
+import LogViewer from "@/views/LogViewer.vue";
 import ExceptionCenter from "@/views/ExceptionCenter.vue";
 import { fetchPrefs, savePrefs } from "@/api/prefs";
 
@@ -471,6 +473,9 @@ const systemUpdateOpen = ref(false);
 /** 上传/重启期间锁定弹框，禁止关闭 */
 const systemUpdateBusy = ref(false);
 
+// ===== 日志查看弹框 =====
+const logViewerOpen = ref(false);
+
 // ===== 仿真实验室弹框 =====
 const simulationLabOpen = ref(false);
 
@@ -565,7 +570,7 @@ function onSidebarToggle() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (hotkeyDrawerOpen.value || systemUpdateOpen.value || simulationLabOpen.value || auditLogOpen.value) return;
+  if (hotkeyDrawerOpen.value || systemUpdateOpen.value || simulationLabOpen.value || auditLogOpen.value || logViewerOpen.value) return;
 
   const target = e.target as HTMLElement;
   if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable) {
@@ -854,6 +859,9 @@ onUnmounted(() => {
         <button class="act-btn" @click="auditLogOpen = true" title="操作审计">
           <FileSearch :size="16" />
         </button>
+        <button class="act-btn" @click="logViewerOpen = true" title="日志下载">
+          <Download :size="16" />
+        </button>
         <button class="act-btn" @click="systemUpdateOpen = true" title="服务更新">
           <Upload :size="16" />
         </button>
@@ -916,6 +924,9 @@ onUnmounted(() => {
         </button>
         <button class="tools-item" @click="auditLogOpen = true; mobileToolsOpen = false">
           <FileSearch :size="15" /><span>操作审计</span>
+        </button>
+        <button class="tools-item" @click="logViewerOpen = true; mobileToolsOpen = false">
+          <Download :size="15" /><span>日志下载</span>
         </button>
         <button class="tools-item" @click="systemUpdateOpen = true; mobileToolsOpen = false">
           <Upload :size="15" /><span>服务更新</span>
@@ -1061,6 +1072,15 @@ onUnmounted(() => {
         <span>服务更新</span>
       </template>
       <SystemUpdate @busy="systemUpdateBusy = $event" />
+    </Modal>
+
+    <!-- 日志下载弹框 -->
+    <Modal v-model:open="logViewerOpen" :width="980">
+      <template #title>
+        <Download :size="15" />
+        <span>日志下载</span>
+      </template>
+      <LogViewer />
     </Modal>
 
     <!-- 仿真实验室弹框 -->
