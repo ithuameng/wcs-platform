@@ -183,6 +183,7 @@ public class DashboardController {
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("tasks", list);
         resp.put("agv", buildAgvList());
+        resp.put("rcsAssign", rcsAssign);
         resp.put("generatedAt", System.currentTimeMillis());
         return resp;
     }

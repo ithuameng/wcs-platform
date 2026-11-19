@@ -392,6 +392,8 @@ export interface AgvStatus {
 export interface TasksResponse {
   tasks: TaskPlan[];
   agv: AgvStatus[];
+  /** rcs.rcs-assign 开关：true=RCS 自主分配（WCS 不选车，隐藏 AGV 车队面板）；false/缺省=WCS 选车（显示） */
+  rcsAssign?: boolean;
   generatedAt: number;
 }
 

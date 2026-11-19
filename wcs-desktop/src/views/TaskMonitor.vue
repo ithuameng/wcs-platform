@@ -41,8 +41,8 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 const tasks = ref<TaskPlan[]>([]);
 const agvs = ref<AgvStatus[]>([]);
 const lastUpdate = ref<string>("--");
-// AGV 车队展示开关：默认隐藏，需要展示时改为 true
-const showAgvFleet = ref(false);
+// AGV 车队展示开关：由后端 rcs.rcs-assign 决定（false=WCS 选车显示，true=RCS 自主分配隐藏）
+const showAgvFleet = ref(true);
 const loading = ref(false);
 const backendDown = ref(false);
 const usingMock = ref(false);
@@ -234,6 +234,8 @@ async function refresh(silent = true) {
     const r = await getTasks();
     tasks.value = r.tasks ?? [];
     agvs.value = r.agv ?? [];
+    // rcs-assign=true（RCS 自主分配）时 WCS 不选车，隐藏 AGV 车队面板
+    showAgvFleet.value = r.rcsAssign !== true;
     backendDown.value = false;
     usingMock.value = false;
     lastUpdate.value = new Date().toLocaleTimeString();
@@ -242,6 +244,7 @@ async function refresh(silent = true) {
     if (!tasks.value.length) {
       tasks.value = mockTasks();
       agvs.value = mockAgvs();
+      showAgvFleet.value = true;
       usingMock.value = true;
       lastUpdate.value = new Date().toLocaleTimeString() + "（演示）";
     }
