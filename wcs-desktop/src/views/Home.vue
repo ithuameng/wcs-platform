@@ -8,7 +8,6 @@ defineOptions({ inheritAttrs: false });
   <div class="home-viz">
     <!-- 超大 LOGO 水印：全息投影感 -->
     <div class="viz-watermark" aria-hidden="true">
-      <i class="wm-glow"></i>
       <div class="wm-tilt">
         <WcsLogo :size="300" />
       </div>
@@ -34,7 +33,7 @@ defineOptions({ inheritAttrs: false });
   background-color: var(--surface);
 }
 
-/* LOGO 水印：右上，全息投影感（3D 摆动 + 辉光呼吸） */
+/* LOGO 水印：右上，全息投影感（3D 摆动） */
 .viz-watermark {
   position: absolute;
   top: -52px;
@@ -42,40 +41,39 @@ defineOptions({ inheritAttrs: false });
   perspective: 900px;
   pointer-events: none;
 }
-.wm-glow {
-  position: absolute;
-  inset: -60px;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--primary) 45%, transparent),
-    transparent 72%
-  );
-  filter: blur(56px);
-  animation: wm-glow 14s ease-in-out infinite;
-}
 .wm-tilt {
   position: relative;
   opacity: 0.08;
   transform-style: preserve-3d;
   animation: wm-holo 14s ease-in-out infinite;
 }
+/* 透明度参数化：亮/暗主题分别取值（暗色下 LOGO 底色与页面底近同色，需更实 + 轮廓光） */
+.wm-tilt { --wm-o-low: 0.06; --wm-o-high: 0.11; }
 @keyframes wm-holo {
   0% {
     transform: rotate(-8deg) rotateY(-18deg) rotateX(6deg) translateY(0);
-    opacity: 0.06;
+    opacity: var(--wm-o-low);
   }
   50% {
     transform: rotate(-8deg) rotateY(14deg) rotateX(-5deg) translateY(-16px);
-    opacity: 0.11;
+    opacity: var(--wm-o-high);
   }
   100% {
     transform: rotate(-8deg) rotateY(-18deg) rotateX(6deg) translateY(0);
-    opacity: 0.06;
+    opacity: var(--wm-o-low);
   }
 }
-@keyframes wm-glow {
-  0%, 100% { opacity: 0.25; transform: scale(0.96); }
-  50% { opacity: 0.5; transform: scale(1.04); }
+
+
+/* ===== 暗色主题适配 =====
+   LOGO 底色（#0f172a 系）与暗色页面底（#131418）几乎同色，原 8% 透明度会完全融进背景。
+   处理：提高不透明度露出底块轮廓 + 浅色 drop-shadow 勾边分离层次。 */
+[data-theme="dark"] .wm-tilt {
+  --wm-o-low: 0.14;
+  --wm-o-high: 0.22;
+  filter:
+    drop-shadow(0 0 1px rgba(226, 232, 240, 0.22))
+    drop-shadow(0 14px 44px rgba(249, 115, 22, 0.16));
 }
 
 /* 欢迎区：左对齐排版，制造非对称张力 */
@@ -126,8 +124,7 @@ defineOptions({ inheritAttrs: false });
 /* 尊重系统减弱动效设置 */
 @media (prefers-reduced-motion: reduce) {
   .anim,
-  .wm-tilt,
-  .wm-glow {
+  .wm-tilt {
     animation: none;
   }
 }
