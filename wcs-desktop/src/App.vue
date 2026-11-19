@@ -170,7 +170,6 @@ const navGroups: NavGroup[] = [
     tone2: "var(--accent)",
     toneSoft: "var(--primary-soft)",
     items: [
-      { key: "control", label: "控制面板", desc: "系统运行参数控制", icon: SlidersHorizontal },
       { key: "aisleDock", label: "接驳位配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
       { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
@@ -475,6 +474,7 @@ const systemUpdateBusy = ref(false);
 
 // ===== 日志查看弹框 =====
 const logViewerOpen = ref(false);
+const controlOpen = ref(false);
 
 // ===== 仿真实验室弹框 =====
 const simulationLabOpen = ref(false);
@@ -570,7 +570,7 @@ function onSidebarToggle() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (hotkeyDrawerOpen.value || systemUpdateOpen.value || simulationLabOpen.value || auditLogOpen.value || logViewerOpen.value) return;
+  if (hotkeyDrawerOpen.value || systemUpdateOpen.value || simulationLabOpen.value || auditLogOpen.value || logViewerOpen.value || controlOpen.value) return;
 
   const target = e.target as HTMLElement;
   if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable) {
@@ -856,6 +856,9 @@ onUnmounted(() => {
         <button class="act-btn" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
           <Columns2 :size="16" />
         </button>
+        <button class="act-btn" @click="controlOpen = true" title="系统设置">
+          <SlidersHorizontal :size="16" />
+        </button>
         <button class="act-btn" @click="auditLogOpen = true" title="操作审计">
           <FileSearch :size="16" />
         </button>
@@ -921,6 +924,9 @@ onUnmounted(() => {
         <button class="tools-item" @click="toggleTheme(); mobileToolsOpen = false">
           <Sun v-if="isDark" :size="15" /><Moon v-else :size="15" />
           <span>{{ isDark ? "切换亮色" : "切换暗色" }}</span>
+        </button>
+        <button class="tools-item" @click="controlOpen = true; mobileToolsOpen = false">
+          <SlidersHorizontal :size="15" /><span>系统设置</span>
         </button>
         <button class="tools-item" @click="auditLogOpen = true; mobileToolsOpen = false">
           <FileSearch :size="15" /><span>操作审计</span>
@@ -1081,6 +1087,15 @@ onUnmounted(() => {
         <span>日志下载</span>
       </template>
       <LogViewer />
+    </Modal>
+
+    <!-- 系统设置弹框（原控制面板页：运行参数开关） -->
+    <Modal v-model:open="controlOpen" :width="690">
+      <template #title>
+        <SlidersHorizontal :size="15" />
+        <span>系统设置</span>
+      </template>
+      <ControlPanel />
     </Modal>
 
     <!-- 仿真实验室弹框 -->
