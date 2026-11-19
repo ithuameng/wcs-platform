@@ -2713,8 +2713,11 @@ function genMock(): Position[] {
   font-size: 12px;
   color: var(--text-2);
 }
+/* 注意：必须显式设置 height —— 全局裸 select 规则(style.css)固定 height:30px，
+   若只覆盖 padding/font-size 会把 14px 文字挤进 12px 内容区，文字被垂直裁掉一半 */
 .fld .inp, .fld .select {
-  padding: 8px 10px;
+  height: 34px;
+  padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface-2);
