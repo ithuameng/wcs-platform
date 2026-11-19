@@ -759,8 +759,9 @@ function applyPageStateFromStorage() {
   } catch { /* ignore corrupt state */ }
 }
 
-/** 启动时从后端拉取偏好并应用到本地（清缓存/换机器后自动恢复） */
-async function restorePrefs() {
+/** 启动时从后端拉取偏好并应用到本地（清缓存/换机器后自动恢复）
+ *  skipPageState: 登录成功路径传 true——登录后固定进首页，不恢复上次的页面/分屏状态 */
+async function restorePrefs(opts?: { skipPageState?: boolean }) {
   try {
     const remote = await fetchPrefs();
     if (Object.keys(remote).length === 0) {
@@ -781,7 +782,7 @@ async function restorePrefs() {
     loadHotkeyMapping();
     loadHiddenMenus();
     loadSidebarState();
-    applyPageStateFromStorage();
+    if (!opts?.skipPageState) applyPageStateFromStorage();
   } catch { /* 后端不可用：维持本地 */ }
 }
 
@@ -807,8 +808,9 @@ watch(loggedIn, (v) => {
   splitMode.value = false;
   active.value = "home";
   topTab.value = "home";
-  // 登录成功后再从后端恢复偏好（未登录时不调用，避免 401）
-  restorePrefs();
+  // 登录成功后再从后端恢复偏好（未登录时不调用，避免 401）；
+  // 跳过页面状态恢复，保证登录后固定停留在首页
+  restorePrefs({ skipPageState: true });
 });
 
 // 偏好自动同步：界面配置变化（快捷键/隐藏菜单/主题/页面布局）防抖同步到后端
