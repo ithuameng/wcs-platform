@@ -9,7 +9,7 @@ defineOptions({ inheritAttrs: false });
     <!-- 超大 LOGO 水印：全息投影感 -->
     <div class="viz-watermark" aria-hidden="true">
       <div class="wm-tilt">
-        <WcsLogo :size="300" />
+        <WcsLogo :size="420" />
       </div>
     </div>
 
@@ -36,8 +36,8 @@ defineOptions({ inheritAttrs: false });
 /* LOGO 水印：右上，全息投影感（3D 摆动） */
 .viz-watermark {
   position: absolute;
-  top: -52px;
-  right: -58px;
+  top: -73px;
+  right: -81px;
   perspective: 900px;
   pointer-events: none;
 }
