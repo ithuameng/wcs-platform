@@ -143,9 +143,6 @@
       </div>
 
       <div v-else-if="filteredRecords.length === 0" class="empty-state">
-        <div class="empty-icon">
-          <Search :size="40" />
-        </div>
         <h3>暂无编排记录</h3>
         <p>{{ error || '当前没有符合条件的策略追踪数据' }}</p>
       </div>
@@ -885,6 +882,8 @@ onUnmounted(() => {
 .records-section {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -994,8 +993,9 @@ onUnmounted(() => {
   100% { background-position: -200% 0; }
 }
 
-/* Empty State */
+/* Empty State：flex:1 撑满剩余空间，内容在区域内水平垂直居中 */
 .empty-state {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1003,18 +1003,6 @@ onUnmounted(() => {
   padding: 48px 16px;
   color: var(--text-muted);
   text-align: center;
-}
-
-.empty-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--background);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 12px;
-  color: var(--text-muted);
 }
 
 .empty-state h3 {

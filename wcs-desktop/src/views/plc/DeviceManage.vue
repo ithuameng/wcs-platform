@@ -11,7 +11,6 @@ import {
   Trash2,
   PlugZap,
   Layers,
-  Cpu,
   ListTree,
 } from "lucide-vue-next";
 import type { PlcDevice, PlcProduct } from "@/types/plc";
@@ -427,7 +426,6 @@ async function applyGroup() {
         selectable
         v-model:selected="selected"
         :loading="loading"
-        :empty-icon="Cpu"
         :empty-title="devices.length ? '没有符合筛选条件的设备' : '暂无设备，点击「新增设备」创建'"
       >
         <template #cell-deviceCode="{ row }">

@@ -249,9 +249,6 @@ onMounted(fetchList);
 
       <!-- 空状态 -->
       <div v-else-if="!filtered.length && !search && !categoryFilter" class="center-msg empty-state">
-        <div class="empty-icon-wrap">
-          <Layers :size="48" />
-        </div>
         <h3>暂无区域类型</h3>
         <p>创建第一个库区类型，定义区域编码与允许的库位状态</p>
         <button class="btn btn-primary" @click="openNew">
@@ -261,7 +258,6 @@ onMounted(fetchList);
 
       <!-- 搜索无结果 -->
       <div v-else-if="!filtered.length" class="center-msg">
-        <Search :size="40" />
         <p>未找到匹配的区域类型</p>
         <button class="btn btn-ghost" @click="search = ''; categoryFilter = ''">清除筛选</button>
       </div>
@@ -761,16 +757,6 @@ onMounted(fetchList);
 .empty-state { gap: 16px; }
 .empty-state h3 { margin: 0; font-size: 16px; color: var(--text); }
 .empty-state p { margin: 0; font-size: 13px; color: var(--text-muted); max-width: 320px; text-align: center; }
-.empty-icon-wrap {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  background: var(--surface-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-}
 
 .dim { color: var(--text-muted); }
 

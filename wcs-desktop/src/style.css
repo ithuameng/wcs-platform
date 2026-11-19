@@ -356,10 +356,6 @@ button:focus-visible,
   text-align: center;
   color: var(--text-muted);
 }
-.empty-state .empty-ic {
-  color: var(--border-strong);
-  margin-bottom: 4px;
-}
 .empty-state .empty-title {
   font-size: 13.5px;
   font-weight: 600;

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import type { Component } from "vue";
 import EmptyState from "./EmptyState.vue";
 
 /**
@@ -29,7 +28,6 @@ const props = withDefaults(
     rowClass?: (row: any) => string;
     /** 表头吸顶（容器滚动时） */
     stickyHeader?: boolean;
-    emptyIcon?: Component;
     emptyTitle?: string;
     emptyHint?: string;
   }>(),
@@ -125,7 +123,7 @@ const colspan = computed(() => (props.selectable ? 1 : 0) + props.columns.length
         <tr v-if="!loading && rows.length === 0" class="dt-empty">
           <td :colspan="colspan" class="dt-empty-cell">
             <slot name="empty">
-              <EmptyState :icon="emptyIcon" :title="emptyTitle" :hint="emptyHint" />
+              <EmptyState :title="emptyTitle" :hint="emptyHint" />
             </slot>
           </td>
         </tr>

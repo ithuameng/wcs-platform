@@ -625,7 +625,6 @@ function mockAgvs(): AgvStatus[] {
       <!-- 任务列表 -->
       <div class="tasks">
         <div v-if="!filteredTasks.length" class="empty card">
-          <Inbox :size="36" :stroke-width="1.3" />
           <p class="empty-t">{{ tasks.length ? "没有符合筛选条件的任务" : "当前没有活跃任务" }}</p>
           <p v-if="tasks.length" class="empty-h">试试调整筛选条件或关键字</p>
         </div>

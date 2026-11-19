@@ -396,13 +396,11 @@ function totalDiffCount(): number {
               </tbody>
             </table>
             <div v-else class="empty-mini pad">
-              <Diff :size="34" />
               <p>暂无物模型点，点击「添加点」开始配置</p>
             </div>
           </div>
         </template>
         <div v-else class="empty-mini pad">
-          <Boxes :size="34" />
           <p>请选择左侧产品模板，编辑其物模型点表</p>
         </div>
       </div>
@@ -518,7 +516,6 @@ function totalDiffCount(): number {
         </div>
 
         <div v-if="!diff.devices.length" class="empty-mini pad">
-          <ArrowDownToLine :size="30" />
           <p>暂无继承该产品的设备</p>
         </div>
       </template>

@@ -386,7 +386,6 @@ if (typeof window !== "undefined") {
         :loading="loading"
         sticky-header
         :row-class="(r: any) => (r.success === 0 ? 'row-fail' : '')"
-        :empty-icon="Search"
         empty-title="没有匹配的日志"
         empty-hint="试试调整筛选条件或日期范围"
         @row-dblclick="openDetail"
@@ -673,6 +672,8 @@ if (typeof window !== "undefined") {
 /* 失败行高亮（DataTable 组件内行） */
 :deep(.dt-tbl tbody tr.row-fail) { background: rgba(239, 68, 68, 0.04); }
 :deep(.dt-tbl tbody tr.row-fail:hover) { background: rgba(239, 68, 68, 0.08); }
+/* 空数据行不做鼠标悬浮高亮 */
+:deep(.dt-tbl tbody tr.dt-empty:hover) { background: transparent; }
 
 .mono { font-family: "SF Mono", "Cascadia Code", "Consolas", monospace; font-size: 12.5px; }
 

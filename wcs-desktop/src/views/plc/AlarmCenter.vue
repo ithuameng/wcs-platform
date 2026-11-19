@@ -7,7 +7,6 @@ import {
   BellOff,
   CircleX,
   AlertTriangle,
-  Bell,
   Eye,
   Save,
 } from "lucide-vue-next";
@@ -288,7 +287,6 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           <tr v-if="!active.length">
             <td colspan="10" class="empty-cell">
               <div class="empty-box">
-                <Bell :size="30" />
                 <p>当前没有活动告警，一切正常</p>
               </div>
             </td>

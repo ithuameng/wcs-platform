@@ -812,7 +812,6 @@ const historyOption = computed(() => {
             <tr v-if="!filtered.length">
               <td colspan="11" class="empty-cell">
                 <div class="empty">
-                  <Zap :size="30" />
                   {{ variables.length ? "没有符合筛选条件的变量" : "暂无变量点表，可导入 Excel 或手动新增" }}
                 </div>
               </td>

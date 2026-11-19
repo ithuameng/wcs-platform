@@ -301,7 +301,6 @@ function formatTime(raw: string | null) {
             <span>加载中…</span>
           </template>
           <template v-else>
-            <CheckCircle2 :size="20" />
             <span>当前条件下没有异常单</span>
           </template>
         </div>

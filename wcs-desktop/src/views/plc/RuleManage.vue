@@ -800,14 +800,12 @@ function formatTime(t?: string | null): string {
               <div v-if="chartLoading" class="empty-mini" style="padding:24px 0;">加载中...</div>
               <v-chart v-else-if="chartOption" class="hist-chart" :option="chartOption" autoresize @click="onChartClick" />
               <div v-else class="empty-mini" style="padding:24px 0;">
-                <Activity :size="24" />
                 <p>该时间范围内没有状态变化记录</p>
               </div>
             </div>
           </div>
         </template>
         <div v-else class="empty-mini pad">
-          <GitCompareArrows :size="34" />
           <p>选择左侧规则查看条件与写回动作</p>
         </div>
       </div>

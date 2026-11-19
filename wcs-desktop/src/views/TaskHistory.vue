@@ -427,7 +427,7 @@ onMounted(refresh);
 
     <!-- 表格 -->
     <div class="table-wrap">
-      <table class="table">
+      <table class="table" :class="{ 'fill-empty': paged.length === 0 }">
         <thead>
           <tr>
             <th>#</th>
@@ -478,7 +478,7 @@ onMounted(refresh);
               <button class="btn-mini" @click="showDetail(it)">详情</button>
             </td>
           </tr>
-          <tr v-if="paged.length === 0">
+          <tr v-if="paged.length === 0" class="empty-row">
             <td colspan="11" class="empty">无历史任务</td>
           </tr>
         </tbody>
@@ -728,6 +728,13 @@ onMounted(refresh);
   border-collapse: collapse;
   font-size: 13px;
 }
+/* 空数据：撑满面板高度，使"无历史任务"垂直居中（同 DataTable.dt-fill 模式） */
+.table.fill-empty {
+  height: 100%;
+}
+.table.fill-empty td.empty {
+  vertical-align: middle;
+}
 .table th,
 .table td {
   padding: 9px 10px;
@@ -746,6 +753,11 @@ onMounted(refresh);
 }
 .table tbody tr:hover {
   background: var(--surface-3);
+}
+/* 空状态行不响应鼠标悬浮 */
+.table tbody tr.empty-row,
+.table tbody tr.empty-row:hover {
+  background: transparent;
 }
 .row-failed {
   background: var(--danger-soft);

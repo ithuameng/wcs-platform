@@ -742,7 +742,6 @@ function demoData(): OrderPoolSnapshot {
             </table>
 
             <div v-else class="empty">
-              <div class="empty-ic">∅</div>
               <div v-if="hasFilter">没有符合筛选条件的订单</div>
               <div v-else>蓄单池当前为空</div>
               <button v-if="hasFilter" class="btn-mini" @click="resetFilter">清除筛选</button>
@@ -1375,10 +1374,6 @@ function demoData(): OrderPoolSnapshot {
   gap: 10px;
   color: var(--text-muted);
   font-size: 13px;
-}
-.empty-ic {
-  font-size: 32px;
-  opacity: 0.4;
 }
 
 /* 侧栏卡片 */

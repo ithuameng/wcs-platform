@@ -662,7 +662,6 @@ function fmtTime(v: any): string {
 
       <EmptyState
         v-if="!visibleWidgets.length"
-        :icon="LayoutDashboard"
         title="点击「添加卡片」创建监控卡片"
         hint="支持实时数值 · 仪表盘 · 开关控制 · 趋势图 · 设备状态 · 实时告警"
       />

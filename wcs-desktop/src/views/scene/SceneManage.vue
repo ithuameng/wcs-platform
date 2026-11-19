@@ -943,7 +943,6 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="!scenes.length" class="empty-box">
-        <span class="empty-icon">📭</span>
         <p>还没有任何场景</p>
         <p class="hint">点击右上角「新建场景」，创建第一个场景配置</p>
       </div>
@@ -1752,7 +1751,6 @@ export default { name: "SceneManage" };
 }
 .empty-box p { margin: 0; }
 .empty-box .hint { font-size: 12px; }
-.empty-icon { font-size: 40px; opacity: 0.5; }
 
 /* ===== 详情 ===== */
 .detail-layout { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 18px; align-items: start; }

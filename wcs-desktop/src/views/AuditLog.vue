@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from "vue";
-import { Search, RotateCcw, AlertCircle, CheckCircle2, XCircle, FileSearch } from "lucide-vue-next";
+import { Search, RotateCcw, AlertCircle, CheckCircle2, XCircle } from "lucide-vue-next";
 import { getAuditLogs, type AuditLogItem } from "@/api/audit";
 
 // ==================== 状态 ====================
@@ -226,7 +226,6 @@ function truncate(raw: string | null, max: number): string {
           </tr>
           <tr v-if="pagedRows.length === 0 && !loading">
             <td colspan="9" class="empty">
-              <FileSearch :size="20" />
               <span>当前条件下没有审计记录</span>
             </td>
           </tr>
