@@ -43,6 +43,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Loader2,
+  Wrench,
+  ChevronDown,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
@@ -324,6 +326,8 @@ const loggedIn = ref(!!getToken());
 // ===== 当前用户信息 + 顶栏用户菜单 =====
 const currentUser = ref<{ username: string; displayName: string } | null>(null);
 const userMenuOpen = ref(false);
+/** 顶栏「工具」下拉菜单 */
+const toolsMenuOpen = ref(false);
 
 /** 头像字符：取姓名/用户名首字符 */
 const avatarChar = computed(() => {
@@ -331,11 +335,11 @@ const avatarChar = computed(() => {
   return n.trim().charAt(0).toUpperCase() || "U";
 });
 
-/** 点击用户区以外任意位置时收起菜单 */
+/** 点击用户区/工具菜单以外任意位置时收起 */
 function onDocClick(e: MouseEvent) {
-  if (!userMenuOpen.value) return;
   const el = e.target as HTMLElement | null;
-  if (!el || !el.closest(".user-chip-wrap")) userMenuOpen.value = false;
+  if (userMenuOpen.value && (!el || !el.closest(".user-chip-wrap"))) userMenuOpen.value = false;
+  if (toolsMenuOpen.value && (!el || !el.closest(".tools-wrap"))) toolsMenuOpen.value = false;
 }
 
 async function loadCurrentUser() {
@@ -550,6 +554,8 @@ const isMobile = ref(false);
 const mobileSidebarOpen = ref(false);
 /** 移动端顶栏功能抽屉（主题/审计/更新/仿真/菜单/快捷键） */
 const mobileToolsOpen = ref(false);
+/** 移动端功能菜单「工具」二级展开状态 */
+const toolsSubOpen = ref(false);
 let mqMobile: MediaQueryList | null = null;
 
 function onMqMobile(e: MediaQueryList | MediaQueryListEvent) {
@@ -846,7 +852,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="topnav-actions">
-        <button class="hamburger" title="功能菜单" @click="mobileToolsOpen = true">
+        <button class="hamburger" title="功能菜单" @click="mobileToolsOpen = true; toolsSubOpen = false">
           <Menu :size="18" />
         </button>
         <button class="act-btn" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
@@ -856,27 +862,40 @@ onUnmounted(() => {
         <button class="act-btn" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
           <Columns2 :size="16" />
         </button>
-        <button class="act-btn" @click="controlOpen = true" title="系统设置">
-          <SlidersHorizontal :size="16" />
-        </button>
-        <button class="act-btn" @click="auditLogOpen = true" title="操作审计">
-          <FileSearch :size="16" />
-        </button>
-        <button class="act-btn" @click="logViewerOpen = true" title="日志下载">
-          <Download :size="16" />
-        </button>
-        <button class="act-btn" @click="systemUpdateOpen = true" title="服务更新">
-          <Upload :size="16" />
-        </button>
-        <button class="act-btn" @click="simulationLabOpen = true" title="仿真实验室">
-          <FlaskConical :size="16" />
-        </button>
-        <button class="act-btn" @click="menuConfigOpen = true" title="菜单配置">
-          <Eye :size="16" />
-        </button>
-        <button class="act-btn" @click="hotkeyDrawerOpen = true" title="快捷键配置">
-          <Keyboard :size="16" />
-        </button>
+        <!-- 工具下拉菜单：系统设置等 7 项收拢于此 -->
+        <div class="tools-wrap">
+          <button
+            class="act-btn"
+            :class="{ active: toolsMenuOpen }"
+            title="工具"
+            @click="toolsMenuOpen = !toolsMenuOpen"
+          >
+            <Wrench :size="16" />
+          </button>
+          <div v-if="toolsMenuOpen" class="tools-menu">
+            <button class="tools-menu-item" @click="controlOpen = true; toolsMenuOpen = false">
+              <SlidersHorizontal :size="14" /><span>系统设置</span>
+            </button>
+            <button class="tools-menu-item" @click="auditLogOpen = true; toolsMenuOpen = false">
+              <FileSearch :size="14" /><span>操作审计</span>
+            </button>
+            <button class="tools-menu-item" @click="logViewerOpen = true; toolsMenuOpen = false">
+              <Download :size="14" /><span>日志下载</span>
+            </button>
+            <button class="tools-menu-item" @click="systemUpdateOpen = true; toolsMenuOpen = false">
+              <Upload :size="14" /><span>服务更新</span>
+            </button>
+            <button class="tools-menu-item" @click="simulationLabOpen = true; toolsMenuOpen = false">
+              <FlaskConical :size="14" /><span>仿真实验室</span>
+            </button>
+            <button class="tools-menu-item" @click="menuConfigOpen = true; toolsMenuOpen = false">
+              <Eye :size="14" /><span>菜单配置</span>
+            </button>
+            <button class="tools-menu-item" @click="hotkeyDrawerOpen = true; toolsMenuOpen = false">
+              <Keyboard :size="14" /><span>快捷键配置</span>
+            </button>
+          </div>
+        </div>
 
         <!-- 用户菜单 -->
         <div class="user-chip-wrap">
@@ -925,27 +944,34 @@ onUnmounted(() => {
           <Sun v-if="isDark" :size="15" /><Moon v-else :size="15" />
           <span>{{ isDark ? "切换亮色" : "切换暗色" }}</span>
         </button>
-        <button class="tools-item" @click="controlOpen = true; mobileToolsOpen = false">
-          <SlidersHorizontal :size="15" /><span>系统设置</span>
+        <button class="tools-item" :class="{ open: toolsSubOpen }" @click="toolsSubOpen = !toolsSubOpen">
+          <Wrench :size="15" />
+          <span>工具</span>
+          <ChevronDown :size="15" class="tools-chev" :class="{ up: toolsSubOpen }" />
         </button>
-        <button class="tools-item" @click="auditLogOpen = true; mobileToolsOpen = false">
-          <FileSearch :size="15" /><span>操作审计</span>
-        </button>
-        <button class="tools-item" @click="logViewerOpen = true; mobileToolsOpen = false">
-          <Download :size="15" /><span>日志下载</span>
-        </button>
-        <button class="tools-item" @click="systemUpdateOpen = true; mobileToolsOpen = false">
-          <Upload :size="15" /><span>服务更新</span>
-        </button>
-        <button class="tools-item" @click="simulationLabOpen = true; mobileToolsOpen = false">
-          <FlaskConical :size="15" /><span>仿真实验室</span>
-        </button>
-        <button class="tools-item" @click="menuConfigOpen = true; mobileToolsOpen = false">
-          <Eye :size="15" /><span>菜单配置</span>
-        </button>
-        <button class="tools-item" @click="hotkeyDrawerOpen = true; mobileToolsOpen = false">
-          <Keyboard :size="15" /><span>快捷键配置</span>
-        </button>
+        <template v-if="toolsSubOpen">
+          <button class="tools-item sub" @click="controlOpen = true; mobileToolsOpen = false">
+            <SlidersHorizontal :size="15" /><span>系统设置</span>
+          </button>
+          <button class="tools-item sub" @click="auditLogOpen = true; mobileToolsOpen = false">
+            <FileSearch :size="15" /><span>操作审计</span>
+          </button>
+          <button class="tools-item sub" @click="logViewerOpen = true; mobileToolsOpen = false">
+            <Download :size="15" /><span>日志下载</span>
+          </button>
+          <button class="tools-item sub" @click="systemUpdateOpen = true; mobileToolsOpen = false">
+            <Upload :size="15" /><span>服务更新</span>
+          </button>
+          <button class="tools-item sub" @click="simulationLabOpen = true; mobileToolsOpen = false">
+            <FlaskConical :size="15" /><span>仿真实验室</span>
+          </button>
+          <button class="tools-item sub" @click="menuConfigOpen = true; mobileToolsOpen = false">
+            <Eye :size="15" /><span>菜单配置</span>
+          </button>
+          <button class="tools-item sub" @click="hotkeyDrawerOpen = true; mobileToolsOpen = false">
+            <Keyboard :size="15" /><span>快捷键配置</span>
+          </button>
+        </template>
       </div>
     </div>
 
@@ -1307,6 +1333,38 @@ onUnmounted(() => {
   background: var(--primary);
   border-color: var(--primary);
 }
+
+/* ===== 顶栏「工具」下拉菜单 ===== */
+.tools-wrap { position: relative; }
+.tools-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 59;
+  width: 150px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+}
+.tools-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.tools-menu-item:hover { background: var(--surface-3); color: var(--text); }
 
 /* ===== 顶栏用户菜单 ===== */
 .user-chip-wrap {
@@ -1990,4 +2048,18 @@ onUnmounted(() => {
 }
 .tools-item:hover { background: var(--surface-3); color: var(--text); }
 .tools-item:active { transform: scale(0.985); }
+
+/* 工具二级菜单 */
+.tools-item .tools-chev {
+  margin-left: auto;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+.tools-item .tools-chev.up { transform: rotate(180deg); }
+.tools-item.sub {
+  padding-left: 22px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.tools-item.sub:hover { color: var(--text); }
 </style>
