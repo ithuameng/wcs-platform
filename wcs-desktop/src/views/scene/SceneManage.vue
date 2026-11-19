@@ -769,39 +769,35 @@ async function activateScene(code: string) {
   }
 }
 
-function scrollTo(pos: "top" | "bottom") {
-  if (pos === "top") {
-    document.querySelector(".detail-head")?.scrollIntoView({ behavior: "smooth" });
-  } else {
-    const sections = document.querySelectorAll(".detail-main > .card, .detail-main > .summary-card");
-    if (sections.length) sections[sections.length - 1].scrollIntoView({ behavior: "smooth", block: "end" });
-  }
-}
-
-// ==================== 分区锚点导航 ====================
+// ==================== 分区导航（一次只显示一个分区） ====================
 
 const SEC_NAV = [
-  { id: "sec-basic", label: "基本信息" },
-  { id: "sec-capability", label: "能力与任务" },
-  { id: "sec-dock", label: "接驳直运" },
-  { id: "sec-chain", label: "策略链" },
-  { id: "sec-flow", label: "流向规则" },
-  { id: "sec-param", label: "调度参数" },
+  { id: "sec-basic", label: "基本信息", group: "场景定义", icon: Layers },
+  { id: "sec-capability", label: "能力与任务", group: "场景定义", icon: Bot },
+  { id: "sec-dock", label: "接驳直运", group: "场景定义", icon: Link2 },
+  { id: "sec-compensation", label: "失败补偿", group: "场景定义", icon: AlertTriangle },
+  { id: "sec-chain", label: "策略链", group: "编排规则", icon: Workflow },
+  { id: "sec-flow", label: "流向规则", group: "编排规则", icon: Map },
+  { id: "sec-param", label: "调度参数", group: "运行参数", icon: Gauge },
 ];
+const secNavGroups = computed(() => {
+  const groups: { name: string; items: (typeof SEC_NAV)[number][] }[] = [];
+  for (const s of SEC_NAV) {
+    let g = groups.find((x) => x.name === s.group);
+    if (!g) {
+      g = { name: s.group, items: [] };
+      groups.push(g);
+    }
+    g.items.push(s);
+  }
+  return groups;
+});
 const activeSec = ref("sec-basic");
 
 function scrollToSec(id: string) {
   activeSec.value = id;
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function onDetailScroll() {
-  let current = "sec-basic";
-  for (const s of SEC_NAV) {
-    const el = document.getElementById(s.id);
-    if (el && el.getBoundingClientRect().top <= 100) current = s.id;
-  }
-  activeSec.value = current;
+  // Tab 模式下不再按锚点滚动，仅回到页面顶部
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 async function confirmDelete(code: string) {
@@ -864,12 +860,9 @@ onMounted(() => {
   refreshAll();
   fetchStrategies();
   document.addEventListener("keydown", onKeydown);
-  // capture 阶段监听可捕获任意滚动容器的 scroll，用于分区导航高亮
-  window.addEventListener("scroll", onDetailScroll, { capture: true, passive: true });
 });
 onBeforeUnmount(() => {
   document.removeEventListener("keydown", onKeydown);
-  window.removeEventListener("scroll", onDetailScroll, { capture: true } as any);
 });
 </script>
 
@@ -878,9 +871,10 @@ onBeforeUnmount(() => {
     <!-- ===== 场景配置视图 ===== -->
       <template v-if="view === 'list'">
       <div class="head card">
-        <div class="stats">
-          <div class="stat"><span class="num">{{ scenes.length }}</span><span class="lbl">场景总数</span></div>
-          <div class="stat stat-active"><span class="num">{{ activeSceneCode || '—' }}</span><span class="lbl">{{ activeSceneCode ? '当前激活场景' : '无激活场景' }}</span></div>
+        <div class="stats head-stats">
+          <span class="head-metric"><strong>{{ scenes.length }}</strong> 个场景</span>
+          <span class="head-sep" />
+          <span class="head-metric">当前激活 <code class="mono">{{ activeSceneCode || "—" }}</code></span>
         </div>
         <div class="filters">
           <button class="btn btn-primary" @click="openNewScene"><Plus :size="15" /> 新建场景</button>
@@ -960,7 +954,7 @@ onBeforeUnmount(() => {
       <div class="head card detail-head">
         <div class="stats">
           <button class="btn" @click="backToList()"><ArrowLeft :size="15" /> 返回</button>
-          <div class="stat" :class="{ 'stat-editing': isEditing || isNewScene }"><span class="num">{{ isNewScene ? '+' : isEditing ? 'E' : 'R' }}</span><span class="lbl">{{ isNewScene ? '创建新场景' : isEditing ? '编辑模式' : '查看模式' }}</span></div>
+          <span class="head-title">{{ isNewScene ? "新建场景" : form.sceneName || currentSceneCode }}</span>
           <span class="badge" :class="currentSceneCode && sceneById(currentSceneCode)?.active ? 'badge-success' : 'badge-muted'">
             {{ currentSceneCode && sceneById(currentSceneCode)?.active ? '当前激活' : '未激活' }}
           </span>
@@ -983,30 +977,33 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 分区锚点导航 -->
-      <div class="sec-nav">
-        <button
-          v-for="s in SEC_NAV"
-          :key="s.id"
-          class="sec-nav-btn"
-          :class="{ active: activeSec === s.id }"
-          @click="scrollToSec(s.id)"
-        >
-          {{ s.label }}
-        </button>
-      </div>
-
-      <div class="scroll-fab">
-        <button class="fab-btn" @click="scrollTo('top')" title="回到顶部"><span>&#8593;</span></button>
-        <button class="fab-btn" @click="scrollTo('bottom')" title="跳转到底部"><span>&#8595;</span></button>
-      </div>
-
       <div class="detail-layout">
+        <!-- 左侧分区导航：一次只显示一个分区，避免超长表单 -->
+        <nav class="detail-side">
+          <div v-for="g in secNavGroups" :key="g.name" class="ds-group">
+            <div class="ds-group-label">{{ g.name }}</div>
+            <button
+              v-for="s in g.items"
+              :key="s.id"
+              class="ds-item"
+              :class="{ active: activeSec === s.id }"
+              @click="scrollToSec(s.id)"
+            >
+              <component :is="s.icon" :size="15" class="ds-ic" />
+              <span>{{ s.label }}</span>
+            </button>
+          </div>
+          <div class="ds-foot">
+            <span class="ds-foot-key">Ctrl</span> + <span class="ds-foot-key">S</span> 保存
+          </div>
+        </nav>
+
+        <div class="detail-content">
         <!-- 编辑态：完整表单 -->
         <template v-if="isEditing || isNewScene">
         <div class="detail-main">
           <!-- 基本信息 -->
-          <div class="card sec" id="sec-basic">
+          <div class="card sec" id="sec-basic" v-show="activeSec === 'sec-basic'">
             <div class="sec-head"><Layers :size="16" class="sec-ic" /> 基本信息</div>
             <div class="form-row">
               <label class="field">
@@ -1018,14 +1015,14 @@ onBeforeUnmount(() => {
                 <input v-model="form.sceneCode" class="input" :disabled="(!isNewScene && !isEditing) || (!isNewScene && isEditing)" placeholder="例如：INBOUND_001" />
               </label>
             </div>
-            <label class="field">
+            <label class="field field-tall">
               <span class="field-lbl">描述</span>
               <textarea v-model="form.description" class="input" rows="2" :disabled="!isEditing && !isNewScene" placeholder="描述此场景的用途和特点"></textarea>
             </label>
           </div>
 
           <!-- AGV能力 + 任务开关 -->
-          <div class="two-col" id="sec-capability">
+          <div class="two-col" id="sec-capability" v-show="activeSec === 'sec-capability'">
             <div class="card sec">
               <div class="sec-head"><Bot :size="16" class="sec-ic" /> AGV 能力</div>
               <div class="cap-grid">
@@ -1059,7 +1056,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- 接驳位 & 直运 -->
-          <div class="card sec" id="sec-dock">
+          <div class="card sec" id="sec-dock" v-show="activeSec === 'sec-dock'">
             <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位 &amp; 直运</div>
             <div class="form-row">
               <label class="field dock-field">
@@ -1107,7 +1104,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- 失败补偿 -->
-          <div class="card sec" id="sec-compensation">
+          <div class="card sec" id="sec-compensation" v-show="activeSec === 'sec-compensation'">
             <div class="sec-head"><AlertTriangle :size="16" class="sec-ic" /> 失败补偿 <small class="muted">步骤失败且货已在车上时的去向</small></div>
             <div class="form-row">
               <label class="field">
@@ -1138,7 +1135,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- 策略链配置 -->
-          <div class="card sec chain-sec" id="sec-chain">
+          <div class="card sec chain-sec" id="sec-chain" v-show="activeSec === 'sec-chain'">
             <div class="sec-head">
               <Workflow :size="16" class="sec-ic" /> 策略链配置
               <small class="muted">直运巷道自动使用 DirectCarryStrategy</small>
@@ -1173,24 +1170,24 @@ onBeforeUnmount(() => {
                         <div class="cn-info">
                           <span class="cn-name">{{ getStrategyDisplay(name) }}</span>
                           <span class="cn-meta">
-                            <span v-if="metaOf(name).steps !== '?'" class="cn-badge" :class="{ warn: !strategyCompat(name).ok }">📋 {{ metaOf(name).steps }}步</span>
-                            <span v-if="metaOf(name).agvLabel" class="cn-agv">🤖 {{ metaOf(name).agvLabel }}</span>
+                            <span v-if="metaOf(name).steps !== '?'" class="cn-badge" :class="{ warn: !strategyCompat(name).ok }">{{ metaOf(name).steps }} 步</span>
+                            <span v-if="metaOf(name).agvLabel" class="cn-agv">AGV · {{ metaOf(name).agvLabel }}</span>
                           </span>
                         </div>
                         <span class="cn-del" title="移除" @click.stop="removeChainItem(ck.key, idx)">✕</span>
                       </div>
                       <span v-for="(_, idx) in form[ck.key]" :key="'arr' + idx" class="chain-arrow" v-show="false" />
                     </template>
-                    <span v-else class="chain-canvas-empty">📥 从右侧策略面板拖拽添加到这里</span>
+                    <span v-else class="chain-canvas-empty">从右侧策略面板拖拽添加到这里</span>
                   </div>
-                  <div class="chain-hint" v-if="isEditing || isNewScene">💡 从右侧策略面板拖拽添加，拖出框外移除</div>
+                  <div class="chain-hint" v-if="isEditing || isNewScene">从右侧面板拖入添加，拖出框外移除</div>
                 </div>
               </div>
 
               <!-- 策略面板 -->
               <div class="strategy-palette">
                 <div class="palette-head" @click="paletteOpen = !paletteOpen">
-                  🧩 策略面板 <span class="ph-count">{{ strategies.length }}个</span>
+                  <Workflow :size="14" class="ph-ic" /> 策略面板 <span class="ph-count">{{ strategies.length }}个</span>
                   <ChevronDown :size="14" class="ph-toggle-icon" :class="{ open: paletteOpen }" />
                 </div>
                 <div v-show="paletteOpen" class="palette-body">
@@ -1210,7 +1207,7 @@ onBeforeUnmount(() => {
                       @dragstart="onPaletteItemDragStart(s, $event)"
                       @dragend="onPaletteItemDragEnd"
                     >
-                      <span class="pi-icon">{{ s.isBuiltin ? '⚙' : '🧩' }}</span>
+                      <span class="pi-icon">{{ s.isBuiltin ? "●" : "◇" }}</span>
                       <span class="pi-info">
                         <span class="pi-name">{{ s.displayName || s.name }}</span>
                         <span class="pi-meta">
@@ -1228,11 +1225,11 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- 任务流向规则 -->
-          <div class="card sec" id="sec-flow">
+          <div class="card sec" id="sec-flow" v-show="activeSec === 'sec-flow'">
             <div class="sec-head"><Map :size="16" class="sec-ic" /> 任务流向规则 <small class="muted">定义各任务类型的区域映射</small></div>
             <div class="two-col">
               <div v-for="tt in (['INBOUND', 'OUTBOUND', 'REPLENISH', 'MOVE'] as const)" :key="tt" class="flow-rule">
-                <div class="flow-rule-title">{{ tt === 'INBOUND' ? '📥 入库' : tt === 'OUTBOUND' ? '📤 出库' : tt === 'REPLENISH' ? '🔄 补空架' : '↔️ 移库' }} 流向</div>
+                <div class="flow-rule-title">{{ tt === 'INBOUND' ? '入库' : tt === 'OUTBOUND' ? '出库' : tt === 'REPLENISH' ? '补空架' : '移库' }} 流向</div>
                 <div class="form-row">
                   <label class="field">
                     <span class="field-lbl">源位区域</span>
@@ -1280,7 +1277,7 @@ onBeforeUnmount(() => {
                   </label>
                 </div>
                 <div v-if="isEditing || isNewScene" class="task-labels">
-                  <div class="tl-title">🏷 任务标签映射 (按源位区域)</div>
+                  <div class="tl-title">任务标签映射（按源位区域）</div>
                   <div class="tl-items">
                     <span v-for="zone in flowRules[tt]?.sourceZones || []" :key="zone" class="tl-item">
                       <span class="tl-zone mono">{{ zone }}:</span>
@@ -1294,7 +1291,7 @@ onBeforeUnmount(() => {
           </div>
 
           <!-- 调度参数 -->
-          <div class="card sec" id="sec-param">
+          <div class="card sec" id="sec-param" v-show="activeSec === 'sec-param'">
             <div class="sec-head"><Gauge :size="16" class="sec-ic" /> 调度参数</div>
             <div class="param-grid">
               <div class="param-col" :class="{ off: !form.replenishAutoStart }">
@@ -1406,7 +1403,7 @@ onBeforeUnmount(() => {
         <!-- ===== 查看态：配置摘要 ===== -->
         <template v-else>
           <div class="detail-main">
-            <div class="card sec summary-card" id="sec-basic">
+            <div class="card sec summary-card" id="sec-basic" v-show="activeSec === 'sec-basic'">
               <div class="sec-head"><Layers :size="16" class="sec-ic" /> 基本信息</div>
               <div class="sum-kv">
                 <div class="sum-row"><span class="sum-key">场景名称</span><span class="sum-val">{{ form.sceneName || '—' }}</span></div>
@@ -1415,7 +1412,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div class="card sec summary-card" id="sec-capability">
+            <div class="card sec summary-card" id="sec-capability" v-show="activeSec === 'sec-capability'">
               <div class="sec-head"><Bot :size="16" class="sec-ic" /> 能力与任务</div>
               <div class="sum-chips">
                 <span class="sum-chip" :class="form.latentEnabled ? 'on-blue' : ''">潜伏 AGV · {{ form.latentEnabled ? '启用' : '停用' }}</span>
@@ -1427,7 +1424,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div class="card sec summary-card" id="sec-dock">
+            <div class="card sec summary-card" id="sec-dock" v-show="activeSec === 'sec-dock'">
               <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位 &amp; 直运</div>
               <div class="sum-kv">
                 <div class="sum-row"><span class="sum-key">接驳位策略</span><span class="sum-val">{{ DOCK_STRATEGY_TEXT[form.dockStrategy] || form.dockStrategy || '—' }}</span></div>
@@ -1437,7 +1434,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div class="card sec summary-card" id="sec-compensation">
+            <div class="card sec summary-card" id="sec-compensation" v-show="activeSec === 'sec-compensation'">
               <div class="sec-head"><AlertTriangle :size="16" class="sec-ic" /> 失败补偿 <small class="muted">步骤失败且货已在车上时的去向</small></div>
               <div class="sum-kv">
                 <div class="sum-row">
@@ -1462,7 +1459,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div class="card sec summary-card" id="sec-chain">
+            <div class="card sec summary-card" id="sec-chain" v-show="activeSec === 'sec-chain'">
               <div class="sec-head"><Workflow :size="16" class="sec-ic" /> 策略链</div>
               <div class="chain-main readonly">
                 <div v-for="ck in CHAIN_KEYS" :key="ck.key" class="chain-editor">
@@ -1473,7 +1470,7 @@ onBeforeUnmount(() => {
                         <span class="cn-step" :class="'cn-step-' + (idx % 5 + 1)">{{ idx + 1 }}</span>
                         <div class="cn-info">
                           <span class="cn-name">{{ getStrategyDisplay(name) }}</span>
-                          <span class="cn-meta"><span class="cn-agv">🤖 {{ metaOf(name).agvLabel }}</span></span>
+                          <span class="cn-meta"><span class="cn-agv">AGV · {{ metaOf(name).agvLabel }}</span></span>
                         </div>
                       </div>
                     </template>
@@ -1483,7 +1480,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div class="card sec summary-card" id="sec-flow">
+            <div class="card sec summary-card" id="sec-flow" v-show="activeSec === 'sec-flow'">
               <div class="sec-head"><Map :size="16" class="sec-ic" /> 任务流向规则</div>
               <div class="flow-grid">
                 <div v-for="(tt, i) in ['INBOUND', 'OUTBOUND', 'REPLENISH', 'MOVE']" :key="tt" class="flow-card">
@@ -1498,7 +1495,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div class="card sec summary-card" id="sec-param">
+            <div class="card sec summary-card" id="sec-param" v-show="activeSec === 'sec-param'">
               <div class="sec-head"><Gauge :size="16" class="sec-ic" /> 调度参数</div>
               <div class="sum-kv">
                 <div class="sum-row">
@@ -1521,6 +1518,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </template>
+        </div>
       </div>
     </template>
 
@@ -1613,7 +1611,7 @@ export default { name: "SceneManage" };
 <style scoped>
 .page { display: flex; flex-direction: column; gap: 14px; }
 
-.head { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.head { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .stats { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .stat {
   display: flex; flex-direction: column; gap: 2px; min-width: 92px;
@@ -1631,7 +1629,8 @@ export default { name: "SceneManage" };
 /* ===== 场景卡片 ===== */
 .scene-grid {
   display: grid;
-  margin-top: -15px;
+  /* 头部已压缩为单行，去掉旧布局用来抵消大 padding 的负 margin */
+  margin-top: 0;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
   gap: 16px;
 }
@@ -1756,7 +1755,7 @@ export default { name: "SceneManage" };
 .empty-icon { font-size: 40px; opacity: 0.5; }
 
 /* ===== 详情 ===== */
-.detail-layout { display: flex; flex-direction: column; gap: 16px; }
+.detail-layout { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 18px; align-items: start; }
 .detail-main { display: flex; flex-direction: column; gap: 16px; }
 .scroll-fab {
   position: fixed;
@@ -1792,7 +1791,7 @@ export default { name: "SceneManage" };
 .btn-warn { color: var(--warning); border-color: var(--warning-soft); }
 .btn-warn:hover { background: var(--warning); border-color: var(--warning); color: #fff; }
 
-.sec { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.sec { padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
 .sec-head {
   display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px;
   color: var(--text); flex-wrap: wrap;
@@ -2088,7 +2087,8 @@ textarea.input { resize: vertical; font-family: inherit; }
 .summary-card .sec-head { margin-bottom: 14px; }
 .sum-kv { display: flex; flex-direction: column; }
 .sum-row {
-  display: flex; align-items: baseline; gap: 12px;
+  display: grid; grid-template-columns: 108px minmax(0, 1fr);
+  align-items: baseline; gap: 12px;
   padding: 7px 0; border-bottom: 1px dashed rgba(148, 163, 184, 0.14);
 }
 .sum-row:last-child { border-bottom: none; }
@@ -2132,5 +2132,95 @@ textarea.input { resize: vertical; font-family: inherit; }
   .form-row {
     gap: 10px;
   }
+}
+
+/* ===== 重构：Linear 风格紧凑布局 ===== */
+.head-stats { gap: 12px; }
+.head-metric { font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+.head-metric strong { font-size: 15px; font-weight: 600; color: var(--text); font-family: var(--mono); margin-right: 4px; }
+.head-metric code {
+  font-size: 12px; color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px;
+}
+.head-sep { width: 1px; height: 16px; background: var(--border-strong); }
+.head-title {
+  font-size: 13.5px; font-weight: 600; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px;
+}
+
+.detail-side {
+  position: sticky; top: 12px;
+  display: flex; flex-direction: column; gap: 14px;
+  padding: 10px 8px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface);
+}
+.ds-group { display: flex; flex-direction: column; gap: 2px; }
+.ds-group-label {
+  padding: 2px 10px 6px;
+  font-size: 10px; font-weight: 600; letter-spacing: 0.06em;
+  color: var(--text-muted); text-transform: uppercase;
+}
+.ds-item {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 7px 10px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text-2);
+  font-size: 12.5px; font-weight: 500; text-align: left; cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.ds-item:hover { color: var(--text); background: var(--surface-3); }
+.ds-item.active { color: var(--primary); background: var(--primary-soft); }
+.ds-ic { flex-shrink: 0; color: var(--text-muted); }
+.ds-item.active .ds-ic { color: var(--primary); }
+.ds-foot {
+  display: flex; align-items: center; gap: 3px;
+  padding: 8px 10px 2px; border-top: 1px solid var(--border);
+  font-size: 10.5px; color: var(--text-muted);
+}
+.ds-foot-key {
+  padding: 0 4px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--surface-2); font-family: var(--mono);
+}
+.detail-content { min-width: 0; }
+
+/* 顶层字段行：标签固定宽度、横向排布，减少纵向留白 */
+.detail-content .sec > .form-row > .field,
+.detail-content .sec > .field {
+  flex-direction: row; align-items: center; gap: 12px; min-width: 0;
+}
+.detail-content .sec > .form-row > .field > .field-lbl,
+.detail-content .sec > .field > .field-lbl {
+  width: 104px; flex-shrink: 0;
+}
+.detail-content .sec > .form-row > .field > .input,
+.detail-content .sec > .field > .input,
+.detail-content .sec > .field > .aisle-editor {
+  flex: 1; min-width: 0;
+}
+.detail-content .sec > .field.field-tall { align-items: flex-start; }
+.detail-content .sec > .field.field-tall > .field-lbl { margin-top: 7px; }
+.detail-content .sec > .form-row > .cap-grid.inline { flex: 1; align-self: center; margin-bottom: 0; }
+.detail-content .dock-field { max-width: none; }
+
+.flow-card .sum-row { grid-template-columns: 76px minmax(0, 1fr); }
+.summary-card .sec-head { margin-bottom: 8px; }
+.p-ic { display: none; }
+.ph-ic { color: var(--text-muted); flex-shrink: 0; }
+
+@media (max-width: 1000px) {
+  .detail-layout { grid-template-columns: 1fr; }
+  .detail-side {
+    position: static; flex-direction: row; flex-wrap: wrap;
+    align-items: center; gap: 8px;
+  }
+  .ds-group { flex-direction: row; align-items: center; }
+  .ds-group-label, .ds-foot { display: none; }
+  .ds-item { width: auto; }
+}
+@media (max-width: 700px) {
+  .detail-content .sec > .form-row > .field,
+  .detail-content .sec > .field { flex-direction: column; align-items: stretch; gap: 5px; }
+  .detail-content .sec > .form-row > .field > .field-lbl,
+  .detail-content .sec > .field > .field-lbl { width: auto; }
 }
 </style>
