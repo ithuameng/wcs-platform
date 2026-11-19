@@ -709,7 +709,7 @@ function mockAgvs(): AgvStatus[] {
             >
               <div class="s-rail">
                 <span class="s-dot" :class="s.status">
-                  <CircleDot v-if="s.status === 'EXECUTING'" :size="12" />
+                  <CircleDot v-if="s.status === 'EXECUTING'" :size="9" />
                 </span>
               </div>
               <div class="s-main">
@@ -1323,6 +1323,7 @@ function mockAgvs(): AgvStatus[] {
 }
 .step {
   display: flex;
+  align-items: center;
   gap: 10px;
   padding: 8px 8px 8px 0;
   border-radius: var(--radius-sm);
@@ -1337,8 +1338,12 @@ function mockAgvs(): AgvStatus[] {
 }
 .s-rail {
   width: 22px;
+  flex-shrink: 0;
+  /* 自身撑满行高以绘制贯穿的时间线，圆点则在轨内垂直居中 */
+  align-self: stretch;
   display: flex;
   justify-content: center;
+  align-items: center;
   position: relative;
 }
 .s-rail::before {
@@ -1356,18 +1361,19 @@ function mockAgvs(): AgvStatus[] {
   );
   opacity: 0.6;
 }
+/* 圆点已垂直居中，虚线按行中心对接圆点中心（与行高无关，不再用固定像素） */
 .step:first-child .s-rail::before {
-  top: 10px;
+  top: 50%;
 }
 .step:last-child .s-rail::before {
-  bottom: calc(100% - 22px);
+  bottom: 50%;
 }
 .s-dot {
   position: relative;
   z-index: 1;
+  flex-shrink: 0;
   width: 13px;
   height: 13px;
-  margin-top: 3px;
   border-radius: 50%;
   background: var(--surface);
   border: 2px solid var(--border-strong);
