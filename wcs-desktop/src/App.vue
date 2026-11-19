@@ -1559,9 +1559,13 @@ onUnmounted(() => {
   flex-shrink: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 10px 8px 16px;
-  border-right: 1px solid var(--border);
-  background: var(--surface-2);
+  /* 浮动面板：四边留 16px 外边距 + 圆角 20 + 低透明度柔和投影 */
+  margin: 16px;
+  padding: 12px 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
 .sidebar-group {
   margin-bottom: 12px;
@@ -1629,11 +1633,14 @@ onUnmounted(() => {
   color: #fff;
 }
 
-/* 侧边栏收起：宽度收缩为 0，空间让给内容区 */
+/* 侧边栏收起：宽度与外边距一并收缩为 0，空间让给内容区 */
 .sidebar.collapsed {
   width: 0;
+  margin: 0;
   padding: 0;
-  border-right: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
   overflow: hidden;
 }
 
@@ -1851,10 +1858,13 @@ onUnmounted(() => {
     z-index: 96;
     width: 236px !important;
     max-width: 82vw;
+    /* 抽屉贴边展开，仅保留右侧圆角与柔和投影 */
+    margin: 0 !important;
     padding: 14px 10px 20px !important;
     border-right: 1px solid var(--border) !important;
+    border-radius: 0 20px 20px 0 !important;
     background: var(--surface);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--shadow-md) !important;
     transform: translateX(-104%);
     transition: transform 0.22s ease;
   }
@@ -1862,8 +1872,11 @@ onUnmounted(() => {
   /* 桌面折叠态在移动端不生效（抽屉有独立开合逻辑） */
   .sidebar.collapsed {
     width: 236px !important;
+    margin: 0 !important;
     padding: 14px 10px 20px !important;
     border-right: 1px solid var(--border) !important;
+    border-radius: 0 20px 20px 0 !important;
+    box-shadow: var(--shadow-md) !important;
   }
 
   /* 抽屉/遮罩仅在移动端启用 */
