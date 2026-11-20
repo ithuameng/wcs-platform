@@ -4,12 +4,13 @@ import type { CSSProperties } from "vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import CopyCode from "@/components/CopyCode.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
+import RefreshControl from "@/components/RefreshControl.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 import {
-  RefreshCw,
   Search,
   Layers3,
   Boxes,
-  CircleDot,
   LayoutGrid,
   Plus,
   X,
@@ -46,10 +47,13 @@ defineProps<{ title?: string }>();
 
 const positions = ref<Position[]>([]);
 const loading = ref(false);
-const usingMock = ref(false);
+const offline = ref(false);
+const errorMsg = ref("");
 const search = ref("");
 const layer = ref(1);
-const autoRefresh = ref(true);
+/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
+const pollInterval = ref(4);
+const lastUpdate = ref("");
 const selected = ref<Position | null>(null);
 
 // ===== 网格缩放：拖动矩阵右下角调整格子尺寸（14~48px），双击复位 =====
@@ -790,15 +794,9 @@ async function ctxForceUnlock() {
 const taskUnloadState = ref("HAS_RACK_GOODS"); // AGV_UNLOAD 落架状态
 const taskPalletCode = ref(""); // AGV_UNLOAD 托盘码（可选）
 
-// ===== Toast =====
-const toasts = ref<{ id: number; text: string; type: string }[]>([]);
-let toastId = 0;
+// ===== Toast：全局统一（ToastHost），保留旧签名作适配层 =====
 function showToast(text: string, type: "ok" | "err" | "info" = "info") {
-  const id = ++toastId;
-  toasts.value.push({ id, text, type });
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id);
-  }, 3200);
+  toast(type === "ok" ? "success" : type === "err" ? "error" : "info", text);
 }
 
 // ===== 任务创建模式 =====
@@ -1154,10 +1152,14 @@ async function load() {
     const data = await getPositions();
     positions.value = data;
     trackStateChanges(data);
-    usingMock.value = false;
-  } catch {
-    positions.value = genMock();
-    usingMock.value = true;
+    offline.value = false;
+    errorMsg.value = "";
+    lastUpdate.value = new Date().toLocaleTimeString();
+  } catch (e: any) {
+    // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
+    if (!offline.value) showToast(e?.message || "加载库位失败", "err");
+    offline.value = true;
+    errorMsg.value = e?.message || "加载失败";
   } finally {
     loading.value = false;
   }
@@ -1330,28 +1332,25 @@ const flatAisles = computed(() =>
   aisles.value.filter((a) => !aisleLayouts.value[a]?.hasCoords)
 );
 
-function toggleAuto() {
-  autoRefresh.value = !autoRefresh.value;
-  if (autoRefresh.value) startTimer();
-  else stopTimer();
-}
 function startTimer() {
   stopTimer();
+  if (pollInterval.value <= 0) return;
   timer = window.setInterval(() => {
     load();
     loadPool();
-  }, 4000);
+  }, pollInterval.value * 1000);
 }
 function stopTimer() {
   if (timer) window.clearInterval(timer);
 }
+watch(pollInterval, startTimer);
 
 onMounted(() => {
   loadZoneTypes();
   load();
   loadPool();
   loadAgv();
-  if (autoRefresh.value) startTimer();
+  startTimer();
   document.addEventListener("keydown", onKeydown);
 });
 onBeforeUnmount(() => {
@@ -1362,97 +1361,6 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", onKeydown);
 });
 
-// ===== 演示数据回退（精简版，避免密密麻麻） =====
-function genMock(): Position[] {
-  const out: Position[] = [];
-
-  // 只生成少量巷道，每巷道少量列，展示布局即可
-  const aisleList = ["A01", "A02"];
-  const pickState = (): Position["state"] => {
-    const r = Math.random();
-    if (r < 0.5) return "FREE";
-    if (r < 0.75) return "HAS_RACK_GOODS";
-    if (r < 0.88) return "HAS_RACK";
-    return "LOCKED";
-  };
-  function pickZone(aisle: string, col: number): { zone: Position["zone"]; zoneDesc: string } {
-    if (aisle === "A02" && col >= 9) {
-      return { zone: "DOCK", zoneDesc: "接驳区" };
-    }
-    return { zone: "STORAGE", zoneDesc: "存储区" };
-  }
-  for (const a of aisleList) {
-    for (let r = 1; r <= 2; r++) {
-      const cols = 10;
-      for (let c = 1; c <= cols; c++) {
-        for (let l = 1; l <= 2; l++) {
-          const st = pickState();
-          const z = pickZone(a, c);
-          out.push({
-            code: `${a}-R${r}-C${String(c).padStart(2, "0")}-L${l}`,
-            zone: z.zone,
-            zoneDesc: z.zoneDesc,
-            aisle: a,
-            row: r,
-            col: c,
-            level: l,
-            state: st,
-            status: st,
-            statusText: POSITION_STATE_TEXT[st],
-            locked: st === "LOCKED",
-            lockTask:
-              st === "LOCKED"
-                ? `T${1000 + Math.floor(Math.random() * 8999)}`
-                : null,
-            trayCode:
-              st === "HAS_RACK_GOODS"
-                ? `P${5000 + Math.floor(Math.random() * 4999)}`
-                : null,
-            preLockState: null,
-            businessLock: null,
-          });
-        }
-      }
-    }
-  }
-
-  // 缓存/接驳区（少量即可）
-  const buffers: { zone: Position["zone"]; zoneDesc: string; prefix: string; count: number }[] = [
-    { zone: "INBOUND_BUFFER", zoneDesc: "入库缓存区", prefix: "IB", count: 3 },
-    { zone: "OUTBOUND_BUFFER", zoneDesc: "出库缓存区", prefix: "OB", count: 3 },
-    { zone: "OUTBOUND_RACK_BUFFER", zoneDesc: "出库空架缓存区", prefix: "ORB", count: 2 },
-    { zone: "DOCK", zoneDesc: "接驳区", prefix: "DK", count: 2 },
-  ];
-  for (const b of buffers) {
-    for (let i = 1; i <= b.count; i++) {
-      const r = Math.random();
-      const st: Position["state"] =
-        r < 0.6 ? "FREE" : r < 0.85 ? "HAS_RACK_GOODS" : "LOCKED";
-      out.push({
-        code: `${b.prefix}-${String(i).padStart(2, "0")}`,
-        zone: b.zone,
-        zoneDesc: b.zoneDesc,
-        aisle: b.prefix,
-        state: st,
-        status: st,
-        statusText: POSITION_STATE_TEXT[st],
-        locked: st === "LOCKED",
-        lockTask:
-          st === "LOCKED"
-            ? `T${1000 + Math.floor(Math.random() * 8999)}`
-            : null,
-        trayCode:
-          st === "HAS_RACK_GOODS"
-            ? `P${5000 + Math.floor(Math.random() * 4999)}`
-            : null,
-        preLockState: null,
-        businessLock: null,
-      });
-    }
-  }
-
-  return out;
-}
 </script>
 
 <template>
@@ -1498,21 +1406,18 @@ function genMock(): Position[] {
           </button>
         </div>
 
-        <button
-          class="btn"
-          :class="{ 'btn-primary': autoRefresh }"
-          @click="toggleAuto"
-        >
-          <CircleDot :size="15" /> 自动刷新
-        </button>
-        <button class="btn btn-primary" :disabled="loading" @click="load">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
+        <RefreshControl
+          v-model:interval="pollInterval"
+          :intervals="[0, 2, 4, 10]"
+          :loading="loading"
+          :last-update="lastUpdate || ''"
+          @refresh="load()"
+        />
         <button
           class="btn task-create-btn"
           :class="{ on: creatingTask }"
-          :disabled="usingMock"
-          :title="usingMock ? '演示数据下不可创建任务' : ''"
+          :disabled="offline"
+          :title="offline ? '后端不可达，暂不可创建任务' : ''"
           @click="creatingTask ? cancelCreateMode() : enableCreateMode()"
         >
           <Plus :size="15" /> {{ creatingTask ? "退出创建" : "创建任务" }}
@@ -1669,9 +1574,6 @@ function genMock(): Position[] {
       <button class="pool-banner-btn" @click="poolDrawerOpen = true">查看订单</button>
     </div>
 
-    <div v-if="usingMock" class="mock-tip">
-      ⚠ 后端未连接，当前展示<strong>演示数据</strong>，仅供界面设计预览。
-    </div>
 
     <!-- 图例 -->
     <div class="legend">
@@ -2272,12 +2174,7 @@ function genMock(): Position[] {
       </template>
     </div>
   </div>
-  <!-- Toast -->
-  <div class="toasts">
-    <transition-group name="toast">
-      <div v-for="t in toasts" :key="t.id" class="toast" :class="t.type">{{ t.text }}</div>
-    </transition-group>
-  </div>
+  <ToastHost />
 </template>
 
 <style scoped>
@@ -3649,31 +3546,6 @@ function genMock(): Position[] {
   content: "终";
   background: var(--success, #16a34a);
 }
-
-/* Toast */
-.toasts {
-  position: fixed;
-  top: 18px;
-  right: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 99;
-}
-.toast {
-  padding: 10px 16px;
-  border-radius: var(--radius);
-  font-size: 13px;
-  color: #fff;
-  min-width: 160px;
-}
-.toast.ok { background: #16a34a; }
-.toast.err { background: #dc2626; }
-.toast.info { background: #2563eb; }
-.toast-enter-active,
-.toast-leave-active { transition: 0.25s; }
-.toast-enter-from,
-.toast-leave-to { opacity: 0; transform: translateX(20px); }
 
 /* ===== 蓄单池待编排叠加 ===== */
 .pool-banner {

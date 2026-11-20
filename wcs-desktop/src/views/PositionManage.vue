@@ -31,6 +31,8 @@ import {
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Pagination from "@/components/Pagination.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast as toastGlobal } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
@@ -64,9 +66,6 @@ const zoneTypeOptions = computed(() => {
     : ZONE_OPTIONS;
   return arr;
 });
-function zoneDesc(code: string) {
-  return zoneTypeOptions.value.find((z) => z.code === code)?.label || code;
-}
 
 // ============ 状态统计 ============
 const stateOrder: PositionState[] = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"];
@@ -126,9 +125,10 @@ async function refresh() {
     offline.value = false;
     lastUpdate.value = Date.now();
   } catch (e: any) {
+    // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
+    if (!offline.value) toast(e?.message || "加载库位失败", "err");
     offline.value = true;
     errorMsg.value = e?.message || "加载失败";
-    if (positions.value.length === 0) positions.value = DEMO_POSITIONS;
   } finally {
     loading.value = false;
   }
@@ -442,15 +442,9 @@ async function askInit() {
   } else toast(res.message || "初始化失败", "err");
 }
 
-// ============ Toast ============
-const toasts = ref<{ id: number; text: string; type: string }[]>([]);
-let toastId = 0;
+// ============ Toast：全局统一（ToastHost），保留旧签名作适配层 ============
 function toast(text: string, type: "ok" | "err" | "info" = "info") {
-  const id = ++toastId;
-  toasts.value.push({ id, text, type });
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id);
-  }, 3200);
+  toastGlobal(type === "ok" ? "success" : type === "err" ? "error" : "info", text);
 }
 
 // ============ CSV 导入（上传弹窗 + 拖拽 + 模板下载） ============
@@ -587,51 +581,6 @@ function downloadCSV() {
   toast(`已导出 ${rows.length} 条记录`, "ok");
 }
 
-// ============ 演示数据（离线降级） ============
-const DEMO_POSITIONS: Position[] = [
-  mk("IN-A01-01-1", "INBOUND_BUFFER", "A", 1, 1, 1, "FREE"),
-  mk("IN-A01-02-1", "INBOUND_BUFFER", "A", 1, 2, 1, "HAS_RACK"),
-  mk("OUT-A01-01-1", "OUTBOUND_BUFFER", "A", 1, 1, 1, "HAS_RACK_GOODS", "T-1001"),
-  mk("OUT-A01-02-1", "OUTBOUND_BUFFER", "A", 1, 2, 1, "LOCKED", "T-1002", "TASK-7781"),
-  mk("ST-A01-01-1", "STORAGE", "A", 1, 1, 1, "HAS_RACK_GOODS", "T-2001"),
-  mk("ST-A01-01-2", "STORAGE", "A", 1, 1, 2, "FREE"),
-  mk("ST-A01-02-1", "STORAGE", "A", 1, 2, 1, "LOCKED", "T-2002", "TASK-7782"),
-  mk("ST-B02-01-1", "STORAGE", "B", 2, 1, 1, "HAS_RACK"),
-  mk("ST-B02-03-1", "STORAGE", "B", 2, 3, 1, "HAS_RACK_GOODS", "T-3001"),
-  mk("DOCK-D1-01-1", "DOCK", "D1", 1, 1, 1, "FREE"),
-  mk("ORB-A01-01-1", "OUTBOUND_RACK_BUFFER", "A", 1, 1, 1, "HAS_RACK"),
-  mk("ORB-A01-02-1", "OUTBOUND_RACK_BUFFER", "A", 1, 2, 1, "LOCKED", "T-4001", "TASK-7783"),
-];
-function mk(
-  code: string,
-  zone: string,
-  aisle: string,
-  row: number,
-  col: number,
-  level: number,
-  state: PositionState,
-  tray?: string,
-  lock?: string
-): Position {
-  return {
-    code,
-    zone,
-      zoneDesc: zoneDesc(zone),
-    aisle,
-    row,
-    col,
-    level,
-    state,
-    status: state,
-    statusText: POSITION_STATE_TEXT[state] || state,
-    locked: state === "LOCKED",
-    lockTask: lock || null,
-    trayCode: tray || null,
-    preLockState: null,
-    businessLock: null,
-  };
-}
-
 onMounted(() => {
   loadZoneTypes();
   refresh();
@@ -678,9 +627,6 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-if="offline" class="offline-bar">
-      ⚠ 后端不可达（{{ errorMsg }}），当前展示离线演示数据；恢复后将自动回正。
-    </div>
 
     <!-- 状态 chips -->
     <div class="kpis">
@@ -996,12 +942,7 @@ onMounted(() => {
       @cancel="onCancel"
     />
 
-    <!-- Toast -->
-    <div class="toasts">
-      <transition-group name="toast">
-        <div v-for="t in toasts" :key="t.id" class="toast" :class="t.type">{{ t.text }}</div>
-      </transition-group>
-    </div>
+    <ToastHost />
   </div>
 </template>
 
@@ -1573,42 +1514,6 @@ onMounted(() => {
   border-bottom: none;
 }
 
-/* Toast */
-.toasts {
-  position: fixed;
-  top: 18px;
-  right: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 80;
-}
-.toast {
-  padding: 10px 16px;
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-  color: #fff;
-  box-shadow: var(--shadow-md);
-  min-width: 160px;
-}
-.toast.ok {
-  background: var(--success);
-}
-.toast.err {
-  background: var(--danger);
-}
-.toast.info {
-  background: var(--primary);
-}
-.toast-enter-active,
-.toast-leave-active {
-  transition: 0.25s;
-}
-.toast-enter-from,
-.toast-leave-to {
-  opacity: 0;
-  transform: translateX(20px);
-}
 /* ===== 移动端适配 ===== */
 @media (max-width: 640px) {
   .row2,

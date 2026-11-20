@@ -331,6 +331,7 @@
     @confirm="onOk"
     @cancel="onCancel"
   />
+  <ToastHost />
 </template>
 
 <script setup lang="ts">
@@ -356,6 +357,8 @@ import type { DockDTO, AisleDockConfig } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -363,6 +366,8 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 const loading = ref(false);
 const reloading = ref(false);
 const saving = ref(false);
+const offline = ref(false);
+const errorMsg = ref("");
 const keyword = ref("");
 const filterType = ref("all");
 
@@ -632,7 +637,7 @@ async function doSave() {
     closeDrawer();
     await loadConfigs();
   } catch {
-    alert("保存失败");
+    toast("error", "保存失败");
   } finally {
     saving.value = false;
   }
@@ -653,7 +658,7 @@ async function doDelete() {
     closeDrawer();
     await loadConfigs();
   } catch {
-    alert("删除失败");
+    toast("error", "删除失败");
   } finally {
     saving.value = false;
   }
@@ -665,7 +670,7 @@ async function reloadCache() {
     await reloadDockConfig();
     await loadData();
   } catch {
-    alert("刷新缓存失败");
+    toast("error", "刷新缓存失败");
   } finally {
     reloading.value = false;
   }
@@ -686,9 +691,13 @@ async function loadData() {
   loading.value = true;
   try {
     await Promise.all([loadDocks(), loadConfigs()]);
-  } catch {
-    // 离线降级
-    demoData();
+    offline.value = false;
+    errorMsg.value = "";
+  } catch (e: any) {
+    // 离线：保留最后一次成功数据；仅进入离线态时报一次错
+    if (!offline.value) toast("error", e?.message || "加载巷道接驳配置失败");
+    offline.value = true;
+    errorMsg.value = e?.message || "加载失败";
   } finally {
     loading.value = false;
   }
@@ -714,43 +723,6 @@ function onKeydown(e: KeyboardEvent) {
 }
 onMounted(() => document.addEventListener("keydown", onKeydown));
 onUnmounted(() => document.removeEventListener("keydown", onKeydown));
-
-// ==================== 演示数据 ====================
-function demoData() {
-  const dockCodes = [
-    ["DOCK-A1-01-01", "DOCK-A1-02-01", "DOCK-A1-03-01"],
-    ["DOCK-A2-01-01", "DOCK-A2-02-01", "DOCK-A2-03-01"],
-    ["DOCK-A3-01-01", "DOCK-A3-02-01", "DOCK-A3-03-01"],
-  ];
-  const d: Record<string, DockDTO[]> = {};
-  const c: AisleDockConfig[] = [];
-    for (let i = 0; i < 3; i++) {
-      const code = `A-0${i + 1}`;
-      const docks = dockCodes[i].map((c, j) => ({
-        code: c,
-        aisle: code,
-        rowNo: Math.floor(j / 2) + 1,
-        columnNo: (j % 2) + 25,
-        layerNo: 1,
-      }));
-      d[code] = docks;
-      c.push({
-        id: i + 1,
-        aisleCode: code,
-        inboundEnabled: i === 0,
-        outboundEnabled: i === 0,
-        inboundDockCodes: i === 0 ? docks.slice(0, 2).map((x) => x.code) : [],
-        outboundDockCodes: i === 0 ? docks.slice(2).map((x) => x.code) : [],
-        hasRowLevelConfig: false,
-        inboundDockCodesByRow: {},
-        outboundDockCodesByRow: {},
-        createTime: null,
-        updateTime: null,
-      });
-    }
-  allDocks.value = d;
-  configs.value = c;
-}
 </script>
 
 <style scoped>
@@ -759,6 +731,8 @@ function demoData() {
   padding: 1px 0;
   height: 100%;
   overflow: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ===== 统计 ===== */
@@ -1029,8 +1003,12 @@ function demoData() {
 }
 
 .empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
-  padding: 80px 0;
+  padding: 40px 0;
   color: var(--text-muted);
   font-size: 14px;
 }

@@ -1,10 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import CopyCode from "@/components/CopyCode.vue";
+import RefreshControl from "@/components/RefreshControl.vue";
 import {
-  RefreshCw,
-  Pause,
-  Play,
   Search,
   XCircle,
   RotateCcw,
@@ -32,6 +30,8 @@ import type { TaskPlan, TaskStep, AgvStatus } from "@/types";
 import { STEP_STATUS_TEXT } from "@/types";
 import { getActiveScene } from "@/api/scene";
 import ConfirmModal from "@/components/ConfirmModal.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
 
@@ -45,7 +45,6 @@ const lastUpdate = ref<string>("--");
 const showAgvFleet = ref(true);
 const loading = ref(false);
 const backendDown = ref(false);
-const usingMock = ref(false);
 
 /* ================= 筛选 ================= */
 const keyword = ref("");
@@ -224,8 +223,8 @@ function toggleCollapse(taskNo: string) {
 }
 
 /* ================= 轮询 ================= */
-const autoRefresh = ref(true);
-const intervalMs = ref(2000);
+/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
+const pollInterval = ref(2);
 let timer: number | undefined;
 
 async function refresh(silent = true) {
@@ -237,17 +236,11 @@ async function refresh(silent = true) {
     // rcs-assign=true（RCS 自主分配）时 WCS 不选车，隐藏 AGV 车队面板
     showAgvFleet.value = r.rcsAssign !== true;
     backendDown.value = false;
-    usingMock.value = false;
     lastUpdate.value = new Date().toLocaleTimeString();
-  } catch {
+  } catch (e: any) {
+    // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
+    if (!backendDown.value) toast("error", e?.message || "加载任务失败");
     backendDown.value = true;
-    if (!tasks.value.length) {
-      tasks.value = mockTasks();
-      agvs.value = mockAgvs();
-      showAgvFleet.value = true;
-      usingMock.value = true;
-      lastUpdate.value = new Date().toLocaleTimeString() + "（演示）";
-    }
   } finally {
     loading.value = false;
   }
@@ -255,17 +248,14 @@ async function refresh(silent = true) {
 
 function startTimer() {
   stopTimer();
-  timer = window.setInterval(() => {
-    if (autoRefresh.value) refresh();
-  }, intervalMs.value);
+  if (pollInterval.value <= 0) return;
+  timer = window.setInterval(refresh, pollInterval.value * 1000);
 }
 function stopTimer() {
   if (timer) window.clearInterval(timer);
   timer = undefined;
 }
-function changeInterval() {
-  startTimer();
-}
+watch(pollInterval, startTimer);
 
 /** 场景配置的补偿落点（MANUAL 模式下人工补偿按钮的推荐预选，仅作高亮提示） */
 const sceneCompensationTarget = ref<"ORIGIN" | "ABNORMAL_AREA" | null>(null);
@@ -382,21 +372,7 @@ async function askCancel(t: TaskPlan) {
   runOp("cancel", t.taskNo, () => cancelTask(t.taskNo));
 }
 
-/* ================= Toast ================= */
-interface Toast {
-  id: number;
-  kind: "success" | "error";
-  text: string;
-}
-const toasts = ref<Toast[]>([]);
-let toastSeq = 0;
-function toast(kind: Toast["kind"], text: string) {
-  const id = ++toastSeq;
-  toasts.value.push({ id, kind, text });
-  window.setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id);
-  }, 3200);
-}
+/* ================= Toast：全局统一（ToastHost） ================= */
 
 /* ================= 显示辅助 ================= */
 function typeColor(taskType: string): string {
@@ -451,97 +427,6 @@ function progressPct(t: TaskPlan) {
   return Math.round((t.doneSteps / t.totalSteps) * 100);
 }
 
-/* ================= 演示数据 ================= */
-function mockTasks(): TaskPlan[] {
-  return [
-    {
-      taskNo: "Z20260727100001",
-      taskType: "入库",
-      source: "WMS",
-      fromCode: "JB-01",
-      toCode: "CC-A-01-1-05-1",
-      totalSteps: 2,
-      currentStepIndex: 1,
-      currentStepNo: 2,
-      doneSteps: 1,
-      cancelRejectReason: null,
-      steps: [
-        {
-          stepNo: 1,
-          stepId: "MOCK-S1",
-          stepType: "LATENT",
-          stepTypeDesc: "潜伏AGV",
-          status: "DONE",
-          from: "HC-01",
-          to: "JB-01",
-          assignedAgvId: "L-01",
-          palletCode: "P0001",
-          pickupCompleted: true,
-          requestData: '{"reqCode":"RCS_DISPATCH_001","taskNo":"Z20260727100001","agvId":"L-01","fromPos":"HC-01","toPos":"JB-01","taskType":"MOVE","priority":1}',
-          responseData: '{"code":"0","message":"success","rcsTaskId":"R20260727000001"}',
-        },
-        {
-          stepNo: 2,
-          stepId: "MOCK-S2",
-          stepType: "CARRY",
-          stepTypeDesc: "搬运AGV",
-          status: "EXECUTING",
-          from: "JB-01",
-          to: "CC-A-01-1-05-1",
-          assignedAgvId: "C-02",
-          palletCode: "P0001",
-          pickupCompleted: false,
-          requestData: '{"reqCode":"RCS_DISPATCH_002","taskNo":"Z20260727100001","agvId":"C-02","fromPos":"JB-01","toPos":"CC-A-01-1-05-1","taskType":"CARRY","shelfHeightUpperLimit":4}',
-        },
-      ],
-    },
-    {
-      taskNo: "Z20260727100002",
-      taskType: "出库",
-      source: "WMS",
-      fromCode: "CC-A-02-2-01-1",
-      toCode: "HC-02",
-      totalSteps: 2,
-      currentStepIndex: 0,
-      currentStepNo: 1,
-      doneSteps: 0,
-      cancelRejectReason: null,
-      steps: [
-        {
-          stepNo: 1,
-          stepId: "MOCK-S3",
-          stepType: "CARRY",
-          stepTypeDesc: "搬运AGV",
-          status: "FAILED",
-          from: "CC-A-02-2-01-1",
-          to: "JB-02",
-          assignedAgvId: "C-01",
-          palletCode: "P0002",
-          failReason: "RCS 下发失败: 连接超时",
-          requestData: '{"reqCode":"RCS_DISPATCH_003","taskNo":"Z20260727100002","agvId":"C-01","fromPos":"CC-A-02-2-01-1","toPos":"JB-02","taskType":"CARRY"}',
-        },
-        {
-          stepNo: 2,
-          stepId: "MOCK-S4",
-          stepType: "LATENT",
-          stepTypeDesc: "潜伏AGV",
-          status: "PENDING",
-          from: "JB-02",
-          to: "HC-02",
-        },
-      ],
-    },
-  ];
-}
-function mockAgvs(): AgvStatus[] {
-  return [
-    { agvId: "L-01", type: "潜伏AGV", busy: true, queueSize: 1 },
-    { agvId: "L-02", type: "潜伏AGV", busy: false, queueSize: 0 },
-    { agvId: "C-01", type: "搬运AGV", busy: true, queueSize: 2 },
-    { agvId: "C-02", type: "搬运AGV", busy: true, queueSize: 0 },
-    { agvId: "C-03", type: "搬运AGV", busy: false, queueSize: 0 },
-  ];
-}
 </script>
 
 <template>
@@ -600,32 +485,22 @@ function mockAgvs(): AgvStatus[] {
           <option value="ALL">全部类型</option>
           <option v-for="t in taskTypes" :key="t" :value="t">{{ t }}</option>
         </select>
-        <select v-model.number="intervalMs" class="input" @change="changeInterval">
-          <option :value="1000">1s 刷新</option>
-          <option :value="2000">2s 刷新</option>
-          <option :value="5000">5s 刷新</option>
-        </select>
-        <button class="btn" @click="autoRefresh = !autoRefresh">
-          <component :is="autoRefresh ? Pause : Play" :size="15" />
-          {{ autoRefresh ? "暂停" : "继续" }}
-        </button>
-        <button class="btn" :disabled="loading" @click="refresh(false)">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
-        <span class="upd mono">{{ lastUpdate }}</span>
+        <RefreshControl
+          v-model:interval="pollInterval"
+          :intervals="[0, 1, 2, 5]"
+          :loading="loading"
+          :last-update="lastUpdate"
+          @refresh="refresh(false)"
+        />
       </div>
 
-      <div v-if="backendDown" class="offline">
-        <AlertTriangle :size="14" />
-        后端服务不可用{{ usingMock ? "，当前展示演示数据" : "，展示最后一次数据" }}
-      </div>
     </div>
 
     <div class="body">
       <!-- 任务列表 -->
       <div class="tasks">
         <div v-if="!filteredTasks.length" class="empty card">
-          <p class="empty-t">{{ tasks.length ? "没有符合筛选条件的任务" : "当前没有活跃任务" }}</p>
+          {{ tasks.length ? "没有符合筛选条件的任务" : "当前没有活跃任务" }}
           <p v-if="tasks.length" class="empty-h">试试调整筛选条件或关键字</p>
         </div>
 
@@ -1018,18 +893,7 @@ function mockAgvs(): AgvStatus[] {
       </Transition>
     </Teleport>
 
-    <!-- Toast -->
-    <Teleport to="body">
-      <div class="toasts">
-        <TransitionGroup name="fade">
-          <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">
-            <CheckCircle2 v-if="t.kind === 'success'" :size="15" />
-            <AlertTriangle v-else :size="15" />
-            {{ t.text }}
-          </div>
-        </TransitionGroup>
-      </div>
-    </Teleport>
+    <ToastHost />
   </div>
 </template>
 
@@ -1649,37 +1513,6 @@ function mockAgvs(): AgvStatus[] {
   color: var(--text-muted);
   text-align: center;
   padding: 16px 0;
-}
-
-/* ===== Toast ===== */
-.toasts {
-  position: fixed;
-  top: 68px;
-  right: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 200;
-}
-.toast {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 500;
-  box-shadow: var(--shadow-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-.toast.success {
-  color: var(--success);
-  border-color: var(--success-soft);
-}
-.toast.error {
-  color: var(--danger);
-  border-color: var(--danger-soft);
 }
 
 /* ===== AGV 详情弹窗 ===== */

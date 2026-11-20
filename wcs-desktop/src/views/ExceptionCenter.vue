@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from "vue";
+import { ref, reactive, computed, onMounted } from "vue";
 import {
   AlertTriangle,
   Archive,
@@ -20,6 +20,8 @@ import {
   type TaskExceptionItem,
 } from "@/api/exceptions";
 import ConfirmModal from "@/components/ConfirmModal.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 
 // ==================== 常量 ====================
@@ -56,9 +58,15 @@ const filter = reactive({
   taskNo: "" as string,
   positionCode: "" as string,
 });
+/** 是否偏离默认筛选：控制“重置”按钮显隐 */
+const hasFilter = computed(
+  () => filter.status !== "OPEN" || !!filter.type || !!filter.taskNo || !!filter.positionCode,
+);
 
-const notice = ref<{ type: "ok" | "err"; text: string } | null>(null);
-let noticeTimer: any = null;
+// Toast：全局统一（ToastHost），showNotice 保留旧签名作适配层
+function showNotice(type: "ok" | "err", text: string) {
+  toast(type === "ok" ? "success" : "error", text);
+}
 
 // 处置抽屉
 const resolveOpen = ref(false);
@@ -92,12 +100,6 @@ async function fetchData() {
   } finally {
     loading.value = false;
   }
-}
-
-function showNotice(type: "ok" | "err", text: string) {
-  notice.value = { type, text };
-  if (noticeTimer) clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => (notice.value = null), 4000);
 }
 
 function doSearch() {
@@ -231,10 +233,7 @@ function formatTime(raw: string | null) {
       </select>
       <input v-model="filter.taskNo" class="input w-task" placeholder="任务号" @keyup.enter="doSearch" />
       <input v-model="filter.positionCode" class="input w-pos" placeholder="库位" @keyup.enter="doSearch" />
-      <button class="btn btn-primary" :disabled="loading" @click="doSearch">
-        <Search :size="14" /> 查询
-      </button>
-      <button class="btn" :disabled="loading" @click="doReset">
+      <button v-if="hasFilter" class="btn" :disabled="loading" @click="doReset">
         <RotateCcw :size="14" /> 重置
       </button>
       <button class="btn" :disabled="loading" @click="fetchData">
@@ -242,7 +241,7 @@ function formatTime(raw: string | null) {
       </button>
     </div>
 
-    <div v-if="notice" class="notice" :class="notice.type">{{ notice.text }}</div>
+    <ToastHost />
 
     <!-- 表格：骨架常驻，刷新时不再叠加表头动画提示，避免左上角一闪 -->
     <div class="table-wrap">
@@ -463,20 +462,6 @@ function formatTime(raw: string | null) {
 .w-type { width: 130px; }
 .w-task { width: 150px; }
 .w-pos { width: 120px; }
-
-.notice {
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-}
-.notice.ok {
-  background: var(--success-soft);
-  color: var(--success);
-}
-.notice.err {
-  background: var(--danger-soft, rgba(220, 38, 38, 0.12));
-  color: var(--danger);
-}
 
 .table-wrap {
   position: relative;

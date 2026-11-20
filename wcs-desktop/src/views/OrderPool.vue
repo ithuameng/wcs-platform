@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { RefreshCw, Search, Trash2, Zap, X, AlertTriangle, Filter, ArrowUp, ArrowDown, CheckSquare, Square } from "lucide-vue-next";
+import { Search, Trash2, Zap, AlertTriangle, Filter, ArrowUp, ArrowDown, CheckSquare, Square } from "lucide-vue-next";
 import { getOrderPool, cancelPoolOrder, forceOrchestrate, clearPool } from "@/api/ops";
 import type { OrderPoolSnapshot, PooledOrder, OrderStatus } from "@/types";
 import { ORDER_STATUS_TEXT, ORDER_STATUS_ORDER } from "@/types";
 import ConfirmModal from "@/components/ConfirmModal.vue";
+import RefreshControl from "@/components/RefreshControl.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 
 // ===== 数据 =====
 const snapshot = ref<OrderPoolSnapshot | null>(null);
@@ -31,16 +34,7 @@ const sortDir = ref<SortDir>("asc");
 // ===== 多选 =====
 const selected = ref<Set<string>>(new Set());
 
-// ===== Toast =====
-const toasts = ref<{ id: number; type: "success" | "error" | "info"; text: string }[]>([]);
-let toastId = 0;
-function toast(type: "success" | "error" | "info", text: string, ttl = 2800) {
-  const id = ++toastId;
-  toasts.value.push({ id, type, text });
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id);
-  }, ttl);
-}
+// ===== Toast：全局统一（ToastHost） =====
 
 // ===== 确认弹窗 =====
 const confirmOpen = ref(false);
@@ -79,8 +73,8 @@ function cancelConfirm() {
 }
 
 // ===== 轮询 =====
+/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
 const interval = ref(2);
-const paused = ref(false);
 let timer: number | null = null;
 async function load() {
   loading.value = true;
@@ -109,16 +103,17 @@ async function load() {
       if (!currentTaskNos.has(tno)) selected.value.delete(tno);
     }
   } catch (e: any) {
+    // 离线：保留最后一次成功快照供只读查看；仅进入离线态时报一次错，避免轮询刷屏
+    if (!offline.value) toast("error", e?.message ?? "加载蓄单池失败");
     offline.value = true;
     lastError.value = e?.message ?? "加载失败";
-    if (!snapshot.value) snapshot.value = demoData();
   } finally {
     loading.value = false;
   }
 }
 function startTimer() {
   stopTimer();
-  if (paused.value) return;
+  if (interval.value <= 0) return;
   timer = window.setInterval(load, interval.value * 1000);
 }
 function stopTimer() {
@@ -127,9 +122,9 @@ function stopTimer() {
     timer = null;
   }
 }
-watch([interval, paused], () => {
-  if (paused.value) stopTimer();
-  else startTimer();
+watch(interval, () => {
+  if (interval.value > 0) startTimer();
+  else stopTimer();
 });
 
 // ===== 本地时钟 tick（驱动相对时间与倒计时环平滑推进） =====
@@ -506,64 +501,11 @@ function onClear() {
     },
   });
 }
-
-// ===== 演示数据（后端不可用时兜底） =====
-function demoData(): OrderPoolSnapshot {
-  const now = Date.now();
-  const arr = (secAgo: number): number[] => {
-    const d = new Date(now - secAgo * 1000);
-    return [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()];
-  };
-  const orders: PooledOrder[] = [
-    { taskNo: "R20260727-1001", taskType: "入库", from: "A-FREE-1", to: "A-01-1-1", aisle: "A-01", priority: 5, status: "POOLING", createTime: arr(12) },
-    { taskNo: "R20260727-1002", taskType: "入库", from: "A-FREE-2", to: "A-01-2-3", aisle: "A-01", priority: 5, status: "POOLING", createTime: arr(30) },
-    { taskNo: "R20260727-1003", taskType: "出库", from: "A-02-1-2", to: "A-OUT-1", aisle: "A-02", priority: 8, status: "ORCHESTRATING", createTime: arr(45), failReason: null },
-    { taskNo: "R20260727-1004", taskType: "移库", from: "A-02-3-1", to: "A-02-5-1", aisle: "A-02", priority: 3, status: "ORCHESTRATED", createTime: arr(60) },
-    { taskNo: "R20260727-1005", taskType: "入库", from: "A-03-1-1", to: "A-03-2-2", aisle: "A-03", priority: 6, status: "FAILED", createTime: arr(120), failReason: "巷道 A-03 当前无可用潜伏车，编排超时" },
-    { taskNo: "R20260727-1006", taskType: "出库", from: "A-04-2-1", to: "A-OUT-2", aisle: "A-04", priority: 9, status: "CANCELLED", createTime: arr(200) },
-    { taskNo: "R20260727-1007", taskType: "入库", from: "A-01-3-1", to: "A-01-4-2", aisle: "A-01", priority: 4, status: "POOLING", createTime: arr(8) },
-    { taskNo: "R20260727-1008", taskType: "移库", from: "A-03-2-1", to: "A-03-3-2", aisle: "A-03", priority: 2, status: "POOLING", createTime: arr(20) },
-  ];
-  const statusCounts: Record<string, number> = {};
-  for (const o of orders) statusCounts[o.status] = (statusCounts[o.status] ?? 0) + 1;
-  const aisleMap: Record<string, number> = {};
-  for (const o of orders) if (o.aisle) aisleMap[o.aisle] = (aisleMap[o.aisle] ?? 0) + 1;
-  const aisles = Object.entries(aisleMap).map(([aisle, count]) => ({ aisle, count, activeTasks: aisle === "A-01" ? 2 : 0 }));
-  return {
-    currentSize: orders.length,
-    totalPooledCount: 38,
-    aisleCount: aisles.length,
-    counting: false,
-    remainingSeconds: 0,
-    accumulationSeconds: 15,
-    timerEnabled: true,
-    maxActiveChannels: 4,
-    activeChannels: ["A-01", "A-02"],
-    silentChannels: ["A-03", "A-04"],
-    poolEnabled: true,
-    orchestrating: true,
-    currentAisle: "A-01",
-    activeAisles: ["A-01", "A-02"],
-    currentAisleActiveTasks: 2,
-    retryIntervalMs: 3000,
-    prewarmEnabled: true,
-    pendingNextAisle: "A-02",
-    lastStats: { totalCount: 8, successCount: 6, failCount: 1, remainingCount: 1, durationMs: 3200 },
-    statusCounts,
-    aisles,
-    orders,
-    generatedAt: now,
-  };
-}
 </script>
 
 <template>
   <div class="pool-view">
     <!-- 离线提示 -->
-    <div v-if="offline" class="offline-bar">
-      <AlertTriangle :size="15" />
-      <span>后端服务不可用，当前展示的是演示数据。恢复后将自动刷新。</span>
-    </div>
 
     <!-- 蓄单池关闭提示 -->
     <div v-if="snapshot && snapshot.poolEnabled === false" class="offline-bar" style="background: var(--surface-3); color: var(--text-muted); border-color: var(--border)">
@@ -648,18 +590,14 @@ function demoData(): OrderPoolSnapshot {
               <span class="th-count">{{ filtered.length }} / {{ orders.length }}</span>
             </div>
             <div class="th-tools">
-              <select v-model="interval" :disabled="paused" title="刷新间隔">
-                <option :value="1">1s</option>
-                <option :value="2">2s</option>
-                <option :value="5">5s</option>
-              </select>
-              <button class="btn-mini" :class="{ active: paused }" @click="paused = !paused">
-                {{ paused ? "已暂停" : "自动" }}
-              </button>
-              <button class="btn-mini" :disabled="loading" @click="load()">
-                <RefreshCw :size="13" :class="{ spin: loading }" /> 刷新
-              </button>
-              <span class="last-update">更新于 {{ fmtNow(lastUpdate) }}</span>
+              <RefreshControl
+                v-model:interval="interval"
+                :intervals="[0, 1, 2, 5]"
+                size="mini"
+                :loading="loading"
+                :last-update="lastUpdate ? `更新于 ${fmtNow(lastUpdate)}` : ''"
+                @refresh="load()"
+              />
             </div>
           </div>
 
@@ -912,16 +850,6 @@ function demoData(): OrderPoolSnapshot {
       </aside>
     </div>
 
-    <!-- Toast -->
-    <div class="toasts">
-      <div v-for="t in toasts" :key="t.id" class="toast" :class="t.type">
-        <span>{{ t.text }}</span>
-        <button class="toast-x" @click="toasts = toasts.filter((x) => x.id !== t.id)">
-          <X :size="13" />
-        </button>
-      </div>
-    </div>
-
     <!-- 确认弹窗 -->
     <ConfirmModal
       :open="confirmOpen"
@@ -933,6 +861,7 @@ function demoData(): OrderPoolSnapshot {
       @confirm="doConfirm"
       @cancel="cancelConfirm"
     />
+    <ToastHost />
   </div>
 </template>
 
@@ -1833,54 +1762,6 @@ function demoData(): OrderPoolSnapshot {
   }
 }
 
-/* Toast */
-.toasts {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 1000;
-}
-.toast {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 200px;
-  max-width: 340px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
-  font-size: 13px;
-  color: var(--text-1);
-  animation: toastIn 0.18s ease;
-}
-.toast.success {
-  border-left: 3px solid var(--success);
-}
-.toast.error {
-  border-left: 3px solid var(--danger);
-}
-.toast.info {
-  border-left: 3px solid var(--primary);
-}
-.toast-x {
-  margin-left: auto;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  display: flex;
-}
-@keyframes toastIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
 /* ===== 移动端适配 ===== */
 @media (max-width: 900px) {
   /* 放弃「固定高度 + 内部滚动」的桌面模式，改为整页自然流：

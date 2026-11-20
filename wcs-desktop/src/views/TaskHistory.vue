@@ -4,6 +4,8 @@ import { ChevronDown } from "lucide-vue-next";
 import { getTaskHistory } from "@/api/ops";
 import Drawer from "@/components/Drawer.vue";
 import Pagination from "@/components/Pagination.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 import {
   HistoryItem,
   HistoryStatus,
@@ -51,6 +53,10 @@ const filterFromCode = ref("");
 const filterToCode = ref("");
 const filterStartTime = ref(todayStart());
 const filterEndTime = ref(todayEnd());
+/** 是否有生效筛选（不含时间范围默认值）：控制“重置”按钮显隐 */
+const hasFilter = computed(
+  () => !!(filterType.value || filterStatus.value || filterTaskNo.value || filterFromCode.value || filterToCode.value),
+);
 
 // ============ 数据 ============
 const loading = ref(false);
@@ -106,9 +112,10 @@ async function refresh() {
     offline.value = false;
     lastUpdate.value = Date.now();
   } catch (e: any) {
+    // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
+    if (!offline.value) toast("error", e?.message || "加载任务历史失败");
     offline.value = true;
     errorMsg.value = e?.message || "加载失败";
-    if (items.value.length === 0) items.value = DEMO_HISTORY;
   } finally {
     loading.value = false;
   }
@@ -222,121 +229,7 @@ const SOURCE_CLASS: Record<string, string> = {
   SYSTEM: "src-sys",
 };
 
-// ============ Toast ============
-const toasts = ref<{ id: number; text: string; type: string }[]>([]);
-
-// ============ 演示数据 ============
-const DEMO_HISTORY: HistoryItem[] = [
-  {
-    taskNo: "TASK-20250727-0001",
-    taskType: "INBOUND",
-    status: "DONE",
-    totalSteps: 3,
-    doneSteps: 3,
-    durationSeconds: 45,
-    createTime: [2025, 7, 27, 8, 30, 15],
-    updateTime: [2025, 7, 27, 8, 31, 0],
-    fromCode: "DOCK-01",
-    toCode: "ST-A01-01-1",
-    plan: { source: "WMS" },
-    steps: [
-      { stepId: "S1", taskNo: "TASK-...-0001", stepNo: 1, stepType: "LATENT", fromPosition: "CACHE-01", toPosition: "DOCK-01", status: "DONE",
-        requestData: '{"reqCode":"RCS_DISPATCH_001","agvId":"LATENT-01","fromPos":"CACHE-01","toPos":"DOCK-01","taskType":"MOVE"}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727001"}' },
-      { stepId: "S2", taskNo: "TASK-...-0001", stepNo: 2, stepType: "LATENT", fromPosition: "DOCK-01", toPosition: "INBOUND_BUFFER-01", status: "DONE",
-        requestData: '{"reqCode":"RCS_DISPATCH_002","agvId":"LATENT-02","fromPos":"DOCK-01","toPos":"INBOUND_BUFFER-01","taskType":"MOVE"}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727002"}' },
-      { stepId: "S3", taskNo: "TASK-...-0001", stepNo: 3, stepType: "CARRY", fromPosition: "INBOUND_BUFFER-01", toPosition: "ST-A01-01-1", status: "DONE", assignedAgvId: "LATENT-01",
-        requestData: '{"reqCode":"RCS_DISPATCH_003","agvId":"CARRY-01","fromPos":"INBOUND_BUFFER-01","toPos":"ST-A01-01-1","taskType":"CARRY","shelfHeightUpperLimit":4}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727003"}' },
-    ],
-  },
-  {
-    taskNo: "TASK-20250727-0002",
-    taskType: "OUTBOUND",
-    status: "DONE",
-    totalSteps: 3,
-    doneSteps: 3,
-    durationSeconds: 32,
-    createTime: [2025, 7, 27, 9, 15, 0],
-    updateTime: [2025, 7, 27, 9, 15, 32],
-    fromCode: "ST-A01-05-1",
-    toCode: "DOCK-02",
-    plan: { source: "WMS" },
-    steps: [
-      { stepId: "S1", taskNo: "TASK-...-0002", stepNo: 1, stepType: "CARRY", fromPosition: "ST-A01-05-1", toPosition: "OUTBOUND_BUFFER-01", status: "DONE", assignedAgvId: "LATENT-03",
-        requestData: '{"reqCode":"RCS_DISPATCH_004","agvId":"CARRY-02","fromPos":"ST-A01-05-1","toPos":"OUTBOUND_BUFFER-01","taskType":"CARRY"}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727004"}' },
-      { stepId: "S2", taskNo: "TASK-...-0002", stepNo: 2, stepType: "LATENT", fromPosition: "OUTBOUND_BUFFER-01", toPosition: "CACHE-02", status: "DONE",
-        requestData: '{"reqCode":"RCS_DISPATCH_005","agvId":"LATENT-01","fromPos":"OUTBOUND_BUFFER-01","toPos":"CACHE-02","taskType":"MOVE"}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727005"}' },
-      { stepId: "S3", taskNo: "TASK-...-0002", stepNo: 3, stepType: "LATENT", fromPosition: "CACHE-02", toPosition: "DOCK-02", status: "DONE",
-        requestData: '{"reqCode":"RCS_DISPATCH_006","agvId":"LATENT-02","fromPos":"CACHE-02","toPos":"DOCK-02","taskType":"MOVE"}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727006"}' },
-    ],
-  },
-  {
-    taskNo: "TASK-20250727-0003",
-    taskType: "CROSS_AREA_REPLENISH",
-    status: "FAILED",
-    totalSteps: 2,
-    doneSteps: 1,
-    durationSeconds: 58,
-    createTime: [2025, 7, 27, 10, 5, 0],
-    updateTime: [2025, 7, 27, 10, 5, 58],
-    fromCode: "ST-B02-01-1",
-    toCode: "ST-A01-06-1",
-    plan: { source: "SYSTEM" },
-    steps: [
-      { stepId: "S1", taskNo: "TASK-...-0003", stepNo: 1, stepType: "LATENT", fromPosition: "ST-B02-01-1", toPosition: "CACHE-01", status: "DONE",
-        requestData: '{"reqCode":"RCS_DISPATCH_007","agvId":"LATENT-01","fromPos":"ST-B02-01-1","toPos":"CACHE-01","taskType":"MOVE"}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727007"}' },
-      { stepId: "S2", taskNo: "TASK-...-0003", stepNo: 2, stepType: "CARRY", fromPosition: "CACHE-01", toPosition: "ST-A01-06-1", status: "FAILED", failReason: "目标位被锁定", assignedAgvId: "LATENT-02",
-        requestData: '{"reqCode":"RCS_DISPATCH_008","agvId":"CARRY-01","fromPos":"CACHE-01","toPos":"ST-A01-06-1","taskType":"CARRY"}' },
-    ],
-  },
-  {
-    taskNo: "TASK-20250727-0004",
-    taskType: "MOVE",
-    status: "CANCELLED",
-    totalSteps: 2,
-    doneSteps: 0,
-    durationSeconds: null,
-    createTime: [2025, 7, 27, 11, 0, 0],
-    updateTime: [2025, 7, 27, 11, 0, 0],
-    fromCode: "ST-A01-03-1",
-    toCode: "ST-A01-07-1",
-    plan: { source: "WMS" },
-    steps: [],
-  },
-  {
-    taskNo: "TASK-20250727-0005",
-    taskType: "INBOUND",
-    status: "DONE",
-    totalSteps: 4,
-    doneSteps: 4,
-    durationSeconds: 120,
-    createTime: [2025, 7, 27, 7, 45, 0],
-    updateTime: [2025, 7, 27, 7, 47, 0],
-    fromCode: "DOCK-03",
-    toCode: "ST-B02-03-1",
-    plan: { source: "WMS" },
-    steps: [
-      { stepId: "S1", taskNo: "TASK-...-0005", stepNo: 1, stepType: "LATENT", fromPosition: "CACHE-03", toPosition: "DOCK-03", status: "DONE",
-        requestData: '{"reqCode":"RCS_DISPATCH_009","agvId":"LATENT-03","fromPos":"CACHE-03","toPos":"DOCK-03","taskType":"MOVE"}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727009"}' },
-      { stepId: "S2", taskNo: "TASK-...-0005", stepNo: 2, stepType: "LATENT", fromPosition: "DOCK-03", toPosition: "INBOUND_BUFFER-02", status: "DONE", assignedAgvId: "LATENT-01",
-        requestData: '{"reqCode":"RCS_DISPATCH_010","agvId":"LATENT-01","fromPos":"DOCK-03","toPos":"INBOUND_BUFFER-02","taskType":"MOVE"}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727010"}' },
-      { stepId: "S3", taskNo: "TASK-...-0005", stepNo: 3, stepType: "CARRY", fromPosition: "INBOUND_BUFFER-02", toPosition: "ST-B02-SC-SCAN", status: "DONE",
-        requestData: '{"reqCode":"RCS_DISPATCH_011","agvId":"CARRY-03","fromPos":"INBOUND_BUFFER-02","toPos":"ST-B02-SC-SCAN","taskType":"CARRY"}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727011"}' },
-      { stepId: "S4", taskNo: "TASK-...-0005", stepNo: 4, stepType: "CARRY", fromPosition: "ST-B02-SC-SCAN", toPosition: "ST-B02-03-1", status: "DONE", assignedAgvId: "CARRY-01",
-        requestData: '{"reqCode":"RCS_DISPATCH_012","agvId":"CARRY-01","fromPos":"ST-B02-SC-SCAN","toPos":"ST-B02-03-1","taskType":"CARRY","shelfHeightUpperLimit":3}',
-        responseData: '{"code":"0","message":"success","rcsTaskId":"R20250727012"}' },
-    ],
-  },
-];
+// ============ Toast（全局 toast，模板挂 ToastHost） ============
 
 onMounted(refresh);
 </script>
@@ -395,14 +288,10 @@ onMounted(refresh);
           placeholder="搜索任务号"
           @keyup.enter="onFilterChange"
         />
-        <button class="btn-mini" @click="onFilterChange">搜索</button>
-        <button class="btn-mini ghost" @click="onReset">重置</button>
+        <button v-if="hasFilter" class="btn-mini ghost" @click="onReset">重置</button>
       </div>
     </div>
 
-    <div v-if="offline" class="offline-bar">
-      ⚠ 后端不可达（{{ errorMsg }}），展示演示数据；恢复后将自动回正。
-    </div>
 
     <!-- 表格 -->
     <div class="table-wrap">
@@ -550,12 +439,7 @@ onMounted(refresh);
       </div>
     </Drawer>
 
-    <!-- Toast -->
-    <div class="toasts">
-      <transition-group name="toast">
-        <div v-for="t in toasts" :key="t.id" class="toast" :class="t.type">{{ t.text }}</div>
-      </transition-group>
-    </div>
+    <ToastHost />
   </div>
 </template>
 
@@ -964,41 +848,6 @@ onMounted(refresh);
   overflow-x: auto;
   max-height: 320px;
   overflow-y: auto;
-}
-/* Toast */
-.toasts {
-  position: fixed;
-  top: 18px;
-  right: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 80;
-}
-.toast {
-  padding: 10px 16px;
-  border-radius: var(--radius);
-  font-size: 13px;
-  color: #fff;
-  min-width: 160px;
-}
-.toast.ok {
-  background: var(--success);
-}
-.toast.err {
-  background: var(--danger);
-}
-.toast.info {
-  background: var(--primary);
-}
-.toast-enter-active,
-.toast-leave-active {
-  transition: 0.25s;
-}
-.toast-enter-from,
-.toast-leave-to {
-  opacity: 0;
-  transform: translateX(20px);
 }
 /* ===== 移动端适配 ===== */
 @media (max-width: 640px) {

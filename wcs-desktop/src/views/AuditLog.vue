@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from "vue";
-import { Search, RotateCcw, AlertCircle, CheckCircle2, XCircle } from "lucide-vue-next";
+import { RotateCcw, AlertCircle, CheckCircle2, XCircle } from "lucide-vue-next";
 import { getAuditLogs, type AuditLogItem } from "@/api/audit";
 import Pagination from "@/components/Pagination.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 
 // ==================== 状态 ====================
 const loading = ref(false);
@@ -34,6 +36,10 @@ const filter = reactive({
   startTime: todayStart(),
   endTime: todayEnd(),
 });
+/** 是否偏离默认筛选：控制“重置”按钮显隐 */
+const hasFilter = computed(
+  () => !!filter.username || !!filter.module || filter.success !== null || !!filter.keyword,
+);
 
 // 详情抽屉
 const detailOpen = ref(false);
@@ -68,10 +74,11 @@ async function fetchData() {
     rows.value = all;
     total.value = all.length;
     failCount.value = all.filter((r) => r.success === 0).length;
-  } catch {
+  } catch (e: any) {
     rows.value = [];
     total.value = 0;
     failCount.value = 0;
+    toast("error", e?.message || "加载审计日志失败");
   } finally {
     loading.value = false;
   }
@@ -174,10 +181,7 @@ function truncate(raw: string | null, max: number): string {
         <option :value="0">失败</option>
       </select>
       <input v-model="filter.keyword" class="input w-keyword" placeholder="路径/参数/结果关键字" @keyup.enter="doSearch" />
-      <button class="btn btn-primary" :disabled="loading" @click="doSearch">
-        <Search :size="14" /> 查询
-      </button>
-      <button class="btn" :disabled="loading" @click="doReset">
+      <button v-if="hasFilter" class="btn" :disabled="loading" @click="doReset">
         <RotateCcw :size="14" /> 重置
       </button>
     </div>
@@ -278,6 +282,7 @@ function truncate(raw: string | null, max: number): string {
         </div>
       </Transition>
     </Teleport>
+    <ToastHost />
   </div>
 </template>
 

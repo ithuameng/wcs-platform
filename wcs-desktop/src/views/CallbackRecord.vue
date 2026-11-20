@@ -55,10 +55,7 @@
           <X :size="14" />
         </button>
       </div>
-      <button class="btn btn-primary" @click="fetchData">
-        <Search :size="14" /> 查询
-      </button>
-      <button class="btn btn-ghost" @click="resetFilter">
+      <button v-if="hasFilter" class="btn btn-ghost" @click="resetFilter">
         <RotateCcw :size="14" /> 重置
       </button>
     </div>
@@ -196,6 +193,7 @@
       @confirm="onOk"
       @cancel="onCancel"
     />
+    <ToastHost />
   </div>
 </template>
 
@@ -208,8 +206,10 @@ import { CALLBACK_STATUS_MAP } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Pagination from "@/components/Pagination.vue";
+import ToastHost from "@/components/ToastHost.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCopy } from "@/composables/useCopy";
+import { toast } from "@/composables/useToast";
 
 const { copied, copy: copyText } = useCopy();
 
@@ -222,6 +222,10 @@ const page = ref(1);
 const pageSize = ref(20);
 const loading = ref(false);
 const lastUpdate = ref("");
+const offline = ref(false);
+const errorMsg = ref("");
+/** 是否偏离默认筛选：控制“重置”按钮显隐 */
+const hasFilter = computed(() => !!keyword.value || !!statusFilter.value);
 
 const statusOptions = [
   { key: "", label: "全部" },
@@ -278,7 +282,7 @@ async function doRetry(row: CallbackItem) {
     await resetCallbackRetry(row.id);
     await fetchData();
   } catch {
-    alert("重试失败");
+    toast("error", "重试失败");
   } finally {
     retryingId.value = null;
   }
@@ -380,10 +384,13 @@ async function fetchData() {
     if (endTime.value) p.endTime = endTime.value;
     data.value = await getCallbacks(p);
     lastUpdate.value = new Date().toLocaleTimeString();
-  } catch {
-    // 离线降级
-    data.value = demoData();
-    lastUpdate.value = new Date().toLocaleTimeString();
+    offline.value = false;
+    errorMsg.value = "";
+  } catch (e: any) {
+    // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
+    if (!offline.value) toast("error", e?.message || "加载回调记录失败");
+    offline.value = true;
+    errorMsg.value = e?.message || "加载失败";
   } finally {
     loading.value = false;
     page.value = 1;
@@ -391,33 +398,6 @@ async function fetchData() {
 }
 
 onMounted(fetchData);
-
-// ==================== 演示数据 ====================
-function demoData(): CallbackResponse {
-  const statuses = ["SUCCESS", "PENDING", "SENDING", "FAILED", "ABANDONED"];
-  const tasks = [
-    "TASK-20260727-0001",
-    "TASK-20260727-0002",
-    "TASK-20260726-0015",
-    "TASK-20260726-0018",
-    "TASK-20260725-0030",
-    "TASK-20260725-0042",
-  ];
-  const callbacks: CallbackItem[] = tasks.map((taskNo, i) => ({
-    id: 100 + i,
-    taskNo,
-    taskStatus: i < 2 ? "DONE" : i < 4 ? "EXECUTING" : "CREATED",
-    payloadJson: JSON.stringify({ taskNo, status: i < 2 ? "DONE" : "CREATED" }),
-    retryCount: i === 3 ? 3 : i === 5 ? 5 : Math.min(i, 2),
-    maxRetries: 5,
-    lastError: i === 1 ? null : i === 3 ? "不支持的status: CANCELLED" : i === 5 ? "HTTP 500" : null,
-    retryStatus: statuses[i % statuses.length],
-    nextRetryTime: i % 2 === 0 ? new Date(Date.now() + (i + 1) * 60000).toISOString() : null,
-    createTime: new Date(Date.now() - i * 3600000).toISOString(),
-    updateTime: new Date(Date.now() - i * 1800000).toISOString(),
-  }));
-  return { total: callbacks.length, callbacks };
-}
 </script>
 
 <style scoped>

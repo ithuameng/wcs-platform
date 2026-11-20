@@ -201,7 +201,7 @@ async function refreshAll() {
       activeSceneCode.value = active?.sceneCode || "";
     }
   } catch (e: any) {
-    toast("error", "加载场景列表失败: " + (e?.message || e));
+    toast("error", e?.message || e);
   }
 }
 

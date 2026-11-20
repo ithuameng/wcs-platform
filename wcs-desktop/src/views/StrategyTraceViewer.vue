@@ -143,8 +143,7 @@
       </div>
 
       <div v-else-if="filteredRecords.length === 0" class="empty-state">
-        <h3>暂无编排记录</h3>
-        <p>{{ error || '当前没有符合条件的策略追踪数据' }}</p>
+        暂无区域类型
       </div>
 
       <div v-else class="records-list">
@@ -344,6 +343,7 @@
         </div>
       </div>
     </div>
+    <ToastHost />
   </div>
 </template>
 
@@ -357,6 +357,8 @@ import {
   Target, Play, Pause, X
 } from "lucide-vue-next";
 import http from "@/api/http";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 
 interface TraceRecord {
   traceId: string;
@@ -465,6 +467,7 @@ function refresh() {
 
 async function fetchTraces() {
   loading.value = true;
+  const prevError = error.value;
   error.value = "";
   try {
     const params: any = { limit: capacity };
@@ -478,7 +481,10 @@ async function fetchTraces() {
       error.value = data.message || "查询失败";
     }
   } catch (e: any) {
-    error.value = e.message;
+    const msg = e?.message || "查询失败";
+    error.value = msg;
+    // 3s 轮询：仅从正常→异常的第一跳报错，避免刷屏
+    if (!prevError) toast("error", msg);
   } finally {
     loading.value = false;
   }

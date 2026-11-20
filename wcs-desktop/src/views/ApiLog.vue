@@ -13,6 +13,8 @@ import { getApiLogs } from "@/api/ops";
 import Drawer from "@/components/Drawer.vue";
 import DataTable, { type TableColumn } from "@/components/DataTable.vue";
 import Pagination from "@/components/Pagination.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 import {
   API_DESC_OPTIONS,
   type ApiLogItem,
@@ -28,6 +30,9 @@ const failCount = ref(0);
 const avgDuration = ref(0);
 const lastUpdate = ref("");
 const offline = ref(false);
+const errorMsg = ref("");
+/** 是否偏离默认筛选：控制“重置”按钮显隐 */
+const hasFilter = computed(() => filter.success !== null || !!filter.apiDesc || !!filter.keyword);
 const page = ref(1);
 const pageSize = ref<number>(20);
 
@@ -96,52 +101,15 @@ async function fetchData() {
     avgDuration.value = durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : 0;
     lastUpdate.value = new Date().toLocaleTimeString();
     offline.value = false;
-  } catch {
-    if (rows.value.length === 0) {
-      rows.value = buildDemo();
-      total.value = rows.value.length;
-      successCount.value = rows.value.filter((r) => r.success === 1).length;
-      failCount.value = rows.value.filter((r) => r.success === 0).length;
-      const durs = rows.value.map((r) => r.durationMs).filter((d): d is number => d != null);
-      avgDuration.value = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0;
-      lastUpdate.value = "演示数据";
-      offline.value = true;
-    }
+    errorMsg.value = "";
+  } catch (e: any) {
+    // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
+    if (!offline.value) toast("error", e?.message || "加载接口日志失败");
+    offline.value = true;
+    errorMsg.value = e?.message || "加载失败";
   } finally {
     loading.value = false;
   }
-}
-
-function buildDemo(): ApiLogItem[] {
-  const now = new Date();
-  const paths = [
-    { path: "/api/wms/tasks/inbound", desc: "接收入库任务" },
-    { path: "/api/wms/tasks/outbound", desc: "接收出库任务" },
-    { path: "/api/wms/tasks/move", desc: "接收移库任务" },
-    { path: "/api/wms/tasks/cancel", desc: "取消任务" },
-    { path: "/api/wms/positions/bind-rack", desc: "空架绑定仓位" },
-    { path: "/api/wms/positions/bind-pallet", desc: "托盘绑定仓位" },
-    { path: "/api/wms/positions/unbind-rack", desc: "空架解绑仓位" },
-    { path: "/api/wms/positions/unbind-pallet", desc: "托盘解绑仓位" },
-    { path: "/rcsTaskResultBack", desc: "RCS指令任务回传" },
-    { path: "/rcsLoadUnLoadPermission", desc: "取卸货权限申请" },
-  ];
-  const results: ApiLogItem[] = [];
-  for (let i = 0; i < 25; i++) {
-    const p = paths[i % paths.length];
-    const ok = i % 5 !== 3;
-    results.push({
-      apiPath: p.path,
-      apiDesc: p.desc,
-      requestBody: `{"taskNo":"TASK-${String(i + 100).padStart(4, "0")}","from":"A01-01-01","to":"A02-03-02"}`,
-      responseBody: ok ? `{"success":true,"message":"操作成功","taskNo":"TASK-${String(i + 100).padStart(4, "0")}"}` : null,
-      success: ok ? 1 : 0,
-      errorMessage: ok ? null : "目标库位已锁定，无法执行操作",
-      durationMs: ok ? Math.round(30 + Math.random() * 400) : 1200 + Math.round(Math.random() * 800),
-      createTime: new Date(now.getTime() - (25 - i) * 180000).toISOString(),
-    });
-  }
-  return results;
 }
 
 // ==================== 分页 ====================
@@ -212,9 +180,9 @@ async function copyDetail() {
   }
   try {
     await navigator.clipboard.writeText(parts.join("\n"));
-    toast("已复制");
+    toast("success", "已复制");
   } catch {
-    toast("复制失败");
+    toast("error", "复制失败");
   }
 }
 
@@ -256,28 +224,12 @@ function durationClass(ms: number): string {
   return "dur-slow";
 }
 
-let _toastTimer: any = null;
-const _toastMsg = ref("");
-function toast(msg: string) {
-  _toastMsg.value = msg;
-  if (_toastTimer) clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => { _toastMsg.value = ""; }, 1500);
-}
-
-// ==================== 键盘 ====================
-function onKey(_e: KeyboardEvent) {
-}
-if (typeof window !== "undefined") {
-  window.addEventListener("keydown", onKey);
-}
+// ==================== 详情复制反馈（全局 toast） ====================
 </script>
 
 <template>
   <div class="api-log-root">
-    <!-- Toast -->
-    <Transition name="fade">
-      <div v-if="_toastMsg" class="toast">{{ _toastMsg }}</div>
-    </Transition>
+    <ToastHost />
 
     <!-- ====== KPI ====== -->
     <div class="kpi-row">
@@ -299,10 +251,6 @@ if (typeof window !== "undefined") {
       </div>
     </div>
 
-    <!-- ====== 离线提示 ====== -->
-    <div v-if="offline" class="offline-banner">
-      <AlertCircle :size="15" /> 后端不可用，当前显示演示数据
-    </div>
 
     <!-- ====== 筛选栏 ====== -->
     <div class="filter-bar">
@@ -339,7 +287,7 @@ if (typeof window !== "undefined") {
       </div>
 
       <!-- 接口 -->
-      <select v-model="filter.apiDesc" class="select sel-desc">
+      <select v-model="filter.apiDesc" class="select sel-desc" @change="doSearch">
         <option value="">全部接口</option>
         <option v-for="o in API_DESC_OPTIONS" :key="o.key" :value="o.label">{{ o.label }}</option>
       </select>
@@ -350,10 +298,7 @@ if (typeof window !== "undefined") {
         <input v-model="filter.keyword" class="input kw-inp" placeholder="路径 / 描述 / 请求体" @keyup.enter="doSearch" />
       </div>
 
-      <button class="btn btn-primary" @click="doSearch">
-        <Search :size="14" /> 查询
-      </button>
-      <button class="btn btn-ghost" @click="doReset">
+      <button v-if="hasFilter" class="btn btn-ghost" @click="doReset">
         <RotateCcw :size="14" /> 重置
       </button>
     </div>
@@ -474,21 +419,6 @@ if (typeof window !== "undefined") {
   flex-direction: column;
   gap: 12px;
   height: 100%;
-}
-
-/* ====== Toast ====== */
-.toast {
-  position: fixed;
-  top: 72px;
-  right: 28px;
-  z-index: 9999;
-  background: var(--text, #0f172a);
-  color: #fff;
-  padding: 7px 14px;
-  border-radius: var(--radius);
-  font-size: 12.5px;
-  pointer-events: none;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
 /* ====== KPI ====== */

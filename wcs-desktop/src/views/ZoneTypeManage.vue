@@ -3,6 +3,8 @@ import { ref, computed, onMounted } from "vue";
 import { Plus, RefreshCw, Edit, Trash2, PackageSearch, Search, Layers, ArrowUpDown, CheckCircle2, XCircle } from "lucide-vue-next";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Drawer from "@/components/Drawer.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 import {
   getZoneTypes,
   getZoneTypesFromDb,
@@ -58,7 +60,10 @@ async function fetchList() {
     try {
       const res = await getZoneTypes();
       if (res.success) list.value = res.data || [];
-    } catch { list.value = []; }
+    } catch (e: any) {
+      list.value = [];
+      toast("error", e?.message || "加载库区类型失败");
+    }
   } finally {
     loading.value = false;
   }
@@ -249,11 +254,7 @@ onMounted(fetchList);
 
       <!-- 空状态 -->
       <div v-else-if="!filtered.length && !search && !categoryFilter" class="center-msg empty-state">
-        <h3>暂无区域类型</h3>
-        <p>创建第一个库区类型，定义区域编码与允许的库位状态</p>
-        <button class="btn btn-primary" @click="openNew">
-          <Plus :size="16" /> 新建第一个区域
-        </button>
+        暂无区域类型
       </div>
 
       <!-- 搜索无结果 -->
@@ -405,6 +406,7 @@ onMounted(fetchList);
       @confirm="handleDelete"
       @cancel="confirmOpen = false"
     />
+    <ToastHost />
   </div>
 </template>
 
@@ -553,6 +555,11 @@ onMounted(fetchList);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+}
+/* 仅在显示空态/加载提示时启用 flex 居中，避免影响表格布局 */
+.tbl-wrap:has(.center-msg) {
+  display: flex;
+  flex-direction: column;
 }
 
 /* ==================== 表格 ==================== */
@@ -746,12 +753,13 @@ onMounted(fetchList);
 
 /* 空状态 */
 .center-msg {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 12px;
-  padding: 80px 20px;
+  padding: 40px 20px;
   color: var(--text-muted);
 }
 .empty-state { gap: 16px; }

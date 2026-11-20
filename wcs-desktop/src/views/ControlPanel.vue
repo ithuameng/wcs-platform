@@ -17,10 +17,14 @@ import {
 import type { ControlStatus, UnownedLockCheckStatus } from "@/types";
 import { getActiveScene } from "@/api/scene";
 import type { SceneConfig } from "@/api/scene";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 
 // ==================== 状态 ====================
 const data = ref<ControlStatus | null>(null);
 const toggling = ref(false);
+const offline = ref(false);
+const errorMsg = ref("");
 /** 当前激活场景（决定自动补空架卡片是否显示） */
 const activeScene = ref<SceneConfig | null>(null);
 /** 无主锁巡检状态 */
@@ -39,9 +43,13 @@ const unownedLocks = computed(() => ulc.value?.unownedLocks ?? []);
 async function fetchData() {
   try {
     data.value = await getControlStatus();
-  } catch {
-    // 请求失败兜底为演示数据，避免整页空白
-    if (!data.value) data.value = demoData();
+    offline.value = false;
+    errorMsg.value = "";
+  } catch (e: any) {
+    // 离线：不回退演示数据，明确报错并禁用操作
+    if (!offline.value) toast("error", e?.message || "加载控制面板失败");
+    offline.value = true;
+    errorMsg.value = e?.message || "加载失败";
   }
   // 当前激活场景（决定补空架卡片是否显示），独立拉取不受上面接口成败影响
   await fetchActiveScene();
@@ -57,13 +65,6 @@ async function fetchActiveScene() {
   } catch {
     activeScene.value = null;
   }
-}
-
-function demoData(): ControlStatus {
-  return {
-    replenish: { enabled: true, threshold: 3, intervalSec: 30 },
-    agv: [],
-  };
 }
 
 // ==================== 操作 ====================
@@ -123,6 +124,7 @@ onMounted(() => { fetchData(); });
 
 <template>
   <div class="ctrl-root">
+
     <!-- ====== 设置面板：左说明 + 右操作 ====== -->
     <div class="panel">
 
@@ -142,7 +144,7 @@ onMounted(() => { fetchData(); });
           <button
             class="toggle"
             :class="{ on: replenish.enabled, busy: toggling }"
-            :disabled="toggling"
+            :disabled="toggling || offline"
             @click="doToggleReplenish"
           >
             <span class="toggle-knob">
@@ -187,7 +189,7 @@ onMounted(() => { fetchData(); });
           <button
             class="toggle"
             :class="{ on: ulc?.enabled, busy: ulcToggling }"
-            :disabled="ulcToggling || !ulc"
+            :disabled="ulcToggling || !ulc || offline"
             @click="doToggleUnownedLockCheck"
           >
             <span class="toggle-knob">
@@ -201,7 +203,7 @@ onMounted(() => { fetchData(); });
 
     </div>
   </div>
-
+  <ToastHost />
 </template>
 
 <style scoped>
