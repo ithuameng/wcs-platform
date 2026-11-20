@@ -12,6 +12,7 @@ import {
 import { getApiLogs } from "@/api/ops";
 import Drawer from "@/components/Drawer.vue";
 import DataTable, { type TableColumn } from "@/components/DataTable.vue";
+import Pagination from "@/components/Pagination.vue";
 import {
   API_DESC_OPTIONS,
   type ApiLogItem,
@@ -60,22 +61,6 @@ const detail = ref<ApiLogItem | null>(null);
 const detailTab = ref<"request" | "response" | "error">("request");
 
 // ==================== 计算 ====================
-const totalPages = computed(() => {
-  if (pageSize.value === 0 || total.value === 0) return 1;
-  return Math.ceil(total.value / pageSize.value);
-});
-
-const pages = computed(() => {
-  const cur = page.value;
-  const last = totalPages.value;
-  if (last <= 7) return Array.from({ length: last }, (_, i) => i + 1);
-  const arr: (number | null)[] = [1];
-  if (cur > 3) arr.push(null);
-  for (let i = Math.max(2, cur - 1); i <= Math.min(last - 1, cur + 1); i++) arr.push(i);
-  if (cur < last - 2) arr.push(null);
-  arr.push(last);
-  return arr;
-});
 
 // ==================== 表格列定义 ====================
 const logColumns: TableColumn[] = [
@@ -165,10 +150,6 @@ const pagedRows = computed(() => {
   const start = (page.value - 1) * pageSize.value;
   return rows.value.slice(start, start + pageSize.value);
 });
-
-function goPage(p: number) {
-  if (p >= 1 && p <= totalPages.value) page.value = p;
-}
 
 watch(
   () => pageSize.value,
@@ -422,21 +403,7 @@ if (typeof window !== "undefined") {
     </div>
 
     <!-- ====== 分页 ====== -->
-    <div class="pager">
-      <span class="muted">共 {{ total }} 条</span>
-      <select v-model.number="pageSize" class="select xs">
-        <option :value="20">20/页</option>
-        <option :value="50">50/页</option>
-        <option :value="100">100/页</option>
-        <option :value="0">全部</option>
-      </select>
-      <button class="btn-mini" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
-      <template v-for="(p, i) in pages" :key="i">
-        <span v-if="p === null" class="ellipsis">…</span>
-        <button v-else class="btn-mini" :class="{ active: p === page }" @click="goPage(p)">{{ p }}</button>
-      </template>
-      <button class="btn-mini" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页</button>
-    </div>
+    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="total" :all-value="0" />
 
     <!-- ====== 详情抽屉 ====== -->
     <Drawer v-model:open="detailOpen">
@@ -713,55 +680,6 @@ if (typeof window !== "undefined") {
   transition: 0.15s;
 }
 .btn-sm:hover { border-color: var(--primary); color: var(--primary); }
-
-/* ====== 分页 ====== */
-.pager {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-.btn-mini {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius-sm);
-  padding: 7px 12px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: 0.15s;
-}
-.btn-mini:hover {
-  background: var(--surface-3);
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-.btn-mini.active {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
-}
-.btn-mini:disabled {
-  opacity: 0.5;
-  background: var(--surface-2);
-  border-color: var(--border);
-  color: var(--text-muted);
-  cursor: not-allowed;
-}
-.select.xs,
-.inp.xs {
-  padding: 4px 6px;
-  font-size: 12px;
-  width: 64px;
-}
-.muted {
-  color: var(--text-muted);
-}
-.ellipsis {
-  color: var(--text-muted);
-  padding: 0 2px;
-}
 
 .drawer-meta {
   display: flex;

@@ -2,6 +2,7 @@
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { Search, RotateCcw, AlertCircle, CheckCircle2, XCircle } from "lucide-vue-next";
 import { getAuditLogs, type AuditLogItem } from "@/api/audit";
+import Pagination from "@/components/Pagination.vue";
 
 // ==================== 状态 ====================
 const loading = ref(false);
@@ -39,10 +40,6 @@ const detailOpen = ref(false);
 const detail = ref<AuditLogItem | null>(null);
 
 // ==================== 计算 ====================
-const totalPages = computed(() => {
-  if (pageSize.value === 0 || total.value === 0) return 1;
-  return Math.ceil(total.value / pageSize.value);
-});
 const pagedRows = computed(() => {
   if (pageSize.value === 0) return rows.value;
   const start = (page.value - 1) * pageSize.value;
@@ -80,9 +77,6 @@ async function fetchData() {
   }
 }
 
-function goPage(p: number) {
-  if (p >= 1 && p <= totalPages.value) page.value = p;
-}
 watch(
   () => pageSize.value,
   () => { page.value = 1; }
@@ -235,11 +229,14 @@ function truncate(raw: string | null, max: number): string {
     </div>
 
     <!-- 分页 -->
-    <div class="pager" v-if="totalPages > 1">
-      <button class="btn btn-sm" :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
-      <span class="pager-info">第 {{ page }} / {{ totalPages }} 页 · 共 {{ total }} 条</span>
-      <button class="btn btn-sm" :disabled="page >= totalPages" @click="goPage(page + 1)">下一页</button>
-    </div>
+    <Pagination
+      v-model:page="page"
+      v-model:pageSize="pageSize"
+      :total="total"
+      :all-value="0"
+      :page-sizes="[20, 50, 100]"
+      hide-on-single-page
+    />
 
     <!-- 详情抽屉 -->
     <Teleport to="body">
@@ -423,17 +420,6 @@ function truncate(raw: string | null, max: number): string {
   background: color-mix(in srgb, var(--surface) 60%, transparent);
   color: var(--text-2);
   font-size: 13px;
-}
-
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-}
-.pager-info {
-  font-size: 12.5px;
-  color: var(--text-2);
 }
 
 /* 详情抽屉（z-index 高于 Modal 2000：抽屉可能从弹窗内打开，需盖住弹窗遮罩） */

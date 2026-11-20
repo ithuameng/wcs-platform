@@ -127,21 +127,7 @@
     </div>
 
     <!-- ========== 分页 ========== -->
-    <div class="pager">
-      <span class="muted">共 {{ filteredRows.length }} 条</span>
-      <select v-model.number="pageSize" class="select xs">
-        <option :value="20">20/页</option>
-        <option :value="50">50/页</option>
-        <option :value="100">100/页</option>
-        <option :value="9999">全部</option>
-      </select>
-      <button class="btn-mini" :disabled="page <= 1" @click="page = Math.max(1, page - 1)">上一页</button>
-      <template v-for="(n, i) in pageList" :key="i">
-        <span v-if="n === '…'" class="ellipsis">…</span>
-        <button v-else class="btn-mini" :class="{ active: n === page }" @click="page = n as number">{{ n }}</button>
-      </template>
-      <button class="btn-mini" :disabled="page >= totalPages" @click="page = Math.min(totalPages, page + 1)">下一页</button>
-    </div>
+    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="filteredRows.length" :all-value="9999" />
 
     <!-- ========== 详情抽屉 ========== -->
     <Drawer v-model:open="drawerOpen">
@@ -214,13 +200,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from "vue";
+import { ref, computed, onMounted, nextTick, watch } from "vue";
 import { Search, RotateCcw, X, Copy, FileText, RotateCw, Check } from "lucide-vue-next";
 import { getCallbacks, resetCallbackRetry } from "@/api/ops";
 import type { CallbackItem, CallbackResponse } from "@/types";
 import { CALLBACK_STATUS_MAP } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
+import Pagination from "@/components/Pagination.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCopy } from "@/composables/useCopy";
 
@@ -262,27 +249,8 @@ const pagedRows = computed(() => {
   const start = (page.value - 1) * pageSize.value;
   return filteredRows.value.slice(start, start + pageSize.value);
 });
-const pageList = computed(() => {
-  const total = totalPages.value;
-  const cur = page.value;
-  const arr: number[] = [];
-  const push = (n: number) => {
-    if (n >= 1 && n <= total && !arr.includes(n)) arr.push(n);
-  };
-  push(1);
-  push(cur - 1);
-  push(cur);
-  push(cur + 1);
-  push(total);
-  arr.sort((a, b) => a - b);
-  const out: (number | string)[] = [];
-  let prev = 0;
-  for (const n of arr) {
-    if (prev && n - prev > 1) out.push("…");
-    out.push(n);
-    prev = n;
-  }
-  return out;
+watch([filteredRows, pageSize], () => {
+  if (page.value > totalPages.value) page.value = totalPages.value;
 });
 
 const statusCounts = computed(() => {
@@ -671,55 +639,6 @@ function demoData(): CallbackResponse {
   justify-content: center;
   color: var(--text-muted);
   font-size: 14px;
-}
-
-/* ====== 分页 ====== */
-.pager {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-.btn-mini {
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 6px 10px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: 0.15s;
-}
-.btn-mini:hover {
-  background: var(--surface-3);
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-.btn-mini.active {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
-}
-.btn-mini:disabled {
-  opacity: 0.5;
-  background: var(--surface-2);
-  border-color: var(--border);
-  color: var(--text-muted);
-  cursor: not-allowed;
-}
-.select.xs,
-.inp.xs {
-  padding: 4px 6px;
-  font-size: 12px;
-  width: 64px;
-}
-.muted {
-  color: var(--text-muted);
-}
-.ellipsis {
-  color: var(--text-muted);
-  padding: 0 2px;
 }
 
 .meta-grid {

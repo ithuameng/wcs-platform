@@ -40,6 +40,7 @@ use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, DataZoomCompone
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import Pagination from "@/components/Pagination.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 import { usePlcNav } from "@/composables/usePlcNav";
@@ -164,9 +165,6 @@ const paged = computed(() => {
 watch([filtered, pageSize], () => {
   if (page.value > pageCount.value) page.value = pageCount.value;
 });
-function onPage(n: number) {
-  page.value = Math.min(Math.max(1, n), pageCount.value);
-}
 
 function deviceName(code: string) {
   return devices.value.find((d) => d.deviceCode === code)?.deviceName || code;
@@ -822,16 +820,7 @@ const historyOption = computed(() => {
 
       <!-- 分页 -->
       <div class="pager">
-        <span class="muted">共 {{ filtered.length }} 条</span>
-        <button class="page-btn" :disabled="page <= 1" @click="onPage(page - 1)">上一页</button>
-        <span class="page-info mono">{{ page }} / {{ pageCount }}</span>
-        <button class="page-btn" :disabled="page >= pageCount" @click="onPage(page + 1)">下一页</button>
-        <select v-model.number="pageSize" class="input sel-sm">
-          <option :value="20">20/页</option>
-          <option :value="50">50/页</option>
-          <option :value="100">100/页</option>
-          <option :value="0">全部</option>
-        </select>
+        <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="filtered.length" :all-value="0" />
       </div>
     </div>
 
@@ -1132,18 +1121,9 @@ td.empty-cell { padding: 0; }
 .switch-row input { accent-color: var(--primary); }
 
 .pager {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center;
   padding: 10px 14px; border-top: 1px solid var(--border);
-  flex-wrap: wrap;
 }
-.page-btn {
-  padding: 4px 12px; font-size: 12.5px;
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--surface); color: var(--text-2); cursor: pointer; transition: all 0.15s;
-}
-.page-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
-.page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.page-info { font-size: 12.5px; color: var(--text-2); min-width: 56px; text-align: center; }
 
 .live-val { font-weight: 600; color: var(--text); }
 .live-val.live-bool { color: var(--success); }

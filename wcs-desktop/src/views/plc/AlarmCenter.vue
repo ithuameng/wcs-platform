@@ -16,6 +16,7 @@ import { getAlarmList, getActiveAlarms, getActiveAlarmCount, ackAlarm, ackAlarms
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import Pagination from "@/components/Pagination.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 
@@ -96,12 +97,14 @@ onMounted(async () => {
 });
 onBeforeUnmount(stopPoll);
 watch(polling, () => startPoll());
-watch([page, fDevice, fLevel, fStatus], () => {
+// 筛选变化 → 回到第 1 页并重新拉取；翻页 → 仅重新拉取
+watch([fDevice, fLevel, fStatus], () => {
   page.value = 1;
   fetchHistory();
 });
-
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / size.value)));
+watch(page, () => {
+  fetchHistory();
+});
 
 function fmtTime(t: any): string {
   if (!t) return "-";
@@ -350,14 +353,14 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
       </table>
       </div>
       <div class="pager">
-        <button class="btn btn-sm" :disabled="page <= 1" @click="page--">上一页</button>
-        <span class="pg mono">第 {{ page }} / {{ totalPages }} 页</span>
-        <button class="btn btn-sm" :disabled="page >= totalPages" @click="page++">下一页</button>
-        <select v-model.number="size" class="input sel-size">
-          <option :value="15">15 条/页</option>
-          <option :value="30">30 条/页</option>
-          <option :value="50">50 条/页</option>
-        </select>
+        <Pagination
+          v-model:page="page"
+          v-model:pageSize="size"
+          :total="total"
+          :page-sizes="[15, 30, 50]"
+          :all-value="null"
+          :show-total="false"
+        />
       </div>
     </div>
 
@@ -493,11 +496,9 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
 .op-danger:hover { border-color: var(--danger); color: var(--danger); }
 
 .pager {
-  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  display: flex; align-items: center; padding: 10px 14px;
   border-top: 1px solid var(--border);
 }
-.pg { font-size: 12.5px; color: var(--text-muted); }
-.sel-size { width: 110px; }
 .btn-sm { padding: 4px 10px; font-size: 12.5px; }
 
 .empty-cell { padding: 0; }

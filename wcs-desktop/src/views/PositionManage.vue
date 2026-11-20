@@ -30,6 +30,7 @@ import {
 } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
+import Pagination from "@/components/Pagination.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
@@ -108,28 +109,6 @@ const paged = computed(() => {
 });
 watch(filtered, () => {
   if (page.value > pageCount.value) page.value = pageCount.value;
-});
-const pageList = computed(() => {
-  const total = pageCount.value;
-  const cur = page.value;
-  const arr: number[] = [];
-  const push = (n: number) => {
-    if (n >= 1 && n <= total && !arr.includes(n)) arr.push(n);
-  };
-  push(1);
-  push(cur - 1);
-  push(cur);
-  push(cur + 1);
-  push(total);
-  arr.sort((a, b) => a - b);
-  const out: (number | string)[] = [];
-  let prev = 0;
-  for (const n of arr) {
-    if (prev && n - prev > 1) out.push("…");
-    out.push(n);
-    prev = n;
-  }
-  return out;
 });
 
 // ============ 刷新 ============
@@ -765,25 +744,7 @@ onMounted(() => {
     </div>
 
     <!-- 分页 -->
-    <div class="pager">
-      <span class="muted">共 {{ filtered.length }} 条</span>
-      <select v-model.number="pageSize" class="select xs">
-        <option :value="20">20/页</option>
-        <option :value="50">50/页</option>
-        <option :value="100">100/页</option>
-        <option :value="99999">全部</option>
-      </select>
-      <button class="btn-mini" :disabled="page <= 1" @click="page = Math.max(1, page - 1)">上一页</button>
-      <template v-for="(n, i) in pageList" :key="i">
-        <span v-if="n === '…'" class="ellipsis">…</span>
-        <button v-else class="btn-mini" :class="{ active: n === page }" @click="page = n as number">
-          {{ n }}
-        </button>
-      </template>
-      <button class="btn-mini" :disabled="page >= pageCount" @click="page = Math.min(pageCount, page + 1)">
-        下一页
-      </button>
-    </div>
+    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="filtered.length" :all-value="99999" />
 
     <!-- 库位业务锁 -->
     <Drawer v-model:open="lockOpen" :title="'业务锁 · ' + lockTarget">
@@ -1095,13 +1056,6 @@ onMounted(() => {
 .inp.grow {
   min-width: 220px;
 }
-.select.xs,
-.inp.xs {
-  height: 26px;
-  padding: 0 6px;
-  font-size: 12px;
-  width: 64px;
-}
 .sep {
   width: 1px;
   height: 22px;
@@ -1388,19 +1342,8 @@ onMounted(() => {
   font-size: 12px;
   color: var(--text-muted);
 }
-.pager {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
 .muted {
   color: var(--text-muted);
-}
-.ellipsis {
-  color: var(--text-muted);
-  padding: 0 2px;
 }
 .form {
   display: flex;
