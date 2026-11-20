@@ -9,8 +9,10 @@ import {
   ArrowRight,
 } from "lucide-vue-next";
 import { login, register } from "@/api/auth";
+import WcsLogo from "@/components/WcsLogo.vue";
 
 const emit = defineEmits<{ (e: "done"): void }>();
+const year = new Date().getFullYear();
 
 const USERNAME_KEY = "wcs-login-username";
 
@@ -241,6 +243,14 @@ async function submit() {
                   ref="loginFace"
                   class="card flip-face face-front"
                 >
+                  <div class="brand-row">
+                    <WcsLogo :size="30" />
+                    <div class="brand-copy">
+                      <strong>智能仓储控制系统</strong>
+                      <span>连接 WMS 与 AGV 的编排调度中枢</span>
+                    </div>
+                  </div>
+
                   <h2 class="card-title">欢迎回来</h2>
                   <p class="card-sub">登录以继续，开始今天的工作</p>
 
@@ -299,6 +309,7 @@ async function submit() {
                     <p class="switch-row">
                       还没有账号？<button type="button" class="link-btn" @click="switchMode('register')">立即注册</button>
                     </p>
+                    <p class="help-line">忘记密码？请联系系统管理员</p>
                   </form>
                 </div>
 
@@ -307,6 +318,14 @@ async function submit() {
                   ref="regFace"
                   class="card flip-face face-back"
                 >
+                  <div class="brand-row">
+                    <WcsLogo :size="30" />
+                    <div class="brand-copy">
+                      <strong>智能仓储控制系统</strong>
+                      <span>连接 WMS 与 AGV 的编排调度中枢</span>
+                    </div>
+                  </div>
+
                   <h2 class="card-title">创建账号</h2>
                   <p class="card-sub">需管理员提供的注册码（一次性），注册后自动登录</p>
 
@@ -376,13 +395,14 @@ async function submit() {
                         <input
                           v-model="regCode"
                           type="text"
-                          placeholder="请向管理员索取，一次性有效"
+                          placeholder="请输入注册码"
                           autocomplete="off"
                           autocapitalize="off"
                           spellcheck="false"
                           maxlength="64"
                         />
                       </div>
+                      <p class="code-hint"><KeyRound :size="12" /> 注册码由管理员生成，一次性有效</p>
                     </label>
 
                     <div v-if="regError" class="login-error" role="alert">
@@ -408,7 +428,7 @@ async function submit() {
         </div>
       </main>
 
-      <p class="copy">Copyright © 2026 智能仓储控制系统</p>
+      <p class="copy">Copyright © {{ year }} 智能仓储控制系统</p>
   </div>
 </template>
 
@@ -422,18 +442,20 @@ async function submit() {
   display: flex;
   /* 卡片 3D 翻转会瞬时撑出溢出区域：直接裁掉，不产生任何页面级滚动条 */
   overflow: hidden;
-  /* 恒定深海军蓝：与 WcsLogo 图标底色同源，整页即品牌区 */
-  background: linear-gradient(168deg, #1e293b 0%, #152034 48%, #0b1220 100%);
+  /* 背景完全走主题令牌：浅色下淡雅、深色下沉稳，均由同一组变量派生 */
+  background:
+    radial-gradient(90% 70% at 50% 32%, var(--primary-soft), transparent 72%),
+    linear-gradient(168deg, var(--surface) 0%, var(--bg) 55%, color-mix(in srgb, var(--bg) 90%, #000) 100%);
 }
 
-/* 极淡网格肌理，向四周淡出 */
+/* 极淡网格肌理，向四周淡出（线色由 --text-muted 派生，随主题变化） */
 .grid-lines {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.075) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.075) 1px, transparent 1px);
+    linear-gradient(to right, color-mix(in srgb, var(--text-muted) 9%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--text-muted) 9%, transparent) 1px, transparent 1px);
   background-size: 46px 46px;
   -webkit-mask-image: radial-gradient(90% 80% at 50% 42%, #000 0%, transparent 85%);
   mask-image: radial-gradient(90% 80% at 50% 42%, #000 0%, transparent 85%);
@@ -449,8 +471,8 @@ async function submit() {
   transform: translateX(-50%);
   z-index: 2;
   font-size: 11.5px;
-  letter-spacing: 0.08em;
-  color: rgba(148, 163, 184, 0.55);
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--text-muted) 70%, transparent);
   white-space: nowrap;
 }
 
@@ -481,26 +503,24 @@ async function submit() {
 
 .card {
   width: 100%;
-  padding: 34px 32px 30px;
+  padding: 36px 32px 30px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: 14px;
   background: var(--surface);
-  box-shadow:
-    var(--shadow),
-    0 28px 70px -28px rgba(15, 23, 42, 0.35);
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   /* 入场动画放在外层舞台：卡片本身要承载 rotateY，不能被动画的 transform 覆盖 */
 }
 @keyframes card-in {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 
 /* ===== 登录 / 注册：整卡 3D 翻转 ===== */
 .card-stage {
   width: 100%;
-  animation: card-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+  animation: card-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
 }
 
 .flip-stage {
@@ -540,16 +560,43 @@ async function submit() {
   transform: rotateY(180deg);
 }
 
+/* 卡内品牌区：Logo + 产品名 + 场景化副标题 */
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.brand-copy strong {
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  color: var(--text);
+}
+.brand-copy span {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .card-title {
   margin: 0 0 6px;
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 .card-sub {
-  margin: 0 0 26px;
-  font-size: 12.5px;
+  margin: 0 0 22px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -577,14 +624,14 @@ form {
   height: 46px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: 8px;
   background: var(--surface-2);
   transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
 .field-input:focus-within {
   border-color: var(--primary);
   background: var(--surface);
-  box-shadow: 0 0 0 4px var(--primary-soft);
+  box-shadow: 0 0 0 2px var(--primary-soft);
 }
 .field:focus-within .field-label,
 .field:focus-within .field-icon {
@@ -648,6 +695,24 @@ form {
   cursor: pointer;
 }
 
+/* 注册码获取指引：与错误条同色系但更轻，避免与校验错误混淆 */
+.code-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* 忘记密码引导：纯文案，后端无自助重置流程 */
+.help-line {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 /* 登录 / 注册切换行 */
 .switch-row {
   margin: 18px 0 0;
@@ -676,21 +741,21 @@ form {
 }
 
 .submit-btn {
-  height: 47px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border: none;
-  border-radius: 11px;
+  border-radius: 8px;
   background: var(--primary);
   color: #fff;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   font-family: inherit;
-  letter-spacing: 3px;
+  letter-spacing: 1px;
   cursor: pointer;
-  box-shadow: 0 14px 28px color-mix(in srgb, var(--primary) 30%, transparent);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 22%, transparent);
   transition: filter 0.15s, transform 0.1s;
 }
 .submit-btn:hover:not(:disabled) {
@@ -731,12 +796,20 @@ form {
   .card {
     padding: 24px 26px 22px;
   }
+  .brand-row {
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
   .card-title {
-    font-size: 21px;
+    font-size: 20px;
     margin-bottom: 4px;
   }
   .card-sub {
-    margin-bottom: 18px;
+    margin-bottom: 16px;
+  }
+  .code-hint,
+  .help-line {
+    font-size: 10.5px;
   }
   .field {
     gap: 5px;

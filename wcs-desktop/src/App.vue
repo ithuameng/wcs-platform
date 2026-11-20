@@ -293,6 +293,11 @@ function navigateTo(key: PageKey) {
   }
 }
 
+/** 首页功能地图跳转：复用菜单导航逻辑（自动同步顶部 tab / 分屏当前窗格） */
+function navigateFromHome(key: string) {
+  if (pages[key as PageKey]) navigateTo(key as PageKey);
+}
+
 function handleClick(it: NavItem) {
   if (it.url) {
     window.open(it.url, "_blank");
@@ -1053,7 +1058,7 @@ onUnmounted(() => {
       <div v-if="!splitMode" class="content">
         <Transition name="page-slide" mode="out-in">
           <div :key="active" class="page-shell">
-            <component :is="pages[active]" :title="activeLabel" />
+            <component :is="pages[active]" :title="activeLabel" @navigate="navigateFromHome" />
           </div>
         </Transition>
       </div>
@@ -1066,7 +1071,7 @@ onUnmounted(() => {
         >
           <Transition name="page-slide" mode="out-in">
             <div :key="leftActive" class="page-shell">
-              <component :is="pages[leftActive]" :title="leftLabel" />
+              <component :is="pages[leftActive]" :title="leftLabel" @navigate="navigateFromHome" />
             </div>
           </Transition>
         </div>
@@ -1081,7 +1086,7 @@ onUnmounted(() => {
         >
           <Transition name="page-slide" mode="out-in">
             <div :key="rightActive" class="page-shell">
-              <component :is="pages[rightActive]" :title="rightLabel" />
+              <component :is="pages[rightActive]" :title="rightLabel" @navigate="navigateFromHome" />
             </div>
           </Transition>
         </div>
