@@ -208,7 +208,7 @@ onMounted(() => {
 
 /** 左栏能力点：覆盖 接单 → 执行 → 监控 → 回调 的完整链路 */
 const capabilities = [
-  { icon: Workflow, title: "任务编排", desc: "蓄单池批量成组，按库区与巷道择优匹配" },
+  { icon: Workflow, title: "任务编排", desc: "场景自定义策略，编排成不同类型的步骤" },
   { icon: Route, title: "分步执行", desc: "步骤级下发与串行推进，异常自动回退" },
   { icon: Activity, title: "实时监控", desc: "库位、任务与设备状态秒级刷新" },
   { icon: Webhook, title: "可靠回调", desc: "结果投递带退避重试，全链路可追溯" },
@@ -251,7 +251,7 @@ async function submit() {
             <span class="brand-logo"><WcsLogo :size="42" /></span>
             <span class="brand-id">
               <strong>智能仓储控制系统</strong>
-              <em>WCS · Warehouse Control System</em>
+              <em>Intelligent Warehouse Control System</em>
             </span>
           </header>
 
@@ -260,7 +260,7 @@ async function submit() {
               把每一个任务<br />
               编排成<span class="hl">一条清晰的路径</span>
             </h1>
-            <p class="brand-sub">从 WMS 接单到 AGV 送达，全链路可视、可控、可回溯。</p>
+            <p class="brand-sub">从 WMS 接单到 AGV 送达，全链路可视、可控、可回溯</p>
 
             <ul class="cap-list">
               <li v-for="c in capabilities" :key="c.title" class="cap">
