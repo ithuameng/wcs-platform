@@ -710,13 +710,6 @@ form {
   transform: translateX(3px);
 }
 
-.spin {
-  animation: spin 1s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
 /* ============ 响应式：窄屏收紧留白 ============ */
 @media (max-width: 900px) {
   .formpane {

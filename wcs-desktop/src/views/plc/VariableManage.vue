@@ -41,7 +41,10 @@ import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import Pagination from "@/components/Pagination.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
+import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
 import { toast } from "@/composables/useToast";
 import { usePlcNav } from "@/composables/usePlcNav";
 const plcNav = usePlcNav();
@@ -152,19 +155,7 @@ const filtered = computed(() => {
 });
 
 // ==================== 分页 ====================
-const pageSize = ref(20);
-const page = ref(1);
-const pageCount = computed(() =>
-  pageSize.value === 0 ? 1 : Math.max(1, Math.ceil(filtered.value.length / pageSize.value))
-);
-const paged = computed(() => {
-  if (pageSize.value === 0) return filtered.value;
-  const start = (page.value - 1) * pageSize.value;
-  return filtered.value.slice(start, start + pageSize.value);
-});
-watch([filtered, pageSize], () => {
-  if (page.value > pageCount.value) page.value = pageCount.value;
-});
+const { page, pageSize, paged } = useClientPaging(filtered, 20);
 
 function deviceName(code: string) {
   return devices.value.find((d) => d.deviceCode === code)?.deviceName || code;
@@ -710,9 +701,7 @@ const historyOption = computed(() => {
           <option :value="3">3s 刷新</option>
           <option :value="5">5s 刷新</option>
         </select>
-        <button class="btn" :disabled="loading" @click="fetchData">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
+        <RefreshButton :loading="loading" @click="fetchData" />
         <span class="upd mono">{{ lastUpdate }}</span>
       </div>
 
@@ -809,9 +798,7 @@ const historyOption = computed(() => {
             </tr>
             <tr v-if="!filtered.length">
               <td colspan="11" class="empty-cell">
-                <div class="empty">
-                  {{ variables.length ? "没有符合筛选条件的变量" : "暂无变量点表，可导入 Excel 或手动新增" }}
-                </div>
+                <EmptyState :title="variables.length ? '没有符合筛选条件的变量' : '暂无变量点表，可导入 Excel 或手动新增'" />
               </td>
             </tr>
           </tbody>
@@ -820,7 +807,7 @@ const historyOption = computed(() => {
 
       <!-- 分页 -->
       <div class="pager">
-        <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="filtered.length" :all-value="0" />
+        <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="filtered.length" :all-value="PAGE_SIZE_ALL" />
       </div>
     </div>
 
@@ -961,7 +948,7 @@ const historyOption = computed(() => {
             :class="{ active: historyRange === r.value }"
             @click="historyRange = r.value; loadHistory()"
           >{{ r.label }}</button>
-          <button class="btn" :disabled="historyLoading" @click="loadHistory"><RefreshCw :size="14" /> 刷新</button>
+          <RefreshButton :loading="historyLoading" @click="loadHistory" />
         </div>
       </div>
 
@@ -1036,8 +1023,6 @@ const historyOption = computed(() => {
 .dev-sel { min-width: 220px; }
 .sel-sm { width: 120px; }
 .upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
-.spin { animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 .actions {
   display: flex;
@@ -1103,13 +1088,7 @@ const historyOption = computed(() => {
 .switch:disabled { opacity: 0.5; cursor: wait; }
 
 td.empty-cell { padding: 0; }
-/* 空状态：铺满面板并居中 */
-.empty {
-  position: absolute;
-  inset: 0;
-  text-align: center; padding: 24px 16px; color: var(--text-muted);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-}
+/* 空状态由公共 EmptyState 渲染 */
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; }

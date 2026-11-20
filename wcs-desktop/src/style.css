@@ -368,6 +368,18 @@ button:focus-visible,
   margin: 0;
 }
 
+/* ===== 全局旋转动画（刷新按钮 / loading 图标）=====
+   keyframes 命名 wc-spin，避免与页面内局部 spin keyframes 冲突 */
+.spin,
+.spinning {
+  animation: wc-spin 0.9s linear infinite;
+}
+@keyframes wc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.18s ease;

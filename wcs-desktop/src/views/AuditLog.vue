@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from "vue";
+import { ref, reactive, computed, onMounted } from "vue";
 import { RotateCcw, AlertCircle, CheckCircle2, XCircle } from "lucide-vue-next";
 import { getAuditLogs, type AuditLogItem } from "@/api/audit";
 import Pagination from "@/components/Pagination.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import FilterBar from "@/components/FilterBar.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
+import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
 
 // ==================== 状态 ====================
 const loading = ref(false);
 const rows = ref<AuditLogItem[]>([]);
-const total = ref(0);
 const failCount = ref(0);
-const page = ref(1);
-const pageSize = ref<number>(20);
 
 // 时间默认值（今天）
 function pad2(n: number) {
@@ -46,11 +46,7 @@ const detailOpen = ref(false);
 const detail = ref<AuditLogItem | null>(null);
 
 // ==================== 计算 ====================
-const pagedRows = computed(() => {
-  if (pageSize.value === 0) return rows.value;
-  const start = (page.value - 1) * pageSize.value;
-  return rows.value.slice(start, start + pageSize.value);
-});
+const { page, pageSize, paged: pagedRows, total, resetPage } = useClientPaging(rows, 20);
 
 const ACTION_TEXT: Record<string, string> = {
   CREATE: "新增/执行",
@@ -72,11 +68,9 @@ async function fetchData() {
     if (filter.endTime) params.endTime = filter.endTime;
     const all = await getAuditLogs(params);
     rows.value = all;
-    total.value = all.length;
     failCount.value = all.filter((r) => r.success === 0).length;
   } catch (e: any) {
     rows.value = [];
-    total.value = 0;
     failCount.value = 0;
     toast("error", e?.message || "加载审计日志失败");
   } finally {
@@ -84,15 +78,10 @@ async function fetchData() {
   }
 }
 
-watch(
-  () => pageSize.value,
-  () => { page.value = 1; }
-);
-
 onMounted(fetchData);
 
 function doSearch() {
-  page.value = 1;
+  resetPage();
   fetchData();
 }
 function doReset() {
@@ -102,7 +91,7 @@ function doReset() {
   filter.keyword = "";
   filter.startTime = todayStart();
   filter.endTime = todayEnd();
-  page.value = 1;
+  resetPage();
   fetchData();
 }
 
@@ -167,7 +156,7 @@ function truncate(raw: string | null, max: number): string {
     </div>
 
     <!-- 筛选栏 -->
-    <div class="filter-bar">
+    <FilterBar>
       <div class="date-range">
         <input v-model="filter.startTime" type="datetime-local" step="1" class="input date-inp" title="开始时间" @change="doSearch" />
         <span class="date-sep">—</span>
@@ -184,7 +173,7 @@ function truncate(raw: string | null, max: number): string {
       <button v-if="hasFilter" class="btn" :disabled="loading" @click="doReset">
         <RotateCcw :size="14" /> 重置
       </button>
-    </div>
+    </FilterBar>
 
     <!-- 表格 -->
     <div class="table-wrap">
@@ -224,7 +213,7 @@ function truncate(raw: string | null, max: number): string {
           </tr>
           <tr v-if="pagedRows.length === 0 && !loading">
             <td colspan="9" class="empty">
-              <span>当前条件下没有审计记录</span>
+              <EmptyState title="当前条件下没有审计记录" />
             </td>
           </tr>
         </tbody>
@@ -237,7 +226,7 @@ function truncate(raw: string | null, max: number): string {
       v-model:page="page"
       v-model:pageSize="pageSize"
       :total="total"
-      :all-value="0"
+      :all-value="PAGE_SIZE_ALL"
       :page-sizes="[20, 50, 100]"
       hide-on-single-page
     />
@@ -321,12 +310,6 @@ function truncate(raw: string | null, max: number): string {
 .kpi-ok .kpi-val { color: var(--success); }
 .kpi-fail .kpi-val { color: var(--danger); }
 
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 .date-range {
   display: flex;
   align-items: center;
@@ -412,9 +395,6 @@ function truncate(raw: string | null, max: number): string {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 40px 0 !important;
-  color: var(--text-muted);
 }
 .loading-mask {
   position: absolute;

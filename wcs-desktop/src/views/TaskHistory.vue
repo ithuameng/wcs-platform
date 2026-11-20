@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted } from "vue";
+import { ref, reactive, computed, onMounted } from "vue";
 import { ChevronDown } from "lucide-vue-next";
 import { getTaskHistory } from "@/api/ops";
 import Drawer from "@/components/Drawer.vue";
 import Pagination from "@/components/Pagination.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import FilterBar from "@/components/FilterBar.vue";
+import SearchInput from "@/components/SearchInput.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
+import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
 import {
   HistoryItem,
   HistoryStatus,
@@ -74,16 +78,7 @@ const stats = computed(() => {
 });
 
 // ============ 分页 ============
-const pageSize = ref(50);
-const page = ref(1);
-const pageCount = computed(() => Math.max(1, Math.ceil(items.value.length / pageSize.value)));
-const paged = computed(() => {
-  const start = (page.value - 1) * pageSize.value;
-  return items.value.slice(start, start + pageSize.value);
-});
-watch(items, () => {
-  if (page.value > pageCount.value) page.value = pageCount.value;
-});
+const { page, pageSize, paged, resetPage } = useClientPaging(items, 50);
 
 // frontend filter key → DB 中文 taskType（后端用 LIKE 匹配）
 const TYPE_DB_MAP: Record<string, string> = {
@@ -122,7 +117,7 @@ async function refresh() {
 }
 
 function onFilterChange() {
-  page.value = 1;
+  resetPage();
   refresh();
 }
 
@@ -134,7 +129,7 @@ function onReset() {
   filterToCode.value = "";
   filterStartTime.value = todayStart();
   filterEndTime.value = todayEnd();
-  page.value = 1;
+  resetPage();
   refresh();
 }
 
@@ -237,60 +232,53 @@ onMounted(refresh);
 <template>
   <div class="th">
     <!-- 工具栏 -->
-    <div class="toolbar">
-      <div class="filters">
-        <div class="date-range">
-          <input
-            v-model="filterStartTime"
-            type="datetime-local"
-            step="1"
-            class="inp-date"
-            title="开始时间"
-            @change="onFilterChange"
-          />
-          <span class="date-sep">—</span>
-          <input
-            v-model="filterEndTime"
-            type="datetime-local"
-            step="1"
-            class="inp-date"
-            title="结束时间"
-            @change="onFilterChange"
-          />
-        </div>
-        <select v-model="filterType" class="inp-sel" @change="onFilterChange">
-          <option value="">全部类型</option>
-          <option v-for="t in TASK_TYPE_OPTIONS" :key="t" :value="t">
-            {{ TASK_TYPE_TEXT[t] || t }}
-          </option>
-        </select>
-        <select v-model="filterStatus" class="inp-sel" @change="onFilterChange">
-          <option value="">全部状态</option>
-          <option v-for="s in HISTORY_STATUS_ORDER" :key="s" :value="s">
-            {{ HISTORY_STATUS_TEXT[s] }}（{{ stats[s] }}）
-          </option>
-        </select>
+    <FilterBar>
+      <div class="date-range">
         <input
-          v-model="filterFromCode"
-          class="inp inp-code"
-          placeholder="源位置"
-          @keyup.enter="onFilterChange"
+          v-model="filterStartTime"
+          type="datetime-local"
+          step="1"
+          class="inp-date"
+          title="开始时间"
+          @change="onFilterChange"
         />
+        <span class="date-sep">—</span>
         <input
-          v-model="filterToCode"
-          class="inp inp-code"
-          placeholder="目标位置"
-          @keyup.enter="onFilterChange"
+          v-model="filterEndTime"
+          type="datetime-local"
+          step="1"
+          class="inp-date"
+          title="结束时间"
+          @change="onFilterChange"
         />
-        <input
-          v-model="filterTaskNo"
-          class="inp"
-          placeholder="搜索任务号"
-          @keyup.enter="onFilterChange"
-        />
-        <button v-if="hasFilter" class="btn-mini ghost" @click="onReset">重置</button>
       </div>
-    </div>
+      <select v-model="filterType" class="inp-sel" @change="onFilterChange">
+        <option value="">全部类型</option>
+        <option v-for="t in TASK_TYPE_OPTIONS" :key="t" :value="t">
+          {{ TASK_TYPE_TEXT[t] || t }}
+        </option>
+      </select>
+      <select v-model="filterStatus" class="inp-sel" @change="onFilterChange">
+        <option value="">全部状态</option>
+        <option v-for="s in HISTORY_STATUS_ORDER" :key="s" :value="s">
+          {{ HISTORY_STATUS_TEXT[s] }}（{{ stats[s] }}）
+        </option>
+      </select>
+      <input
+        v-model="filterFromCode"
+        class="inp inp-code"
+        placeholder="源位置"
+        @keyup.enter="onFilterChange"
+      />
+      <input
+        v-model="filterToCode"
+        class="inp inp-code"
+        placeholder="目标位置"
+        @keyup.enter="onFilterChange"
+      />
+      <SearchInput v-model="filterTaskNo" placeholder="搜索任务号" :width="140" @search="onFilterChange" />
+      <button v-if="hasFilter" class="btn-mini ghost" @click="onReset">重置</button>
+    </FilterBar>
 
 
     <!-- 表格 -->
@@ -347,14 +335,16 @@ onMounted(refresh);
             </td>
           </tr>
           <tr v-if="paged.length === 0" class="empty-row">
-            <td colspan="11" class="empty">无历史任务</td>
+            <td colspan="11" class="empty">
+              <EmptyState title="无历史任务" />
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
 
     <!-- 分页 -->
-    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="items.length" :all-value="99999" />
+    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="items.length" :all-value="PAGE_SIZE_ALL" />
 
     <Drawer v-model:open="detailOpen">
       <template #title>步骤详情 · {{ detail.task?.taskNo }}</template>
@@ -450,19 +440,6 @@ onMounted(refresh);
   gap: 12px;
   height: 100%;
 }
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.filters {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-}
 .date-range {
   display: inline-flex;
   align-items: center;
@@ -525,30 +502,6 @@ onMounted(refresh);
   gap: 4px;
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-2);
-  border-radius: var(--radius-sm);
-  padding: 5px 11px;
-  font-size: 12px;
-  cursor: pointer;
-  transition: 0.15s;
-}
-.chip b {
-  color: var(--text);
-}
-.chip:hover {
-  border-color: var(--primary);
-}
-.chip.on {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  color: var(--text);
-}
 /* 类型 / 状态 / 来源色彩统一见下方 .badge 规则（Linear 风格） */
 
 .offline-bar {

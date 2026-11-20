@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
 import {
-  RefreshCw,
   Power,
   Circle,
   Settings2,
   ShieldAlert,
 } from "lucide-vue-next";
+import RefreshButton from "@/components/RefreshButton.vue";
 import {
   getControlStatus,
   toggleReplenish,
@@ -177,15 +177,14 @@ onMounted(() => { fetchData(); });
           </div>
         </div>
         <div class="sec-actions">
-          <button
+          <RefreshButton
             class="btn-scan"
-            :disabled="ulcScanning || !ulc"
+            :loading="ulcScanning"
+            :disabled="!ulc"
+            :label="ulcScanning ? '巡检中' : '立即巡检'"
             title="立即执行一次巡检（不受开关限制）"
             @click="doScanUnownedLock"
-          >
-            <RefreshCw :size="12" :class="{ spinning: ulcScanning }" />
-            {{ ulcScanning ? '巡检中' : '立即巡检' }}
-          </button>
+          />
           <button
             class="toggle"
             :class="{ on: ulc?.enabled, busy: ulcToggling }"
@@ -212,9 +211,6 @@ onMounted(() => { fetchData(); });
   flex-direction: column;
   align-items: flex-start;
 }
-
-.spinning { animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ====== 设置面板：Linear 设置页式分段列表 ====== */
 .panel {

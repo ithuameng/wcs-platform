@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from "vue";
+import { ref, reactive, computed, onMounted } from "vue";
 import CopyCode from "@/components/CopyCode.vue";
 import {
-  Search,
   RotateCcw,
   Copy,
   AlertCircle,
@@ -14,7 +13,11 @@ import Drawer from "@/components/Drawer.vue";
 import DataTable, { type TableColumn } from "@/components/DataTable.vue";
 import Pagination from "@/components/Pagination.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import FilterBar from "@/components/FilterBar.vue";
+import ChipGroup from "@/components/ChipGroup.vue";
+import SearchInput from "@/components/SearchInput.vue";
 import { toast } from "@/composables/useToast";
+import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
 import {
   API_DESC_OPTIONS,
   type ApiLogItem,
@@ -33,8 +36,13 @@ const offline = ref(false);
 const errorMsg = ref("");
 /** 是否偏离默认筛选：控制“重置”按钮显隐 */
 const hasFilter = computed(() => filter.success !== null || !!filter.apiDesc || !!filter.keyword);
-const page = ref(1);
-const pageSize = ref<number>(20);
+
+/** 结果筛选 chips */
+const successOptions = [
+  { label: "全部", value: null },
+  { label: "成功", value: 1, tone: "success" as const },
+  { label: "失败", value: 0, tone: "danger" as const },
+];
 
 // ==================== 时间默认值(今天) ====================
 function pad2(n: number) {
@@ -113,23 +121,14 @@ async function fetchData() {
 }
 
 // ==================== 分页 ====================
-const pagedRows = computed(() => {
-  if (pageSize.value === 0) return rows.value;
-  const start = (page.value - 1) * pageSize.value;
-  return rows.value.slice(start, start + pageSize.value);
-});
-
-watch(
-  () => pageSize.value,
-  () => { page.value = 1; }
-);
+const { page, pageSize, paged: pagedRows, resetPage } = useClientPaging(rows, 20);
 
 // ==================== 生命周期 ====================
 onMounted(fetchData);
 
 // ==================== 筛选操作 ====================
 function doSearch() {
-  page.value = 1;
+  resetPage();
   fetchData();
 }
 function doReset() {
@@ -253,7 +252,7 @@ function durationClass(ms: number): string {
 
 
     <!-- ====== 筛选栏 ====== -->
-    <div class="filter-bar">
+    <FilterBar>
       <!-- 时间范围 -->
       <div class="date-range">
         <input
@@ -276,15 +275,7 @@ function durationClass(ms: number): string {
       </div>
 
       <!-- 结果 -->
-      <div class="chip-group">
-        <button class="chip" :class="{ active: filter.success === null }" @click="filter.success = null">全部</button>
-        <button class="chip chip-ok" :class="{ active: filter.success === 1 }" @click="filter.success = filter.success === 1 ? null : 1">
-          <CheckCircle2 :size="13" /> 成功
-        </button>
-        <button class="chip chip-fail" :class="{ active: filter.success === 0 }" @click="filter.success = filter.success === 0 ? null : 0">
-          <AlertCircle :size="13" /> 失败
-        </button>
-      </div>
+      <ChipGroup v-model="filter.success" :options="successOptions" :clearable="false" />
 
       <!-- 接口 -->
       <select v-model="filter.apiDesc" class="select sel-desc" @change="doSearch">
@@ -293,15 +284,12 @@ function durationClass(ms: number): string {
       </select>
 
       <!-- 关键字 -->
-      <div class="kw-wrap">
-        <Search :size="14" class="kw-ico" />
-        <input v-model="filter.keyword" class="input kw-inp" placeholder="路径 / 描述 / 请求体" @keyup.enter="doSearch" />
-      </div>
+      <SearchInput v-model="filter.keyword" placeholder="路径 / 描述 / 请求体" :width="190" @search="doSearch" />
 
       <button v-if="hasFilter" class="btn btn-ghost" @click="doReset">
         <RotateCcw :size="14" /> 重置
       </button>
-    </div>
+    </FilterBar>
 
     <!-- ====== 表格 ====== -->
     <div class="table-wrap">
@@ -348,7 +336,7 @@ function durationClass(ms: number): string {
     </div>
 
     <!-- ====== 分页 ====== -->
-    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="total" :all-value="0" />
+    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="total" :all-value="PAGE_SIZE_ALL" />
 
     <!-- ====== 详情抽屉 ====== -->
     <Drawer v-model:open="detailOpen">
@@ -458,16 +446,6 @@ function durationClass(ms: number): string {
 }
 
 /* ====== 筛选栏 ====== */
-.filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 9px 12px;
-}
 .date-range {
   display: flex;
   align-items: center;
@@ -481,43 +459,7 @@ function durationClass(ms: number): string {
   color: var(--text-muted);
   font-size: 13px;
 }
-.chip-group {
-  display: flex;
-  gap: 4px;
-}
-.chip {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-2);
-  font-size: 12.5px;
-  cursor: pointer;
-  transition: 0.15s;
-}
-.chip:hover { border-color: var(--border-strong); }
-.chip.active {
-  background: var(--primary-soft, #dbeafe);
-  border-color: var(--primary);
-  color: var(--primary);
-  font-weight: 600;
-}
-.chip-ok.active { background: var(--success-soft); border-color: var(--success); color: var(--success); }
-.chip-fail.active { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
 .sel-desc { width: 150px; }
-.kw-wrap { position: relative; }
-.kw-ico {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-muted);
-  pointer-events: none;
-}
-.kw-inp { padding-left: 30px; width: 190px; }
 .btn {
   display: flex;
   align-items: center;

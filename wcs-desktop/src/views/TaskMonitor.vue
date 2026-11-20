@@ -991,14 +991,6 @@ function progressPct(t: TaskPlan) {
   font-size: 12px;
   color: var(--text-muted);
 }
-.spin {
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 .offline {
   display: flex;
   align-items: center;

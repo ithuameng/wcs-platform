@@ -32,8 +32,12 @@ import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Pagination from "@/components/Pagination.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import EmptyState from "@/components/EmptyState.vue";
+import FilterBar from "@/components/FilterBar.vue";
+import SearchInput from "@/components/SearchInput.vue";
 import { toast as toastGlobal } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
+import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -75,12 +79,6 @@ const STATE_DESC: Record<string, string> = {
   HAS_RACK_GOODS: "有货",
   LOCKED: "锁定",
 };
-const stats = computed(() => {
-  const m: Record<string, number> = {};
-  stateOrder.forEach((s) => (m[s] = 0));
-  positions.value.forEach((p) => (m[p.state] = (m[p.state] || 0) + 1));
-  return m;
-});
 
 // 前端兜底过滤（后端已按条件过滤，这里再做关键词/巷道模糊匹配）
 const filtered = computed(() => {
@@ -97,18 +95,7 @@ const filtered = computed(() => {
 });
 
 // ============ 分页 ============
-const pageSize = ref(50);
-const page = ref(1);
-const pageCount = computed(() =>
-  Math.max(1, Math.ceil(filtered.value.length / pageSize.value))
-);
-const paged = computed(() => {
-  const start = (page.value - 1) * pageSize.value;
-  return filtered.value.slice(start, start + pageSize.value);
-});
-watch(filtered, () => {
-  if (page.value > pageCount.value) page.value = pageCount.value;
-});
+const { page, pageSize, paged, resetPage } = useClientPaging(filtered, 50);
 
 // ============ 刷新 ============
 async function refresh() {
@@ -135,13 +122,10 @@ async function refresh() {
 }
 
 function onFilterChange() {
-  page.value = 1;
+  resetPage();
   refresh();
 }
-function toggleStateChip(s: string) {
-  filterState.value = filterState.value === s ? "" : s;
-  onFilterChange();
-}
+// 状态 chips 行已移除，filterState 仅保留给重置逻辑（始终为空）
 
 // ============ 库位表单（新增/编辑） ============
 const drawerOpen = ref(false);
@@ -590,33 +574,31 @@ onMounted(() => {
 <template>
   <div class="pm">
     <!-- 工具栏 -->
-    <div class="toolbar">
-      <div class="filters">
-        <select v-model="filterZone" class="select" @change="onFilterChange">
-          <option value="">全部区域</option>
-          <option v-for="z in zoneTypeOptions" :key="z.code" :value="z.code">
-            {{ z.label }}
-          </option>
-        </select>
-        <input
-          v-model="filterAisle"
-          class="inp"
-          placeholder="巷道筛选"
-          @keyup.enter="onFilterChange"
-          @blur="onFilterChange"
-        />
-        <input
-          v-model="keyword"
-          class="inp grow"
-          placeholder="搜索 编码 / 托盘码 / 巷道"
-          @keyup.enter="onFilterChange"
-        />
-        <button class="btn-mini" @click="onFilterChange">搜索</button>
-        <button class="btn-mini ghost" @click="
-          filterZone = ''; filterAisle = ''; keyword = ''; filterState=''; page=1; refresh();
-        ">重置</button>
-      </div>
-      <div class="actions">
+    <FilterBar>
+      <select v-model="filterZone" class="select" @change="onFilterChange">
+        <option value="">全部区域</option>
+        <option v-for="z in zoneTypeOptions" :key="z.code" :value="z.code">
+          {{ z.label }}
+        </option>
+      </select>
+      <input
+        v-model="filterAisle"
+        class="inp"
+        placeholder="巷道筛选"
+        @keyup.enter="onFilterChange"
+        @blur="onFilterChange"
+      />
+      <SearchInput
+        v-model="keyword"
+        placeholder="搜索 编码 / 托盘码 / 巷道"
+        :width="220"
+        @search="onFilterChange"
+      />
+      <button class="btn-mini" @click="onFilterChange">搜索</button>
+      <button class="btn-mini ghost" @click="
+        filterZone = ''; filterAisle = ''; keyword = ''; filterState=''; page=1; refresh();
+      ">重置</button>
+      <template #actions>
         <button class="btn-mini primary" @click="openCreate()">+ 新增库位</button>
         <button class="btn-mini" @click="openGen()">批量生成</button>
         <button class="btn-mini danger" @click="askInit()">初始化</button>
@@ -624,23 +606,9 @@ onMounted(() => {
         <button class="btn-mini" @click="openImport()">导入</button>
         <button class="btn-mini" @click="downloadCSV()">导出</button>
         <button class="btn-mini" @click="refresh()">刷新</button>
-      </div>
-    </div>
+      </template>
+    </FilterBar>
 
-
-    <!-- 状态 chips -->
-    <div class="kpis">
-      <button
-        v-for="s in stateOrder"
-        :key="s"
-        class="chip"
-        :class="['c-' + s.toLowerCase(), { on: filterState === s }]"
-        @click="toggleStateChip(s)"
-      >
-        {{ STATE_DESC[s] }}
-        <b>{{ stats[s] }}</b>
-      </button>
-    </div>
 
     <!-- 表格 -->
     <div class="table-wrap">
@@ -686,11 +654,13 @@ onMounted(() => {
           </tr>
         </tbody>
       </table>
-      <div v-if="paged.length === 0" class="table-empty">无匹配库位</div>
+      <div v-if="paged.length === 0" class="table-empty">
+        <EmptyState title="无匹配库位" />
+      </div>
     </div>
 
     <!-- 分页 -->
-    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="filtered.length" :all-value="99999" />
+    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="filtered.length" :all-value="PAGE_SIZE_ALL" />
 
     <!-- 库位业务锁 -->
     <Drawer v-model:open="lockOpen" :title="'业务锁 · ' + lockTarget">
@@ -953,25 +923,6 @@ onMounted(() => {
   gap: 12px;
   height: 100%;
 }
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.filters {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
 .inp,
 .select {
   height: 30px;
@@ -1078,51 +1029,6 @@ onMounted(() => {
   border-radius: var(--radius-sm);
   font-size: 13px;
 }
-.kpis {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  border-radius: var(--radius);
-  padding: 0 10px;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.12s, border-color 0.12s, color 0.12s;
-}
-.chip:hover {
-  background: var(--surface-3);
-  color: var(--text-2);
-}
-.chip b {
-  color: var(--text);
-  font-weight: 600;
-}
-.chip.on {
-  border-color: var(--primary);
-  color: var(--text);
-  background: var(--primary-soft);
-}
-.c-free {
-  color: var(--text-muted);
-}
-.c-has_rack {
-  color: var(--primary-600);
-}
-.c-has_rack_goods {
-  color: var(--success);
-}
-.c-locked {
-  color: var(--warning);
-}
 .table-wrap {
   flex: 1;
   overflow: auto;
@@ -1189,8 +1095,6 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted);
-  font-size: 13px;
   pointer-events: none;
 }
 /* 库位状态徽章：基础规格统一走全局 .badge，此处只保留状态配色 */

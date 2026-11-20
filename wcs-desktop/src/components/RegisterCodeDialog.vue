@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from "vue";
-import { AlertCircle, Check, Copy, Loader2, RefreshCw, Ticket } from "lucide-vue-next";
+import { AlertCircle, Check, Copy, Loader2, Ticket } from "lucide-vue-next";
 import Modal from "@/components/Modal.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
 import {
   createRegisterCode,
   listRegisterCodes,
@@ -158,10 +159,7 @@ function statusText(s: RegisterCodeItem["status"]) {
       <section class="rc-list">
         <div class="rc-list-head">
           <span class="rc-label">最近生成</span>
-          <button type="button" class="rc-refresh" :disabled="loading" @click="load">
-            <RefreshCw :size="13" :class="{ spin: loading }" />
-            <span>刷新</span>
-          </button>
+          <RefreshButton :loading="loading" @click="load" />
         </div>
 
         <div v-if="list.length === 0" class="rc-empty">
@@ -361,27 +359,6 @@ function statusText(s: RegisterCodeItem["status"]) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-.rc-refresh {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  font-family: inherit;
-  cursor: pointer;
-}
-.rc-refresh:hover:not(:disabled) {
-  background: var(--surface-3);
-  color: var(--text);
-}
-.rc-refresh:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 .rc-empty {
   padding: 18px;

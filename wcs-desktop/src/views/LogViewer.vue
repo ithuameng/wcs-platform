@@ -5,9 +5,7 @@
       <div class="tb-row">
         <span class="dir-label" :title="dir">{{ dir || "日志目录未配置" }}</span>
         <span class="tb-gap" />
-        <button class="btn" :disabled="loadingFiles" title="重新加载" @click="loadFiles">
-          <RefreshCw :size="13" :class="{ spinning: loadingFiles }" />
-        </button>
+        <RefreshButton :loading="loadingFiles" label="" @click="loadFiles" />
       </div>
       <div v-if="errorMsg" class="error-line"><AlertCircle :size="13" /> {{ errorMsg }}</div>
     </div>
@@ -31,7 +29,8 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
-import { RefreshCw, Download, AlertCircle } from "lucide-vue-next";
+import { Download, AlertCircle } from "lucide-vue-next";
+import RefreshButton from "@/components/RefreshButton.vue";
 import { getLogFiles, downloadLogFile, type LogFileMeta } from "@/api/ops";
 
 const files = ref<LogFileMeta[]>([]);
@@ -183,14 +182,5 @@ onMounted(loadFiles);
   text-align: center;
   font-size: 12.5px;
   color: var(--text-muted);
-}
-
-.spinning {
-  animation: spin 1s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

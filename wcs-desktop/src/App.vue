@@ -1897,12 +1897,9 @@ onUnmounted(() => {
   display: flex;
 }
 
-.spin {
-  animation: spin 1s linear infinite;
+/* 审计加载图标的颜色（旋转动画走全局 .spin） */
+.audit-modal-body .spin {
   color: var(--primary);
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
 }
 
 /* ===== 移动端适配（≤900px，与全局断点一致） ===== */

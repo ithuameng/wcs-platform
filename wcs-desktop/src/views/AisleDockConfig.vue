@@ -25,52 +25,14 @@
     </div>
 
     <!-- ===== 工具栏 ===== -->
-    <div class="toolbar">
-      <div class="search-box">
-        <Search :size="15" />
-        <input
-          v-model="keyword"
-          placeholder="搜索巷道编码..."
-          class="inp-search"
-          @keyup.enter="search"
-        />
-        <button v-if="keyword" class="btn-clear" @click="keyword = ''; search()">
-          <X :size="13" />
-        </button>
-      </div>
-
-      <div class="filter-chips">
-        <button
-          class="chip"
-          :class="{ active: filterType === 'all' }"
-          @click="filterType = 'all'"
-        >全部</button>
-        <button
-          class="chip"
-          :class="{ active: filterType === 'configured' }"
-          @click="filterType = 'configured'"
-        >已配置</button>
-        <button
-          class="chip"
-          :class="{ active: filterType === 'inbound' }"
-          @click="filterType = 'inbound'"
-        >入库已启用</button>
-        <button
-          class="chip"
-          :class="{ active: filterType === 'outbound' }"
-          @click="filterType = 'outbound'"
-        >出库已启用</button>
-      </div>
-
-      <div class="toolbar-right">
-        <button class="btn btn-ghost" @click="loadData" :disabled="loading">
-          <RefreshCw :size="14" :class="{ spinning: loading }" /> 刷新
-        </button>
-        <button class="btn btn-warning" @click="reloadCache" :disabled="reloading">
-          <RotateCcw :size="14" :class="{ spinning: reloading }" /> 刷新缓存
-        </button>
-      </div>
-    </div>
+    <FilterBar>
+      <SearchInput v-model="keyword" placeholder="搜索巷道编码..." :width="160" @search="search" />
+      <ChipGroup v-model="filterType" :options="filterOptions" clear-value="all" />
+      <template #actions>
+        <RefreshButton :loading="loading" @click="loadData" />
+        <RefreshButton :loading="reloading" label="刷新缓存" :icon="RotateCcw" @click="reloadCache" />
+      </template>
+    </FilterBar>
 
     <!-- ===== 卡片网格 ===== -->
     <div class="cards-grid">
@@ -142,7 +104,7 @@
       </div>
     </div>
 
-    <div v-if="!filteredRows.length && !loading" class="empty-state">暂无接驳位数据</div>
+    <EmptyState v-if="!filteredRows.length && !loading" title="暂无接驳位数据" />
 
     <!-- ===== 编辑抽屉 ===== -->
     <Drawer v-model:open="drawerOpen">
@@ -337,9 +299,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted } from "vue";
 import {
-  Search,
-  X,
-  RefreshCw,
   RotateCcw,
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -358,6 +317,11 @@ import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import ToastHost from "@/components/ToastHost.vue";
+import FilterBar from "@/components/FilterBar.vue";
+import SearchInput from "@/components/SearchInput.vue";
+import ChipGroup from "@/components/ChipGroup.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
@@ -370,6 +334,14 @@ const offline = ref(false);
 const errorMsg = ref("");
 const keyword = ref("");
 const filterType = ref("all");
+
+/** 类型筛选 chips */
+const filterOptions = [
+  { label: "全部", value: "all" },
+  { label: "已配置", value: "configured" },
+  { label: "入库已启用", value: "inbound" },
+  { label: "出库已启用", value: "outbound" },
+];
 
 const allDocks = ref<Record<string, DockDTO[]>>({});
 const configs = ref<AisleDockConfig[]>([]);
@@ -764,66 +736,9 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
 .stat-outbound .stat-num { color: #8b5cf6; }
 .stat-row .stat-num { color: var(--accent); }
 
-/* ===== 工具栏 ===== */
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+/* ===== 工具栏（FilterBar 布局）===== */
+.adc-page > .fbar {
   margin-bottom: 16px;
-  flex-wrap: wrap;
-}
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 6px 10px;
-  background: var(--surface);
-  color: var(--text-muted);
-}
-.inp-search {
-  border: none;
-  outline: none;
-  font-size: 13px;
-  width: 160px;
-  background: transparent;
-  color: var(--text);
-}
-.btn-clear {
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: var(--text-muted);
-  padding: 0;
-  display: flex;
-}
-
-.filter-chips {
-  display: flex;
-  gap: 4px;
-}
-.chip {
-  padding: 5px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--text);
-  transition: 0.15s;
-  white-space: nowrap;
-}
-.chip.active {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  color: var(--primary);
-  font-weight: 600;
-}
-.toolbar-right {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
 }
 
 /* ===== 按钮 ===== */
@@ -851,21 +766,12 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   color: var(--text);
 }
 .btn-ghost:hover { background: var(--primary-soft); color: var(--primary); }
-.btn-warning {
-  background: var(--warning-soft);
-  color: var(--warning);
-  border-color: var(--warning);
-}
-.btn-warning:hover { background: var(--warning-soft); filter: brightness(0.92); }
 .btn-danger {
   background: var(--danger-soft);
   color: var(--danger);
   border-color: var(--danger);
 }
 .btn-danger:hover { background: var(--danger-soft); filter: brightness(0.92); }
-
-.spinning { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ===== 卡片网格 ===== */
 .cards-grid {
@@ -1002,15 +908,9 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   color: var(--text-muted);
 }
 
+/* 空态由公共 EmptyState 渲染，这里只让它撑满剩余空间以居中 */
 .empty-state {
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 40px 0;
-  color: var(--text-muted);
-  font-size: 14px;
 }
 
 .drawer-footer-row {

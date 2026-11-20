@@ -21,6 +21,9 @@ import {
 } from "@/api/exceptions";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import FilterBar from "@/components/FilterBar.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 
@@ -220,7 +223,7 @@ function formatTime(raw: string | null) {
     </div>
 
     <!-- 筛选 -->
-    <div class="filter-bar">
+    <FilterBar>
       <select v-model="filter.status" class="input w-status" @change="doSearch">
         <option value="">全部状态</option>
         <option value="OPEN">待处置</option>
@@ -236,10 +239,10 @@ function formatTime(raw: string | null) {
       <button v-if="hasFilter" class="btn" :disabled="loading" @click="doReset">
         <RotateCcw :size="14" /> 重置
       </button>
-      <button class="btn" :disabled="loading" @click="fetchData">
-        <RefreshCw :size="14" :class="{ spin: loading }" /> 刷新
-      </button>
-    </div>
+      <template #actions>
+        <RefreshButton :loading="loading" @click="fetchData" />
+      </template>
+    </FilterBar>
 
     <ToastHost />
 
@@ -294,15 +297,10 @@ function formatTime(raw: string | null) {
       </table>
       <!-- 无数据占位：绝对定位覆盖整块表格区域并居中，切换"加载中/无数据"不改变布局，不引起刷新闪烁 -->
       <div v-if="rows.length === 0" class="empty-overlay">
-        <div class="empty">
-          <template v-if="loading">
-            <RefreshCw :size="20" class="spin" />
-            <span>加载中…</span>
-          </template>
-          <template v-else>
-            <span>当前条件下没有异常单</span>
-          </template>
-        </div>
+        <template v-if="loading">
+          <div class="empty"><RefreshCw :size="20" class="spin" /><span>加载中…</span></div>
+        </template>
+        <EmptyState v-else title="当前条件下没有异常单" />
       </div>
     </div>
 
@@ -452,12 +450,6 @@ function formatTime(raw: string | null) {
 .kpi-open .kpi-val { color: var(--danger); }
 .kpi-ok .kpi-val { color: var(--success); }
 
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 .w-status { width: 120px; }
 .w-type { width: 130px; }
 .w-task { width: 150px; }
@@ -779,12 +771,6 @@ function formatTime(raw: string | null) {
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--text-muted);
-}
-.spin {
-  animation: spin 1s linear infinite;
-}
-@keyframes spin {
-  to { transform: rotate(360deg); }
 }
 .fade-enter-active,
 .fade-leave-active {

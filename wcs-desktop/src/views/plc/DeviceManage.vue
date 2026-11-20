@@ -37,6 +37,7 @@ import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import DataTable, { type TableColumn } from "@/components/DataTable.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 import { usePlcNav } from "@/composables/usePlcNav";
@@ -394,9 +395,7 @@ async function applyGroup() {
           <option :value="10">10s 刷新</option>
           <option :value="0">停止</option>
         </select>
-        <button class="btn" :disabled="loading" @click="fetchData">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
+        <RefreshButton :loading="loading" @click="fetchData" />
         <span class="upd mono">{{ lastUpdate }}</span>
       </div>
 
@@ -669,8 +668,7 @@ async function applyGroup() {
   color: var(--text-muted);
 }
 .sel-sm { width: 110px; }
-.spin { animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+
 
 .actions {
   display: flex;

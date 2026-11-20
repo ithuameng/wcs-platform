@@ -11,9 +11,7 @@
       <div class="info-title">
         <Server :size="15" />
         <span>当前更新配置</span>
-        <button class="btn info-refresh" :disabled="busy" @click="loadInfo">
-          <RefreshCw :size="13" :class="{ spinning: infoLoading }" />
-        </button>
+        <RefreshButton :loading="infoLoading" :disabled="busy" label="" @click="loadInfo" class="info-refresh" />
       </div>
       <div v-if="infoError" class="info-error">
         <AlertCircle :size="14" /> {{ infoError }}
@@ -157,13 +155,13 @@ import {
   Package,
   Upload,
   FileArchive,
-  RefreshCw,
   CheckCircle,
   AlertCircle,
   Loader2,
   Server,
   Terminal,
 } from "lucide-vue-next";
+import RefreshButton from "@/components/RefreshButton.vue";
 import http, { unwrap } from "@/api/http";
 
 const emit = defineEmits<{
@@ -710,14 +708,6 @@ onUnmounted(() => {
   color: var(--text);
 }
 
-.spinning {
-  animation: spin 1s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 /* ===== 移动端适配 ===== */
 @media (max-width: 640px) {
   .info-grid {

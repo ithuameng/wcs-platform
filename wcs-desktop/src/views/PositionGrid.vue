@@ -8,7 +8,6 @@ import RefreshControl from "@/components/RefreshControl.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 import {
-  Search,
   Layers3,
   Boxes,
   LayoutGrid,
@@ -29,6 +28,7 @@ import {
   LockKeyhole,
   UnlockKeyhole,
 } from "lucide-vue-next";
+import SearchInput from "@/components/SearchInput.vue";
 import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv, getOrderPool, cancelPoolOrder as apiCancelPoolOrder, lockLocation, releaseLocationLocks, getLocationLocks, releaseLocationLock } from "@/api/ops";
 import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus, PooledOrder, OrderStatus, LocationLockRecord } from "@/types";
 import { POSITION_STATE_TEXT, ZONE_OPTIONS, ORDER_STATUS_TEXT, LOCATION_LOCK_TYPE_OPTIONS, LOCK_RELEASE_MODE_OPTIONS } from "@/types";
@@ -1384,14 +1384,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="tools">
-        <div class="search">
-          <Search :size="15" />
-          <input
-            class="input"
-            v-model="search"
-            placeholder="搜索库位编码 / 托盘码"
-          />
-        </div>
+        <SearchInput v-model="search" placeholder="搜索库位编码 / 托盘码" :width="170" />
 
         <div class="layer-seg">
           <Layers3 :size="15" class="seg-ico" />
@@ -2262,34 +2255,6 @@ onBeforeUnmount(() => {
   gap: 8px;
   flex-wrap: wrap;
 }
-.search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: 0 8px;
-  color: var(--text-muted);
-  transition: border-color 0.15s;
-}
-/* 聚焦时与表格管理页一致：仅边框变主题色 */
-.search:focus-within {
-  border-color: var(--primary);
-}
-.search .input {
-  border: none !important;
-  box-shadow: none !important;
-  outline: none !important;
-  width: 160px;
-}
-/* 搜索框聚焦不显示聚焦环（光晕/描边），仅由外层容器显示边框色 */
-.search .input:focus,
-.search .input:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
-  border: none !important;
-}
 
 .layer-seg {
   display: flex;
@@ -2322,15 +2287,6 @@ onBeforeUnmount(() => {
   background: var(--surface);
   color: var(--primary-600);
   box-shadow: var(--shadow-sm);
-}
-
-.spin {
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 /* 区域筛选 */

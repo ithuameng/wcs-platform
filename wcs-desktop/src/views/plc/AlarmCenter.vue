@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import {
-  RefreshCw,
   CheckCheck,
   BellRing,
   BellOff,
@@ -16,6 +15,7 @@ import { getAlarmList, getActiveAlarms, getActiveAlarmCount, ackAlarm, ackAlarms
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
 import Pagination from "@/components/Pagination.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
@@ -233,9 +233,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           <option :value="5">5s 刷新</option>
           <option :value="10">10s 刷新</option>
         </select>
-        <button class="btn" :disabled="loading" @click="loadAll">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
+        <RefreshButton :loading="loading" @click="loadAll" />
         <span class="upd mono">{{ lastUpdate }}</span>
       </div>
     </div>
@@ -458,8 +456,6 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
 .sel-sm { width: 100px; }
 .sel-poll { width: 110px; }
 .upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
-.spin { animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 .card { display: flex; flex-direction: column; overflow: hidden; }
 .panel-head {

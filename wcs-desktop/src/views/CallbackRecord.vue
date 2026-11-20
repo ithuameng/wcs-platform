@@ -34,7 +34,7 @@
     </div>
 
     <!-- ========== 筛选栏 ========== -->
-    <div class="filter-bar">
+    <FilterBar>
       <div class="date-range">
         <input type="datetime-local" step="1" v-model="startTime" class="inp-date" title="开始时间" @change="fetchData" />
         <span class="sep">—</span>
@@ -43,22 +43,11 @@
       <select v-model="statusFilter" class="inp-sel" @change="fetchData">
         <option v-for="s in statusOptions" :key="s.key" :value="s.key">{{ s.label }}</option>
       </select>
-      <div class="search-box">
-        <Search :size="16" />
-        <input
-          v-model="keyword"
-          placeholder="搜索任务编号..."
-          class="inp-search"
-          @keyup.enter="fetchData"
-        />
-        <button v-if="keyword" class="btn-clear" @click="keyword = ''; fetchData()">
-          <X :size="14" />
-        </button>
-      </div>
+      <SearchInput v-model="keyword" placeholder="搜索任务编号..." :width="160" @search="fetchData" />
       <button v-if="hasFilter" class="btn btn-ghost" @click="resetFilter">
         <RotateCcw :size="14" /> 重置
       </button>
-    </div>
+    </FilterBar>
 
     <!-- ========== 表格 ========== -->
     <div class="table-wrap" :class="{ 'is-empty': !pagedRows.length }">
@@ -120,11 +109,11 @@
           </tr>
         </tbody>
       </table>
-      <div v-if="!pagedRows.length" class="empty">暂无回调记录</div>
+      <EmptyState v-if="!pagedRows.length" title="暂无回调记录" />
     </div>
 
     <!-- ========== 分页 ========== -->
-    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="filteredRows.length" :all-value="9999" />
+    <Pagination v-model:page="page" v-model:pageSize="pageSize" :total="filteredTotal" :all-value="PAGE_SIZE_ALL" />
 
     <!-- ========== 详情抽屉 ========== -->
     <Drawer v-model:open="drawerOpen">
@@ -198,8 +187,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick, watch } from "vue";
-import { Search, RotateCcw, X, Copy, FileText, RotateCw, Check } from "lucide-vue-next";
+import { ref, computed, onMounted, nextTick } from "vue";
+import { RotateCcw, Copy, FileText, RotateCw, Check } from "lucide-vue-next";
 import { getCallbacks, resetCallbackRetry } from "@/api/ops";
 import type { CallbackItem, CallbackResponse } from "@/types";
 import { CALLBACK_STATUS_MAP } from "@/types";
@@ -207,9 +196,13 @@ import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Pagination from "@/components/Pagination.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import FilterBar from "@/components/FilterBar.vue";
+import SearchInput from "@/components/SearchInput.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCopy } from "@/composables/useCopy";
 import { toast } from "@/composables/useToast";
+import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
 
 const { copied, copy: copyText } = useCopy();
 
@@ -218,8 +211,6 @@ const keyword = ref("");
 const statusFilter = ref("");
 const startTime = ref(todayStart());
 const endTime = ref(todayEnd());
-const page = ref(1);
-const pageSize = ref(20);
 const loading = ref(false);
 const lastUpdate = ref("");
 const offline = ref(false);
@@ -247,15 +238,7 @@ const filteredRows = computed(() => {
   return rows;
 });
 
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredRows.value.length / pageSize.value)));
-const pagedRows = computed(() => {
-  if (pageSize.value === 9999) return filteredRows.value;
-  const start = (page.value - 1) * pageSize.value;
-  return filteredRows.value.slice(start, start + pageSize.value);
-});
-watch([filteredRows, pageSize], () => {
-  if (page.value > totalPages.value) page.value = totalPages.value;
-});
+const { page, pageSize, paged: pagedRows, total: filteredTotal } = useClientPaging(filteredRows, 20);
 
 const statusCounts = computed(() => {
   const list = data.value.callbacks ?? [];
@@ -411,12 +394,6 @@ onMounted(fetchData);
 }
 
 /* ====== 筛选栏 ====== */
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 .inp-date {
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -438,32 +415,6 @@ onMounted(fetchData);
   cursor: pointer;
 }
 .sep { color: var(--text-muted); font-size: 12px; }
-
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 5px 10px;
-  background: var(--surface);
-  color: var(--text-muted);
-}
-.inp-search {
-  border: none;
-  outline: none;
-  font-size: 13px;
-  width: 140px;
-  background: transparent;
-  color: var(--text);
-}
-.btn-clear {
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: var(--text-muted);
-  padding: 0;
-}
 
 .btn {
   display: inline-flex;
@@ -533,6 +484,10 @@ onMounted(fetchData);
 .table-wrap.is-empty {
   display: flex;
   flex-direction: column;
+}
+/* 空态占满剩余空间，实现垂直居中 */
+.table-wrap.is-empty > .empty-state {
+  flex: 1;
 }
 .data-table {
   width: 100%;

@@ -6,7 +6,7 @@ import { LineChart, BarChart } from "echarts/charts";
 import { GridComponent, TooltipComponent, DataZoomComponent, MarkLineComponent, MarkPointComponent } from "echarts/components";
 import VChart from "vue-echarts";
 import {
-  Plus, RefreshCw, Pencil, Trash2, Save, Zap, GitCompareArrows,
+  Plus, Pencil, Trash2, Save, Zap, GitCompareArrows,
   CornerDownRight, ListChecks, ToggleLeft, ToggleRight,
   Beaker, Activity,
 } from "lucide-vue-next";
@@ -22,6 +22,8 @@ import {
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 
@@ -637,9 +639,7 @@ function formatTime(t?: string | null): string {
       </div>
       <div class="filters">
         <input v-model="keyword" class="input in-search" placeholder="搜索规则编码 / 名称" />
-        <button class="btn" :disabled="loading" @click="fetchData">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
+        <RefreshButton :loading="loading" @click="fetchData" />
         <span class="upd mono">{{ lastUpdate }}</span>
         <button class="btn btn-primary" @click="openCreate"><Plus :size="15" /> 新增规则</button>
       </div>
@@ -684,7 +684,7 @@ function formatTime(t?: string | null): string {
               </div>
             </div>
           </div>
-          <div v-if="!filteredRules.length" class="empty-mini">暂无匹配规则</div>
+          <EmptyState v-if="!filteredRules.length" title="暂无匹配规则" />
         </div>
       </div>
 
@@ -791,9 +791,7 @@ function formatTime(t?: string | null): string {
                     @click="onChartRangeChange(r.value)"
                   >{{ r.label }}</button>
                 </div>
-                <button class="btn btn-sm" @click="loadChartData(selected?.ruleCode ?? '')" :disabled="chartLoading">
-                  <RefreshCw :size="12" :class="{ spin: chartLoading }" />
-                </button>
+                <RefreshButton :loading="chartLoading" label="" @click="loadChartData(selected?.ruleCode ?? '')" />
               </div>
             </div>
             <div class="hist-chart-wrap">
@@ -1103,8 +1101,6 @@ function formatTime(t?: string | null): string {
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .in-search { width: 220px; }
 .upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
-.spin { animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 .body {
   display: grid;

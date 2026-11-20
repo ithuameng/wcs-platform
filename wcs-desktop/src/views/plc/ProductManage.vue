@@ -2,7 +2,6 @@
 import { ref, onMounted, watch } from "vue";
 import {
   Plus,
-  RefreshCw,
   Pencil,
   Trash2,
   Save,
@@ -28,6 +27,8 @@ import {
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 
@@ -291,9 +292,7 @@ function totalDiffCount(): number {
           <option value="">全部协议</option>
           <option v-for="p in PLC_PROTOCOLS" :key="p" :value="p">{{ PLC_PROTOCOL_TEXT[p] }}</option>
         </select>
-        <button class="btn" :disabled="loading" @click="fetchData">
-          <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
-        </button>
+        <RefreshButton :loading="loading" @click="fetchData" />
         <span class="upd mono">{{ lastUpdate }}</span>
         <button class="btn btn-primary" @click="openCreate"><Plus :size="15" /> 新增产品</button>
       </div>
@@ -327,9 +326,7 @@ function totalDiffCount(): number {
               <button class="op op-danger" @click.stop="onDeleteProduct(p)"><Trash2 :size="13" /></button>
             </div>
           </div>
-          <div v-if="!products.length" class="empty-mini">
-            {{ protocolFilter ? "该协议下暂无产品" : "暂无产品模板" }}
-          </div>
+          <EmptyState v-if="!products.length" :title="protocolFilter ? '该协议下暂无产品' : '暂无产品模板'" />
         </div>
       </div>
 
@@ -558,8 +555,6 @@ function totalDiffCount(): number {
 .stat .lbl { font-size: 12px; color: var(--text-2); }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .upd { margin-left: auto; font-size: 12px; color: var(--text-muted); }
-.spin { animation: spin 0.8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 .body {
   display: grid;

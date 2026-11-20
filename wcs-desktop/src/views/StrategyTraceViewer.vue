@@ -661,17 +661,9 @@ onUnmounted(() => {
   background: rgba(34, 197, 94, 0.08);
 }
 
-.spin {
-  animation: spin 1s linear infinite;
-}
-
+/* .spin 由全局样式提供；慢速旋转复用全局 wc-spin 关键帧 */
 .spin-slow {
-  animation: spin 2s linear infinite;
-}
-
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  animation: wc-spin 2s linear infinite;
 }
 
 /* KPI Cards */

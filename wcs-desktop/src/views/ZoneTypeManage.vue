@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import { Plus, RefreshCw, Edit, Trash2, PackageSearch, Search, Layers, ArrowUpDown, CheckCircle2, XCircle } from "lucide-vue-next";
+import { Plus, Edit, Trash2, PackageSearch, Layers, ArrowUpDown, CheckCircle2, XCircle, RotateCcw } from "lucide-vue-next";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Drawer from "@/components/Drawer.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import FilterBar from "@/components/FilterBar.vue";
+import SearchInput from "@/components/SearchInput.vue";
+import ChipGroup from "@/components/ChipGroup.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 import {
   getZoneTypes,
@@ -23,6 +28,14 @@ const list = ref<ZoneTypeRecord[]>([]);
 const loading = ref(false);
 const search = ref("");
 const categoryFilter = ref("");
+
+/** 大类筛选 chips */
+const categoryOptions = [
+  { label: "全部", value: "" },
+  { label: "缓存区", value: "BUFFER", tone: "warning" as const },
+  { label: "接驳位", value: "DOCK", tone: "info" as const },
+  { label: "存储区", value: "STORAGE", tone: "success" as const },
+];
 
 // 统计
 const stats = computed(() => {
@@ -221,28 +234,17 @@ onMounted(fetchList);
     </div>
 
     <!-- ========== 工具栏 ========== -->
-    <div class="toolbar">
-      <div class="search-box">
-        <Search :size="15" class="search-icon" />
-        <input v-model="search" class="search-inp" placeholder="搜索区域编码或名称..." />
-      </div>
-      <div class="filter-chips">
-        <button class="chip" :class="{ on: !categoryFilter }" @click="categoryFilter = ''">全部</button>
-        <button class="chip chip-buf" :class="{ on: categoryFilter === 'BUFFER' }" @click="categoryFilter = categoryFilter === 'BUFFER' ? '' : 'BUFFER'">缓存区</button>
-        <button class="chip chip-dock" :class="{ on: categoryFilter === 'DOCK' }" @click="categoryFilter = categoryFilter === 'DOCK' ? '' : 'DOCK'">接驳位</button>
-        <button class="chip chip-sto" :class="{ on: categoryFilter === 'STORAGE' }" @click="categoryFilter = categoryFilter === 'STORAGE' ? '' : 'STORAGE'">存储区</button>
-      </div>
-      <div class="toolbar-actions">
-        <button class="btn btn-ghost" @click="handleReload" :disabled="reloading">
-          <RefreshCw :size="14" :class="{ spin: reloading }" />
-          <span>刷新缓存</span>
-        </button>
+    <FilterBar>
+      <SearchInput v-model="search" placeholder="搜索区域编码或名称..." :width="240" />
+      <ChipGroup v-model="categoryFilter" :options="categoryOptions" clear-value="" />
+      <template #actions>
+        <RefreshButton :loading="reloading" label="刷新缓存" :icon="RotateCcw" @click="handleReload" />
         <button class="btn btn-primary" @click="openNew">
           <Plus :size="16" />
           <span>新建区域</span>
         </button>
-      </div>
-    </div>
+      </template>
+    </FilterBar>
 
     <!-- ========== 表格 ========== -->
     <div class="tbl-wrap">
@@ -253,15 +255,12 @@ onMounted(fetchList);
       </div>
 
       <!-- 空状态 -->
-      <div v-else-if="!filtered.length && !search && !categoryFilter" class="center-msg empty-state">
-        暂无区域类型
-      </div>
+      <EmptyState v-else-if="!filtered.length && !search && !categoryFilter" title="暂无区域类型" />
 
       <!-- 搜索无结果 -->
-      <div v-else-if="!filtered.length" class="center-msg">
-        <p>未找到匹配的区域类型</p>
+      <EmptyState v-else-if="!filtered.length" title="未找到匹配的区域类型">
         <button class="btn btn-ghost" @click="search = ''; categoryFilter = ''">清除筛选</button>
-      </div>
+      </EmptyState>
 
       <!-- 数据表格 -->
       <table v-else class="data-tbl">
@@ -479,75 +478,6 @@ onMounted(fetchList);
 .stat-num { font-size: 19px; font-weight: 600; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; }
 .stat-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
 
-/* ==================== 工具栏 ==================== */
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.search-box {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.search-icon {
-  position: absolute;
-  left: 10px;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-.search-inp {
-  width: 240px;
-  height: 34px;
-  padding: 0 12px 0 32px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 13px;
-  outline: none;
-  transition: border-color .15s, box-shadow .15s;
-}
-.search-inp:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
-}
-.search-inp::placeholder { color: var(--text-muted); }
-
-.filter-chips {
-  display: flex;
-  gap: 4px;
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
-  padding: 3px;
-}
-.chip {
-  height: 28px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all .15s;
-}
-.chip:hover { color: var(--text); background: var(--surface); }
-.chip.on {
-  background: var(--surface);
-  color: var(--primary);
-  box-shadow: 0 1px 3px rgba(0,0,0,.06);
-}
-.toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
 /* ==================== 表格容器 ==================== */
 .tbl-wrap {
   flex: 1;
@@ -557,9 +487,14 @@ onMounted(fetchList);
   background: var(--surface);
 }
 /* 仅在显示空态/加载提示时启用 flex 居中，避免影响表格布局 */
-.tbl-wrap:has(.center-msg) {
+.tbl-wrap:has(.center-msg),
+.tbl-wrap:has(.empty-state) {
   display: flex;
   flex-direction: column;
+}
+/* 空态占满剩余空间，实现垂直居中 */
+.tbl-wrap > .empty-state {
+  flex: 1;
 }
 
 /* ==================== 表格 ==================== */
@@ -751,7 +686,7 @@ onMounted(fetchList);
   background: #fef2f2;
 }
 
-/* 空状态 */
+/* 空状态（加载中提示；空态本身由公共 EmptyState 渲染） */
 .center-msg {
   flex: 1;
   display: flex;
@@ -762,9 +697,6 @@ onMounted(fetchList);
   padding: 40px 20px;
   color: var(--text-muted);
 }
-.empty-state { gap: 16px; }
-.empty-state h3 { margin: 0; font-size: 16px; color: var(--text); }
-.empty-state p { margin: 0; font-size: 13px; color: var(--text-muted); max-width: 320px; text-align: center; }
 
 .dim { color: var(--text-muted); }
 
@@ -806,8 +738,6 @@ onMounted(fetchList);
 .btn-primary:hover { opacity: .92; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25); }
 .btn-ghost { border-color: transparent; color: var(--text-2); }
 .btn-ghost:hover { background: var(--surface-2); color: var(--text); border-color: var(--border); }
-.spin { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ==================== 抽屉标题 ==================== */
 .drawer-title-wrap {
@@ -1018,10 +948,6 @@ onMounted(fetchList);
 @media (max-width: 768px) {
   .zt-page { padding: 0; margin-top: -3px; }
   .stats-row { grid-template-columns: repeat(2, 1fr); }
-  .toolbar { flex-direction: column; align-items: stretch; }
-  .search-inp { width: 100%; }
-  .filter-chips { overflow-x: auto; }
-  .toolbar-actions { align-self: flex-end; margin-left: 0; }
   .form-row { flex-direction: column; }
 }
 </style>
