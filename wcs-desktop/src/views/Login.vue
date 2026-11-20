@@ -7,6 +7,10 @@ import {
   KeyRound,
   AlertCircle,
   ArrowRight,
+  Workflow,
+  Route,
+  Activity,
+  Webhook,
 } from "lucide-vue-next";
 import { login, register } from "@/api/auth";
 import WcsLogo from "@/components/WcsLogo.vue";
@@ -202,6 +206,14 @@ onMounted(() => {
   });
 });
 
+/** 左栏能力点：覆盖 接单 → 执行 → 监控 → 回调 的完整链路 */
+const capabilities = [
+  { icon: Workflow, title: "任务编排", desc: "蓄单池批量成组，按库区与巷道择优匹配" },
+  { icon: Route, title: "分步执行", desc: "步骤级下发与串行推进，异常自动回退" },
+  { icon: Activity, title: "实时监控", desc: "库位、任务与设备状态秒级刷新" },
+  { icon: Webhook, title: "可靠回调", desc: "结果投递带退避重试，全链路可追溯" },
+];
+
 async function submit() {
   if (loading.value) return;
   error.value = "";
@@ -229,12 +241,47 @@ async function submit() {
 
 <template>
   <div class="login">
-    <!-- 氛围层：网格肌理 -->
-    <i class="grid-lines" aria-hidden="true"></i>
+    <div class="split">
+      <!-- ===== 左栏：品牌叙事（恒深海军蓝，不随主题变化） ===== -->
+      <aside class="brandpane">
+        <i class="grid-lines" aria-hidden="true"></i>
 
-    <!-- 登录表单 -->
-    <main ref="formPane" class="formpane">
-      <div ref="formWrap" class="form-wrap">
+        <div class="brandpane-inner">
+          <header class="brand-head">
+            <span class="brand-logo"><WcsLogo :size="42" /></span>
+            <span class="brand-id">
+              <strong>智能仓储控制系统</strong>
+              <em>WCS · Warehouse Control System</em>
+            </span>
+          </header>
+
+          <div class="brand-body">
+            <h1 class="brand-title">
+              把每一个任务<br />
+              编排成<span class="hl">一条清晰的路径</span>
+            </h1>
+            <p class="brand-sub">从 WMS 接单到 AGV 送达，全链路可视、可控、可回溯。</p>
+
+            <ul class="cap-list">
+              <li v-for="c in capabilities" :key="c.title" class="cap">
+                <span class="cap-ic"><component :is="c.icon" :size="16" /></span>
+                <span class="cap-txt">
+                  <strong>{{ c.title }}</strong>
+                  <span>{{ c.desc }}</span>
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <footer class="brand-foot">
+            <span class="copy">Copyright © {{ year }} 智能仓储控制系统</span>
+          </footer>
+        </div>
+      </aside>
+
+      <!-- ===== 右栏：登录表单（跟随应用明暗主题） ===== -->
+      <main ref="formPane" class="formpane">
+        <div ref="formWrap" class="form-wrap">
           <div class="card-stage">
             <div ref="flipWrap" class="flip-stage" :class="{ 'is-flipped': mode === 'register' }">
               <div class="flip-card">
@@ -243,14 +290,6 @@ async function submit() {
                   ref="loginFace"
                   class="card flip-face face-front"
                 >
-                  <div class="brand-row">
-                    <WcsLogo :size="30" />
-                    <div class="brand-copy">
-                      <strong>智能仓储控制系统</strong>
-                      <span>连接 WMS 与 AGV 的编排调度中枢</span>
-                    </div>
-                  </div>
-
                   <h2 class="card-title">欢迎回来</h2>
                   <p class="card-sub">登录以继续，开始今天的工作</p>
 
@@ -318,14 +357,6 @@ async function submit() {
                   ref="regFace"
                   class="card flip-face face-back"
                 >
-                  <div class="brand-row">
-                    <WcsLogo :size="30" />
-                    <div class="brand-copy">
-                      <strong>智能仓储控制系统</strong>
-                      <span>连接 WMS 与 AGV 的编排调度中枢</span>
-                    </div>
-                  </div>
-
                   <h2 class="card-title">创建账号</h2>
                   <p class="card-sub">需管理员提供的注册码（一次性），注册后自动登录</p>
 
@@ -425,16 +456,15 @@ async function submit() {
             </div>
           </div>
 
+          <p class="m-copy">Copyright © {{ year }} 智能仓储控制系统</p>
         </div>
       </main>
-
-      <p class="copy">Copyright © {{ year }} 智能仓储控制系统</p>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .login {
-  position: relative;
   flex: 1;
   /* 锁死视口高度：页面本身永不滚动 */
   height: 100%;
@@ -442,46 +472,178 @@ async function submit() {
   display: flex;
   /* 卡片 3D 翻转会瞬时撑出溢出区域：直接裁掉，不产生任何页面级滚动条 */
   overflow: hidden;
-  /* 背景完全走主题令牌：浅色下淡雅、深色下沉稳，均由同一组变量派生 */
-  background:
-    radial-gradient(90% 70% at 50% 32%, var(--primary-soft), transparent 72%),
-    linear-gradient(168deg, var(--surface) 0%, var(--bg) 55%, color-mix(in srgb, var(--bg) 90%, #000) 100%);
+  background: transparent;
 }
 
-/* 极淡网格肌理，向四周淡出（线色由 --text-muted 派生，随主题变化） */
+.split {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  animation: split-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes split-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ============ 左栏：恒定深色品牌区 ============ */
+.brandpane {
+  --brand-hl: #fb923c;
+  position: relative;
+  /* 左 6.5 : 右 3.5 */
+  flex: 6.5 1 0;
+  min-width: 320px;
+  overflow: hidden;
+  /* 与 WcsLogo 底色同源的深海军蓝，作为固定品牌区不随主题变化 */
+  background: linear-gradient(158deg, #1e293b 0%, #152034 44%, #0b1220 100%);
+  color: #e2e8f0;
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+  display: flex;
+}
+
+/* 极淡网格肌理，向边缘淡出 */
 .grid-lines {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--text-muted) 9%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--text-muted) 9%, transparent) 1px, transparent 1px);
+    linear-gradient(to right, rgba(148, 163, 184, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.075) 1px, transparent 1px);
   background-size: 46px 46px;
-  -webkit-mask-image: radial-gradient(90% 80% at 50% 42%, #000 0%, transparent 85%);
-  mask-image: radial-gradient(90% 80% at 50% 42%, #000 0%, transparent 85%);
+  -webkit-mask-image: radial-gradient(120% 90% at 20% 10%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(120% 90% at 20% 10%, #000 0%, transparent 78%);
 }
 
+.brandpane-inner {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 44px;
+  padding: 52px 52px 36px;
+}
 
-/* ============ 入场编排 ============ */
-
-.copy {
-  position: absolute;
-  left: 50%;
-  bottom: clamp(14px, 3vh, 32px);
-  transform: translateX(-50%);
-  z-index: 2;
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
-  color: color-mix(in srgb, var(--text-muted) 70%, transparent);
+.brand-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.brand-logo {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(2, 8, 23, 0.45);
+}
+.brand-id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.brand-id strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 2.2px;
+  color: #f1f5f9;
+}
+.brand-id em {
+  font-style: normal;
+  font-size: 10.5px;
+  letter-spacing: 1.6px;
+  color: rgba(148, 163, 184, 0.85);
   white-space: nowrap;
 }
 
-/* ============ 表单区 ============ */
+.brand-body {
+  margin-top: auto;
+  margin-bottom: auto;
+}
+.brand-title {
+  margin: 0 0 14px;
+  font-size: clamp(28px, 2.1vw, 36px);
+  line-height: 1.34;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #f8fafc;
+}
+.brand-title .hl {
+  color: var(--brand-hl);
+}
+.brand-sub {
+  margin: 0 0 34px;
+  max-width: 460px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: rgba(203, 213, 225, 0.72);
+}
+
+.cap-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 28px;
+  max-width: 660px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.cap-ic {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--brand-hl) 26%, transparent);
+  background: color-mix(in srgb, var(--brand-hl) 10%, transparent);
+  color: var(--brand-hl);
+}
+.cap-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cap-txt strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  color: #e2e8f0;
+}
+.cap-txt span {
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(148, 163, 184, 0.82);
+}
+
+.brand-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.copy {
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: rgba(148, 163, 184, 0.6);
+  white-space: nowrap;
+}
+
+/* ============ 右栏：表单区（跟随主题） ============ */
 .formpane {
-  position: relative;
-  z-index: 2;
-  flex: 1;
-  width: 100%;
+  flex: 3.5 1 0;
+  /* 表单区窄于 380px 会挤压输入框，此时让左栏退让 */
+  min-width: 380px;
   min-height: 0;
   display: flex;
   align-items: center;
@@ -489,6 +651,16 @@ async function submit() {
   /* 空间不足时由 JS 等比缩小表单，任何情况下都不产生滚动条 */
   overflow: hidden;
   padding: 40px 28px;
+  background: var(--bg-grad, var(--bg));
+}
+
+.m-copy {
+  display: none;
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-align: center;
 }
 .form-wrap {
   width: min(392px, 100%);
@@ -558,33 +730,6 @@ async function submit() {
   left: 0;
   right: 0;
   transform: rotateY(180deg);
-}
-
-/* 卡内品牌区：Logo + 产品名 + 场景化副标题 */
-.brand-row {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding-bottom: 16px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--border);
-}
-.brand-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.brand-copy strong {
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0.2px;
-  color: var(--text);
-}
-.brand-copy span {
-  font-size: 11px;
-  color: var(--text-muted);
-  white-space: nowrap;
 }
 
 .card-title {
@@ -775,13 +920,65 @@ form {
   transform: translateX(3px);
 }
 
-/* ============ 响应式：窄屏收紧留白 ============ */
+/* ============ 响应式：窄屏降级为单栏 ============ */
 @media (max-width: 900px) {
+  .split {
+    flex-direction: column;
+  }
+  /* 左栏退化为顶部品牌条，只保留标识 */
+  .brandpane {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    border-right: none;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  .brandpane-inner {
+    gap: 0;
+    padding: 26px 24px;
+  }
+  .brand-body,
+  .brand-foot {
+    display: none;
+  }
+  .brand-head {
+    justify-content: center;
+  }
+  .brand-id strong {
+    font-size: 14px;
+    letter-spacing: 1.6px;
+  }
+  .brand-id em {
+    display: none;
+  }
   .formpane {
+    flex: 1;
+    min-width: 0;
     padding: 34px 20px 44px;
   }
   .card {
     padding: 28px 24px 26px;
+  }
+  .m-copy {
+    display: block;
+  }
+}
+
+/* ============ 矮屏（笔记本 768p 及以下）：收紧左栏留白 ============ */
+@media (max-height: 760px) and (min-width: 901px) {
+  .brandpane-inner {
+    padding: 38px 44px 28px;
+    gap: 28px;
+  }
+  .brand-title {
+    font-size: 26px;
+    margin-bottom: 10px;
+  }
+  .brand-sub {
+    margin-bottom: 24px;
+  }
+  .cap-list {
+    gap: 14px 24px;
   }
 }
 
@@ -795,10 +992,6 @@ form {
   }
   .card {
     padding: 24px 26px 22px;
-  }
-  .brand-row {
-    padding-bottom: 10px;
-    margin-bottom: 12px;
   }
   .card-title {
     font-size: 20px;
@@ -827,13 +1020,11 @@ form {
   .switch-row {
     margin-top: 14px;
   }
-  .copy {
-    bottom: 10px;
-  }
 }
 
 /* ============ 动效降级 ============ */
 @media (prefers-reduced-motion: reduce) {
+  .split,
   .card,
   .login-error {
     animation: none;
