@@ -834,6 +834,9 @@ onUnmounted(() => {
   <!-- 正常布局 -->
   <div v-else class="layout">
 
+    <!-- 背景网格肌理（与登录页同款） -->
+    <div class="grid-lines" aria-hidden="true"></div>
+
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav">
       <div class="brand" role="button" title="回到首页" @click="navigateTo('home')">
@@ -1201,6 +1204,20 @@ onUnmounted(() => {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+}
+
+/* 背景网格肌理（与登录页同款）：铺满布局、不响应事件，衬在内容之下 */
+.grid-lines {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.075) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(90% 80% at 50% 42%, #000 0%, transparent 85%);
+  mask-image: radial-gradient(90% 80% at 50% 42%, #000 0%, transparent 85%);
 }
 
 /* ===== 顶部导航 ===== */
