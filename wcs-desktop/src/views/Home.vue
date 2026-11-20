@@ -88,23 +88,27 @@ const emit = defineEmits<{ (e: "navigate", key: string): void }>();
   opacity: 0.18;
 }
 
-/* 内容区：欢迎文案 + 功能地图 */
+/* 内容区：上下居中分层——欢迎在上，功能地图在下 */
 .viz-content {
   position: relative;
   z-index: 1;
   box-sizing: border-box;
   height: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: clamp(28px, 5vw, 72px);
-  padding: clamp(32px, 6vw, 88px);
+  justify-content: center;
+  gap: clamp(28px, 5vh, 52px);
+  padding: clamp(32px, 6vw, 72px);
+  text-align: center;
 }
 
-/* 欢迎区：左对齐排版，制造非对称张力 */
+/* 欢迎区：居中排版 */
 .viz-greet {
-  flex: 1 1 auto;
-  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
 }
 .greet-hi {
   margin: 0;
@@ -115,11 +119,11 @@ const emit = defineEmits<{ (e: "navigate", key: string): void }>();
   color: var(--text);
 }
 .greet-line {
-  width: 48px;
+  width: 56px;
   height: 2px;
   border-radius: 2px;
-  margin: 20px 0 14px;
-  background: linear-gradient(90deg, var(--primary), transparent);
+  margin: 18px auto 12px;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
 }
 .greet-sub {
   margin: 0;
@@ -129,53 +133,51 @@ const emit = defineEmits<{ (e: "navigate", key: string): void }>();
   color: var(--text-muted);
 }
 
-/* 功能地图：按钮卡片，点击跳转 */
+/* 功能地图：一排按钮卡片，点击跳转 */
 .viz-guide {
-  flex: 0 0 auto;
-  width: min(440px, 42%);
+  width: min(760px, 100%);
 }
 .guide-label {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--text-2);
 }
 .guide-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
 }
 .guide-card {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
   width: 100%;
-  padding: 12px 14px;
+  padding: 16px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--surface-2) 60%, transparent);
   font-family: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
   transition: transform 0.18s ease, border-color 0.18s ease;
 }
 .guide-card:hover {
   transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
-}
-/* 5 张卡在两列布局下最后一张落单：让“监控看板”横跨整行收口 */
-.guide-card:last-child {
-  grid-column: 1 / -1;
+  border-color: color-mix(in srgb, var(--accent-brand) 40%, var(--border));
 }
 .guide-icon {
   flex-shrink: 0;
-  margin-top: 1px;
-  color: var(--primary);
+  color: var(--accent-brand);
 }
 .guide-body {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 3px;
+  width: 100%;
   min-width: 0;
 }
 .guide-body strong {
@@ -184,6 +186,7 @@ const emit = defineEmits<{ (e: "navigate", key: string): void }>();
   color: var(--text);
 }
 .guide-body span {
+  max-width: 100%;
   font-size: 11px;
   color: var(--text-muted);
   white-space: nowrap;
@@ -191,7 +194,7 @@ const emit = defineEmits<{ (e: "navigate", key: string): void }>();
   text-overflow: ellipsis;
 }
 .guide-foot {
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   font-size: 11px;
   color: var(--text-muted);
 }
@@ -206,12 +209,19 @@ const emit = defineEmits<{ (e: "navigate", key: string): void }>();
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* 窄屏：纵向排列，功能地图两列，水印让位 */
-@media (max-width: 900px) {
+/* 中等宽度以下：卡片折为两列，末张横跨收口 */
+@media (max-width: 1100px) {
+  .guide-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .guide-card:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 窄屏：收紧留白，水印让位 */
+@media (max-width: 640px) {
   .viz-content {
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: center;
     gap: clamp(20px, 4vh, 36px);
     padding: clamp(24px, 5vw, 48px);
   }
@@ -236,10 +246,10 @@ const emit = defineEmits<{ (e: "navigate", key: string): void }>();
     gap: 18px;
   }
   .greet-line {
-    margin: 12px 0 10px;
+    margin: 12px auto 10px;
   }
   .guide-card {
-    padding: 9px 11px;
+    padding: 11px 8px;
   }
   .guide-foot {
     margin-top: 8px;
