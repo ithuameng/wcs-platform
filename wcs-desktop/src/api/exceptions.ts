@@ -56,6 +56,11 @@ export async function getExceptionSummary(): Promise<number> {
   return r?.openCount ?? 0;
 }
 
+/** 单条异常单详情 */
+export async function getException(exceptionNo: string): Promise<TaskExceptionItem> {
+  return http.get(`/exceptions/${encodeURIComponent(exceptionNo)}`).then(unwrap);
+}
+
 /** 某异常单可用的处置动作 */
 export async function getExceptionActions(exceptionNo: string): Promise<ResolveActionItem[]> {
   const r: any = await http.get(`/exceptions/${encodeURIComponent(exceptionNo)}/actions`).then(unwrap);

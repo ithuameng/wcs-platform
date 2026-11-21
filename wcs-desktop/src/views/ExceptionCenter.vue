@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
 import {
   AlertTriangle,
   Archive,
@@ -13,6 +13,7 @@ import {
 } from "lucide-vue-next";
 import {
   listExceptions,
+  getException,
   getExceptionActions,
   resolveException,
   type ExceptionListResult,
@@ -26,6 +27,7 @@ import RefreshButton from "@/components/RefreshButton.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
+import { useExceptionNav } from "@/composables/useExceptionNav";
 
 // ==================== 常量 ====================
 const TYPE_TEXT: Record<string, string> = {
@@ -140,6 +142,27 @@ function closeResolve() {
   actions.value = [];
   resolving.value = null;
 }
+
+// 铃铛跳转承接：顶栏通知面板点击异常条目后，导航至此页并自动打开处置抽屉。
+// 页面经 <component :is> 切换会重挂载，immediate 保证挂载时仍能取到待打开单号。
+const exNav = useExceptionNav();
+watch(
+  () => exNav?.targetExceptionNo.value,
+  async (no) => {
+    if (!no) return;
+    let row: TaskExceptionItem | null = rows.value.find((x) => x.exceptionNo === no) || null;
+    if (!row) {
+      try {
+        row = await getException(no);
+      } catch {
+        row = null;
+      }
+    }
+    if (row) await openResolve(row);
+    exNav?.clear();
+  },
+  { immediate: true },
+);
 
 async function doResolve(action: ResolveActionItem) {
   if (!current.value) return;

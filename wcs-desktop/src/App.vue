@@ -2,6 +2,9 @@
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
 import { providePlcNav } from "./composables/usePlcNav";
+import { provideExceptionNav } from "./composables/useExceptionNav";
+import { useNotificationCenter } from "./composables/useNotificationCenter";
+import { ALARM_LEVEL_META } from "./types/plc";
 
 import {
   LayoutGrid,
@@ -26,6 +29,9 @@ import {
   ListTree,
   Workflow,
   BellRing,
+  Bell,
+  ArrowRight,
+  CheckCircle2,
   LayoutDashboard,
   Braces,
   Cpu,
@@ -345,6 +351,7 @@ function onDocClick(e: MouseEvent) {
   const el = e.target as HTMLElement | null;
   if (userMenuOpen.value && (!el || !el.closest(".user-chip-wrap"))) userMenuOpen.value = false;
   if (toolsMenuOpen.value && (!el || !el.closest(".tools-wrap"))) toolsMenuOpen.value = false;
+  if (bellOpen.value && (!el || !el.closest(".bell-wrap"))) closeBellNow();
 }
 
 async function loadCurrentUser() {
@@ -529,6 +536,66 @@ const crossHL = provideCrossHighlight();
 
 // plc-nav: 设备管理 → 变量点表 跳转
 providePlcNav(() => navigateTo("plcVariable"));
+
+// ===== 顶栏异常/告警提醒铃铛 =====
+// exception-nav: 铃铛异常条目 → 异常中心并打开对应处置抽屉
+const exceptionNavAPI = provideExceptionNav(() => navigateTo("exception"));
+
+// 通知中心：15s 轮询两类数量（登录后启用），面板展开时拉取预览明细
+const notify = useNotificationCenter(computed(() => loggedIn.value));
+// 顶层解构：模板中嵌套对象的 Ref 不自动解包
+const { exceptionCount, alarmCount, totalCount, exceptions, alarms, exceptionTypeText } = notify;
+const bellOpen = ref(false);
+let bellCloseTimer: any = null;
+/** 鼠标移入铃铛：立即展开（并取消待关闭计时） */
+function openBell() {
+  if (bellCloseTimer) { clearTimeout(bellCloseTimer); bellCloseTimer = null; }
+  bellOpen.value = true;
+}
+/** 鼠标移出铃铛区域：延迟收起，留出移入面板的时间 */
+function closeBellDelayed() {
+  if (bellCloseTimer) clearTimeout(bellCloseTimer);
+  bellCloseTimer = setTimeout(() => {
+    bellOpen.value = false;
+    bellCloseTimer = null;
+  }, 150);
+}
+/** 立即收起（点击跳转/点击面板外） */
+function closeBellNow() {
+  if (bellCloseTimer) { clearTimeout(bellCloseTimer); bellCloseTimer = null; }
+  bellOpen.value = false;
+}
+watch(bellOpen, (v) => {
+  if (v) void notify.refreshItems();
+});
+
+/** 点击异常条目：跳异常中心并自动打开处置抽屉 */
+function openExceptionItem(no: string) {
+  closeBellNow();
+  exceptionNavAPI.navigateToException(no);
+}
+
+/** 告警级别元信息（未知级别兜底灰色） */
+function alarmLevel(lv: string) {
+  return ALARM_LEVEL_META[lv] || { label: lv || "—", color: "var(--text-muted)", soft: "var(--surface-3)" };
+}
+
+/** 异常类型色签（与异常中心 typeClass 口径一致） */
+function exceptionTypeClass(t: string) {
+  if (t === "COMPENSATION_FAIL") return "is-danger";
+  if (t === "MANUAL") return "is-warn";
+  if (t === "TIMEOUT") return "is-info";
+  return "is-muted";
+}
+
+/** 面板时间摘要：MM-dd HH:mm */
+function fmtTime(raw: any) {
+  if (!raw) return "";
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return String(raw).replace("T", " ").slice(0, 16);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
 // ===== 侧边栏折叠 =====
 const SIDEBAR_STORAGE_KEY = "wcs-sidebar-collapsed";
@@ -903,6 +970,100 @@ onUnmounted(() => {
               <Keyboard :size="14" /><span>快捷键配置</span>
             </button>
           </div>
+        </div>
+
+        <!-- 异常/告警提醒铃铛 -->
+        <div v-if="loggedIn" class="bell-wrap" @mouseenter="openBell" @mouseleave="closeBellDelayed">
+          <button
+            class="bell-btn"
+            :class="{ open: bellOpen }"
+            title="异常与告警提醒"
+            @click="bellOpen = !bellOpen"
+          >
+            <Bell :size="17" />
+            <span v-if="totalCount > 0" class="bell-badge">
+              {{ totalCount > 99 ? "99+" : totalCount }}
+            </span>
+          </button>
+          <Transition name="bell-pop">
+            <div v-if="bellOpen" class="bell-panel">
+              <!-- 待处置异常 -->
+              <section class="bell-section">
+                <header class="bell-sec-head">
+                  <span class="bell-sec-title">待处置异常</span>
+                  <span class="bell-sec-count">{{ exceptionCount }}</span>
+                </header>
+                <div v-if="exceptions.length" class="bell-list">
+                  <button
+                    v-for="ex in exceptions"
+                    :key="ex.exceptionNo"
+                    class="bell-item"
+                    @click="openExceptionItem(ex.exceptionNo)"
+                  >
+                    <span class="bell-dot is-danger" aria-hidden="true"></span>
+                    <span class="bell-item-body">
+                      <span class="bell-item-top">
+                        <span class="bell-chip" :class="exceptionTypeClass(ex.type)">{{ exceptionTypeText(ex.type) }}</span>
+                        <span class="bell-item-main">{{ ex.description || ex.positionCode || "—" }}</span>
+                      </span>
+                      <span class="bell-item-no">{{ ex.taskNo }}</span>
+                    </span>
+                    <span class="bell-item-time">{{ fmtTime(ex.createTime) }}</span>
+                  </button>
+                </div>
+                <div v-else class="bell-empty">
+                  <CheckCircle2 :size="15" />
+                  <span>暂无待处置异常</span>
+                </div>
+              </section>
+              <!-- 活动告警 -->
+              <section class="bell-section">
+                <header class="bell-sec-head">
+                  <span class="bell-sec-title">活动告警</span>
+                  <span class="bell-sec-count count-alarm">{{ alarmCount }}</span>
+                </header>
+                <div v-if="alarms.length" class="bell-list">
+                  <button
+                    v-for="al in alarms"
+                    :key="al.id"
+                    class="bell-item"
+                    @click="closeBellNow(); navigateTo('plcAlarm')"
+                  >
+                    <span
+                      class="bell-dot"
+                      :style="{ background: alarmLevel(al.alarmLevel).color }"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="bell-item-body">
+                      <span class="bell-item-top">
+                        <span
+                          class="bell-chip"
+                          :style="{ color: alarmLevel(al.alarmLevel).color, background: alarmLevel(al.alarmLevel).soft }"
+                        >{{ alarmLevel(al.alarmLevel).label }}</span>
+                        <span class="bell-item-main">{{ al.alarmMessage || al.varName || al.ruleCode || "—" }}</span>
+                      </span>
+                      <span class="bell-item-no">{{ al.deviceCode }}</span>
+                    </span>
+                    <span class="bell-item-time">{{ fmtTime(al.createTime) }}</span>
+                  </button>
+                </div>
+                <div v-else class="bell-empty">
+                  <BellRing :size="15" />
+                  <span>暂无活动告警</span>
+                </div>
+              </section>
+              <!-- 底部入口 -->
+              <footer class="bell-foot">
+                <button class="bell-foot-link" @click="closeBellNow(); navigateTo('exception')">
+                  异常中心 <ArrowRight :size="12" />
+                </button>
+                <span class="bell-foot-sep" aria-hidden="true"></span>
+                <button class="bell-foot-link" @click="closeBellNow(); navigateTo('plcAlarm')">
+                  告警中心 <ArrowRight :size="12" />
+                </button>
+              </footer>
+            </div>
+          </Transition>
         </div>
 
         <!-- 用户菜单 -->
@@ -1382,6 +1543,243 @@ onUnmounted(() => {
   transition: background 0.12s, color 0.12s;
 }
 .tools-menu-item:hover { background: var(--surface-3); color: var(--text); }
+
+/* ===== 顶栏异常/告警提醒铃铛 ===== */
+.bell-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-right: 6px;
+}
+.bell-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.bell-btn:hover,
+.bell-btn.open {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.bell-badge {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-sizing: border-box;
+}
+.bell-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 59;
+  width: 372px;
+  max-height: 70vh;
+  overflow: auto;
+  transform-origin: top right;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.bell-section {
+  padding: 10px 12px 8px;
+}
+.bell-section + .bell-section {
+  border-top: 1px solid var(--border);
+}
+.bell-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.bell-sec-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.bell-sec-count {
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.bell-sec-count.count-alarm {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.bell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.bell-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s ease;
+}
+.bell-item:hover {
+  background: var(--surface-2);
+}
+.bell-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+.bell-dot.is-danger {
+  background: var(--danger);
+}
+.bell-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bell-item-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.bell-item-main {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bell-item-no {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bell-item-time {
+  flex-shrink: 0;
+  margin-top: 1px;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.bell-chip {
+  flex-shrink: 0;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.bell-chip.is-danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.bell-chip.is-warn {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.bell-chip.is-info {
+  color: var(--info);
+  background: var(--info-soft);
+}
+.bell-chip.is-muted {
+  color: var(--text-2);
+  background: var(--surface-3);
+}
+.bell-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.bell-foot {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.bell-foot-link {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+.bell-foot-link:hover {
+  color: var(--primary-600);
+  background: var(--primary-soft);
+}
+.bell-foot-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--border);
+}
+
+/* 面板弹出/收起动效（ease-out-quart） */
+.bell-pop-enter-active {
+  transition: opacity 0.18s cubic-bezier(0.25, 1, 0.5, 1), transform 0.18s cubic-bezier(0.25, 1, 0.5, 1);
+}
+.bell-pop-leave-active {
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.bell-pop-enter-from,
+.bell-pop-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.97);
+}
 
 /* ===== 顶栏用户菜单 ===== */
 .user-chip-wrap {
