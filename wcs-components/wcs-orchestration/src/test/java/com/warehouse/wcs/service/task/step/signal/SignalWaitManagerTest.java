@@ -193,6 +193,53 @@ class SignalWaitManagerTest {
     }
 
     @Test
+    @DisplayName("fanout=false：同 stepId 重复注册 → 覆盖不冲突（start/恢复双路径自幂等）")
+    void sameStepReRegisterOverwrites() {
+        SignalWaitSpec spec = new SignalWaitSpec();
+        spec.setDevice("PLC-01");
+        spec.setTag("S3.AllowIn");
+        spec.setExpect("1");
+        spec.setTimeout("PT10M"); // fanout 缺省 false
+        when(bridge.readSignal("PLC-01", "S3.AllowIn")).thenReturn("0");
+
+        TaskStep step = step("STEP_SIG_9");
+        manager.register(step, spec, gateway);
+        manager.register(step, spec, gateway); // 同步骤再次注册（模拟 rehydrate/队列恢复重复触发）
+
+        assertThat(manager.waitingCount()).isEqualTo(1);
+        verify(gateway, never()).failStep(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("fanout=false 恢复路径冲突：不抛出、步骤 SUSPENDED + 落 MANUAL 异常单（不 failStep）")
+    void rehydrateConflictSuspendsInsteadOfFail() {
+        SignalWaitSpec first = new SignalWaitSpec();
+        first.setDevice("PLC-01");
+        first.setTag("S3.AllowIn");
+        first.setExpect("1");
+        first.setTimeout("PT10M"); // fanout 缺省 false
+        when(bridge.readSignal("PLC-01", "S3.AllowIn")).thenReturn("0");
+        manager.register(step("STEP_SIG_12"), first, gateway); // 占用者（先恢复的步骤）
+
+        SignalWaitSpec second = new SignalWaitSpec();
+        second.setDevice("PLC-01");
+        second.setTag("S3.AllowIn");
+        second.setExpect("1");
+        second.setTimeout("PT10M");
+
+        TaskStep victim = step("STEP_SIG_13");
+        manager.register(victim, second, gateway, true); // 恢复路径冲突
+
+        assertThat(victim.getStatus()).isEqualTo(StepStatus.SUSPENDED);
+        assertThat(victim.getFailReason()).contains("重启恢复时信号被其他任务占用").contains("已挂起待人工处理");
+        verify(taskPlanStore).onStepSuspended(victim);
+        verify(exceptionService).report(any(), anyString(), any(), anyString(),
+                any(), any(), any(), anyString());
+        verify(gateway, never()).failStep(any(), anyString());
+        assertThat(manager.waitingCount()).isEqualTo(1); // 占用者保留，冲突方不注册
+    }
+
+    @Test
     @DisplayName("超时挂起（onTimeout=SUSPEND）：置 SUSPENDED + 持久化 + 落 TIMEOUT 异常单，不走 failStep")
     void timeoutSuspendsStepAndReportsException() {
         SignalWaitSpec spec = new SignalWaitSpec();

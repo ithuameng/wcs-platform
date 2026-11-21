@@ -116,16 +116,35 @@ public class SignalWaitManager {
      * @throws IllegalStateException fanout=false 且某条件信号已被其他任务占用
      */
     public void register(TaskStep step, SignalWaitSpec spec, StepCompletionGateway gateway) {
+        register(step, spec, gateway, false);
+    }
+
+    /**
+     * 注册等待（带恢复语义）。
+     *
+     * @param recovering true=重启恢复路径（rehydrate）：fanout 冲突不抛出、不打 FAILED，
+     *                   改为步骤挂起待人工——恢复顺序取决于 planMap 迭代序，输赢随机，
+     *                   恢复期把 EXECUTING 步骤打成 FAILED 属于无谓失败，交人工裁决
+     */
+    public void register(TaskStep step, SignalWaitSpec spec, StepCompletionGateway gateway, boolean recovering) {
         long deadline = 0;
         if (spec.getTimeout() != null && !spec.getTimeout().isEmpty()) {
             deadline = System.currentTimeMillis() + Duration.parse(spec.getTimeout()).toMillis();
         }
         Waiter waiter = new Waiter(step, spec, gateway, deadline);
-        // fanout 占用检查：新 waiter 的每个条件 key 不得与现有 waiter 冲突
+        // fanout 占用检查：新 waiter 的每个条件 key 不得与现有 waiter 冲突（同步骤除外——
+        // start/队列恢复双路径重复触发时按同 stepId 覆盖，自幂等）
         if (!spec.effectiveFanout()) {
             for (Waiter w : waiters.values()) {
+                if (step.getStepId() != null && step.getStepId().equals(w.step.getStepId())) {
+                    continue;
+                }
                 for (String key : waiter.keys()) {
                     if (w.keys().contains(key)) {
+                        if (recovering) {
+                            suspendOnRehydrateConflict(step, key, w.step.getTaskNo());
+                            return;
+                        }
                         throw new IllegalStateException("信号已被任务占用(fanout=false): key=" + key
                                 + ", 占用任务=" + w.step.getTaskNo());
                     }
@@ -400,6 +419,23 @@ public class SignalWaitManager {
             log.warn("SIGNAL_WAIT 超时→SUSPEND(挂起待人工): stepId={}, taskNo={} #{}",
                     w.step.getStepId(), w.step.getTaskNo(), w.step.getStepNo());
         }
+    }
+
+    /**
+     * 重启恢复期 fanout 占用冲突：步骤挂起待人工（对齐超时 SUSPEND 模板），等待者不注册。
+     * 占用者（先完成恢复注册的步骤）保留；人工处置完占用任务后，可在异常中心对本步骤
+     * 执行 resume（断点续做 → 重新武装等待）或直接手动完成。
+     */
+    private void suspendOnRehydrateConflict(TaskStep step, String key, String ownerTaskNo) {
+        String detail = "重启恢复时信号被其他任务占用(fanout=false): key=" + key
+                + ", 占用任务=" + ownerTaskNo + "，已挂起待人工处理";
+        step.setStatus(StepStatus.SUSPENDED);
+        step.setFailReason(detail);
+        taskPlanStore.onStepSuspended(step);
+        exceptionService.report(ExceptionType.MANUAL, step.getTaskNo(), step.getStepNo(),
+                step.getStepId(), null, step.getFromPosition(), step.getToPosition(), detail);
+        log.warn("SIGNAL_WAIT 恢复冲突→SUSPEND(挂起待人工): stepId={}, taskNo={} #{}, 占用任务={}",
+                step.getStepId(), step.getTaskNo(), step.getStepNo(), ownerTaskNo);
     }
 
     private String readQuietly(String device, String tag) {

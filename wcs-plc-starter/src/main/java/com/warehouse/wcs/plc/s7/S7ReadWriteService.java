@@ -194,7 +194,12 @@ public class S7ReadWriteService {
 
     private boolean toBool(Object v) {
         if (v instanceof Boolean) return (Boolean) v;
-        return Boolean.parseBoolean(String.valueOf(v));
+        if (v instanceof Number) return ((Number) v).intValue() != 0;
+        String s = String.valueOf(v).trim();
+        // 注意：Boolean.parseBoolean("1") 返回 false，"1"/"0" 必须显式映射（与 Modbus/Sim/Router 实现口径一致）
+        if ("1".equals(s) || "true".equalsIgnoreCase(s)) return true;
+        if ("0".equals(s) || "false".equalsIgnoreCase(s)) return false;
+        return Boolean.parseBoolean(s);
     }
 
     private short toShort(Object v) {

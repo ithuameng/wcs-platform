@@ -42,6 +42,22 @@ public class SignalWaitRuntime implements StepRuntime {
 
     @Override
     public void start(StepContext ctx) {
+        doStart(ctx, false);
+    }
+
+    /**
+     * 重启恢复：与 start 同路径（重新注册 + 重读当前值）——LEVEL NATURAL 幂等；
+     * register 按步骤断重（同 stepId 覆盖同 key），队列恢复路径重复触发无副作用。
+     * 恢复期 fanout 占用冲突不失败，改由 manager 挂起待人工（恢复顺序随机）。
+     */
+    @Override
+    public void rehydrate(StepContext ctx) {
+        log.info("SIGNAL_WAIT rehydrate: stepId={}, taskNo={} #{}", ctx.step().getStepId(),
+                ctx.step().getTaskNo(), ctx.step().getStepNo());
+        doStart(ctx, true);
+    }
+
+    private void doStart(StepContext ctx, boolean recovering) {
         TaskStep step = ctx.step();
 
         SignalWaitSpec spec;
@@ -79,24 +95,13 @@ public class SignalWaitRuntime implements StepRuntime {
         }
 
         try {
-            signalWaitManager.register(step, spec, ctx.gateway());
+            signalWaitManager.register(step, spec, ctx.gateway(), recovering);
         } catch (IllegalStateException e) {
-            // fanout=false 信号被占用等注册期冲突
+            // fanout=false 信号被占用等注册期冲突（仅运行期；恢复期冲突由 manager 挂起处理）
             ctx.gateway().failStep(step, "SIGNAL_WAIT 注册失败: " + e.getMessage());
         } catch (Exception e) {
             ctx.gateway().failStep(step, "SIGNAL_WAIT 注册异常: " + e.getMessage());
         }
-    }
-
-    /**
-     * 重启恢复：与 start 同路径（重新注册 + 重读当前值）——LEVEL NATURAL 幂等；
-     * register 按步骤断重（同 stepId 覆盖同 key），队列恢复路径重复触发无副作用。
-     */
-    @Override
-    public void rehydrate(StepContext ctx) {
-        log.info("SIGNAL_WAIT rehydrate: stepId={}, taskNo={} #{}", ctx.step().getStepId(),
-                ctx.step().getTaskNo(), ctx.step().getStepNo());
-        start(ctx);
     }
 
     @Override
