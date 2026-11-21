@@ -1155,9 +1155,6 @@ onUnmounted(() => {
     <!-- 注册码弹框（仅 admin） -->
     <RegisterCodeDialog v-model:open="regCodeDialogOpen" />
 
-    <!-- 全局 Toast（登录页与主界面共用，统一右上角反馈） -->
-    <ToastHost />
-
     <!-- 修改密码弹框 -->
     <Modal v-model:open="pwdDialogOpen" :width="380">
       <template #title>
@@ -1188,6 +1185,9 @@ onUnmounted(() => {
     </Modal>
 
   </div>
+
+  <!-- 全局 Toast：挂在模板根部（登录页 v-if 与主界面 v-else 之外），两个阶段都能收到反馈 -->
+  <ToastHost />
 </template>
 
 <style scoped>
