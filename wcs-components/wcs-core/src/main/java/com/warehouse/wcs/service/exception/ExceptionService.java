@@ -9,6 +9,7 @@ import com.warehouse.wcs.model.ExceptionType;
 import com.warehouse.wcs.model.TaskStep;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -42,10 +43,15 @@ public class ExceptionService {
 
     private final List<ExceptionResolveSpi> handlers;
 
+    /** 步骤类型解析器（上层模块注册；无 Bean 时 kind 视为 null，搬运营救类动作不可用） */
+    private final ObjectProvider<ExceptionStepKindResolver> kindResolverProvider;
+
     public ExceptionService(TaskExceptionMapper exceptionMapper,
-                            List<ExceptionResolveSpi> handlers) {
+                            List<ExceptionResolveSpi> handlers,
+                            ObjectProvider<ExceptionStepKindResolver> kindResolverProvider) {
         this.exceptionMapper = exceptionMapper;
         this.handlers = handlers != null ? handlers : Collections.emptyList();
+        this.kindResolverProvider = kindResolverProvider;
     }
 
     // ------------------------------------------------------------------ 记录
@@ -235,9 +241,11 @@ public class ExceptionService {
             throw new IllegalArgumentException("异常单不存在: " + exceptionNo);
         }
         ExceptionType type = ExceptionType.fromOrDefault(entity.getType());
+        String stepKind = resolveStepKind(entity.getStepId());
         List<Map<String, Object>> actions = new ArrayList<>();
         for (ExceptionResolveSpi handler : handlers) {
-            if (handler.support(type)) {
+            // 按 异常类型 + 步骤类型 双重过滤：落位/归位等搬运营救动作只对 VEHICLE_MOVE 显示
+            if (handler.support(type, stepKind)) {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("action", handler.action());
                 item.put("actionDesc", handler.actionDesc());
@@ -272,11 +280,13 @@ public class ExceptionService {
         }
 
         ExceptionType type = ExceptionType.fromOrDefault(entity.getType());
+        String stepKind = resolveStepKind(entity.getStepId());
         ExceptionResolveSpi handler = handlers.stream()
-                .filter(h -> act.equalsIgnoreCase(h.action()) && h.support(type))
+                .filter(h -> act.equalsIgnoreCase(h.action()) && h.support(type, stepKind))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException(
-                        "异常类型 " + type + " 不支持处置动作: " + act));
+                        "异常类型 " + type + (stepKind != null ? "（步骤类型 " + stepKind + "）" : "")
+                                + " 不支持处置动作: " + act));
 
         handler.resolve(entity, params);
         return markResolved(entity, act, operator, handler.actionDesc());
@@ -305,6 +315,20 @@ public class ExceptionService {
         exceptionMapper.updateById(entity);
         log.info("[异常单] {} 已关闭（无需处置）by={}", entity.getExceptionNo(), entity.getResolveBy());
         return entity;
+    }
+
+    /** 解析异常单关联步骤的类型（StepKind.name()）；无解析器或查不到步骤返回 null */
+    private String resolveStepKind(String stepId) {
+        ExceptionStepKindResolver resolver = kindResolverProvider.getIfAvailable();
+        if (resolver == null || stepId == null || stepId.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return resolver.kindOf(stepId);
+        } catch (Exception e) {
+            log.warn("[异常单] 步骤类型解析失败（按未知处理）: stepId={}", stepId, e);
+            return null;
+        }
     }
 
     private TaskExceptionEntity require(String exceptionNo) {

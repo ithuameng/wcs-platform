@@ -3,6 +3,7 @@ package com.warehouse.wcs.service.exception;
 import com.warehouse.wcs.entity.TaskExceptionEntity;
 import com.warehouse.wcs.model.CompensationTarget;
 import com.warehouse.wcs.model.ExceptionType;
+import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskPlanStore;
@@ -49,6 +50,16 @@ public class RestoreResolveHandler implements ExceptionResolveSpi {
     @Override
     public boolean support(ExceptionType type) {
         return true;
+    }
+
+    /**
+     * 按步骤类型过滤：退回原货位需要"车货在车上 + 反向搬运"，只对 VEHICLE_MOVE 有意义；
+     * SIGNAL_WAIT / SIGNAL_WRITE 不占车不动货，无反向搬运可下发。
+     * stepKind 为 null（步骤查不到）时同样不显示——执行也会因步骤不存在而失败。
+     */
+    @Override
+    public boolean support(ExceptionType type, String stepKind) {
+        return StepKind.VEHICLE_MOVE.name().equals(stepKind);
     }
 
     @Override

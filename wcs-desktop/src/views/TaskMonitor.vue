@@ -423,6 +423,40 @@ function fmtJson(raw: string): string {
   }
 }
 
+/**
+ * 非车辆步骤（SIGNAL_WAIT / SIGNAL_WRITE）的"读写地址"摘要。
+ * 车辆步骤的参数在 requestData/responseData，非车辆步骤全部放在 stepConfig，
+ * 解析后给出人可读的 设备.点位 = 期望值 / ← 写入值，供步骤行直接展示。
+ * 兼容单条件与批量格式（conditions[] / writes[]，见 SignalWaitSpec / SignalWriteSpec）。
+ */
+function stepConfigAddr(s: TaskStep): string {
+  if (!s.stepConfig) return "";
+  let cfg: any;
+  try {
+    cfg = JSON.parse(s.stepConfig);
+  } catch {
+    return s.stepConfig;
+  }
+  const addr = (o: any) => `${o?.device || "?"}.${o?.tag || "?"}`;
+  if (s.kind === "SIGNAL_WRITE") {
+    const items: any[] = Array.isArray(cfg.writes) && cfg.writes.length
+      ? cfg.writes
+      : [{ device: cfg.device, tag: cfg.tag, value: cfg.value }];
+    const parts = items.map((w) => `${addr(w)} ← ${w.value ?? "?"}`);
+    return (items.length > 1 ? `写 ${items.length} 点 · ` : "写 ") + parts.join("，");
+  }
+  if (s.kind === "SIGNAL_WAIT") {
+    const items: any[] = Array.isArray(cfg.conditions) && cfg.conditions.length
+      ? cfg.conditions
+      : [{ device: cfg.device, tag: cfg.tag, expect: cfg.expect }];
+    const parts = items.map((c) => `${addr(c)} = ${c.expect ?? "?"}`);
+    const prefix = items.length > 1 ? `等 ${cfg.logic === "ANY" ? "任一" : "全部"} · ` : "等 ";
+    return prefix + parts.join("，");
+  }
+  // 未来新增的非车辆 kind：兜底展示原始配置文本
+  return typeof s.stepConfig === "string" ? s.stepConfig : "";
+}
+
 function progressPct(t: TaskPlan) {
   if (!t.totalSteps) return 0;
   return Math.round((t.doneSteps / t.totalSteps) * 100);
@@ -687,10 +721,10 @@ function progressPct(t: TaskPlan) {
                       </template>
                     </div>
                     <button
-                      v-if="s.requestData || s.responseData"
+                      v-if="s.requestData || s.responseData || s.stepConfig"
                       class="s-raw-toggle"
                       :class="{ open: rawOpen.has(s.stepId) }"
-                      :title="rawOpen.has(s.stepId) ? '收起请求/响应参数' : '查看请求/响应参数'"
+                      :title="rawOpen.has(s.stepId) ? '收起步骤参数' : '查看步骤参数（请求/响应/读写配置）'"
                       @click="toggleRaw(s)"
                     >
                       <FileJson :size="13" />
@@ -701,12 +735,29 @@ function progressPct(t: TaskPlan) {
                   <span v-if="s.assignedAgvId" class="meta">
                     <Bot :size="13" /> {{ s.assignedAgvId }}
                   </span>
+                  <!-- 非车辆步骤：直接展示读写地址（设备.点位 与 期望/写入值），无需展开即可看到 -->
+                  <span v-if="stepConfigAddr(s)" class="meta mono s-addr" :title="s.stepConfig || ''">
+                    <Crosshair :size="13" /> {{ stepConfigAddr(s) }}
+                  </span>
                   <span v-if="s.palletCode" class="meta mono">托盘 {{ s.palletCode }}</span>
                   <span v-if="s.failReason" class="fail-reason" :title="s.failReason">
                     <AlertTriangle :size="13" /> {{ s.failReason }}
                   </span>
                 </div>
                 <div v-if="rawOpen.has(s.stepId)" class="s-raw-body">
+                  <!-- 非车辆步骤的 stepConfig：完整读写配置（设备/点位/期望值或写入值/超时等） -->
+                  <div v-if="s.stepConfig" class="s-raw-block">
+                    <div class="s-raw-label">
+                      {{
+                        s.kind === "SIGNAL_WRITE"
+                          ? "写入配置（设备 / 点位 / 值）"
+                          : s.kind === "SIGNAL_WAIT"
+                            ? "等待配置（设备 / 点位 / 期望值）"
+                            : "步骤参数"
+                      }}
+                    </div>
+                    <pre class="s-raw-json">{{ fmtJson(s.stepConfig) }}</pre>
+                  </div>
                   <div v-if="s.requestData" class="s-raw-block">
                     <div class="s-raw-label">请求参数</div>
                     <pre class="s-raw-json">{{ fmtJson(s.requestData) }}</pre>
@@ -1316,6 +1367,16 @@ function progressPct(t: TaskPlan) {
   gap: 4px;
   font-size: 12px;
   color: var(--text-muted);
+}
+/* 非车辆步骤读写地址摘要：与灰色元信息区分，长内容允许换行 */
+.s-addr {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent);
+  border-radius: 4px;
+  padding: 1px 7px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .fail-reason {
   display: inline-flex;

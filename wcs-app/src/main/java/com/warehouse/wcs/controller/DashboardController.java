@@ -634,7 +634,8 @@ public class DashboardController {
             }
             if (step.getKind() != StepKind.VEHICLE_MOVE) {
                 if (!stepExecutor.forceCompleteKindStep(step)) {
-                    return err("非车辆步骤人工放行失败: 需 feature.step-runtime.enabled=true 且种类已注册");
+                    return err("非车辆步骤人工放行失败: 当前状态=" + step.getStatus().getDesc()
+                            + "（仅 EXECUTING/FAILED/SUSPENDED 受理），且需 feature.step-runtime.enabled=true");
                 }
                 return ok("非车辆步骤已人工放行: " + stepId);
             }
@@ -662,7 +663,7 @@ public class DashboardController {
         try {
             TaskStep step = taskPlanStore.findStepByStepId(stepId);
             if (step == null) return err("步骤不存在: " + stepId);
-            if (!step.getStatus().canRetry()) return err("步骤不是 FAILED 状态，无法重试: " + step.getStatus());
+            if (!step.getStatus().canRetry()) return err("步骤不是 FAILED/SUSPENDED 状态，无法重试: " + step.getStatus());
             stepExecutor.retryFailedStep(step);
             return ok("重试已提交: " + stepId);
         } catch (Exception e) {

@@ -25,12 +25,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link PlcWriteRuntime} 单测：写成功完成、必填缺失失败、写入异常失败、
+ * {@link SignalWriteRuntime} 单测：写成功完成、必填缺失失败、写入异常失败、
  * 回读校验、有副作用 kind 的重启恢复不重放。
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
-class PlcWriteRuntimeTest {
+class SignalWriteRuntimeTest {
 
     @Mock
     private PlcSignalBridge bridge;
@@ -39,24 +39,24 @@ class PlcWriteRuntimeTest {
     @Mock
     private StepCompletionGateway gateway;
 
-    private PlcWriteRuntime runtime;
+    private SignalWriteRuntime runtime;
 
     @BeforeEach
     void setUp() {
         when(bridgeProvider.getIfAvailable()).thenReturn(bridge);
         when(bridge.isAvailable()).thenReturn(true);
-        runtime = new PlcWriteRuntime(bridgeProvider);
+        runtime = new SignalWriteRuntime(bridgeProvider);
     }
 
     private TaskStep step(String config) {
-        return new TaskStep("STEP_PLC_1", "T-PLC", 1, StepKind.PLC_WRITE, null, config,
+        return new TaskStep("STEP_PLC_1", "T-PLC", 1, StepKind.SIGNAL_WRITE, null, config,
                 "B01", "B01", null, null, null, null, null, null, null, null);
     }
 
     @Test
-    @DisplayName("supportedKinds 仅 PLC_WRITE")
+    @DisplayName("supportedKinds 仅 SIGNAL_WRITE")
     void supportedKinds() {
-        assertThat(runtime.supportedKinds()).containsExactly("PLC_WRITE");
+        assertThat(runtime.supportedKinds()).containsExactly("SIGNAL_WRITE");
     }
 
     @Test

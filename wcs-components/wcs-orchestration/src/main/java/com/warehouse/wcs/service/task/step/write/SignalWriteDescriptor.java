@@ -4,18 +4,18 @@ import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.service.task.step.StepKindDescriptor;
 import org.springframework.stereotype.Component;
 
-/** PLC 写入种类元信息：不占车辆，无取货概念 */
+/** 信号写入（SIGNAL_WRITE）种类元信息：向 PLC 点位写指令值，不占车辆，无取货概念 */
 @Component
-public class PlcWriteDescriptor implements StepKindDescriptor {
+public class SignalWriteDescriptor implements StepKindDescriptor {
 
     @Override
     public String kind() {
-        return StepKind.PLC_WRITE.name();
+        return StepKind.SIGNAL_WRITE.name();
     }
 
     @Override
     public String displayName() {
-        return StepKind.PLC_WRITE.getDesc();
+        return StepKind.SIGNAL_WRITE.getDesc();
     }
 
     @Override

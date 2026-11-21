@@ -2,6 +2,7 @@ package com.warehouse.wcs.service.exception;
 
 import com.warehouse.wcs.entity.TaskExceptionEntity;
 import com.warehouse.wcs.model.ExceptionType;
+import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskPlanStore;
@@ -52,6 +53,17 @@ public class LocalizeResolveHandler implements ExceptionResolveSpi {
     @Override
     public boolean support(ExceptionType type) {
         return true;
+    }
+
+    /**
+     * 按步骤类型过滤：就地落位是"承认定搬运已生效"的收口动作，
+     * 只对占车搬货的 VEHICLE_MOVE 有意义；SIGNAL_WAIT / SIGNAL_WRITE 不占车不动货，
+     * 目标位为空，执行只会报错或把库位货物状态改乱。
+     * stepKind 为 null（步骤查不到）时同样不显示——执行也会因步骤不存在而失败。
+     */
+    @Override
+    public boolean support(ExceptionType type, String stepKind) {
+        return StepKind.VEHICLE_MOVE.name().equals(stepKind);
     }
 
     @Override

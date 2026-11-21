@@ -260,9 +260,13 @@ export interface HistoryStep {
   stepId: string;
   taskNo: string;
   stepNo: number;
-  /** 步骤种类（S0+ 存量默认 VEHICLE_MOVE） */
+  /** 步骤种类（S0+ 存量默认 VEHICLE_MOVE）；监控接口 /tasks 用 kind */
   kind?: string;
-  stepType: string;
+  /** 步骤种类：历史接口 /history 直接序列化 TaskStepEntity，字段名为 stepKind */
+  stepKind?: string | null;
+  /** 步骤配置 JSON（SIGNAL_WAIT=监听条件 / SIGNAL_WRITE=写入清单；车辆步骤为编排产物） */
+  stepConfig?: string | null;
+  stepType?: string | null;
   fromPosition?: string | null;
   toPosition?: string | null;
   status: string;

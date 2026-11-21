@@ -2,6 +2,7 @@ package com.warehouse.wcs.service.task.step.signal;
 
 import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.orchestration.SignalWaitSpec;
 import com.warehouse.wcs.service.task.step.StepContext;
 import com.warehouse.wcs.service.task.step.StepOps;
@@ -27,9 +28,11 @@ public class SignalWaitRuntime implements StepRuntime {
     private static final Logger log = LoggerFactory.getLogger(SignalWaitRuntime.class);
 
     private final SignalWaitManager signalWaitManager;
+    private final ExceptionService exceptionService;
 
-    public SignalWaitRuntime(SignalWaitManager signalWaitManager) {
+    public SignalWaitRuntime(SignalWaitManager signalWaitManager, ExceptionService exceptionService) {
         this.signalWaitManager = signalWaitManager;
+        this.exceptionService = exceptionService;
     }
 
     @Override
@@ -104,10 +107,13 @@ public class SignalWaitRuntime implements StepRuntime {
 
     @Override
     public void forceComplete(StepContext ctx) {
-        // 人工放行：移除等待（含挂起态）后直接完成
+        // 人工放行：移除等待（含挂起态）后直接完成；
+        // 该步骤若因超时挂起落过 TIMEOUT 异常单，随放行自动关闭（对齐补偿完成自动关单口径）
         signalWaitManager.unregister(ctx.step().getStepId());
         log.warn("SIGNAL_WAIT 人工放行: stepId={}, taskNo={} #{}", ctx.step().getStepId(),
                 ctx.step().getTaskNo(), ctx.step().getStepNo());
+        exceptionService.autoResolveByStep(ctx.step().getTaskNo(), ctx.step().getStepNo(),
+                ctx.step().getStepId(), "人工放行自动关闭");
         ctx.gateway().complete(ctx.step());
     }
 

@@ -81,10 +81,10 @@ public class SegmentSpec {
         return spec;
     }
 
-    /** 便捷构造：PLC 写入段（在链条当前点位写指令，stepConfig 见 {@link PlcWriteSpec}） */
-    public static SegmentSpec plcWrite(String stepConfig) {
+    /** 便捷构造：信号写入段（在链条当前点位写指令，stepConfig 见 {@link SignalWriteSpec}） */
+    public static SegmentSpec signalWrite(String stepConfig) {
         SegmentSpec spec = new SegmentSpec();
-        spec.stepKind = StepKind.PLC_WRITE;
+        spec.stepKind = StepKind.SIGNAL_WRITE;
         spec.stepConfig = stepConfig;
         return spec;
     }

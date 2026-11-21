@@ -205,6 +205,13 @@ public class StepTimeoutWatchdog {
             }
 
             for (TaskStepEntity row : rows) {
+                // SIGNAL_WAIT 自带 spec timeout + onTimeout 语义（SUSPEND/FAIL 由
+                // SignalWaitManager 决定），全局静默阈值会覆盖业务声明的超时配置——跳过；
+                // SIGNAL_WRITE 为同步动作不长期停留 EXECUTING，仍纳入看门狗覆盖
+                if (com.warehouse.wcs.model.StepKind.SIGNAL_WAIT.name().equals(row.getStepKind())) {
+                    log.debug("[看门狗] 跳过 SIGNAL_WAIT（自带超时管理）: stepId={}", row.getStepId());
+                    continue;
+                }
                 markSuspended(row);
             }
         } finally {

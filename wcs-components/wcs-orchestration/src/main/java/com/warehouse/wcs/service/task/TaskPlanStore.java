@@ -42,13 +42,23 @@ import java.util.concurrent.ConcurrentHashMap;
  *      将恢复的任务重新提交到 AGV 队列继续执行
  */
 @Component
-public class TaskPlanStore {
+public class TaskPlanStore implements com.warehouse.wcs.service.exception.ExceptionStepKindResolver {
 
     private static final Logger log = LoggerFactory.getLogger(TaskPlanStore.class);
 
     private final TaskPlanMapper taskPlanMapper;
     private final TaskStepMapper taskStepMapper;
     private final AgvTaskQueue agvTaskQueue;
+
+    /** 步骤种类注册表（判断 requiresVehicle；与 runtime 链路存在间接循环依赖，延迟注入） */
+    @Autowired
+    @Lazy
+    private com.warehouse.wcs.service.task.step.StepKindRegistry stepKindRegistry;
+
+    /** 步骤执行器（非车辆步骤恢复直发；StepExecutor 与本类相互依赖，延迟注入） */
+    @Autowired
+    @Lazy
+    private StepExecutor stepExecutor;
 
     /** 任务状态通知 SPI（可选依赖，WMS 对接方注入；框架自身不依赖任何外部系统） */
     private TaskStatusNotifier taskStatusNotifier;
@@ -243,8 +253,6 @@ public class TaskPlanStore {
      * 否则新 WMS 任务会在恢复期间抢占许可，导致一台 AGV 同时收到两条指令。
      * 补空架任务不限流，不预占许可。
      */
-    @Order(0)
-    @EventListener(ApplicationReadyEvent.class)
     /**
      * 计划只读快照（门禁重扫线程用；外部不要直接访问 planMap）。
      */
@@ -271,10 +279,26 @@ public class TaskPlanStore {
         return null;
     }
 
+    /**
+     * 异常单步骤类型解析（{@link com.warehouse.wcs.service.exception.ExceptionStepKindResolver}）：
+     * stepId → StepKind.name()，供异常中心按步骤类型过滤处置动作
+     * （落位/归位等搬运营救动作只对 VEHICLE_MOVE 有意义）。查不到返回 null。
+     */
+    @Override
+    public String kindOf(String stepId) {
+        TaskStep step = findStep(stepId);
+        return step != null && step.getKind() != null ? step.getKind().name() : null;
+    }
+
+    @Order(0)
+    @EventListener(ApplicationReadyEvent.class)
     public void resumeExecution() {
         // ===== Phase 2a: 先提交 EXECUTING 任务（已有 AGV 指令，抢占忙闲标记） =====
         // CRITICAL: EXECUTING 必须优先提交，否则 PENDING 任务可能先抢占 AGV 忙闲标记，
         // 导致一台 AGV 同时接收到恢复重发的指令和新编排的指令。
+        // S3：非车辆步骤（SIGNAL_WAIT/SIGNAL_WRITE）不进 AGV 队列——EXECUTING 的等待/写入步骤
+        // 由 StepExecutor.rehydrateExecutingSteps(@Order(2)) 经 runtime.rehydrate 幂等恢复，
+        // 此处跳过，避免 vehicleClass=null 被队列拒绝。
         int resumedCount = 0;
         for (TaskPlan plan : planMap.values()) {
             TaskStep currentStep = plan.getCurrentStep();
@@ -282,11 +306,16 @@ public class TaskPlanStore {
             if (!currentStep.getStatus().isExecuting()) continue;
 
             try {
+                if (isNonVehicleStep(currentStep)) {
+                    log.info("Phase 2a 恢复: 任务 {} 步骤 #{} 非车辆步骤({})，由 runtime rehydrate 恢复",
+                            plan.getTaskNo(), currentStep.getStepNo(), stepLabel(currentStep));
+                    continue;
+                }
                 agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
                 resumedCount++;
                 log.info("Phase 2a 恢复执行: 任务 {} 步骤 #{} → {} 队列 (已有AGV指令, cmdId={})",
                         plan.getTaskNo(), currentStep.getStepNo(),
-                        currentStep.getStepType().getDesc(), currentStep.getAgvCommandId());
+                        stepLabel(currentStep), currentStep.getAgvCommandId());
             } catch (Exception e) {
                 log.error("恢复提交失败(EXECUTING): 任务 {} 步骤 #{}", plan.getTaskNo(), currentStep.getStepNo(), e);
             }
@@ -300,11 +329,17 @@ public class TaskPlanStore {
             if (!currentStep.getStatus().isPending()) continue;
 
             try {
-                agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
+                if (isNonVehicleStep(currentStep)) {
+                    // S3：非车辆步骤不进 AGV 队列（vehicleClass=null 会被队列拒绝），直接进入执行器
+                    log.info("Phase 2b 恢复执行: 任务 {} 步骤 #{} → 直接执行(非车辆步骤 {})",
+                            plan.getTaskNo(), currentStep.getStepNo(), stepLabel(currentStep));
+                    stepExecutor.executeStep(currentStep);
+                } else {
+                    agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
+                    log.info("Phase 2b 恢复执行: 任务 {} 步骤 #{} → {} 队列",
+                            plan.getTaskNo(), currentStep.getStepNo(), stepLabel(currentStep));
+                }
                 submittedCount++;
-                log.info("Phase 2b 恢复执行: 任务 {} 步骤 #{} → {} 队列",
-                        plan.getTaskNo(), currentStep.getStepNo(),
-                        currentStep.getStepType().getDesc());
             } catch (Exception e) {
                 log.error("恢复提交失败(PENDING): 任务 {} 步骤 #{}", plan.getTaskNo(), currentStep.getStepNo(), e);
             }
@@ -313,6 +348,21 @@ public class TaskPlanStore {
         if (submittedCount + resumedCount > 0) {
             log.info("Phase 2 执行恢复完成: 恢复执行={}, 新提交={}", resumedCount, submittedCount);
         }
+    }
+
+    /** 是否非车辆步骤（SIGNAL_WAIT/SIGNAL_WRITE 等不占车的 kind；种类未注册时按车辆步骤处理） */
+    private boolean isNonVehicleStep(TaskStep step) {
+        com.warehouse.wcs.service.task.step.StepKindDescriptor desc =
+                stepKindRegistry.descriptor(step.getKind());
+        return desc != null && !desc.requiresVehicle();
+    }
+
+    /** 步骤标签（日志用）：非车辆步骤用 kind 描述，车辆步骤用品类描述，容忍 null（修复非车辆步骤 NPE） */
+    private String stepLabel(TaskStep step) {
+        if (step.getKind() != null && step.getKind() != StepKind.VEHICLE_MOVE) {
+            return step.getKind().getDesc();
+        }
+        return step.getStepType() != null ? step.getStepType().getDesc() : StepKind.VEHICLE_MOVE.getDesc();
     }
 
     // ==================== 任务计划 CRUD ====================
@@ -617,6 +667,23 @@ public class TaskPlanStore {
     }
 
     /**
+     * 步骤挂起时调用（status=SUSPENDED）。
+     *
+     * <p>与看门狗的超时挂起同一语义：不失败、不取消、不回传 WMS——
+     * 步骤尚未产生对外结果，只是"暂时推进不了、等人工/外部事件"。
+     * 挂起步骤不阻塞完成出口（回调迟到/人工放行仍可推到 DONE）。</p>
+     */
+    public void onStepSuspended(TaskStep step) {
+        try {
+            updateStepInDb(step);
+            log.info("步骤持久化(SUSPENDED): stepId={}, taskNo={} #{}",
+                    step.getStepId(), step.getTaskNo(), step.getStepNo());
+        } catch (Exception e) {
+            log.error("步骤状态持久化失败(SUSPENDED): stepId={}", step.getStepId(), e);
+        }
+    }
+
+    /**
      * 替换步骤 ID：删除旧 DB 记录，插入新记录（stepId 已变更）。
      * 由 StepExecutor.retryFailedStep() 调用
      */
@@ -844,6 +911,10 @@ public class TaskPlanStore {
     private static StepKind parseStepKind(String value, String stepId) {
         if (value == null || value.isEmpty()) {
             return StepKind.VEHICLE_MOVE;
+        }
+        // 枚举更名兼容：SIGNAL_WRITE 前身为 PLC_WRITE，存量 DB 行（未迁移的历史步骤）仍存旧值
+        if ("PLC_WRITE".equals(value)) {
+            return StepKind.SIGNAL_WRITE;
         }
         try {
             return StepKind.valueOf(value);

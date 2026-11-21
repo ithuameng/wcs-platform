@@ -29,6 +29,21 @@ public interface ExceptionResolveSpi {
     boolean support(ExceptionType type);
 
     /**
+     * 是否支持该异常类型 + 步骤类型（kind）。
+     *
+     * <p>处置动作的可用性除了看异常类型，还要看出问题的步骤是什么种类：
+     * 落位/归位等"搬运营救"类动作只对 VEHICLE_MOVE 有意义，对
+     * SIGNAL_WAIT / SIGNAL_WRITE（不占车、不动货）执行只会报错或造成状态错乱。</p>
+     *
+     * @param type     异常类型
+     * @param stepKind 步骤种类（StepKind.name()）；查不到步骤时为 null——
+     *                 此时按"不支持"处理（执行也会因步骤不存在而失败）
+     */
+    default boolean support(ExceptionType type, String stepKind) {
+        return support(type);
+    }
+
+    /**
      * 执行处置。
      *
      * @param exception 异常单（含 taskNo / stepId / positionCode 等定位信息）

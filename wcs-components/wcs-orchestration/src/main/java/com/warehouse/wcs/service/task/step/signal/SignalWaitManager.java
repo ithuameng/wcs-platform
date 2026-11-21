@@ -1,7 +1,9 @@
 package com.warehouse.wcs.service.task.step.signal;
 
+import com.warehouse.wcs.model.ExceptionType;
 import com.warehouse.wcs.model.StepStatus;
 import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import com.warehouse.wcs.service.task.step.StepCompletionGateway;
 import com.warehouse.wcs.service.orchestration.SignalWaitSpec;
@@ -43,13 +45,16 @@ public class SignalWaitManager {
 
     private final ObjectProvider<PlcSignalBridge> bridgeProvider;
     private final TaskPlanStore taskPlanStore;
+    private final ExceptionService exceptionService;
 
     /** stepId → 等待项 */
     private final Map<String, Waiter> waiters = new ConcurrentHashMap<>();
 
-    public SignalWaitManager(ObjectProvider<PlcSignalBridge> bridgeProvider, TaskPlanStore taskPlanStore) {
+    public SignalWaitManager(ObjectProvider<PlcSignalBridge> bridgeProvider, TaskPlanStore taskPlanStore,
+                             ExceptionService exceptionService) {
         this.bridgeProvider = bridgeProvider;
         this.taskPlanStore = taskPlanStore;
+        this.exceptionService = exceptionService;
     }
 
     /** 等待项 */
@@ -346,6 +351,12 @@ public class SignalWaitManager {
 
         writeAckQuietly(w);
 
+        // 对齐人工放行（SignalWaitRuntime.forceComplete）口径：曾因超时挂起落过 TIMEOUT
+        // 异常单的步骤（看门狗/超时置 SUSPENDED 后信号迟到仍会走到这里），自动完成时随单关闭，
+        // 否则 OPEN 单会持续触发派单门禁（DispatchGate）拦住该任务的后续步骤
+        exceptionService.autoResolveByStep(w.step.getTaskNo(), w.step.getStepNo(),
+                w.step.getStepId(), "信号满足自动完成，自动关闭");
+
         try {
             w.gateway.complete(w.step);
         } catch (Exception e) {
@@ -376,8 +387,16 @@ public class SignalWaitManager {
         } else {
             // SUSPEND：移出自动等待（信号再来不再自动放行），挂起待人工——
             // 人工放行走 /tasks/{stepId}/complete → runtime.forceComplete；
-            // 保持 EXECUTING + failReason 提示，重启后 rehydrate 会重新武装等待（超时窗口重置）
+            // 异常中心处置走 resume（断点续做 → 重新武装等待）。
+            //
+            // 对齐 VEHICLE_MOVE 看门狗模板：置 SUSPENDED + 持久化 + 落 TIMEOUT 异常单
+            // （report 幂等：同 stepId 已有 OPEN 单不重复建）。
+            w.step.setStatus(StepStatus.SUSPENDED);
             w.step.setFailReason(detail + "，已挂起待人工处理");
+            taskPlanStore.onStepSuspended(w.step);
+            exceptionService.report(ExceptionType.TIMEOUT, w.step.getTaskNo(), w.step.getStepNo(),
+                    w.step.getStepId(), w.step.getToPosition(), w.step.getFromPosition(), w.step.getToPosition(),
+                    detail + "，已挂起待人工处理");
             log.warn("SIGNAL_WAIT 超时→SUSPEND(挂起待人工): stepId={}, taskNo={} #{}",
                     w.step.getStepId(), w.step.getTaskNo(), w.step.getStepNo());
         }

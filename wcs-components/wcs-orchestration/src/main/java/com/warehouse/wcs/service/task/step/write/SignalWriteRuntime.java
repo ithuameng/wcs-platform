@@ -2,7 +2,7 @@ package com.warehouse.wcs.service.task.step.write;
 
 import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.TaskStep;
-import com.warehouse.wcs.service.orchestration.PlcWriteSpec;
+import com.warehouse.wcs.service.orchestration.SignalWriteSpec;
 import com.warehouse.wcs.service.task.step.StepContext;
 import com.warehouse.wcs.service.task.step.StepRuntime;
 import com.warehouse.wcs.service.task.step.signal.PlcSignalBridge;
@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * PLC 写入运行时——向 PLC 点位写入指令值，写成功即步骤完成，不占车辆。
+ * 信号写入运行时（SIGNAL_WRITE）——向 PLC 点位写入指令值，写成功即步骤完成，不占车辆。
  * 支持批量写入（writes 数组，配方场景）：一个步骤内连续下发整组写报文，
  * 无任务推进间隔，任一条失败整步失败。
  *
@@ -31,45 +31,45 @@ import java.util.Set;
  * 与接口约定的"有副作用的 kind 应覆写 rehydrate"一致。</p>
  */
 @Component
-public class PlcWriteRuntime implements StepRuntime {
+public class SignalWriteRuntime implements StepRuntime {
 
-    private static final Logger log = LoggerFactory.getLogger(PlcWriteRuntime.class);
+    private static final Logger log = LoggerFactory.getLogger(SignalWriteRuntime.class);
 
     private final ObjectProvider<PlcSignalBridge> bridgeProvider;
 
-    public PlcWriteRuntime(ObjectProvider<PlcSignalBridge> bridgeProvider) {
+    public SignalWriteRuntime(ObjectProvider<PlcSignalBridge> bridgeProvider) {
         this.bridgeProvider = bridgeProvider;
     }
 
     @Override
     public Set<String> supportedKinds() {
-        return Collections.singleton(StepKind.PLC_WRITE.name());
+        return Collections.singleton(StepKind.SIGNAL_WRITE.name());
     }
 
     @Override
     public void start(StepContext ctx) {
         TaskStep step = ctx.step();
 
-        PlcWriteSpec spec;
+        SignalWriteSpec spec;
         try {
-            spec = ctx.parseConfig(PlcWriteSpec.class);
+            spec = ctx.parseConfig(SignalWriteSpec.class);
         } catch (IllegalArgumentException e) {
-            ctx.gateway().failStep(step, "PLC_WRITE stepConfig 解析失败: " + e.getMessage());
+            ctx.gateway().failStep(step, "SIGNAL_WRITE stepConfig 解析失败: " + e.getMessage());
             return;
         }
         if (spec == null) {
-            ctx.gateway().failStep(step, "PLC_WRITE stepConfig 缺失");
+            ctx.gateway().failStep(step, "SIGNAL_WRITE stepConfig 缺失");
             return;
         }
         // 批量格式校验每条；单写格式校验顶层（存量兼容，effectiveWrites 统一兜底）
-        List<PlcWriteSpec.WriteItem> writes = spec.effectiveWrites();
+        List<SignalWriteSpec.WriteItem> writes = spec.effectiveWrites();
         for (int i = 0; i < writes.size(); i++) {
-            PlcWriteSpec.WriteItem item = writes.get(i);
+            SignalWriteSpec.WriteItem item = writes.get(i);
             if (isBlank(item.getDevice()) || isBlank(item.getTag()) || isBlank(item.getValue())) {
                 if (spec.getWrites() != null && !spec.getWrites().isEmpty()) {
-                    ctx.gateway().failStep(step, "PLC_WRITE writes[" + i + "] 缺少必填项 device/tag/value");
+                    ctx.gateway().failStep(step, "SIGNAL_WRITE writes[" + i + "] 缺少必填项 device/tag/value");
                 } else {
-                    ctx.gateway().failStep(step, "PLC_WRITE stepConfig 缺少必填项 device/tag/value");
+                    ctx.gateway().failStep(step, "SIGNAL_WRITE stepConfig 缺少必填项 device/tag/value");
                 }
                 return;
             }
@@ -83,7 +83,7 @@ public class PlcWriteRuntime implements StepRuntime {
 
         // 逐条写入（无任务推进间隔，整组紧凑下发）；失败整步失败，重试整组重写（幂等）
         for (int i = 0; i < writes.size(); i++) {
-            PlcWriteSpec.WriteItem item = writes.get(i);
+            SignalWriteSpec.WriteItem item = writes.get(i);
             try {
                 bridge.writeSignal(item.getDevice(), item.getTag(), item.getValue(), item.getPulseMs());
             } catch (Exception e) {
@@ -124,7 +124,7 @@ public class PlcWriteRuntime implements StepRuntime {
         // 有副作用 kind：不重放写入。EXECUTING 恢复说明写入已发出（同步动作只差收尾落库），
         // 直接补完成出口，避免重复触发指令（如二次放行）。
         TaskStep step = ctx.step();
-        log.warn("PLC_WRITE 重启恢复（不重放写入，直接完成）: stepId={}, taskNo={} #{}",
+        log.warn("SIGNAL_WRITE 重启恢复（不重放写入，直接完成）: stepId={}, taskNo={} #{}",
                 step.getStepId(), step.getTaskNo(), step.getStepNo());
         ctx.gateway().complete(step);
     }

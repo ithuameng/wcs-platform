@@ -228,11 +228,28 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 failStep(step, "未注册的步骤种类(kind=" + step.getKind() + ")，无法执行");
                 return;
             }
+            StepKindDescriptor desc = stepKindRegistry.descriptor(step.getKind());
+            // S3：非车辆步骤没有 DispatchHandler 的"置 EXECUTING + 持久化"环节，
+            // 在 start 前补齐——看门狗扫描与重启 rehydrate 都以 EXECUTING 为口径，
+            // 缺这一步会导致 SIGNAL_WAIT/SIGNAL_WRITE 永远停在 PENDING（rehydrate 成死代码）
+            if (desc != null && !desc.requiresVehicle()) {
+                step.setStatus(StepStatus.EXECUTING);
+                taskPlanStore.onStepExecuting(step);
+            }
             runtime.start(new StepContext(step, this));
             return;
         }
 
         // ── 老路径（原逻辑不动，保留一个版本周期） ──
+
+        // 老路径没有非车辆分支：SIGNAL_WAIT/SIGNAL_WRITE 会误入车辆责任链（校验/锁位/派车），
+        // 必须明确失败，绝不静默误派车
+        StepKindDescriptor kindDesc = stepKindRegistry.descriptor(step.getKind());
+        if (kindDesc != null && !kindDesc.requiresVehicle()) {
+            failStep(step, "非车辆步骤(kind=" + step.getKind()
+                    + ")需 feature.step-runtime.enabled=true 才能执行，当前开关未开启");
+            return;
+        }
 
         // 恢复路径：AGV 指令已下发，库位锁已保留，跳过错→直接注册等待回调
         boolean isResume = step.getStatus().isExecuting()
@@ -1187,6 +1204,10 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         if (!step.getStatus().isFailed()) {
             return "只有 FAILED 状态可以确认待处理，当前状态=" + step.getStatus().getDesc();
         }
+        // "原地待处理"是车辆/货物语义（ settleAsFailed 走补偿收尾），非车辆步骤不占车不动货，无意义
+        if (step.getKind() != StepKind.VEHICLE_MOVE) {
+            return "原地待处理仅适用于车辆搬运步骤，" + step.getKind().getDesc() + "请用重试或人工放行";
+        }
         compensationService.settleAsFailed(step, "人工确认原地待处理");
         step.setAgvReleased(false);
         releaseAgv(step);
@@ -1334,6 +1355,12 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             return false;
         }
         if (step == null) {
+            return false;
+        }
+        // 状态防呆：DONE 重复放行会重复推进下一步（重复下发），PENDING 还没开始无需放行
+        if (step.getStatus().isDone() || step.getStatus().isPending()) {
+            log.warn("非车辆步骤人工放行被拒: 状态={}（仅 EXECUTING/FAILED/SUSPENDED 受理）, stepId={}",
+                    step.getStatus(), step.getStepId());
             return false;
         }
         StepRuntime runtime = stepKindRegistry.resolveRuntime(step.getKind());

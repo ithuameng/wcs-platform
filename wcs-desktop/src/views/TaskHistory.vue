@@ -145,20 +145,42 @@ function showDetail(it: HistoryItem) {
   detailOpen.value = true;
 }
 
-/**
- * 步骤种类文案（kind 感知）：
- * 非车辆 kind 显示种类名（信号等待等）；存量车辆步骤按 stepType 二值显示，
- * 动态品类（如 CTU）回退显示品类原文。旧历史数据无 kind 字段视为 VEHICLE_MOVE。
- */
-function stepKindText(st: HistoryStep) {
-  if (st.kind && st.kind !== "VEHICLE_MOVE") {
-    if (st.kind === "SIGNAL_WAIT") return "信号等待";
-    if (st.kind === "PLC_WRITE") return "PLC写入";
-    return st.kind;
-  }
+/** 步骤 kind（兼容监控接口的 kind 与历史接口实体序列化的 stepKind 字段名） */
+function stepKind(st: HistoryStep): string | null {
+  return st.kind || st.stepKind || null;
+}
+
+/** 步骤类型（存量二值视图：LATENT/CARRY；无值显示空） */
+function stepTypeText(st: HistoryStep) {
   if (st.stepType === "LATENT") return "潜伏";
   if (st.stepType === "CARRY") return "搬运";
-  return st.stepType || "其他";
+  return "";
+}
+
+/**
+ * 有效步骤种类：存量车辆步骤的 step_kind 列可能为空（旧历史数据），
+ * 此时凭 stepType(LATENT/CARRY) 兜底识别为 VEHICLE_MOVE，保证种类列不留白。
+ */
+function effectiveStepKind(st: HistoryStep): string | null {
+  return stepKind(st) || (st.stepType ? "VEHICLE_MOVE" : null);
+}
+
+/** 步骤种类文案：三种 kind 均显示中文（对齐后端 StepKind.desc）；完全无信息时才为空 */
+function stepKindText(st: HistoryStep) {
+  const kind = effectiveStepKind(st);
+  if (kind === "VEHICLE_MOVE") return "车辆搬运";
+  if (kind === "SIGNAL_WAIT") return "信号等待";
+  if (kind === "SIGNAL_WRITE") return "信号写入";
+  return kind || "";
+}
+
+/** 步骤种类徽章配色 */
+function stepKindClass(st: HistoryStep) {
+  const kind = effectiveStepKind(st);
+  if (kind === "VEHICLE_MOVE") return "st-vehicle";
+  if (kind === "SIGNAL_WAIT") return "st-signal";
+  if (kind === "SIGNAL_WRITE") return "st-plc";
+  return "";
 }
 
 // 请求/响应参数展开/收起
@@ -367,6 +389,7 @@ onMounted(refresh);
           <thead>
             <tr>
               <th>#</th>
+              <th>步骤种类</th>
               <th>步骤类型</th>
               <th>源位</th>
               <th>目标位</th>
@@ -381,9 +404,16 @@ onMounted(refresh);
               <tr>
                 <td class="dim">{{ st.stepNo }}</td>
                 <td>
-                  <span class="badge step-type" :class="st.stepType === 'CARRY' ? 'st-carry' : 'st-latent'">
+                  <span v-if="stepKindText(st)" class="badge step-type" :class="stepKindClass(st)">
                     {{ stepKindText(st) }}
                   </span>
+                  <span v-else class="dim">—</span>
+                </td>
+                <td>
+                  <span v-if="st.stepType" class="badge step-type" :class="st.stepType === 'CARRY' ? 'st-carry' : 'st-latent'">
+                    {{ stepTypeText(st) }}
+                  </span>
+                  <span v-else class="dim">—</span>
                 </td>
                 <td class="mono dim">{{ st.fromPosition || "—" }}</td>
                 <td class="mono dim">{{ st.toPosition || "—" }}</td>
@@ -396,7 +426,7 @@ onMounted(refresh);
                 <td class="fail-cell">{{ st.failReason || "—" }}</td>
                 <td>
                   <button
-                    v-if="st.requestData || st.responseData"
+                    v-if="st.requestData || st.responseData || st.stepConfig"
                     class="raw-toggle-btn"
                     @click="toggleRaw(st)"
                   >
@@ -406,9 +436,16 @@ onMounted(refresh);
                   <span v-else class="dim">—</span>
                 </td>
               </tr>
-              <tr v-if="rawOpen.has(st.stepId) && (st.requestData || st.responseData)" class="raw-row">
-                <td colspan="8">
+              <tr
+                v-if="rawOpen.has(st.stepId) && (st.requestData || st.responseData || st.stepConfig)"
+                class="raw-row"
+              >
+                <td colspan="9">
                   <div class="raw-block">
+                    <div v-if="st.stepConfig" class="raw-item">
+                      <div class="raw-label">步骤配置</div>
+                      <pre class="raw-json">{{ fmtJson(st.stepConfig) }}</pre>
+                    </div>
                     <div v-if="st.requestData" class="raw-item">
                       <div class="raw-label">请求参数</div>
                       <pre class="raw-json">{{ fmtJson(st.requestData) }}</pre>
@@ -422,7 +459,7 @@ onMounted(refresh);
               </tr>
             </template>
             <tr v-if="detail.steps.length === 0">
-              <td colspan="8" class="empty"><EmptyState size="sm" title="无步骤记录" /></td>
+              <td colspan="9" class="empty"><EmptyState size="sm" title="无步骤记录" /></td>
             </tr>
           </tbody>
         </table>
@@ -638,6 +675,11 @@ onMounted(refresh);
   color: var(--text-2);
 }
 
+.step-type.st-vehicle {
+  background: var(--surface-3);
+  border-color: color-mix(in srgb, var(--text-muted) 24%, transparent);
+  color: var(--text-2);
+}
 .step-type.st-latent {
   background: var(--primary-soft);
   border-color: color-mix(in srgb, var(--primary) 30%, transparent);
@@ -647,6 +689,16 @@ onMounted(refresh);
   background: var(--warning-soft);
   border-color: color-mix(in srgb, var(--warning) 30%, transparent);
   color: var(--warning);
+}
+.step-type.st-signal {
+  background: var(--info-soft);
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
+  color: var(--info);
+}
+.step-type.st-plc {
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+  color: var(--success);
 }
 
 .btn-mini {

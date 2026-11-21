@@ -50,6 +50,16 @@ public class ResumeResolveHandler implements ExceptionResolveSpi {
         return type != ExceptionType.COMPENSATION_FAIL && type != ExceptionType.MANUAL;
     }
 
+    /**
+     * 按步骤类型过滤：断点续做对三种 kind 都适用（SIGNAL_WAIT 重新武装等待、
+     * SIGNAL_WRITE 整组重写幂等、VEHICLE_MOVE 重新派车）；
+     * stepKind 为 null（步骤查不到/历史残留单）时不显示——执行也会因步骤不存在而失败。
+     */
+    @Override
+    public boolean support(ExceptionType type, String stepKind) {
+        return stepKind != null && !stepKind.isEmpty() && support(type);
+    }
+
     @Override
     public void resolve(TaskExceptionEntity exception, String params) {
         TaskStep step = ExceptionSteps.require(taskPlanStore, exception);

@@ -3,7 +3,7 @@ package com.warehouse.wcs.service.orchestration;
 import java.util.List;
 
 /**
- * PLC_WRITE 步骤的 stepConfig 规格。
+ * SIGNAL_WRITE 步骤的 stepConfig 规格。
  *
  * <p>对应 stepConfig JSON（单写入，存量格式）：</p>
  * <pre>{@code
@@ -34,7 +34,7 @@ import java.util.List;
  * 重试路径（队列重投 / 异常单断点续做）会<b>整组重新写入</b>——指令类写入天然幂等
  * （写同一值），脉冲回执会再次触发。verify 开启时每条写后回读比对。</p>
  */
-public class PlcWriteSpec {
+public class SignalWriteSpec {
 
     // ---------- 顶层单写字段（存量格式；writes 非空时忽略） ----------
 

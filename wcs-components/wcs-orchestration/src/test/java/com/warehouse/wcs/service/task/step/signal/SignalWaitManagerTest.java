@@ -1,7 +1,9 @@
 package com.warehouse.wcs.service.task.step.signal;
 
 import com.warehouse.wcs.model.StepKind;
+import com.warehouse.wcs.model.StepStatus;
 import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.orchestration.SignalWaitSpec;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import com.warehouse.wcs.service.task.step.StepCompletionGateway;
@@ -42,6 +44,8 @@ class SignalWaitManagerTest {
     private TaskPlanStore taskPlanStore;
     @Mock
     private StepCompletionGateway gateway;
+    @Mock
+    private ExceptionService exceptionService;
 
     private SignalWaitManager manager;
 
@@ -49,7 +53,7 @@ class SignalWaitManagerTest {
     void setUp() {
         when(bridgeProvider.getIfAvailable()).thenReturn(bridge);
         when(bridge.isAvailable()).thenReturn(true);
-        manager = new SignalWaitManager(bridgeProvider, taskPlanStore);
+        manager = new SignalWaitManager(bridgeProvider, taskPlanStore, exceptionService);
     }
 
     private TaskStep step(String stepId) {
@@ -186,5 +190,30 @@ class SignalWaitManagerTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("fanout=false");
         assertThat(manager.waitingCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("超时挂起（onTimeout=SUSPEND）：置 SUSPENDED + 持久化 + 落 TIMEOUT 异常单，不走 failStep")
+    void timeoutSuspendsStepAndReportsException() {
+        SignalWaitSpec spec = new SignalWaitSpec();
+        spec.setDevice("PLC-01");
+        spec.setTag("S3.AllowIn");
+        spec.setExpect("1");
+        spec.setTimeout("-PT1S"); // 负超时：注册即已过期，触发 handleTimeout
+        when(bridge.readSignal("PLC-01", "S3.AllowIn")).thenReturn("0");
+
+        TaskStep step = step("STEP_SIG_8");
+        manager.register(step, spec, gateway);
+        verify(gateway, never()).complete(any());
+
+        manager.sweep();
+
+        assertThat(step.getStatus()).isEqualTo(StepStatus.SUSPENDED);
+        assertThat(step.getFailReason()).contains("信号等待超时").contains("已挂起待人工处理");
+        verify(taskPlanStore).onStepSuspended(step);
+        verify(exceptionService).report(any(), anyString(), any(), anyString(),
+                any(), any(), any(), anyString());
+        verify(gateway, never()).failStep(any(), anyString()); // SUSPEND 不走失败链路
+        assertThat(manager.waitingCount()).isZero();
     }
 }
