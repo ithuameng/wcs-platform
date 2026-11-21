@@ -2,6 +2,7 @@
 import { ref, computed, watch } from "vue";
 import { Eye, EyeOff, LayoutGrid, RotateCcw, Check } from "lucide-vue-next";
 import Drawer from "./Drawer.vue";
+import { toast } from "@/composables/useToast";
 
 interface MenuItemLite {
   key: string;
@@ -43,14 +44,6 @@ const emit = defineEmits<{
 const STORAGE_KEY = "wcs-hidden-menus";
 
 const hidden = ref<Set<string>>(new Set());
-const toastMsg = ref("");
-let toastTimer: ReturnType<typeof setTimeout> | null = null;
-
-function showToast(msg: string) {
-  toastMsg.value = msg;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastMsg.value = ""; }, 2000);
-}
 
 function loadHidden() {
   try {
@@ -87,12 +80,12 @@ function toggleGroup(g: { title: string; items: MenuItemLite[] }) {
 function resetAll() {
   hidden.value = new Set();
   persist();
-  showToast("已恢复全部菜单");
+  toast("success", "已恢复全部菜单");
 }
 
 function onDone() {
   emit("update:open", false);
-  showToast("菜单配置已保存");
+  toast("success", "菜单配置已保存");
 }
 
 const visibleCount = computed(() => {
@@ -166,16 +159,6 @@ watch(() => props.open, (val) => {
       </button>
     </template>
   </Drawer>
-
-  <!-- Toast -->
-  <Teleport to="body">
-    <Transition name="toast-fade">
-      <div v-if="toastMsg" class="menu-cfg-toast">
-        <Check :size="14" />
-        {{ toastMsg }}
-      </div>
-    </Transition>
-  </Teleport>
 </template>
 
 <style scoped>
@@ -353,33 +336,5 @@ watch(() => props.open, (val) => {
 
 .btn-mini.ghost:hover {
   background: var(--surface-2);
-}
-
-.menu-cfg-toast {
-  position: fixed;
-  top: 80px;
-  right: 24px;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  background: var(--success);
-  color: #fff;
-  border-radius: var(--radius);
-  font-size: 13px;
-  font-weight: 500;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
-
-.toast-fade-enter-active,
-.toast-fade-leave-active {
-  transition: all 0.3s ease;
-}
-
-.toast-fade-enter-from,
-.toast-fade-leave-to {
-  opacity: 0;
-  transform: translateX(20px);
 }
 </style>

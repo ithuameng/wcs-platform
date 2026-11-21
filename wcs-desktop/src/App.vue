@@ -40,8 +40,6 @@ import {
   KeyRound,
   LogOut,
   Ticket,
-  AlertCircle,
-  CheckCircle2,
   Loader2,
   Wrench,
   ChevronDown,
@@ -53,6 +51,8 @@ import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
 import RegisterCodeDialog from "@/components/RegisterCodeDialog.vue";
 import MenuConfigDrawer from "@/components/MenuConfigDrawer.vue";
 import Modal from "@/components/Modal.vue";
+import ToastHost from "@/components/ToastHost.vue";
+import { toast } from "@/composables/useToast";
 import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
 import PositionManage from "@/views/PositionManage.vue";
@@ -388,8 +388,6 @@ const pwdDialogOpen = ref(false);
 const pwdOld = ref("");
 const pwdNew = ref("");
 const pwdConfirm = ref("");
-const pwdError = ref("");
-const pwdSuccess = ref(false);
 const pwdLoading = ref(false);
 
 function openPwdDialog() {
@@ -397,38 +395,34 @@ function openPwdDialog() {
   pwdOld.value = "";
   pwdNew.value = "";
   pwdConfirm.value = "";
-  pwdError.value = "";
-  pwdSuccess.value = false;
   pwdDialogOpen.value = true;
 }
 
 async function submitChangePassword() {
   if (pwdLoading.value) return;
-  pwdError.value = "";
-  pwdSuccess.value = false;
   if (!pwdOld.value || !pwdNew.value || !pwdConfirm.value) {
-    pwdError.value = "请填写完整";
+    toast("error", "请填写完整");
     return;
   }
   if (pwdNew.value.length < 6 || pwdNew.value.length > 32) {
-    pwdError.value = "新密码长度需为 6~32 位";
+    toast("error", "新密码长度需为 6~32 位");
     return;
   }
   if (pwdNew.value !== pwdConfirm.value) {
-    pwdError.value = "两次输入的新密码不一致";
+    toast("error", "两次输入的新密码不一致");
     return;
   }
   if (pwdNew.value === pwdOld.value) {
-    pwdError.value = "新密码不能与旧密码相同";
+    toast("error", "新密码不能与旧密码相同");
     return;
   }
   pwdLoading.value = true;
   try {
     await apiChangePassword(pwdOld.value, pwdNew.value); // 成功后新 token 已在 api 内替换
-    pwdSuccess.value = true;
-    setTimeout(() => { pwdDialogOpen.value = false; }, 1200);
+    toast("success", "密码已修改");
+    pwdDialogOpen.value = false;
   } catch (e: any) {
-    pwdError.value = e?.response?.data?.message || e?.message || "修改失败，请稍后重试";
+    toast("error", e?.response?.data?.message || e?.message || "修改失败，请稍后重试");
   } finally {
     pwdLoading.value = false;
   }
@@ -1161,6 +1155,9 @@ onUnmounted(() => {
     <!-- 注册码弹框（仅 admin） -->
     <RegisterCodeDialog v-model:open="regCodeDialogOpen" />
 
+    <!-- 全局 Toast（登录页与主界面共用，统一右上角反馈） -->
+    <ToastHost />
+
     <!-- 修改密码弹框 -->
     <Modal v-model:open="pwdDialogOpen" :width="380">
       <template #title>
@@ -1180,14 +1177,6 @@ onUnmounted(() => {
           <span>确认新密码</span>
           <input v-model="pwdConfirm" type="password" autocomplete="new-password" placeholder="再次输入新密码" />
         </label>
-        <div v-if="pwdError" class="pwd-tip error">
-          <AlertCircle :size="14" />
-          <span>{{ pwdError }}</span>
-        </div>
-        <div v-if="pwdSuccess" class="pwd-tip ok">
-          <CheckCircle2 :size="14" />
-          <span>密码已修改</span>
-        </div>
         <div class="pwd-actions">
           <button type="button" class="pwd-btn ghost" @click="pwdDialogOpen = false">取消</button>
           <button type="button" class="pwd-btn primary" :disabled="pwdLoading" @click="submitChangePassword">
@@ -1535,24 +1524,7 @@ onUnmounted(() => {
   border-color: var(--primary);
   box-shadow: 0 0 0 2px var(--primary-soft);
 }
-.pwd-tip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-}
-.pwd-tip.error {
-  border: 1px solid var(--danger-soft);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-.pwd-tip.ok {
-  border: 1px solid var(--ok-soft, var(--border));
-  background: var(--ok-soft, var(--surface-2));
-  color: var(--ok, var(--primary));
-}
+
 .pwd-actions {
   display: flex;
   justify-content: flex-end;

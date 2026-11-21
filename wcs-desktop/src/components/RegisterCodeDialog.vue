@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, watch, onUnmounted } from "vue";
-import { AlertCircle, Check, Copy, Loader2, Ticket } from "lucide-vue-next";
+import { Check, Copy, Loader2, Ticket } from "lucide-vue-next";
 import Modal from "@/components/Modal.vue";
 import RefreshButton from "@/components/RefreshButton.vue";
+import { toast } from "@/composables/useToast";
 import {
   createRegisterCode,
   listRegisterCodes,
@@ -22,7 +23,6 @@ const TTL_OPTIONS = [
 const ttl = ref(1440);
 const creating = ref(false);
 const loading = ref(false);
-const error = ref("");
 const latest = ref<RegisterCodeItem | null>(null);
 const list = ref<RegisterCodeItem[]>([]);
 const copied = ref(false);
@@ -34,7 +34,6 @@ watch(
     if (!v) return;
     latest.value = null;
     copied.value = false;
-    error.value = "";
     load();
   }
 );
@@ -48,7 +47,7 @@ async function load() {
   try {
     list.value = await listRegisterCodes(20);
   } catch (e: any) {
-    error.value = e?.message || "加载注册码失败";
+    toast("error", e?.message || "加载注册码失败");
   } finally {
     loading.value = false;
   }
@@ -57,13 +56,12 @@ async function load() {
 async function generate() {
   if (creating.value) return;
   creating.value = true;
-  error.value = "";
   try {
     latest.value = await createRegisterCode(ttl.value);
     copied.value = false;
     await load();
   } catch (e: any) {
-    error.value = e?.message || "生成失败，请重试";
+    toast("error", e?.message || "生成失败，请重试");
   } finally {
     creating.value = false;
   }
@@ -149,11 +147,6 @@ function statusText(s: RegisterCodeItem["status"]) {
           </button>
         </div>
       </section>
-
-      <div v-if="error" class="rc-error">
-        <AlertCircle :size="14" />
-        <span>{{ error }}</span>
-      </div>
 
       <!-- 列表 -->
       <section class="rc-list">
@@ -334,19 +327,6 @@ function statusText(s: RegisterCodeItem["status"]) {
 .rc-copy.ok {
   border-color: var(--success, #16a34a);
   color: var(--success, #16a34a);
-}
-
-/* ===== 错误 ===== */
-.rc-error {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--danger-soft);
-  border-radius: var(--radius);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: 12.5px;
 }
 
 /* ===== 列表 ===== */

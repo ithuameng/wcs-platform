@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, watch } from "vue";
 import { Keyboard, RotateCcw, Check, X } from "lucide-vue-next";
 import Drawer from "./Drawer.vue";
+import { toast } from "@/composables/useToast";
 
 interface Props {
   open: boolean;
@@ -18,14 +19,6 @@ const STORAGE_KEY = "wcs-hotkey-mapping";
 const mapping = ref<Record<string, string>>({});
 const editingKey = ref<string | null>(null);
 const recording = ref(false);
-const toastMsg = ref("");
-let toastTimer: ReturnType<typeof setTimeout> | null = null;
-
-function showToast(msg: string) {
-  toastMsg.value = msg;
-  if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastMsg.value = ""; }, 2000);
-}
 
 const allHotkeys = computed(() => {
   return props.pages.map((p) => ({
@@ -55,13 +48,13 @@ function saveMapping() {
 function resetToDefault() {
   mapping.value = {};
   saveMapping();
-  showToast("已清除全部快捷键");
+  toast("success", "已清除全部快捷键");
 }
 
 function onDone() {
   emit("update:open", false);
   setTimeout(() => {
-    showToast("快捷键配置已保存");
+    toast("success", "快捷键配置已保存");
   }, 300);
 }
 
@@ -219,16 +212,6 @@ onMounted(() => {
       </button>
     </template>
   </Drawer>
-
-  <!-- Toast -->
-  <Teleport to="body">
-    <Transition name="toast-fade">
-      <div v-if="toastMsg" class="hotkey-toast">
-        <Check :size="14" />
-        {{ toastMsg }}
-      </div>
-    </Transition>
-  </Teleport>
 </template>
 
 <style scoped>
@@ -393,34 +376,5 @@ onMounted(() => {
 
 .btn-mini.ghost:hover {
   background: var(--surface-2);
-}
-
-/* Toast */
-.hotkey-toast {
-  position: fixed;
-  top: 80px;
-  right: 24px;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  background: var(--success);
-  color: #fff;
-  border-radius: var(--radius);
-  font-size: 13px;
-  font-weight: 500;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-}
-
-.toast-fade-enter-active,
-.toast-fade-leave-active {
-  transition: all 0.3s ease;
-}
-
-.toast-fade-enter-from,
-.toast-fade-leave-to {
-  opacity: 0;
-  transform: translateX(20px);
 }
 </style>

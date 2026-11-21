@@ -5,7 +5,6 @@ import {
   User,
   Lock,
   KeyRound,
-  AlertCircle,
   ArrowRight,
   Workflow,
   Route,
@@ -14,6 +13,8 @@ import {
 } from "lucide-vue-next";
 import { login, register } from "@/api/auth";
 import WcsLogo from "@/components/WcsLogo.vue";
+// ToastHost 挂载在 App.vue 根层，登录页与主界面共用同一右上角反馈通道
+import { toast } from "@/composables/useToast";
 
 const emit = defineEmits<{ (e: "done"): void }>();
 const year = new Date().getFullYear();
@@ -25,7 +26,6 @@ const username = ref(savedUsername);
 const password = ref("");
 /** 只有勾选过"记住用户名"才允许带出用户名 */
 const remember = ref(!!savedUsername);
-const error = ref("");
 const loading = ref(false);
 
 /**
@@ -58,31 +58,29 @@ const regDisplayName = ref("");
 const regPassword = ref("");
 const regPassword2 = ref("");
 const regCode = ref("");
-const regError = ref("");
 const regLoading = ref(false);
 
 async function submitRegister() {
   if (regLoading.value) return;
-  regError.value = "";
   const name = regUsername.value.trim();
   if (!name || !regPassword.value || !regPassword2.value) {
-    regError.value = "请填写用户名和密码";
+    toast("error", "请填写用户名和密码");
     return;
   }
   if (name.length < 3 || name.length > 32 || !/^[a-zA-Z0-9_]+$/.test(name)) {
-    regError.value = "用户名需为 3~32 位字母、数字或下划线";
+    toast("error", "用户名需为 3~32 位字母、数字或下划线");
     return;
   }
   if (regPassword.value.length < 6 || regPassword.value.length > 32) {
-    regError.value = "密码长度需为 6~32 位";
+    toast("error", "密码长度需为 6~32 位");
     return;
   }
   if (regPassword.value !== regPassword2.value) {
-    regError.value = "两次输入的密码不一致";
+    toast("error", "两次输入的密码不一致");
     return;
   }
   if (!regCode.value.trim()) {
-    regError.value = "请输入注册码";
+    toast("error", "请输入注册码");
     return;
   }
   regLoading.value = true;
@@ -91,9 +89,10 @@ async function submitRegister() {
     regPassword.value = "";
     regPassword2.value = "";
     regCode.value = "";
+    toast("success", "注册成功，已自动登录");
     emit("done");
   } catch (e: any) {
-    regError.value = e?.response?.data?.message || e?.message || "注册失败，请稍后重试";
+    toast("error", e?.response?.data?.message || e?.message || "注册失败，请稍后重试");
   } finally {
     regLoading.value = false;
   }
@@ -161,8 +160,6 @@ function syncCardHeight(animated: boolean) {
 function switchMode(m: "login" | "register") {
   if (m === mode.value) return;
   mode.value = m;
-  error.value = "";
-  regError.value = "";
   applyInert();
   // 翻转窗口期内冻结 ResizeObserver 的高度跟随
   flippingUntil = performance.now() + FLIP_MS + 80;
@@ -216,9 +213,8 @@ const capabilities = [
 
 async function submit() {
   if (loading.value) return;
-  error.value = "";
   if (!username.value.trim() || !password.value) {
-    error.value = "请输入用户名和密码";
+    toast("error", "请输入用户名和密码");
     return;
   }
   loading.value = true;
@@ -232,7 +228,7 @@ async function submit() {
     password.value = "";
     emit("done");
   } catch (e: any) {
-    error.value = e?.response?.data?.message || e?.message || "登录失败，请稍后重试";
+    toast("error", e?.response?.data?.message || e?.message || "登录失败，请稍后重试");
   } finally {
     loading.value = false;
   }
@@ -328,11 +324,6 @@ async function submit() {
                         />
                       </div>
                     </label>
-
-                    <div v-if="error" class="login-error" role="alert">
-                      <AlertCircle :size="14" />
-                      <span>{{ error }}</span>
-                    </div>
 
                     <label class="remember-row">
                       <input v-model="remember" type="checkbox" class="remember-box" />
@@ -435,11 +426,6 @@ async function submit() {
                       </div>
                       <p class="code-hint"><KeyRound :size="12" /> 注册码由管理员生成，一次性有效</p>
                     </label>
-
-                    <div v-if="regError" class="login-error" role="alert">
-                      <AlertCircle :size="14" />
-                      <span>{{ regError }}</span>
-                    </div>
 
                     <button type="submit" class="submit-btn" :disabled="regLoading">
                       <Loader2 v-if="regLoading" :size="16" class="spin" />
@@ -805,24 +791,6 @@ form {
   cursor: pointer;
 }
 
-.login-error {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  margin-bottom: 12px;
-  border: 1px solid var(--danger-soft);
-  border-radius: var(--radius);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: 12.5px;
-  animation: error-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@keyframes error-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: none; }
-}
-
 .remember-row {
   display: flex;
   align-items: center;
@@ -1025,8 +993,7 @@ form {
 /* ============ 动效降级 ============ */
 @media (prefers-reduced-motion: reduce) {
   .split,
-  .card,
-  .login-error {
+  .card {
     animation: none;
   }
   .submit-btn,
