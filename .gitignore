@@ -97,3 +97,12 @@ yarn.lock
 __pycache__/
 *.pyc
 /tools/diagnose/reports/
+
+######################################################################
+# wcs-desktop Electron 桌面打包产物
+# （dist/、node_modules/ 已被上方通配规则覆盖；build/icon.svg 与
+#   build/icon.png 是图标源文件，需要保留提交，勿加 build/ 排除）
+/wcs-desktop/release/
+/wcs-desktop/dist-new/
+*.tsbuildinfo
+*.blockmap

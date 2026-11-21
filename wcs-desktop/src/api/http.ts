@@ -13,13 +13,34 @@ export function clearAuth() {
   window.dispatchEvent(new CustomEvent("wcs-auth-expired"));
 }
 
+/**
+ * 后端 API 基地址（动态读取，每个请求生效）：
+ * - 浏览器部署：默认空（同源 /api，由 dev proxy 或反代转发）
+ * - 桌面端（Electron）：preload 注入 window.WCS_BACKEND_URL（如 http://192.168.1.10:12000）
+ * - 可被 localStorage "wcs-backend" 覆盖（桌面端无需改代码即可切换后端）
+ */
+export function getApiBase(): string {
+  if (typeof window === "undefined") return "/api";
+  const injected = (window as any).WCS_BACKEND_URL as string | undefined;
+  const stored = localStorage.getItem("wcs-backend");
+  const origin = (stored || injected || "").replace(/\/+$/, "");
+  return origin ? `${origin}/api` : "/api";
+}
+
+/** 后端 origin（不含 /api），用于 /actuator 等非 /api 路径 */
+export function getBackendOrigin(): string {
+  const base = getApiBase();
+  return base === "/api" ? "" : base.slice(0, -4);
+}
+
 const http = axios.create({
   baseURL: "/api",
   timeout: 15000,
 });
 
-// 请求拦截：携带 JWT
+// 请求拦截：携带 JWT + 应用后端基地址（桌面端指向独立后端地址）
 http.interceptors.request.use((cfg) => {
+  cfg.baseURL = getApiBase();
   const t = getToken();
   if (t) {
     cfg.headers.Authorization = `Bearer ${t}`;

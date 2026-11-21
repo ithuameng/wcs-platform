@@ -3,6 +3,8 @@ import vue from "@vitejs/plugin-vue";
 import { fileURLToPath, URL } from "node:url";
 
 export default defineConfig({
+  // 相对路径 base：桌面端（Electron）以 file:// 加载 index.html 时资源必须走相对路径
+  base: "./",
   plugins: [vue()],
   resolve: {
     alias: {

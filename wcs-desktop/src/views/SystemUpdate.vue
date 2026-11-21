@@ -162,7 +162,7 @@ import {
   Terminal,
 } from "lucide-vue-next";
 import RefreshButton from "@/components/RefreshButton.vue";
-import http, { unwrap } from "@/api/http";
+import http, { unwrap, getBackendOrigin } from "@/api/http";
 
 const emit = defineEmits<{
   (e: "busy", value: boolean): void;
@@ -315,7 +315,7 @@ function startWaitRestart() {
 async function checkHealth() {
   waitSeconds.value += 2;
   try {
-    const r = await fetch("/actuator/health", { cache: "no-store" });
+    const r = await fetch(`${getBackendOrigin()}/actuator/health`, { cache: "no-store" });
     if (r.ok) {
       const data = await r.json();
       if (data?.status === "UP") {
