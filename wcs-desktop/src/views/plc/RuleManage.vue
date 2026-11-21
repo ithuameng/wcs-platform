@@ -742,7 +742,7 @@ function formatTime(t?: string | null): string {
                     <button class="op op-danger" @click="onDeleteCond(c)"><Trash2 :size="13" /></button>
                   </td>
                 </tr>
-                <tr v-if="!conditions.length && !condLoading"><td colspan="8" class="empty-mini">暂无条件（空条件规则恒为真）</td></tr>
+                <tr v-if="!conditions.length && !condLoading"><td colspan="8"><EmptyState size="sm" title="暂无条件（空条件规则恒为真）" /></td></tr>
               </tbody>
             </table>
           </div>
@@ -770,7 +770,7 @@ function formatTime(t?: string | null): string {
                     <button class="op op-danger" @click="onDeleteWrite(w)"><Trash2 :size="13" /></button>
                   </td>
                 </tr>
-                <tr v-if="!writes.length && !writeLoading"><td colspan="7" class="empty-mini">暂无写回动作</td></tr>
+                <tr v-if="!writes.length && !writeLoading"><td colspan="7"><EmptyState size="sm" title="暂无写回动作" /></td></tr>
               </tbody>
             </table>
           </div>
@@ -795,17 +795,13 @@ function formatTime(t?: string | null): string {
               </div>
             </div>
             <div class="hist-chart-wrap">
-              <div v-if="chartLoading" class="empty-mini" style="padding:24px 0;">加载中...</div>
+              <div v-if="chartLoading" class="loading-note">加载中...</div>
               <v-chart v-else-if="chartOption" class="hist-chart" :option="chartOption" autoresize @click="onChartClick" />
-              <div v-else class="empty-mini" style="padding:24px 0;">
-                <p>该时间范围内没有状态变化记录</p>
-              </div>
+              <EmptyState v-else size="sm" title="该时间范围内没有状态变化记录" />
             </div>
           </div>
         </template>
-        <div v-else class="empty-mini pad">
-          <p>选择左侧规则查看条件与写回动作</p>
-        </div>
+        <EmptyState v-else size="sm" class="panel-empty" title="选择左侧规则查看条件与写回动作" />
       </div>
     </div>
 
@@ -1202,15 +1198,8 @@ function formatTime(t?: string | null): string {
   background: var(--primary-soft); color: var(--primary-600);
   white-space: nowrap;
 }
-.empty-mini {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  color: var(--text-muted); font-size: 13px; padding: 20px 0; text-align: center;
-}
-.empty-mini p { margin: 0; }
-/* 面板空状态：占满面板高度并居中 */
-.empty-mini.pad { flex: 1; min-height: 320px; padding: 24px 16px; }
-/* 子表空提示：单元格内垂直居中 */
-td.empty-mini { vertical-align: middle; min-height: 160px; }
+.panel-empty { flex: 1; min-height: 320px; }
+.loading-note { padding: 24px 0; text-align: center; color: var(--text-muted); font-size: 13px; }
 
 .eval-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .eval-captured { margin-bottom: 12px; }

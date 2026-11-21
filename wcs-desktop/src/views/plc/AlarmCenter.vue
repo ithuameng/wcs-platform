@@ -17,6 +17,7 @@ import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import RefreshButton from "@/components/RefreshButton.vue";
 import Pagination from "@/components/Pagination.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 
@@ -287,9 +288,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           </tr>
           <tr v-if="!active.length">
             <td colspan="10" class="empty-cell">
-              <div class="empty-box">
-                <p>当前没有活动告警，一切正常</p>
-              </div>
+              <EmptyState class="tbl-empty" title="当前没有活动告警，一切正常" />
             </td>
           </tr>
         </tbody>
@@ -342,9 +341,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           </tr>
           <tr v-if="!history.length">
             <td colspan="12" class="empty-cell">
-              <div class="empty-box">
-                <p>暂无符合条件的告警记录</p>
-              </div>
+              <EmptyState class="tbl-empty" title="暂无符合条件的告警记录" />
             </td>
           </tr>
         </tbody>
@@ -498,18 +495,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
 .btn-sm { padding: 4px 10px; font-size: 12.5px; }
 
 .empty-cell { padding: 0; }
-.empty-box {
-  min-height: 240px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--text-muted);
-  font-size: 13px;
-  text-align: center;
-}
-.empty-box p { margin: 0; }
+.tbl-empty { min-height: 240px; }
 
 .form-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 5px; }

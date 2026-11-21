@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import CopyCode from "@/components/CopyCode.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import {
   Search,
   XCircle,
@@ -499,10 +500,12 @@ function progressPct(t: TaskPlan) {
     <div class="body">
       <!-- 任务列表 -->
       <div class="tasks">
-        <div v-if="!filteredTasks.length" class="empty card">
-          {{ tasks.length ? "没有符合筛选条件的任务" : "当前没有活跃任务" }}
-          <p v-if="tasks.length" class="empty-h">试试调整筛选条件或关键字</p>
-        </div>
+        <EmptyState
+          v-if="!filteredTasks.length"
+          class="card list-empty"
+          :title="tasks.length ? '没有符合筛选条件的任务' : '当前没有活跃任务'"
+          :hint="tasks.length ? '试试调整筛选条件或关键字' : ''"
+        />
 
         <div
           v-for="t in filteredTasks"
@@ -884,9 +887,11 @@ function progressPct(t: TaskPlan) {
               </div>
 
               <!-- 无任务 -->
-              <div v-if="!agvDetail.executingStep && !agvDetail.pendingSteps.length && !agvDetail.failedSteps.length" class="agv-empty">
-                当前无关联活跃任务
-              </div>
+              <EmptyState
+                v-if="!agvDetail.executingStep && !agvDetail.pendingSteps.length && !agvDetail.failedSteps.length"
+                size="sm"
+                title="当前无关联活跃任务"
+              />
             </div>
           </div>
         </div>
@@ -1034,19 +1039,10 @@ function progressPct(t: TaskPlan) {
   background: var(--text-muted);
 }
 
-.empty {
+.list-empty {
   flex: 1;
   min-height: 320px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--text-muted);
 }
-.empty p { margin: 0; }
-.empty .empty-t { font-size: 13.5px; font-weight: 600; color: var(--text-2); }
-.empty .empty-h { font-size: 12px; color: var(--text-muted); }
 
 /* ===== 任务卡片 ===== */
 .task {
@@ -1697,13 +1693,6 @@ function progressPct(t: TaskPlan) {
   border-radius: var(--radius-sm);
   line-height: 1.4;
 }
-.agv-empty {
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 13px;
-  padding: 20px 0;
-}
-
 /* 语义徽章统一走全局 style.css 的 .badge / .badge-*（含 1px 同色描边） */
 /* ===== 移动端适配 ===== */
 @media (max-width: 900px) {

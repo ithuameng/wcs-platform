@@ -392,14 +392,10 @@ function totalDiffCount(): number {
                 </tr>
               </tbody>
             </table>
-            <div v-else class="empty-mini pad">
-              <p>暂无物模型点，点击「添加点」开始配置</p>
-            </div>
+            <EmptyState v-else size="sm" class="panel-empty" title="暂无物模型点，点击「添加点」开始配置" />
           </div>
         </template>
-        <div v-else class="empty-mini pad">
-          <p>请选择左侧产品模板，编辑其物模型点表</p>
-        </div>
+        <EmptyState v-else size="sm" class="panel-empty" title="请选择左侧产品模板，编辑其物模型点表" />
       </div>
     </div>
 
@@ -512,9 +508,7 @@ function totalDiffCount(): number {
           </div>
         </div>
 
-        <div v-if="!diff.devices.length" class="empty-mini pad">
-          <p>暂无继承该产品的设备</p>
-        </div>
+        <EmptyState v-if="!diff.devices.length" size="sm" title="暂无继承该产品的设备" />
       </template>
       <template #footer>
         <button class="btn" @click="diffOpen = false">关闭</button>
@@ -616,13 +610,7 @@ function totalDiffCount(): number {
 .op:hover { border-color: var(--primary); color: var(--primary); }
 .op-danger:hover { border-color: var(--danger); color: var(--danger); }
 
-.empty-mini {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  color: var(--text-muted); font-size: 13px; padding: 24px 0; text-align: center;
-}
-.empty-mini p { margin: 0; }
-/* 面板空状态：占满面板高度并居中 */
-.empty-mini.pad { flex: 1; min-height: 320px; padding: 24px 16px; }
+.panel-empty { flex: 1; min-height: 320px; }
 
 /* 物模型 */
 .main { display: flex; flex-direction: column; overflow: hidden; }

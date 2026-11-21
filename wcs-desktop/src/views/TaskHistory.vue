@@ -422,7 +422,7 @@ onMounted(refresh);
               </tr>
             </template>
             <tr v-if="detail.steps.length === 0">
-              <td colspan="8" class="empty">无步骤记录</td>
+              <td colspan="8" class="empty"><EmptyState size="sm" title="无步骤记录" /></td>
             </tr>
           </tbody>
         </table>

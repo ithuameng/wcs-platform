@@ -142,9 +142,7 @@
         </div>
       </div>
 
-      <div v-else-if="filteredRecords.length === 0" class="empty-state">
-        暂无区域类型
-      </div>
+      <EmptyState v-else-if="filteredRecords.length === 0" class="trace-empty" title="暂无策略执行记录" />
 
       <div v-else class="records-list">
         <div
@@ -358,6 +356,7 @@ import {
 } from "lucide-vue-next";
 import http from "@/api/http";
 import ToastHost from "@/components/ToastHost.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 
 interface TraceRecord {
@@ -991,27 +990,10 @@ onUnmounted(() => {
   100% { background-position: -200% 0; }
 }
 
-/* Empty State：flex:1 撑满剩余空间，内容在区域内水平垂直居中 */
-.empty-state {
+/* Empty State：flex:1 撑满剩余空间（基础排版走全局 .empty-state / EmptyState 组件） */
+.trace-empty {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   padding: 48px 16px;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.empty-state h3 {
-  margin: 0 0 6px;
-  font-size: 14px;
-  color: var(--text);
-}
-
-.empty-state p {
-  margin: 0;
-  font-size: 12px;
 }
 
 /* Record Card */

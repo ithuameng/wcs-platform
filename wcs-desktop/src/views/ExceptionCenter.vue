@@ -384,7 +384,7 @@ function formatTime(raw: string | null) {
                     <span v-if="resolving === a.action" class="ac-executing">执行中…</span>
                   </button>
 
-                  <div v-if="actions.length === 0" class="dim">没有可用的处置动作</div>
+                  <EmptyState v-if="actions.length === 0" size="sm" title="没有可用的处置动作" />
                 </div>
                 <div class="hint">
                   处置动作由后端 SPI 注册，新增处置方式无需改本页面。「就地落位」需现场确认货物已在目标位。

@@ -29,6 +29,7 @@ import {
   UnlockKeyhole,
 } from "lucide-vue-next";
 import SearchInput from "@/components/SearchInput.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv, getOrderPool, cancelPoolOrder as apiCancelPoolOrder, lockLocation, releaseLocationLocks, getLocationLocks, releaseLocationLock } from "@/api/ops";
 import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus, PooledOrder, OrderStatus, LocationLockRecord } from "@/types";
 import { POSITION_STATE_TEXT, ZONE_OPTIONS, ORDER_STATUS_TEXT, LOCATION_LOCK_TYPE_OPTIONS, LOCK_RELEASE_MODE_OPTIONS } from "@/types";
@@ -1758,9 +1759,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="positions.length === 0" class="empty-state">
-        暂无库位数据，请先导入库位信息
-      </div>
+      <EmptyState v-if="positions.length === 0" class="grid-empty" title="暂无库位数据" hint="请先导入库位信息" />
     </div>
 
     <!-- 详情抽屉 -->
@@ -3367,19 +3366,13 @@ onBeforeUnmount(() => {
 .zone-bd-sample.orb { border-color: var(--info); }
 .zone-bd-sample.dock { border-color: var(--accent); }
 .zone-bd-sample.abnormal { border-color: var(--danger); }
-.empty-state {
+.grid-empty {
   width: 100%;
-  padding: 40px;
-  text-align: center;
-  color: var(--text-muted);
   background: var(--surface);
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius);
   flex: 1;
   min-height: 320px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 /* 状态文字色 */

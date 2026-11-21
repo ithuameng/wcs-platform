@@ -158,14 +158,14 @@
       <div class="tab-content">
         <div v-if="detailTab === 'payload'">
           <pre v-if="payloadJson" class="code-block">{{ payloadJson }}</pre>
-          <div v-else class="empty-sm">无请求体数据</div>
+          <EmptyState v-else size="sm" title="无请求体数据" />
           <button v-if="payloadJson" class="btn btn-sm btn-ghost" @click="copyText(payloadJson)">
             <component :is="copied ? Check : Copy" :size="13" /> {{ copied ? '已复制' : '复制' }}
           </button>
         </div>
         <div v-if="detailTab === 'error'">
           <pre v-if="detailRow?.lastError" class="code-block code-block-err">{{ detailRow?.lastError }}</pre>
-          <div v-else class="empty-sm">无错误信息</div>
+          <EmptyState v-else size="sm" title="无错误信息" />
         </div>
       </div>
     </Drawer>
@@ -567,15 +567,6 @@ onMounted(fetchData);
 .btn-icon-primary { color: var(--primary); }
 .btn-icon:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.empty {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-  font-size: 14px;
-}
-
 .meta-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -627,7 +618,6 @@ onMounted(fetchData);
   border: 1px solid var(--border);
 }
 .code-block-err { background: #7f1d1d; color: #fca5a5; }
-.empty-sm { padding: 30px 0; text-align: center; color: var(--text-muted); font-size: 13px; }
 
 .date-range {
   display: flex;

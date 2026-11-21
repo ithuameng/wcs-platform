@@ -6,6 +6,7 @@ import type { OrderPoolSnapshot, PooledOrder, OrderStatus } from "@/types";
 import { ORDER_STATUS_TEXT, ORDER_STATUS_ORDER } from "@/types";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 
@@ -679,11 +680,9 @@ function onClear() {
               </tbody>
             </table>
 
-            <div v-else class="empty">
-              <div v-if="hasFilter">没有符合筛选条件的订单</div>
-              <div v-else>蓄单池当前为空</div>
+            <EmptyState v-else class="pool-empty" :title="hasFilter ? '没有符合筛选条件的订单' : '蓄单池当前为空'">
               <button v-if="hasFilter" class="btn-mini" @click="resetFilter">清除筛选</button>
-            </div>
+            </EmptyState>
           </div>
         </div>
       </section>
@@ -1294,15 +1293,8 @@ function onClear() {
 }
 
 /* 空状态 */
-.empty {
+.pool-empty {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--text-muted);
-  font-size: 13px;
 }
 
 /* 侧栏卡片 */

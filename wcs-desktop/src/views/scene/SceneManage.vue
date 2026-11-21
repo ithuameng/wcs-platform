@@ -40,6 +40,7 @@ import { toast } from "@/composables/useToast";
 import { confirm, useConfirm } from "@/composables/useConfirm";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import EmptyState from "@/components/EmptyState.vue";
 import DropdownSelect from "@/components/DropdownSelect.vue";
 import { ZONE_OPTIONS, POSITION_STATE_OPTIONS, POSITION_STATE_TEXT } from "@/types";
 import {
@@ -942,10 +943,12 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-if="!scenes.length" class="empty-box">
-        <p>还没有任何场景</p>
-        <p class="hint">点击右上角「新建场景」，创建第一个场景配置</p>
-      </div>
+      <EmptyState
+        v-if="!scenes.length"
+        class="scene-empty"
+        title="还没有任何场景"
+        hint="点击右上角「新建场景」，创建第一个场景配置"
+      />
     </template>
 
     <!-- ===== 详情 / 编辑 ===== -->
@@ -1744,13 +1747,12 @@ export default { name: "SceneManage" };
 }
 .dot-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--text-muted); opacity: 0.3; }
 
-.empty-box {
-  min-height: 260px; border: 2px dashed var(--border); border-radius: var(--radius-lg);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  color: var(--text-muted); text-align: center; background: var(--surface);
+.scene-empty {
+  min-height: 260px;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
-.empty-box p { margin: 0; }
-.empty-box .hint { font-size: 12px; }
 
 /* ===== 详情 ===== */
 .detail-layout { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 18px; align-items: start; }
