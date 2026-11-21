@@ -24,6 +24,8 @@ import {
   ArrowDownLeft,
   ArrowRightLeft,
   Send,
+  Route,
+  Waypoints,
   ChevronRight,
   LockKeyhole,
   UnlockKeyhole,
@@ -643,11 +645,11 @@ const ctxTaskItems: CtxTaskItem[] = [
   { type: "OUTBOUND", label: "出库任务", desc: "从该库位出库，可指定目标位", icon: ArrowUpRight, cls: "out" },
   { type: "INBOUND", label: "入库任务", desc: "从该库位入库到目标位", icon: ArrowDownLeft, cls: "in" },
   { type: "MOVE", label: "移库任务", desc: "从该库位移到另一库位", icon: ArrowRightLeft, cls: "move" },
-  { type: "P2P", label: "点对点搬运", desc: "指定车辆，从该库位搬到另一库位", icon: Send, cls: "p2p" },
-  { type: "MULTI_POINT", label: "多点搬运", desc: "依次选点，拆分为多段连续搬运", icon: ArrowRightLeft, cls: "move" },
   { type: "AGV_MOVE", label: "移动", desc: "空车移动到该点位，不动库位账", icon: Navigation, cls: "prim-move", primitive: true },
   { type: "AGV_LOAD", label: "取货", desc: "指定车辆到该位取货（须有货）", icon: PackageOpen, cls: "prim-load", primitive: true },
   { type: "AGV_UNLOAD", label: "卸货", desc: "车上货卸到该位（须空闲）", icon: PackagePlus, cls: "prim-unload", primitive: true },
+  { type: "P2P", label: "点对点搬运", desc: "指定车辆，从该库位搬到另一库位", icon: Route, cls: "prim-p2p", primitive: true },
+  { type: "MULTI_POINT", label: "多点搬运", desc: "依次选点，拆分为多段连续搬运", icon: Waypoints, cls: "prim-multi", primitive: true },
 ];
 const CTX_RECENT_KEY = "wcs-ctx-recent-tasks";
 const ctxRecent = ref<string[]>([]);
@@ -2880,11 +2882,7 @@ onBeforeUnmount(() => {
   border-color: rgba(59, 130, 246, 0.25);
   background: rgba(59, 130, 246, 0.06);
 }
-.ctx-menu-item.ctx-task.p2p:hover {
-  border-color: rgba(139, 92, 246, 0.25);
-  background: rgba(139, 92, 246, 0.06);
-}
-/* 车辆原语 hover：移动=青、取货=琥珀、卸货=紫 */
+/* 车辆原语 hover：移动=青、取货=琥珀、卸货=紫、点对点=靛蓝、多点=玫红 */
 .ctx-menu-item.ctx-task.prim-move:hover {
   border-color: rgba(6, 182, 212, 0.25);
   background: rgba(6, 182, 212, 0.06);
@@ -2896,6 +2894,14 @@ onBeforeUnmount(() => {
 .ctx-menu-item.ctx-task.prim-unload:hover {
   border-color: rgba(168, 85, 247, 0.25);
   background: rgba(168, 85, 247, 0.06);
+}
+.ctx-menu-item.ctx-task.prim-p2p:hover {
+  border-color: rgba(99, 102, 241, 0.25);
+  background: rgba(99, 102, 241, 0.06);
+}
+.ctx-menu-item.ctx-task.prim-multi:hover {
+  border-color: rgba(244, 63, 94, 0.25);
+  background: rgba(244, 63, 94, 0.06);
 }
 /* 原语入口按格子状态预校验：状态不符时禁用并弱化 */
 .ctx-menu-item.ctx-task:disabled {
@@ -2936,22 +2942,11 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
-/* 快捷创建图标 */
-.ctx-task.out .ctx-task-icon {
-  background: rgba(245, 158, 11, 0.12);
-  color: #fbbf24;
-}
-.ctx-task.in .ctx-task-icon {
-  background: rgba(16, 185, 129, 0.12);
-  color: #6ee7b7;
-}
-.ctx-task.move .ctx-task-icon {
-  background: rgba(59, 130, 246, 0.12);
-  color: #93c5fd;
-}
-.ctx-task.p2p .ctx-task-icon {
-  background: rgba(139, 92, 246, 0.12);
-  color: #c4b5fd;
+/* 任务图标统一风格：颜色跟随主题文字色（浅色主题=深色图标，深色主题=浅色图标），
+   不再按任务类型着色；底托用中性 surface-3，两套主题下都自然 */
+.ctx-task .ctx-task-icon {
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 /* 状态修改图标：与网格中格子内的状态图标保持一致 */
