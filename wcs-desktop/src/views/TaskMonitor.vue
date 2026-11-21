@@ -324,19 +324,27 @@ async function onPickup(s: TaskStep) {
 }
 async function onComplete(s: TaskStep) {
   const isFailed = s.status === "FAILED" || s.status === "SUSPENDED";
-  // 强制完成按取货状态分流：已取货只动目标位，未取货会一并处理源位
   const failMsg = `步骤 ${s.stepId} 当前为异常状态\n原因：${s.failReason || "未知原因"}\n\n`;
-  const pickupMsg = s.pickupCompleted
-    ? "该步取货已完成，强制完成将：\n· 更新目标位状态\n· 转移托盘码\n· 源位保持取货后结果不变"
-    : "该步取货未完成，强制完成会同时按取货完成处理源位：\n· 释放源位\n· 完成时转移托盘码\n\n⚠ 若 AGV 实际未送达，请改用「重试」";
-  const message = isFailed
-    ? `${failMsg}${pickupMsg}`
-    : `确认手动完成步骤 ${s.stepId}？`;
+  // 弹窗详情按步骤种类分流：车辆步骤的源位/托盘处理语义不适用于 SIGNAL_WAIT 等非车辆步骤
+  let detail: string;
+  if (isNonVehicle(s)) {
+    detail = isFailed
+      ? "非车辆步骤人工放行：\n· 跳过信号等待，直接完成该步并推进任务\n· 不涉及源位释放与托盘码转移"
+      : "确认手动完成该步骤并推进任务？";
+  } else {
+    // 强制完成按取货状态分流：已取货只动目标位，未取货会一并处理源位
+    detail = !isFailed
+      ? "确认手动完成该步骤？"
+      : s.pickupCompleted
+        ? "该步取货已完成，强制完成将：\n· 更新目标位状态\n· 转移托盘码\n· 源位保持取货后结果不变"
+        : "该步取货未完成，强制完成会同时按取货完成处理源位：\n· 释放源位\n· 完成时转移托盘码\n\n⚠ 若 AGV 实际未送达，请改用「重试」";
+  }
+  const message = isFailed ? `${failMsg}${detail}` : detail;
   const ok = await confirm({
     title: isFailed ? "强制完成异常步骤" : "手动完成",
     message,
     danger: true,
-    confirmText: isFailed ? "确认强制完成" : "确认完成",
+    confirmText: isFailed ? (isNonVehicle(s) ? "确认放行" : "确认强制完成") : "确认完成",
   });
   if (!ok) return;
   runOp("complete", s.stepId, () => completeStep(s.stepId));
@@ -693,7 +701,13 @@ function progressPct(t: TaskPlan) {
                         v-if="s.status === 'FAILED' || s.status === 'SUSPENDED'"
                         class="btn btn-retry"
                         :disabled="isPending('retry', s.stepId)"
-                        :title="s.status === 'SUSPENDED' ? '确认车没动过时重发（新 stepId 重投，旧回调自动作废）' : ''"
+                        :title="
+                          s.status === 'SUSPENDED'
+                            ? isNonVehicle(s)
+                              ? '重新投递该步骤（新 stepId 重投，旧的等待自动作废）'
+                              : '确认车没动过时重发（新 stepId 重投，旧回调自动作废）'
+                            : ''
+                        "
                         @click="onRetry(s)"
                       >
                         <RotateCcw :size="14" /> 重试
