@@ -67,7 +67,7 @@ public class SignalLinkedOutboundStrategy implements OrchestrationStrategy {
     private String waitExpect;
 
     /** 信号等待超时（ISO-8601 时长，SIGNAL_WAIT 强制必填） */
-    @Value("${wcs.signal-link.wait-timeout:PT10M}")
+    @Value("${wcs.signal-link.wait-timeout:PT1M}")
     private String waitTimeout;
 
     /** PLC 写入点位：确认/放行指令 */
