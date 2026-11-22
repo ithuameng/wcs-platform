@@ -395,7 +395,7 @@ onMounted(refresh);
               <th>目标位</th>
               <th>状态</th>
               <th>AGV</th>
-              <th>失败原因</th>
+              <th class="fail-col">失败原因</th>
               <th>请求/响应</th>
             </tr>
           </thead>
@@ -423,7 +423,7 @@ onMounted(refresh);
                   </span>
                 </td>
                 <td class="mono dim">{{ st.assignedAgvId || "—" }}</td>
-                <td class="fail-cell">{{ st.failReason || "—" }}</td>
+                <td class="fail-cell fail-col" :title="st.failReason || undefined">{{ st.failReason || "—" }}</td>
                 <td>
                   <button
                     v-if="st.requestData || st.responseData || st.stepConfig"
@@ -789,6 +789,17 @@ onMounted(refresh);
 }
 .fail-cell {
   color: var(--danger);
+}
+/* 失败原因列固定宽度，超出部分省略号显示，悬停 title 查看全文 */
+.steps-table th.fail-col,
+.steps-table td.fail-col {
+  width: 180px;
+  min-width: 180px;
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
 }
 .raw-toggle-btn {
   display: inline-flex;
