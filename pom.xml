@@ -25,6 +25,7 @@
         <java.version>17</java.version>
         <s7.version>2.1</s7.version>
         <iot.version>1.5.3</iot.version>
+        <milo.version>0.6.15</milo.version>
         <mybatis-plus.version>3.5.13</mybatis-plus.version>
         <hutool.version>5.8.47</hutool.version>
         <httpclient.version>4.5.14</httpclient.version>
@@ -128,6 +129,12 @@
                 <groupId>com.github.xingshuangs</groupId>
                 <artifactId>iot-communication</artifactId>
                 <version>${iot.version}</version>
+            </dependency>
+            <!-- OPC UA 客户端（Eclipse Milo） -->
+            <dependency>
+                <groupId>org.eclipse.milo</groupId>
+                <artifactId>sdk-client</artifactId>
+                <version>${milo.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

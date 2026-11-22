@@ -45,6 +45,7 @@ public class PlcController {
     private final PlcDeviceStatsService statsService;
     private final S7ConnectionManager connectionManager;
     private final ModbusConnectionManager modbusConnectionManager;
+    private final com.warehouse.wcs.plc.opcua.OpcUaConnectionManager opcUaConnectionManager;
     private final PlcIoRouter ioRouter;
     private final PlcLatestValueCache valueCache;
 
@@ -54,6 +55,7 @@ public class PlcController {
                          PlcDeviceStatsService statsService,
                          S7ConnectionManager connectionManager,
                          ModbusConnectionManager modbusConnectionManager,
+                         com.warehouse.wcs.plc.opcua.OpcUaConnectionManager opcUaConnectionManager,
                          PlcIoRouter ioRouter,
                          PlcLatestValueCache valueCache) {
         this.deviceService = deviceService;
@@ -62,6 +64,7 @@ public class PlcController {
         this.statsService = statsService;
         this.connectionManager = connectionManager;
         this.modbusConnectionManager = modbusConnectionManager;
+        this.opcUaConnectionManager = opcUaConnectionManager;
         this.ioRouter = ioRouter;
         this.valueCache = valueCache;
     }
@@ -95,11 +98,7 @@ public class PlcController {
     public Map<String, Object> deleteDevice(@PathVariable String deviceCode) {
         try {
             boolean ok = deviceService.delete(deviceCode);
-            if (isModbus(deviceCode)) {
-                modbusConnectionManager.disconnect(deviceCode);
-            } else {
-                connectionManager.disconnect(deviceCode);
-            }
+            doDisconnect(deviceCode);
             return result(ok, ok ? "删除成功" : "设备不存在");
         } catch (Exception e) {
             return fail(e.getMessage());
@@ -129,11 +128,8 @@ public class PlcController {
     @PostMapping("/device/reconnect/{deviceCode}")
     public Map<String, Object> reconnect(@PathVariable String deviceCode) {
         try {
-            if (isModbus(deviceCode)) {
-                modbusConnectionManager.reconnect(deviceCode);
-            } else {
-                connectionManager.reconnect(deviceCode);
-            }
+            doDisconnect(deviceCode);
+            doConnect(deviceCode);
             return result(true, "重连成功");
         } catch (Exception e) {
             return fail(e.getMessage());
@@ -146,6 +142,15 @@ public class PlcController {
             Map<String, Object> data = new LinkedHashMap<>();
             data.putAll(connectionManager.connectAllEnabled());
             data.putAll(modbusConnectionManager.connectAllEnabled());
+            for (PlcDeviceEntity d : deviceService.listAll()) {
+                if (!"OPC_UA".equalsIgnoreCase(d.getProtocol())) continue;
+                try {
+                    opcUaConnectionManager.connect(d.getDeviceCode());
+                    data.put(d.getDeviceCode(), "connected");
+                } catch (Exception e) {
+                    data.put(d.getDeviceCode(), "failed: " + e.getMessage());
+                }
+            }
             return ok("data", data);
         } catch (Exception e) {
             return fail(e.getMessage());
@@ -158,6 +163,14 @@ public class PlcController {
             Map<String, Object> data = new LinkedHashMap<>();
             data.putAll(connectionManager.status());
             data.putAll(modbusConnectionManager.status());
+            for (Map<String, Object> s : opcUaConnectionManager.statusAll()) {
+                String code = String.valueOf(s.get("deviceCode"));
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("deviceCode", code);
+                item.put("connected", s.get("connected"));
+                item.put("lastError", s.get("lastError"));
+                data.put(code, item);
+            }
             return ok("data", data);
         } catch (Exception e) {
             return fail(e.getMessage());
@@ -557,8 +570,11 @@ public class PlcController {
 
     /** 单设备连接逻辑（批量/单设备共用） */
     private void doConnect(String deviceCode) {
-        if (isModbus(deviceCode)) {
+        String proto = protoOf(deviceCode);
+        if ("MODBUS_TCP".equalsIgnoreCase(proto)) {
             modbusConnectionManager.connect(deviceCode);
+        } else if ("OPC_UA".equalsIgnoreCase(proto)) {
+            opcUaConnectionManager.connect(deviceCode);
         } else {
             connectionManager.connect(deviceCode);
         }
@@ -567,12 +583,21 @@ public class PlcController {
 
     /** 单设备断开逻辑（批量/单设备共用） */
     private void doDisconnect(String deviceCode) {
-        if (isModbus(deviceCode)) {
+        String proto = protoOf(deviceCode);
+        if ("MODBUS_TCP".equalsIgnoreCase(proto)) {
             modbusConnectionManager.disconnect(deviceCode);
+        } else if ("OPC_UA".equalsIgnoreCase(proto)) {
+            opcUaConnectionManager.disconnect(deviceCode);
         } else {
             connectionManager.disconnect(deviceCode);
         }
         statsService.recordDisconnect(deviceCode);
+    }
+
+    /** 按设备编码取协议（不存在按 S7 兜底） */
+    private String protoOf(String deviceCode) {
+        PlcDeviceEntity dev = deviceService.getByDeviceCode(deviceCode);
+        return dev != null && dev.getProtocol() != null ? dev.getProtocol() : "S7";
     }
 
     // ==================== 工具 ====================
@@ -601,9 +626,16 @@ public class PlcController {
         m.put("connectTimeout", d.getConnectTimeout());
         m.put("receiveTimeout", d.getReceiveTimeout());
         m.put("enabled", d.getEnabled());
-        m.put("connected", isModbus(d.getDeviceCode())
-                ? modbusConnectionManager.isConnected(d.getDeviceCode())
-                : connectionManager.isConnected(d.getDeviceCode()));
+        String proto = d.getProtocol();
+        boolean connected;
+        if ("MODBUS_TCP".equalsIgnoreCase(proto)) {
+            connected = modbusConnectionManager.isConnected(d.getDeviceCode());
+        } else if ("OPC_UA".equalsIgnoreCase(proto)) {
+            connected = opcUaConnectionManager.isConnected(d.getDeviceCode());
+        } else {
+            connected = connectionManager.isConnected(d.getDeviceCode());
+        }
+        m.put("connected", connected);
         m.put("groupName", d.getGroupName());
         m.put("remark", d.getRemark());
         return m;

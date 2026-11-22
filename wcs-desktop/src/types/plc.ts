@@ -236,10 +236,11 @@ export interface VariableHistoryResult {
 }
 
 // ==================== 常量 ====================
-export const PLC_PROTOCOLS = ["S7", "MODBUS_TCP"] as const;
+export const PLC_PROTOCOLS = ["S7", "MODBUS_TCP", "OPC_UA"] as const;
 export const PLC_PROTOCOL_TEXT: Record<string, string> = {
   S7: "西门子 S7",
   MODBUS_TCP: "Modbus TCP",
+  OPC_UA: "OPC UA",
 };
 
 export const PLC_TYPES = ["S7-1200", "S7-1500", "S7-300", "S7-400", "S7-200", "S7-200_SMART"] as const;

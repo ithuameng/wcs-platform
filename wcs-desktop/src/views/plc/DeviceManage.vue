@@ -305,8 +305,11 @@ function openEdit(d: PlcDevice) {
 }
 
 watch(() => form.value.protocol, (p) => {
-  if (p === "S7" && form.value.port == null) form.value.port = 102;
-  if (p !== "S7" && form.value.port == null) form.value.port = 502;
+  // 切换协议时给出对应默认端口（仅当用户未手动改过：102/502/4840 视为默认值）
+  const old = form.value.port;
+  if (old == null || old === 102 || old === 502 || old === 4840) {
+    form.value.port = p === "S7" ? 102 : p === "OPC_UA" ? 4840 : 502;
+  }
   // 新增模式下切换协议时，清空不匹配协议的产品编码（编辑模式保留原值）
   if (!editing.value && form.value.productCode) {
     const matched = products.value.find(
@@ -516,11 +519,17 @@ async function applyGroup() {
             <input v-model.number="form.slot" type="number" class="input" />
           </label>
         </template>
-        <template v-else>
+        <template v-else-if="form.protocol === 'MODBUS_TCP'">
           <label class="field">
             <span class="field-lbl">Modbus 从站地址</span>
             <input v-model.number="form.modbusUnitId" type="number" class="input" />
           </label>
+        </template>
+        <template v-else-if="form.protocol === 'OPC_UA'">
+          <div class="field field-note">
+            <span class="field-lbl">连接说明</span>
+            <span class="field-hint">端点默认 opc.tcp://IP:端口/UA/Server（端口 4840）。高级参数在备注里用 key=value 配置：endpoint=… ; ns=2 ; security=None ; mode=None</span>
+          </div>
         </template>
         <label class="field">
           <span class="field-lbl">产品模板</span>
@@ -744,6 +753,12 @@ async function applyGroup() {
   font-size: 12px;
   color: var(--text-2);
   font-weight: 500;
+}
+.field-note { grid-column: 1 / -1; }
+.field-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 .hint {
   font-size: 13px;

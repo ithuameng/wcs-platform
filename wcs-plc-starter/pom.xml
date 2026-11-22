@@ -52,6 +52,11 @@
             <groupId>com.github.xingshuangs</groupId>
             <artifactId>iot-communication</artifactId>
         </dependency>
+        <!-- OPC UA 客户端（Eclipse Milo） -->
+        <dependency>
+            <groupId>org.eclipse.milo</groupId>
+            <artifactId>sdk-client</artifactId>
+        </dependency>
         <!-- PLC 变量 Excel 导入导出 -->
         <dependency>
             <groupId>org.apache.poi</groupId>

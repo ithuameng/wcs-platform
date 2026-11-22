@@ -52,6 +52,7 @@ public class PlcHeartbeatMonitor {
     private final DeviceOfflineDetector offlineDetector;
     private final ModbusConnectionManager modbusConnectionManager;
     private final S7ConnectionManager s7ConnectionManager;
+    private final com.warehouse.wcs.plc.opcua.OpcUaConnectionManager opcUaConnectionManager;
     private final PlcReliabilityConfig reliability;
     /** 心跳总开关（wcs.plc.reliability.heartbeat-enabled） */
     private final boolean enabled;
@@ -62,6 +63,7 @@ public class PlcHeartbeatMonitor {
                                DeviceOfflineDetector offlineDetector,
                                ModbusConnectionManager modbusConnectionManager,
                                S7ConnectionManager s7ConnectionManager,
+                               com.warehouse.wcs.plc.opcua.OpcUaConnectionManager opcUaConnectionManager,
                                PlcReliabilityConfig reliability,
                                @Value("${wcs.plc.reliability.heartbeat-enabled:true}") boolean enabled) {
         this.deviceService = deviceService;
@@ -70,6 +72,7 @@ public class PlcHeartbeatMonitor {
         this.offlineDetector = offlineDetector;
         this.modbusConnectionManager = modbusConnectionManager;
         this.s7ConnectionManager = s7ConnectionManager;
+        this.opcUaConnectionManager = opcUaConnectionManager;
         this.reliability = reliability;
         this.enabled = enabled;
     }
@@ -155,9 +158,15 @@ public class PlcHeartbeatMonitor {
             }
         }
         // 没有任何可读变量：退化为连接状态判定
-        boolean connected = "MODBUS_TCP".equalsIgnoreCase(dev.getProtocol())
-                ? modbusConnectionManager.isConnected(code)
-                : s7ConnectionManager.isConnected(code);
+        String proto = dev.getProtocol();
+        boolean connected;
+        if ("MODBUS_TCP".equalsIgnoreCase(proto)) {
+            connected = modbusConnectionManager.isConnected(code);
+        } else if ("OPC_UA".equalsIgnoreCase(proto)) {
+            connected = opcUaConnectionManager.isConnected(code);
+        } else {
+            connected = s7ConnectionManager.isConnected(code);
+        }
         return connected ? null : "无可用心跳变量且连接未建立";
     }
 

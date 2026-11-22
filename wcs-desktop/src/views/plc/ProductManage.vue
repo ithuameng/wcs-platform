@@ -440,7 +440,7 @@ function totalDiffCount(): number {
             <input v-model.number="form.defaultSlot" type="number" class="input" />
           </label>
         </template>
-        <label class="field" v-else>
+        <label class="field" v-else-if="form.protocol === 'MODBUS_TCP'">
           <span class="field-lbl">默认从站地址</span>
           <input v-model.number="form.defaultUnitId" type="number" class="input" />
         </label>
