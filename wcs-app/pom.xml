@@ -49,6 +49,11 @@
             <groupId>com.warehouse</groupId>
             <artifactId>wcs-orchestration</artifactId>
         </dependency>
+        <!-- SSE 服务端推送：异常/告警生命周期实时推送顶栏铃铛（自动装配，引入即用） -->
+        <dependency>
+            <groupId>com.warehouse</groupId>
+            <artifactId>wcs-sse</artifactId>
+        </dependency>
 
         <!-- Web / AOP / Actuator -->
         <dependency>

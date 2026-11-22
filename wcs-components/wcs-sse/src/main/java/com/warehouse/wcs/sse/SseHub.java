@@ -99,9 +99,11 @@ public class SseHub {
         SseSubscription sub = new SseSubscription(cid, emitter, topics);
         clients.put(cid, sub);
 
-        emitter.onCompletion(() -> remove(cid));
-        emitter.onTimeout(() -> remove(cid));
-        emitter.onError(err -> remove(cid));
+        // 回调按"订阅实例"条件移除：客户端复用 clientId 重连时，connect 覆盖旧订阅，
+        // 旧连接的迟到回调不能误删新连接（见 remove）
+        emitter.onCompletion(() -> remove(sub));
+        emitter.onTimeout(() -> remove(sub));
+        emitter.onError(err -> remove(sub));
 
         // 连接建立：立即补发各订阅 topic 的当前快照（解决"仅变化时推送"导致新连接拿不到现状）
         for (String topic : topics) {
@@ -160,7 +162,7 @@ public class SseHub {
                 try {
                     sub.emitter.send(SseEmitter.event().comment("ping"));
                 } catch (IOException e) {
-                    remove(sub.clientId);
+                    remove(sub);
                 }
             }
         }
@@ -174,7 +176,7 @@ public class SseHub {
                         .name(eventName)
                         .data(json, MediaType.APPLICATION_JSON));
             } catch (IOException e) {
-                remove(sub.clientId);
+                remove(sub);
             }
         }
     }
@@ -186,11 +188,14 @@ public class SseHub {
      * 回调路径（onCompletion/onTimeout/onError、心跳或 send 失败）被调用，此时 response 已不可用，
      * 主动 complete 会在 Tomcat 异步线程触发 {@code AsyncRequestNotUsableException} 刷屏；
      * Spring 异步机制会自行完成请求收尾与资源释放。
+     *
+     * <p>按<b>订阅实例</b>条件移除：客户端复用 clientId 重连时，{@link #connect} 会用新订阅覆盖
+     * map 中的旧订阅；旧连接稍后触发的回调若按 id 无条件删，会把新连接误删（表现为复用 id 的
+     * 客户端收不到推送）。故用 {@code remove(key, value)}，仅当 map 中仍是该实例时才删除。
      */
-    private void remove(String clientId) {
-        SseSubscription sub = clients.remove(clientId);
-        if (sub != null) {
-            log.debug("SSE 客户端断开 id={} 当前连接数={}", clientId, clients.size());
+    private void remove(SseSubscription sub) {
+        if (clients.remove(sub.clientId, sub)) {
+            log.debug("SSE 客户端断开 id={} 当前连接数={}", sub.clientId, clients.size());
         }
     }
 

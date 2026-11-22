@@ -2,8 +2,10 @@ package com.warehouse.wcs.plc.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.warehouse.wcs.plc.core.PlcAlarmLifecycleEvent;
 import com.warehouse.wcs.plc.entity.PlcAlarmRecordEntity;
 import com.warehouse.wcs.plc.mapper.PlcAlarmRecordMapper;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -20,8 +22,12 @@ public class PlcAlarmRecordService {
 
     private final PlcAlarmRecordMapper alarmMapper;
 
-    public PlcAlarmRecordService(PlcAlarmRecordMapper alarmMapper) {
+    /** 生命周期事件发布（RAISED/ACKED/SHELVED/CLOSED → NotificationSseBridge 转 SSE 推送顶栏铃铛） */
+    private final ApplicationEventPublisher eventPublisher;
+
+    public PlcAlarmRecordService(PlcAlarmRecordMapper alarmMapper, ApplicationEventPublisher eventPublisher) {
         this.alarmMapper = alarmMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -30,6 +36,7 @@ public class PlcAlarmRecordService {
     public PlcAlarmRecordEntity createAlarm(PlcAlarmRecordEntity record) {
         record.setAlarmStatus("ACTIVE");
         alarmMapper.insert(record);
+        eventPublisher.publishEvent(new PlcAlarmLifecycleEvent("RAISED", record));
         return record;
     }
 
@@ -46,6 +53,7 @@ public class PlcAlarmRecordService {
         record.setAckTime(LocalDateTime.now());
         record.setAckRemark(remark);
         alarmMapper.updateById(record);
+        eventPublisher.publishEvent(new PlcAlarmLifecycleEvent("ACKED", record));
         return true;
     }
 
@@ -73,6 +81,7 @@ public class PlcAlarmRecordService {
         record.setAlarmStatus("CLOSED");
         record.setRecoveredAt(LocalDateTime.now());
         alarmMapper.updateById(record);
+        eventPublisher.publishEvent(new PlcAlarmLifecycleEvent("CLOSED", record));
         return true;
     }
 
@@ -88,6 +97,7 @@ public class PlcAlarmRecordService {
         record.setAckBy(operator);
         record.setAckTime(LocalDateTime.now());
         alarmMapper.updateById(record);
+        eventPublisher.publishEvent(new PlcAlarmLifecycleEvent("SHELVED", record));
         return true;
     }
 
@@ -104,6 +114,7 @@ public class PlcAlarmRecordService {
             alarm.setAlarmStatus("CLOSED");
             alarm.setRecoveredAt(LocalDateTime.now());
             alarmMapper.updateById(alarm);
+            eventPublisher.publishEvent(new PlcAlarmLifecycleEvent("CLOSED", alarm));
         }
         return activeAlarms.size();
     }
@@ -120,6 +131,7 @@ public class PlcAlarmRecordService {
             alarm.setAlarmStatus("CLOSED");
             alarm.setRecoveredAt(LocalDateTime.now());
             alarmMapper.updateById(alarm);
+            eventPublisher.publishEvent(new PlcAlarmLifecycleEvent("CLOSED", alarm));
         }
         return activeAlarms.size();
     }

@@ -10,6 +10,7 @@ import com.warehouse.wcs.model.TaskStep;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -46,12 +47,17 @@ public class ExceptionService {
     /** 步骤类型解析器（上层模块注册；无 Bean 时 kind 视为 null，搬运营救类动作不可用） */
     private final ObjectProvider<ExceptionStepKindResolver> kindResolverProvider;
 
+    /** 生命周期事件发布（新建/处置/关闭 → NotificationSseBridge 转 SSE 推送顶栏铃铛） */
+    private final ApplicationEventPublisher eventPublisher;
+
     public ExceptionService(TaskExceptionMapper exceptionMapper,
                             List<ExceptionResolveSpi> handlers,
-                            ObjectProvider<ExceptionStepKindResolver> kindResolverProvider) {
+                            ObjectProvider<ExceptionStepKindResolver> kindResolverProvider,
+                            ApplicationEventPublisher eventPublisher) {
         this.exceptionMapper = exceptionMapper;
         this.handlers = handlers != null ? handlers : Collections.emptyList();
         this.kindResolverProvider = kindResolverProvider;
+        this.eventPublisher = eventPublisher;
     }
 
     // ------------------------------------------------------------------ 记录
@@ -85,6 +91,7 @@ public class ExceptionService {
             exceptionMapper.insert(entity);
             log.warn("[异常单] 新建 {} type={} taskNo={} stepNo={} pos={} desc={}",
                     entity.getExceptionNo(), resolvedType, taskNo, stepNo, positionCode, description);
+            eventPublisher.publishEvent(new ExceptionCreatedEvent(entity));
             return entity;
         } catch (Exception e) {
             log.error("[异常单] 上报失败（不影响主流程） taskNo={} stepNo={} type={}", taskNo, stepNo, resolvedType, e);
@@ -301,6 +308,7 @@ public class ExceptionService {
         exceptionMapper.updateById(entity);
         log.info("[异常单] {} 处置完成 action={}({}) by={}",
                 entity.getExceptionNo(), action, actionDesc, entity.getResolveBy());
+        eventPublisher.publishEvent(new ExceptionResolvedEvent(entity));
         return entity;
     }
 
@@ -314,6 +322,7 @@ public class ExceptionService {
         entity.setResolveTime(LocalDateTime.now());
         exceptionMapper.updateById(entity);
         log.info("[异常单] {} 已关闭（无需处置）by={}", entity.getExceptionNo(), entity.getResolveBy());
+        eventPublisher.publishEvent(new ExceptionResolvedEvent(entity));
         return entity;
     }
 
