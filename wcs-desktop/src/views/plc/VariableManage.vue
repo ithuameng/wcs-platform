@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
+import { ref, computed, onMounted, watch, nextTick } from "vue";
 import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { LineChart } from "echarts/charts";
@@ -47,6 +47,7 @@ import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
 import { toast } from "@/composables/useToast";
 import { usePlcNav } from "@/composables/usePlcNav";
+import { useSse } from "@/composables/useSse";
 const plcNav = usePlcNav();
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
@@ -111,21 +112,40 @@ async function fetchData() {
   }
 }
 
-const polling = ref<number>(0);
-let timer: any = null;
-function startPoll() {
-  stopPoll();
-  if (polling.value <= 0) return;
-  timer = setInterval(fetchData, polling.value * 1000);
+// ==================== 实时值推送（SSE） ====================
+// 实时值走 SSE：SNAPSHOT 在连接建立/重连时补发全部采集变量现状，VAR_UPDATE 增量更新。
+// 采集引擎（pollEnable=1）覆盖的变量零请求实时刷新，未采集变量靠手动刷新回源读。
+useSse(["plc-var"], ["SNAPSHOT", "VAR_UPDATE"], handleVarEvent);
+
+function handleVarEvent(type: string, data: any) {
+  if (type === "SNAPSHOT") {
+    // shape: { devices: { deviceCode: { varName: value } } } —— 整体替换，"全部设备"视图也有值
+    const devices: Record<string, Record<string, any>> = data?.devices || {};
+    const next: Record<string, { ok: boolean; value: any }> = {};
+    for (const [code, vals] of Object.entries(devices)) {
+      for (const [name, value] of Object.entries(vals)) {
+        next[`${code}#${name}`] = { ok: true, value };
+      }
+    }
+    liveValues.value = next;
+    return;
+  }
+  if (type === "VAR_UPDATE") {
+    // shape: { deviceCode, values: { varName: value } } —— 增量合并
+    const code: string = data?.deviceCode;
+    const values: Record<string, any> = data?.values || {};
+    if (!code || (deviceFilter.value && code !== deviceFilter.value)) return;
+    const next = { ...liveValues.value };
+    for (const [name, value] of Object.entries(values)) {
+      next[`${code}#${name}`] =
+        value === null || value === undefined ? { ok: false, value: null } : { ok: true, value };
+    }
+    liveValues.value = next;
+  }
 }
-function stopPoll() {
-  if (timer) { clearInterval(timer); timer = null; }
-}
-onMounted(() => { loadDevices(); fetchData(); startPoll(); });
-onBeforeUnmount(stopPoll);
-watch(polling, () => startPoll());
-// 切设备时重置轮询周期，避免 watch 与 interval 连续触发双重刷新
-watch(deviceFilter, () => { stopPoll(); fetchData(); startPoll(); });
+
+onMounted(() => { loadDevices(); fetchData(); });
+watch(deviceFilter, () => fetchData());
 
 // 从设备管理跳转过来时自动切换设备筛选
 watch(() => plcNav?.targetDeviceCode.value, (code) => {
@@ -696,13 +716,8 @@ const historyOption = computed(() => {
           <option value="">全部类型</option>
           <option v-for="t in PLC_DATA_TYPES" :key="t" :value="t">{{ t }}</option>
         </select>
-        <select v-model.number="polling" class="input sel-sm">
-          <option :value="0">不自动刷新</option>
-          <option :value="3">3s 刷新</option>
-          <option :value="5">5s 刷新</option>
-        </select>
         <RefreshButton :loading="loading" @click="fetchData" />
-        <span class="upd mono">{{ lastUpdate }}</span>
+        <span class="upd mono">SSE 实时 · {{ lastUpdate }}</span>
       </div>
 
       <div class="actions">

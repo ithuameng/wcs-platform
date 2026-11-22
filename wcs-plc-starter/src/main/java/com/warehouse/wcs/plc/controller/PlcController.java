@@ -5,6 +5,7 @@ import com.warehouse.wcs.plc.entity.PlcVariableEntity;
 import com.warehouse.wcs.plc.modbus.ModbusConnectionManager;
 import com.warehouse.wcs.plc.s7.S7ConnectionManager;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
+import com.warehouse.wcs.plc.core.PlcLatestValueCache;
 import com.warehouse.wcs.plc.enums.PlcDataType;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcDeviceStatsService;
@@ -45,6 +46,7 @@ public class PlcController {
     private final S7ConnectionManager connectionManager;
     private final ModbusConnectionManager modbusConnectionManager;
     private final PlcIoRouter ioRouter;
+    private final PlcLatestValueCache valueCache;
 
     public PlcController(PlcDeviceService deviceService,
                          PlcVariableService variableService,
@@ -52,7 +54,8 @@ public class PlcController {
                          PlcDeviceStatsService statsService,
                          S7ConnectionManager connectionManager,
                          ModbusConnectionManager modbusConnectionManager,
-                         PlcIoRouter ioRouter) {
+                         PlcIoRouter ioRouter,
+                         PlcLatestValueCache valueCache) {
         this.deviceService = deviceService;
         this.variableService = variableService;
         this.variableExcelService = variableExcelService;
@@ -60,6 +63,7 @@ public class PlcController {
         this.connectionManager = connectionManager;
         this.modbusConnectionManager = modbusConnectionManager;
         this.ioRouter = ioRouter;
+        this.valueCache = valueCache;
     }
 
     // ==================== 设备管理 ====================
@@ -315,6 +319,9 @@ public class PlcController {
     /**
      * 按变量名列表批量读取实时值（点表实时值列用）。
      * body: { deviceCode, varNames: [...] } → data: { varName: value }
+     *
+     * <p>采集引擎覆盖的变量（pollEnable=1）直接取 {@link PlcLatestValueCache} 最新值，
+     * 命中即零 PLC 通讯；缓存未命中（WRITE-only / 未启用轮询）的变量才回源真实读。
      */
     @PostMapping("/variable/read-batch")
     public Map<String, Object> readVarsBatch(@RequestBody Map<String, Object> body) {
@@ -335,7 +342,19 @@ public class PlcController {
             if (vars.isEmpty()) {
                 return ok("data", new HashMap<String, Object>());
             }
-            Map<String, Object> values = ioRouter.readVarsBatch(deviceCode, vars);
+            Map<String, Object> values = new LinkedHashMap<>();
+            List<PlcVariableEntity> missing = new ArrayList<>();
+            for (PlcVariableEntity v : vars) {
+                Object cached = valueCache.get(deviceCode, v.getVarName());
+                if (cached != null) {
+                    values.put(v.getVarName(), cached);
+                } else {
+                    missing.add(v);
+                }
+            }
+            if (!missing.isEmpty()) {
+                values.putAll(ioRouter.readVarsBatch(deviceCode, missing));
+            }
             return ok("data", values);
         } catch (Exception e) {
             return fail(e.getMessage());

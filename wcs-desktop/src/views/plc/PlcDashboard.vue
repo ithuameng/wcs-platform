@@ -33,6 +33,7 @@ import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
 import { useChartTheme } from "@/composables/useChartTheme";
+import { useSse } from "@/composables/useSse";
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
 
@@ -139,15 +140,74 @@ const visibleWidgets = computed(() =>
 const onlineDevices = computed(() => devices.value.filter((d) => d.connected).length);
 const numWidgets = computed(() => widgets.value.filter((w) => ["card", "gauge", "switch", "chart"].includes(w.type)).length);
 
-// ==================== 轮询 ====================
+// ==================== 实时数据（SSE 为主 + 低频校准兜底） ====================
 const NUMERIC_TYPES: WidgetType[] = ["card", "gauge", "switch", "chart"];
-let cardTimer: any = null;
-let statusTimer: any = null;
-let alarmTimer: any = null;
+let calibrateTimer: any = null;
 
-function clearTimers() {
-  [cardTimer, statusTimer, alarmTimer].forEach((t) => t && clearInterval(t));
-  cardTimer = statusTimer = alarmTimer = null;
+// SSE：plc-var（SNAPSHOT 快照 + VAR_UPDATE 增量）驱动卡片/状态组件实时刷新；
+// alarm topic 的 ALARM_* 事件驱动告警计数与列表。断线重连由 EventSource 原生处理。
+useSse(
+  ["plc-var", "alarm"],
+  ["SNAPSHOT", "VAR_UPDATE", "ALARM_RAISED", "ALARM_ACKED", "ALARM_SHELVED", "ALARM_CLOSED"],
+  handleSseEvent,
+);
+
+function applyVarUpdate(code: string, values: Record<string, any>, ts?: number) {
+  let changed = false;
+  // 数值类组件：命中变量追加缓冲点（sparkline / 图表仍由缓冲渲染）
+  for (const w of visibleWidgets.value) {
+    if (!NUMERIC_TYPES.includes(w.type)) continue;
+    if (w.config?.deviceCode !== code || !w.config?.varName || !(w.config.varName in values)) continue;
+    const buf = buffers.value[w.id] || [];
+    buf.push({ ts: ts || Date.now(), v: normVal(values[w.config.varName]) });
+    const max = w.config.sparklineCount || (w.type === "chart" ? 120 : 60);
+    while (buf.length > max) buf.shift();
+    buffers.value = { ...buffers.value, [w.id]: buf };
+    changed = true;
+  }
+  // 状态组件：合并该设备的状态映射（只增不删，缺失项保持旧值）
+  for (const w of visibleWidgets.value) {
+    if (w.type !== "status" || w.config?.deviceCode !== code) continue;
+    const next: Record<string, any> = { ...(statusMap.value[w.id] || {}) };
+    for (const [name, val] of Object.entries(values)) {
+      next[name] = val === null || val === undefined ? "ERR" : normVal(val);
+    }
+    statusMap.value = { ...statusMap.value, [w.id]: next };
+    changed = true;
+  }
+  if (changed) lastUpdate.value = new Date().toLocaleTimeString();
+}
+
+async function refreshAlarmList() {
+  const ws = visibleWidgets.value.filter((w) => w.type === "alarm");
+  if (!ws.length) return;
+  try {
+    const list = await getActiveAlarms();
+    const next = { ...alarmMap.value };
+    for (const w of ws) next[w.id] = list;
+    alarmMap.value = next;
+  } catch {
+    // 保留旧值
+  }
+}
+
+function handleSseEvent(type: string, data: any) {
+  if (type === "VAR_UPDATE") {
+    applyVarUpdate(data?.deviceCode, data?.values || {}, data?.ts);
+    return;
+  }
+  if (type === "SNAPSHOT") {
+    // shape: { devices: { deviceCode: { varName: value } } } —— 首连/重连时全量填充
+    const devices: Record<string, Record<string, any>> = data?.devices || {};
+    for (const [code, vals] of Object.entries(devices)) {
+      applyVarUpdate(code, vals);
+    }
+    return;
+  }
+  // ALARM_*：payload 携带服务端最新计数，前端直接赋值；列表按事件刷新一次
+  if (typeof data?.count === "number") alarmCount.value = data.count;
+  lastUpdate.value = new Date().toLocaleTimeString();
+  refreshAlarmList();
 }
 
 async function pollCards() {
@@ -232,10 +292,13 @@ async function pollAlarms() {
 }
 
 function startPolling() {
-  clearTimers();
-  cardTimer = setInterval(pollCards, 1500);
-  statusTimer = setInterval(pollStatuses, 3000);
-  alarmTimer = setInterval(pollAlarms, 5000);
+  if (calibrateTimer) clearInterval(calibrateTimer);
+  // SSE 实时推送为主；保留 30s 全量校准兜底（未采集变量、漏事件、计数漂移时校正）
+  calibrateTimer = setInterval(() => {
+    pollCards();
+    pollStatuses();
+    pollAlarms();
+  }, 30000);
   pollCards();
   pollStatuses();
   pollAlarms();
@@ -247,7 +310,7 @@ onMounted(async () => {
   startPolling();
 });
 onBeforeUnmount(() => {
-  clearTimers();
+  if (calibrateTimer) clearInterval(calibrateTimer);
 });
 watch(filterDevice, async () => {
   if (filterDevice.value) await loadVars(filterDevice.value);

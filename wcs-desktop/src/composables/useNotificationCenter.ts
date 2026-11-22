@@ -1,4 +1,4 @@
-import { ref, computed, watch, onBeforeUnmount, type Ref } from "vue";
+import { ref, computed, watch, type Ref } from "vue";
 import {
   getExceptionSummary,
   listExceptions,
@@ -7,7 +7,7 @@ import {
 import { getActiveAlarmCount, getActiveAlarms } from "@/api/plc";
 import type { PlcAlarm } from "@/types/plc";
 import { toast } from "@/composables/useToast";
-import { createEventSource } from "@/api/sse";
+import { useSse } from "@/composables/useSse";
 
 /** 面板预览条数 */
 const PREVIEW_COUNT = 5;
@@ -61,10 +61,6 @@ export function useNotificationCenter(enabled: Ref<boolean>): NotificationCenter
   const exceptions = ref<TaskExceptionItem[]>([]);
   const alarms = ref<PlcAlarm[]>([]);
 
-  let es: EventSource | null = null;
-  /** 连接代次：createEventSource 改为异步（clientId 认领）后用于丢弃迟到的连接 */
-  let gen = 0;
-
   /** SSE 事件统一入口 */
   function handleEvent(type: string, data: any) {
     // 连接建立/重连成功：服务端补发两个 topic 的计数快照，直接校正
@@ -103,39 +99,21 @@ export function useNotificationCenter(enabled: Ref<boolean>): NotificationCenter
     }
   }
 
-  function start() {
-    stop();
-    if (!enabled.value) return;
-    const myGen = ++gen;
-    createEventSource(
-      ["exception", "alarm"],
-      handleEvent,
-      [
-        "SNAPSHOT",
-        "EXCEPTION_CREATED",
-        "EXCEPTION_RESOLVED",
-        "ALARM_RAISED",
-        "ALARM_ACKED",
-        "ALARM_SHELVED",
-        "ALARM_CLOSED",
-      ],
-    ).then((source) => {
-      // 认领 id 期间可能已 stop/重启：迟到连接直接关闭丢弃
-      if (myGen !== gen) {
-        source.close();
-        return;
-      }
-      es = source;
-    });
-  }
-
-  function stop() {
-    gen++;
-    if (es) {
-      es.close();
-      es = null;
-    }
-  }
+  // 连接生命周期：跟随登录态建连/断开
+  useSse(
+    ["exception", "alarm"],
+    [
+      "SNAPSHOT",
+      "EXCEPTION_CREATED",
+      "EXCEPTION_RESOLVED",
+      "ALARM_RAISED",
+      "ALARM_ACKED",
+      "ALARM_SHELVED",
+      "ALARM_CLOSED",
+    ],
+    handleEvent,
+    enabled,
+  );
 
   /** 主动校准一次计数（兜底：怀疑漂移/推送链路异常时拉 summary） */
   async function refreshCounts() {
@@ -161,21 +139,15 @@ export function useNotificationCenter(enabled: Ref<boolean>): NotificationCenter
     }
   }
 
-  watch(
-    enabled,
-    (v) => {
-      if (v) start();
-      else {
-        stop();
-        exceptionCount.value = 0;
-        alarmCount.value = 0;
-        exceptions.value = [];
-        alarms.value = [];
-      }
-    },
-    { immediate: true },
-  );
-  onBeforeUnmount(stop);
+  // 登出时清空本地状态（连接断开由 useSse 负责）
+  watch(enabled, (v) => {
+    if (!v) {
+      exceptionCount.value = 0;
+      alarmCount.value = 0;
+      exceptions.value = [];
+      alarms.value = [];
+    }
+  });
 
   function exceptionTypeText(t: string) {
     return EXCEPTION_TYPE_TEXT[t] || t || "-";
