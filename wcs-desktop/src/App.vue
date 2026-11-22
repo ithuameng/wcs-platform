@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
 import { providePlcNav } from "./composables/usePlcNav";
 import { provideExceptionNav } from "./composables/useExceptionNav";
@@ -687,6 +687,127 @@ function navPaneDot(key: PageKey): "" | "L" | "R" | "LR" {
   return "";
 }
 
+// ===== 菜单滑动高亮块（顶栏 + 侧边栏） =====
+// active 项的底色交给浮动的 glider 元素：切换菜单时高亮块从旧位置
+// 滑到新位置（宽高跟随目标项 + back-out 微回弹），底色不再瞬切。
+const topMenuEl = ref<HTMLElement | null>(null);
+const sidebarEl = ref<HTMLElement | null>(null);
+const topGliderEl = ref<HTMLElement | null>(null);
+const sideGliderEl = ref<HTMLElement | null>(null);
+
+interface GliderState { x: number; y: number; w: number; h: number; on: boolean; }
+const topGlider = reactive<GliderState>({ x: 0, y: 0, w: 0, h: 0, on: false });
+const sideGlider = reactive<GliderState>({ x: 0, y: 0, w: 0, h: 0, on: false });
+
+const topGliderStyle = computed(() => gliderStyle(topGlider));
+const sideGliderStyle = computed(() => gliderStyle(sideGlider));
+
+function gliderStyle(g: GliderState) {
+  return {
+    transform: `translate(${g.x}px, ${g.y}px)`,
+    width: `${g.w}px`,
+    height: `${g.h}px`,
+    opacity: g.on ? "1" : "0",
+  };
+}
+
+/** 分屏时高亮块跟随当前操作窗格的 active 项，另一窗格项用静态弱底色（pane-dim） */
+const activePaneKey = computed<PageKey>(() =>
+  activePane.value === "left" ? leftActive.value : rightActive.value,
+);
+
+/** 把高亮块定位到容器内的 .active 项；imm=true 跳过滑动（首次定位/容器重排时用） */
+function measureGlider(
+  container: HTMLElement | null,
+  gliderEl: HTMLElement | null,
+  g: GliderState,
+  imm: boolean,
+  pick?: (items: HTMLElement[]) => HTMLElement | null,
+) {
+  if (!container || !gliderEl) {
+    g.on = false;
+    return;
+  }
+  const items = Array.from(container.querySelectorAll<HTMLElement>(".active"));
+  const item = (pick ? pick(items) : items[0]) ?? null;
+  if (!item) {
+    g.on = false;
+    return;
+  }
+  const cr = container.getBoundingClientRect();
+  const ir = item.getBoundingClientRect();
+  if (!ir.width || !ir.height) {
+    g.on = false;
+    return;
+  }
+  // 内容坐标（补偿滚动偏移）：侧边栏滚动/移动端抽屉平移时天然吸附在项上
+  g.x = ir.left - cr.left + container.scrollLeft;
+  g.y = ir.top - cr.top + container.scrollTop;
+  g.w = ir.width;
+  g.h = ir.height;
+  g.on = true;
+  if (imm) {
+    // 当帧禁用过渡直接落位，两帧后恢复
+    gliderEl.style.transition = "none";
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        gliderEl.style.transition = "";
+      }),
+    );
+  }
+}
+
+function measureTopGlider(imm = false) {
+  measureGlider(topMenuEl.value, topGliderEl.value, topGlider, imm);
+}
+function measureSideGlider(imm = false) {
+  measureGlider(sidebarEl.value, sideGliderEl.value, sideGlider, imm, (items) =>
+    items.find((i) => i.dataset.key === activePaneKey.value) ?? items[0] ?? null,
+  );
+}
+
+watch(topTab, () => nextTick(() => {
+  // 顶栏常驻不重建 → 照常滑动；侧边栏随 tab 重建（home 无侧边栏）→ 无动画重定位
+  measureTopGlider();
+  measureSideGlider(true);
+}));
+watch(
+  [active, leftActive, rightActive, splitMode, visibleNavGroups],
+  () => nextTick(() => {
+    measureTopGlider();
+    measureSideGlider();
+  }),
+);
+
+// 容器尺寸变化（窗口缩放/折叠/字体加载）时无动画重排。
+// 按触发目标分流：只重排对应容器的高亮块——否则侧边栏卸载（切回首页）时
+// Chrome 补发的通知会把顶栏正在进行的滑动动画掐断成瞬切。
+const gliderRo = new ResizeObserver((entries) => {
+  for (const e of entries) {
+    if (!e.target.isConnected) continue; // 元素已卸载，忽略补发通知
+    if (e.target === topMenuEl.value) measureTopGlider(true);
+    else if (e.target === sidebarEl.value) measureSideGlider(true);
+  }
+});
+watch(
+  [topMenuEl, sidebarEl],
+  ([t, s], [t0, s0]) => {
+    if (t && t !== t0) gliderRo.observe(t);
+    if (s && s !== s0) gliderRo.observe(s);
+  },
+  { flush: "post" },
+);
+
+onMounted(() => {
+  measureTopGlider(true);
+  measureSideGlider(true);
+  document.fonts?.ready.then(() => {
+    measureTopGlider(true);
+    measureSideGlider(true);
+  });
+});
+onUnmounted(() => gliderRo.disconnect());
+
 function toggleSplit() {
   if (isMobile.value) return;
   splitMode.value = !splitMode.value;
@@ -913,7 +1034,8 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <nav class="topnav-menu">
+      <nav class="topnav-menu" ref="topMenuEl">
+        <span ref="topGliderEl" class="nav-glider" :style="topGliderStyle" aria-hidden="true"></span>
         <button
           v-for="t in topTabs"
           :key="t.key"
@@ -1182,9 +1304,11 @@ onUnmounted(() => {
       <!-- 侧边二级菜单（首页不显示） -->
       <aside
         v-if="topTab !== 'home'"
+        ref="sidebarEl"
         class="sidebar"
         :class="{ collapsed: sidebarCollapsed, 'mobile-open': mobileSidebarOpen }"
       >
+        <span ref="sideGliderEl" class="nav-glider" :style="sideGliderStyle" aria-hidden="true"></span>
         <div v-for="x in sidebarGroups" :key="x.g.title" class="sidebar-group">
           <div class="sidebar-group-head">
             <component :is="x.g.icon" :size="13" />
@@ -1198,7 +1322,10 @@ onUnmounted(() => {
               active: isNavActive(it.key),
               'pane-left': splitMode && activePane === 'left' && leftActive === it.key,
               'pane-right': splitMode && activePane === 'right' && rightActive === it.key,
+              // 分屏下非当前窗格的 active 项：滑块不覆盖，用静态弱底色
+              'pane-dim': splitMode && isNavActive(it.key) && activePaneKey !== it.key,
             }"
+            :data-key="it.key"
             :title="it.desc"
             @click="handleClick(it)"
           >
@@ -1450,6 +1577,8 @@ onUnmounted(() => {
   gap: 4px;
 }
 .top-tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1466,18 +1595,41 @@ onUnmounted(() => {
   transition: all 0.16s ease;
   white-space: nowrap;
 }
-.top-tab:hover {
+.top-tab:hover:not(.active) {
   background: var(--surface-3);
   color: var(--text);
 }
+/* active 底色由 .nav-glider 滑动高亮块承担，按钮自身只变文字/图标 */
 .top-tab.active {
-  background: var(--primary-soft);
   color: var(--primary);
   font-weight: 600;
-  border-color: var(--primary-soft);
 }
 .top-tab.active svg {
   color: var(--primary);
+}
+
+/* ===== 菜单滑动高亮块（顶栏 + 侧边栏共用） =====
+   绝对定位浮层，transform+width+height 同步过渡；back-out 曲线约 8% 过冲 → 切换时滑到新
+   位置并轻微回弹，宽高跟随目标项。active 项自身不再画底色，避免瞬切破坏滑动观感。 */
+.nav-glider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  pointer-events: none;
+  transition:
+    transform 0.32s cubic-bezier(0.34, 1.45, 0.64, 1),
+    width 0.32s cubic-bezier(0.34, 1.45, 0.64, 1),
+    height 0.26s cubic-bezier(0.34, 1.45, 0.64, 1),
+    opacity 0.12s ease;
+  will-change: transform, width, height;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-glider {
+    transition: none;
+  }
 }
 
 /* 右侧操作区 */
@@ -2046,6 +2198,7 @@ onUnmounted(() => {
 
 /* ===== 侧边二级菜单 ===== */
 .sidebar {
+  position: relative;
   width: 190px;
   flex-shrink: 0;
   overflow-y: auto;
@@ -2091,15 +2244,19 @@ onUnmounted(() => {
   cursor: pointer;
   transition: all 0.15s ease;
 }
-.sidebar-item:hover {
+.sidebar-item:hover:not(.active) {
   background: var(--surface-3);
   color: var(--text);
 }
+/* active 底色由 .nav-glider 滑动高亮块承担；pane-dim 为分屏下另一窗格项的静态弱底色 */
 .sidebar-item.active {
-  background: var(--primary-soft);
-  border-color: var(--primary-soft);
   color: var(--primary);
   font-weight: 600;
+}
+.sidebar-item.pane-dim {
+  background: var(--surface-3);
+  color: var(--text-2);
+  border-color: var(--border);
 }
 .sidebar-item-icon {
   flex-shrink: 0;
