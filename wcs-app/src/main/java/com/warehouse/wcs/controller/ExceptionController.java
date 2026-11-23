@@ -6,10 +6,13 @@ import com.warehouse.wcs.service.exception.ExceptionService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +97,41 @@ public class ExceptionController {
             return ok(entity, "处置已执行: " + action);
         } catch (Exception e) {
             return fail("处置失败: " + e.getMessage());
+        }
+    }
+
+    /** 批量关闭（仅归档，不执行处置动作；单次上限 200 单） */
+    @PostMapping("/batch-close")
+    public Map<String, Object> batchClose(@RequestBody Map<String, Object> body) {
+        Object raw = body == null ? null : body.get("exceptionNos");
+        if (!(raw instanceof List) || ((List<?>) raw).isEmpty()) {
+            return fail("未选择要关闭的异常单");
+        }
+        List<?> list = (List<?>) raw;
+        if (list.size() > 200) {
+            return fail("单次最多关闭 200 单，请分批操作");
+        }
+        List<String> exceptionNos = new ArrayList<>();
+        for (Object item : list) {
+            if (item != null && !String.valueOf(item).trim().isEmpty()) {
+                exceptionNos.add(String.valueOf(item).trim());
+            }
+        }
+        if (exceptionNos.isEmpty()) {
+            return fail("未选择要关闭的异常单");
+        }
+        try {
+            Map<String, Object> result = exceptionService.closeBatch(exceptionNos, UserContext.get());
+            int closed = result.get("closedCount") instanceof Number ? ((Number) result.get("closedCount")).intValue() : 0;
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> skipped =
+                    (List<Map<String, Object>>) result.getOrDefault("skipped", Collections.emptyList());
+            String message = closed > 0
+                    ? "已关闭 " + closed + " 单" + (skipped.isEmpty() ? "" : "，跳过 " + skipped.size() + " 单")
+                    : "没有可关闭的异常单";
+            return ok(result, message);
+        } catch (Exception e) {
+            return fail("批量关闭失败: " + e.getMessage());
         }
     }
 

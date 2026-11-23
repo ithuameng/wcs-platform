@@ -16,6 +16,7 @@ import {
   getException,
   getExceptionActions,
   resolveException,
+  batchCloseExceptions,
   type ExceptionListResult,
   type ResolveActionItem,
   type TaskExceptionItem,
@@ -68,6 +69,20 @@ const hasFilter = computed(
   () => filter.status !== "OPEN" || !!filter.type || !!filter.taskNo || !!filter.positionCode,
 );
 
+// 批量关闭：勾选的 OPEN 异常单
+const selected = ref<string[]>([]);
+const batchClosing = ref(false);
+/** 当前列表中可勾选（OPEN）的行 */
+const openRows = computed(() => rows.value.filter((r) => r.status === "OPEN"));
+const allSelected = computed(
+  () => openRows.value.length > 0 && openRows.value.every((r) => selected.value.includes(r.exceptionNo)),
+);
+
+function toggleSelectAll(e: Event) {
+  const checked = (e.target as HTMLInputElement).checked;
+  selected.value = checked ? openRows.value.map((r) => r.exceptionNo) : [];
+}
+
 // Toast：全局统一（ToastHost），showNotice 保留旧签名作适配层
 function showNotice(type: "ok" | "err", text: string) {
   toast(type === "ok" ? "success" : "error", text);
@@ -86,6 +101,7 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 // ==================== 数据 ====================
 async function fetchData() {
   loading.value = true;
+  selected.value = [];
   try {
     const params: Record<string, any> = { limit: 300 };
     if (filter.status) params.status = filter.status;
@@ -190,6 +206,37 @@ async function doResolve(action: ResolveActionItem) {
   }
 }
 
+// ==================== 批量关闭 ====================
+async function doBatchClose() {
+  const nos = [...selected.value];
+  if (nos.length === 0) return;
+  const ok = await confirm({
+    title: "批量关闭异常单",
+    message: `确认关闭选中的 ${nos.length} 张异常单？\n仅归档（CLOSED），不执行任何处置动作。`,
+    danger: true,
+    confirmText: "关闭",
+  });
+  if (!ok) return;
+
+  batchClosing.value = true;
+  try {
+    const result = await batchCloseExceptions(nos);
+    if (result.skipped.length > 0) {
+      const detail = result.skipped.map((s) => `${s.exceptionNo}（${s.reason}）`).join("、");
+      showNotice(result.closedCount > 0 ? "ok" : "err",
+        `已关闭 ${result.closedCount} 单，跳过 ${result.skipped.length} 单：${detail}`);
+    } else {
+      showNotice("ok", `已关闭 ${result.closedCount} 张异常单`);
+    }
+    selected.value = [];
+    fetchData();
+  } catch (e: any) {
+    showNotice("err", e?.message || "批量关闭失败");
+  } finally {
+    batchClosing.value = false;
+  }
+}
+
 // ==================== 工具 ====================
 /** 处置动作图标映射（未知动作兜底扳手） */
 const ACTION_ICONS: Record<string, any> = {
@@ -263,6 +310,14 @@ function formatTime(raw: string | null) {
         <RotateCcw :size="14" /> 重置
       </button>
       <template #actions>
+        <button
+          v-if="selected.length > 0"
+          class="btn btn-batch-close"
+          :disabled="batchClosing"
+          @click="doBatchClose"
+        >
+          <Archive :size="14" /> 批量关闭（{{ selected.length }}）
+        </button>
         <RefreshButton :loading="loading" @click="fetchData" />
       </template>
     </FilterBar>
@@ -274,6 +329,14 @@ function formatTime(raw: string | null) {
       <table class="exc-table">
         <thead>
           <tr>
+            <th class="col-check" style="width: 40px">
+              <input
+                type="checkbox"
+                :checked="allSelected"
+                :disabled="openRows.length === 0"
+                @change="toggleSelectAll"
+              />
+            </th>
             <th style="width: 200px">异常单号</th>
             <th style="width: 150px">任务号</th>
             <th style="width: 70px">步骤</th>
@@ -287,6 +350,14 @@ function formatTime(raw: string | null) {
         </thead>
         <tbody v-if="rows.length > 0">
           <tr v-for="row in rows" :key="row.exceptionNo">
+            <td class="col-check">
+              <input
+                v-if="row.status === 'OPEN'"
+                v-model="selected"
+                type="checkbox"
+                :value="row.exceptionNo"
+              />
+            </td>
             <td class="mono">{{ row.exceptionNo }}</td>
             <td class="mono">{{ row.taskNo || "-" }}</td>
             <td class="num">{{ row.stepNo != null ? "#" + row.stepNo : "-" }}</td>
@@ -477,6 +548,33 @@ function formatTime(raw: string | null) {
 .w-type { width: 130px; }
 .w-task { width: 150px; }
 .w-pos { width: 120px; }
+
+/* 批量关闭按钮：危险色软底 */
+.btn-batch-close {
+  background: var(--danger-soft, rgba(239, 68, 68, 0.12));
+  color: var(--danger);
+  border-color: transparent;
+  font-weight: 500;
+}
+.btn-batch-close:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.btn-batch-close:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+/* 勾选列 */
+.col-check {
+  padding-right: 4px !important;
+  padding-left: 4px !important;
+}
+.col-check input[type="checkbox"] {
+  cursor: pointer;
+  accent-color: var(--primary);
+  vertical-align: middle;
+}
 
 .table-wrap {
   position: relative;

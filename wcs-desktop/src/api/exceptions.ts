@@ -79,3 +79,18 @@ export async function resolveException(
     })
     .then(unwrap);
 }
+
+/** 批量关闭结果 */
+export interface BatchCloseResult {
+  closedCount: number;
+  skipped: Array<{ exceptionNo: string; reason: string }>;
+}
+
+/** 批量关闭（归档，不执行处置动作） */
+export async function batchCloseExceptions(exceptionNos: string[]): Promise<BatchCloseResult> {
+  const r: any = await http.post("/exceptions/batch-close", { exceptionNos }).then(unwrap);
+  return {
+    closedCount: r?.closedCount ?? 0,
+    skipped: Array.isArray(r?.skipped) ? (r.skipped as BatchCloseResult["skipped"]) : [],
+  };
+}

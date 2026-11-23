@@ -326,6 +326,55 @@ public class ExceptionService {
         return entity;
     }
 
+    /**
+     * 批量关闭异常单：仅归档（CLOSED），不执行任何 SPI 处置动作。
+     *
+     * <p>逐单独立处理：单张失败（不存在/已处置/落库异常）只跳过并记录原因，
+     * 不回滚其余单——部分成功比整体退回更利于操作者一次看清全部问题单。</p>
+     *
+     * @return closedCount=关闭成功数；skipped=跳过明细（exceptionNo + reason）
+     */
+    public Map<String, Object> closeBatch(List<String> exceptionNos, String operator) {
+        if (exceptionNos == null || exceptionNos.isEmpty()) {
+            throw new IllegalArgumentException("未选择要关闭的异常单");
+        }
+        int closed = 0;
+        List<Map<String, Object>> skipped = new ArrayList<>();
+        for (String rawNo : exceptionNos) {
+            String exceptionNo = rawNo == null ? "" : rawNo.trim();
+            if (exceptionNo.isEmpty()) {
+                continue;
+            }
+            try {
+                TaskExceptionEntity entity = require(exceptionNo);
+                if (!ExceptionStatus.OPEN.name().equals(entity.getStatus())) {
+                    skipped.add(skipItem(exceptionNo, "已处置或已关闭"));
+                    continue;
+                }
+                markClosed(entity, "batch_close", operator);
+                closed++;
+            } catch (IllegalArgumentException e) {
+                skipped.add(skipItem(exceptionNo, "异常单不存在"));
+            } catch (Exception e) {
+                log.error("[异常单] 批量关闭单张失败: {}", exceptionNo, e);
+                skipped.add(skipItem(exceptionNo, e.getMessage() != null ? e.getMessage() : "关闭失败"));
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("closedCount", closed);
+        result.put("skipped", skipped);
+        log.info("[异常单] 批量关闭完成: 共 {} 单, 关闭 {}, 跳过 {}, operator={}",
+                exceptionNos.size(), closed, skipped.size(), resolveOperator(operator));
+        return result;
+    }
+
+    private Map<String, Object> skipItem(String exceptionNo, String reason) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("exceptionNo", exceptionNo);
+        item.put("reason", reason);
+        return item;
+    }
+
     /** 解析异常单关联步骤的类型（StepKind.name()）；无解析器或查不到步骤返回 null */
     private String resolveStepKind(String stepId) {
         ExceptionStepKindResolver resolver = kindResolverProvider.getIfAvailable();
