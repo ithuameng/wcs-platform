@@ -1,6 +1,7 @@
 package com.warehouse.wcs.service.exception;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.warehouse.wcs.context.UserContext;
 import com.warehouse.wcs.entity.TaskExceptionEntity;
 import com.warehouse.wcs.mapper.TaskExceptionMapper;
@@ -129,8 +130,25 @@ public class ExceptionService {
                 .eq(TaskExceptionEntity::getExceptionNo, exceptionNo.trim()));
     }
 
+    /** 分页查询异常单（依赖全局 PaginationInnerInterceptor 生成 LIMIT/OFFSET） */
+    public Page<TaskExceptionEntity> listPage(String status, String type, String taskNo, String positionCode,
+                                              int page, int size) {
+        int safePage = page <= 0 ? 1 : page;
+        int safeSize = size <= 0 ? 15 : Math.min(size, MAX_LIMIT);
+        return exceptionMapper.selectPage(new Page<>(safePage, safeSize),
+                buildListWrapper(status, type, taskNo, positionCode));
+    }
+
     public List<TaskExceptionEntity> list(String status, String type, String taskNo, String positionCode, int limit) {
         int safeLimit = limit <= 0 ? 100 : Math.min(limit, MAX_LIMIT);
+        LambdaQueryWrapper<TaskExceptionEntity> wrapper = buildListWrapper(status, type, taskNo, positionCode);
+        wrapper.last("LIMIT " + safeLimit);
+        return exceptionMapper.selectList(wrapper);
+    }
+
+    /** 列表筛选条件（分页与非分页查询共用，避免口径漂移） */
+    private LambdaQueryWrapper<TaskExceptionEntity> buildListWrapper(String status, String type,
+                                                                     String taskNo, String positionCode) {
         LambdaQueryWrapper<TaskExceptionEntity> wrapper = new LambdaQueryWrapper<>();
         if (status != null && !status.trim().isEmpty()) {
             wrapper.eq(TaskExceptionEntity::getStatus, status.trim().toUpperCase());
@@ -144,8 +162,7 @@ public class ExceptionService {
         if (positionCode != null && !positionCode.trim().isEmpty()) {
             wrapper.eq(TaskExceptionEntity::getPositionCode, positionCode.trim());
         }
-        wrapper.orderByDesc(TaskExceptionEntity::getId).last("LIMIT " + safeLimit);
-        return exceptionMapper.selectList(wrapper);
+        return wrapper.orderByDesc(TaskExceptionEntity::getId);
     }
 
     public long countOpen() {

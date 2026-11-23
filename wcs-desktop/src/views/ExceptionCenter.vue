@@ -26,6 +26,7 @@ import ToastHost from "@/components/ToastHost.vue";
 import FilterBar from "@/components/FilterBar.vue";
 import RefreshButton from "@/components/RefreshButton.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import Pagination from "@/components/Pagination.vue";
 import { toast } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useExceptionNav } from "@/composables/useExceptionNav";
@@ -53,6 +54,8 @@ const STATUS_TEXT: Record<string, string> = {
 const loading = ref(false);
 const rows = ref<TaskExceptionItem[]>([]);
 const total = ref(0);
+const page = ref(1);
+const size = ref(15);
 /** 全局统计（来自后端 countOpen/countResolved/countClosed，不受筛选条件影响） */
 const openCount = ref(0);
 const resolvedCount = ref(0);
@@ -103,7 +106,7 @@ async function fetchData() {
   loading.value = true;
   selected.value = [];
   try {
-    const params: Record<string, any> = { limit: 300 };
+    const params: Record<string, any> = { page: page.value, size: size.value };
     if (filter.status) params.status = filter.status;
     if (filter.type) params.type = filter.type;
     if (filter.taskNo) params.taskNo = filter.taskNo;
@@ -124,6 +127,7 @@ async function fetchData() {
 }
 
 function doSearch() {
+  page.value = 1;
   fetchData();
 }
 
@@ -132,6 +136,7 @@ function doReset() {
   filter.type = "";
   filter.taskNo = "";
   filter.positionCode = "";
+  page.value = 1;
   fetchData();
 }
 
@@ -398,6 +403,18 @@ function formatTime(raw: string | null) {
       </div>
     </div>
 
+    <div class="pager">
+      <Pagination
+        v-model:page="page"
+        v-model:pageSize="size"
+        :total="total"
+        :page-sizes="[15, 30, 50]"
+        :all-value="null"
+        :show-total="false"
+        @update:page="fetchData"
+      />
+    </div>
+
     <!-- 处置抽屉 -->
     <Teleport to="body">
       <Transition name="fade">
@@ -584,6 +601,11 @@ function formatTime(raw: string | null) {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 .exc-table {
   width: 100%;

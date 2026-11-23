@@ -1,5 +1,6 @@
 package com.warehouse.wcs.controller;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.warehouse.wcs.context.UserContext;
 import com.warehouse.wcs.entity.TaskExceptionEntity;
 import com.warehouse.wcs.service.exception.ExceptionService;
@@ -33,19 +34,26 @@ public class ExceptionController {
         this.exceptionService = exceptionService;
     }
 
-    /** 异常单列表（默认按 id 倒序，最多 500 条） */
+    /** 异常单分页列表（默认按 id 倒序，total 为符合筛选条件的真实总数） */
     @GetMapping
     public Map<String, Object> list(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String taskNo,
             @RequestParam(required = false) String positionCode,
-            @RequestParam(defaultValue = "100") int limit) {
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "15") int size,
+            @RequestParam(defaultValue = "0") int limit) {
         try {
-            List<TaskExceptionEntity> rows = exceptionService.list(status, type, taskNo, positionCode, limit);
+            // limit 为旧版兼容参数：调用方仍在传时以它为准，否则使用 page/size
+            int effectiveSize = limit > 0 ? limit : size;
+            Page<TaskExceptionEntity> result = exceptionService.listPage(
+                    status, type, taskNo, positionCode, page, effectiveSize);
             Map<String, Object> data = new LinkedHashMap<>();
-            data.put("total", rows.size());
-            data.put("rows", rows);
+            data.put("total", result.getTotal());
+            data.put("rows", result.getRecords());
+            data.put("page", result.getCurrent());
+            data.put("size", result.getSize());
             data.put("openCount", exceptionService.countOpen());
             data.put("resolvedCount", exceptionService.countResolved());
             data.put("closedCount", exceptionService.countClosed());

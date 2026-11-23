@@ -98,12 +98,12 @@ onMounted(async () => {
 });
 onBeforeUnmount(stopPoll);
 watch(polling, () => startPoll());
-// 筛选变化 → 回到第 1 页并重新拉取；翻页 → 仅重新拉取
+// 筛选变化 → 回到第 1 页并重新拉取；翻页/切换每页条数 → 仅重新拉取
 watch([fDevice, fLevel, fStatus], () => {
   page.value = 1;
   fetchHistory();
 });
-watch(page, () => {
+watch([page, size], () => {
   fetchHistory();
 });
 
