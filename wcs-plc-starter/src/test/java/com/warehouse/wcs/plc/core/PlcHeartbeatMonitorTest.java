@@ -40,6 +40,7 @@ class PlcHeartbeatMonitorTest {
     private DeviceOfflineDetector detector;
     private ModbusConnectionManager modbus;
     private S7ConnectionManager s7;
+    private com.warehouse.wcs.plc.opcua.OpcUaConnectionManager opcUa;
 
     @BeforeEach
     void setUp() {
@@ -49,6 +50,7 @@ class PlcHeartbeatMonitorTest {
         detector = mock(DeviceOfflineDetector.class);
         modbus = mock(ModbusConnectionManager.class);
         s7 = mock(S7ConnectionManager.class);
+        opcUa = mock(com.warehouse.wcs.plc.opcua.OpcUaConnectionManager.class);
 
         when(deviceService.listAll()).thenReturn(Collections.singletonList(device(DEV, true, "MODBUS_TCP")));
         when(variableService.listPollEnabled()).thenReturn(Collections.emptyList());
@@ -75,7 +77,7 @@ class PlcHeartbeatMonitorTest {
 
     private PlcHeartbeatMonitor monitor(boolean enabled) {
         return new PlcHeartbeatMonitor(deviceService, variableService, ioRouter, detector,
-                modbus, s7, PlcReliabilityConfig.defaults(), enabled);
+                modbus, s7, opcUa, PlcReliabilityConfig.defaults(), enabled);
     }
 
     @Test
