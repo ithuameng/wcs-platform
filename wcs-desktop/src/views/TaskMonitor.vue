@@ -18,6 +18,7 @@ import {
   CircleDot,
   FileJson,
   Undo2,
+  ClipboardList,
 } from "lucide-vue-next";
 import {
   getTasks,
@@ -30,12 +31,14 @@ import {
 import type { TaskPlan, TaskStep, AgvStatus } from "@/types";
 import { STEP_STATUS_TEXT } from "@/types";
 import { getActiveScene } from "@/api/scene";
+import { listExceptions } from "@/api/exceptions";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
 import { useSplitNav } from "@/composables/useSplitNav";
+import { useExceptionNav } from "@/composables/useExceptionNav";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -116,6 +119,31 @@ function locateTask(t: TaskPlan) {
   crossHL.set(t.taskNo, codes, t.fromCode, t.toCode);
   splitNav?.openSplit("monitor", "grid");
 }
+
+// 失败步骤 → 异常单：按需查询，匹配后跳异常中心自动打开处置抽屉
+const exNav = useExceptionNav();
+const stepExceptionLoading = ref<string | null>(null);
+
+async function openStepException(t: TaskPlan, s: TaskStep) {
+  if (stepExceptionLoading.value) return;
+  stepExceptionLoading.value = s.stepId;
+  try {
+    const result = await listExceptions({ taskNo: t.taskNo, status: "OPEN", limit: 100 });
+    // 异常上报按 stepId 幂等；stepNo 仅作旧数据兜底。接口按 id 倒序，取首个即最新
+    const match = result.rows.find((e) => e.stepId === s.stepId)
+      ?? result.rows.find((e) => e.stepNo === s.stepNo);
+    if (!match) {
+      toast("info", "该步骤暂无待处置异常单");
+      return;
+    }
+    exNav?.navigateToException(match.exceptionNo);
+  } catch (e: any) {
+    toast("error", e?.message || "查询异常单失败");
+  } finally {
+    stepExceptionLoading.value = null;
+  }
+}
+
 /** 已完成/已取消/已补偿收尾的任务不应再显示 */
 function isTaskActive(t: TaskPlan): boolean {
   if (t.steps.length === 0) return true;
@@ -700,6 +728,16 @@ function progressPct(t: TaskPlan) {
                       >
                         <CheckCircle2 :size="14" />
                         {{ isNonVehicle(s) && s.status === 'EXECUTING' ? '人工放行' : '手动完成' }}
+                      </button>
+                      <button
+                        v-if="s.status === 'FAILED' || s.status === 'SUSPENDED'"
+                        class="btn btn-exception"
+                        :disabled="stepExceptionLoading !== null"
+                        title="查找并处置该步骤对应的异常单"
+                        @click="openStepException(t, s)"
+                      >
+                        <ClipboardList :size="14" />
+                        {{ stepExceptionLoading === s.stepId ? "查询中…" : "异常单" }}
                       </button>
                       <button
                         v-if="s.status === 'FAILED' || s.status === 'SUSPENDED'"
@@ -1483,6 +1521,22 @@ function progressPct(t: TaskPlan) {
 .s-ops .btn {
   padding: 4px 10px;
   font-size: 12.5px;
+}
+/* 异常单入口：danger 语义色，与异常中心「待处置」红色一致 */
+.btn-exception {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.btn-exception:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+  box-shadow: 0 0 0 2px var(--danger-soft);
+}
+.btn-exception:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 .btn-retry:hover:not(:disabled) {
   border-color: var(--warning);
