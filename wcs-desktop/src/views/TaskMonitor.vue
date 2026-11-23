@@ -18,7 +18,6 @@ import {
   CircleDot,
   FileJson,
   Undo2,
-  ClipboardList,
 } from "lucide-vue-next";
 import {
   getTasks,
@@ -731,16 +730,6 @@ function progressPct(t: TaskPlan) {
                       </button>
                       <button
                         v-if="s.status === 'FAILED' || s.status === 'SUSPENDED'"
-                        class="btn btn-exception"
-                        :disabled="stepExceptionLoading !== null"
-                        title="查找并处置该步骤对应的异常单"
-                        @click="openStepException(t, s)"
-                      >
-                        <ClipboardList :size="14" />
-                        {{ stepExceptionLoading === s.stepId ? "查询中…" : "异常单" }}
-                      </button>
-                      <button
-                        v-if="s.status === 'FAILED' || s.status === 'SUSPENDED'"
                         class="btn btn-retry"
                         :disabled="isPending('retry', s.stepId)"
                         :title="
@@ -796,7 +785,19 @@ function progressPct(t: TaskPlan) {
                     <Crosshair :size="13" /> {{ stepConfigAddr(s) }}
                   </span>
                   <span v-if="s.palletCode" class="meta mono">托盘 {{ s.palletCode }}</span>
-                  <span v-if="s.failReason" class="fail-reason" :title="s.failReason">
+                  <span
+                    v-if="s.failReason"
+                    class="fail-reason"
+                    :class="{
+                      'is-clickable': s.status === 'FAILED' || s.status === 'SUSPENDED',
+                      'is-loading': stepExceptionLoading === s.stepId,
+                    }"
+                    :title="s.failReason + '\n点击打开对应异常单'"
+                    :role="s.status === 'FAILED' || s.status === 'SUSPENDED' ? 'button' : undefined"
+                    :tabindex="s.status === 'FAILED' || s.status === 'SUSPENDED' ? 0 : undefined"
+                    @click.stop="(s.status === 'FAILED' || s.status === 'SUSPENDED') && openStepException(t, s)"
+                    @keydown.enter.stop="(s.status === 'FAILED' || s.status === 'SUSPENDED') && openStepException(t, s)"
+                  >
                     <AlertTriangle :size="13" /> {{ s.failReason }}
                   </span>
                 </div>
@@ -1447,6 +1448,19 @@ function progressPct(t: TaskPlan) {
   word-break: break-word;
   line-height: 1.4;
 }
+/* 失败原因本身即异常单入口：hover 只做轻微提示，不改变尺寸 */
+.fail-reason.is-clickable {
+  cursor: pointer;
+  transition: background 0.12s ease, box-shadow 0.12s ease;
+}
+.fail-reason.is-clickable:hover {
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent);
+}
+.fail-reason.is-loading {
+  cursor: wait;
+  opacity: 0.75;
+}
 .s-actions {
   display: inline-flex;
   align-items: center;
@@ -1521,22 +1535,6 @@ function progressPct(t: TaskPlan) {
 .s-ops .btn {
   padding: 4px 10px;
   font-size: 12.5px;
-}
-/* 异常单入口：danger 语义色，与异常中心「待处置」红色一致 */
-.btn-exception {
-  border-color: var(--danger);
-  color: var(--danger);
-  background: var(--danger-soft);
-}
-.btn-exception:hover:not(:disabled) {
-  border-color: var(--danger);
-  color: var(--danger);
-  background: var(--danger-soft);
-  box-shadow: 0 0 0 2px var(--danger-soft);
-}
-.btn-exception:disabled {
-  opacity: 0.65;
-  cursor: wait;
 }
 .btn-retry:hover:not(:disabled) {
   border-color: var(--warning);
