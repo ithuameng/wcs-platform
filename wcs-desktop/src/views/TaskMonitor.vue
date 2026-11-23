@@ -35,6 +35,7 @@ import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
+import { useSplitNav } from "@/composables/useSplitNav";
 
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
@@ -93,14 +94,16 @@ function hasExecuting(t: TaskPlan) {
   return t.steps.some((s) => s.status === "EXECUTING");
 }
 
-// 跨页面联动：点击任务 → 高亮 PositionGrid 关联库位
+// 跨页面联动：点击任务 → 高亮 PositionGrid 关联库位，并分屏显示（左监控 / 右网格）
 const crossHL = useCrossHighlight();
+const splitNav = useSplitNav();
 const crossSelectedTaskNo = computed(() => crossHL?.taskNo.value ?? null);
 
 function locateTask(t: TaskPlan) {
   if (!crossHL) return;
   if (crossHL.taskNo.value === t.taskNo) {
     crossHL.clear();
+    splitNav?.closeSplit(); // 再次点击：退出分屏并展开侧边栏
     return;
   }
   const codes: string[] = [];
@@ -111,6 +114,7 @@ function locateTask(t: TaskPlan) {
     if (s.to) codes.push(s.to);
   }
   crossHL.set(t.taskNo, codes, t.fromCode, t.toCode);
+  splitNav?.openSplit("monitor", "grid");
 }
 /** 已完成/已取消/已补偿收尾的任务不应再显示 */
 function isTaskActive(t: TaskPlan): boolean {
@@ -590,7 +594,7 @@ function progressPct(t: TaskPlan) {
               <button
                 class="btn btn-locate"
                 :class="{ on: crossSelectedTaskNo === t.taskNo }"
-                title="定位关联库位"
+                title="定位关联库位（分屏显示网格）"
                 @click="locateTask(t)"
               >
                 <Crosshair :size="14" />

@@ -3,6 +3,7 @@ import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from
 import { provideCrossHighlight } from "./composables/useCrossHighlight";
 import { providePlcNav } from "./composables/usePlcNav";
 import { provideExceptionNav } from "./composables/useExceptionNav";
+import { provideSplitNav } from "./composables/useSplitNav";
 import { useNotificationCenter } from "./composables/useNotificationCenter";
 import { ALARM_LEVEL_META } from "./types/plc";
 
@@ -536,6 +537,30 @@ const crossHL = provideCrossHighlight();
 
 // plc-nav: 设备管理 → 变量点表 跳转
 providePlcNav(() => navigateTo("plcVariable"));
+
+// split-nav: 任务监控「定位关联库位」请求固定分屏（左任务监控 / 右网格视图）
+provideSplitNav(
+  (left, right) => {
+    if (isMobile.value) return; // 手机端不支持分屏，仅保留高亮
+    if (!pages[left as PageKey] || !pages[right as PageKey]) return;
+    active.value = left as PageKey;
+    leftActive.value = left as PageKey;
+    rightActive.value = right as PageKey;
+    activePane.value = "left";
+    splitMode.value = true;
+    topTab.value = tabOfPage(left as PageKey);
+    // 分屏优先给网格让出宽度，侧边栏收起（与手动折叠共用同一持久化 key）
+    sidebarCollapsed.value = true;
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, "1");
+  },
+  () => {
+    if (isMobile.value) return;
+    splitMode.value = false;
+    sidebarCollapsed.value = false;
+    localStorage.setItem(SIDEBAR_STORAGE_KEY, "0");
+    topTab.value = tabOfPage(active.value);
+  },
+);
 
 // ===== 顶栏异常/告警提醒铃铛 =====
 // exception-nav: 铃铛异常条目 → 异常中心并打开对应处置抽屉
