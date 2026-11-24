@@ -1030,14 +1030,14 @@ function progressPct(t: TaskPlan) {
   gap: 10px;
   flex-wrap: wrap;
 }
+/* 与网格视图（PositionGrid）及其它管理页统计卡完全一致：8/14、radius-sm、gap 2 */
 .stat {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  gap: 2px;
   min-width: 92px;
-  padding: 7px 12px;
-  border-radius: var(--radius);
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: inherit;
@@ -1057,15 +1057,17 @@ function progressPct(t: TaskPlan) {
   background: var(--primary-soft);
 }
 .stat .num {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
   font-family: var(--mono);
-  letter-spacing: -0.01em;
   color: var(--text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
 }
 .stat .lbl {
-  font-size: 11.5px;
-  color: var(--text-muted);
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 .stat.s-exec .num {
   color: var(--primary);

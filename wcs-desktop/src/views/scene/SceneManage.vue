@@ -1617,11 +1617,11 @@ export default { name: "SceneManage" };
 .stats { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .stat {
   display: flex; flex-direction: column; gap: 2px; min-width: 92px;
-  padding: 9px 14px; border-radius: var(--radius);
+  padding: 8px 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface-2);
 }
 .stat .num { font-size: 19px; font-weight: 600; font-family: var(--mono); color: var(--text); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.stat .lbl { font-size: 11px; color: var(--text-muted); font-weight: 500; letter-spacing: 0; }
+.stat .lbl { font-size: 12px; color: var(--text-2); font-weight: 400; letter-spacing: 0; }
 .stat-active { border-color: var(--border-strong); }
 .stat-active .num { color: var(--success); }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

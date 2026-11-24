@@ -710,25 +710,29 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
 /* ===== 统计 ===== */
 .stats-row {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   margin-bottom: 16px;
+  flex-wrap: wrap;
 }
 .stat-item {
   flex: 1;
-  padding: 11px 14px;
-  border-radius: var(--radius);
+  min-width: 92px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   border: 1px solid var(--border);
 }
 .stat-num {
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 600;
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   color: var(--text);
+  line-height: 1.15;
 }
 .stat-label {
   font-size: 12px;
-  color: var(--text-muted);
+  color: var(--text-2);
   margin-top: 2px;
 }
 .stat-configured .stat-num { color: #6366f1; }

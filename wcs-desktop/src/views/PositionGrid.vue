@@ -1368,6 +1368,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="grid-view" :class="{ scaling: resizing }" :style="gridViewStyle">
+    <!-- 顶部工具区：工具栏 / 区域筛选 / 图例 共用一块卡片底板 -->
+    <div class="head card">
     <!-- 工具栏 -->
     <div class="toolbar">
       <div class="stats">
@@ -1605,6 +1607,7 @@ onBeforeUnmount(() => {
         <i class="sw pool-dot-sample" />
         蓄单池待编排：橙=待出 · 绿=待入（数字为订单数）
       </span>
+    </div>
     </div>
 
     <!-- 统一网格 - 真实工厂布局：列头只标一次，所有巷道排穿插排列 -->
@@ -2200,6 +2203,14 @@ onBeforeUnmount(() => {
   --st-locked-line: rgba(224, 108, 117, 0.7);
 }
 
+/* 顶部工具区：三行共用一块卡片底板 */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
 /* 工具栏 */
 .toolbar {
   display: flex;
@@ -2210,31 +2221,31 @@ onBeforeUnmount(() => {
 }
 .stats {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .stat {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  min-width: 74px;
-  padding: 5px 9px;
-  background: var(--surface);
+  gap: 2px;
+  min-width: 92px;
+  padding: 8px 14px;
+  background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   box-shadow: none;
 }
 .stat-n {
-  font-size: 15px;
+  font-size: 19px;
   font-weight: 600;
+  font-family: var(--mono);
   color: var(--text);
-  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
 }
 .stat-l {
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 2px;
-  text-align: center;
+  font-size: 12px;
+  color: var(--text-2);
   white-space: nowrap;
 }
 .stat.FREE .stat-n {
