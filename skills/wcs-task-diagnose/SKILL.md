@@ -109,13 +109,13 @@ description: WCS 任务全生命周期诊断（日志驱动）。当用户要求
 
 ## 5. 数据库/接口补充手段（日志不够时才用，需用户认可）
 
-仅当日志时间线仍有缺口（如日志滚走、需要实时状态）时使用，连接信息从目标项目 `wcs-app/src/main/resources/application.yml` 现场读取（dev 默认 `localhost:3306/wcs-platform`，后端 `localhost:12000`）：
+仅当日志时间线仍有缺口（如日志滚走、需要实时状态）时使用，连接信息从目标项目 `wcs-app/src/main/resources/application.yml` 现场读取（dev 默认 `localhost:3306/wcs-platform`，后端 `localhost:8888`）：
 
 ```bash
 # 编排策略追踪（内存环形缓冲 500 条，重启即丢——重要，排查前别重启服务）
-curl -s "http://localhost:12000/api/orchestration/trace/list?taskNo=X"
+curl -s "http://localhost:8888/api/orchestration/trace/list?taskNo=X"
 # 蓄单池快照（含每个订单内存中的 failReason）
-curl -s "http://localhost:12000/api/ops/order-pool"
+curl -s "http://localhost:8888/api/ops/order-pool"
 ```
 
 ```sql

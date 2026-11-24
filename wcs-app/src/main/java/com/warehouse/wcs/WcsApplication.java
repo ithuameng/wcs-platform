@@ -33,9 +33,9 @@ public class WcsApplication {
         SpringApplication.run(WcsApplication.class, args);
         log.info("============================================");
         log.info("  AGV WCS 调度系统 v3.0 (Spring Boot)");
-        log.info("  后端 API: http://localhost:12000");
+        log.info("  后端 API: http://localhost:8888");
         log.info("  前端界面: cd wcs-desktop && npm run dev");
-        log.info("  Actuator: http://localhost:12000/actuator");
+        log.info("  Actuator: http://localhost:8888/actuator");
         log.info("============================================");
     }
 }

@@ -16,7 +16,7 @@ export function clearAuth() {
 /**
  * 后端 API 基地址（动态读取，每个请求生效）：
  * - 浏览器部署：默认空（同源 /api，由 dev proxy 或反代转发）
- * - 桌面端（Electron）：preload 注入 window.WCS_BACKEND_URL（如 http://192.168.1.10:12000）
+ * - 桌面端（Electron）：preload 注入 window.WCS_BACKEND_URL（如 http://192.168.1.10:8888）
  * - 可被 localStorage "wcs-backend" 覆盖（桌面端无需改代码即可切换后端）
  */
 export function getApiBase(): string {

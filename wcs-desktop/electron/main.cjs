@@ -7,7 +7,7 @@ const fs = require("fs");
  * 1. 环境变量 WCS_BACKEND_URL
  * 2. exe 同目录 wcs-config.json 的 { "backendUrl": "..." }（免安装绿色版/装机现场直接改）
  * 3. %APPDATA%/wcs-desktop/wcs-config.json
- * 4. 默认 http://localhost:12000
+ * 4. 默认 http://localhost:8888
  */
 function readBackendUrl() {
   if (process.env.WCS_BACKEND_URL) return process.env.WCS_BACKEND_URL;

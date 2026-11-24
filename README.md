@@ -183,7 +183,7 @@ SOURCE scripts/sql/wcs-platform.sql;   -- 31 张表全量建表脚本（增量�
 # 修改 wcs-app/src/main/resources/application.yml 中的数据源连接
 mvn package -DskipTests
 java -jar wcs-app/target/wcs-platform.jar
-# 后端默认端口 12000
+# 后端默认端口 8888
 ```
 
 > 推荐先体验仿真模式——不接任何真实设备即可跑通全链路（虚拟 AGV + 虚拟 PLC）：
@@ -194,7 +194,7 @@ java -jar wcs-app/target/wcs-platform.jar
 ```bash
 cd wcs-desktop
 npm install
-npm run dev        # http://localhost:5177，/api 已代理到 12000
+npm run dev        # http://localhost:5177，/api 已代理到 8888
 ```
 
 ### 4. 跑通第一单
@@ -207,21 +207,30 @@ npm run dev        # http://localhost:5177，/api 已代理到 12000
 
 ## 配置速查
 
-| 配置项 | 说明 |
-|---|---|
-| `rcs.enabled` | HttpAgvDriver 运行时软开关（是否真发 HTTP） |
-| `rcs.rcs-assign` | true = RCS 自主派车（凭 robotTags）；false = WCS 侧并发控制选车 |
-| `rcs.fleet.classes.<品类>` | 车队定义（AGV ID 列表） |
-| `rcs.vehicle-classes.<品类>` | 品类注册：robotTag / enabled / areaLimit |
-| `feature.step-runtime.enabled` | 步骤框架新路径开关（非车辆步骤仅新路径支持） |
-| `wcs.plc.enabled` | PLC starter 总开关（false 时零 Bean 加载） |
-| `wcs.signal-wait.poll-interval-ms` | SIGNAL_WAIT 轮询兜底间隔 |
-| `wcs.unowned-lock-check.*` | 无主锁巡检：dry-run / 自动恢复 / 确认周期 |
-| `wcs.retry.*` | 失败自动重试：开关 / 上限 / 退避基数与倍数 / 可重试类型白名单 |
-| `wcs.watchdog.*` | 步骤超时看门狗：开关 / 超时分钟数 / 扫描间隔 |
-| `wcs.location-lock.*` | 业务锁到期巡检：间隔 / 首延迟 |
-| `wcs.plc.reliability.*` | PLC 写后回读延迟与次数 / 连接退避 / 应用层心跳 |
-| `wcs.sse.path` | SSE 推送端点（默认 `/api/sse/stream`） |
+基线配置在 `wcs-app/src/main/resources/application.yml`（本地开发/仿真可运行），每个保守开关处均有「现场含义」注释。默认值栏为该文件当前值。
+
+| 配置项 | 默认值 | 说明 / 现场何时改 |
+|---|---|---|
+| `server.port` | `8888` | 后端端口；`wcs-desktop/vite.config.ts` 的 `/api`、`/actuator` 代理同步指向它 |
+| `rcs.enabled` | `false` | 是否真发 HTTP 到 RCS。false=仿真跑通不下发；**接真车前改 true**，并核对 `ip/port/token` |
+| `rcs.rcs-assign` | `true` | true = RCS 自主派车（凭 robotTags）；false = WCS 侧并发控制选车 |
+| `rcs.fleet.classes.<品类>` | LATENT/CARRY | 车队定义（AGV ID 列表），新增品类只需加一段 |
+| `rcs.vehicle-classes.<品类>` | LATENT/CARRY | 品类注册：robotTag / enabled / areaLimit |
+| `vehicle-lock.granularity` | `task` | 车辆锁粒度，task=同任务同品类步骤复用同一台车 |
+| `feature.step-runtime.enabled` | `true` | 步骤框架新路径（非车辆步骤仅新路径支持） |
+| `wcs.scene.enabled` | `true` | true=场景配置由数据库驱动；库里无场景时用 `default-scene` |
+| `wcs.plc.enabled` | `true` | PLC 总开关（false 时零 Bean 加载，无 PLC 现场可关） |
+| `wcs.plc.demo.enabled` | `true` | 演示接口，**生产环境务必改 false** |
+| `wcs.signal-wait.poll-interval-ms` | `1000` | SIGNAL_WAIT 轮询兜底间隔 |
+| `wcs.unowned-lock-check.enabled` | `false` | 无主锁巡检，默认关（只观察不处理）。启用两步：先 `auto-recover=false` dry-run，确认无误判再开自愈 |
+| `wcs.retry.enabled` | `false` | 失败自动重试，默认关（失败落异常单人工处置）。RCS/设备稳定且处置流程就位后可开；物理状态已改变的失败永不重试 |
+| `wcs.watchdog.*` | 开 / 10min / 60s | 步骤超时看门狗：只挂起不判失败，阈值按现场单趟耗时留余量 |
+| `wcs.gate.rescan-enabled` | `true` | BLOCKED 步骤自动重扫放行（SUSPENDED 不在范围，需人工） |
+| `wcs.location-lock.*` | 30s 巡检 | 业务锁到期巡检：间隔 / 首延迟（仅 TIME 类型自动释放） |
+| `wcs.plc.reliability.*` | 见 yml | PLC 写后回读延迟与次数 / 连接退避 / 应用层心跳 |
+| `wcs.sse.path` | `/api/sse/stream` | SSE 推送端点 |
+| `wms.callback.enabled` | `true` | WMS 状态回告；失败落表 + 退避重试（30/60/120s） |
+| `upload.enabled` | `true` | 页面「服务更新」入口，生产不需要可关；`jar-dir`/`script-path` 需按现场改 |
 
 ## 对外接口概览
 
