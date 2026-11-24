@@ -26,7 +26,6 @@ import {
 } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import RefreshButton from "@/components/RefreshButton.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
@@ -530,7 +529,6 @@ function totalDiffCount(): number {
       @confirm="onOk"
       @cancel="onCancel"
     />
-    <ToastHost />
   </div>
 </template>
 

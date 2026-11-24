@@ -3,7 +3,6 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import { Plus, Edit, Trash2, PackageSearch, Layers, ArrowUpDown, CheckCircle2, XCircle, RotateCcw, Search } from "lucide-vue-next";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Drawer from "@/components/Drawer.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
@@ -142,23 +141,37 @@ function confirmDelete(z: ZoneTypeRecord) { delTarget.value = z; confirmOpen.val
 async function handleDelete() {
   if (!delTarget.value?.id) return;
   deleting.value = true;
-  try { await deleteZoneType(delTarget.value.id); confirmOpen.value = false; delTarget.value = null; await fetchList(); }
-  catch { /* ignore */ }
-  finally { deleting.value = false; }
+  try {
+    const res = await deleteZoneType(delTarget.value.id);
+    if (res.success) {
+      toast("success", res.message || "已删除");
+      confirmOpen.value = false;
+      delTarget.value = null;
+      await fetchList();
+    } else {
+      toast("error", res.message || "删除失败");
+    }
+  } catch (e: any) {
+    toast("error", e?.message || "删除失败");
+  } finally {
+    deleting.value = false;
+  }
 }
 
 // 重载
 const reloading = ref(false);
-const reloadMsg = ref("");
 async function handleReload() {
-  reloading.value = true; reloadMsg.value = "";
+  reloading.value = true;
   try {
     const res = await reloadZoneTypes();
-    reloadMsg.value = res.message || "已重新加载";
-    setTimeout(() => (reloadMsg.value = ""), 3000);
+    if (res.success) toast("success", res.message || "缓存已重新加载");
+    else toast("error", res.message || "刷新缓存失败");
     await fetchList();
-  } catch (e: any) { reloadMsg.value = e?.message || "加载失败"; }
-  finally { reloading.value = false; }
+  } catch (e: any) {
+    toast("error", e?.message || "刷新缓存失败");
+  } finally {
+    reloading.value = false;
+  }
 }
 
 function tagStates(states?: string): string[] { return states ? states.split(",").filter(Boolean) : []; }
@@ -192,11 +205,6 @@ onBeforeUnmount(stopTimer);
 
 <template>
   <div class="zt-page">
-    <div v-if="reloadMsg" class="reload-toast">
-      <CheckCircle2 :size="14" />
-      {{ reloadMsg }}
-    </div>
-
     <!-- ========== 顶部：统计 + 筛选（与任务监控页同一套视觉） ========== -->
     <div class="head card">
       <div class="stats">
@@ -427,7 +435,6 @@ onBeforeUnmount(stopTimer);
       @confirm="handleDelete"
       @cancel="confirmOpen = false"
     />
-    <ToastHost />
   </div>
 </template>
 
@@ -444,21 +451,6 @@ onBeforeUnmount(stopTimer);
   overflow: auto;
   gap: 14px;
 }
-
-.reload-toast {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  background: var(--success-soft);
-  color: var(--success);
-  border-radius: var(--radius-sm);
-  font-size: 12px;
-  font-weight: 500;
-  align-self: flex-start;
-  animation: toastIn .3s ease;
-}
-@keyframes toastIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 
 /* ==================== 顶栏：统计 + 筛选（与任务监控页同一套视觉） ==================== */
 .head {

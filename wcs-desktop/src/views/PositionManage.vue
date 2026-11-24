@@ -31,7 +31,6 @@ import {
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Pagination from "@/components/Pagination.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import FilterBar from "@/components/FilterBar.vue";
 import SearchInput from "@/components/SearchInput.vue";
@@ -426,7 +425,7 @@ async function askInit() {
   } else toast(res.message || "初始化失败", "err");
 }
 
-// ============ Toast：全局统一（ToastHost），保留旧签名作适配层 ============
+// ============ Toast：全局统一（App.vue 根层），保留旧签名作适配层 ============
 function toast(text: string, type: "ok" | "err" | "info" = "info") {
   toastGlobal(type === "ok" ? "success" : type === "err" ? "error" : "info", text);
 }
@@ -912,7 +911,6 @@ onMounted(() => {
       @cancel="onCancel"
     />
 
-    <ToastHost />
   </div>
 </template>
 

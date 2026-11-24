@@ -25,7 +25,6 @@ import type { PlcDevice, PlcVariable, PlcAlarm } from "@/types/plc";
 import { getDevices, getVariables, readVarsBatch, writeVar, getActiveAlarms, getActiveAlarmCount } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
@@ -925,7 +924,6 @@ function fmtTime(v: any): string {
       @confirm="onOk"
       @cancel="onCancel"
     />
-    <ToastHost />
   </div>
 </template>
 

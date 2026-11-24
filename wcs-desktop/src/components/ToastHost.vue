@@ -27,7 +27,8 @@ const ICONS = { success: CheckCircle2, error: AlertTriangle, info: Info } as con
   display: flex;
   flex-direction: column;
   gap: 8px;
-  z-index: 200;
+  /* 高于 Modal(2000) 与 ConfirmModal(3000)，保证弹框/抽屉内的操作反馈可见 */
+  z-index: 3500;
 }
 .toast {
   display: flex;

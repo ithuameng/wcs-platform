@@ -39,7 +39,6 @@ import {
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, DataZoomComponent, MarkLineComponent, GraphicComponent]);
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import Pagination from "@/components/Pagination.vue";
 import RefreshButton from "@/components/RefreshButton.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -994,7 +993,6 @@ const historyOption = computed(() => {
       @confirm="onOk"
       @cancel="onCancel"
     />
-    <ToastHost />
   </div>
 </template>
 

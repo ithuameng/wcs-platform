@@ -9,7 +9,7 @@ export interface ToastItem {
 const toasts = ref<ToastItem[]>([]);
 let seq = 0;
 
-/** 全局 Toast：任意页面调用后，在模板中引入 <ToastHost /> 即可展示 */
+/** 全局 Toast：任意页面调用 toast() 即可，展示由 App.vue 根层的 <ToastHost /> 统一负责 */
 export function toast(kind: ToastItem["kind"], text: string) {
   const id = ++seq;
   toasts.value.push({ id, kind, text });

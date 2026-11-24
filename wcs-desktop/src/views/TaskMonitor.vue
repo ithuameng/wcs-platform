@@ -32,7 +32,6 @@ import { STEP_STATUS_TEXT } from "@/types";
 import { getActiveScene } from "@/api/scene";
 import { listExceptions } from "@/api/exceptions";
 import ConfirmModal from "@/components/ConfirmModal.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
@@ -412,7 +411,7 @@ async function askCancel(t: TaskPlan) {
   runOp("cancel", t.taskNo, () => cancelTask(t.taskNo));
 }
 
-/* ================= Toast：全局统一（ToastHost） ================= */
+/* ================= Toast：全局统一（App.vue 根层） ================= */
 
 /* ================= 显示辅助 ================= */
 function typeColor(taskType: string): string {
@@ -1006,7 +1005,6 @@ function progressPct(t: TaskPlan) {
       </Transition>
     </Teleport>
 
-    <ToastHost />
   </div>
 </template>
 

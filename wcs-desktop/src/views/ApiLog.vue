@@ -13,7 +13,6 @@ import { getApiLogs } from "@/api/ops";
 import Drawer from "@/components/Drawer.vue";
 import DataTable, { type TableColumn } from "@/components/DataTable.vue";
 import Pagination from "@/components/Pagination.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
 import { toast } from "@/composables/useToast";
 import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
@@ -246,7 +245,6 @@ function durationClass(ms: number): string {
 
 <template>
   <div class="api-log-root">
-    <ToastHost />
 
     <!-- ====== 顶部：统计 + 筛选（与任务监控页同一套视觉） ====== -->
     <div class="head card">

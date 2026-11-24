@@ -295,7 +295,6 @@
         </div>
       </div>
     </div>
-    <ToastHost />
   </div>
 </template>
 
@@ -308,7 +307,6 @@ import {
   Target, X
 } from "lucide-vue-next";
 import http from "@/api/http";
-import ToastHost from "@/components/ToastHost.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
 import { toast } from "@/composables/useToast";
@@ -458,11 +456,18 @@ async function fetchDetail(traceId: string) {
 
 async function clearTraces() {
   try {
-    await http.post("/orchestration/trace/clear");
+    const { data } = await http.post("/orchestration/trace/clear");
+    if (data?.success === false) {
+      toast("error", data.message || "清空记录失败");
+      return;
+    }
     records.value = [];
     selectedDetail.value = null;
     expandedRecord.value = null;
-  } catch (e) { /* ignore */ }
+    toast("success", data?.message || "记录已清空");
+  } catch (e: any) {
+    toast("error", e?.message || "清空记录失败");
+  }
 }
 
 function toggleExpand(traceId: string) {

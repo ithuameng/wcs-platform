@@ -35,7 +35,6 @@ import {
 } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import DataTable, { type TableColumn } from "@/components/DataTable.vue";
 import RefreshButton from "@/components/RefreshButton.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
@@ -600,7 +599,6 @@ async function applyGroup() {
       @confirm="onOk"
       @cancel="onCancel"
     />
-    <ToastHost />
   </div>
 </template>
 

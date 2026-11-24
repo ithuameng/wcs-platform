@@ -208,7 +208,6 @@
       @confirm="onOk"
       @cancel="onCancel"
     />
-    <ToastHost />
   </div>
 </template>
 
@@ -221,7 +220,6 @@ import { CALLBACK_STATUS_MAP } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Pagination from "@/components/Pagination.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";

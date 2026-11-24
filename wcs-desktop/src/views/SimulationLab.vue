@@ -12,10 +12,10 @@ import {
   getSimulationStatus, setSpeed, toggleFaultInject, injectFault,
   type SimulationStatus,
 } from "@/api/ops";
+import { toast } from "@/composables/useToast";
 
 const status = ref<SimulationStatus | null>(null);
 const speedInput = ref(8);
-const message = ref("");
 
 let timer: number | null = null;
 
@@ -32,10 +32,10 @@ async function onSetSpeed(factor: number) {
   try {
     await setSpeed(factor);
     speedInput.value = factor;
-    showMsg(`倍速已设为 ${factor}x`);
+    toast("success", `倍速已设为 ${factor}x`);
     fetchStatus();
   } catch (e: any) {
-    showMsg(e?.response?.data?.message || "设置失败");
+    toast("error", e?.response?.data?.message || "设置失败");
   }
 }
 
@@ -47,26 +47,21 @@ async function onToggleFault() {
   const newVal = !status.value?.faultInjectEnabled;
   try {
     await toggleFaultInject(newVal);
-    showMsg(`故障注入已${newVal ? "启用" : "禁用"}`);
+    toast("success", `故障注入已${newVal ? "启用" : "禁用"}`);
     fetchStatus();
   } catch (e: any) {
-    showMsg(e?.response?.data?.message || "操作失败");
+    toast("error", e?.response?.data?.message || "操作失败");
   }
 }
 
 async function onInjectFault(type: string) {
   try {
     await injectFault(type);
-    showMsg(`故障已注入: ${type}`);
+    toast("success", `故障已注入: ${type}`);
     fetchStatus();
   } catch (e: any) {
-    showMsg(e?.response?.data?.message || "注入失败");
+    toast("error", e?.response?.data?.message || "注入失败");
   }
-}
-
-function showMsg(text: string) {
-  message.value = text;
-  setTimeout(() => { if (message.value === text) message.value = ""; }, 3000);
 }
 
 onMounted(() => {
@@ -80,11 +75,6 @@ onUnmounted(() => {
 
 <template>
   <div class="lab-page">
-
-    <!-- 操作反馈 -->
-    <Transition name="toast">
-      <div v-if="message" class="toast">{{ message }}</div>
-    </Transition>
 
     <!-- 主要内容双栏 -->
     <div class="main-grid">
@@ -230,20 +220,6 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 18px;
 }
-
-/* ========== 操作 Toast ========== */
-.toast {
-  background: var(--primary);
-  color: #fff;
-  padding: 10px 20px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 500;
-  box-shadow: var(--shadow-md);
-  text-align: center;
-}
-.toast-enter-active, .toast-leave-active { transition: all 0.25s ease; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(-8px); }
 
 /* ========== 双栏布局 ========== */
 .main-grid {

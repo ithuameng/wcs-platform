@@ -39,7 +39,6 @@ import type { SceneConfig, StrategyMeta, ValidateIssue, FlowRule } from "@/api/s
 import { toast } from "@/composables/useToast";
 import { confirm, useConfirm } from "@/composables/useConfirm";
 import ConfirmModal from "@/components/ConfirmModal.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import DropdownSelect from "@/components/DropdownSelect.vue";
 import { ZONE_OPTIONS, POSITION_STATE_OPTIONS, POSITION_STATE_TEXT } from "@/types";
@@ -1601,7 +1600,6 @@ onBeforeUnmount(() => {
       @confirm="onOk"
       @cancel="onCancel"
     />
-    <ToastHost />
   </div>
 </template>
 

@@ -3,7 +3,6 @@ import { ref, reactive, computed, onMounted } from "vue";
 import { RotateCcw, AlertCircle, CheckCircle2, XCircle } from "lucide-vue-next";
 import { getAuditLogs, type AuditLogItem } from "@/api/audit";
 import Pagination from "@/components/Pagination.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import FilterBar from "@/components/FilterBar.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
@@ -273,7 +272,6 @@ function truncate(raw: string | null, max: number): string {
         </div>
       </Transition>
     </Teleport>
-    <ToastHost />
   </div>
 </template>
 

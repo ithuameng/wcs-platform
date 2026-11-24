@@ -17,7 +17,6 @@ import {
 import type { ControlStatus, UnownedLockCheckStatus } from "@/types";
 import { getActiveScene } from "@/api/scene";
 import type { SceneConfig } from "@/api/scene";
-import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 
 // ==================== 状态 ====================
@@ -73,9 +72,10 @@ async function doToggleReplenish() {
   toggling.value = true;
   try {
     await toggleReplenish(target);
+    toast("success", target ? "已开启自动补空架" : "已关闭自动补空架");
     fetchData();
-  } catch {
-    // 切换失败，静默
+  } catch (e: any) {
+    toast("error", e?.message || "切换失败");
   } finally {
     toggling.value = false;
   }
@@ -96,9 +96,10 @@ async function doToggleUnownedLockCheck() {
   ulcToggling.value = true;
   try {
     await toggleUnownedLockCheck(target);
+    toast("success", target ? "已开启无主锁巡检" : "已关闭无主锁巡检");
     await fetchUnownedLockCheck();
-  } catch {
-    // 切换失败，静默
+  } catch (e: any) {
+    toast("error", e?.message || "切换失败");
   } finally {
     ulcToggling.value = false;
   }
@@ -108,9 +109,10 @@ async function doScanUnownedLock() {
   ulcScanning.value = true;
   try {
     await scanUnownedLockNow();
+    toast("success", "已执行一次无主锁巡检");
     await fetchUnownedLockCheck();
-  } catch {
-    // 巡检失败，静默
+  } catch (e: any) {
+    toast("error", e?.message || "巡检失败");
   } finally {
     ulcScanning.value = false;
   }
@@ -202,7 +204,6 @@ onMounted(() => { fetchData(); });
 
     </div>
   </div>
-  <ToastHost />
 </template>
 
 <style scoped>

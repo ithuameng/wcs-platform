@@ -5,7 +5,6 @@ import ConfirmModal from "@/components/ConfirmModal.vue";
 import CopyCode from "@/components/CopyCode.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import RefreshControl from "@/components/RefreshControl.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 import {
   Layers3,
@@ -799,7 +798,7 @@ async function ctxForceUnlock() {
 const taskUnloadState = ref("HAS_RACK_GOODS"); // AGV_UNLOAD 落架状态
 const taskPalletCode = ref(""); // AGV_UNLOAD 托盘码（可选）
 
-// ===== Toast：全局统一（ToastHost），保留旧签名作适配层 =====
+// ===== Toast：全局统一（App.vue 根层），保留旧签名作适配层 =====
 function showToast(text: string, type: "ok" | "err" | "info" = "info") {
   toast(type === "ok" ? "success" : type === "err" ? "error" : "info", text);
 }
@@ -2161,7 +2160,6 @@ onBeforeUnmount(() => {
       </template>
     </div>
   </div>
-  <ToastHost />
 </template>
 
 <style scoped>

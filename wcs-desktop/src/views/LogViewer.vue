@@ -32,6 +32,7 @@ import { ref, onMounted } from "vue";
 import { Download, AlertCircle } from "lucide-vue-next";
 import RefreshButton from "@/components/RefreshButton.vue";
 import { getLogFiles, downloadLogFile, type LogFileMeta } from "@/api/ops";
+import { toast } from "@/composables/useToast";
 
 const files = ref<LogFileMeta[]>([]);
 const dir = ref("");
@@ -48,6 +49,7 @@ async function loadFiles() {
     dir.value = res.dir || "";
   } catch (e: any) {
     errorMsg.value = errText(e, "无法读取日志目录");
+    toast("error", errorMsg.value);
   } finally {
     loadingFiles.value = false;
   }
@@ -66,8 +68,9 @@ async function download(f: LogFileMeta) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 3000);
+    toast("success", `已开始下载 ${f.name}`);
   } catch (e: any) {
-    errorMsg.value = errText(e, "下载失败");
+    toast("error", errText(e, "下载失败"));
   } finally {
     downloading.value = "";
   }

@@ -312,7 +312,6 @@
     @confirm="onOk"
     @cancel="onCancel"
   />
-  <ToastHost />
 </template>
 
 <script setup lang="ts">
@@ -336,7 +335,6 @@ import type { DockDTO, AisleDockConfig } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
-import ToastHost from "@/components/ToastHost.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";

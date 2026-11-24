@@ -4,7 +4,6 @@ import { ChevronDown } from "lucide-vue-next";
 import { getTaskHistory } from "@/api/ops";
 import Drawer from "@/components/Drawer.vue";
 import Pagination from "@/components/Pagination.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import FilterBar from "@/components/FilterBar.vue";
 import SearchInput from "@/components/SearchInput.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -246,7 +245,7 @@ const SOURCE_CLASS: Record<string, string> = {
   SYSTEM: "src-sys",
 };
 
-// ============ Toast（全局 toast，模板挂 ToastHost） ============
+// ============ Toast（全局 toast，App.vue 根层统一挂载） ============
 
 onMounted(refresh);
 </script>
@@ -466,7 +465,6 @@ onMounted(refresh);
       </div>
     </Drawer>
 
-    <ToastHost />
   </div>
 </template>
 

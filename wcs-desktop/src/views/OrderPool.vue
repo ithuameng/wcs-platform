@@ -7,7 +7,6 @@ import { ORDER_STATUS_TEXT, ORDER_STATUS_ORDER } from "@/types";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 
 // ===== 数据 =====
@@ -35,7 +34,7 @@ const sortDir = ref<SortDir>("asc");
 // ===== 多选 =====
 const selected = ref<Set<string>>(new Set());
 
-// ===== Toast：全局统一（ToastHost） =====
+// ===== Toast：全局统一（App.vue 根层） =====
 
 // ===== 确认弹窗 =====
 const confirmOpen = ref(false);
@@ -860,7 +859,6 @@ function onClear() {
       @confirm="doConfirm"
       @cancel="cancelConfirm"
     />
-    <ToastHost />
   </div>
 </template>
 

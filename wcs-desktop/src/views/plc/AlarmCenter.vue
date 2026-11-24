@@ -14,7 +14,6 @@ import { ALARM_LEVEL_META, ALARM_STATUS_META, ALARM_TYPE_TEXT } from "@/types/pl
 import { getAlarmList, getActiveAlarms, getActiveAlarmCount, ackAlarm, ackAlarms, closeAlarm, shelveAlarm, getAlarmTodayStats, getDevices } from "@/api/plc";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import RefreshButton from "@/components/RefreshButton.vue";
 import Pagination from "@/components/Pagination.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -430,7 +429,6 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
       @confirm="onOk"
       @cancel="onCancel"
     />
-    <ToastHost />
   </div>
 </template>
 

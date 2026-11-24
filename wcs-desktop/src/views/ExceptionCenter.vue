@@ -20,7 +20,6 @@ import {
   type TaskExceptionItem,
 } from "@/api/exceptions";
 import ConfirmModal from "@/components/ConfirmModal.vue";
-import ToastHost from "@/components/ToastHost.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import Pagination from "@/components/Pagination.vue";
@@ -86,7 +85,7 @@ function toggleSelectAll(e: Event) {
   selected.value = checked ? openRows.value.map((r) => r.exceptionNo) : [];
 }
 
-// Toast：全局统一（ToastHost），showNotice 保留旧签名作适配层
+// Toast：全局统一（App.vue 根层），showNotice 保留旧签名作适配层
 function showNotice(type: "ok" | "err", text: string) {
   toast(type === "ok" ? "success" : "error", text);
 }
@@ -383,7 +382,6 @@ function formatTime(raw: string | null) {
       </div>
     </div>
 
-    <ToastHost />
 
     <!-- 表格：骨架常驻，刷新时不再叠加表头动画提示，避免左上角一闪 -->
     <div class="table-wrap">
