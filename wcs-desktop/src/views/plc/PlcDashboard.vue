@@ -15,9 +15,6 @@ import {
   Power,
   TrendingUp,
   BellRing,
-  AlertTriangle,
-  Wifi,
-  WifiOff,
 } from "lucide-vue-next";
 import { use, graphic } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
@@ -672,32 +669,20 @@ function fmtTime(v: any): string {
     <div class="head card">
       <div class="stats">
         <div class="stat" :class="{ 'stat-ok': onlineDevices > 0 }">
-          <span class="stat-icon"><Wifi v-if="onlineDevices > 0" :size="16" /><WifiOff v-else :size="16" /></span>
-          <div class="stat-main">
-            <span class="num mono">{{ onlineDevices }}<span class="num-sub">/{{ devices.length }}</span></span>
-            <span class="lbl">在线设备</span>
-          </div>
+          <span class="num mono">{{ onlineDevices }}<span class="num-sub">/{{ devices.length }}</span></span>
+          <span class="lbl">在线设备</span>
         </div>
         <div class="stat" :class="{ 'stat-alert': alarmCount > 0 }">
-          <span class="stat-icon"><AlertTriangle :size="16" /></span>
-          <div class="stat-main">
-            <span class="num mono">{{ alarmCount }}</span>
-            <span class="lbl">活动告警</span>
-          </div>
+          <span class="num mono">{{ alarmCount }}</span>
+          <span class="lbl">活动告警</span>
         </div>
         <div class="stat">
-          <span class="stat-icon"><LayoutDashboard :size="16" /></span>
-          <div class="stat-main">
-            <span class="num mono">{{ widgets.length }}</span>
-            <span class="lbl">卡片总数</span>
-          </div>
+          <span class="num mono">{{ widgets.length }}</span>
+          <span class="lbl">卡片总数</span>
         </div>
         <div class="stat">
-          <span class="stat-icon"><Activity :size="16" /></span>
-          <div class="stat-main">
-            <span class="num mono">{{ numWidgets }}</span>
-            <span class="lbl">实时变量</span>
-          </div>
+          <span class="num mono">{{ numWidgets }}</span>
+          <span class="lbl">实时变量</span>
         </div>
       </div>
       <div class="filters">
@@ -965,29 +950,14 @@ function fmtTime(v: any): string {
 .head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .stats { display: flex; gap: 10px; flex-wrap: wrap; }
 .stat {
-  display: flex; align-items: center; gap: 10px; min-width: 120px;
-  padding: 10px 14px; border-radius: var(--radius-sm);
+  display: flex; flex-direction: column; gap: 2px; min-width: 92px;
+  padding: 8px 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface-2);
-  position: relative; overflow: hidden;
 }
-.stat::before {
-  content: '';
-  position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
-  background: var(--text-muted); opacity: .6;
-}
-.stat-icon {
-  width: 26px; height: 26px; border-radius: var(--radius-sm); flex-shrink: 0;
-  display: grid; place-items: center;
-  background: var(--surface-3); color: var(--text-2);
-}
-.stat-main { display: flex; flex-direction: column; line-height: 1.15; }
-.stat .num { font-size: 19px; font-weight: 600; color: var(--text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.stat .num { font-size: 19px; font-weight: 600; font-family: var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
 .stat .num-sub { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .stat .lbl { font-size: 12px; color: var(--text-2); }
-.stat-ok::before { background: var(--success); box-shadow: 0 0 8px var(--success); }
-.stat-ok .stat-icon { background: var(--success-soft); color: var(--success); }
-.stat-alert::before { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
-.stat-alert .stat-icon { background: var(--danger-soft); color: var(--danger); }
+.stat-ok .num { color: var(--success); }
 .stat-alert .num { color: var(--danger); }
 
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
