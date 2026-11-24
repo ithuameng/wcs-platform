@@ -79,9 +79,8 @@ public class AuditLogAspect {
 
         Class<?> clazz = joinPoint.getTarget().getClass();
         String className = clazz.getSimpleName();
-        // 外部系统协议流量走 ApiLogAspect；偏好同步是前端自动流量（切页/主题等状态
-        // 变化即触发 PUT /api/ops/prefs），均非人工业务操作，不审计
-        if (className.startsWith("Wms") || className.startsWith("Rcs") || className.startsWith("Preference")) {
+        // 外部系统协议流量走 ApiLogAspect，非人工业务操作，不审计
+        if (className.startsWith("Wms") || className.startsWith("Rcs")) {
             return joinPoint.proceed();
         }
 

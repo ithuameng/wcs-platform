@@ -36,8 +36,6 @@ import {
   LayoutDashboard,
   Braces,
   Cpu,
-  Keyboard,
-  Eye,
   Menu,
   X,
   PanelLeftClose,
@@ -54,9 +52,7 @@ import {
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
 import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
-import HotkeyDrawer from "@/components/HotkeyDrawer.vue";
 import RegisterCodeDialog from "@/components/RegisterCodeDialog.vue";
-import MenuConfigDrawer from "@/components/MenuConfigDrawer.vue";
 import Modal from "@/components/Modal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
@@ -85,7 +81,6 @@ import SceneManage from "@/views/scene/SceneManage.vue";
 import SystemUpdate from "@/views/SystemUpdate.vue";
 import LogViewer from "@/views/LogViewer.vue";
 import ExceptionCenter from "@/views/ExceptionCenter.vue";
-import { fetchPrefs, savePrefs } from "@/api/prefs";
 
 type PageKey =
   | "home"
@@ -322,7 +317,7 @@ function switchTopTab(key: TopTabKey) {
     return;
   }
   const def = tabDefaultPage[key];
-  if (def && !hiddenMenus.value.has(def)) {
+  if (def) {
     navigateTo(def);
     return;
   }
@@ -441,43 +436,6 @@ function onAuthExpired() {
 }
 
 
-// ===== 快捷键配置 =====
-const HOTKEY_STORAGE_KEY = "wcs-hotkey-mapping";
-const hotkeyMapping = ref<Record<string, string>>({});
-const hotkeyDrawerOpen = ref(false);
-
-const allPageItems = computed(() => {
-  const items: { key: string; label: string; desc: string; icon: any; tab: string }[] = [
-    { key: homeItem.key, label: homeItem.label, desc: homeItem.desc, icon: homeItem.icon, tab: "home" },
-  ];
-  for (const g of navGroups) {
-    for (const it of g.items) {
-      items.push({ key: it.key, label: it.label, desc: it.desc, icon: it.icon, tab: g.tab });
-    }
-  }
-  return items;
-});
-
-function loadHotkeyMapping() {
-  try {
-    const saved = localStorage.getItem(HOTKEY_STORAGE_KEY);
-    if (saved) {
-      hotkeyMapping.value = JSON.parse(saved);
-    }
-  } catch {
-    hotkeyMapping.value = {};
-  }
-}
-
-function applyHotkeyMapping(mapping: Record<string, string>) {
-  hotkeyMapping.value = { ...mapping };
-}
-
-// ===== 菜单显示配置 =====
-const HIDDEN_MENU_STORAGE_KEY = "wcs-hidden-menus";
-const hiddenMenus = ref<Set<string>>(new Set());
-const menuConfigOpen = ref(false);
-
 // ===== 服务更新弹框 =====
 const systemUpdateOpen = ref(false);
 /** 上传/重启期间锁定弹框，禁止关闭 */
@@ -493,25 +451,8 @@ const simulationLabOpen = ref(false);
 // ===== 操作审计弹框 =====
 const auditLogOpen = ref(false);
 
-function loadHiddenMenus() {
-  try {
-    const saved = localStorage.getItem(HIDDEN_MENU_STORAGE_KEY);
-    hiddenMenus.value = new Set(saved ? (JSON.parse(saved) as string[]) : []);
-  } catch {
-    hiddenMenus.value = new Set();
-  }
-}
-
-function applyHiddenMenus(keys: string[]) {
-  hiddenMenus.value = new Set(keys);
-}
-
-/** 过滤隐藏菜单后的分组（保留原始分组引用，空分组整体隐藏） */
-const visibleNavGroups = computed(() =>
-  navGroups
-    .map(g => ({ g, items: g.items.filter(it => !hiddenMenus.value.has(it.key)) }))
-    .filter(x => x.items.length > 0)
-);
+/** 侧边栏分组（菜单配置功能已移除，全部菜单始终可见） */
+const visibleNavGroups = computed(() => navGroups.map((g) => ({ g, items: g.items })));
 
 /** 当前顶部 tab 下的侧边栏分组 */
 const sidebarGroups = computed(() =>
@@ -664,35 +605,6 @@ function onMqMobile(e: MediaQueryList | MediaQueryListEvent) {
 function onSidebarToggle() {
   if (isMobile.value) mobileSidebarOpen.value = !mobileSidebarOpen.value;
   else toggleSidebar();
-}
-
-function onKeydown(e: KeyboardEvent) {
-  if (hotkeyDrawerOpen.value || systemUpdateOpen.value || simulationLabOpen.value || auditLogOpen.value || logViewerOpen.value || controlOpen.value) return;
-
-  const target = e.target as HTMLElement;
-  if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable) {
-    return;
-  }
-
-  const parts: string[] = [];
-  if (e.ctrlKey) parts.push("Ctrl");
-  if (e.altKey) parts.push("Alt");
-  if (e.shiftKey) parts.push("Shift");
-  if (e.metaKey) parts.push("Meta");
-
-  const ignore = ["Control", "Alt", "Shift", "Meta"];
-  if (!ignore.includes(e.key)) {
-    parts.push(e.key.length === 1 ? e.key.toUpperCase() : e.key);
-  }
-
-  if (parts.length === 0) return;
-  const combo = parts.join("+");
-
-  const pageKey = hotkeyMapping.value[combo] as PageKey | undefined;
-  if (pageKey && pages[pageKey]) {
-    e.preventDefault();
-    navigateTo(pageKey);
-  }
 }
 
 const leftLabel = computed(() => labelOfPage(leftActive.value));
@@ -898,16 +810,8 @@ onMounted(() => {
   applyThemeFromStorage();
   // 页面记忆：恢复上次的页面和分屏状态
   applyPageStateFromStorage();
-  // 键盘事件
-  document.addEventListener("keydown", onKeydown);
-  // 加载快捷键配置
-  loadHotkeyMapping();
-  // 加载菜单显示配置
-  loadHiddenMenus();
   // 加载侧边栏折叠状态
   loadSidebarState();
-  // 从后端恢复偏好（清缓存/换机器后自动恢复）——仅在已登录时调用，避免登录页 401
-  if (loggedIn.value) restorePrefs();
   // 移动端断点监听（进入窄屏时自动回落单屏）
   mqMobile = window.matchMedia(MQ_MOBILE);
   mqMobile.addEventListener("change", onMqMobile);
@@ -915,29 +819,6 @@ onMounted(() => {
   // 登录过期：http.ts 拦截器在 401 时派发 → 切回登录页
   window.addEventListener("wcs-auth-expired", onAuthExpired);
 });
-
-// ===== 前端偏好云端同步（清缓存自动恢复） =====
-const SYNC_PREF_KEYS = ["wcs-hotkey-mapping", "wcs-hidden-menus", "wcs-theme", "wcs-page-state", "wcs-sidebar-collapsed"];
-let prefsSyncTimer: ReturnType<typeof setTimeout> | null = null;
-let lastPrefsPayload = "";
-
-/** 防抖：把 localStorage 中的偏好全量同步到后端（内容未变化时跳过，避免切页等操作反复发请求） */
-function schedulePrefsSync() {
-  // 未登录（含登录页）时不同步：登录页初始化主题/侧边栏也会触发本函数，避免 401
-  if (!loggedIn.value) return;
-  if (prefsSyncTimer) clearTimeout(prefsSyncTimer);
-  prefsSyncTimer = setTimeout(() => {
-    const prefs: Record<string, string> = {};
-    for (const k of SYNC_PREF_KEYS) {
-      const v = localStorage.getItem(k);
-      if (v != null) prefs[k] = v;
-    }
-    const payload = JSON.stringify(prefs);
-    if (payload === lastPrefsPayload) return;
-    lastPrefsPayload = payload;
-    savePrefs(prefs).catch(() => { lastPrefsPayload = ""; /* 后端不可用时静默，下次重试 */ });
-  }, 800);
-}
 
 /** 从 localStorage 应用主题到页面 */
 function applyThemeFromStorage() {
@@ -971,33 +852,6 @@ function applyPageStateFromStorage() {
   } catch { /* ignore corrupt state */ }
 }
 
-/** 启动时从后端拉取偏好并应用到本地（清缓存/换机器后自动恢复）
- *  skipPageState: 登录成功路径传 true——登录后固定进首页，不恢复上次的页面/分屏状态 */
-async function restorePrefs(opts?: { skipPageState?: boolean }) {
-  try {
-    const remote = await fetchPrefs();
-    if (Object.keys(remote).length === 0) {
-      // 后端还没有任何偏好 → 上传本地已有配置
-      schedulePrefsSync();
-      return;
-    }
-    let changed = false;
-    for (const [k, v] of Object.entries(remote)) {
-      if (localStorage.getItem(k) !== v) {
-        localStorage.setItem(k, v);
-        changed = true;
-      }
-    }
-    if (!changed) return;
-    // 远端配置覆盖本地后，重新应用到响应式状态
-    applyThemeFromStorage();
-    loadHotkeyMapping();
-    loadHiddenMenus();
-    loadSidebarState();
-    if (!opts?.skipPageState) applyPageStateFromStorage();
-  } catch { /* 后端不可用：维持本地 */ }
-}
-
 // 页面记忆：保存变化
 watch(
   [active, splitMode, leftActive, rightActive, activePane, splitRatio],
@@ -1020,21 +874,10 @@ watch(loggedIn, (v) => {
   splitMode.value = false;
   active.value = "home";
   topTab.value = "home";
-  // 登录成功后再从后端恢复偏好（未登录时不调用，避免 401）；
-  // 跳过页面状态恢复，保证登录后固定停留在首页
-  restorePrefs({ skipPageState: true });
 });
-
-// 偏好自动同步：界面配置变化（快捷键/隐藏菜单/主题/页面布局）防抖同步到后端
-watch(
-  [hotkeyMapping, hiddenMenus, isDark, active, splitMode, leftActive, rightActive, activePane, splitRatio, sidebarCollapsed],
-  () => schedulePrefsSync(),
-  { deep: true }
-);
 
 onUnmounted(() => {
   mqMobile?.removeEventListener("change", onMqMobile);
-  document.removeEventListener("keydown", onKeydown);
   document.removeEventListener("click", onDocClick);
   window.removeEventListener("wcs-auth-expired", onAuthExpired);
 });
@@ -1109,12 +952,6 @@ onUnmounted(() => {
             </button>
             <button class="tools-menu-item" @click="simulationLabOpen = true; toolsMenuOpen = false">
               <FlaskConical :size="14" /><span>仿真实验室</span>
-            </button>
-            <button class="tools-menu-item" @click="menuConfigOpen = true; toolsMenuOpen = false">
-              <Eye :size="14" /><span>菜单配置</span>
-            </button>
-            <button class="tools-menu-item" @click="hotkeyDrawerOpen = true; toolsMenuOpen = false">
-              <Keyboard :size="14" /><span>快捷键配置</span>
             </button>
           </div>
         </div>
@@ -1281,12 +1118,6 @@ onUnmounted(() => {
           <button class="tools-item sub" @click="simulationLabOpen = true; mobileToolsOpen = false">
             <FlaskConical :size="15" /><span>仿真实验室</span>
           </button>
-          <button class="tools-item sub" @click="menuConfigOpen = true; mobileToolsOpen = false">
-            <Eye :size="15" /><span>菜单配置</span>
-          </button>
-          <button class="tools-item sub" @click="hotkeyDrawerOpen = true; mobileToolsOpen = false">
-            <Keyboard :size="15" /><span>快捷键配置</span>
-          </button>
         </template>
       </div>
     </div>
@@ -1399,20 +1230,6 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
-
-    <!-- 快捷键配置抽屉 -->
-    <HotkeyDrawer
-      v-model:open="hotkeyDrawerOpen"
-      :pages="allPageItems"
-      @apply="applyHotkeyMapping"
-    />
-
-    <!-- 菜单显示配置抽屉 -->
-    <MenuConfigDrawer
-      v-model:open="menuConfigOpen"
-      :groups="navGroups"
-      @apply="applyHiddenMenus"
-    />
 
     <!-- 服务更新弹框 -->
     <Modal
