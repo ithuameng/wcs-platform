@@ -60,7 +60,7 @@ wms:
 
 rcs:
   enabled: false
-  ip: 192.168.1.112
+  ip: localhost
   port: 18888
   rcs-add-order-url: /external/order/add?token=z001 # 创建搬运/移动任务
   rcs-cancel-order-url: /external/order/cancel?token=z001 # 取消任务
@@ -147,6 +147,20 @@ wcs:
     max-backoff-ms: 300000
     # 可重试失败类型白名单（ExceptionType 枚举名，逗号分隔）
     retryable-types: DISPATCH_FAIL,TIMEOUT,DEVICE_OFFLINE
+  # ==========================================
+  # 下发门禁：BLOCKED 步骤自动重扫（P4-2）
+  # 步骤因设备离线/库位占用/存在未关闭异常单被门禁挡回 BLOCKED 后，
+  # 由 BlockedStepRescanner 定时复查条件，恢复则自动推回 PENDING 下发。
+  # fixedDelay 语义：上一轮扫描结束后再等 rescan-interval-ms。
+  # 注意：SUSPENDED（挂起）不在此重扫范围内，只能人工重试/强制完成。
+  # ==========================================
+  gate:
+    # 总开关。false = 关闭自动放行，BLOCKED 步骤只能人工干预
+    rescan-enabled: true
+    # 启动后首次扫描延迟（毫秒），给任务加载/设备连接留时间
+    rescan-initial-delay-ms: 60000
+    # 重扫间隔（毫秒），默认 30 秒
+    rescan-interval-ms: 30000
   # ==========================================
   # PLC(S7) 对接总开关
   # ==========================================
