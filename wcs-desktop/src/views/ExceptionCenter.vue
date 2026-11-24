@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from "vue";
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import {
-  AlertTriangle,
   Archive,
   CheckCircle2,
   Clock,
-  Inbox,
   RefreshCw,
   RotateCcw,
   Search,
@@ -23,8 +21,7 @@ import {
 } from "@/api/exceptions";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import ToastHost from "@/components/ToastHost.vue";
-import FilterBar from "@/components/FilterBar.vue";
-import RefreshButton from "@/components/RefreshButton.vue";
+import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import Pagination from "@/components/Pagination.vue";
 import { toast } from "@/composables/useToast";
@@ -52,6 +49,9 @@ const STATUS_TEXT: Record<string, string> = {
 
 // ==================== 状态 ====================
 const loading = ref(false);
+const lastUpdate = ref("");
+/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
+const pollInterval = ref(0);
 const rows = ref<TaskExceptionItem[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -104,7 +104,6 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 // ==================== 数据 ====================
 async function fetchData() {
   loading.value = true;
-  selected.value = [];
   try {
     const params: Record<string, any> = { page: page.value, size: size.value };
     if (filter.status) params.status = filter.status;
@@ -117,9 +116,16 @@ async function fetchData() {
     openCount.value = result.openCount;
     resolvedCount.value = result.resolvedCount;
     closedCount.value = result.closedCount;
+    lastUpdate.value = new Date().toLocaleTimeString();
+    // 自动刷新时保留仍然存在的勾选项（避免刚勾选就被轮询清空）
+    const openNos = new Set(
+      result.rows.filter((r) => r.status === "OPEN").map((r) => r.exceptionNo),
+    );
+    selected.value = selected.value.filter((no) => openNos.has(no));
   } catch (e: any) {
     rows.value = [];
     total.value = 0;
+    selected.value = [];
     showNotice("err", e?.message || "查询失败");
   } finally {
     loading.value = false;
@@ -140,7 +146,31 @@ function doReset() {
   fetchData();
 }
 
-onMounted(fetchData);
+/** 统计卡快捷筛选：再次点击同一状态则取消（回到全部） */
+function quickStatus(status: string) {
+  filter.status = filter.status === status ? "" : status;
+  doSearch();
+}
+
+// ==================== 轮询 ====================
+let timer: number | undefined;
+
+function startTimer() {
+  stopTimer();
+  if (pollInterval.value <= 0) return;
+  timer = window.setInterval(fetchData, pollInterval.value * 1000);
+}
+function stopTimer() {
+  if (timer) window.clearInterval(timer);
+  timer = undefined;
+}
+watch(pollInterval, startTimer);
+
+onMounted(() => {
+  fetchData();
+  startTimer();
+});
+onBeforeUnmount(stopTimer);
 
 // ==================== 处置 ====================
 async function openResolve(row: TaskExceptionItem) {
@@ -277,44 +307,68 @@ function formatTime(raw: string | null) {
 
 <template>
   <div class="exc-root">
-    <!-- KPI（全局统计，不受筛选影响） -->
-    <div class="kpi-row">
-      <div class="kpi kpi-open">
-        <span class="kpi-label"><AlertTriangle :size="13" /> 待处置</span>
-        <span class="kpi-val num">{{ openCount }}</span>
+    <!-- 顶部：统计 + 筛选（与任务监控页同一套视觉） -->
+    <div class="head card">
+      <div class="stats">
+        <button
+          class="stat s-open"
+          :class="{ on: filter.status === 'OPEN' }"
+          @click="quickStatus('OPEN')"
+        >
+          <span class="num">{{ openCount }}</span>
+          <span class="lbl">待处置</span>
+        </button>
+        <button
+          class="stat s-ok"
+          :class="{ on: filter.status === 'RESOLVED' }"
+          @click="quickStatus('RESOLVED')"
+        >
+          <span class="num">{{ resolvedCount }}</span>
+          <span class="lbl">已处置</span>
+        </button>
+        <button
+          class="stat"
+          :class="{ on: filter.status === 'CLOSED' }"
+          @click="quickStatus('CLOSED')"
+        >
+          <span class="num">{{ closedCount }}</span>
+          <span class="lbl">已关闭</span>
+        </button>
+        <div class="stat plain">
+          <span class="num">{{ total }}</span>
+          <span class="lbl">当前列表</span>
+        </div>
       </div>
-      <div class="kpi kpi-ok">
-        <span class="kpi-label"><CheckCircle2 :size="13" /> 已处置</span>
-        <span class="kpi-val num">{{ resolvedCount }}</span>
-      </div>
-      <div class="kpi">
-        <span class="kpi-label"><Inbox :size="13" /> 已关闭</span>
-        <span class="kpi-val num">{{ closedCount }}</span>
-      </div>
-      <div class="kpi">
-        <span class="kpi-label"><Search :size="13" /> 当前列表</span>
-        <span class="kpi-val num">{{ total }}</span>
-      </div>
-    </div>
 
-    <!-- 筛选 -->
-    <FilterBar>
-      <select v-model="filter.status" class="input w-status" @change="doSearch">
-        <option value="">全部状态</option>
-        <option value="OPEN">待处置</option>
-        <option value="RESOLVED">已处置</option>
-        <option value="CLOSED">已关闭</option>
-      </select>
-      <select v-model="filter.type" class="input w-type" @change="doSearch">
-        <option value="">全部类型</option>
-        <option v-for="(text, key) in TYPE_TEXT" :key="key" :value="key">{{ text }}</option>
-      </select>
-      <input v-model="filter.taskNo" class="input w-task" placeholder="任务号" @keyup.enter="doSearch" />
-      <input v-model="filter.positionCode" class="input w-pos" placeholder="库位" @keyup.enter="doSearch" />
-      <button v-if="hasFilter" class="btn" :disabled="loading" @click="doReset">
-        <RotateCcw :size="14" /> 重置
-      </button>
-      <template #actions>
+      <div class="filters">
+        <div class="search">
+          <Search :size="15" />
+          <input
+            v-model="filter.taskNo"
+            class="input"
+            placeholder="任务号"
+            @keyup.enter="doSearch"
+          />
+        </div>
+        <input
+          v-model="filter.positionCode"
+          class="input w-pos"
+          placeholder="库位"
+          @keyup.enter="doSearch"
+        />
+        <select v-model="filter.status" class="input w-status" @change="doSearch">
+          <option value="">全部状态</option>
+          <option value="OPEN">待处置</option>
+          <option value="RESOLVED">已处置</option>
+          <option value="CLOSED">已关闭</option>
+        </select>
+        <select v-model="filter.type" class="input w-type" @change="doSearch">
+          <option value="">全部类型</option>
+          <option v-for="(text, key) in TYPE_TEXT" :key="key" :value="key">{{ text }}</option>
+        </select>
+        <button v-if="hasFilter" class="btn" :disabled="loading" @click="doReset">
+          <RotateCcw :size="14" /> 重置
+        </button>
         <button
           v-if="selected.length > 0"
           class="btn btn-batch-close"
@@ -323,9 +377,15 @@ function formatTime(raw: string | null) {
         >
           <Archive :size="14" /> 批量关闭（{{ selected.length }}）
         </button>
-        <RefreshButton :loading="loading" @click="fetchData" />
-      </template>
-    </FilterBar>
+        <RefreshControl
+          v-model:interval="pollInterval"
+          :intervals="[0, 2, 5, 10]"
+          :loading="loading"
+          :last-update="lastUpdate"
+          @refresh="fetchData"
+        />
+      </div>
+    </div>
 
     <ToastHost />
 
@@ -527,43 +587,95 @@ function formatTime(raw: string | null) {
 .exc-root {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   height: 100%;
 }
 
-.kpi-row {
+/* ===== 顶栏：统计 + 筛选（与任务监控页同一套视觉） ===== */
+.head {
+  padding: 14px 16px;
   display: flex;
+  flex-direction: column;
   gap: 12px;
 }
-.kpi {
-  flex: 1;
+.stats {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 14px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 92px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface-2);
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s, border-color 0.12s;
 }
-.kpi-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--text-muted);
+.stat.plain {
+  cursor: default;
 }
-.kpi-val {
-  font-size: 18px;
+.stat:not(.plain):hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.stat.on:not(.plain) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.stat .num {
+  font-size: 19px;
   font-weight: 600;
+  font-family: var(--mono);
   color: var(--text);
   font-variant-numeric: tabular-nums;
+  line-height: 1.15;
 }
-.kpi-open .kpi-val { color: var(--danger); }
-.kpi-ok .kpi-val { color: var(--success); }
+.stat .lbl {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.stat.s-open .num {
+  color: var(--danger);
+}
+.stat.s-ok .num {
+  color: var(--success);
+}
+.stat.s-open.on {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search .input {
+  padding-left: 32px;
+  width: 200px;
+}
 
 .w-status { width: 120px; }
 .w-type { width: 130px; }
-.w-task { width: 150px; }
 .w-pos { width: 120px; }
 
 /* 批量关闭按钮：危险色软底 */

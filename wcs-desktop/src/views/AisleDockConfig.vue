@@ -1,38 +1,57 @@
 <template>
   <div class="adc-page">
-    <!-- ===== 统计横幅 ===== -->
-    <div class="stats-row">
-      <div class="stat-item">
-        <div class="stat-num">{{ stats.total }}</div>
-        <div class="stat-label">总巷道数</div>
+    <!-- ===== 顶部：统计 + 筛选（与任务监控页同一套视觉） ===== -->
+    <div class="head card">
+      <div class="stats">
+        <button class="stat" :class="{ on: filterType === 'all' }" @click="filterType = 'all'">
+          <span class="num">{{ stats.total }}</span>
+          <span class="lbl">总巷道数</span>
+        </button>
+        <button class="stat s-configured" :class="{ on: filterType === 'configured' }" @click="toggleType('configured')">
+          <span class="num">{{ stats.configured }}</span>
+          <span class="lbl">已配置</span>
+        </button>
+        <button class="stat s-inbound" :class="{ on: filterType === 'inbound' }" @click="toggleType('inbound')">
+          <span class="num">{{ stats.inboundEnabled }}</span>
+          <span class="lbl">入库接驳位</span>
+        </button>
+        <button class="stat s-outbound" :class="{ on: filterType === 'outbound' }" @click="toggleType('outbound')">
+          <span class="num">{{ stats.outboundEnabled }}</span>
+          <span class="lbl">出库接驳位</span>
+        </button>
+        <div class="stat plain">
+          <span class="num">{{ stats.rowLevel }}</span>
+          <span class="lbl">排级配置</span>
+        </div>
       </div>
-      <div class="stat-item stat-configured">
-        <div class="stat-num">{{ stats.configured }}</div>
-        <div class="stat-label">已配置</div>
-      </div>
-      <div class="stat-item stat-inbound">
-        <div class="stat-num">{{ stats.inboundEnabled }}</div>
-        <div class="stat-label">入库接驳位</div>
-      </div>
-      <div class="stat-item stat-outbound">
-        <div class="stat-num">{{ stats.outboundEnabled }}</div>
-        <div class="stat-label">出库接驳位</div>
-      </div>
-      <div class="stat-item stat-row">
-        <div class="stat-num">{{ stats.rowLevel }}</div>
-        <div class="stat-label">排级配置</div>
+
+      <div class="filters">
+        <div class="search">
+          <Search :size="15" />
+          <input v-model="keyword" class="input" placeholder="搜索巷道编码" />
+        </div>
+        <select v-model="filterType" class="input">
+          <option v-for="o in filterOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+        </select>
+        <button
+          v-if="keyword || filterType !== 'all'"
+          class="btn btn-ghost"
+          @click="keyword = ''; filterType = 'all'"
+        >
+          <RotateCcw :size="14" /> 重置
+        </button>
+        <RefreshControl
+          v-model:interval="pollInterval"
+          :intervals="[0, 10, 30]"
+          :loading="loading"
+          :last-update="lastUpdate"
+          @refresh="loadData"
+        />
+        <button class="btn btn-ghost" :disabled="reloading" @click="reloadCache">
+          <RotateCcw :size="14" /> {{ reloading ? "刷新中…" : "刷新缓存" }}
+        </button>
       </div>
     </div>
-
-    <!-- ===== 工具栏 ===== -->
-    <FilterBar>
-      <SearchInput v-model="keyword" placeholder="搜索巷道编码..." :width="160" @search="search" />
-      <ChipGroup v-model="filterType" :options="filterOptions" clear-value="all" />
-      <template #actions>
-        <RefreshButton :loading="loading" @click="loadData" />
-        <RefreshButton :loading="reloading" label="刷新缓存" :icon="RotateCcw" @click="reloadCache" />
-      </template>
-    </FilterBar>
 
     <!-- ===== 卡片网格 ===== -->
     <div class="cards-grid">
@@ -297,12 +316,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted } from "vue";
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
 import {
   RotateCcw,
   ArrowDownToLine,
   ArrowUpFromLine,
   Save,
+  Search,
   Trash2,
 } from "lucide-vue-next";
 import {
@@ -317,10 +337,7 @@ import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import ToastHost from "@/components/ToastHost.vue";
-import FilterBar from "@/components/FilterBar.vue";
-import SearchInput from "@/components/SearchInput.vue";
-import ChipGroup from "@/components/ChipGroup.vue";
-import RefreshButton from "@/components/RefreshButton.vue";
+import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 
@@ -332,8 +349,16 @@ const reloading = ref(false);
 const saving = ref(false);
 const offline = ref(false);
 const errorMsg = ref("");
+const lastUpdate = ref("");
+/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
+const pollInterval = ref(0);
 const keyword = ref("");
 const filterType = ref("all");
+
+/** 点击统计卡切换类型筛选（再次点击取消） */
+function toggleType(t: string) {
+  filterType.value = filterType.value === t ? "all" : t;
+}
 
 /** 类型筛选 chips */
 const filterOptions = [
@@ -663,6 +688,7 @@ async function loadData() {
   loading.value = true;
   try {
     await Promise.all([loadDocks(), loadConfigs()]);
+    lastUpdate.value = new Date().toLocaleTimeString();
     offline.value = false;
     errorMsg.value = "";
   } catch (e: any) {
@@ -675,16 +701,32 @@ async function loadData() {
   }
 }
 
-function search() {
-  // filter computed already handles keyword
-}
+
 
 function first3(arr: string[]): string[] {
   return arr.slice(0, 3);
 }
 
+// ==================== 轮询 ====================
+let timer: number | undefined;
+
+function startTimer() {
+  stopTimer();
+  if (pollInterval.value <= 0) return;
+  timer = window.setInterval(loadData, pollInterval.value * 1000);
+}
+function stopTimer() {
+  if (timer) window.clearInterval(timer);
+  timer = undefined;
+}
+watch(pollInterval, startTimer);
+
 // ==================== 生命周期 ====================
-onMounted(loadData);
+onMounted(() => {
+  loadData();
+  startTimer();
+});
+onUnmounted(stopTimer);
 
 // Ctrl+S 保存
 function onKeydown(e: KeyboardEvent) {
@@ -705,24 +747,47 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   overflow: auto;
   display: flex;
   flex-direction: column;
+  gap: 14px;
 }
 
-/* ===== 统计 ===== */
-.stats-row {
+/* ===== 顶栏：统计 + 筛选（与任务监控页同一套视觉） ===== */
+.head {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stats {
   display: flex;
   gap: 10px;
-  margin-bottom: 16px;
   flex-wrap: wrap;
 }
-.stat-item {
-  flex: 1;
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 92px;
   padding: 8px 14px;
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
   border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s, border-color 0.12s;
 }
-.stat-num {
+.stat.plain {
+  cursor: default;
+}
+.stat:not(.plain):hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.stat.on:not(.plain) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.stat .num {
   font-size: 19px;
   font-weight: 600;
   font-family: var(--mono);
@@ -730,19 +795,35 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   color: var(--text);
   line-height: 1.15;
 }
-.stat-label {
+.stat .lbl {
   font-size: 12px;
   color: var(--text-2);
-  margin-top: 2px;
+  white-space: nowrap;
 }
-.stat-configured .stat-num { color: #6366f1; }
-.stat-inbound .stat-num { color: #f59e0b; }
-.stat-outbound .stat-num { color: #8b5cf6; }
-.stat-row .stat-num { color: var(--accent); }
+.stat.s-configured .num { color: #6366f1; }
+.stat.s-inbound .num { color: #f59e0b; }
+.stat.s-outbound .num { color: #8b5cf6; }
 
-/* ===== 工具栏（FilterBar 布局）===== */
-.adc-page > .fbar {
-  margin-bottom: 16px;
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search .input {
+  padding-left: 32px;
+  width: 200px;
 }
 
 /* ===== 按钮 ===== */

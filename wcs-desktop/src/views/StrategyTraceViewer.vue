@@ -1,96 +1,57 @@
 <template>
   <div class="strategy-trace-viewer">
-    <!-- KPI Cards -->
-    <div class="kpi-grid">
-      <div class="kpi-card primary">
-        <div class="kpi-watermark">#</div>
-        <div class="kpi-content">
-          <div class="kpi-value">{{ records.length }}</div>
-          <div class="kpi-label">当前加载记录</div>
-          <div class="kpi-meta">列表拉取条数 / 上限 {{ capacity }}</div>
+    <!-- 顶部：统计 + 筛选（与任务监控页同一套视觉） -->
+    <div class="head card">
+      <div class="stats">
+        <div class="stat plain">
+          <span class="num">{{ records.length }}</span>
+          <span class="lbl">当前加载记录</span>
         </div>
-        <div class="kpi-icon">
-          <Database :size="24" />
+        <div class="stat plain s-ok">
+          <span class="num">{{ stats.successCount || 0 }}</span>
+          <span class="lbl">成功</span>
         </div>
-      </div>
-
-      <div class="kpi-card success">
-        <div class="kpi-watermark">%</div>
-        <div class="kpi-content">
-          <div class="kpi-value">{{ successRate }}</div>
-          <div class="kpi-label">成功率</div>
-          <div class="kpi-meta">{{ stats.successCount || 0 }} 成功 / {{ stats.failureCount || 0 }} 失败</div>
-          <div class="kpi-bar">
-            <div class="kpi-bar-fill" :style="{ width: successRate }"></div>
-          </div>
+        <div class="stat plain s-fail">
+          <span class="num">{{ stats.failureCount || 0 }}</span>
+          <span class="lbl">失败</span>
         </div>
-        <div class="kpi-icon">
-          <TrendingUp :size="24" />
+        <div class="stat plain">
+          <span class="num">{{ successRate }}</span>
+          <span class="lbl">成功率</span>
+        </div>
+        <div class="stat plain">
+          <span class="num">{{ avgTimeMs }}<small>ms</small></span>
+          <span class="lbl">平均耗时</span>
         </div>
       </div>
 
-      <div class="kpi-card info">
-        <div class="kpi-watermark">ms</div>
-        <div class="kpi-content">
-          <div class="kpi-value">{{ avgTimeMs }}</div>
-          <div class="kpi-label">平均编排耗时</div>
-          <div class="kpi-meta">最近 100 条平均</div>
+      <div class="filters">
+        <div class="filter-chips">
+          <button
+            class="filter-chip"
+            :class="{ active: filterDirection === '' }"
+            @click="filterDirection = ''"
+          >
+            全部类型
+          </button>
+          <button
+            v-for="([dir, count]) in directionDistribution"
+            :key="dir"
+            class="filter-chip"
+            :class="{ active: filterDirection === dir }"
+            @click="toggleDirection(dir)"
+          >
+            {{ dirLabel(dir) }}
+            <span class="chip-count">{{ count }}</span>
+          </button>
         </div>
-        <div class="kpi-icon">
-          <Timer :size="24" />
-        </div>
-      </div>
 
-      <div class="kpi-card accent">
-        <div class="kpi-watermark">→</div>
-        <div class="kpi-content">
-          <div class="kpi-label">方向分布</div>
-          <div class="direction-chips">
-            <button
-              v-for="([dir, count]) in directionDistribution"
-              :key="dir"
-              class="direction-chip"
-              :class="{ active: filterDirection === dir }"
-              @click="toggleDirection(dir)"
-            >
-              {{ dirLabel(dir) }}
-              <span class="chip-count">{{ count }}</span>
-            </button>
-          </div>
-        </div>
-        <div class="kpi-icon">
-          <GitBranch :size="24" />
-        </div>
-      </div>
-    </div>
-
-    <!-- Filters -->
-    <div class="filters-bar">
-      <div class="filter-chips">
-        <button
-          class="filter-chip"
-          :class="{ active: filterDirection === '' }"
-          @click="filterDirection = ''"
-        >
-          全部类型
-        </button>
-        <button
-          v-for="dir in ['INBOUND', 'OUTBOUND', 'REPLENISH', 'MOVE']"
-          :key="dir"
-          class="filter-chip"
-          :class="{ active: filterDirection === dir }"
-          @click="toggleDirection(dir)"
-        >
-          {{ dirLabel(dir) }}
-        </button>
-      </div>
-
-      <div class="filters-right">
-        <div class="search-box">
-          <Search :size="16" />
+        <div class="search">
+          <Search :size="15" />
           <input
             v-model="filterTaskNo"
-            placeholder="搜索任务编号..."
+            class="input"
+            placeholder="搜索任务编号"
             @keyup.enter="fetchTraces"
           />
           <button v-if="filterTaskNo" class="clear-search" @click="filterTaskNo = ''">
@@ -98,24 +59,17 @@
           </button>
         </div>
 
-        <span class="capacity-badge">{{ records.length }}/{{ capacity }}</span>
+        <RefreshControl
+          v-model:interval="pollInterval"
+          :intervals="[0, 3, 5, 10]"
+          :loading="loading"
+          :last-update="lastUpdate"
+          @refresh="refresh"
+        />
 
-        <div class="live-indicator" :class="{ active: autoRefresh }">
-          <span class="live-text">{{ autoRefresh ? '自动刷新' : '已暂停' }}</span>
-        </div>
-
-        <div class="header-actions">
-          <button class="icon-btn" @click="toggleAutoRefresh" :title="autoRefresh ? '暂停刷新' : '启用自动刷新'">
-            <Pause v-if="autoRefresh" :size="18" />
-            <Play v-else :size="18" />
-          </button>
-          <button class="icon-btn" @click="refresh" title="立即刷新">
-            <RotateCw :size="18" :class="{ spin: loading }" />
-          </button>
-          <button class="icon-btn danger" @click="clearTraces" title="清空记录">
-            <Trash2 :size="18" />
-          </button>
-        </div>
+        <button class="btn btn-ghost" @click="clearTraces">
+          <Trash2 :size="14" /> 清空记录
+        </button>
       </div>
     </div>
 
@@ -348,15 +302,15 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import {
-  Search, RotateCw, Trash2, ChevronDown,
+  Search, Trash2, ChevronDown,
   CheckCircle, XCircle, Clock, Loader,
-  Database, TrendingUp, Timer, GitBranch,
   MapPin, ArrowRight, Layers, AlertTriangle, Gauge,
-  Target, Play, Pause, X
+  Target, X
 } from "lucide-vue-next";
 import http from "@/api/http";
 import ToastHost from "@/components/ToastHost.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import RefreshControl from "@/components/RefreshControl.vue";
 import { toast } from "@/composables/useToast";
 
 interface TraceRecord {
@@ -401,7 +355,9 @@ const loading = ref(false);
 const error = ref("");
 const filterDirection = ref("");
 const filterTaskNo = ref("");
-const autoRefresh = ref(true);
+const lastUpdate = ref("");
+/** 自动刷新间隔（秒），0 = 关闭自动刷新（原逻辑默认 3 秒） */
+const pollInterval = ref(3);
 const capacity = 100;
 let refreshTimer: any = null;
 
@@ -451,15 +407,11 @@ function toggleDirection(dir: string) {
   filterDirection.value = filterDirection.value === dir ? "" : dir;
 }
 
-function toggleAutoRefresh() {
-  autoRefresh.value = !autoRefresh.value;
-}
-
 function refresh() {
   fetchTraces();
   fetchStats();
   // #6 展开态详情随自动刷新保持最新
-  if (autoRefresh.value && expandedRecord.value) {
+  if (pollInterval.value > 0 && expandedRecord.value) {
     fetchDetail(expandedRecord.value);
   }
 }
@@ -476,6 +428,7 @@ async function fetchTraces() {
     const { data } = await http.get("/orchestration/trace/list", { params });
     if (data.success) {
       records.value = data.records || [];
+      lastUpdate.value = new Date().toLocaleTimeString();
     } else {
       error.value = data.message || "查询失败";
     }
@@ -558,13 +511,22 @@ function formatNano(ns: number) {
   return (us / 1000).toFixed(2) + "ms";
 }
 
-watch(autoRefresh, (val) => {
-  if (val) {
-    refresh();
-    refreshTimer = setInterval(refresh, 3000);
-  } else {
+function stopTimer() {
+  if (refreshTimer) {
     clearInterval(refreshTimer);
+    refreshTimer = null;
   }
+}
+function startTimer() {
+  stopTimer();
+  if (pollInterval.value > 0) {
+    refreshTimer = setInterval(refresh, pollInterval.value * 1000);
+  }
+}
+
+watch(pollInterval, (val) => {
+  if (val > 0) refresh();
+  startTimer();
 });
 
 watch(filterDirection, () => {
@@ -573,12 +535,10 @@ watch(filterDirection, () => {
 
 onMounted(() => {
   refresh();
-  refreshTimer = setInterval(refresh, 3000);
+  startTimer();
 });
 
-onUnmounted(() => {
-  clearInterval(refreshTimer);
-});
+onUnmounted(stopTimer);
 </script>
 
 <style scoped>
@@ -590,192 +550,81 @@ onUnmounted(() => {
   color: var(--text);
 }
 
-/* Toolbar (右侧工具组) */
-.filters-right {
+/* ====== 顶栏：统计 + 筛选（与任务监控页同一套视觉） ====== */
+.head {
+  padding: 14px 16px;
   display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.capacity-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-3);
-  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.7;
-  color: var(--text-2);
-  white-space: nowrap;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.icon-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-muted);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-}
-
-.icon-btn:hover {
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
-.icon-btn.danger:hover {
-  border-color: var(--danger);
-  color: var(--danger);
-  background: rgba(239, 68, 68, 0.08);
-}
-
-.live-indicator {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.live-indicator.active {
-  color: var(--success);
-  border-color: rgba(34, 197, 94, 0.3);
-  background: rgba(34, 197, 94, 0.08);
-}
-
-/* .spin 由全局样式提供；慢速旋转复用全局 wc-spin 关键帧 */
-.spin-slow {
-  animation: wc-spin 2s linear infinite;
-}
-
-/* KPI Cards */
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  flex-direction: column;
   gap: 12px;
 }
 
-.kpi-card {
-  position: relative;
-  padding: 14px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  border: 1px solid var(--border);
+.stats {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  overflow: hidden;
-}
-
-.kpi-watermark {
-  position: absolute;
-  right: 10px;
-  top: 6px;
-  font-size: 60px;
-  font-weight: 600;
-  opacity: 0.04;
-  line-height: 1;
-  pointer-events: none;
-}
-
-.kpi-content {
-  z-index: 1;
-}
-
-.kpi-value {
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  margin-bottom: 4px;
-}
-
-.kpi-label {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-weight: 500;
-  margin-bottom: 2px;
-}
-
-.kpi-meta {
-  font-size: 11px;
-  color: var(--text-muted);
-  opacity: 0.8;
-}
-
-.kpi-icon {
-  color: var(--text-muted);
-  opacity: 0.5;
-}
-
-.kpi-card.primary .kpi-value { color: var(--primary); }
-.kpi-card.success .kpi-value { color: var(--success); }
-.kpi-card.info .kpi-value { color: var(--info); }
-.kpi-card.accent .kpi-value { color: var(--accent); }
-
-.kpi-bar {
-  width: 100px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--surface-card);
-  margin-top: 8px;
-  overflow: hidden;
-}
-
-.kpi-bar-fill {
-  height: 100%;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--success), #86efac);
-  transition: width 0.6s ease;
-}
-
-.direction-chips {
-  display: flex;
+  gap: 10px;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 6px;
 }
 
-.direction-chip {
-  padding: 2px 7px;
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 92px;
+  padding: 8px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 11px;
+  background: var(--surface-2);
+  color: inherit;
   cursor: pointer;
-  transition: all 0.15s;
+  font-family: inherit;
+  transition: background 0.12s, border-color 0.12s;
+}
+.stat.plain {
+  cursor: default;
+}
+.stat .num {
+  font-size: 19px;
+  font-weight: 600;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  line-height: 1.15;
+}
+.stat .num small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+.stat .lbl {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.stat.s-ok .num { color: var(--success); }
+.stat.s-fail .num { color: var(--danger); }
+
+.filters {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.direction-chip:hover {
-  border-color: var(--primary);
-  color: var(--primary);
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
 }
-
-.direction-chip.active {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #fff;
+.search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search .input {
+  padding-left: 32px;
+  padding-right: 28px;
+  width: 220px;
 }
 
 .chip-count {
@@ -787,17 +636,6 @@ onUnmounted(() => {
 }
 
 /* Filters */
-.filters-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 12px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
 .filter-chips {
   display: flex;
   gap: 4px;
@@ -823,41 +661,6 @@ onUnmounted(() => {
   background: var(--primary);
   color: #fff;
   box-shadow: 0 2px 8px rgba(59, 130, 246, 0.25);
-}
-
-.search-box {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 220px;
-}
-
-.search-box svg {
-  position: absolute;
-  left: 10px;
-  color: var(--text-muted);
-}
-
-.search-box input {
-  width: 100%;
-  height: 30px;
-  padding: 0 26px 0 30px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border-strong);
-  background: var(--surface-2);
-  background: var(--background);
-  color: var(--text);
-  font-size: 12px;
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.search-box input:focus {
-  border-color: var(--primary);
-}
-
-.search-box input::placeholder {
-  color: var(--text-muted);
 }
 
 .clear-search {
@@ -1602,32 +1405,12 @@ onUnmounted(() => {
 }
 
 /* Responsive */
-@media (max-width: 1200px) {
-  .kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
 @media (max-width: 768px) {
-  .kpi-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .filters-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
   .filter-chips {
     flex-wrap: wrap;
   }
 
-  .filters-right {
-    flex-wrap: wrap;
-  }
-
-  .search-box {
+  .search .input {
     width: 100%;
   }
 

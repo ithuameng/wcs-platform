@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from "vue";
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import CopyCode from "@/components/CopyCode.vue";
 import {
   RotateCcw,
   Copy,
   AlertCircle,
   CheckCircle2,
+  Search,
   Zap,
 } from "lucide-vue-next";
 import { getApiLogs } from "@/api/ops";
@@ -13,9 +14,7 @@ import Drawer from "@/components/Drawer.vue";
 import DataTable, { type TableColumn } from "@/components/DataTable.vue";
 import Pagination from "@/components/Pagination.vue";
 import ToastHost from "@/components/ToastHost.vue";
-import FilterBar from "@/components/FilterBar.vue";
-import ChipGroup from "@/components/ChipGroup.vue";
-import SearchInput from "@/components/SearchInput.vue";
+import RefreshControl from "@/components/RefreshControl.vue";
 import { toast } from "@/composables/useToast";
 import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
 import {
@@ -32,17 +31,18 @@ const successCount = ref(0);
 const failCount = ref(0);
 const avgDuration = ref(0);
 const lastUpdate = ref("");
+/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
+const pollInterval = ref(0);
 const offline = ref(false);
 const errorMsg = ref("");
 /** 是否偏离默认筛选：控制“重置”按钮显隐 */
 const hasFilter = computed(() => filter.success !== null || !!filter.apiDesc || !!filter.keyword);
 
-/** 结果筛选 chips */
-const successOptions = [
-  { label: "全部", value: null },
-  { label: "成功", value: 1, tone: "success" as const },
-  { label: "失败", value: 0, tone: "danger" as const },
-];
+/** 点击统计卡切换结果筛选（再次点击取消） */
+function toggleResult(v: number) {
+  filter.success = filter.success === v ? null : v;
+  doSearch();
+}
 
 // ==================== 时间默认值(今天) ====================
 function pad2(n: number) {
@@ -123,8 +123,26 @@ async function fetchData() {
 // ==================== 分页 ====================
 const { page, pageSize, paged: pagedRows, resetPage } = useClientPaging(rows, 20);
 
+// ==================== 轮询 ====================
+let timer: number | undefined;
+
+function startTimer() {
+  stopTimer();
+  if (pollInterval.value <= 0) return;
+  timer = window.setInterval(fetchData, pollInterval.value * 1000);
+}
+function stopTimer() {
+  if (timer) window.clearInterval(timer);
+  timer = undefined;
+}
+watch(pollInterval, startTimer);
+
 // ==================== 生命周期 ====================
-onMounted(fetchData);
+onMounted(() => {
+  fetchData();
+  startTimer();
+});
+onBeforeUnmount(stopTimer);
 
 // ==================== 筛选操作 ====================
 function doSearch() {
@@ -230,66 +248,79 @@ function durationClass(ms: number): string {
   <div class="api-log-root">
     <ToastHost />
 
-    <!-- ====== KPI ====== -->
-    <div class="kpi-row">
-      <div class="kpi">
-        <span class="kpi-label">总调用</span>
-        <span class="kpi-val num">{{ total }}</span>
+    <!-- ====== 顶部：统计 + 筛选（与任务监控页同一套视觉） ====== -->
+    <div class="head card">
+      <div class="stats">
+        <div class="stat plain">
+          <span class="num">{{ total }}</span>
+          <span class="lbl">总调用</span>
+        </div>
+        <button class="stat s-ok" :class="{ on: filter.success === 1 }" @click="toggleResult(1)">
+          <span class="num">{{ successCount }}</span>
+          <span class="lbl">成功</span>
+        </button>
+        <button class="stat s-fail" :class="{ on: filter.success === 0 }" @click="toggleResult(0)">
+          <span class="num">{{ failCount }}</span>
+          <span class="lbl">失败</span>
+        </button>
+        <div class="stat plain">
+          <span class="num">{{ avgDuration }}<small>ms</small></span>
+          <span class="lbl">平均耗时</span>
+        </div>
       </div>
-      <div class="kpi kpi-ok">
-        <span class="kpi-label">成功</span>
-        <span class="kpi-val num">{{ successCount }}</span>
-      </div>
-      <div class="kpi kpi-fail">
-        <span class="kpi-label">失败</span>
-        <span class="kpi-val num">{{ failCount }}</span>
-      </div>
-      <div class="kpi">
-        <span class="kpi-label">平均耗时</span>
-        <span class="kpi-val num">{{ avgDuration }}<small>ms</small></span>
+
+      <div class="filters">
+        <!-- 时间范围 -->
+        <div class="date-range">
+          <input
+            v-model="filter.startTime"
+            type="datetime-local"
+            step="1"
+            class="input date-inp"
+            title="开始时间"
+            @change="doSearch"
+          />
+          <span class="date-sep">—</span>
+          <input
+            v-model="filter.endTime"
+            type="datetime-local"
+            step="1"
+            class="input date-inp"
+            title="结束时间"
+            @change="doSearch"
+          />
+        </div>
+
+        <!-- 接口 -->
+        <select v-model="filter.apiDesc" class="input sel-desc" @change="doSearch">
+          <option value="">全部接口</option>
+          <option v-for="o in API_DESC_OPTIONS" :key="o.key" :value="o.label">{{ o.label }}</option>
+        </select>
+
+        <!-- 关键字 -->
+        <div class="search">
+          <Search :size="15" />
+          <input
+            v-model="filter.keyword"
+            class="input"
+            placeholder="路径 / 描述 / 请求体"
+            @keyup.enter="doSearch"
+          />
+        </div>
+
+        <button v-if="hasFilter" class="btn btn-ghost" @click="doReset">
+          <RotateCcw :size="14" /> 重置
+        </button>
+
+        <RefreshControl
+          v-model:interval="pollInterval"
+          :intervals="[0, 5, 10, 30]"
+          :loading="loading"
+          :last-update="lastUpdate"
+          @refresh="doSearch"
+        />
       </div>
     </div>
-
-
-    <!-- ====== 筛选栏 ====== -->
-    <FilterBar>
-      <!-- 时间范围 -->
-      <div class="date-range">
-        <input
-          v-model="filter.startTime"
-          type="datetime-local"
-          step="1"
-          class="input date-inp"
-          title="开始时间"
-          @change="doSearch"
-        />
-        <span class="date-sep">—</span>
-        <input
-          v-model="filter.endTime"
-          type="datetime-local"
-          step="1"
-          class="input date-inp"
-          title="结束时间"
-          @change="doSearch"
-        />
-      </div>
-
-      <!-- 结果 -->
-      <ChipGroup v-model="filter.success" :options="successOptions" :clearable="false" />
-
-      <!-- 接口 -->
-      <select v-model="filter.apiDesc" class="select sel-desc" @change="doSearch">
-        <option value="">全部接口</option>
-        <option v-for="o in API_DESC_OPTIONS" :key="o.key" :value="o.label">{{ o.label }}</option>
-      </select>
-
-      <!-- 关键字 -->
-      <SearchInput v-model="filter.keyword" placeholder="路径 / 描述 / 请求体" :width="190" @search="doSearch" />
-
-      <button v-if="hasFilter" class="btn btn-ghost" @click="doReset">
-        <RotateCcw :size="14" /> 重置
-      </button>
-    </FilterBar>
 
     <!-- ====== 表格 ====== -->
     <div class="table-wrap">
@@ -405,33 +436,90 @@ function durationClass(ms: number): string {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   height: 100%;
 }
 
-/* ====== KPI ====== */
-.kpi-row {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.kpi {
-  flex: 1;
-  min-width: 120px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 11px 14px;
+/* ====== 顶栏：统计 + 筛选（与任务监控页同一套视觉） ====== */
+.head {
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  border-left: 3px solid var(--border);
+  gap: 12px;
 }
-.kpi-ok { border-left-color: var(--success, #22c55e); }
-.kpi-fail { border-left-color: var(--danger, #ef4444); }
-.kpi-label { font-size: 12px; color: var(--text-muted); }
-.kpi-val { font-size: 20px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-.kpi-val small { font-size: 13px; font-weight: 500; color: var(--text-muted); margin-left: 2px; }
+.stats {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 92px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s, border-color 0.12s;
+}
+.stat.plain {
+  cursor: default;
+}
+.stat:not(.plain):hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.stat.on:not(.plain) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.stat .num {
+  font-size: 19px;
+  font-weight: 600;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  line-height: 1.15;
+}
+.stat .num small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+.stat .lbl {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.stat.s-ok .num { color: var(--success); }
+.stat.s-fail .num { color: var(--danger); }
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search .input {
+  padding-left: 32px;
+  width: 190px;
+}
 
 /* ====== 离线提示 ====== */
 .offline-banner {

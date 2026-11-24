@@ -1,53 +1,79 @@
 <template>
   <div class="callback-page">
-    <!-- ========== KPI 摘要 ========== -->
-    <div v-if="statusCounts" class="kpi-row">
-      <div class="kpi-item">
-        <div class="kpi-num">{{ statusCounts.total }}</div>
-        <div class="kpi-label">回调总数</div>
+    <!-- ========== 顶部：统计 + 筛选（与任务监控页同一套视觉） ========== -->
+    <div class="head card">
+      <div class="stats">
+        <button class="stat" :class="{ on: !statusFilter }" @click="statusFilter = ''; page = 1">
+          <span class="num">{{ statusCounts.total }}</span>
+          <span class="lbl">回调总数</span>
+        </button>
+        <button
+          class="stat s-sending"
+          :class="{ on: statusFilter === 'SENDING' }"
+          @click="toggleStatus('SENDING')"
+        >
+          <span class="num">{{ statusCounts.SENDING || 0 }}</span>
+          <span class="lbl">发送中</span>
+        </button>
+        <button
+          class="stat s-pending"
+          :class="{ on: statusFilter === 'PENDING' }"
+          @click="toggleStatus('PENDING')"
+        >
+          <span class="num">{{ statusCounts.PENDING || 0 }}</span>
+          <span class="lbl">待重试</span>
+        </button>
+        <button
+          class="stat s-failed"
+          :class="{ on: statusFilter === 'FAILED' }"
+          @click="toggleStatus('FAILED')"
+        >
+          <span class="num">{{ statusCounts.FAILED || 0 }}</span>
+          <span class="lbl">业务失败</span>
+        </button>
+        <button
+          class="stat s-success"
+          :class="{ on: statusFilter === 'SUCCESS' }"
+          @click="toggleStatus('SUCCESS')"
+        >
+          <span class="num">{{ statusCounts.SUCCESS || 0 }}</span>
+          <span class="lbl">成功</span>
+        </button>
+        <button
+          class="stat s-abandoned"
+          :class="{ on: statusFilter === 'ABANDONED' }"
+          @click="toggleStatus('ABANDONED')"
+        >
+          <span class="num">{{ statusCounts.ABANDONED || 0 }}</span>
+          <span class="lbl">已放弃</span>
+        </button>
       </div>
-      <div class="kpi-item kpi-sending">
-        <div class="kpi-num">{{ statusCounts.SENDING || 0 }}</div>
-        <div class="kpi-label">发送中</div>
-        <div class="kpi-bar" :style="{ width: pct(statusCounts.SENDING) + '%' }"></div>
-      </div>
-      <div class="kpi-item kpi-pending">
-        <div class="kpi-num">{{ statusCounts.PENDING || 0 }}</div>
-        <div class="kpi-label">待重试</div>
-        <div class="kpi-bar kpi-bar-red" :style="{ width: pct(statusCounts.PENDING) + '%' }"></div>
-      </div>
-      <div class="kpi-item kpi-failed">
-        <div class="kpi-num">{{ statusCounts.FAILED || 0 }}</div>
-        <div class="kpi-label">业务失败</div>
-        <div class="kpi-bar kpi-bar-red" :style="{ width: pct(statusCounts.FAILED) + '%' }"></div>
-      </div>
-      <div class="kpi-item kpi-success">
-        <div class="kpi-num">{{ statusCounts.SUCCESS || 0 }}</div>
-        <div class="kpi-label">成功</div>
-        <div class="kpi-bar kpi-bar-green" :style="{ width: pct(statusCounts.SUCCESS) + '%' }"></div>
-      </div>
-      <div class="kpi-item kpi-abandoned">
-        <div class="kpi-num">{{ statusCounts.ABANDONED || 0 }}</div>
-        <div class="kpi-label">已放弃</div>
-        <div class="kpi-bar kpi-bar-gray" :style="{ width: pct(statusCounts.ABANDONED) + '%' }"></div>
+
+      <div class="filters">
+        <div class="date-range">
+          <input type="datetime-local" step="1" v-model="startTime" class="inp-date" title="开始时间" @change="doSearch" />
+          <span class="sep">—</span>
+          <input type="datetime-local" step="1" v-model="endTime" class="inp-date" title="结束时间" @change="doSearch" />
+        </div>
+        <select v-model="statusFilter" class="inp-sel" @change="doSearch">
+          <option v-for="s in statusOptions" :key="s.key" :value="s.key">{{ s.label }}</option>
+        </select>
+        <div class="search">
+          <Search :size="15" />
+          <input v-model="keyword" class="inp-search" placeholder="搜索任务编号" @keyup.enter="doSearch" />
+        </div>
+        <button v-if="hasFilter" class="btn btn-ghost" @click="resetFilter">
+          <RotateCcw :size="14" /> 重置
+        </button>
+        <RefreshControl
+          v-model:interval="pollInterval"
+          :intervals="[0, 5, 10, 30]"
+          :loading="loading"
+          :last-update="lastUpdate"
+          @refresh="doSearch"
+        />
       </div>
     </div>
-
-    <!-- ========== 筛选栏 ========== -->
-    <FilterBar>
-      <div class="date-range">
-        <input type="datetime-local" step="1" v-model="startTime" class="inp-date" title="开始时间" @change="fetchData" />
-        <span class="sep">—</span>
-        <input type="datetime-local" step="1" v-model="endTime" class="inp-date" title="结束时间" @change="fetchData" />
-      </div>
-      <select v-model="statusFilter" class="inp-sel" @change="fetchData">
-        <option v-for="s in statusOptions" :key="s.key" :value="s.key">{{ s.label }}</option>
-      </select>
-      <SearchInput v-model="keyword" placeholder="搜索任务编号..." :width="160" @search="fetchData" />
-      <button v-if="hasFilter" class="btn btn-ghost" @click="resetFilter">
-        <RotateCcw :size="14" /> 重置
-      </button>
-    </FilterBar>
 
     <!-- ========== 表格 ========== -->
     <div class="table-wrap" :class="{ 'is-empty': !pagedRows.length }">
@@ -187,8 +213,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from "vue";
-import { RotateCcw, Copy, FileText, RotateCw, Check } from "lucide-vue-next";
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
+import { RotateCcw, Copy, FileText, RotateCw, Check, Search } from "lucide-vue-next";
 import { getCallbacks, resetCallbackRetry } from "@/api/ops";
 import type { CallbackItem, CallbackResponse } from "@/types";
 import { CALLBACK_STATUS_MAP } from "@/types";
@@ -196,8 +222,7 @@ import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Pagination from "@/components/Pagination.vue";
 import ToastHost from "@/components/ToastHost.vue";
-import FilterBar from "@/components/FilterBar.vue";
-import SearchInput from "@/components/SearchInput.vue";
+import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCopy } from "@/composables/useCopy";
@@ -213,10 +238,18 @@ const startTime = ref(todayStart());
 const endTime = ref(todayEnd());
 const loading = ref(false);
 const lastUpdate = ref("");
+/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
+const pollInterval = ref(0);
 const offline = ref(false);
 const errorMsg = ref("");
 /** 是否偏离默认筛选：控制“重置”按钮显隐 */
 const hasFilter = computed(() => !!keyword.value || !!statusFilter.value);
+
+/** 点击统计卡切换状态筛选（再次点击取消） */
+function toggleStatus(s: string) {
+  statusFilter.value = statusFilter.value === s ? "" : s;
+  page.value = 1;
+}
 
 const statusOptions = [
   { key: "", label: "全部" },
@@ -328,11 +361,6 @@ function statusStyle(s: string) {
   return { label: m.label, bg: colorToBg[m.color] || "var(--surface-2)", fg: m.color };
 }
 
-function pct(count: number): number {
-  const total = statusCounts.value?.total || 1;
-  return Math.round((count / total) * 100);
-}
-
 function pad2(n: number) {
   return String(n).padStart(2, "0");
 }
@@ -376,11 +404,33 @@ async function fetchData() {
     errorMsg.value = e?.message || "加载失败";
   } finally {
     loading.value = false;
-    page.value = 1;
   }
 }
 
-onMounted(fetchData);
+function doSearch() {
+  page.value = 1;
+  fetchData();
+}
+
+// ==================== 轮询 ====================
+let timer: number | undefined;
+
+function startTimer() {
+  stopTimer();
+  if (pollInterval.value <= 0) return;
+  timer = window.setInterval(fetchData, pollInterval.value * 1000);
+}
+function stopTimer() {
+  if (timer) window.clearInterval(timer);
+  timer = undefined;
+}
+watch(pollInterval, startTimer);
+
+onMounted(() => {
+  fetchData();
+  startTimer();
+});
+onBeforeUnmount(stopTimer);
 </script>
 
 <style scoped>
@@ -388,7 +438,7 @@ onMounted(fetchData);
 .callback-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   color: var(--text);
   height: 100%;
 }
@@ -440,37 +490,85 @@ onMounted(fetchData);
 .btn-ghost:hover { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
 .btn-sm { font-size: 12px; padding: 4px 10px; }
 
-/* ====== KPI ====== */
-.kpi-row {
+/* ====== 顶栏：统计 + 筛选（与任务监控页同一套视觉） ====== */
+.head {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stats {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
 }
-.kpi-item {
-  flex: 1;
-  padding: 10px 14px;
-  border-radius: var(--radius);
-  background: var(--surface);
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 92px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s, border-color 0.12s;
+}
+.stat:not(.plain):hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.stat.on:not(.plain) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.stat .num {
+  font-size: 19px;
+  font-weight: 600;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  line-height: 1.15;
+}
+.stat .lbl {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.stat.s-sending .num { color: #f59e0b; }
+.stat.s-pending .num { color: #ef4444; }
+.stat.s-failed .num { color: #ef4444; }
+.stat.s-success .num { color: #22c55e; }
+.stat.s-abandoned .num { color: #6b7280; }
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search {
   position: relative;
-  overflow: hidden;
+  display: flex;
+  align-items: center;
 }
-.kpi-num { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.kpi-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
-.kpi-bar {
+.search svg {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 3px;
-  background: var(--primary);
-  transition: width 0.3s;
+  left: 9px;
+  color: var(--text-muted);
+  pointer-events: none;
 }
-.kpi-bar-red { background: #ef4444; }
-.kpi-bar-green { background: #22c55e; }
-.kpi-bar-gray { background: #6b7280; }
-.kpi-sending .kpi-num { color: #f59e0b; }
-.kpi-pending .kpi-num { color: #ef4444; }
-.kpi-success .kpi-num { color: #22c55e; }
-.kpi-abandoned .kpi-num { color: #6b7280; }
+.inp-search {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px 5px 30px;
+  font-size: 13px;
+  background: var(--surface-2);
+  color: var(--text);
+  width: 180px;
+}
 
 /* ====== 表格 ====== */
 .table-wrap {

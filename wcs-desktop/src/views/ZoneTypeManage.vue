@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
-import { Plus, Edit, Trash2, PackageSearch, Layers, ArrowUpDown, CheckCircle2, XCircle, RotateCcw } from "lucide-vue-next";
+import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { Plus, Edit, Trash2, PackageSearch, Layers, ArrowUpDown, CheckCircle2, XCircle, RotateCcw, Search } from "lucide-vue-next";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Drawer from "@/components/Drawer.vue";
 import ToastHost from "@/components/ToastHost.vue";
-import FilterBar from "@/components/FilterBar.vue";
-import SearchInput from "@/components/SearchInput.vue";
-import ChipGroup from "@/components/ChipGroup.vue";
-import RefreshButton from "@/components/RefreshButton.vue";
+import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 import {
@@ -26,16 +23,19 @@ import type { ZoneTypeRecord } from "@/types";
 
 const list = ref<ZoneTypeRecord[]>([]);
 const loading = ref(false);
+const lastUpdate = ref("");
+/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
+const pollInterval = ref(0);
 const search = ref("");
 const categoryFilter = ref("");
 
-/** 大类筛选 chips */
-const categoryOptions = [
-  { label: "全部", value: "" },
-  { label: "缓存区", value: "BUFFER", tone: "warning" as const },
-  { label: "接驳位", value: "DOCK", tone: "info" as const },
-  { label: "存储区", value: "STORAGE", tone: "success" as const },
-];
+/** 是否偏离默认筛选：控制「重置」按钮显隐 */
+const hasFilter = computed(() => !!search.value || !!categoryFilter.value);
+
+/** 点击统计卡切换大类筛选（再次点击取消） */
+function toggleCategory(cat: string) {
+  categoryFilter.value = categoryFilter.value === cat ? "" : cat;
+}
 
 // 统计
 const stats = computed(() => {
@@ -66,17 +66,21 @@ const filtered = computed(() => {
 async function fetchList() {
   loading.value = true;
   try {
+    let ok = false;
     try {
       const res = await getZoneTypesFromDb();
-      if (res.success) { list.value = res.data || []; return; }
+      if (res.success) { list.value = res.data || []; ok = true; }
     } catch { /* fallback */ }
-    try {
-      const res = await getZoneTypes();
-      if (res.success) list.value = res.data || [];
-    } catch (e: any) {
-      list.value = [];
-      toast("error", e?.message || "加载库区类型失败");
+    if (!ok) {
+      try {
+        const res = await getZoneTypes();
+        if (res.success) list.value = res.data || [];
+      } catch (e: any) {
+        list.value = [];
+        toast("error", e?.message || "加载库区类型失败");
+      }
     }
+    lastUpdate.value = new Date().toLocaleTimeString();
   } finally {
     loading.value = false;
   }
@@ -165,7 +169,25 @@ function catLabel(c: string) {
   return { BUFFER: "缓存区", DOCK: "接驳位", STORAGE: "存储区" }[c] || c;
 }
 
-onMounted(fetchList);
+// ==================== 轮询 ====================
+let timer: number | undefined;
+
+function startTimer() {
+  stopTimer();
+  if (pollInterval.value <= 0) return;
+  timer = window.setInterval(fetchList, pollInterval.value * 1000);
+}
+function stopTimer() {
+  if (timer) window.clearInterval(timer);
+  timer = undefined;
+}
+watch(pollInterval, startTimer);
+
+onMounted(() => {
+  fetchList();
+  startTimer();
+});
+onBeforeUnmount(stopTimer);
 </script>
 
 <template>
@@ -175,46 +197,74 @@ onMounted(fetchList);
       {{ reloadMsg }}
     </div>
 
-    <!-- ========== 统计卡片 ========== -->
-    <div class="stats-row">
-      <div class="stat-item stat-total">
-        <div class="stat-num">{{ stats.total }}</div>
-        <div class="stat-label">区域总数</div>
+    <!-- ========== 顶部：统计 + 筛选（与任务监控页同一套视觉） ========== -->
+    <div class="head card">
+      <div class="stats">
+        <button
+          class="stat"
+          :class="{ on: !categoryFilter }"
+          @click="categoryFilter = ''"
+        >
+          <span class="num">{{ stats.total }}</span>
+          <span class="lbl">区域总数</span>
+        </button>
+        <button
+          class="stat s-buffer"
+          :class="{ on: categoryFilter === 'BUFFER' }"
+          @click="toggleCategory('BUFFER')"
+        >
+          <span class="num">{{ stats.buf }}</span>
+          <span class="lbl">缓存区</span>
+        </button>
+        <button
+          class="stat s-dock"
+          :class="{ on: categoryFilter === 'DOCK' }"
+          @click="toggleCategory('DOCK')"
+        >
+          <span class="num">{{ stats.dock }}</span>
+          <span class="lbl">接驳位</span>
+        </button>
+        <button
+          class="stat s-storage"
+          :class="{ on: categoryFilter === 'STORAGE' }"
+          @click="toggleCategory('STORAGE')"
+        >
+          <span class="num">{{ stats.sto }}</span>
+          <span class="lbl">存储区</span>
+        </button>
+        <div class="stat plain">
+          <span class="num">{{ stats.on }}</span>
+          <span class="lbl">已启用</span>
+        </div>
+        <div class="stat plain">
+          <span class="num">{{ stats.off }}</span>
+          <span class="lbl">已禁用</span>
+        </div>
       </div>
-      <div class="stat-item stat-buffer">
-        <div class="stat-num">{{ stats.buf }}</div>
-        <div class="stat-label">缓存区</div>
-      </div>
-      <div class="stat-item stat-dock">
-        <div class="stat-num">{{ stats.dock }}</div>
-        <div class="stat-label">接驳位</div>
-      </div>
-      <div class="stat-item stat-storage">
-        <div class="stat-num">{{ stats.sto }}</div>
-        <div class="stat-label">存储区</div>
-      </div>
-      <div class="stat-item stat-on">
-        <div class="stat-num">{{ stats.on }}</div>
-        <div class="stat-label">已启用</div>
-      </div>
-      <div class="stat-item stat-off">
-        <div class="stat-num">{{ stats.off }}</div>
-        <div class="stat-label">已禁用</div>
+
+      <div class="filters">
+        <div class="search">
+          <Search :size="15" />
+          <input v-model="search" class="input" placeholder="搜索区域编码或名称" />
+        </div>
+        <button v-if="hasFilter" class="btn btn-ghost" @click="search = ''; categoryFilter = ''">
+          <RotateCcw :size="14" /> 重置
+        </button>
+        <RefreshControl
+          v-model:interval="pollInterval"
+          :intervals="[0, 10, 30]"
+          :loading="loading"
+          :last-update="lastUpdate"
+          @refresh="fetchList"
+        />
+        <button class="btn btn-ghost" :disabled="reloading" @click="handleReload">
+          <RotateCcw :size="14" /> {{ reloading ? "刷新中…" : "刷新缓存" }}
+        </button>
+        <button class="btn btn-primary" @click="openNew">
+          <Plus :size="14" /> 新建区域
+        </button>
       </div>
     </div>
-
-    <!-- ========== 工具栏 ========== -->
-    <FilterBar>
-      <SearchInput v-model="search" placeholder="搜索区域编码或名称..." :width="240" />
-      <ChipGroup v-model="categoryFilter" :options="categoryOptions" clear-value="" />
-      <template #actions>
-        <RefreshButton :loading="reloading" label="刷新缓存" :icon="RotateCcw" @click="handleReload" />
-        <button class="btn btn-primary" @click="openNew">
-          <Plus :size="16" />
-          <span>新建区域</span>
-        </button>
-      </template>
-    </FilterBar>
 
     <!-- ========== 表格 ========== -->
     <div class="tbl-wrap">
@@ -249,7 +299,7 @@ onMounted(fetchList);
         <tbody>
           <tr v-for="z in filtered" :key="z.id" :class="{ off: z.enabled === false }">
             <td class="col-id">
-              <span class="id-badge">{{ z.id }}</span>
+              <span class="id-text">{{ z.id }}</span>
             </td>
             <td class="col-code">
               <code class="zcode">{{ z.zoneCode }}</code>
@@ -392,7 +442,7 @@ onMounted(fetchList);
   display: flex;
   flex-direction: column;
   overflow: auto;
-  gap: 16px;
+  gap: 14px;
 }
 
 .reload-toast {
@@ -410,21 +460,44 @@ onMounted(fetchList);
 }
 @keyframes toastIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 
-/* ==================== 统计卡片（风格同 AisleDockConfig） ==================== */
-.stats-row {
+/* ==================== 顶栏：统计 + 筛选（与任务监控页同一套视觉） ==================== */
+.head {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stats {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
 }
-.stat-item {
-  flex: 1;
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 92px;
   padding: 8px 14px;
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
   border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s, border-color 0.12s;
 }
-.stat-num {
+.stat.plain {
+  cursor: default;
+}
+.stat:not(.plain):hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.stat.on:not(.plain) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.stat .num {
   font-size: 19px;
   font-weight: 600;
   font-family: var(--mono);
@@ -432,17 +505,36 @@ onMounted(fetchList);
   color: var(--text);
   line-height: 1.15;
 }
-.stat-label {
+.stat .lbl {
   font-size: 12px;
   color: var(--text-2);
-  margin-top: 2px;
   white-space: nowrap;
 }
-.stat-buffer .stat-num  { color: var(--warning); }
-.stat-dock .stat-num    { color: #6366f1; }
-.stat-storage .stat-num { color: #8b5cf6; }
-.stat-on .stat-num      { color: var(--success); }
-.stat-off .stat-num     { color: var(--text-muted); }
+.stat.s-buffer .num { color: var(--warning); }
+.stat.s-dock .num { color: #6366f1; }
+.stat.s-storage .num { color: #8b5cf6; }
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search .input {
+  padding-left: 32px;
+  width: 240px;
+}
 
 /* ==================== 表格容器 ==================== */
 .tbl-wrap {
@@ -466,6 +558,8 @@ onMounted(fetchList);
 /* ==================== 表格 ==================== */
 .data-tbl {
   width: 100%;
+  /* 容器过窄时横向滚动，避免列被挤压变形 */
+  min-width: 1000px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 13px;
@@ -500,25 +594,22 @@ onMounted(fetchList);
 .data-tbl tbody tr.off { opacity: .55; }
 .data-tbl tbody tr.off:hover { opacity: .7; }
 
-/* 列宽 — 自适应，仅约束极窄列 */
-.col-id    { width: 52px; }
-.col-sort  { width: 52px; }
-.col-on    { width: 68px; }
-.col-act   { width: 80px; }
+/* 列宽 — 按百分比自适应容器宽度，短列用 min-width 兜底防止过窄 */
+.col-id     { width: 7%;  min-width: 64px; }
+.col-code   { width: 17%; min-width: 140px; }
+.col-name   { width: 21%; min-width: 140px; }
+.col-cat    { width: 10%; min-width: 88px; }
+.col-states { width: 21%; min-width: 180px; }
+.col-sort   { width: 7%;  min-width: 64px; }
+.col-on     { width: 8%;  min-width: 76px; }
+.col-act    { width: 9%;  min-width: 88px; }
 .col-code, .col-name { white-space: nowrap; }
 
-.id-badge {
-  display: inline-flex;
-  align-items: center;
+.id-text {
   font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.7;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-2);
-  background: var(--surface-3);
-  padding: 1px 7px;
-  border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent);
-  border-radius: var(--radius-sm);
 }
 .zcode {
   display: inline-flex;
