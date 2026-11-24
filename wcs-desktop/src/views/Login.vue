@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
 import {
   Loader2,
   User,
@@ -27,24 +27,6 @@ const password = ref("");
 /** 只有勾选过"记住用户名"才允许带出用户名 */
 const remember = ref(!!savedUsername);
 const loading = ref(false);
-
-/**
- * 阻止浏览器密码管理器自动回填：
- * 两个输入框初始 readonly，浏览器会跳过自动填充；用户点击/聚焦后才解除只读。
- */
-const userLocked = ref(true);
-const pwdLocked = ref(true);
-const pwdInput = ref<HTMLInputElement | null>(null);
-
-function unlockUser() {
-  userLocked.value = false;
-}
-
-function unlockPwd() {
-  if (!pwdLocked.value) return;
-  pwdLocked.value = false;
-  nextTick(() => pwdInput.value?.focus());
-}
 
 /** 取消勾选立即清掉本地缓存的用户名，避免下次仍被带出 */
 watch(remember, (on) => {
@@ -289,7 +271,7 @@ async function submit() {
                   <h2 class="card-title">欢迎回来</h2>
                   <p class="card-sub">登录以继续，开始今天的工作</p>
 
-                  <form autocomplete="off" @submit.prevent="submit">
+                  <form autocomplete="on" @submit.prevent="submit">
                     <label class="field">
                       <span class="field-label">用户名</span>
                       <div class="field-input">
@@ -297,13 +279,11 @@ async function submit() {
                         <input
                           v-model="username"
                           type="text"
-                          name="wcs-username"
+                          name="username"
                           placeholder="请输入用户名"
-                          autocomplete="off"
+                          autocomplete="username"
                           autocapitalize="off"
                           spellcheck="false"
-                          :readonly="userLocked"
-                          @focus="unlockUser"
                         />
                       </div>
                     </label>
@@ -313,14 +293,11 @@ async function submit() {
                       <div class="field-input">
                         <Lock :size="16" class="field-icon" />
                         <input
-                          ref="pwdInput"
                           v-model="password"
                           type="password"
-                          name="wcs-password"
+                          name="password"
                           placeholder="请输入密码"
-                          autocomplete="new-password"
-                          :readonly="pwdLocked"
-                          @focus="unlockPwd"
+                          autocomplete="current-password"
                         />
                       </div>
                     </label>
@@ -786,11 +763,6 @@ form {
 .field-input input::placeholder {
   color: var(--text-muted);
 }
-/* 初始 readonly 只为挡住浏览器自动填充，观感保持可编辑，点一下即可输入 */
-.field-input input:read-only {
-  cursor: pointer;
-}
-
 .remember-row {
   display: flex;
   align-items: center;
