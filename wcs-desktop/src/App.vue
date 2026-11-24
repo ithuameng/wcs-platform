@@ -2267,8 +2267,9 @@ onUnmounted(() => {
 
 /* ===== 操作审计弹框内容区（固定高度，表格区域内滚动） ===== */
 .audit-modal-body {
-  height: min(640px, 72vh);
+  max-height: min(640px, 72vh);
   display: flex;
+  align-items: flex-start;
 }
 
 /* 审计加载图标的颜色（旋转动画走全局 .spin） */

@@ -212,8 +212,10 @@ function truncate(raw: string | null, max: number): string {
             </td>
           </tr>
           <tr v-if="pagedRows.length === 0 && !loading">
-            <td colspan="9" class="empty">
-              <EmptyState title="当前条件下没有审计记录" />
+            <td colspan="9" class="empty-cell">
+              <div class="empty-inner">
+                <EmptyState title="当前条件下没有审计记录" />
+              </div>
             </td>
           </tr>
         </tbody>
@@ -280,7 +282,10 @@ function truncate(raw: string | null, max: number): string {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  height: 100%;
+  /* 弹框内容区是横向 flex：显式占满宽度，否则右侧留白 */
+  flex: 1;
+  min-width: 0;
+  height: auto;
 }
 
 .kpi-row {
@@ -325,8 +330,10 @@ function truncate(raw: string | null, max: number): string {
 
 .table-wrap {
   position: relative;
-  flex: 1;
+  /* 行数少时按内容收高；超过上限后内部滚动，避免弹框被撑爆 */
+  flex: 0 1 auto;
   min-height: 0;
+  max-height: min(460px, 52vh);
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -334,6 +341,8 @@ function truncate(raw: string | null, max: number): string {
 }
 .audit-table {
   width: 100%;
+  min-width: 900px;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 12.5px;
 }
@@ -391,7 +400,14 @@ function truncate(raw: string | null, max: number): string {
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 30%, transparent);
 }
-.empty {
+/* 空态：必须是正常 table-cell，否则 colspan 失效导致只占左侧一小块 */
+.empty-cell {
+  height: 220px;
+  padding: 24px 10px !important;
+  text-align: center;
+  vertical-align: middle;
+}
+.empty-inner {
   display: flex;
   align-items: center;
   justify-content: center;
