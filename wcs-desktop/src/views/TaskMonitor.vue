@@ -1284,7 +1284,7 @@ function progressPct(t: TaskPlan) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 8px 8px 0;
+  padding: 8px 8px 5px 0;
   border-radius: var(--radius-sm);
   border-left: 3px solid transparent;
 }
