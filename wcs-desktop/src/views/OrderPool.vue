@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { Search, Trash2, Zap, AlertTriangle, Filter, ArrowUp, ArrowDown, CheckSquare, Square } from "lucide-vue-next";
+import { Search, Trash2, Zap, Filter, ArrowUp, ArrowDown, CheckSquare, Square } from "lucide-vue-next";
 import { getOrderPool, cancelPoolOrder, forceOrchestrate, clearPool } from "@/api/ops";
 import type { OrderPoolSnapshot, PooledOrder, OrderStatus } from "@/types";
 import { ORDER_STATUS_TEXT, ORDER_STATUS_ORDER } from "@/types";
@@ -506,12 +506,6 @@ function onClear() {
 <template>
   <div class="pool-view">
     <!-- 离线提示 -->
-
-    <!-- 蓄单池关闭提示 -->
-    <div v-if="snapshot && snapshot.poolEnabled === false" class="offline-bar" style="background: var(--surface-3); color: var(--text-muted); border-color: var(--border)">
-      <AlertTriangle :size="15" />
-      <span>蓄单池功能未启用，订单走即时编排路径。池内数据仅供查看。</span>
-    </div>
 
     <!-- 预热目标巷道提示 -->
     <div v-if="snapshot?.pendingNextAisle" class="prewarm-bar">
