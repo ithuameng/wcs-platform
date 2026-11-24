@@ -54,6 +54,7 @@ import { getToken } from "@/api/http";
 import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
 import RegisterCodeDialog from "@/components/RegisterCodeDialog.vue";
 import Modal from "@/components/Modal.vue";
+import Drawer from "@/components/Drawer.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 import HomePage from "@/views/Home.vue";
@@ -1244,23 +1245,23 @@ onUnmounted(() => {
       <SystemUpdate @busy="systemUpdateBusy = $event" />
     </Modal>
 
-    <!-- 日志下载弹框 -->
-    <Modal v-model:open="logViewerOpen" :width="980">
+    <!-- 日志下载抽屉 -->
+    <Drawer v-model:open="logViewerOpen" :width="720">
       <template #title>
         <Download :size="15" />
         <span>日志下载</span>
       </template>
       <LogViewer />
-    </Modal>
+    </Drawer>
 
-    <!-- 系统设置弹框（原控制面板页：运行参数开关） -->
-    <Modal v-model:open="controlOpen" :width="690">
+    <!-- 系统设置抽屉（原控制面板页：运行参数开关） -->
+    <Drawer v-model:open="controlOpen" :width="720">
       <template #title>
         <SlidersHorizontal :size="15" />
         <span>系统设置</span>
       </template>
       <ControlPanel />
-    </Modal>
+    </Drawer>
 
     <!-- 仿真实验室弹框 -->
     <Modal v-model:open="simulationLabOpen" :width="920">
