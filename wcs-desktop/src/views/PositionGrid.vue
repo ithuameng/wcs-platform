@@ -10,7 +10,6 @@ import { toast } from "@/composables/useToast";
 import {
   Layers3,
   Boxes,
-  LayoutGrid,
   Plus,
   X,
   Pencil,
@@ -29,6 +28,7 @@ import {
   ChevronRight,
   LockKeyhole,
   UnlockKeyhole,
+  HelpCircle,
 } from "lucide-vue-next";
 import SearchInput from "@/components/SearchInput.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -54,6 +54,8 @@ const offline = ref(false);
 const errorMsg = ref("");
 const search = ref("");
 const layer = ref(1);
+/** 图例浮层开关 */
+const legendOpen = ref(false);
 /** 自动刷新间隔（秒），0 = 关闭自动刷新 */
 const pollInterval = ref(4);
 const lastUpdate = ref("");
@@ -295,7 +297,7 @@ const ZONES = computed(() => {
         { code: "DOCK", label: "接驳区" },
         { code: "STORAGE", label: "存储区" },
       ];
-  return [{ code: "", label: "全部区域" }, ...list];
+  return list;
 });
 
 // ===== 抽屉编辑模式 =====
@@ -1091,8 +1093,6 @@ const drawerOpen = computed({
 });
 let timer: number | undefined;
 
-const selectedZone = ref("");
-
 // 非存储区边框配色（存储区不动）
 const ZONE_BORDER: Record<string, string> = {
   INBOUND_BUFFER: "var(--success)",
@@ -1177,14 +1177,13 @@ const layerFilteredPositions = computed(() => {
   });
 });
 
-// 区域 + 搜索命中集合（高亮模式：不排除数据，只标记命中）
+// 搜索命中集合（高亮模式：不排除数据，只标记命中）
 const matchCodes = computed<Set<string> | null>(() => {
   const kw = search.value.trim().toUpperCase();
-  if (!selectedZone.value && !kw) return null;
+  if (!kw) return null;
   const set = new Set<string>();
   for (const p of layerFilteredPositions.value) {
-    if (selectedZone.value && p.zone !== selectedZone.value) continue;
-    if (kw && !p.code.toUpperCase().includes(kw) && !(p.trayCode ?? "").toUpperCase().includes(kw)) continue;
+    if (!p.code.toUpperCase().includes(kw) && !(p.trayCode ?? "").toUpperCase().includes(kw)) continue;
     set.add(p.code);
   }
   return set;
@@ -1206,16 +1205,6 @@ const crossHasRemainder = computed(() => crossTotalInGrid.value > crossVisibleCo
 const layers = computed(() => {
   const s = new Set(positions.value.map((p) => p.level).filter((v) => v != null) as number[]);
   return [...s].sort((a, b) => a - b);
-});
-
-const zoneCounts = computed(() => {
-  const map: Record<string, number> = {};
-  for (const z of ZONES.value) map[z.code] = 0;
-  for (const p of positions.value) {
-    if (map[p.zone] != null) map[p.zone]++;
-  }
-  map[""] = positions.value.length;
-  return map;
 });
 
 // 统计口径 = 全部库位（跨所有层），层级切换只影响网格渲染，不改统计数字
@@ -1387,39 +1376,90 @@ onBeforeUnmount(() => {
           <span class="stat-l">{{ POSITION_STATE_TEXT[s] }}</span>
         </div>
       </div>
+    </div>
 
-      <div class="tools">
-        <SearchInput v-model="search" placeholder="搜索库位编码 / 托盘码" :width="170" />
+    <!-- 工具行：搜索 / 换层 / 刷新 / 创建任务 -->
+    <div class="tools">
+      <SearchInput v-model="search" placeholder="搜索库位编码 / 托盘码" :width="170" />
 
-        <div class="layer-seg">
-          <Layers3 :size="15" class="seg-ico" />
-          <button
-            v-for="l in layers.length ? layers : [1, 2, 3, 4]"
-            :key="l"
-            class="seg-btn"
-            :class="{ on: layer === l }"
-            @click="layer = l"
-          >
-            {{ l }} 层
-          </button>
-        </div>
-
-        <RefreshControl
-          v-model:interval="pollInterval"
-          :intervals="[0, 2, 4, 10]"
-          :loading="loading"
-          :last-update="lastUpdate || ''"
-          @refresh="load()"
-        />
+      <div class="layer-seg">
+        <Layers3 :size="15" class="seg-ico" />
         <button
-          class="btn task-create-btn"
-          :class="{ on: creatingTask }"
-          :disabled="offline"
-          :title="offline ? '后端不可达，暂不可创建任务' : ''"
-          @click="creatingTask ? cancelCreateMode() : enableCreateMode()"
+          v-for="l in layers.length ? layers : [1, 2, 3, 4]"
+          :key="l"
+          class="seg-btn"
+          :class="{ on: layer === l }"
+          @click="layer = l"
         >
-          <Plus :size="15" /> {{ creatingTask ? "退出创建" : "创建任务" }}
+          {{ l }} 层
         </button>
+      </div>
+
+      <RefreshControl
+        v-model:interval="pollInterval"
+        :intervals="[0, 2, 4, 10]"
+        :loading="loading"
+        :last-update="lastUpdate || ''"
+        @refresh="load()"
+      />
+      <button
+        class="btn task-create-btn"
+        :class="{ on: creatingTask }"
+        :disabled="offline"
+        :title="offline ? '后端不可达，暂不可创建任务' : ''"
+        @click="creatingTask ? cancelCreateMode() : enableCreateMode()"
+      >
+        <Plus :size="15" /> {{ creatingTask ? "退出创建" : "创建任务" }}
+      </button>
+
+      <!-- 图例：折叠为按钮，点击展开 -->
+      <div class="legend-wrap">
+        <button
+          class="legend-btn"
+          :class="{ on: legendOpen }"
+          @click="legendOpen = !legendOpen"
+        >
+          <HelpCircle :size="13" /> 图例
+        </button>
+        <template v-if="legendOpen">
+          <div class="legend-mask" @click="legendOpen = false" />
+          <div class="legend-pop">
+            <div class="legend">
+              <span v-for="s in stateOrder" :key="s" class="lg">
+                <i class="sw" :class="s" />
+                {{ POSITION_STATE_TEXT[s] }}
+              </span>
+              <span class="lg wide">
+                <i class="sw biz-lock-sample" />
+                业务锁（质检扣留 / 人工挂起 / 隔离）
+              </span>
+              <span class="lg">
+                <i class="sw zone-bd-sample inbound" />
+                入库缓存区
+              </span>
+              <span class="lg">
+                <i class="sw zone-bd-sample outbound" />
+                出库缓存区
+              </span>
+              <span class="lg">
+                <i class="sw zone-bd-sample orb" />
+                出库空架缓存区
+              </span>
+              <span class="lg">
+                <i class="sw zone-bd-sample dock" />
+                接驳区
+              </span>
+              <span class="lg">
+                <i class="sw zone-bd-sample abnormal" />
+                异常区
+              </span>
+              <span class="lg wide">
+                <i class="sw pool-dot-sample" />
+                蓄单池待编排：橙=待出 · 绿=待入（数字为订单数）
+              </span>
+            </div>
+          </div>
+        </template>
       </div>
     </div>
 
@@ -1539,21 +1579,6 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 区域筛选 -->
-    <div class="zone-tabs">
-      <button
-        v-for="z in ZONES"
-        :key="z.code"
-        class="tab"
-        :class="{ on: selectedZone === z.code }"
-        @click="selectedZone = z.code"
-      >
-        <LayoutGrid :size="14" />
-        <span>{{ z.label }}</span>
-        <span class="tab-count">{{ zoneCounts[z.code] ?? 0 }}</span>
-      </button>
-    </div>
-
     <!-- 跨页高亮通知条 -->
     <div v-if="crossTaskNo" class="cross-banner">
       <span>关联任务 {{ crossTaskNo }} &middot; 高亮 {{ crossVisibleCount }}/{{ crossTotalInGrid }} 个库位<span v-if="crossHasRemainder"> (其余在其他层级或区域)</span></span>
@@ -1573,41 +1598,6 @@ onBeforeUnmount(() => {
     </div>
 
 
-    <!-- 图例 -->
-    <div class="legend">
-      <span v-for="s in stateOrder" :key="s" class="lg">
-        <i class="sw" :class="s" />
-        {{ POSITION_STATE_TEXT[s] }}
-      </span>
-      <span class="lg">
-        <i class="sw biz-lock-sample" />
-        业务锁（质检扣留 / 人工挂起 / 隔离）
-      </span>
-      <span class="lg">
-        <i class="sw zone-bd-sample inbound" />
-        入库缓存区
-      </span>
-      <span class="lg">
-        <i class="sw zone-bd-sample outbound" />
-        出库缓存区
-      </span>
-      <span class="lg">
-        <i class="sw zone-bd-sample orb" />
-        出库空架缓存区
-      </span>
-      <span class="lg">
-        <i class="sw zone-bd-sample dock" />
-        接驳区
-      </span>
-      <span class="lg">
-        <i class="sw zone-bd-sample abnormal" />
-        异常区
-      </span>
-      <span class="lg">
-        <i class="sw pool-dot-sample" />
-        蓄单池待编排：橙=待出 · 绿=待入（数字为订单数）
-      </span>
-    </div>
     </div>
 
     <!-- 统一网格 - 真实工厂布局：列头只标一次，所有巷道排穿插排列 -->
@@ -2301,52 +2291,6 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-sm);
 }
 
-/* 区域筛选 */
-.zone-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.14s;
-}
-.tab:hover {
-  border-color: var(--border-strong);
-  color: var(--text);
-}
-.tab.on {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  color: var(--primary-600);
-}
-.tab-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  padding: 0 4px;
-  height: 16px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-3);
-  font-size: 11px;
-  color: var(--text-2);
-}
-.tab.on .tab-count {
-  background: var(--primary);
-  color: var(--surface);
-}
-
 .mock-tip {
   background: var(--warning-soft);
   color: var(--warning);
@@ -2678,11 +2622,65 @@ onBeforeUnmount(() => {
 .btn-mini.ghost:hover { color: var(--text); background: var(--surface-2); }
 .btn-mini:disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* 图例 */
+/* 图例：折叠按钮 + 浮层 */
+.legend-wrap {
+  position: relative;
+  margin-left: auto;
+}
+.legend-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.legend-btn svg {
+  opacity: 0.75;
+}
+.legend-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.legend-btn.on {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+.legend-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.legend-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 41;
+  width: 380px;
+  max-width: min(380px, calc(100vw - 48px));
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
 .legend {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+.lg.wide {
+  grid-column: 1 / -1;
 }
 .lg {
   display: inline-flex;
