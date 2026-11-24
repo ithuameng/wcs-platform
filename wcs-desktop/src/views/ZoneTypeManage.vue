@@ -177,59 +177,29 @@ onMounted(fetchList);
 
     <!-- ========== 统计卡片 ========== -->
     <div class="stats-row">
-      <div class="stat-card">
-        <div class="stat-icon-wrap total">
-          <Layers :size="18" />
-        </div>
-        <div class="stat-body">
-          <span class="stat-num">{{ stats.total }}</span>
-          <span class="stat-label">区域总数</span>
-        </div>
+      <div class="stat-item stat-total">
+        <div class="stat-num">{{ stats.total }}</div>
+        <div class="stat-label">区域总数</div>
       </div>
-      <div class="stat-card">
-        <div class="stat-icon-wrap buffer">
-          <Layers :size="18" />
-        </div>
-        <div class="stat-body">
-          <span class="stat-num">{{ stats.buf }}</span>
-          <span class="stat-label">缓存区</span>
-        </div>
+      <div class="stat-item stat-buffer">
+        <div class="stat-num">{{ stats.buf }}</div>
+        <div class="stat-label">缓存区</div>
       </div>
-      <div class="stat-card">
-        <div class="stat-icon-wrap dock">
-          <ArrowUpDown :size="18" />
-        </div>
-        <div class="stat-body">
-          <span class="stat-num">{{ stats.dock }}</span>
-          <span class="stat-label">接驳位</span>
-        </div>
+      <div class="stat-item stat-dock">
+        <div class="stat-num">{{ stats.dock }}</div>
+        <div class="stat-label">接驳位</div>
       </div>
-      <div class="stat-card">
-        <div class="stat-icon-wrap storage">
-          <PackageSearch :size="18" />
-        </div>
-        <div class="stat-body">
-          <span class="stat-num">{{ stats.sto }}</span>
-          <span class="stat-label">存储区</span>
-        </div>
+      <div class="stat-item stat-storage">
+        <div class="stat-num">{{ stats.sto }}</div>
+        <div class="stat-label">存储区</div>
       </div>
-      <div class="stat-card">
-        <div class="stat-icon-wrap enabled">
-          <CheckCircle2 :size="18" />
-        </div>
-        <div class="stat-body">
-          <span class="stat-num">{{ stats.on }}</span>
-          <span class="stat-label">已启用</span>
-        </div>
+      <div class="stat-item stat-on">
+        <div class="stat-num">{{ stats.on }}</div>
+        <div class="stat-label">已启用</div>
       </div>
-      <div class="stat-card">
-        <div class="stat-icon-wrap disabled">
-          <XCircle :size="18" />
-        </div>
-        <div class="stat-body">
-          <span class="stat-num">{{ stats.off }}</span>
-          <span class="stat-label">已禁用</span>
-        </div>
+      <div class="stat-item stat-off">
+        <div class="stat-num">{{ stats.off }}</div>
+        <div class="stat-label">已禁用</div>
       </div>
     </div>
 
@@ -304,7 +274,9 @@ onMounted(fetchList);
               <span class="sort-badge">{{ z.sortOrder ?? 0 }}</span>
             </td>
             <td class="col-on">
-              <span class="toggle-dot" :class="z.enabled !== false ? 'on' : 'off'" />
+              <span class="on-badge" :class="z.enabled !== false ? 'on' : 'off'">
+                {{ z.enabled !== false ? "启用" : "禁用" }}
+              </span>
             </td>
             <td class="col-act">
               <div class="act-row">
@@ -438,45 +410,39 @@ onMounted(fetchList);
 }
 @keyframes toastIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 
-/* ==================== 统计卡片 ==================== */
+/* ==================== 统计卡片（风格同 AisleDockConfig） ==================== */
 .stats-row {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 12px;
-}
-.stat-card {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-  transition: all .2s;
-  cursor: default;
+  gap: 10px;
+  flex-wrap: wrap;
 }
-.stat-card:hover {
-  border-color: var(--border-strong);
+.stat-item {
+  flex: 1;
+  min-width: 92px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
+  border: 1px solid var(--border);
 }
-.stat-icon-wrap {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
+.stat-num {
+  font-size: 19px;
+  font-weight: 600;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  line-height: 1.15;
 }
-.stat-icon-wrap.total    { background: var(--primary-soft); color: var(--primary); }
-.stat-icon-wrap.buffer   { background: var(--warning-soft); color: var(--warning); }
-.stat-icon-wrap.dock     { background: var(--info-soft); color: var(--info); }
-.stat-icon-wrap.storage  { background: var(--success-soft); color: var(--success); }
-.stat-icon-wrap.enabled  { background: var(--success-soft); color: var(--success); }
-.stat-icon-wrap.disabled { background: var(--surface-3); color: var(--text-muted); }
-.stat-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.stat-num { font-size: 19px; font-weight: 600; color: var(--text); line-height: 1.2; font-variant-numeric: tabular-nums; }
-.stat-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.stat-label {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+.stat-buffer .stat-num  { color: var(--warning); }
+.stat-dock .stat-num    { color: #6366f1; }
+.stat-storage .stat-num { color: #8b5cf6; }
+.stat-on .stat-num      { color: var(--success); }
+.stat-off .stat-num     { color: var(--text-muted); }
 
 /* ==================== 表格容器 ==================== */
 .tbl-wrap {
@@ -531,13 +497,13 @@ onMounted(fetchList);
   transition: background .15s;
 }
 .data-tbl tbody tr:hover { background: var(--surface-2); }
-.data-tbl tbody tr.off { opacity: .38; }
-.data-tbl tbody tr.off:hover { opacity: .55; }
+.data-tbl tbody tr.off { opacity: .55; }
+.data-tbl tbody tr.off:hover { opacity: .7; }
 
 /* 列宽 — 自适应，仅约束极窄列 */
 .col-id    { width: 52px; }
 .col-sort  { width: 52px; }
-.col-on    { width: 52px; }
+.col-on    { width: 68px; }
 .col-act   { width: 80px; }
 .col-code, .col-name { white-space: nowrap; }
 
@@ -628,36 +594,27 @@ onMounted(fetchList);
   color: var(--text-muted);
 }
 
-/* 启用/禁用指示点 */
-.toggle-dot {
-  display: inline-block;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  position: relative;
-  transition: all .2s;
+/* 启用状态徽章 — 与页面内 cat-badge / st-tag 同一套 Linear 语义色 */
+.on-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  white-space: nowrap;
 }
-.toggle-dot.on {
-  background: #dcfce7;
-  box-shadow: 0 0 0 2px #dcfce7;
+.on-badge.on {
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+  color: var(--success);
 }
-.toggle-dot.on::after {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  background: #22c55e;
-}
-.toggle-dot.off {
-  background: #f3f4f6;
-  box-shadow: 0 0 0 2px #f3f4f6;
-}
-.toggle-dot.off::after {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  background: #d1d5db;
+.on-badge.off {
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  border-color: color-mix(in srgb, var(--text-muted) 26%, transparent);
+  color: var(--text-muted);
 }
 
 /* 操作按钮 */
@@ -779,7 +736,13 @@ onMounted(fetchList);
 .fld { display: flex; flex-direction: column; gap: 5px; }
 .fld > span { font-size: 13px; font-weight: 600; color: var(--text); }
 .fld > span em { color: #ef4444; font-style: normal; margin-left: 2px; }
-.fld-row { flex-direction: row; align-items: center; justify-content: space-between; }
+.fld-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  /* 「启用」与其开关相对整行下移 10px，避免比左侧输入框偏上 */
+  transform: translateY(12px);
+}
 
 .inp {
   height: 36px;
@@ -860,25 +823,9 @@ onMounted(fetchList);
 .chk-card.st-locked.checked .chk-card-label     { color: var(--warning); }
 
 /* 暗色主题覆盖 */
-[data-theme="dark"] .stat-icon-wrap.total    { background: #1e293b; color: #60a5fa; }
-[data-theme="dark"] .stat-icon-wrap.buffer   { background: #422006; color: #fbbf24; }
-[data-theme="dark"] .stat-icon-wrap.dock     { background: #172554; color: #818cf8; }
-[data-theme="dark"] .stat-icon-wrap.storage  { background: #052e16; color: #34d399; }
-[data-theme="dark"] .stat-icon-wrap.enabled  { background: #052e16; color: #4ade80; }
-[data-theme="dark"] .stat-icon-wrap.disabled { background: #27272a; color: #71717a; }
+/* 统计数字颜色走语义变量 / 固定语义色，深浅主题均可读 */
 
 /* 大类徽章 / 状态标签已改用语义变量，深浅主题自动适配，无需覆盖 */
-
-[data-theme="dark"] .toggle-dot.on {
-  background: rgba(74,222,128,0.20);
-  box-shadow: 0 0 0 2px rgba(74,222,128,0.20);
-}
-[data-theme="dark"] .toggle-dot.on::after { background: #4ade80; }
-[data-theme="dark"] .toggle-dot.off {
-  background: rgba(100,116,139,0.15);
-  box-shadow: 0 0 0 2px rgba(100,116,139,0.15);
-}
-[data-theme="dark"] .toggle-dot.off::after { background: #475569; }
 
 [data-theme="dark"] .ico-btn.del:hover {
   color: #f87171;
@@ -942,12 +889,8 @@ onMounted(fetchList);
 }
 
 /* ==================== 响应式 ==================== */
-@media (max-width: 1200px) {
-  .stats-row { grid-template-columns: repeat(3, 1fr); }
-}
 @media (max-width: 768px) {
   .zt-page { padding: 0; margin-top: -3px; }
-  .stats-row { grid-template-columns: repeat(2, 1fr); }
   .form-row { flex-direction: column; }
 }
 </style>
