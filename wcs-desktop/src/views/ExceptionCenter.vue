@@ -334,10 +334,6 @@ function formatTime(raw: string | null) {
           <span class="num">{{ closedCount }}</span>
           <span class="lbl">已关闭</span>
         </button>
-        <div class="stat plain">
-          <span class="num">{{ total }}</span>
-          <span class="lbl">当前列表</span>
-        </div>
       </div>
 
       <div class="filters">
@@ -617,14 +613,11 @@ function formatTime(raw: string | null) {
   font-family: inherit;
   transition: background 0.12s, border-color 0.12s;
 }
-.stat.plain {
-  cursor: default;
-}
-.stat:not(.plain):hover {
+.stat:hover {
   border-color: var(--border-strong);
   background: var(--surface-3);
 }
-.stat.on:not(.plain) {
+.stat.on {
   border-color: var(--primary);
   background: var(--primary-soft);
 }
