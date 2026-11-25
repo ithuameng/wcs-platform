@@ -28,6 +28,19 @@ spring:
   application:
     name: wcs-platform
 
+  # ── 定时任务调度线程池（故障隔离，勿删） ──
+  # Spring 默认只给 @Scheduled 1 个线程，而本系统定时任务全部共用它：
+  #   PLC 轮询(500ms)、规则引擎(500ms)、信号等待兜底(1s)、PLC 心跳(5s)、
+  #   编排看门狗(60s)、门禁重扫(30s)、库位锁巡检(30s)、WMS 回调重试、日清等。
+  # 其中 PLC 轮询是网络 IO，最易卡（TCP 半开/PLC 无响应）：一卡住，
+  # 后面所有任务全部排队，会导致门禁不重扫、步骤不判超时、回调不发。
+  # 扩到 8 个线程做隔离；Spring 保证同一个 @Scheduled 方法不会被并发触发。
+  task:
+    scheduling:
+      pool:
+        size: 8
+      thread-name-prefix: wcs-sched-
+
   # 文件上传（策略插件 Jar + 服务更新 jar，服务包通常 30~80MB）
   # 若前端经 Nginx 反向代理，还需在 nginx 配置 client_max_body_size 200m
   servlet:
@@ -196,6 +209,11 @@ wcs:
   # 仿真模式另需 application-simulator.yml 的 wcs.simulation.plc.enabled=true 启动虚拟 PLC。
   plc:
     enabled: true
+    # ── 设备运行统计落库 ──
+    # 写入只累加内存、按本间隔批量写库（轮询线程不再每轮 2 条 SQL）。
+    # DB 中的计数最多延迟本间隔；进程崩溃丢最后一个周期的增量。
+    stats:
+      flush-interval-ms: 5000
     # 演示代码独立开关（DemoPlcDataListener / DemoRuleEventListener / PlcDemoController）
     # 现场含义：仅开发联调用"读地址/写值/概览"演示接口时置 true；**生产环境务必保持 false**
     demo:
