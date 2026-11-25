@@ -48,7 +48,6 @@ const STATUS_TEXT: Record<string, string> = {
 
 // ==================== 状态 ====================
 const loading = ref(false);
-const lastUpdate = ref("");
 /** 自动刷新间隔（秒），0 = 关闭自动刷新 */
 const pollInterval = ref(0);
 const rows = ref<TaskExceptionItem[]>([]);
@@ -115,7 +114,6 @@ async function fetchData() {
     openCount.value = result.openCount;
     resolvedCount.value = result.resolvedCount;
     closedCount.value = result.closedCount;
-    lastUpdate.value = new Date().toLocaleTimeString();
     // 自动刷新时保留仍然存在的勾选项（避免刚勾选就被轮询清空）
     const openNos = new Set(
       result.rows.filter((r) => r.status === "OPEN").map((r) => r.exceptionNo),
@@ -376,7 +374,6 @@ function formatTime(raw: string | null) {
           v-model:interval="pollInterval"
           :intervals="[0, 2, 5, 10]"
           :loading="loading"
-          :last-update="lastUpdate"
           @refresh="fetchData"
         />
       </div>

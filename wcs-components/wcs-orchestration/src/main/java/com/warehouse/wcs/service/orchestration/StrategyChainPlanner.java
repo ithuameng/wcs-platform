@@ -1,6 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
-import com.warehouse.wcs.constant.DirectionRegistry;
+import com.warehouse.wcs.constant.*;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.position.PositionService;
 import org.slf4j.Logger;
@@ -451,6 +451,161 @@ public class StrategyChainPlanner {
         return result.getPlan();
     }
 
+    // ==================== 方向可配置化：统一编排入口 ====================
+
+    /**
+     * 按方向编码构建任务计划（所有方向共用的唯一入口）。
+     *
+     * <p>方向差异全部来自 t_direction 元数据 + SceneConfig 的流向规则/策略链/场景开关，
+     * 不再有 INBOUND/OUTBOUND/REPLENISH/MOVE 专属分支。</p>
+     */
+    public TaskPlan buildPlanByDirection(String directionCode, String taskNo, String fromCode, String toCode) {
+        final TaskDirection direction;
+        try {
+            direction = DirectionRegistry.require(directionCode);
+        } catch (IllegalArgumentException e) {
+            return fail(e.getMessage());
+        }
+        String code = direction.getCode();
+        if (sceneRouter != null) {
+            try {
+                sceneRouter.checkDirectionAllowed(code);
+            } catch (IllegalStateException e) {
+                return fail(e.getMessage());
+            }
+        }
+
+        SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
+        TaskFlowRules.FlowRule rule = flowRuleSupport.getFlowRule(scene, code);
+
+        Position fromPos = positionService.getPosition(fromCode);
+        if (fromPos == null) {
+            return fail("源位不存在: " + fromCode);
+        }
+        ZoneType sourceZone = fromPos.getZoneType();
+        String sourceZoneCode = sourceZone != null ? sourceZone.getCode() : fromPos.getZoneCode();
+        if (!zoneAllowed(rule != null ? rule.getSourceZones() : null, sourceZone)) {
+            return fail("源位区域 " + sourceZoneCode + " 不在方向 " + code + " 的允许列表中");
+        }
+
+        PositionState sourceExpect = flowRuleSupport.parseState(
+                rule != null ? rule.getSourceExpect() : null, PositionState.HAS_RACK_GOODS);
+        String taskLabel = resolveLabel(rule, sourceZoneCode, direction);
+
+        Position targetPos = (toCode == null || toCode.trim().isEmpty())
+                ? null : positionService.getPosition(toCode);
+        if (toCode != null && !toCode.trim().isEmpty() && targetPos == null) {
+            return fail("目标位不存在: " + toCode);
+        }
+
+        // 巷道路由：优先按存储区所在的端点推断，补空架等无存储区位的方向不参与。
+        String storageAisle = null;
+        Integer storageRowNo = null;
+        if (isStorageZone(sourceZone)) {
+            storageAisle = positionService.getAisleCode(fromCode);
+            storageRowNo = fromPos.getRowNo();
+        } else if (targetPos != null && isStorageZone(targetPos.getZoneType())) {
+            storageAisle = positionService.getAisleCode(toCode);
+            storageRowNo = targetPos.getRowNo();
+        }
+
+        boolean directAisle = storageAisle != null && sceneRouter != null
+                && sceneRouter.isDirectAisle(storageAisle, storageRowNo);
+        boolean noRack = sceneRouter != null && sceneRouter.isNoRackMode();
+        boolean useDirectMode = direction.isSupportsDirectAisle() && (directAisle || noRack);
+
+        ZoneType targetZone = flowRuleSupport.getZoneType(rule != null ? rule.getTargetZone() : null,
+                targetPos != null ? targetPos.getZoneType() : ZoneType.OUTBOUND_BUFFER);
+        PositionState targetExpect = flowRuleSupport.parseState(
+                rule != null ? rule.getTargetExpect() : null, PositionState.FREE);
+        if (useDirectMode) {
+            targetExpect = noRack ? PositionState.FREE : PositionState.HAS_RACK;
+            taskLabel = taskLabel + (noRack ? "(直接搬运)" : "(直运)");
+        }
+
+        String resolvedTarget = toCode;
+        boolean autoAllocated = false;
+        if (targetPos == null) {
+            if (!direction.isSupportsAutoTarget()) {
+                return fail("方向 " + code + " 不支持自动分配目标位，请提供 toCode");
+            }
+            OutboundTargetAllocator.AllocatedTarget allocated = targetAllocator.autoAllocateOutboundBuffer(
+                    taskNo, fromCode, storageAisle, storageRowNo,
+                    useDirectMode, noRack && direction.isSupportsDirectAisle(), targetZone, targetExpect);
+            if (allocated == null) {
+                failureContext.setLastOutboundTargetNoFree(true);
+                return fail("自动分配目标位失败：无 " + targetExpect.name() + " 位置可用");
+            }
+            resolvedTarget = allocated.code;
+            targetZone = allocated.zone;
+            autoAllocated = true;
+        } else {
+            List<String> allowedTargets = rule != null ? rule.getTargetZones() : null;
+            if (!zoneAllowed(allowedTargets, targetPos.getZoneType())
+                    && !zoneAllowed(Collections.singletonList(rule != null ? rule.getTargetZone() : null),
+                    targetPos.getZoneType())) {
+                return fail("目标位区域 " + targetPos.getZoneType() + " 不符合方向 " + code + " 的流向规则");
+            }
+        }
+
+        // 出库空架缓存区的货架只允许回库到直运巷道（区域级规则，与方向码无关）。
+        if (sourceZone == ZoneType.OUTBOUND_RACK_BUFFER && targetZone == ZoneType.STORAGE && !directAisle) {
+            return fail("出库空架缓存区货架只能回库到直运巷道，目标巷道 " + storageAisle + " 非直运巷道");
+        }
+
+        List<OrchestrationStrategy> chain = strategyChainFactory != null
+                ? strategyChainFactory.buildChain(scene, code) : Collections.emptyList();
+        if (chain.isEmpty()) {
+            return fail("方向 " + code + " 的策略链为空，无可用策略");
+        }
+
+        OrchestrationResult result = buildWithStrategies(taskNo,
+                fromCode, sourceExpect, sourceZone,
+                resolvedTarget, targetExpect, targetZone,
+                taskLabel, storageAisle, storageRowNo,
+                code, chain.toArray(new OrchestrationStrategy[0]));
+        if (!result.isSuccess() && autoAllocated) {
+            positionService.unlockPosition(resolvedTarget, targetExpect, taskNo);
+        }
+        if (!result.isSuccess()) {
+            failureContext.setFailureReasons(result.getFailureReasons());
+            return null;
+        }
+        return result.getPlan();
+    }
+
+    private TaskPlan fail(String reason) {
+        log.error("[方向编排] {}", reason);
+        failureContext.setSingleFailureReason(reason);
+        return null;
+    }
+
+    private boolean zoneAllowed(List<String> allowedZones, ZoneType zone) {
+        if (allowedZones == null || allowedZones.isEmpty() || zone == null) {
+            return true;
+        }
+        for (String allowed : allowedZones) {
+            if (allowed != null && (allowed.equals(zone.name()) || allowed.equals(zone.getCode()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isStorageZone(ZoneType zone) {
+        return zone == ZoneType.STORAGE;
+    }
+
+    private String resolveLabel(TaskFlowRules.FlowRule rule, String sourceZoneCode, TaskDirection direction) {
+        if (rule != null && rule.getTaskLabels() != null) {
+            String label = rule.getTaskLabels().get(sourceZoneCode);
+            if (label != null && !label.trim().isEmpty()) {
+                return label;
+            }
+        }
+        return direction.getDisplayName();
+    }
+
     // ==================== 通用编排模板 ====================
 
     /**
@@ -534,6 +689,7 @@ public class StrategyChainPlanner {
                     targetCode, targetExpect,
                     sourceZone,
                     sourceZoneCode,
+                    targetZone,
                     taskDirection,
                     taskTypeLabel,
                     storageAisleCode,

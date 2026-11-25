@@ -14,7 +14,6 @@ const snapshot = ref<OrderPoolSnapshot | null>(null);
 const loading = ref(false);
 const offline = ref(false);
 const lastError = ref<string | null>(null);
-const lastUpdate = ref<number | null>(null);
 /** 本轮倒计时的本地截止时刻（null 表示未在倒计时）；用于绝对时间倒数，避免刷新后重新起算 */
 const countdownDeadline = ref<number | null>(null);
 /** 下次编排重试的本地截止时刻（null 表示当前不在重试等待）；刷新页面不重置 */
@@ -84,7 +83,6 @@ async function load() {
     offline.value = false;
     lastError.value = null;
     const localNow = Date.now();
-    lastUpdate.value = localNow;
     // 用后端剩余毫秒换算出本轮倒计时的"本地截止时刻"，
     // 之后本地按绝对时间倒数，不再依赖"快照剩余秒数 - 已过秒数"的推算
     const leftMs =
@@ -376,9 +374,6 @@ function relTime(v: any): string {
   if (diff < 86400) return `${Math.floor(diff / 3600)}小时前`;
   return `${Math.floor(diff / 86400)}天前`;
 }
-function fmtNow(ts: number | null): string {
-  return ts ? fmtDate(new Date(ts)) : "--";
-}
 function fmtDuration(ms: number): string {
   if (!ms || ms < 0) return "--";
   if (ms < 1000) return `${ms}ms`;
@@ -589,7 +584,6 @@ function onClear() {
                 :intervals="[0, 1, 2, 5]"
                 size="mini"
                 :loading="loading"
-                :last-update="lastUpdate ? `更新于 ${fmtNow(lastUpdate)}` : ''"
                 @refresh="load()"
               />
             </div>
@@ -1106,11 +1100,6 @@ function onClear() {
   font-size: 12px;
   font-family: inherit;
   outline: none;
-}
-.last-update {
-  font-size: 11px;
-  color: var(--text-muted);
-  font-family: var(--mono);
 }
 .tbl-scroll {
   flex: 1;

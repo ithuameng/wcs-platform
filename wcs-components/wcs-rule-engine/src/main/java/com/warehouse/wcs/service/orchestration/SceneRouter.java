@@ -88,6 +88,15 @@ public class SceneRouter implements HotAisleProvider, RackModeProvider {
         }
     }
 
+    /** 按方向编码校验场景是否允许该任务 */
+    public void checkDirectionAllowed(String directionCode) {
+        SceneConfig scene = getActiveScene();
+        if (scene == null || !scene.isDirectionEnabled(directionCode)) {
+            throw new IllegalStateException("当前场景 '" + (scene == null ? "未知" : scene.getSceneName())
+                    + "' 不允许任务方向 " + directionCode);
+        }
+    }
+
     // ==================== 直运判断 ====================
 
     /**

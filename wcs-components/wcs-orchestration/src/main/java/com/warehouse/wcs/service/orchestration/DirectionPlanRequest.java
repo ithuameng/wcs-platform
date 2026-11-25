@@ -1,39 +1,38 @@
 package com.warehouse.wcs.service.orchestration;
 
 /**
- * 方向化编排请求参数 — {@link DirectionPlanBuilder#build} 的统一入参。
- *
- * <p>把四个内置方向差异化的入参归一为 (taskNo, fromCode, toCode)：
- * 出库的 toCode 可为空（由 OutboundTargetAllocator 自动分配），
- * 补空架的 toCode 为接驳位/入库缓存位编码。</p>
+ * 方向化编排请求参数 — 所有方向统一归一为 (directionCode, taskNo, fromCode, toCode)。
  */
 public final class DirectionPlanRequest {
 
+    /** 任务方向编码 */
+    private final String directionCode;
     /** 任务号 */
     private final String taskNo;
-    /** 源位置编码（入库=接驳/缓存位，出库/移库=存储位，补空架=满架位） */
+    /** 源位置编码 */
     private final String fromCode;
-    /** 目标位置编码（出库可为空 → 自动分配；补空架=入库缓存位） */
+    /** 目标位置编码（支持自动分配的方向可为空） */
     private final String toCode;
 
-    public DirectionPlanRequest(String taskNo, String fromCode, String toCode) {
+    public DirectionPlanRequest(String directionCode, String taskNo, String fromCode, String toCode) {
+        this.directionCode = directionCode;
         this.taskNo = taskNo;
         this.fromCode = fromCode;
         this.toCode = toCode;
     }
 
-    public static DirectionPlanRequest of(String taskNo, String fromCode, String toCode) {
-        return new DirectionPlanRequest(taskNo, fromCode, toCode);
+    public static DirectionPlanRequest of(String directionCode, String taskNo, String fromCode, String toCode) {
+        return new DirectionPlanRequest(directionCode, taskNo, fromCode, toCode);
     }
 
+    public String getDirectionCode() { return directionCode; }
     public String getTaskNo() { return taskNo; }
-
     public String getFromCode() { return fromCode; }
-
     public String getToCode() { return toCode; }
 
     @Override
     public String toString() {
-        return "DirectionPlanRequest{taskNo=" + taskNo + ", from=" + fromCode + ", to=" + toCode + "}";
+        return "DirectionPlanRequest{direction=" + directionCode + ", taskNo=" + taskNo
+                + ", from=" + fromCode + ", to=" + toCode + "}";
     }
 }

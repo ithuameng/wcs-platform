@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
-import { Plus, Edit, Trash2, PackageSearch, Layers, ArrowUpDown, CheckCircle2, XCircle, RotateCcw, Search } from "lucide-vue-next";
+import { ref, computed, onMounted } from "vue";
+import { Plus, Edit, Trash2, PackageSearch, Layers, ArrowUpDown, CheckCircle2, XCircle, RotateCcw, RefreshCw, Search } from "lucide-vue-next";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Drawer from "@/components/Drawer.vue";
-import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 import {
@@ -11,7 +10,6 @@ import {
   getZoneTypesFromDb,
   saveZoneType,
   deleteZoneType,
-  reloadZoneTypes,
 } from "@/api/ops";
 import {
   POSITION_STATE_OPTIONS,
@@ -22,9 +20,6 @@ import type { ZoneTypeRecord } from "@/types";
 
 const list = ref<ZoneTypeRecord[]>([]);
 const loading = ref(false);
-const lastUpdate = ref("");
-/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
-const pollInterval = ref(0);
 const search = ref("");
 const categoryFilter = ref("");
 
@@ -79,7 +74,6 @@ async function fetchList() {
         toast("error", e?.message || "加载库区类型失败");
       }
     }
-    lastUpdate.value = new Date().toLocaleTimeString();
   } finally {
     loading.value = false;
   }
@@ -158,22 +152,6 @@ async function handleDelete() {
   }
 }
 
-// 重载
-const reloading = ref(false);
-async function handleReload() {
-  reloading.value = true;
-  try {
-    const res = await reloadZoneTypes();
-    if (res.success) toast("success", res.message || "缓存已重新加载");
-    else toast("error", res.message || "刷新缓存失败");
-    await fetchList();
-  } catch (e: any) {
-    toast("error", e?.message || "刷新缓存失败");
-  } finally {
-    reloading.value = false;
-  }
-}
-
 function tagStates(states?: string): string[] { return states ? states.split(",").filter(Boolean) : []; }
 function stTagClass(st: string) {
   return { FREE: "st-free", HAS_RACK: "st-rack", HAS_RACK_GOODS: "st-goods", LOCKED: "st-locked" }[st] || "";
@@ -182,25 +160,7 @@ function catLabel(c: string) {
   return { BUFFER: "缓存区", DOCK: "接驳位", STORAGE: "存储区" }[c] || c;
 }
 
-// ==================== 轮询 ====================
-let timer: number | undefined;
-
-function startTimer() {
-  stopTimer();
-  if (pollInterval.value <= 0) return;
-  timer = window.setInterval(fetchList, pollInterval.value * 1000);
-}
-function stopTimer() {
-  if (timer) window.clearInterval(timer);
-  timer = undefined;
-}
-watch(pollInterval, startTimer);
-
-onMounted(() => {
-  fetchList();
-  startTimer();
-});
-onBeforeUnmount(stopTimer);
+onMounted(fetchList);
 </script>
 
 <template>
@@ -258,15 +218,8 @@ onBeforeUnmount(stopTimer);
         <button v-if="hasFilter" class="btn btn-ghost" @click="search = ''; categoryFilter = ''">
           <RotateCcw :size="14" /> 重置
         </button>
-        <RefreshControl
-          v-model:interval="pollInterval"
-          :intervals="[0, 10, 30]"
-          :loading="loading"
-          :last-update="lastUpdate"
-          @refresh="fetchList"
-        />
-        <button class="btn btn-ghost" :disabled="reloading" @click="handleReload">
-          <RotateCcw :size="14" /> {{ reloading ? "刷新中…" : "刷新缓存" }}
+        <button class="btn btn-ghost refresh-btn" :disabled="loading" title="立即刷新" @click="fetchList">
+          <RefreshCw :size="14" :class="{ spin: loading }" /> 刷新
         </button>
         <button class="btn btn-primary" @click="openNew">
           <Plus :size="14" /> 新建区域
@@ -778,6 +731,11 @@ onBeforeUnmount(stopTimer);
 .btn-primary:hover { opacity: .92; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25); }
 .btn-ghost { border-color: transparent; color: var(--text-2); }
 .btn-ghost:hover { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+.refresh-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; transition: all .15s; font-family: inherit; }
+.refresh-btn:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
+.refresh-btn:disabled { opacity: .5; cursor: not-allowed; }
+.spin { animation: zt-spin .8s linear infinite; }
+@keyframes zt-spin { to { transform: rotate(360deg); } }
 
 /* ==================== 抽屉标题 ==================== */
 .drawer-title-wrap {

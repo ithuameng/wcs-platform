@@ -44,7 +44,6 @@
           v-model:interval="pollInterval"
           :intervals="[0, 10, 30]"
           :loading="loading"
-          :last-update="lastUpdate"
           @refresh="loadData"
         />
         <button class="btn btn-ghost" :disabled="reloading" @click="reloadCache">
@@ -347,7 +346,6 @@ const reloading = ref(false);
 const saving = ref(false);
 const offline = ref(false);
 const errorMsg = ref("");
-const lastUpdate = ref("");
 /** 自动刷新间隔（秒），0 = 关闭自动刷新 */
 const pollInterval = ref(0);
 const keyword = ref("");
@@ -686,7 +684,6 @@ async function loadData() {
   loading.value = true;
   try {
     await Promise.all([loadDocks(), loadConfigs()]);
-    lastUpdate.value = new Date().toLocaleTimeString();
     offline.value = false;
     errorMsg.value = "";
   } catch (e: any) {

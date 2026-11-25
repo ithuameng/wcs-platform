@@ -29,7 +29,6 @@ const total = ref(0);
 const successCount = ref(0);
 const failCount = ref(0);
 const avgDuration = ref(0);
-const lastUpdate = ref("");
 /** 自动刷新间隔（秒），0 = 关闭自动刷新 */
 const pollInterval = ref(0);
 const offline = ref(false);
@@ -106,7 +105,6 @@ async function fetchData() {
     failCount.value = all.filter((r) => r.success === 0).length;
     const durations = all.map((r) => r.durationMs).filter((d): d is number => d != null);
     avgDuration.value = durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : 0;
-    lastUpdate.value = new Date().toLocaleTimeString();
     offline.value = false;
     errorMsg.value = "";
   } catch (e: any) {
@@ -314,7 +312,6 @@ function durationClass(ms: number): string {
           v-model:interval="pollInterval"
           :intervals="[0, 5, 10, 30]"
           :loading="loading"
-          :last-update="lastUpdate"
           @refresh="doSearch"
         />
       </div>

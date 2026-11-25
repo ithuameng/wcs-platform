@@ -5,7 +5,10 @@ import lombok.Builder;
 import lombok.Value;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * 仓库场景模型 — 运行时场景配置快照（不可变对象）
@@ -61,6 +64,16 @@ public class SceneConfig {
     /** 移库策略链 */
     @Builder.Default
     List<String> moveStrategyChain = new ArrayList<>();
+
+    // ==================== 方向可配置化（新数据源，旧四列仅兼容） ====================
+
+    /** 当前场景启用的方向编码 */
+    @Builder.Default
+    List<String> enabledDirections = new ArrayList<>();
+
+    /** 方向编码 → 策略链名称列表 */
+    @Builder.Default
+    Map<String, List<String>> strategyChains = new LinkedHashMap<>();
 
     // ==================== 直运配置 ====================
 
@@ -229,6 +242,48 @@ public class SceneConfig {
     /** 是否纯出库场景 */
     public boolean isOutboundOnly() {
         return outboundEnabled && !inboundEnabled && !moveEnabled;
+    }
+
+    /** 场景是否允许指定方向（新列优先，旧四列兜底） */
+    public boolean isDirectionEnabled(String directionCode) {
+        if (directionCode == null || directionCode.trim().isEmpty()) {
+            return false;
+        }
+        String code = directionCode.trim().toUpperCase(Locale.ROOT);
+        if (enabledDirections != null && !enabledDirections.isEmpty()) {
+            for (String enabled : enabledDirections) {
+                if (code.equalsIgnoreCase(enabled)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        switch (code) {
+            case "INBOUND": return inboundEnabled;
+            case "OUTBOUND": return outboundEnabled;
+            case "REPLENISH": return replenishEnabled;
+            case "MOVE": return moveEnabled;
+            default: return false;
+        }
+    }
+
+    /** 指定方向的策略链（新 Map 优先，旧四链兜底） */
+    public List<String> getStrategyChainFor(String directionCode) {
+        String code = directionCode == null ? "" : directionCode.trim().toUpperCase(Locale.ROOT);
+        if (strategyChains != null) {
+            for (Map.Entry<String, List<String>> entry : strategyChains.entrySet()) {
+                if (entry.getKey() != null && code.equalsIgnoreCase(entry.getKey().trim())) {
+                    return entry.getValue() == null ? new ArrayList<>() : new ArrayList<>(entry.getValue());
+                }
+            }
+        }
+        switch (code) {
+            case "INBOUND": return new ArrayList<>(inboundStrategyChain);
+            case "OUTBOUND": return new ArrayList<>(outboundStrategyChain);
+            case "REPLENISH": return new ArrayList<>(replenishStrategyChain);
+            case "MOVE": return new ArrayList<>(moveStrategyChain);
+            default: return new ArrayList<>();
+        }
     }
 
     /**

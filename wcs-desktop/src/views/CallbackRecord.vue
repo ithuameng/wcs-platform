@@ -69,7 +69,6 @@
           v-model:interval="pollInterval"
           :intervals="[0, 5, 10, 30]"
           :loading="loading"
-          :last-update="lastUpdate"
           @refresh="doSearch"
         />
       </div>
@@ -235,7 +234,6 @@ const statusFilter = ref("");
 const startTime = ref(todayStart());
 const endTime = ref(todayEnd());
 const loading = ref(false);
-const lastUpdate = ref("");
 /** 自动刷新间隔（秒），0 = 关闭自动刷新 */
 const pollInterval = ref(0);
 const offline = ref(false);
@@ -392,7 +390,6 @@ async function fetchData() {
     if (startTime.value) p.startTime = startTime.value;
     if (endTime.value) p.endTime = endTime.value;
     data.value = await getCallbacks(p);
-    lastUpdate.value = new Date().toLocaleTimeString();
     offline.value = false;
     errorMsg.value = "";
   } catch (e: any) {

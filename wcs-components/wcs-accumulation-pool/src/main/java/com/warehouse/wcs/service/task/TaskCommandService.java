@@ -1,5 +1,8 @@
 package com.warehouse.wcs.service.task;
 
+import com.warehouse.wcs.constant.DirectionAisleSource;
+import com.warehouse.wcs.constant.DirectionRegistry;
+import com.warehouse.wcs.constant.TaskDirection;
 import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.model.Position;
@@ -145,10 +148,7 @@ public class TaskCommandService {
      */
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode, Integer maxHeight,
                                               int priority, TaskSource source) {
-        if (isOrderPoolEnabled()) {
-            return inboundToPool(taskNo, fromCode, toCode, maxHeight, priority, source);
-        }
-        return inboundDirect(taskNo, fromCode, toCode, maxHeight, source);
+        return processByDirection(DirectionRegistry.INBOUND, taskNo, fromCode, toCode, maxHeight, priority, source);
     }
 
     /**
@@ -188,10 +188,7 @@ public class TaskCommandService {
      */
     public Map<String, Object> processOutbound(String taskNo, String fromCode, String toCode,
                                                int priority, TaskSource source) {
-        if (isOrderPoolEnabled()) {
-            return outboundToPool(taskNo, fromCode, toCode, priority, source);
-        }
-        return outboundDirect(taskNo, fromCode, toCode, source);
+        return processByDirection(DirectionRegistry.OUTBOUND, taskNo, fromCode, toCode, null, priority, source);
     }
 
     /**
@@ -207,7 +204,137 @@ public class TaskCommandService {
      * 处理移库任务（指定来源）。
      */
     public Map<String, Object> processMove(String taskNo, String fromCode, String toCode, Integer maxHeight, TaskSource source) {
-        return moveDirect(taskNo, fromCode, toCode, maxHeight, source);
+        return processByDirection(DirectionRegistry.MOVE, taskNo, fromCode, toCode, maxHeight, DEFAULT_PRIORITY, source);
+    }
+
+    // ================= 方向可配置化：通用建单入口 =================
+
+    /**
+     * 按方向编码建单 — 所有上游/页面入口的唯一分发入口。
+     *
+     * @param directionCode t_direction 中启用的方向编码
+     */
+    public Map<String, Object> processByDirection(String directionCode, String taskNo, String fromCode,
+                                                  String toCode, Integer maxHeight, int priority, TaskSource source) {
+        TaskDirection direction = DirectionRegistry.require(directionCode);
+        boolean blankTarget = StringUtils.isBlank(toCode);
+        if (blankTarget && !direction.isSupportsAutoTarget()) {
+            throw new IllegalArgumentException("方向 " + direction.getCode() + " 必须提供目标位置 toCode");
+        }
+        if (!blankTarget && direction.isRequiresTargetCode() && toCode.trim().isEmpty()) {
+            throw new IllegalArgumentException("方向 " + direction.getCode() + " 必须提供目标位置 toCode");
+        }
+        if (isOrderPoolEnabled() && direction.getAisleSource() != DirectionAisleSource.NONE) {
+            return directionToPool(direction, taskNo, fromCode, toCode, maxHeight, priority, source);
+        }
+        return directionDirect(direction, taskNo, fromCode, toCode, maxHeight, source);
+    }
+
+    private Map<String, Object> directionToPool(TaskDirection direction, String taskNo, String fromCode,
+                                                String toCode, Integer maxHeight, int priority, TaskSource source) {
+        if (taskPlanStore.exists(taskNo) || (orderPoolService != null && orderPoolService.contains(taskNo))) {
+            throw new RuntimeException("任务号重复，已存在执行中/蓄单池中: " + taskNo);
+        }
+        Position fromPos = positionService.getPosition(fromCode);
+        if (fromPos == null) {
+            throw new RuntimeException(direction.getDisplayName() + "源位置不存在: " + fromCode);
+        }
+        TaskFlowRules.FlowRule rule = getFlowRule(direction.getCode());
+        validatePoolPosition("源", fromPos, rule != null ? rule.getSourceZones() : null,
+                rule != null ? rule.getSourceExpect() : null);
+
+        Position toPos = StringUtils.isBlank(toCode) ? null : positionService.getPosition(toCode);
+        if (StringUtils.isNotBlank(toCode) && toPos == null) {
+            throw new RuntimeException(direction.getDisplayName() + "目标位置不存在: " + toCode);
+        }
+        if (toPos != null) {
+            validatePoolPosition("目标", toPos, rule != null ? rule.getTargetZones() : null,
+                    rule != null ? rule.getTargetExpect() : null);
+        }
+
+        String anchorCode = direction.getAisleSource() == DirectionAisleSource.FROM ? fromCode : toCode;
+        if (StringUtils.isBlank(anchorCode)) {
+            anchorCode = fromCode;
+        }
+        String aisleCode = positionService.getAisleCode(anchorCode);
+        if (StringUtils.isBlank(aisleCode)) {
+            log.warn("[蓄单池-{}] 无法推断巷道，改为直接编排: taskNo={}", direction.getCode(), taskNo);
+            return directionDirect(direction, taskNo, fromCode, toCode, maxHeight, source);
+        }
+        if (direction.isSupportsDirectAisle() && toPos != null && StringUtils.isBlank(toCode)) {
+            // 直接编排路径会统一处理出库目标位校验/预锁，避免入池与编排双份口径。
+            return directionDirect(direction, taskNo, fromCode, toCode, maxHeight, source);
+        }
+
+        PooledOrder order = new PooledOrder(taskNo, direction.getCode(), fromCode, toCode,
+                aisleCode, priority, source, maxHeight);
+        if (!orderPoolService.addOrder(order)) {
+            throw new RuntimeException("订单入池失败（可能任务号重复）: " + taskNo);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("message", direction.getDisplayName() + "订单已入蓄单池: " + taskNo);
+        result.put("taskNo", taskNo);
+        result.put("directionCode", direction.getCode());
+        result.put("aisleCode", aisleCode);
+        result.put("poolSize", orderPoolService.getCurrentSize());
+        return result;
+    }
+
+    private void validatePoolPosition(String side, Position pos, List<String> allowedZones, String expectedState) {
+        String zoneName = pos.getZoneType() != null ? pos.getZoneType().name() : null;
+        String zoneCode = pos.getZoneCode();
+        boolean zoneOk = allowedZones == null || allowedZones.isEmpty()
+                || (zoneName != null && allowedZones.contains(zoneName))
+                || (zoneCode != null && allowedZones.contains(zoneCode));
+        if (!zoneOk) {
+            throw new RuntimeException(String.format("%s位置区域错误: %s (区域=%s, 允许=%s)",
+                    side, pos.getPositionCode(), zoneCode, String.join("/", allowedZones)));
+        }
+        if (!StringUtils.isBlank(expectedState) && pos.getState() != PositionState.valueOf(expectedState)) {
+            throw new RuntimeException(String.format("%s位置状态不满足: %s (当前=%s, 期望=%s)",
+                    side, pos.getPositionCode(), pos.getState().getDesc(), expectedState));
+        }
+    }
+
+    private Map<String, Object> directionDirect(TaskDirection direction, String taskNo, String fromCode,
+                                                String toCode, Integer maxHeight, TaskSource source) {
+        if (taskPlanStore.exists(taskNo)) {
+            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
+        }
+        String code = direction.getCode();
+        TaskPlan plan = taskOrchestrator.buildPlan(code, taskNo, fromCode, toCode);
+        if (plan == null) {
+            String detail = taskOrchestrator.getLastFailureSummary();
+            if (StringUtils.isBlank(toCode) && direction.isSupportsAutoTarget()
+                    && isOutboundVacateEnabled() && taskOrchestrator.isLastOutboundTargetNoFree()) {
+                Map<String, Object> vacateResult = tryVacateAndSubmit(taskNo);
+                if (vacateResult != null) {
+                    return vacateResult;
+                }
+            }
+            throw new RuntimeException(direction.getDisplayName() + "任务编排失败: " + detail);
+        }
+        plan.setSource(source);
+        if (maxHeight != null) {
+            plan.setMaxHeightOnLastStep(maxHeight);
+        }
+        if (!taskPlanStore.savePlan(plan)) {
+            throw new RuntimeException(direction.getDisplayName() + "任务持久化失败: " + taskNo);
+        }
+        submitFirstStep(plan, direction.getDisplayName(), taskNo);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("message", direction.getDisplayName() + "任务已下发: " + taskNo);
+        result.put("taskNo", taskNo);
+        result.put("directionCode", code);
+        result.put("taskType", plan.getTaskType());
+        result.put("totalSteps", plan.getTotalSteps());
+        if (!plan.getAllSteps().isEmpty()) {
+            result.put("toCode", plan.getAllSteps().get(plan.getTotalSteps() - 1).getToPosition());
+        }
+        return result;
     }
 
     // ================= 点对点指定车任务 =================

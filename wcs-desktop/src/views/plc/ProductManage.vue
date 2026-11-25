@@ -40,14 +40,12 @@ const selected = ref<PlcProduct | null>(null);
 const points = ref<PlcProductVariable[]>([]);
 const pointsLoading = ref(false);
 const loading = ref(false);
-const lastUpdate = ref("--");
 
 async function fetchData() {
   loading.value = true;
   try {
     products.value = await getProducts(protocolFilter.value || undefined);
     devices.value = await getDevices();
-    lastUpdate.value = new Date().toLocaleTimeString();
     if (selected.value) {
       const keep = products.value.find((p) => p.productCode === selected.value!.productCode);
       if (keep) selected.value = keep;
@@ -292,7 +290,6 @@ function totalDiffCount(): number {
           <option v-for="p in PLC_PROTOCOLS" :key="p" :value="p">{{ PLC_PROTOCOL_TEXT[p] }}</option>
         </select>
         <RefreshButton :loading="loading" @click="fetchData" />
-        <span class="upd mono">{{ lastUpdate }}</span>
         <button class="btn btn-primary" @click="openCreate"><Plus :size="15" /> 新增产品</button>
       </div>
     </div>

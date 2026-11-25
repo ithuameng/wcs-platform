@@ -44,7 +44,7 @@ public class LatentOnlyOutboundStrategy implements OrchestrationStrategy {
         log.info("[纯潜伏-出库] {} → {} (潜伏AGV直达缓存区)", storageCode, targetBufferCode);
 
         TaskPlan plan = new TaskPlan(taskNo);
-        plan.setTaskType("出库(纯潜伏)");
+        plan.setTaskType(StrategyTaskTypeLabel.of(ctx.getTaskTypeLabel(), "(纯潜伏)", "出库"));
         plan.setFromCode(storageCode);
         plan.setToCode(targetBufferCode);
 

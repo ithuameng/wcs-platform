@@ -46,7 +46,7 @@ public class CrossAreaReplenishStrategy implements OrchestrationStrategy {
         PositionState targetExpect = ctx.getTargetExpectState();
 
         TaskPlan plan = new TaskPlan(taskNo);
-        plan.setTaskType("跨区补空架");
+        plan.setTaskType(StrategyTaskTypeLabel.of(ctx.getTaskTypeLabel(), "", "跨区补空架"));
         plan.setFromCode(fromDock);
         plan.setToCode(toInboundBuffer);
 

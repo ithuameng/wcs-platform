@@ -29,7 +29,6 @@ const todayStats = ref<{ total: number; active: number }>({ total: 0, active: 0 
 const history = ref<PlcAlarm[]>([]);
 const devices = ref<PlcDevice[]>([]);
 const loading = ref(false);
-const lastUpdate = ref("--");
 
 const page = ref(1);
 const size = ref(15);
@@ -74,7 +73,6 @@ async function fetchHistory() {
 }
 
 async function loadAll() {
-  lastUpdate.value = new Date().toLocaleTimeString();
   await Promise.all([fetchActive(), fetchToday(), fetchHistory()]);
 }
 
@@ -234,7 +232,6 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           <option :value="10">10s 刷新</option>
         </select>
         <RefreshButton :loading="loading" @click="loadAll" />
-        <span class="upd mono">{{ lastUpdate }}</span>
       </div>
     </div>
 

@@ -35,6 +35,8 @@ export interface SceneConfig {
   outboundStrategyChain: string[];
   replenishStrategyChain: string[];
   moveStrategyChain: string[];
+  enabledDirections?: string[];
+  strategyChains?: Record<string, string[]>;
   directAisles?: string;
   globalDirect?: boolean;
   dockStrategy?: string;

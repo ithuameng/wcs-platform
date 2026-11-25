@@ -63,7 +63,6 @@
           v-model:interval="pollInterval"
           :intervals="[0, 3, 5, 10]"
           :loading="loading"
-          :last-update="lastUpdate"
           @refresh="refresh"
         />
 
@@ -353,7 +352,6 @@ const loading = ref(false);
 const error = ref("");
 const filterDirection = ref("");
 const filterTaskNo = ref("");
-const lastUpdate = ref("");
 /** 自动刷新间隔（秒），0 = 关闭自动刷新（原逻辑默认 3 秒） */
 const pollInterval = ref(3);
 const capacity = 100;
@@ -426,7 +424,6 @@ async function fetchTraces() {
     const { data } = await http.get("/orchestration/trace/list", { params });
     if (data.success) {
       records.value = data.records || [];
-      lastUpdate.value = new Date().toLocaleTimeString();
     } else {
       error.value = data.message || "查询失败";
     }

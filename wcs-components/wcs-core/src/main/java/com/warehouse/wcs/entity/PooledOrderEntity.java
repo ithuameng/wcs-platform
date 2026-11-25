@@ -16,8 +16,11 @@ public class PooledOrderEntity extends BaseEntity {
     @TableId(type = IdType.INPUT)
     private String taskNo;
 
-    /** 任务类型：INBOUND / OUTBOUND */
+    /** 任务方向编码 */
     private String taskType;
+
+    /** 任务来源：WMS/SYSTEM/EXTERNAL */
+    private String source;
 
     /** 源位置编码 */
     private String fromCode;
@@ -44,6 +47,9 @@ public class PooledOrderEntity extends BaseEntity {
 
     public String getTaskType() { return taskType; }
     public void setTaskType(String taskType) { this.taskType = taskType; }
+
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
 
     public String getFromCode() { return fromCode; }
     public void setFromCode(String fromCode) { this.fromCode = fromCode; }

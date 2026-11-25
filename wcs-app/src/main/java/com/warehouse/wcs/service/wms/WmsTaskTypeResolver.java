@@ -59,8 +59,10 @@ public class WmsTaskTypeResolver {
         }
         String fromZone = fromPos.getZoneCode();
 
-        // 2. toCode 为空 → 仅匹配支持自动分配目标位的方向（内置：出库）
+        // 2. toCode 为空 → 仅匹配支持自动分配目标位的方向；需遍历全部方向，
+        //    否则新增方向排在内置方向之后时会被前一个方向的不匹配提前拒绝。
         if (StringUtils.isBlank(toCode)) {
+            StringBuilder rejectReasons = new StringBuilder();
             for (TaskDirection direction : DirectionRegistry.wmsResolvable()) {
                 if (!direction.isSupportsAutoTarget()) {
                     continue;
@@ -69,12 +71,15 @@ public class WmsTaskTypeResolver {
                 if (sourceContains(rule, fromZone)) {
                     return Resolution.allowed(direction.getCode(), fromZone, null);
                 }
-                return Resolution.rejected(String.format(
-                        "流向不允许: %s → (系统自动分配目标)，%s仅支持源区域 %s",
-                        fromZone, direction.getDisplayName(),
+                if (rejectReasons.length() > 0) rejectReasons.append("；");
+                rejectReasons.append(String.format("%s仅支持源区域 %s",
+                        direction.getDisplayName(),
                         formatZones(rule != null ? rule.getSourceZones() : null)));
             }
-            return Resolution.rejected("toCode 为空，且没有注册支持自动分配目标位的 WMS 方向");
+            if (rejectReasons.length() > 0) {
+                return Resolution.rejected("流向不允许: " + fromZone + " → (系统自动分配目标)，" + rejectReasons);
+            }
+            return Resolution.rejected("toCode 为空，且没有注册支持自动分配目标位的方向");
         }
 
         // 3. 源 == 目标 → 拒绝（防呆，防止移库等空转任务）

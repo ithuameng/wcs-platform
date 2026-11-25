@@ -37,7 +37,6 @@ const rules = ref<PlcRule[]>([]);
 const devices = ref<PlcDevice[]>([]);
 const selected = ref<PlcRule | null>(null);
 const loading = ref(false);
-const lastUpdate = ref("--");
 const keyword = ref("");
 const fireStats = ref<Record<string, { fireCount: number; lastFireTime: string | null }>>({});
 
@@ -55,7 +54,6 @@ async function fetchData() {
       sm[s.ruleCode] = { fireCount: s.fireCount, lastFireTime: s.lastFireTime };
     }
     fireStats.value = sm;
-    lastUpdate.value = new Date().toLocaleTimeString();
     if (selected.value) {
       const keep = rules.value.find((r) => r.id === selected.value!.id);
       selected.value = keep ?? null;
@@ -639,7 +637,6 @@ function formatTime(t?: string | null): string {
       <div class="filters">
         <input v-model="keyword" class="input in-search" placeholder="搜索规则编码 / 名称" />
         <RefreshButton :loading="loading" @click="fetchData" />
-        <span class="upd mono">{{ lastUpdate }}</span>
         <button class="btn btn-primary" @click="openCreate"><Plus :size="15" /> 新增规则</button>
       </div>
     </div>

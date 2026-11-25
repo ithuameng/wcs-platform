@@ -98,18 +98,11 @@ public class StrategyChainFactory {
      * 策略链存储扩展时只改本方法。</p>
      */
     public List<OrchestrationStrategy> buildChain(SceneConfig scene, String directionCode) {
-        String code = directionCode == null ? "" : directionCode.trim().toUpperCase(Locale.ROOT);
-        List<String> names;
-        switch (code) {
-            case DirectionRegistry.INBOUND:  names = scene.getInboundStrategyChain(); break;
-            case DirectionRegistry.OUTBOUND: names = scene.getOutboundStrategyChain(); break;
-            case DirectionRegistry.REPLENISH: names = scene.getReplenishStrategyChain(); break;
-            case DirectionRegistry.MOVE:     names = scene.getMoveStrategyChain(); break;
-            default:
-                log.warn("方向 {} 未定义策略链存储字段，返回空链", directionCode);
-                names = Collections.emptyList();
+        if (scene == null) {
+            return Collections.emptyList();
         }
-        return buildChain(names);
+        // SceneConfig 内部已完成新 Map → 旧四列的兼容回退，任意方向统一按编码读取。
+        return buildChain(scene.getStrategyChainFor(directionCode));
     }
 
     /**

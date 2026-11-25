@@ -1,61 +1,71 @@
 package com.warehouse.wcs.constant;
 
 /**
- * 任务方向描述符 — 方向泛化注册表的最小元数据单元。
+ * 任务方向描述符 — 方向泛化的最小元数据单元。
  *
- * <p>方向不再依赖 {@link TaskType} 枚举硬编码：新增方向 = 注册一个 TaskDirection
- * （{@link DirectionRegistry#register}）+ 提供对应的编排实现，其余分发点
- * （流向规则查表、WMS 流向判定、手工建单入口、蓄单池编排）全部由注册表驱动。</p>
- *
- * <p>内置四个方向（入库/出库/补空架/移库）见 {@link DirectionRegistry}；
+ * <p>方向元数据由 t_direction 表维护；本对象是注册表里的不可变快照。
  * P2P / MULTI_POINT 为指定车直连模式（不走策略链与流向规则），不纳入方向注册表。</p>
  */
 public final class TaskDirection {
 
-    /** 方向编码（全大写，作为 taskFlowRules 顶级键与 TaskPlan.taskType 的规范值） */
     private final String code;
-    /** 展示名（如"入库"），兼容历史数据中存储中文名的场景 */
     private final String displayName;
-    /** 是否允许运营端手工建单（OpsTaskController /api/ops/task/create） */
     private final boolean userCreatable;
-    /** 是否参与 WMS 流向自动判定（WmsTaskTypeResolver） */
-    private final boolean wmsResolvable;
-    /** 手工建单时是否必须提供 toCode（入库/移库必填，出库可自动分配） */
+    private final boolean apiCreatable;
+    private final boolean autoResolvable;
     private final boolean requiresTargetCode;
-    /** toCode 为空时是否支持自动分配目标位（WMS 出库语义） */
     private final boolean supportsAutoTarget;
-    /** WMS 流向判定优先级，数值小者先匹配 */
+    private final DirectionAisleSource aisleSource;
+    private final boolean supportsDirectAisle;
     private final int resolveOrder;
+    private final boolean enabled;
+    private final String description;
 
+    /** 兼容旧代码的构造器：默认允许 API 建单、不参与蓄单池巷道编排 */
     public TaskDirection(String code, String displayName,
                          boolean userCreatable, boolean wmsResolvable,
                          boolean requiresTargetCode, boolean supportsAutoTarget,
                          int resolveOrder) {
+        this(code, displayName, userCreatable, true, wmsResolvable, requiresTargetCode,
+                supportsAutoTarget, DirectionAisleSource.NONE, false, resolveOrder, true, "");
+    }
+
+    public TaskDirection(String code, String displayName,
+                         boolean userCreatable, boolean apiCreatable, boolean autoResolvable,
+                         boolean requiresTargetCode, boolean supportsAutoTarget,
+                         DirectionAisleSource aisleSource, boolean supportsDirectAisle,
+                         int resolveOrder, boolean enabled, String description) {
         if (code == null || code.trim().isEmpty()) {
             throw new IllegalArgumentException("TaskDirection code 不能为空");
         }
         this.code = code.trim().toUpperCase(java.util.Locale.ROOT);
-        this.displayName = displayName != null ? displayName : this.code;
+        this.displayName = displayName != null && !displayName.trim().isEmpty() ? displayName : this.code;
         this.userCreatable = userCreatable;
-        this.wmsResolvable = wmsResolvable;
+        this.apiCreatable = apiCreatable;
+        this.autoResolvable = autoResolvable;
         this.requiresTargetCode = requiresTargetCode;
         this.supportsAutoTarget = supportsAutoTarget;
+        this.aisleSource = aisleSource == null ? DirectionAisleSource.NONE : aisleSource;
+        this.supportsDirectAisle = supportsDirectAisle;
         this.resolveOrder = resolveOrder;
+        this.enabled = enabled;
+        this.description = description != null ? description : "";
     }
 
     public String getCode() { return code; }
-
     public String getDisplayName() { return displayName; }
-
     public boolean isUserCreatable() { return userCreatable; }
-
-    public boolean isWmsResolvable() { return wmsResolvable; }
-
+    public boolean isApiCreatable() { return apiCreatable; }
+    public boolean isAutoResolvable() { return autoResolvable; }
+    /** 兼容旧调用方：旧 wmsResolvable 现语义为 auto_resolvable */
+    public boolean isWmsResolvable() { return autoResolvable; }
     public boolean isRequiresTargetCode() { return requiresTargetCode; }
-
     public boolean isSupportsAutoTarget() { return supportsAutoTarget; }
-
+    public DirectionAisleSource getAisleSource() { return aisleSource; }
+    public boolean isSupportsDirectAisle() { return supportsDirectAisle; }
     public int getResolveOrder() { return resolveOrder; }
+    public boolean isEnabled() { return enabled; }
+    public String getDescription() { return description; }
 
     @Override
     public String toString() {

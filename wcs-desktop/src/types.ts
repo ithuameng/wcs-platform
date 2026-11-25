@@ -207,9 +207,8 @@ export interface TaskPlan {
 
 /** 任务创建请求（运营端） */
 export interface TaskCreateRequest {
-  taskType: 'INBOUND' | 'OUTBOUND' | 'MOVE' | 'P2P' | 'MULTI_POINT'
-    // 车辆原语任务（单步直连指定车，RCS 请求无 sourceCode、robotId 必填）
-    | 'AGV_MOVE' | 'AGV_LOAD' | 'AGV_UNLOAD';
+  /** 方向字典中的任意方向码，或 P2P/MULTI_POINT/AGV_* 特殊直连模式 */
+  taskType: string;
   fromCode: string;
   toCode?: string;
   maxHeight?: number;

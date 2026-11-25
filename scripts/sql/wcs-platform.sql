@@ -1333,7 +1333,8 @@ INSERT INTO `t_plc_variable_record_202611` VALUES (16, 'SIM-PLC-01', 'agvArrived
 DROP TABLE IF EXISTS `t_pooled_order`;
 CREATE TABLE `t_pooled_order`  (
   `task_no` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '任务单号，主键',
-  `task_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '任务类型：INBOUND / OUTBOUND',
+  `task_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '任务方向编码',
+  `source` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'WMS' COMMENT '任务来源：WMS/SYSTEM/EXTERNAL',
   `from_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '源位置编码',
   `to_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '目标位置编码',
   `storage_aisle_code` varchar(8) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '所属通道（巷道）',
@@ -1373,6 +1374,8 @@ CREATE TABLE `t_scene_config`  (
   `outbound_strategy_chain` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '[]' COMMENT '出库策略链 JSON数组',
   `replenish_strategy_chain` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '[]' COMMENT '补空架策略链 JSON数组',
   `move_strategy_chain` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '[]' COMMENT '移库策略链 JSON数组',
+  `enabled_directions` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '启用的任务方向编码 JSON数组',
+  `strategy_chains` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '方向->策略链 JSON Map',
   `direct_aisles` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '直运巷道配置，如 (A04),(A03,1)',
   `global_direct` tinyint(1) NULL DEFAULT 0 COMMENT '是否全域直运（所有巷道均为直运）',
   `dock_strategy` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT 'NORMAL' COMMENT '接驳位策略: NORMAL/SKIP/NO_DOCK',
@@ -1408,6 +1411,39 @@ CREATE TABLE `t_scene_config`  (
 -- Records of t_scene_config
 -- ----------------------------
 INSERT INTO `t_scene_config` (`id`, `scene_code`, `scene_name`, `description`, `active`, `latent_enabled`, `carry_enabled`, `inbound_enabled`, `outbound_enabled`, `move_enabled`, `replenish_enabled`, `inbound_strategy_chain`, `outbound_strategy_chain`, `replenish_strategy_chain`, `move_strategy_chain`, `direct_aisles`, `global_direct`, `dock_strategy`, `no_rack_mode`, `compensation_mode`, `compensation_target`, `replenish_auto_start`, `replenish_threshold`, `replenish_interval_sec`, `order_pool_enabled`, `accumulation_seconds`, `max_active_channels`, `max_wait_minutes`, `retry_interval_ms`, `timeout_check_interval_ms`, `aisle_priority_enabled`, `aisle_priority_max_wait_ms`, `hot_aisle_enabled`, `high_priority_aisles`, `hot_aisle_boost_factor`, `task_flow_rules`, `inbound_task_labels`, `order_pool_mode`, `create_time`, `update_time`, `create_by`, `update_by`) VALUES (143, 'DIRECT_CARRY_NO_RACK', '直接搬运仓库（无移动支架）', '无移动支架：搬运AGV直达，源位搬走后不留空架，只有FREE/HAS_RACK_GOODS/LOCKED三种状态', 1, 0, 1, 1, 1, 1, 0, '[\"DirectCarryNoRackStrategy\"]', '[\"DirectCarryNoRackStrategy\"]', '[]', '[\"NormalMoveStrategy\"]', '', 1, 'SKIP', 1, 'NONE', 'ORIGIN', 0, 3, 30, 0, 300, 4, 30, 30000, 30000, 0, 600000, 0, '', 2, '{\"INBOUND\":{\"sourceZones\":[\"INBOUND_BUFFER\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}},\"OUTBOUND\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"OUTBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"出库\"}},\"REPLENISH\":{\"sourceZones\":[\"DOCK\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"INBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"DOCK\":\"跨区补空架\",\"OUTBOUND_BUFFER\":\"跨区补空架\"}},\"MOVE\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"移库\"}}}', '{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}', 'SINGLE_AISLE', '2026-10-30 09:44:48', '2026-11-07 14:45:39', NULL, NULL);
+
+-- ----------------------------
+-- Table structure for t_direction
+-- ----------------------------
+DROP TABLE IF EXISTS `t_direction`;
+CREATE TABLE `t_direction`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '方向编码（全大写）',
+  `display_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '展示名',
+  `user_creatable` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否允许页面手工建单',
+  `api_creatable` tinyint(1) NOT NULL DEFAULT 1 COMMENT '是否允许开放接口建单',
+  `auto_resolvable` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否参与按区域自动判定',
+  `wms_resolvable` tinyint(1) NOT NULL DEFAULT 0 COMMENT '兼容旧字段：与 auto_resolvable 同步',
+  `requires_target_code` tinyint(1) NOT NULL DEFAULT 0 COMMENT '建单是否必须提供 toCode',
+  `supports_auto_target` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'toCode 为空时是否自动分配目标位',
+  `aisle_source` varchar(8) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'NONE' COMMENT '蓄单池巷道推断来源：FROM/TO/NONE',
+  `supports_direct_aisle` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否允许直运巷道优化',
+  `resolve_order` int(11) NOT NULL DEFAULT 100 COMMENT '自动判定优先级（小者优先）',
+  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT '是否启用',
+  `description` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '说明',
+  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_code`(`code`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 5 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务方向字典' ROW_FORMAT = Dynamic;
+
+INSERT INTO `t_direction` (`id`,`code`,`display_name`,`user_creatable`,`api_creatable`,`auto_resolvable`,`wms_resolvable`,`requires_target_code`,`supports_auto_target`,`aisle_source`,`supports_direct_aisle`,`resolve_order`,`enabled`,`description`) VALUES
+(1, 'INBOUND', '入库', 1, 1, 1, 1, 1, 0, 'TO', 0, 10, 1, '入库：缓存区→存储位'),
+(2, 'OUTBOUND', '出库', 1, 1, 1, 1, 0, 1, 'FROM', 1, 20, 1, '出库：存储位→缓存区/接驳位'),
+(3, 'REPLENISH', '补空架', 0, 0, 0, 0, 0, 0, 'NONE', 0, 30, 1, '补空架：WCS 内部任务'),
+(4, 'MOVE', '移库', 1, 1, 1, 1, 1, 0, 'TO', 0, 40, 1, '移库：存储位→存储位');
 
 -- ----------------------------
 -- Table structure for t_sys_user

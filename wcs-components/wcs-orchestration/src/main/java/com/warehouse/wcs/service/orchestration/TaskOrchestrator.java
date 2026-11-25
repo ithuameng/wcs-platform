@@ -34,7 +34,7 @@ public class TaskOrchestrator {
     private final OutboundTargetAllocator outboundTargetAllocator;
     private final VacatePlanner vacatePlanner;
     private final OrchestrationFailureContext failureContext;
-    private final DirectionPlanBuilderRegistry directionPlanBuilderRegistry;
+    private final GenericDirectionPlanBuilder genericDirectionPlanBuilder;
     private final MultiSegmentPlanBuilder multiSegmentPlanBuilder;
 
     @Autowired
@@ -43,14 +43,14 @@ public class TaskOrchestrator {
                             OutboundTargetAllocator outboundTargetAllocator,
                             VacatePlanner vacatePlanner,
                             OrchestrationFailureContext failureContext,
-                            DirectionPlanBuilderRegistry directionPlanBuilderRegistry,
+                            GenericDirectionPlanBuilder genericDirectionPlanBuilder,
                             MultiSegmentPlanBuilder multiSegmentPlanBuilder) {
         this.strategyChainPlanner = strategyChainPlanner;
         this.directTaskPlanner = directTaskPlanner;
         this.outboundTargetAllocator = outboundTargetAllocator;
         this.vacatePlanner = vacatePlanner;
         this.failureContext = failureContext;
-        this.directionPlanBuilderRegistry = directionPlanBuilderRegistry;
+        this.genericDirectionPlanBuilder = genericDirectionPlanBuilder;
         this.multiSegmentPlanBuilder = multiSegmentPlanBuilder;
         log.info("TaskOrchestrator 初始化完成 (门面模式, 协作组件已注入)");
     }
@@ -59,22 +59,22 @@ public class TaskOrchestrator {
 
     /** 构建入库任务计划 */
     public TaskPlan buildInboundPlan(String taskNo, String bufferCode, String storageCode) {
-        return strategyChainPlanner.buildInboundPlan(taskNo, bufferCode, storageCode);
+        return buildPlan("INBOUND", taskNo, bufferCode, storageCode);
     }
 
     /** 构建出库任务计划 */
     public TaskPlan buildOutboundPlan(String taskNo, String storageCode, String targetBufferCode) {
-        return strategyChainPlanner.buildOutboundPlan(taskNo, storageCode, targetBufferCode);
+        return buildPlan("OUTBOUND", taskNo, storageCode, targetBufferCode);
     }
 
     /** 构建跨区补空架任务计划 */
     public TaskPlan buildReplenishPlan(String taskNo, String fromCode, String toInboundBuffer) {
-        return strategyChainPlanner.buildReplenishPlan(taskNo, fromCode, toInboundBuffer);
+        return buildPlan("REPLENISH", taskNo, fromCode, toInboundBuffer);
     }
 
     /** 构建移库任务计划 */
     public TaskPlan buildMovePlan(String taskNo, String fromStorageCode, String toStorageCode) {
-        return strategyChainPlanner.buildMovePlan(taskNo, fromStorageCode, toStorageCode);
+        return buildPlan("MOVE", taskNo, fromStorageCode, toStorageCode);
     }
 
     /**
@@ -88,13 +88,13 @@ public class TaskOrchestrator {
      * @throws IllegalArgumentException 方向未注册编排构建器
      */
     public TaskPlan buildPlan(String directionCode, String taskNo, String fromCode, String toCode) {
-        return directionPlanBuilderRegistry.build(directionCode,
-                DirectionPlanRequest.of(taskNo, fromCode, toCode));
+        return genericDirectionPlanBuilder.build(
+                DirectionPlanRequest.of(directionCode, taskNo, fromCode, toCode));
     }
 
-    /** 当前已注册编排构建器的方向编码（供上层分发前校验） */
+    /** 当前字典中已启用的方向编码（供上层分发前校验）；场景级启用由编排器二次校验 */
     public java.util.Set<String> supportedPlanDirections() {
-        return directionPlanBuilderRegistry.getBuilders().keySet();
+        return new java.util.HashSet<>(com.warehouse.wcs.constant.DirectionRegistry.supportedCodes());
     }
 
     // ==================== 指定车直连编排（P2P / 多点） ====================

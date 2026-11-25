@@ -48,14 +48,12 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 const loading = ref(false);
 const devices = ref<PlcDevice[]>([]);
 const groups = ref<{ groupName: string; count: number }[]>([]);
-const lastUpdate = ref("--");
 
 async function fetchData() {
   loading.value = true;
   try {
     devices.value = await getDevices();
     groups.value = await getDeviceGroups();
-    lastUpdate.value = new Date().toLocaleTimeString();
   } catch (e: any) {
     toast("error", e?.message || "加载设备列表失败");
   } finally {
@@ -398,7 +396,6 @@ async function applyGroup() {
           <option :value="0">停止</option>
         </select>
         <RefreshButton :loading="loading" @click="fetchData" />
-        <span class="upd mono">{{ lastUpdate }}</span>
       </div>
 
       <div class="actions">

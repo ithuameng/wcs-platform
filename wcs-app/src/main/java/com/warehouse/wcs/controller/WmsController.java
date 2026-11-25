@@ -1,5 +1,6 @@
 package com.warehouse.wcs.controller;
 
+import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.wms.WmsTaskService;
@@ -142,8 +143,8 @@ public class WmsController {
         String fromCode  = require(body, "fromCode");
         String toCode    = require(body, "toCode");
         // maxHeight 可选：入库最大堆高，未传则 null（不限制）
-        return wmsTaskService.processInbound(taskNo, fromCode, toCode,
-                parseMaxHeight(body.get("maxHeight")), parsePriority(body.get("priority")));
+        return wmsTaskService.processDirectionTask("INBOUND", taskNo, fromCode, toCode,
+                parseMaxHeight(body.get("maxHeight")), parsePriority(body.get("priority")), TaskSource.WMS);
     }
 
     @PostMapping("/tasks/outbound")
@@ -155,7 +156,8 @@ public class WmsController {
         if (toCode != null && toCode.trim().isEmpty()) {
             toCode = null;
         }
-        return wmsTaskService.processOutbound(taskNo, fromCode, toCode, parsePriority(body.get("priority")));
+        return wmsTaskService.processDirectionTask("OUTBOUND", taskNo, fromCode, toCode,
+                null, parsePriority(body.get("priority")), TaskSource.WMS);
     }
 
     @PostMapping("/tasks/move")
@@ -164,7 +166,8 @@ public class WmsController {
         String fromCode = require(body, "fromCode");
         String toCode   = require(body, "toCode");
         // maxHeight 可选：移库最大堆高，未传则 null
-        return wmsTaskService.processMove(taskNo, fromCode, toCode, parseMaxHeight(body.get("maxHeight")));
+        return wmsTaskService.processDirectionTask("MOVE", taskNo, fromCode, toCode,
+                parseMaxHeight(body.get("maxHeight")), DEFAULT_PRIORITY, TaskSource.WMS);
     }
 
     /**

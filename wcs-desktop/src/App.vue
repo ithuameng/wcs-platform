@@ -35,6 +35,7 @@ import {
   CheckCircle2,
   LayoutDashboard,
   Braces,
+  Route,
   Cpu,
   Menu,
   X,
@@ -68,6 +69,7 @@ import ControlPanel from "@/views/ControlPanel.vue";
 import CallbackRecord from "@/views/CallbackRecord.vue";
 import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
+import DirectionManage from "@/views/DirectionManage.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
 import AuditLog from "@/views/AuditLog.vue";
@@ -96,6 +98,7 @@ type PageKey =
   | "callback"
   | "aisleDock"
   | "zoneType"
+  | "direction"
   | "trace"
   | "plcDevice"
   | "plcVariable"
@@ -202,6 +205,7 @@ const navGroups: NavGroup[] = [
     toneSoft: "var(--primary-soft)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
+      { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
     ],
   },
   {
@@ -253,6 +257,7 @@ const pages: Record<PageKey, any> = {
   plcAlarm: AlarmCenter,
   plcDashboard: PlcDashboard,
   sceneManage: SceneManage,
+  direction: DirectionManage,
 };
 
 const active = ref<PageKey>("home");

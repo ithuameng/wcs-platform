@@ -142,7 +142,7 @@ public class OrderPoolService implements PoolStateProvider {
                         e.getFromCode(), e.getToCode(),
                         e.getStorageAisleCode(), e.getPriority(),
                         e.getCreateTime(), OrderStatus.valueOf(e.getStatus()),
-                        TaskSource.WMS, e.getMaxHeight()
+                        parseSource(e.getSource()), e.getMaxHeight()
                 );
                 // 直接放入内存，不再写库（已在库中）
                 if (orderMap.putIfAbsent(order.getTaskNo(), order) == null) {
@@ -677,6 +677,7 @@ public class OrderPoolService implements PoolStateProvider {
             PooledOrderEntity entity = new PooledOrderEntity();
             entity.setTaskNo(order.getTaskNo());
             entity.setTaskType(order.getTaskType());
+            entity.setSource(order.getSource() != null ? order.getSource().name() : TaskSource.WMS.name());
             entity.setFromCode(order.getFromCode());
             entity.setToCode(order.getToCode());
             entity.setStorageAisleCode(order.getStorageAisleCode());
@@ -709,6 +710,17 @@ public class OrderPoolService implements PoolStateProvider {
     }
 
     // ==================== 内部工具 ====================
+
+    private TaskSource parseSource(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return TaskSource.WMS;
+        }
+        try {
+            return TaskSource.valueOf(raw.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return TaskSource.WMS;
+        }
+    }
 
     private void sortAisleList(String aisleCode) {
         List<PooledOrder> list = aisleIndex.get(aisleCode);

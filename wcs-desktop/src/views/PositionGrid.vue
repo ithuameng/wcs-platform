@@ -34,6 +34,8 @@ import EmptyState from "@/components/EmptyState.vue";
 import { getPositions, createTask, updateLocation, forceUnlockLocation, getZoneTypes, getAgv, getOrderPool, cancelPoolOrder as apiCancelPoolOrder, lockLocation, releaseLocationLocks, getLocationLocks, releaseLocationLock } from "@/api/ops";
 import type { Position, TaskCreateRequest, LocationForm, PositionState, ZoneTypeRecord, AgvStatus, PooledOrder, OrderStatus, LocationLockRecord } from "@/types";
 import { POSITION_STATE_TEXT, ZONE_OPTIONS, ORDER_STATUS_TEXT, LOCATION_LOCK_TYPE_OPTIONS, LOCK_RELEASE_MODE_OPTIONS } from "@/types";
+import { listActiveDirections } from "@/api/directions";
+import type { Direction } from "@/api/directions";
 import Drawer from "@/components/Drawer.vue";
 import Modal from "@/components/Modal.vue";
 import { useCrossHighlight } from "@/composables/useCrossHighlight";
@@ -48,6 +50,7 @@ const STATE_DESC = {
 defineProps<{ title?: string }>();
 
 const positions = ref<Position[]>([]);
+const directions = ref<Direction[]>([]);
 const loading = ref(false);
 const offline = ref(false);
 const errorMsg = ref("");
@@ -57,7 +60,6 @@ const layer = ref(1);
 const legendOpen = ref(false);
 /** 自动刷新间隔（秒），0 = 关闭自动刷新 */
 const pollInterval = ref(4);
-const lastUpdate = ref("");
 const selected = ref<Position | null>(null);
 
 // ===== 网格缩放：拖动矩阵右下角调整格子尺寸（14~48px），双击复位 =====
@@ -533,10 +535,12 @@ function enterQuickCreateMode(type: TaskCreateRequest["taskType"], pos: Position
   taskRobotId.value = "";
   taskMsg.value = { text: "", ok: false };
 
-  if (type === "INBOUND") {
-    // 入库：右击位置 = 起点(fromCode)，还需选终点
+  if (isDirectionType(type)) {
+    // 所有方向任务：右击位置统一作为起点，是否必填目标位由方向元数据决定
     taskStart.value = pos;
-    taskMsg.value = { text: `已选起点: ${pos.code}，请点击目标库位`, ok: true };
+    taskMsg.value = targetRequired(type)
+      ? { text: `已选起点: ${pos.code}，请点击目标库位`, ok: true }
+      : { text: `已选起点: ${pos.code}，可提交（点击目标库位可指定位置，不选则自动分配）`, ok: true };
   } else if (type === "MOVE") {
     // 移库：右击位置 = 起点(fromCode)，还需选终点
     taskStart.value = pos;
@@ -642,16 +646,56 @@ interface CtxTaskItem {
   cls: string;
   primitive?: boolean;
 }
-const ctxTaskItems: CtxTaskItem[] = [
-  { type: "OUTBOUND", label: "出库任务", desc: "从该库位出库，可指定目标位", icon: ArrowUpRight, cls: "out" },
-  { type: "INBOUND", label: "入库任务", desc: "从该库位入库到目标位", icon: ArrowDownLeft, cls: "in" },
-  { type: "MOVE", label: "移库任务", desc: "从该库位移到另一库位", icon: ArrowRightLeft, cls: "move" },
+const PRIMITIVE_CTX_ITEMS: CtxTaskItem[] = [
   { type: "AGV_MOVE", label: "移动", desc: "空车移动到该点位，不动库位账", icon: Navigation, cls: "prim-move", primitive: true },
   { type: "AGV_LOAD", label: "取货", desc: "指定车辆到该位取货（须有货）", icon: PackageOpen, cls: "prim-load", primitive: true },
   { type: "AGV_UNLOAD", label: "卸货", desc: "车上货卸到该位（须空闲）", icon: PackagePlus, cls: "prim-unload", primitive: true },
   { type: "P2P", label: "点对点搬运", desc: "指定车辆，从该库位搬到另一库位", icon: Route, cls: "prim-p2p", primitive: true },
   { type: "MULTI_POINT", label: "多点搬运", desc: "依次选点，拆分为多段连续搬运", icon: Waypoints, cls: "prim-multi", primitive: true },
 ];
+const DIRECTION_ICONS: Record<string, any> = {
+  OUTBOUND: ArrowUpRight,
+  INBOUND: ArrowDownLeft,
+  MOVE: ArrowRightLeft,
+};
+const DIRECTION_CLS: Record<string, string> = {
+  OUTBOUND: "out",
+  INBOUND: "in",
+  MOVE: "move",
+};
+const ctxTaskItems = computed<CtxTaskItem[]>(() => [
+  ...directions.value
+    .filter((d) => d.userCreatable !== false && d.enabled !== false)
+    .map((d) => ({
+      type: d.code,
+      label: `${d.displayName}任务`,
+      desc: d.supportsAutoTarget ? "目标位可选，不选则系统自动分配" : `从该库位发起${d.displayName}，需指定目标位`,
+      icon: DIRECTION_ICONS[d.code] || PackageOpen,
+      cls: DIRECTION_CLS[d.code] || "move",
+    })),
+  ...PRIMITIVE_CTX_ITEMS,
+]);
+const taskTypeOptions = computed(() => [
+  ...directions.value
+    .filter((d) => d.userCreatable !== false && d.enabled !== false)
+    .map((d) => ({ value: d.code, label: d.displayName })),
+  { value: "P2P", label: "点对点搬运" },
+  { value: "MULTI_POINT", label: "多点搬运" },
+  { value: "AGV_MOVE", label: "移动" },
+  { value: "AGV_LOAD", label: "取货" },
+  { value: "AGV_UNLOAD", label: "卸货" },
+]);
+function directionOf(type: string): Direction | undefined {
+  return directions.value.find((d) => d.code === type);
+}
+function isDirectionType(type: string): boolean {
+  return !!directionOf(type);
+}
+function targetRequired(type: string): boolean {
+  const d = directionOf(type);
+  if (d) return !d.supportsAutoTarget;
+  return type === "INBOUND" || type === "MOVE" || type === "P2P";
+}
 const CTX_RECENT_KEY = "wcs-ctx-recent-tasks";
 const ctxRecent = ref<string[]>([]);
 try {
@@ -672,7 +716,7 @@ const ctxCreateBlocked = computed(() => {
   return !!p && (p.state === "LOCKED" || !!p.businessLock);
 });
 const ctxVisibleTasks = computed(() =>
-  ctxTaskItems
+  ctxTaskItems.value
     .filter((t) => !ctxCreateBlocked.value && (!t.primitive || !ctxPrimitiveDisabled(t.type)))
     .sort((a, b) => ctxRecentRank(a.type) - ctxRecentRank(b.type))
 );
@@ -1034,7 +1078,7 @@ async function submitTask() {
     taskMsg.value = { text: "请先选择起点", ok: false };
     return;
   }
-  if ((taskType.value === "INBOUND" || taskType.value === "MOVE" || taskType.value === "P2P") && !taskEnd.value) {
+  if (targetRequired(taskType.value) && !taskEnd.value) {
     taskMsg.value = { text: "请选择目标库位", ok: false };
     return;
   }
@@ -1156,7 +1200,6 @@ async function load() {
     trackStateChanges(data);
     offline.value = false;
     errorMsg.value = "";
-    lastUpdate.value = new Date().toLocaleTimeString();
   } catch (e: any) {
     // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
     if (!offline.value) showToast(e?.message || "加载库位失败", "err");
@@ -1336,7 +1379,15 @@ function stopTimer() {
 }
 watch(pollInterval, startTimer);
 
+async function loadDirections() {
+  try {
+    const res = await listActiveDirections();
+    if (res.success) directions.value = res.data || [];
+  } catch { /* 接口不可用时保持空列表，回退到原语入口 */ }
+}
+
 onMounted(() => {
+  loadDirections();
   loadZoneTypes();
   load();
   loadPool();
@@ -1398,7 +1449,6 @@ onBeforeUnmount(() => {
         v-model:interval="pollInterval"
         :intervals="[0, 2, 4, 10]"
         :loading="loading"
-        :last-update="lastUpdate || ''"
         @refresh="load()"
       />
       <button
@@ -1467,17 +1517,10 @@ onBeforeUnmount(() => {
       <div class="task-panel-row">
         <label>任务类型</label>
         <select v-model="taskType" @change="onTaskTypeChange" class="task-type-select">
-          <option value="INBOUND">入库</option>
-          <option value="OUTBOUND">出库</option>
-          <option value="MOVE">移库</option>
-          <option value="P2P">点对点搬运</option>
-          <option value="MULTI_POINT">多点搬运</option>
-          <option value="AGV_MOVE">移动</option>
-          <option value="AGV_LOAD">取货</option>
-          <option value="AGV_UNLOAD">卸货</option>
+          <option v-for="o in taskTypeOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>
 
-        <template v-if="taskType === 'INBOUND' || taskType === 'OUTBOUND'">
+        <template v-if="isDirectionType(taskType)">
           <label>优先级</label>
           <input
             type="number"
@@ -1489,7 +1532,7 @@ onBeforeUnmount(() => {
           />
         </template>
 
-        <template v-if="taskType !== 'OUTBOUND' && taskType !== 'P2P' && taskType !== 'MULTI_POINT' && !isPrimitiveTask(taskType)">
+        <template v-if="targetRequired(taskType) && taskType !== 'P2P' && taskType !== 'MULTI_POINT' && !isPrimitiveTask(taskType)">
           <label>限高 (mm)</label>
           <input
             type="number"
@@ -1499,7 +1542,7 @@ onBeforeUnmount(() => {
             min="0"
           />
         </template>
-        <template v-else-if="taskType === 'OUTBOUND'">
+        <template v-else-if="isDirectionType(taskType)">
           <span class="task-hint">目标位置可选，不选则自动分配</span>
         </template>
         <!-- 车辆原语任务：目标位（点击网格可改选）+ 车辆必选；UNLOAD 附落架状态/托盘码 -->

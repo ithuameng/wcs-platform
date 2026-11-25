@@ -49,7 +49,8 @@ public class LatentOnlyInboundStrategy implements OrchestrationStrategy {
 
         TaskPlan plan = new TaskPlan(taskNo);
         ZoneType sourceZone = ctx.getSourceZoneType();
-        plan.setTaskType(sourceZone == ZoneType.OUTBOUND_BUFFER ? "余料回库(纯潜伏)" : "入库(纯潜伏)");
+        String defaultLabel = sourceZone == ZoneType.OUTBOUND_BUFFER ? "余料回库" : "入库";
+        plan.setTaskType(StrategyTaskTypeLabel.of(ctx.getTaskTypeLabel(), "(纯潜伏)", defaultLabel));
         plan.setFromCode(bufferCode);
         plan.setToCode(storageCode);
 

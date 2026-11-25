@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.config;
 
+import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.warehouse.wcs.entity.SceneConfigEntity;
@@ -20,7 +21,9 @@ import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -284,6 +287,21 @@ public class SceneConfigService implements SceneConfigProvider {
     // ==================== 模型转换 ====================
 
     private SceneConfig toModel(SceneConfigEntity entity) {
+        List<String> enabledDirections = parseJsonList(entity.getEnabledDirections());
+        enabledDirections.removeIf(s -> s == null || s.trim().isEmpty());
+        Map<String, List<String>> strategyChains = parseJsonMap(entity.getStrategyChains());
+        if (enabledDirections.isEmpty()) {
+            if (Boolean.TRUE.equals(entity.getInboundEnabled())) enabledDirections.add("INBOUND");
+            if (Boolean.TRUE.equals(entity.getOutboundEnabled())) enabledDirections.add("OUTBOUND");
+            if (Boolean.TRUE.equals(entity.getMoveEnabled())) enabledDirections.add("MOVE");
+            if (Boolean.TRUE.equals(entity.getReplenishEnabled())) enabledDirections.add("REPLENISH");
+        }
+        if (strategyChains.isEmpty()) {
+            putIfNotEmpty(strategyChains, "INBOUND", parseJsonList(entity.getInboundStrategyChain()));
+            putIfNotEmpty(strategyChains, "OUTBOUND", parseJsonList(entity.getOutboundStrategyChain()));
+            putIfNotEmpty(strategyChains, "REPLENISH", parseJsonList(entity.getReplenishStrategyChain()));
+            putIfNotEmpty(strategyChains, "MOVE", parseJsonList(entity.getMoveStrategyChain()));
+        }
         return SceneConfig.builder()
                 .sceneCode(entity.getSceneCode())
                 .sceneName(entity.getSceneName())
@@ -298,6 +316,8 @@ public class SceneConfigService implements SceneConfigProvider {
                 .outboundStrategyChain(parseJsonList(entity.getOutboundStrategyChain()))
                 .replenishStrategyChain(parseJsonList(entity.getReplenishStrategyChain()))
                 .moveStrategyChain(parseJsonList(entity.getMoveStrategyChain()))
+                .enabledDirections(enabledDirections)
+                .strategyChains(strategyChains)
                 .directAisles(entity.getDirectAisles() != null ? entity.getDirectAisles() : "")
                 .globalDirect(Boolean.TRUE.equals(entity.getGlobalDirect()))
                 .dockStrategy(DockStrategy.fromOrDefault(entity.getDockStrategy()))
@@ -338,6 +358,17 @@ public class SceneConfigService implements SceneConfigProvider {
         entity.setOutboundStrategyChain(toJsonList(scene.getOutboundStrategyChain()));
         entity.setReplenishStrategyChain(toJsonList(scene.getReplenishStrategyChain()));
         entity.setMoveStrategyChain(toJsonList(scene.getMoveStrategyChain()));
+        entity.setEnabledDirections(toJsonList(scene.getEnabledDirections()));
+        entity.setStrategyChains(toJsonMap(scene.getStrategyChains()));
+        // 旧四列同步为新 Map 的投影，保证老版本/外部脚本读取一致
+        entity.setInboundEnabled(scene.isDirectionEnabled("INBOUND"));
+        entity.setOutboundEnabled(scene.isDirectionEnabled("OUTBOUND"));
+        entity.setMoveEnabled(scene.isDirectionEnabled("MOVE"));
+        entity.setReplenishEnabled(scene.isDirectionEnabled("REPLENISH"));
+        entity.setInboundStrategyChain(toJsonList(scene.getStrategyChainFor("INBOUND")));
+        entity.setOutboundStrategyChain(toJsonList(scene.getStrategyChainFor("OUTBOUND")));
+        entity.setMoveStrategyChain(toJsonList(scene.getStrategyChainFor("MOVE")));
+        entity.setReplenishStrategyChain(toJsonList(scene.getStrategyChainFor("REPLENISH")));;
         entity.setDirectAisles(scene.getDirectAisles());
         entity.setGlobalDirect(scene.isGlobalDirect());
         entity.setDockStrategy(scene.getDockStrategy().name());
@@ -381,5 +412,49 @@ public class SceneConfigService implements SceneConfigProvider {
     private String toJsonList(List<String> list) {
         if (list == null || list.isEmpty()) return "[]";
         return JSONUtil.toJsonStr(list);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, List<String>> parseJsonMap(String json) {
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        if (json == null || json.trim().isEmpty() || "{}".equals(json.trim())) {
+            return result;
+        }
+        try {
+            JSONObject obj = JSONUtil.parseObj(json);
+            for (Map.Entry<String, Object> entry : obj.entrySet()) {
+                Object value = entry.getValue();
+                if (value == null) continue;
+                List<String> list;
+                if (value instanceof java.util.Collection) {
+                    list = new ArrayList<>();
+                    for (Object item : (java.util.Collection<Object>) value) {
+                        if (item != null) list.add(String.valueOf(item));
+                    }
+                } else {
+                    list = parseJsonList(String.valueOf(value));
+                }
+                result.put(entry.getKey(), list);
+            }
+        } catch (Exception e) {
+            log.warn("解析方向策略链JSON失败: {}", json, e);
+        }
+        return result;
+    }
+
+    private String toJsonMap(Map<String, List<String>> map) {
+        JSONObject obj = JSONUtil.createObj();
+        if (map != null) {
+            for (Map.Entry<String, List<String>> entry : map.entrySet()) {
+                obj.set(entry.getKey(), entry.getValue() == null ? Collections.emptyList() : entry.getValue());
+            }
+        }
+        return obj.toString();
+    }
+
+    private void putIfNotEmpty(Map<String, List<String>> map, String key, List<String> list) {
+        if (list != null && !list.isEmpty()) {
+            map.put(key, list);
+        }
     }
 }

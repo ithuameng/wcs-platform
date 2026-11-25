@@ -50,7 +50,6 @@ const widgets = ref<Widget[]>([]);
 const devices = ref<PlcDevice[]>([]);
 const filterDevice = ref("");
 const varMap = ref<Record<string, PlcVariable[]>>({});
-const lastUpdate = ref("--");
 
 const buffers = ref<Record<string, { ts: number; v: any }[]>>({});
 const statusMap = ref<Record<string, Record<string, any>>>({});
@@ -81,7 +80,6 @@ function saveStorage() {
 async function loadDevices() {
   try {
     devices.value = await getDevices();
-    lastUpdate.value = new Date().toLocaleTimeString();
   } catch (e: any) {
     toast("error", e?.message || "加载设备失败");
   }
@@ -149,7 +147,6 @@ useSse(
 );
 
 function applyVarUpdate(code: string, values: Record<string, any>, ts?: number) {
-  let changed = false;
   // 数值类组件：命中变量追加缓冲点（sparkline / 图表仍由缓冲渲染）
   for (const w of visibleWidgets.value) {
     if (!NUMERIC_TYPES.includes(w.type)) continue;
@@ -159,7 +156,6 @@ function applyVarUpdate(code: string, values: Record<string, any>, ts?: number) 
     const max = w.config.sparklineCount || (w.type === "chart" ? 120 : 60);
     while (buf.length > max) buf.shift();
     buffers.value = { ...buffers.value, [w.id]: buf };
-    changed = true;
   }
   // 状态组件：合并该设备的状态映射（只增不删，缺失项保持旧值）
   for (const w of visibleWidgets.value) {
@@ -169,9 +165,7 @@ function applyVarUpdate(code: string, values: Record<string, any>, ts?: number) 
       next[name] = val === null || val === undefined ? "ERR" : normVal(val);
     }
     statusMap.value = { ...statusMap.value, [w.id]: next };
-    changed = true;
   }
-  if (changed) lastUpdate.value = new Date().toLocaleTimeString();
 }
 
 async function refreshAlarmList() {
@@ -202,7 +196,6 @@ function handleSseEvent(type: string, data: any) {
   }
   // ALARM_*：payload 携带服务端最新计数，前端直接赋值；列表按事件刷新一次
   if (typeof data?.count === "number") alarmCount.value = data.count;
-  lastUpdate.value = new Date().toLocaleTimeString();
   refreshAlarmList();
 }
 
@@ -218,7 +211,6 @@ async function pollCards() {
     list.push(w);
     byDevice.set(code, list);
   }
-  let updated = false;
   for (const [code, list] of byDevice) {
     const names = [...new Set(list.map((w) => w.config?.varName).filter(Boolean))] as string[];
     if (!names.length) continue;
@@ -232,12 +224,10 @@ async function pollCards() {
         while (buf.length > max) buf.shift();
         buffers.value = { ...buffers.value, [w.id]: buf };
       }
-      updated = true;
     } catch {
       // 该设备整组读取失败，保留旧值避免闪烁
     }
   }
-  if (updated) lastUpdate.value = new Date().toLocaleTimeString();
 }
 
 async function pollStatuses() {
@@ -261,7 +251,6 @@ async function pollStatuses() {
         map[v.varName] = val === null || val === undefined ? "ERR" : normVal(val);
       }
       statusMap.value = { ...statusMap.value, [w.id]: map };
-      lastUpdate.value = new Date().toLocaleTimeString();
     } catch {
       // 整组失败保持旧值
     }
@@ -271,7 +260,6 @@ async function pollStatuses() {
 async function pollAlarms() {
   try {
     alarmCount.value = await getActiveAlarmCount();
-    lastUpdate.value = new Date().toLocaleTimeString();
   } catch {
     // 忽略
   }
@@ -689,7 +677,6 @@ function fmtTime(v: any): string {
           <option value="">全部设备</option>
           <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceCode }}</option>
         </select>
-        <span class="upd mono">{{ lastUpdate }}</span>
         <button class="btn" @click="openAdd"><Plus :size="15" /> 添加卡片</button>
         <button class="btn" @click="exportConfig"><Download :size="15" /> 导出配置</button>
         <label class="btn btn-file">

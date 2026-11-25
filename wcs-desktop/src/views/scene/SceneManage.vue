@@ -36,6 +36,8 @@ import {
   validateScene,
 } from "@/api/scene";
 import type { SceneConfig, StrategyMeta, ValidateIssue, FlowRule } from "@/api/scene";
+import { listActiveDirections } from "@/api/directions";
+import type { Direction } from "@/api/directions";
 import { toast } from "@/composables/useToast";
 import { confirm, useConfirm } from "@/composables/useConfirm";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -53,6 +55,7 @@ type View = "list" | "detail";
 const view = ref<View>("list");
 const scenes = ref<SceneConfig[]>([]);
 const strategies = ref<StrategyMeta[]>([]);
+const directions = ref<Direction[]>([]);
 const activeSceneCode = ref("");
 
 const currentSceneCode = ref("");
@@ -132,6 +135,8 @@ function blankForm() {
     outboundStrategyChain: [] as string[],
     replenishStrategyChain: [] as string[],
     moveStrategyChain: [] as string[],
+    enabledDirections: [] as string[],
+    strategyChains: {} as Record<string, string[]>,
     directAisles: "",
     globalDirect: false,
     dockStrategy: "NORMAL",
@@ -190,6 +195,17 @@ function defaultFlowRules(): Record<string, FlowRule> {
 
 function defaultInboundLabels(): Record<string, string> {
   return { INBOUND_BUFFER: "入库", OUTBOUND_BUFFER: "余料回库" };
+}
+
+/** 新增方向在 taskFlowRules 中可能没有键，补空规则避免 UI 选择被丢弃 */
+function ensureFlowRules() {
+  for (const code of flowCodes.value) {
+    if (!flowRules[code]) {
+      flowRules[code] = {
+        sourceZones: [], targetZones: [], sourceExpect: "", targetExpect: "", taskLabels: {},
+      };
+    }
+  }
 }
 
 async function refreshAll() {
@@ -291,6 +307,26 @@ function fillForm(scene: SceneConfig) {
     highPriorityAisles: scene.highPriorityAisles || "",
     hotAisleBoostFactor: scene.hotAisleBoostFactor ?? 2,
   });
+  const legacyEnabled: Record<string, boolean> = {
+    INBOUND: !!scene.inboundEnabled, OUTBOUND: !!scene.outboundEnabled,
+    MOVE: !!scene.moveEnabled, REPLENISH: !!scene.replenishEnabled,
+  };
+  const enabled = scene.enabledDirections?.length
+    ? [...scene.enabledDirections]
+    : Object.keys(legacyEnabled).filter((k) => legacyEnabled[k]);
+  const chains: Record<string, string[]> = { ...(scene.strategyChains || {}) };
+  if (!Object.keys(chains).length) {
+    if (scene.inboundStrategyChain?.length) chains.INBOUND = [...scene.inboundStrategyChain];
+    if (scene.outboundStrategyChain?.length) chains.OUTBOUND = [...scene.outboundStrategyChain];
+    if (scene.replenishStrategyChain?.length) chains.REPLENISH = [...scene.replenishStrategyChain];
+    if (scene.moveStrategyChain?.length) chains.MOVE = [...scene.moveStrategyChain];
+  }
+  form.enabledDirections = enabled;
+  form.strategyChains = chains;
+  for (const d of directions.value) {
+    form[`dir_${d.code}`] = enabled.includes(d.code);
+    form[`chain_${d.code}`] = [...(chains[d.code] || [])];
+  }
   parseFlowRules(scene.taskFlowRules, scene.inboundTaskLabels);
   syncDirectAisleList(form.directAisles);
 }
@@ -323,6 +359,7 @@ function parseFlowRules(taskFlowRules?: string, inboundTaskLabels?: string) {
   } catch {
     Object.assign(inboundLabels, defaultInboundLabels());
   }
+  ensureFlowRules();
 }
 
 function loadSceneIntoForm() {
@@ -370,6 +407,10 @@ function removeDirectAisle(i: number) {
 
 // ==================== 摘要视图辅助 ====================
 
+function directionLabel(code: string): string {
+  return directions.value.find((d) => d.code === code)?.displayName || code;
+}
+
 function zoneText(zones?: string[]): string {
   return zones?.length ? zones.join("、") : "—";
 }
@@ -397,8 +438,15 @@ function sceneById(code: string): SceneConfig | undefined {
 
 function chainSummaryText(s: SceneConfig): string {
   const parts: string[] = [];
-  if (s.inboundStrategyChain?.length) parts.push(`${s.inboundStrategyChain.length} 个入库策略`);
-  if (s.outboundStrategyChain?.length) parts.push(`${s.outboundStrategyChain.length} 个出库策略`);
+  const map = s.strategyChains || {};
+  for (const d of directions.value) {
+    const names = map[d.code] || [];
+    if (names.length) parts.push(`${names.length} 个${d.displayName}策略`);
+  }
+  if (!parts.length) {
+    if (s.inboundStrategyChain?.length) parts.push(`${s.inboundStrategyChain.length} 个入库策略`);
+    if (s.outboundStrategyChain?.length) parts.push(`${s.outboundStrategyChain.length} 个出库策略`);
+  }
   return parts.length ? parts.join(" · ") : "无策略链";
 }
 
@@ -419,6 +467,13 @@ function createBlankScene() {
   Object.assign(flowRules, defaultFlowRules());
   for (const k of Object.keys(inboundLabels)) delete inboundLabels[k];
   Object.assign(inboundLabels, defaultInboundLabels());
+  form.enabledDirections = [];
+  form.strategyChains = {};
+  for (const d of directions.value) {
+    form[`dir_${d.code}`] = true;
+    form[`chain_${d.code}`] = [];
+  }
+  ensureFlowRules();
   directAisleList.value = [];
   directAisleInput.value = "";
   isNewScene.value = true;
@@ -434,21 +489,36 @@ const CAP_CARDS: { key: string; label: string; icon: any; cls: string }[] = [
   { key: "carryEnabled", label: "搬运AGV", icon: Truck, cls: "on-orange" },
 ];
 
-const TASK_CARDS: { key: string; label: string; icon: any; cls: string }[] = [
-  { key: "inboundEnabled", label: "入库", icon: PackageOpen, cls: "on-orange" },
-  { key: "outboundEnabled", label: "出库", icon: PackageCheck, cls: "on-cyan" },
-  { key: "moveEnabled", label: "移库", icon: ArrowLeftRight, cls: "on-purple" },
-  { key: "replenishEnabled", label: "补空架", icon: RefreshCw, cls: "on-pink" },
-];
+/** 方向字典驱动：表单字段用 dir_<CODE> / chain_<CODE> 承载，旧四列仍同步下发以兼容 */
+const BUILTIN_ICONS: Record<string, any> = {
+  INBOUND: PackageOpen,
+  OUTBOUND: PackageCheck,
+  REPLENISH: RefreshCw,
+  MOVE: ArrowLeftRight,
+};
+const BUILTIN_COLORS: Record<string, string> = {
+  INBOUND: "on-orange",
+  OUTBOUND: "on-cyan",
+  REPLENISH: "on-pink",
+  MOVE: "on-purple",
+};
+
+const TASK_CARDS = computed(() => directions.value.map((d) => ({
+  key: `dir_${d.code}`,
+  label: d.displayName,
+  icon: BUILTIN_ICONS[d.code] || Workflow,
+  cls: BUILTIN_COLORS[d.code] || "on-blue",
+})));
 
 // ==================== 策略链 ====================
 
-const CHAIN_KEYS: { key: string; label: string; icon: any }[] = [
-  { key: "inboundStrategyChain", label: "入库策略链", icon: PackageOpen },
-  { key: "outboundStrategyChain", label: "出库策略链", icon: PackageCheck },
-  { key: "replenishStrategyChain", label: "补空架策略链", icon: RefreshCw },
-  { key: "moveStrategyChain", label: "移库策略链", icon: ArrowLeftRight },
-];
+const CHAIN_KEYS = computed(() => directions.value.map((d) => ({
+  key: `chain_${d.code}`,
+  label: `${d.displayName}策略链`,
+  icon: BUILTIN_ICONS[d.code] || Workflow,
+})));
+
+const flowCodes = computed(() => directions.value.map((d) => d.code));
 
 function getStrategyDisplay(name: string): string {
   const found = strategies.value.find((s) => s.name === name);
@@ -540,7 +610,14 @@ const GROUP_LABELS: Record<string, string> = {
   MOVE: "📦 移库策略",
   UNIVERSAL: "🌐 通用策略",
 };
-const GROUP_ORDER = ["INBOUND", "OUTBOUND", "REPLENISH", "MOVE", "UNIVERSAL"];
+const GROUP_ORDER = computed(() => {
+  const base = ["INBOUND", "OUTBOUND", "REPLENISH", "MOVE"];
+  const extras = new Set<string>();
+  directions.value.forEach((d) => extras.add(d.code));
+  strategies.value.forEach((s) => { if (s.taskType) extras.add(s.taskType); });
+  const tail = [...extras].filter((c) => !base.includes(c) && c !== "UNIVERSAL");
+  return [...base, ...tail, "UNIVERSAL"];
+});
 
 const paletteOpen = ref(true);
 const paletteSearch = ref("");
@@ -558,7 +635,7 @@ const groupedStrategies = computed(() => {
 const filteredGroups = computed(() => {
   const q = paletteSearch.value.toLowerCase();
   const result: { type: string; items: StrategyMeta[] }[] = [];
-  for (const type of GROUP_ORDER) {
+  for (const type of GROUP_ORDER.value) {
     const items = (groupedStrategies.value[type] || []).filter((s) => {
       if (!q) return true;
       return (s.displayName || s.name).toLowerCase().includes(q);
@@ -662,20 +739,30 @@ function setTaskLabel(taskType: string, zone: string, label: string) {
 function currentFormData(): any {
   const flowJson = JSON.stringify(flowRules);
   const labelsJson = JSON.stringify(inboundLabels);
+  const enabledDirections = directions.value
+    .filter((d) => !!form[`dir_${d.code}`])
+    .map((d) => d.code);
+  const strategyChains: Record<string, string[]> = {};
+  for (const d of directions.value) {
+    strategyChains[d.code] = [...(form[`chain_${d.code}`] || [])];
+  }
+  const legacyEnabled = (code: string) => enabledDirections.includes(code);
   return {
     sceneCode: (form.sceneCode || "").trim(),
     sceneName: (form.sceneName || "").trim(),
     description: (form.description || "").trim(),
     latentEnabled: isOn("latentEnabled"),
     carryEnabled: isOn("carryEnabled"),
-    inboundEnabled: isOn("inboundEnabled"),
-    outboundEnabled: isOn("outboundEnabled"),
-    moveEnabled: isOn("moveEnabled"),
-    replenishEnabled: isOn("replenishEnabled"),
-    inboundStrategyChain: form.inboundStrategyChain,
-    outboundStrategyChain: form.outboundStrategyChain,
-    replenishStrategyChain: form.replenishStrategyChain,
-    moveStrategyChain: form.moveStrategyChain,
+    inboundEnabled: legacyEnabled("INBOUND"),
+    outboundEnabled: legacyEnabled("OUTBOUND"),
+    moveEnabled: legacyEnabled("MOVE"),
+    replenishEnabled: legacyEnabled("REPLENISH"),
+    inboundStrategyChain: strategyChains.INBOUND || [],
+    outboundStrategyChain: strategyChains.OUTBOUND || [],
+    replenishStrategyChain: strategyChains.REPLENISH || [],
+    moveStrategyChain: strategyChains.MOVE || [],
+    enabledDirections,
+    strategyChains,
     directAisles: (form.directAisles || "").trim(),
     globalDirect: isOn("globalDirect"),
     dockStrategy: form.dockStrategy || "NORMAL",
@@ -856,7 +943,23 @@ function cancelEdit() {
 
 // ==================== 启动 ====================
 
+async function fetchDirections() {
+  try {
+    const res = await listActiveDirections();
+    if (res.success) {
+      directions.value = res.data || [];
+      ensureFlowRules();
+      if (view.value === "detail") loadSceneIntoForm();
+    } else {
+      toast("error", res.message || "加载任务方向失败");
+    }
+  } catch (e: any) {
+    toast("error", e?.message || "加载任务方向失败");
+  }
+}
+
 onMounted(() => {
+  fetchDirections();
   refreshAll();
   fetchStrategies();
   document.addEventListener("keydown", onKeydown);
@@ -1229,8 +1332,8 @@ onBeforeUnmount(() => {
           <div class="card sec" id="sec-flow" v-show="activeSec === 'sec-flow'">
             <div class="sec-head"><Map :size="16" class="sec-ic" /> 任务流向规则 <small class="muted">定义各任务类型的区域映射</small></div>
             <div class="two-col">
-              <div v-for="tt in (['INBOUND', 'OUTBOUND', 'REPLENISH', 'MOVE'] as const)" :key="tt" class="flow-rule">
-                <div class="flow-rule-title">{{ tt === 'INBOUND' ? '入库' : tt === 'OUTBOUND' ? '出库' : tt === 'REPLENISH' ? '补空架' : '移库' }} 流向</div>
+              <div v-for="tt in flowCodes" :key="tt" class="flow-rule">
+                <div class="flow-rule-title">{{ directionLabel(tt) }} 流向 <small class="muted">{{ tt }}</small></div>
                 <div class="form-row">
                   <label class="field">
                     <span class="field-lbl">源位区域</span>
@@ -1484,8 +1587,8 @@ onBeforeUnmount(() => {
             <div class="card sec summary-card" id="sec-flow" v-show="activeSec === 'sec-flow'">
               <div class="sec-head"><Map :size="16" class="sec-ic" /> 任务流向规则</div>
               <div class="flow-grid">
-                <div v-for="(tt, i) in ['INBOUND', 'OUTBOUND', 'REPLENISH', 'MOVE']" :key="tt" class="flow-card">
-                  <div class="flow-name">{{ ['入库', '出库', '补空架', '移库'][i] }}</div>
+                <div v-for="tt in flowCodes" :key="tt" class="flow-card">
+                  <div class="flow-name">{{ directionLabel(tt) }} <small class="muted">{{ tt }}</small></div>
                   <div class="sum-kv">
                     <div class="sum-row"><span class="sum-key">源位区域</span><span class="sum-val">{{ zoneText(flowRules[tt]?.sourceZones) }}</span></div>
                     <div class="sum-row"><span class="sum-key">目标区域</span><span class="sum-val">{{ zoneText(flowRules[tt]?.targetZones) }}</span></div>

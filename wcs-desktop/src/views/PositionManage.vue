@@ -51,7 +51,6 @@ const loading = ref(false);
 const offline = ref(false);
 const errorMsg = ref("");
 const positions = ref<Position[]>([]);
-const lastUpdate = ref(0);
 
 // ============ 库区类型（动态，避免新增后不显示） ============
 const zoneTypes = ref<ZoneTypeRecord[]>([]);
@@ -109,7 +108,6 @@ async function refresh() {
     });
     positions.value = data;
     offline.value = false;
-    lastUpdate.value = Date.now();
   } catch (e: any) {
     // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
     if (!offline.value) toast(e?.message || "加载库位失败", "err");

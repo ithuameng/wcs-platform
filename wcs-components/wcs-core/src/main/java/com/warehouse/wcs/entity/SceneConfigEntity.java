@@ -78,6 +78,14 @@ public class SceneConfigEntity extends BaseEntity {
      */
     private String moveStrategyChain;
 
+    // ==================== 方向可配置化 ====================
+
+    /** 启用的任务方向编码 JSON 数组 */
+    private String enabledDirections;
+
+    /** 方向编码 → 策略链 JSON Map */
+    private String strategyChains;
+
     // ==================== 直运配置 ====================
 
     /**

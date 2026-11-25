@@ -4,13 +4,12 @@ import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.task.TaskCommandService;
+import com.warehouse.wcs.service.task.TaskCreateService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * WMS 任务服务（宿主薄壳）。
@@ -29,37 +28,15 @@ public class WmsTaskService {
 
     private final TaskCommandService taskCommandService;
     private final WmsTaskTypeResolver taskTypeResolver;
-
-    /** 方向 → WMS 建单处理器（新增 WMS 可建单的方向时通过 {@link #registerDirectionHandler} 扩展） */
-    @FunctionalInterface
-    public interface WmsDirectionHandler {
-        Map<String, Object> handle(String taskNo, String fromCode, String toCode,
-                                   Integer maxHeight, int priority, TaskSource source);
-    }
-
-    private final Map<String, WmsDirectionHandler> directionHandlers = new ConcurrentHashMap<>();
-
-    /** 注册方向建单处理器（方向需已在 {@link DirectionRegistry} 注册） */
-    public void registerDirectionHandler(String directionCode, WmsDirectionHandler handler) {
-        String code = directionCode == null ? "" : directionCode.trim().toUpperCase(Locale.ROOT);
-        directionHandlers.put(code, handler);
-        log.info("[WMS-Task] 注册方向建单处理器: {}", code);
-    }
+    private final TaskCreateService taskCreateService;
 
     public WmsTaskService(TaskCommandService taskCommandService,
-                          WmsTaskTypeResolver taskTypeResolver) {
+                          WmsTaskTypeResolver taskTypeResolver,
+                          TaskCreateService taskCreateService) {
         this.taskCommandService = taskCommandService;
         this.taskTypeResolver = taskTypeResolver;
-        registerDirectionHandler(DirectionRegistry.INBOUND,
-                (taskNo, fromCode, toCode, maxHeight, priority, source) ->
-                        processInbound(taskNo, fromCode, toCode, maxHeight, priority, source));
-        registerDirectionHandler(DirectionRegistry.OUTBOUND,
-                (taskNo, fromCode, toCode, maxHeight, priority, source) ->
-                        processOutbound(taskNo, fromCode, toCode, priority, source));
-        registerDirectionHandler(DirectionRegistry.MOVE,
-                (taskNo, fromCode, toCode, maxHeight, priority, source) ->
-                        processMove(taskNo, fromCode, toCode, maxHeight, source));
-        log.debug("[WMS-Task] 薄壳初始化，编排逻辑委托 TaskCommandService");
+        this.taskCreateService = taskCreateService;
+        log.debug("[WMS-Task] 薄壳初始化，建单统一委托 TaskCreateService");
     }
 
     // ================= 任务接收 =================
@@ -109,12 +86,8 @@ public class WmsTaskService {
 
     public Map<String, Object> processDirectionTask(String directionCode, String taskNo, String fromCode,
                                                     String toCode, Integer maxHeight, int priority, TaskSource source) {
-        String code = directionCode == null ? "" : directionCode.trim().toUpperCase(Locale.ROOT);
-        WmsDirectionHandler handler = directionHandlers.get(code);
-        if (handler == null) {
-            throw new IllegalArgumentException("任务方向 " + directionCode + " 未注册 WMS 建单处理器");
-        }
-        return handler.handle(taskNo, fromCode, toCode, maxHeight, priority, source);
+        return taskCreateService.create(directionCode, taskNo, fromCode, toCode,
+                maxHeight, priority, source, false);
     }
 
     public Map<String, Object> processInbound(String taskNo, String fromCode, String toCode) {

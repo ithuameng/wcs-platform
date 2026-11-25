@@ -55,7 +55,6 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 const devices = ref<PlcDevice[]>([]);
 const variables = ref<PlcVariable[]>([]);
 const loading = ref(false);
-const lastUpdate = ref("--");
 const deviceFilter = ref("");
 
 async function loadDevices() {
@@ -102,7 +101,6 @@ async function fetchData() {
   loading.value = true;
   try {
     variables.value = await getVariables(deviceFilter.value || undefined);
-    lastUpdate.value = new Date().toLocaleTimeString();
     refreshLiveValues();
   } catch (e: any) {
     toast("error", e?.message || "加载点表失败");
@@ -716,7 +714,6 @@ const historyOption = computed(() => {
           <option v-for="t in PLC_DATA_TYPES" :key="t" :value="t">{{ t }}</option>
         </select>
         <RefreshButton :loading="loading" @click="fetchData" />
-        <span class="upd mono">SSE 实时 · {{ lastUpdate }}</span>
       </div>
 
       <div class="actions">

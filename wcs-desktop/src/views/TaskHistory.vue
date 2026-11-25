@@ -66,7 +66,6 @@ const loading = ref(false);
 const offline = ref(false);
 const errorMsg = ref("");
 const items = ref<HistoryItem[]>([]);
-const lastUpdate = ref(0);
 
 // ============ 统计 ============
 const stats = computed(() => {
@@ -104,7 +103,6 @@ async function refresh() {
     });
     items.value = res.history || [];
     offline.value = false;
-    lastUpdate.value = Date.now();
   } catch (e: any) {
     // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
     if (!offline.value) toast("error", e?.message || "加载任务历史失败");

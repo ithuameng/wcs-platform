@@ -179,7 +179,7 @@ public class SceneConfigController {
     @PostMapping("/save")
     public Map<String, Object> saveScene(@RequestBody Map<String, Object> body) {
         SceneConfig scene = fromMap(body);
-        scene = inheritCompensationIfAbsent(scene);
+        scene = inheritMissingFields(scene);
         SceneConfig saved = sceneConfigService.saveOrUpdate(scene);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
@@ -421,6 +421,8 @@ public class SceneConfigController {
         map.put("outboundStrategyChain", scene.getOutboundStrategyChain());
         map.put("replenishStrategyChain", scene.getReplenishStrategyChain());
         map.put("moveStrategyChain", scene.getMoveStrategyChain());
+        map.put("enabledDirections", scene.getEnabledDirections());
+        map.put("strategyChains", scene.getStrategyChains());
         map.put("directAisles", scene.getDirectAisles());
         map.put("globalDirect", scene.isGlobalDirect());
         map.put("dockStrategy", scene.getDockStrategy().name());
@@ -460,10 +462,12 @@ public class SceneConfigController {
                 .outboundEnabled(getBool(body, "outboundEnabled", true))
                 .moveEnabled(getBool(body, "moveEnabled", true))
                 .replenishEnabled(getBool(body, "replenishEnabled", true))
-                .inboundStrategyChain((List<String>) body.getOrDefault("inboundStrategyChain", new ArrayList<>()))
-                .outboundStrategyChain((List<String>) body.getOrDefault("outboundStrategyChain", new ArrayList<>()))
-                .replenishStrategyChain((List<String>) body.getOrDefault("replenishStrategyChain", new ArrayList<>()))
-                .moveStrategyChain((List<String>) body.getOrDefault("moveStrategyChain", new ArrayList<>()))
+                .inboundStrategyChain(parseStringList(body.get("inboundStrategyChain")))
+                .outboundStrategyChain(parseStringList(body.get("outboundStrategyChain")))
+                .replenishStrategyChain(parseStringList(body.get("replenishStrategyChain")))
+                .moveStrategyChain(parseStringList(body.get("moveStrategyChain")))
+                .enabledDirections(parseStringList(body.get("enabledDirections")))
+                .strategyChains(parseChainMap(body.get("strategyChains")))
                 .directAisles((String) body.getOrDefault("directAisles", ""))
                 .globalDirect(getBool(body, "globalDirect", false))
                 .dockStrategy(DockStrategy.fromOrDefault((String) body.get("dockStrategy")))
@@ -484,8 +488,8 @@ public class SceneConfigController {
                 .hotAisleEnabled(getBool(body, "hotAisleEnabled", false))
                 .highPriorityAisles((String) body.getOrDefault("highPriorityAisles", ""))
                 .hotAisleBoostFactor(getInt(body, "hotAisleBoostFactor", 2))
-                .taskFlowRules((String) body.getOrDefault("taskFlowRules", "{}"))
-                .inboundTaskLabels((String) body.getOrDefault("inboundTaskLabels", "{}"))
+                .taskFlowRules((String) body.get("taskFlowRules"))
+                .inboundTaskLabels((String) body.get("inboundTaskLabels"))
                 .build();
     }
 
@@ -495,13 +499,13 @@ public class SceneConfigController {
      * <p>否则 toEntity 会把 null 落成 NONE/ORIGIN——用户只是改个蓄单阈值，
      * 就顺手把自动补偿关掉了，属于静默降级。</p>
      */
-    private SceneConfig inheritCompensationIfAbsent(SceneConfig scene) {
+    private SceneConfig inheritMissingFields(SceneConfig scene) {
         if (scene.getSceneCode() == null || scene.getSceneCode().isEmpty()) {
-            return scene;
+            return fillRequiredDefaults(scene);
         }
         SceneConfig existing = sceneConfigService.getByCode(scene.getSceneCode());
         if (existing == null) {
-            return scene;
+            return fillRequiredDefaults(scene);
         }
         if (scene.getCompensationMode() == null) {
             scene = scene.toBuilder().compensationMode(existing.getCompensationMode()).build();
@@ -509,7 +513,62 @@ public class SceneConfigController {
         if (scene.getCompensationTarget() == null) {
             scene = scene.toBuilder().compensationTarget(existing.getCompensationTarget()).build();
         }
-        return scene;
+        if (scene.getTaskFlowRules() == null) {
+            scene = scene.toBuilder().taskFlowRules(existing.getTaskFlowRules()).build();
+        }
+        if (scene.getInboundTaskLabels() == null) {
+            scene = scene.toBuilder().inboundTaskLabels(existing.getInboundTaskLabels()).build();
+        }
+        if (scene.getEnabledDirections() == null || scene.getEnabledDirections().isEmpty()) {
+            scene = scene.toBuilder().enabledDirections(existing.getEnabledDirections()).build();
+        }
+        if (scene.getStrategyChains() == null || scene.getStrategyChains().isEmpty()) {
+            scene = scene.toBuilder().strategyChains(existing.getStrategyChains()).build();
+        }
+        return fillRequiredDefaults(scene);
+    }
+
+    /** 新场景或字段均缺失时，保证不可为空的 JSON 字段有合法默认值 */
+    private SceneConfig fillRequiredDefaults(SceneConfig scene) {
+        SceneConfig result = scene;
+        if (result.getTaskFlowRules() == null) {
+            result = result.toBuilder().taskFlowRules("{}").build();
+        }
+        if (result.getInboundTaskLabels() == null) {
+            result = result.toBuilder().inboundTaskLabels("{}").build();
+        }
+        if (result.getEnabledDirections() == null) {
+            result = result.toBuilder().enabledDirections(new ArrayList<>()).build();
+        }
+        if (result.getStrategyChains() == null) {
+            result = result.toBuilder().strategyChains(new LinkedHashMap<>()).build();
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> parseStringList(Object raw) {
+        if (raw == null) return null;
+        if (raw instanceof List) {
+            List<String> result = new ArrayList<>();
+            for (Object item : (List<Object>) raw) {
+                if (item != null) result.add(String.valueOf(item));
+            }
+            return result;
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, List<String>> parseChainMap(Object raw) {
+        if (raw == null) return null;
+        if (!(raw instanceof Map)) return null;
+        Map<String, List<String>> result = new LinkedHashMap<>();
+        for (Map.Entry<Object, Object> entry : ((Map<Object, Object>) raw).entrySet()) {
+            if (entry.getKey() == null) continue;
+            result.put(String.valueOf(entry.getKey()), parseStringList(entry.getValue()));
+        }
+        return result;
     }
 
     /**

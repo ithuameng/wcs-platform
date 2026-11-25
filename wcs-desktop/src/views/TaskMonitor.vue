@@ -43,7 +43,6 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 /* ================= 数据 ================= */
 const tasks = ref<TaskPlan[]>([]);
 const agvs = ref<AgvStatus[]>([]);
-const lastUpdate = ref<string>("--");
 // AGV 车队展示开关：由后端 rcs.rcs-assign 决定（false=WCS 选车显示，true=RCS 自主分配隐藏）
 const showAgvFleet = ref(true);
 const loading = ref(false);
@@ -267,7 +266,6 @@ async function refresh(silent = true) {
     // rcs-assign=true（RCS 自主分配）时 WCS 不选车，隐藏 AGV 车队面板
     showAgvFleet.value = r.rcsAssign !== true;
     backendDown.value = false;
-    lastUpdate.value = new Date().toLocaleTimeString();
   } catch (e: any) {
     // 离线：保留最后一次成功数据供只读查看；仅进入离线态时报一次错，避免轮询刷屏
     if (!backendDown.value) toast("error", e?.message || "加载任务失败");
@@ -562,7 +560,6 @@ function progressPct(t: TaskPlan) {
           v-model:interval="pollInterval"
           :intervals="[0, 1, 2, 5]"
           :loading="loading"
-          :last-update="lastUpdate"
           @refresh="refresh(false)"
         />
       </div>

@@ -31,6 +31,9 @@ public class OrchestrationContext {
     /** 源位区域编码字符串（配置驱动版本，兼容硬编码枚举） */
     private final String sourceZoneCode;
 
+    /** 目标位区域类型（用于按实际流向判断入库/出库，兼容任意自定义方向码） */
+    private final ZoneType targetZoneType;
+
     /** 任务方向：INBOUND / OUTBOUND / REPLENISH / MOVE */
     private final String taskDirection;
 
@@ -74,7 +77,39 @@ public class OrchestrationContext {
                                 Integer storageRowNo) {
         this(positionService, taskNo, sourceCode, sourceExpectState, targetCode, targetExpectState,
                 sourceZoneType, sourceZoneType != null ? sourceZoneType.getCode() : null,
-                null, null, storageAisleCode, storageRowNo);
+                null, null, null, storageAisleCode, storageRowNo);
+    }
+
+    /** 兼容旧调用：无目标区域类型，流向判断回退到方向码 */
+    public OrchestrationContext(PositionService positionService,
+                                String taskNo,
+                                String sourceCode, PositionState sourceExpectState,
+                                String targetCode, PositionState targetExpectState,
+                                ZoneType sourceZoneType,
+                                String sourceZoneCode,
+                                String taskDirection,
+                                String taskTypeLabel,
+                                String storageAisleCode,
+                                Integer storageRowNo) {
+        this(positionService, taskNo, sourceCode, sourceExpectState, targetCode, targetExpectState,
+                sourceZoneType, sourceZoneCode, null, taskDirection, taskTypeLabel,
+                storageAisleCode, storageRowNo);
+    }
+
+    /** 新调用：携带目标区域类型，支持任意方向码按实际流向分类 */
+    public OrchestrationContext(PositionService positionService,
+                                String taskNo,
+                                String sourceCode, PositionState sourceExpectState,
+                                String targetCode, PositionState targetExpectState,
+                                ZoneType sourceZoneType,
+                                ZoneType targetZoneType,
+                                String taskDirection,
+                                String taskTypeLabel,
+                                String storageAisleCode,
+                                Integer storageRowNo) {
+        this(positionService, taskNo, sourceCode, sourceExpectState, targetCode, targetExpectState,
+                sourceZoneType, sourceZoneType != null ? sourceZoneType.getCode() : null,
+                targetZoneType, taskDirection, taskTypeLabel, storageAisleCode, storageRowNo);
     }
 
     public OrchestrationContext(PositionService positionService,
@@ -83,6 +118,7 @@ public class OrchestrationContext {
                                 String targetCode, PositionState targetExpectState,
                                 ZoneType sourceZoneType,
                                 String sourceZoneCode,
+                                ZoneType targetZoneType,
                                 String taskDirection,
                                 String taskTypeLabel,
                                 String storageAisleCode,
@@ -95,6 +131,7 @@ public class OrchestrationContext {
         this.targetExpectState = targetExpectState;
         this.sourceZoneType = sourceZoneType;
         this.sourceZoneCode = sourceZoneCode;
+        this.targetZoneType = targetZoneType;
         this.taskDirection = taskDirection;
         this.taskTypeLabel = taskTypeLabel;
         this.storageAisleCode = storageAisleCode;
@@ -109,6 +146,7 @@ public class OrchestrationContext {
     public PositionState getSourceExpectState() { return sourceExpectState; }
     public ZoneType getSourceZoneType() { return sourceZoneType; }
     public String getSourceZoneCode() { return sourceZoneCode; }
+    public ZoneType getTargetZoneType() { return targetZoneType; }
     public String getTaskDirection() { return taskDirection; }
     public String getTaskTypeLabel() { return taskTypeLabel; }
     public String getTargetCode() { return targetCode; }
@@ -128,6 +166,33 @@ public class OrchestrationContext {
      */
     public boolean isOutboundDirection() {
         return "OUTBOUND".equals(taskDirection);
+    }
+
+    /**
+     * 按实际区域流向判断是否为入库类任务（缓存区/接驳位 → 存储区）。
+     *
+     * <p>自定义方向码（如 RETURN）不能被方向枚举识别，必须按源/目标区域分类，
+     * 否则策略会把退货回库误当成出库并硬编码"出库"标签。</p>
+     */
+    public boolean isInboundFlow() {
+        if (targetZoneType == ZoneType.STORAGE && sourceZoneType != ZoneType.STORAGE) {
+            return true;
+        }
+        if (sourceZoneType == ZoneType.STORAGE && targetZoneType != ZoneType.STORAGE) {
+            return false;
+        }
+        return isInboundDirection();
+    }
+
+    /** 按实际区域流向判断是否为出库类任务（存储区 → 缓存区/接驳位） */
+    public boolean isOutboundFlow() {
+        if (sourceZoneType == ZoneType.STORAGE && targetZoneType != ZoneType.STORAGE) {
+            return true;
+        }
+        if (targetZoneType == ZoneType.STORAGE && sourceZoneType != ZoneType.STORAGE) {
+            return false;
+        }
+        return isOutboundDirection();
     }
 
     // ==================== 失败原因收集 ====================

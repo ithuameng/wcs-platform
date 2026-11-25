@@ -49,27 +49,26 @@ public class DirectCarryNoRackStrategy implements OrchestrationStrategy {
         Position sourcePos = ps.getPosition(sourceCode);
         ZoneType sourceZone = sourcePos != null ? sourcePos.getZoneType() : null;
 
-        boolean isInbound = ctx.isInboundDirection();
-        // 兜底：如果没有 taskDirection，回退到 ZoneType 判断
+        // 按实际区域流向判断，自定义方向（如 RETURN）也能正确分类
+        boolean isInbound = ctx.isInboundFlow();
         if (ctx.getTaskDirection() == null) {
             isInbound = (sourceZone == ZoneType.INBOUND_BUFFER || sourceZone == ZoneType.OUTBOUND_BUFFER);
         }
+        String taskType = StrategyTaskTypeLabel.of(
+                ctx.getTaskTypeLabel(), "(直接搬运)", isInbound ? "入库" : "出库");
 
         plan.setFromCode(sourceCode);
         plan.setToCode(targetCode);
 
         PositionState sourceAfter;
         PositionState targetAfter;
+        plan.setTaskType(taskType);
         if (isInbound) {
-            // 入库：缓存区(HAS_RACK_GOODS → FREE) → STORE(FREE → HAS_RACK_GOODS)
-            // 搬运AGV取走货，源位变 FREE（不留空架）
-            String label = ctx.getTaskTypeLabel();
-            plan.setTaskType(label != null ? label + "(直接搬运)" : "入库(直接搬运)");
+            // 入库类（含余料/退货回库）：缓存区 → 存储区，源位变 FREE（不留空架）
             sourceAfter = PositionState.FREE;
             targetAfter = PositionState.HAS_RACK_GOODS;
         } else {
-            // 出库：STORE(HAS_RACK_GOODS → FREE) → OUTBOUND_BUFFER(FREE → HAS_RACK_GOODS)
-            plan.setTaskType("出库(直接搬运)");
+            // 出库类：存储区 → 缓存区
             sourceAfter = PositionState.FREE;
             targetAfter = PositionState.HAS_RACK_GOODS;
         }

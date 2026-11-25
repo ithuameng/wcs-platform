@@ -11,6 +11,7 @@ import com.warehouse.wcs.service.orchestration.OrchestrationStrategy;
 import com.warehouse.wcs.service.orchestration.StepBuilder;
 import com.warehouse.wcs.service.orchestration.StrategyCapability;
 import com.warehouse.wcs.service.orchestration.StrategyMetadata;
+import com.warehouse.wcs.service.orchestration.StrategyTaskTypeLabel;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.position.PositionService;
 import org.slf4j.Logger;
@@ -90,7 +91,7 @@ public class SignalLinkedOutboundStrategy implements OrchestrationStrategy {
     @Override
     public TaskPlan build(OrchestrationContext ctx) {
         // 策略仅支持出库方向：入库/补空架场景直接让位给策略链上的下一个策略
-        if (!ctx.isOutboundDirection()) {
+        if (!ctx.isOutboundFlow()) {
             ctx.addFailureReason("SignalLinkedOutbound",
                     "仅支持出库方向（当前方向=" + ctx.getTaskDirection() + "）");
             return null;
@@ -109,7 +110,7 @@ public class SignalLinkedOutboundStrategy implements OrchestrationStrategy {
         PositionState targetExpect = ctx.getTargetExpectState();
 
         TaskPlan plan = new TaskPlan(taskNo);
-        plan.setTaskType("出库(信号联动)");
+        plan.setTaskType(StrategyTaskTypeLabel.of(ctx.getTaskTypeLabel(), "(信号联动)", "出库"));
         plan.setFromCode(storageCode);
         plan.setToCode(outboundCode);
 

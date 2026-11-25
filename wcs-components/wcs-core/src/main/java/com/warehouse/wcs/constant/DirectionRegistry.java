@@ -1,5 +1,6 @@
 package com.warehouse.wcs.constant;
 
+import com.warehouse.wcs.entity.DirectionEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -11,25 +12,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 任务方向注册表 — 方向泛化的唯一分发依据。
+ * 任务方向注册表 — 方向分发的唯一分发依据。
  *
- * <p>替代散落各处的 switch/equals 硬编码（OpsTaskController、WmsTaskTypeResolver、
- * TaskFlowRules.getRule、OrderPoolOrchestrator、PooledOrder.isXxx 等），
- * 使新增任务方向从"改 6 处后端硬编码"降为"注册 1 条 + 提供 1 个编排实现"。</p>
- *
- * <p>内置方向在静态块注册；宿主项目可在启动早期通过 {@link #register} 追加自定义方向。
- * 所有查询方法返回不可变快照，注册表本身线程安全。</p>
- *
- * <p>注意：方向注册只解决"分发与元数据"；一个新方向要真正跑通，还需要：
- * ① taskFlowRules JSON 中添加对应方向的流向规则键；
- * ② 提供该方向的策略链存储与 {@code DirectionPlanBuilder} 编排实现；
- * ③ 如需 WMS 自动判定，置 {@code wmsResolvable=true} 并配置流向规则。</p>
+ * <p>启动早期以内置四方向兜底；{@link #loadFromDatabase(List)} 被 DirectionBootstrap
+ * 调用后，t_direction 表成为唯一来源。所有查询方法返回不可变快照。</p>
  */
 public final class DirectionRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(DirectionRegistry.class);
-
-    // ==================== 内置方向编码常量 ====================
 
     public static final String INBOUND = "INBOUND";
     public static final String OUTBOUND = "OUTBOUND";
@@ -39,37 +29,50 @@ public final class DirectionRegistry {
     private static final Map<String, TaskDirection> DIRECTIONS = new ConcurrentHashMap<>();
 
     static {
-        //                                   code        展示名      可手工建单  WMS判定  必填toCode 支持自动目标  判定优先级
-        register(new TaskDirection(INBOUND,  "入库",     true,      true,    true,      false,       10));
-        register(new TaskDirection(OUTBOUND, "出库",     true,      true,    false,     true,        20));
-        register(new TaskDirection(REPLENISH,"补空架",   false,     false,   false,     false,       30));
-        register(new TaskDirection(MOVE,     "移库",     true,      true,    true,      false,       40));
+        register(new TaskDirection(INBOUND,  "入库",     true,  true,  true,  false, 10));
+        register(new TaskDirection(OUTBOUND, "出库",     true,  true,  false, true,  20));
+        register(new TaskDirection(REPLENISH,"补空架",   false, false, false, false, 30));
+        register(new TaskDirection(MOVE,     "移库",     true,  true,  true,  false, 40));
     }
 
     private DirectionRegistry() {
     }
 
-    // ==================== 注册 ====================
+    /** 由 DB 字典整体替换内存快照；空表时保留内置兜底，避免数据库未升级时项目不可用 */
+    public static synchronized void loadFromDatabase(List<DirectionEntity> entities) {
+        if (entities == null || entities.isEmpty()) {
+            log.warn("[方向注册表] t_direction 为空，保留内置方向兜底");
+            return;
+        }
+        DIRECTIONS.clear();
+        for (DirectionEntity e : entities) {
+            if (!Boolean.TRUE.equals(e.getEnabled())) {
+                continue;
+            }
+            register(new TaskDirection(
+                    e.getCode(), e.getDisplayName(),
+                    Boolean.TRUE.equals(e.getUserCreatable()),
+                    e.getApiCreatable() == null || Boolean.TRUE.equals(e.getApiCreatable()),
+                    Boolean.TRUE.equals(e.getAutoResolvable())
+                            || Boolean.TRUE.equals(e.getWmsResolvable()),
+                    Boolean.TRUE.equals(e.getRequiresTargetCode()),
+                    Boolean.TRUE.equals(e.getSupportsAutoTarget()),
+                    DirectionAisleSource.fromOrDefault(e.getAisleSource()),
+                    Boolean.TRUE.equals(e.getSupportsDirectAisle()),
+                    e.getResolveOrder() == null ? 100 : e.getResolveOrder(),
+                    true,
+                    e.getDescription()));
+        }
+        log.info("[方向注册表] 已从数据库加载 {} 个启用方向", DIRECTIONS.size());
+    }
 
-    /**
-     * 注册（或覆盖）一个任务方向。code 会统一转为大写。
-     * 内置方向在类加载时注册，宿主项目可在启动早期追加自定义方向。
-     */
     public static synchronized void register(TaskDirection direction) {
         if (direction == null) {
             throw new IllegalArgumentException("direction 不能为 null");
         }
-        TaskDirection old = DIRECTIONS.put(direction.getCode(), direction);
-        if (old != null) {
-            log.warn("任务方向 {} 已被覆盖注册: {} → {}", direction.getCode(), old, direction);
-        } else {
-            log.info("注册任务方向: {}", direction);
-        }
+        DIRECTIONS.put(direction.getCode(), direction);
     }
 
-    // ==================== 查询 ====================
-
-    /** 按编码查找方向（忽略大小写），未注册返回 null */
     public static TaskDirection get(String code) {
         if (code == null) {
             return null;
@@ -77,30 +80,47 @@ public final class DirectionRegistry {
         return DIRECTIONS.get(code.trim().toUpperCase(Locale.ROOT));
     }
 
-    /** 方向是否已注册 */
+    /** 按编码取方向，未注册或已禁用时抛异常 */
+    public static TaskDirection require(String code) {
+        TaskDirection d = get(code);
+        if (d == null || !d.isEnabled()) {
+            throw new IllegalArgumentException("未知或已禁用的任务方向: " + code);
+        }
+        return d;
+    }
+
     public static boolean exists(String code) {
         return get(code) != null;
     }
 
-    /** 全部已注册方向（按 resolveOrder 升序的不可变快照） */
     public static synchronized List<TaskDirection> all() {
         List<TaskDirection> list = new ArrayList<>(DIRECTIONS.values());
         list.sort(Comparator.comparingInt(TaskDirection::getResolveOrder));
         return list;
     }
 
-    /** 参与 WMS 流向判定的方向（按 resolveOrder 升序） */
+    /** 参与区域自动判定的方向（按 resolveOrder 升序） */
     public static List<TaskDirection> wmsResolvable() {
         List<TaskDirection> list = new ArrayList<>();
         for (TaskDirection d : all()) {
-            if (d.isWmsResolvable()) {
+            if (d.isAutoResolvable() && d.isEnabled()) {
                 list.add(d);
             }
         }
         return list;
     }
 
-    /** 已注册方向编码快照（按 resolveOrder 升序） */
+    /** 允许通过开放接口建单的方向 */
+    public static List<TaskDirection> apiCreatable() {
+        List<TaskDirection> list = new ArrayList<>();
+        for (TaskDirection d : all()) {
+            if (d.isApiCreatable() && d.isEnabled()) {
+                list.add(d);
+            }
+        }
+        return list;
+    }
+
     public static List<String> supportedCodes() {
         List<String> codes = new ArrayList<>();
         for (TaskDirection d : all()) {
@@ -109,15 +129,6 @@ public final class DirectionRegistry {
         return codes;
     }
 
-    // ==================== 兼容历史数据的匹配 ====================
-
-    /**
-     * 将任意历史取值（方向编码或展示名，如 "INBOUND"/"入库"/"跨区补空架"）
-     * 归一化为注册表方向编码；无法识别返回 null。
-     *
-     * <p>编码精确匹配（忽略大小写）优先，其次按展示名包含匹配
-     * （兼容 PooledOrder 旧版 {@code contains("入库")} 语义与 "跨区补空架" 这类前缀变体）。</p>
-     */
     public static String normalize(String value) {
         if (value == null || value.trim().isEmpty()) {
             return null;
@@ -136,10 +147,6 @@ public final class DirectionRegistry {
         return null;
     }
 
-    /**
-     * 判断 value 是否指向指定方向（编码精确匹配或展示名包含匹配）。
-     * 替代 {@code "INBOUND".equals(x) || x.contains("入库")} 形式的硬编码。
-     */
     public static boolean matchesCode(String value, String code) {
         if (value == null || value.trim().isEmpty()) {
             return false;

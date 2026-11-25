@@ -58,7 +58,7 @@ public class NormalMoveStrategy implements OrchestrationStrategy {
         PositionState targetExpect = ctx.getTargetExpectState();
 
         TaskPlan plan = new TaskPlan(ctx.getTaskNo());
-        plan.setTaskType("移库");
+        plan.setTaskType(StrategyTaskTypeLabel.of(ctx.getTaskTypeLabel(), "", "移库"));
         plan.setFromCode(ctx.getSourceCode());
         plan.setToCode(ctx.getTargetCode());
 
