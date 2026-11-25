@@ -713,7 +713,7 @@ const historyOption = computed(() => {
           <option value="">全部类型</option>
           <option v-for="t in PLC_DATA_TYPES" :key="t" :value="t">{{ t }}</option>
         </select>
-        <RefreshButton :loading="loading" @click="fetchData" />
+        <RefreshButton variant="outline" label="刷新" :loading="loading" @click="fetchData" />
       </div>
 
       <div class="actions">
@@ -959,7 +959,7 @@ const historyOption = computed(() => {
             :class="{ active: historyRange === r.value }"
             @click="historyRange = r.value; loadHistory()"
           >{{ r.label }}</button>
-          <RefreshButton :loading="historyLoading" @click="loadHistory" />
+          <RefreshButton variant="outline" :loading="historyLoading" @click="loadHistory" />
         </div>
       </div>
 

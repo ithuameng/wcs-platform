@@ -636,7 +636,7 @@ function formatTime(t?: string | null): string {
       </div>
       <div class="filters">
         <input v-model="keyword" class="input in-search" placeholder="搜索规则编码 / 名称" />
-        <RefreshButton :loading="loading" @click="fetchData" />
+        <RefreshButton variant="outline" label="刷新" :loading="loading" @click="fetchData" />
         <button class="btn btn-primary" @click="openCreate"><Plus :size="15" /> 新增规则</button>
       </div>
     </div>
@@ -787,7 +787,7 @@ function formatTime(t?: string | null): string {
                     @click="onChartRangeChange(r.value)"
                   >{{ r.label }}</button>
                 </div>
-                <RefreshButton :loading="chartLoading" label="" @click="loadChartData(selected?.ruleCode ?? '')" />
+                <RefreshButton variant="outline" :loading="chartLoading" label="" @click="loadChartData(selected?.ruleCode ?? '')" />
               </div>
             </div>
             <div class="hist-chart-wrap">

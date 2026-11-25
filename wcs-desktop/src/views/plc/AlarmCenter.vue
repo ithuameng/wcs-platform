@@ -213,7 +213,7 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           <option v-for="(m, k) in ALARM_STATUS_META" :key="k" :value="k">{{ m.label }}</option>
         </select>
 
-        <RefreshButton :loading="loading" @click="loadAll" />
+        <RefreshButton variant="outline" label="刷新" :loading="loading" @click="loadAll" />
       </div>
     </div>
 

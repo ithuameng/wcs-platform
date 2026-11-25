@@ -107,7 +107,8 @@ public class OpsTaskController {
                     return error("任务方向 " + direction.getCode() + "（" + direction.getDisplayName()
                             + "）为系统内部任务，不支持手工创建");
                 }
-                if (direction.isRequiresTargetCode() && isEmpty(toCode)) {
+                // 支持自动分配目标位时，toCode 允许为空（与 TaskCommandService.processByDirection 一致）
+                if (direction.isRequiresTargetCode() && !direction.isSupportsAutoTarget() && isEmpty(toCode)) {
                     return error(direction.getDisplayName() + "任务缺少 toCode（目标库位）");
                 }
                 log.info("[Ops-创建任务] {} taskNo={}, from={}, to={}, maxHeight={}, priority={}",

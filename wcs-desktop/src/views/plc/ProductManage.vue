@@ -289,7 +289,7 @@ function totalDiffCount(): number {
           <option value="">全部协议</option>
           <option v-for="p in PLC_PROTOCOLS" :key="p" :value="p">{{ PLC_PROTOCOL_TEXT[p] }}</option>
         </select>
-        <RefreshButton :loading="loading" @click="fetchData" />
+        <RefreshButton variant="outline" label="刷新" :loading="loading" @click="fetchData" />
         <button class="btn btn-primary" @click="openCreate"><Plus :size="15" /> 新增产品</button>
       </div>
     </div>

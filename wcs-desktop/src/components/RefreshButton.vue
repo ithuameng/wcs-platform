@@ -18,6 +18,8 @@ const props = defineProps<{
   disabled?: boolean;
   /** 图标，默认 RefreshCw（"刷新缓存"场景可传 RotateCcw） */
   icon?: Component;
+  /** ghost = 无边框（默认）；outline = 与 RefreshControl 的 .rc-refresh 同款细边框样式 */
+  variant?: "ghost" | "outline";
 }>();
 
 const iconCmp = computed(() => props.icon ?? RefreshCw);
@@ -25,8 +27,36 @@ const emit = defineEmits<{ (e: "click"): void }>();
 </script>
 
 <template>
-  <button class="btn btn-ghost" type="button" :disabled="disabled || loading" @click="emit('click')">
-    <component :is="iconCmp" :size="14" :class="{ spin: loading }" />
+  <button
+    class="btn"
+    :class="variant === 'outline' ? 'rc-refresh-style' : 'btn-ghost'"
+    type="button"
+    :disabled="disabled || loading"
+    @click="emit('click')"
+  >
+    <component :is="iconCmp" :size="variant === 'outline' ? 15 : 14" :class="{ spin: loading }" />
     <span v-if="label">{{ label }}</span>
   </button>
 </template>
+
+<style scoped>
+/* 与 RefreshControl 的 .rc-refresh 完全同款，供不需要自动刷新下拉的页面复用 */
+.rc-refresh-style {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-weight: 400;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.rc-refresh-style:hover:not(:disabled) {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+</style>

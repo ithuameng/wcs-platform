@@ -133,6 +133,14 @@ async function handleToggle(d: Direction) {
   await fetchList();
 }
 
+/** 两个开关语义互斥：自动分配目标位 ⇒ 不再强制提供 toCode */
+function onRequireTargetChange() {
+  if (form.value.requiresTargetCode) form.value.supportsAutoTarget = false;
+}
+function onAutoTargetChange() {
+  if (form.value.supportsAutoTarget) form.value.requiresTargetCode = false;
+}
+
 function confirmDelete(d: Direction) {
   deleteTarget.value = d;
   confirmOpen.value = true;
@@ -305,11 +313,11 @@ onMounted(fetchList);
           <span class="section-label">目标位与编排</span>
           <div class="chk-group">
             <label class="chk-card" :class="{ checked: form.requiresTargetCode }">
-              <input v-model="form.requiresTargetCode" type="checkbox" />
+              <input v-model="form.requiresTargetCode" type="checkbox" @change="onRequireTargetChange" />
               <span>必须提供目标位</span>
             </label>
             <label class="chk-card" :class="{ checked: form.supportsAutoTarget }">
-              <input v-model="form.supportsAutoTarget" type="checkbox" />
+              <input v-model="form.supportsAutoTarget" type="checkbox" @change="onAutoTargetChange" />
               <span>支持自动分配目标位</span>
             </label>
             <label class="chk-card" :class="{ checked: form.supportsDirectAisle }">

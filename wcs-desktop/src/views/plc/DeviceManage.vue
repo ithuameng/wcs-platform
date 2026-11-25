@@ -376,7 +376,7 @@ async function applyGroup() {
           <option value="on">已连接</option>
           <option value="off">未连接</option>
         </select>
-        <RefreshButton :loading="loading" @click="fetchData" />
+        <RefreshButton variant="outline" label="刷新" :loading="loading" @click="fetchData" />
       </div>
 
       <div class="actions">
