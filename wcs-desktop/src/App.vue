@@ -195,8 +195,8 @@ const navGroups: NavGroup[] = [
     toneSoft: "var(--primary-soft)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
-      { key: "direction", label: "方向配置", desc: "任务方向字典与建单属性", icon: Route },
-      { key: "control", label: "系统配置", desc: "系统运行参数配置", icon: SlidersHorizontal },
+      { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
+      { key: "control", label: "系统开关", desc: "系统运行参数配置", icon: SlidersHorizontal },
     ],
   },
   {
