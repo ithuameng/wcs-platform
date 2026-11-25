@@ -187,7 +187,7 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: "场景",
+    title: "配置",
     icon: Braces,
     tab: "ops",
     tone: "var(--primary)",
@@ -195,7 +195,8 @@ const navGroups: NavGroup[] = [
     toneSoft: "var(--primary-soft)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
-      { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
+      { key: "direction", label: "方向配置", desc: "任务方向字典与建单属性", icon: Route },
+      { key: "control", label: "系统配置", desc: "系统运行参数配置", icon: SlidersHorizontal },
     ],
   },
   {
@@ -439,7 +440,6 @@ const systemUpdateBusy = ref(false);
 
 // ===== 日志查看弹框 =====
 const logViewerOpen = ref(false);
-const controlOpen = ref(false);
 
 // ===== 仿真实验室弹框 =====
 const simulationLabOpen = ref(false);
@@ -923,7 +923,7 @@ onUnmounted(() => {
         <button class="act-btn" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
           <Columns2 :size="16" />
         </button>
-        <!-- 工具下拉菜单：系统设置等 7 项收拢于此 -->
+        <!-- 工具下拉菜单：操作审计/日志下载等服务项收拢于此 -->
         <div class="tools-wrap">
           <button
             class="act-btn"
@@ -934,9 +934,6 @@ onUnmounted(() => {
             <Wrench :size="16" />
           </button>
           <div v-if="toolsMenuOpen" class="tools-menu">
-            <button class="tools-menu-item" @click="controlOpen = true; toolsMenuOpen = false">
-              <SlidersHorizontal :size="14" /><span>系统设置</span>
-            </button>
             <button class="tools-menu-item" @click="auditLogOpen = true; toolsMenuOpen = false">
               <FileSearch :size="14" /><span>操作审计</span>
             </button>
@@ -1099,9 +1096,6 @@ onUnmounted(() => {
           <ChevronDown :size="15" class="tools-chev" :class="{ up: toolsSubOpen }" />
         </button>
         <template v-if="toolsSubOpen">
-          <button class="tools-item sub" @click="controlOpen = true; mobileToolsOpen = false">
-            <SlidersHorizontal :size="15" /><span>系统设置</span>
-          </button>
           <button class="tools-item sub" @click="auditLogOpen = true; mobileToolsOpen = false">
             <FileSearch :size="15" /><span>操作审计</span>
           </button>
@@ -1247,15 +1241,6 @@ onUnmounted(() => {
         <span>日志下载</span>
       </template>
       <LogViewer />
-    </Drawer>
-
-    <!-- 系统设置抽屉（原控制面板页：运行参数开关） -->
-    <Drawer v-model:open="controlOpen" :width="720">
-      <template #title>
-        <SlidersHorizontal :size="15" />
-        <span>系统设置</span>
-      </template>
-      <ControlPanel />
     </Drawer>
 
     <!-- 仿真实验室弹框 -->
