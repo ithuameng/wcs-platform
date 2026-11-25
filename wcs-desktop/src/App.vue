@@ -875,7 +875,7 @@ onUnmounted(() => {
 
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav">
-      <div class="brand" role="button" title="回到网格视图" @click="navigateTo('grid')">
+      <div class="brand">
         <div class="logo"><WcsLogo :size="28" /></div>
         <span class="brand-sep" aria-hidden="true"></span>
         <div class="brand-txt">
@@ -1332,11 +1332,6 @@ onUnmounted(() => {
   height: 32px;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: opacity 0.15s;
-}
-.brand:hover {
-  opacity: 0.85;
 }
 .logo {
   width: 28px;
@@ -1366,10 +1361,6 @@ onUnmounted(() => {
   letter-spacing: 1.2px;
   color: var(--text-2);
   white-space: nowrap;
-  transition: color 0.15s;
-}
-.brand:hover .brand-txt strong {
-  color: var(--text);
 }
 
 /* 顶部一级 tab */
