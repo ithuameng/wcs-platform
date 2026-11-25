@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, reactive, computed, onMounted } from "vue";
 import CopyCode from "@/components/CopyCode.vue";
 import {
   RotateCcw,
@@ -13,7 +13,7 @@ import { getApiLogs } from "@/api/ops";
 import Drawer from "@/components/Drawer.vue";
 import DataTable, { type TableColumn } from "@/components/DataTable.vue";
 import Pagination from "@/components/Pagination.vue";
-import RefreshControl from "@/components/RefreshControl.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
 import { toast } from "@/composables/useToast";
 import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
 import {
@@ -29,8 +29,6 @@ const total = ref(0);
 const successCount = ref(0);
 const failCount = ref(0);
 const avgDuration = ref(0);
-/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
-const pollInterval = ref(0);
 const offline = ref(false);
 const errorMsg = ref("");
 /** 是否偏离默认筛选：控制“重置”按钮显隐 */
@@ -120,26 +118,10 @@ async function fetchData() {
 // ==================== 分页 ====================
 const { page, pageSize, paged: pagedRows, resetPage } = useClientPaging(rows, 20);
 
-// ==================== 轮询 ====================
-let timer: number | undefined;
-
-function startTimer() {
-  stopTimer();
-  if (pollInterval.value <= 0) return;
-  timer = window.setInterval(fetchData, pollInterval.value * 1000);
-}
-function stopTimer() {
-  if (timer) window.clearInterval(timer);
-  timer = undefined;
-}
-watch(pollInterval, startTimer);
-
 // ==================== 生命周期 ====================
 onMounted(() => {
   fetchData();
-  startTimer();
 });
-onBeforeUnmount(stopTimer);
 
 // ==================== 筛选操作 ====================
 function doSearch() {
@@ -308,12 +290,7 @@ function durationClass(ms: number): string {
           <RotateCcw :size="14" /> 重置
         </button>
 
-        <RefreshControl
-          v-model:interval="pollInterval"
-          :intervals="[0, 5, 10, 30]"
-          :loading="loading"
-          @refresh="doSearch"
-        />
+        <RefreshButton label="刷新" :loading="loading" @click="doSearch" />
       </div>
     </div>
 

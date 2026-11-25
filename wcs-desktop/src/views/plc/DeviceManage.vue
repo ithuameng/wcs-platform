@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import {
   Plus,
   RefreshCw,
@@ -61,20 +61,7 @@ async function fetchData() {
   }
 }
 
-// 轮询
-const polling = ref<number>(5);
-let timer: any = null;
-function startPoll() {
-  stopPoll();
-  if (polling.value <= 0) return;
-  timer = setInterval(fetchData, polling.value * 1000);
-}
-function stopPoll() {
-  if (timer) { clearInterval(timer); timer = null; }
-}
-onMounted(() => { fetchData(); startPoll(); });
-onBeforeUnmount(stopPoll);
-watch(polling, () => startPoll());
+onMounted(() => { fetchData(); });
 
 // ==================== 统计 ====================
 const stats = computed(() => {
@@ -388,12 +375,6 @@ async function applyGroup() {
           <option value="">连接状态</option>
           <option value="on">已连接</option>
           <option value="off">未连接</option>
-        </select>
-        <select v-model.number="polling" class="input sel-sm">
-          <option :value="3">3s 刷新</option>
-          <option :value="5">5s 刷新</option>
-          <option :value="10">10s 刷新</option>
-          <option :value="0">停止</option>
         </select>
         <RefreshButton :loading="loading" @click="fetchData" />
       </div>

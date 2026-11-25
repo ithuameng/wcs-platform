@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, reactive, computed, onMounted, watch } from "vue";
 import {
   Archive,
   CheckCircle2,
@@ -48,8 +48,6 @@ const STATUS_TEXT: Record<string, string> = {
 
 // ==================== 状态 ====================
 const loading = ref(false);
-/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
-const pollInterval = ref(0);
 const rows = ref<TaskExceptionItem[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -149,25 +147,9 @@ function quickStatus(status: string) {
   doSearch();
 }
 
-// ==================== 轮询 ====================
-let timer: number | undefined;
-
-function startTimer() {
-  stopTimer();
-  if (pollInterval.value <= 0) return;
-  timer = window.setInterval(fetchData, pollInterval.value * 1000);
-}
-function stopTimer() {
-  if (timer) window.clearInterval(timer);
-  timer = undefined;
-}
-watch(pollInterval, startTimer);
-
 onMounted(() => {
   fetchData();
-  startTimer();
 });
-onBeforeUnmount(stopTimer);
 
 // ==================== 处置 ====================
 async function openResolve(row: TaskExceptionItem) {
@@ -370,12 +352,7 @@ function formatTime(raw: string | null) {
         >
           <Archive :size="14" /> 批量关闭（{{ selected.length }}）
         </button>
-        <RefreshControl
-          v-model:interval="pollInterval"
-          :intervals="[0, 2, 5, 10]"
-          :loading="loading"
-          @refresh="fetchData"
-        />
+        <RefreshControl :interval="0" :show-interval="false" :loading="loading" @refresh="fetchData" />
       </div>
     </div>
 

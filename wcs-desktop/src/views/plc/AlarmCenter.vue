@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import {
   CheckCheck,
   BellRing,
@@ -76,25 +76,12 @@ async function loadAll() {
   await Promise.all([fetchActive(), fetchToday(), fetchHistory()]);
 }
 
-const polling = ref<number>(0);
-let timer: any = null;
-function startPoll() {
-  stopPoll();
-  if (polling.value <= 0) return;
-  timer = setInterval(loadAll, polling.value * 1000);
-}
-function stopPoll() {
-  if (timer) { clearInterval(timer); timer = null; }
-}
 onMounted(async () => {
   try {
     devices.value = await getDevices();
   } catch (e: any) {}
   await loadAll();
-  startPoll();
 });
-onBeforeUnmount(stopPoll);
-watch(polling, () => startPoll());
 // 筛选变化 → 回到第 1 页并重新拉取；翻页/切换每页条数 → 仅重新拉取
 watch([fDevice, fLevel, fStatus], () => {
   page.value = 1;
@@ -226,11 +213,6 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
           <option v-for="(m, k) in ALARM_STATUS_META" :key="k" :value="k">{{ m.label }}</option>
         </select>
 
-        <select v-model.number="polling" class="input sel-sm sel-poll">
-          <option :value="0">不自动刷新</option>
-          <option :value="5">5s 刷新</option>
-          <option :value="10">10s 刷新</option>
-        </select>
         <RefreshButton :loading="loading" @click="loadAll" />
       </div>
     </div>

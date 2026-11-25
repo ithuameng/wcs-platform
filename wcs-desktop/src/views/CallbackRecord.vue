@@ -65,12 +65,7 @@
         <button v-if="hasFilter" class="btn btn-ghost" @click="resetFilter">
           <RotateCcw :size="14" /> 重置
         </button>
-        <RefreshControl
-          v-model:interval="pollInterval"
-          :intervals="[0, 5, 10, 30]"
-          :loading="loading"
-          @refresh="doSearch"
-        />
+        <RefreshButton label="刷新" :loading="loading" @click="doSearch" />
       </div>
     </div>
 
@@ -211,7 +206,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
+import { ref, computed, onMounted, nextTick } from "vue";
 import { RotateCcw, Copy, FileText, RotateCw, Check, Search } from "lucide-vue-next";
 import { getCallbacks, resetCallbackRetry } from "@/api/ops";
 import type { CallbackItem, CallbackResponse } from "@/types";
@@ -219,7 +214,7 @@ import { CALLBACK_STATUS_MAP } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Pagination from "@/components/Pagination.vue";
-import RefreshControl from "@/components/RefreshControl.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useCopy } from "@/composables/useCopy";
@@ -234,8 +229,6 @@ const statusFilter = ref("");
 const startTime = ref(todayStart());
 const endTime = ref(todayEnd());
 const loading = ref(false);
-/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
-const pollInterval = ref(0);
 const offline = ref(false);
 const errorMsg = ref("");
 /** 是否偏离默认筛选：控制“重置”按钮显隐 */
@@ -407,25 +400,9 @@ function doSearch() {
   fetchData();
 }
 
-// ==================== 轮询 ====================
-let timer: number | undefined;
-
-function startTimer() {
-  stopTimer();
-  if (pollInterval.value <= 0) return;
-  timer = window.setInterval(fetchData, pollInterval.value * 1000);
-}
-function stopTimer() {
-  if (timer) window.clearInterval(timer);
-  timer = undefined;
-}
-watch(pollInterval, startTimer);
-
 onMounted(() => {
   fetchData();
-  startTimer();
 });
-onBeforeUnmount(stopTimer);
 </script>
 
 <style scoped>

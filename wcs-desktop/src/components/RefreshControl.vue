@@ -15,11 +15,14 @@ withDefaults(
     loading?: boolean;
     /** default = 页面工具栏；mini = 表头工具条 */
     size?: "default" | "mini";
+    /** false = 只显示刷新按钮（用于不需要自动刷新、但保留同款按钮样式的页面） */
+    showInterval?: boolean;
   }>(),
   {
     intervals: () => [0, 1, 2, 5],
     loading: false,
     size: "default",
+    showInterval: true,
   },
 );
 
@@ -35,7 +38,13 @@ function onIntervalChange(e: Event) {
 
 <template>
   <div class="refresh-ctl" :class="`rc-${size}`">
-    <select class="rc-select" :value="interval" title="自动刷新间隔（关闭 = 暂停）" @change="onIntervalChange">
+    <select
+      v-if="showInterval"
+      class="rc-select"
+      :value="interval"
+      title="自动刷新间隔（关闭 = 暂停）"
+      @change="onIntervalChange"
+    >
       <option v-for="s in intervals" :key="s" :value="s">
         {{ s === 0 ? "自动刷新关" : `${s}s 刷新` }}
       </option>

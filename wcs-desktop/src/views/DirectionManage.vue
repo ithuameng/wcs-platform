@@ -409,7 +409,7 @@ onMounted(fetchList);
 .fld { display: flex; flex-direction: column; gap: 5px; }
 .fld > span { font-size: 13px; font-weight: 600; color: var(--text); }
 .fld > span em { color: #ef4444; font-style: normal; margin-left: 2px; }
-.fld-row { flex-direction: row; align-items: center; justify-content: space-between; transform: translateY(8px); }
+.fld-row { flex-direction: row; align-items: center; justify-content: space-between; transform: translateY(12px); }
 .inp { height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 13px; outline: none; transition: border-color .15s, box-shadow .15s; font-family: inherit; }
 .inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08); }
 .inp::placeholder { color: var(--text-muted); }

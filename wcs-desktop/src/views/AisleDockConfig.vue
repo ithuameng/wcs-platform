@@ -40,15 +40,7 @@
         >
           <RotateCcw :size="14" /> 重置
         </button>
-        <RefreshControl
-          v-model:interval="pollInterval"
-          :intervals="[0, 10, 30]"
-          :loading="loading"
-          @refresh="loadData"
-        />
-        <button class="btn btn-ghost" :disabled="reloading" @click="reloadCache">
-          <RotateCcw :size="14" /> {{ reloading ? "刷新中…" : "刷新缓存" }}
-        </button>
+        <RefreshButton label="刷新" :loading="loading" @click="loadData" />
       </div>
     </div>
 
@@ -314,7 +306,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
+import { ref, reactive, computed, onMounted, onUnmounted } from "vue";
 import {
   RotateCcw,
   ArrowDownToLine,
@@ -328,13 +320,12 @@ import {
   getDockConfigs,
   saveDockConfig,
   deleteDockConfig,
-  reloadDockConfig,
 } from "@/api/ops";
 import type { DockDTO, AisleDockConfig } from "@/types";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useConfirm, confirm } from "@/composables/useConfirm";
-import RefreshControl from "@/components/RefreshControl.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 
@@ -342,12 +333,9 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 
 // ==================== 状态 ====================
 const loading = ref(false);
-const reloading = ref(false);
 const saving = ref(false);
 const offline = ref(false);
 const errorMsg = ref("");
-/** 自动刷新间隔（秒），0 = 关闭自动刷新 */
-const pollInterval = ref(0);
 const keyword = ref("");
 const filterType = ref("all");
 
@@ -657,18 +645,6 @@ async function doDelete() {
   }
 }
 
-async function reloadCache() {
-  reloading.value = true;
-  try {
-    await reloadDockConfig();
-    await loadData();
-  } catch {
-    toast("error", "刷新缓存失败");
-  } finally {
-    reloading.value = false;
-  }
-}
-
 // ==================== 数据加载 ====================
 async function loadDocks() {
   const res = await getAvailableDocks();
@@ -702,26 +678,10 @@ function first3(arr: string[]): string[] {
   return arr.slice(0, 3);
 }
 
-// ==================== 轮询 ====================
-let timer: number | undefined;
-
-function startTimer() {
-  stopTimer();
-  if (pollInterval.value <= 0) return;
-  timer = window.setInterval(loadData, pollInterval.value * 1000);
-}
-function stopTimer() {
-  if (timer) window.clearInterval(timer);
-  timer = undefined;
-}
-watch(pollInterval, startTimer);
-
 // ==================== 生命周期 ====================
 onMounted(() => {
   loadData();
-  startTimer();
 });
-onUnmounted(stopTimer);
 
 // Ctrl+S 保存
 function onKeydown(e: KeyboardEvent) {

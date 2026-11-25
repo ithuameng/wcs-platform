@@ -146,7 +146,7 @@ const homeItem: NavItem = { key: "home", label: "首页", desc: "系统欢迎页
 
 const navGroups: NavGroup[] = [
   {
-    title: "库位",
+    title: "仓库",
     icon: LayoutGrid,
     tab: "ops",
     tone: "var(--primary)",
@@ -155,6 +155,8 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
       { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
+      { key: "aisleDock", label: "接驳配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
+      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
   },
   {
@@ -168,18 +170,6 @@ const navGroups: NavGroup[] = [
       { key: "monitor", label: "任务监控", desc: "实时任务执行追踪", icon: Activity },
       { key: "exception", label: "异常中心", desc: "任务异常单查询与处置", icon: AlertTriangle },
       { key: "pool", label: "蓄单池", desc: "订单蓄集与批量编排", icon: Layers },
-    ],
-  },
-  {
-    title: "配置",
-    icon: SlidersHorizontal,
-    tab: "ops",
-    tone: "var(--primary)",
-    tone2: "var(--accent)",
-    toneSoft: "var(--primary-soft)",
-    items: [
-      { key: "aisleDock", label: "接驳位配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
-      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
   },
   {
