@@ -20,7 +20,6 @@ import {
   Webhook,
   Boxes,
   ArrowRightLeft,
-  Home,
   Sun,
   Moon,
   Columns2,
@@ -58,7 +57,6 @@ import Modal from "@/components/Modal.vue";
 import Drawer from "@/components/Drawer.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
-import HomePage from "@/views/Home.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
 import PositionManage from "@/views/PositionManage.vue";
 import TaskMonitor from "@/views/TaskMonitor.vue";
@@ -86,7 +84,6 @@ import LogViewer from "@/views/LogViewer.vue";
 import ExceptionCenter from "@/views/ExceptionCenter.vue";
 
 type PageKey =
-  | "home"
   | "grid"
   | "table"
   | "monitor"
@@ -108,7 +105,7 @@ type PageKey =
   | "plcDashboard"
   | "sceneManage";
 
-type TopTabKey = "home" | "ops" | "device";
+type TopTabKey = "ops" | "device";
 
 interface NavItem {
   key: PageKey;
@@ -134,15 +131,11 @@ interface TopTab {
   icon: any;
 }
 
-/** 顶部三个一级 tab */
+/** 顶部两个一级 tab */
 const topTabs: TopTab[] = [
-  { key: "home", label: "首页", icon: Home },
   { key: "ops", label: "运营", icon: Activity },
   { key: "device", label: "设备", icon: Cpu },
 ];
-
-/** 首页不属于任何侧边栏分组，单独定义供标题/面包屑/快捷键使用 */
-const homeItem: NavItem = { key: "home", label: "首页", desc: "系统欢迎页", icon: Home };
 
 const navGroups: NavGroup[] = [
   {
@@ -228,7 +221,6 @@ const navGroups: NavGroup[] = [
 ];
 
 const pages: Record<PageKey, any> = {
-  home: HomePage,
   grid: PositionGrid,
   table: PositionManage,
   monitor: TaskMonitor,
@@ -251,11 +243,10 @@ const pages: Record<PageKey, any> = {
   direction: DirectionManage,
 };
 
-const active = ref<PageKey>("home");
+const active = ref<PageKey>("grid");
 
 /** 页面 → 所属顶部 tab */
 function tabOfPage(key: PageKey): TopTabKey {
-  if (key === "home") return "home";
   for (const g of navGroups) {
     if (g.items.some(it => it.key === key)) return g.tab;
   }
@@ -264,7 +255,6 @@ function tabOfPage(key: PageKey): TopTabKey {
 
 /** 页面 → 菜单显示名 */
 function labelOfPage(key: PageKey): string {
-  if (key === "home") return homeItem.label;
   for (const g of navGroups)
     for (const it of g.items) if (it.key === key) return it.label;
   return "";
@@ -273,7 +263,7 @@ function labelOfPage(key: PageKey): string {
 const activeLabel = computed(() => labelOfPage(active.value));
 
 /** 当前顶部 tab */
-const topTab = ref<TopTabKey>("home");
+const topTab = ref<TopTabKey>("ops");
 const topTabLabel = computed(() => topTabs.find(t => t.key === topTab.value)?.label ?? "");
 
 /** 各顶部 tab 的固定默认页面：点击 tab 时始终落到该页面 */
@@ -292,8 +282,8 @@ function navigateTo(key: PageKey) {
   }
 }
 
-/** 首页功能地图跳转：复用菜单导航逻辑（自动同步顶部 tab / 分屏当前窗格） */
-function navigateFromHome(key: string) {
+/** 页面内跳转请求：复用菜单导航逻辑（自动同步顶部 tab / 分屏当前窗格） */
+function handlePageNavigate(key: string) {
   if (pages[key as PageKey]) navigateTo(key as PageKey);
 }
 
@@ -309,10 +299,6 @@ function handleClick(it: NavItem) {
 /** 切换顶部 tab：落到该 tab 的固定默认页面，默认页被隐藏时兜底到首个可见菜单项 */
 function switchTopTab(key: TopTabKey) {
   topTab.value = key;
-  if (key === "home") {
-    navigateTo("home");
-    return;
-  }
   const def = tabDefaultPage[key];
   if (def) {
     navigateTo(def);
@@ -700,7 +686,7 @@ function measureSideGlider(imm = false) {
 }
 
 watch(topTab, () => nextTick(() => {
-  // 顶栏常驻不重建 → 照常滑动；侧边栏随 tab 重建（home 无侧边栏）→ 无动画重定位
+  // 顶栏常驻不重建 → 照常滑动；侧边栏随 tab 重建 → 无动画重定位
   measureTopGlider();
   measureSideGlider(true);
 }));
@@ -713,8 +699,7 @@ watch(
 );
 
 // 容器尺寸变化（窗口缩放/折叠/字体加载）时无动画重排。
-// 按触发目标分流：只重排对应容器的高亮块——否则侧边栏卸载（切回首页）时
-// Chrome 补发的通知会把顶栏正在进行的滑动动画掐断成瞬切。
+// 按触发目标分流：只重排对应容器的高亮块，避免两者互相打断滑动动画。
 const gliderRo = new ResizeObserver((entries) => {
   for (const e of entries) {
     if (!e.target.isConnected) continue; // 元素已卸载，忽略补发通知
@@ -864,12 +849,12 @@ watch(
   { deep: true }
 );
 
-// 登录成功后固定回到首页；再次点击顶部 tab 时按固定默认页落位
+// 登录成功后固定落到网格视图；再次点击顶部 tab 时按固定默认页落位
 watch(loggedIn, (v) => {
   if (!v) return;
   splitMode.value = false;
-  active.value = "home";
-  topTab.value = "home";
+  active.value = "grid";
+  topTab.value = "ops";
 });
 
 onUnmounted(() => {
@@ -890,7 +875,7 @@ onUnmounted(() => {
 
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav">
-      <div class="brand" role="button" title="回到首页" @click="navigateTo('home')">
+      <div class="brand" role="button" title="回到网格视图" @click="navigateTo('grid')">
         <div class="logo"><WcsLogo :size="28" /></div>
         <span class="brand-sep" aria-hidden="true"></span>
         <div class="brand-txt">
@@ -1116,7 +1101,6 @@ onUnmounted(() => {
     <div class="crumbbar">
       <!-- 侧边栏折叠按钮 -->
       <button
-        v-if="topTab !== 'home'"
         class="sidebar-toggle"
         :class="{ collapsed: sidebarCollapsed }"
         :title="isMobile ? '侧边菜单' : (sidebarCollapsed ? '展开侧边菜单' : '收起侧边菜单')"
@@ -1147,9 +1131,8 @@ onUnmounted(() => {
     <div class="main-body">
       <!-- 移动端侧边抽屉遮罩 -->
       <div v-if="mobileSidebarOpen" class="drawer-mask" @click="mobileSidebarOpen = false" />
-      <!-- 侧边二级菜单（首页不显示） -->
+      <!-- 侧边二级菜单 -->
       <aside
-        v-if="topTab !== 'home'"
         ref="sidebarEl"
         class="sidebar"
         :class="{ collapsed: sidebarCollapsed, 'mobile-open': mobileSidebarOpen }"
@@ -1186,7 +1169,7 @@ onUnmounted(() => {
       <div v-if="!splitMode" class="content">
         <Transition name="page-slide" mode="out-in">
           <div :key="active" class="page-shell">
-            <component :is="pages[active]" :title="activeLabel" @navigate="navigateFromHome" />
+            <component :is="pages[active]" :title="activeLabel" @navigate="handlePageNavigate" />
           </div>
         </Transition>
       </div>
@@ -1199,7 +1182,7 @@ onUnmounted(() => {
         >
           <Transition name="page-slide" mode="out-in">
             <div :key="leftActive" class="page-shell">
-              <component :is="pages[leftActive]" :title="leftLabel" @navigate="navigateFromHome" />
+              <component :is="pages[leftActive]" :title="leftLabel" @navigate="handlePageNavigate" />
             </div>
           </Transition>
         </div>
@@ -1214,7 +1197,7 @@ onUnmounted(() => {
         >
           <Transition name="page-slide" mode="out-in">
             <div :key="rightActive" class="page-shell">
-              <component :is="pages[rightActive]" :title="rightLabel" @navigate="navigateFromHome" />
+              <component :is="pages[rightActive]" :title="rightLabel" @navigate="handlePageNavigate" />
             </div>
           </Transition>
         </div>
