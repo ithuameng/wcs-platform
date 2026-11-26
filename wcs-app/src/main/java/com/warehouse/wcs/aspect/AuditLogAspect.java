@@ -51,6 +51,7 @@ public class AuditLogAspect {
             Map.entry("Dashboard", "监控看板"),
             Map.entry("OpsTask", "任务操作"),
             Map.entry("ZoneType", "库区类型"),
+            Map.entry("LocationMapping", "库位编码映射"),
             Map.entry("AisleDockConfig", "接驳位配置"),
             Map.entry("SceneConfig", "场景配置"),
             Map.entry("OrchestrationTrace", "编排追踪"),

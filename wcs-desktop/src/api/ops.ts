@@ -19,6 +19,8 @@ import type {
   ZoneTypeRecord,
   UnownedLockCheckStatus,
   LocationLockRecord,
+  LocationCodeMapping,
+  LocationMappingImportResult,
 } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
 
@@ -316,6 +318,33 @@ export function deleteDockConfig(aisleCode: string): Promise<OpResult> {
 
 export function reloadDockConfig(): Promise<OpResult> {
   return http.post("/aisle-dock-config/reload").then((r) => r.data);
+}
+
+// ===== 库位编码映射 =====
+export function getLocationMappings(): Promise<LocationCodeMapping[]> {
+  return http.get("/ops/location-mappings/list").then(unwrap);
+}
+
+export function saveLocationMapping(payload: {
+  systemType: string;
+  externalCode: string;
+  locationCode: string;
+  enabled: boolean;
+  remark?: string;
+}): Promise<OpResult> {
+  return http.post("/ops/location-mappings/save", payload).then((r) => r.data);
+}
+
+export function deleteLocationMapping(id: number): Promise<OpResult> {
+  return http.post(`/ops/location-mappings/delete/${id}`).then((r) => r.data);
+}
+
+export function importLocationMappings(csv: string): Promise<LocationMappingImportResult> {
+  return http.post("/ops/location-mappings/import", { csv }).then((r) => r.data);
+}
+
+export function reloadLocationMappings(): Promise<OpResult> {
+  return http.post("/ops/location-mappings/reload").then((r) => r.data);
 }
 
 // ===== 仿真实验室（仅倍速 + 故障注入 + 状态） =====

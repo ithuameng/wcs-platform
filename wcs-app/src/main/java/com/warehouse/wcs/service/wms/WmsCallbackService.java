@@ -5,6 +5,7 @@ import com.warehouse.wcs.callback.ReliableCallbackService;
 import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.entity.WmsCallbackRetryEntity;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.spi.LocationCodeMappingProvider;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -25,9 +26,17 @@ import java.util.Map;
 public class WmsCallbackService {
 
     private final ReliableCallbackService reliableCallbackService;
+    private final LocationCodeMappingProvider mappingProvider;
 
-    public WmsCallbackService(ReliableCallbackService reliableCallbackService) {
+    public WmsCallbackService(ReliableCallbackService reliableCallbackService,
+                              LocationCodeMappingProvider mappingProvider) {
         this.reliableCallbackService = reliableCallbackService;
+        this.mappingProvider = mappingProvider;
+    }
+
+    /** 内部库位码 → WMS 外部编码（未配置映射时原样返回） */
+    private String toExternalCode(String locationCode) {
+        return mappingProvider.toExternalOrDefault(LocationCodeMappingProvider.SYSTEM_WMS, locationCode);
     }
 
     /** 任务状态变更时回写 WMS（仅 WMS 下发任务） */
@@ -40,8 +49,8 @@ public class WmsCallbackService {
         req.setTaskNo(plan.getTaskNo());
         req.setStatus(externalStatus);
         req.setTaskType(plan.getTaskType());
-        req.setFromCode(plan.getFromCode());
-        req.setToCode(plan.getToCode());
+        req.setFromCode(toExternalCode(plan.getFromCode()));
+        req.setToCode(toExternalCode(plan.getToCode()));
         attachProgress(req, plan, externalStatus);
         reliableCallbackService.notifyStatus(req);
     }
@@ -124,8 +133,8 @@ public class WmsCallbackService {
         req.setTaskNo(taskNo);
         req.setStatus(toExternalStatus(status));
         req.setTaskType(taskType);
-        req.setFromCode(fromCode);
-        req.setToCode(toCode);
+        req.setFromCode(toExternalCode(fromCode));
+        req.setToCode(toExternalCode(toCode));
         reliableCallbackService.notifyStatus(req);
     }
 

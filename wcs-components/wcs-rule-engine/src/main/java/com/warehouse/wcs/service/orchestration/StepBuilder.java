@@ -8,6 +8,7 @@ import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.position.PositionService;
+import com.warehouse.wcs.spi.LocationCodeMappingProvider;
 import com.warehouse.wcs.spi.RobotTagResolver;
 import com.warehouse.wcs.utils.SnowflakeIdGenerator;
 
@@ -22,6 +23,9 @@ public final class StepBuilder {
     /** robotTag 解析器（S1 品类配置化）：由组合根装配 VehicleClassRegistry；未注册时回退存量硬编码 */
     private static volatile RobotTagResolver robotTagResolver;
 
+    /** 编码映射解析器：由组合根装配 LocationMappingWiring；未注册时点位码原样下发 */
+    private static volatile LocationCodeMappingProvider locationCodeMappingProvider;
+
     private StepBuilder() {
         // 工具类，禁止实例化
     }
@@ -29,6 +33,18 @@ public final class StepBuilder {
     /** 启动时由 wcs-app 组合根调用（见 RobotTagWiring） */
     public static void setRobotTagResolver(RobotTagResolver resolver) {
         robotTagResolver = resolver;
+    }
+
+    /** 启动时由 wcs-app 组合根调用（见 LocationMappingWiring） */
+    public static void setLocationCodeMappingProvider(LocationCodeMappingProvider provider) {
+        locationCodeMappingProvider = provider;
+    }
+
+    /** 内部库位码 → RCS 点位码；未配置映射时原样返回 */
+    private static String toRcsCode(String locationCode) {
+        LocationCodeMappingProvider provider = locationCodeMappingProvider;
+        return provider != null ? provider.toExternalOrDefault(LocationCodeMappingProvider.SYSTEM_RCS, locationCode)
+                : locationCode;
     }
 
     /**
@@ -126,8 +142,8 @@ public final class StepBuilder {
         RcsTaskDto rcsTaskDto = new RcsTaskDto();
         rcsTaskDto.setBatchNumber(stepId);
         rcsTaskDto.setType(CommonConst.RCS_TYPE.TRANSPORT);
-        rcsTaskDto.setSourceCode(from);
-        rcsTaskDto.setTargetCode(to);
+        rcsTaskDto.setSourceCode(toRcsCode(from));
+        rcsTaskDto.setTargetCode(toRcsCode(to));
         if (robotId != null && !robotId.isEmpty()) {
             // 指定车：只写 robotId，不填 robotTags
             rcsTaskDto.setRobotId(robotId);
@@ -162,7 +178,7 @@ public final class StepBuilder {
         RcsTaskDto rcsTaskDto = new RcsTaskDto();
         rcsTaskDto.setBatchNumber(stepId);
         rcsTaskDto.setType(rcsType);
-        rcsTaskDto.setTargetCode(targetCode);
+        rcsTaskDto.setTargetCode(toRcsCode(targetCode));
         // 原语任务必填 robotId：不填 robotTags（与指定车语义一致，RCS 精确派发）
         rcsTaskDto.setRobotId(robotId);
         return JSONUtil.toJsonStr(rcsTaskDto);

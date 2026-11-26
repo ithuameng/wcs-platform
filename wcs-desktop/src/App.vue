@@ -84,6 +84,7 @@ import SceneManage from "@/views/scene/SceneManage.vue";
 import SystemUpdate from "@/views/SystemUpdate.vue";
 import LogViewer from "@/views/LogViewer.vue";
 import ExceptionCenter from "@/views/ExceptionCenter.vue";
+import LocationMapping from "@/views/LocationMapping.vue";
 
 type PageKey =
   | "grid"
@@ -106,7 +107,8 @@ type PageKey =
   | "plcRule"
   | "plcAlarm"
   | "plcDashboard"
-  | "sceneManage";
+  | "sceneManage"
+  | "locationMapping";
 
 type TopTabKey = "ops" | "device";
 
@@ -192,6 +194,7 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
       { key: "rcsConfig", label: "RCS 配置", desc: "RCS 实例与车辆品类", icon: Server },
+      { key: "locationMapping", label: "编码映射", desc: "外部 WMS/RCS 库位编码映射", icon: ArrowRightLeft },
       { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
       { key: "control", label: "系统开关", desc: "系统运行参数配置", icon: SlidersHorizontal },
     ],
@@ -246,6 +249,7 @@ const pages: Record<PageKey, any> = {
   sceneManage: SceneManage,
   direction: DirectionManage,
   rcsConfig: RcsConfig,
+  locationMapping: LocationMapping,
 };
 
 const active = ref<PageKey>("grid");

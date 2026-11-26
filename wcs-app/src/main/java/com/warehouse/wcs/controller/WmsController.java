@@ -4,6 +4,7 @@ import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.wms.WmsTaskService;
+import com.warehouse.wcs.spi.LocationCodeMappingProvider;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -32,43 +33,48 @@ public class WmsController {
 
     private final PositionService positionService;
     private final WmsTaskService wmsTaskService;
+    private final LocationCodeMappingProvider mappingProvider;
 
     /** 默认优先级（数值越小越优先），未传 priority 时使用 */
     private static final int DEFAULT_PRIORITY = 99;
 
     public WmsController(PositionService positionService,
-                         WmsTaskService wmsTaskService) {
+                         WmsTaskService wmsTaskService,
+                         LocationCodeMappingProvider mappingProvider) {
         this.positionService = positionService;
         this.wmsTaskService = wmsTaskService;
+        this.mappingProvider = mappingProvider;
     }
 
     // ==================== 绑定/解绑接口 ====================
 
     @PostMapping("/positions/bind-rack")
     public Map<String, Object> bindRack(@RequestBody Map<String, String> body) {
-        String positionCode = require(body, "positionCode");
+        String externalCode = require(body, "positionCode");
+        String positionCode = toInternal(externalCode);
         Position pos = positionService.bindRack(positionCode);
         if (pos == null)
-            throw new RuntimeException("绑定失败: 仓位 " + positionCode + " 不存在或状态不是 FREE");
+            throw new RuntimeException("绑定失败: 仓位 " + externalCode + " 不存在或状态不是 FREE");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
         result.put("message", "空架绑定成功");
-        result.put("positionCode", positionCode);
+        result.put("positionCode", externalCode);
         result.put("currentState", pos.getState().name());
         return result;
     }
 
     @PostMapping("/positions/bind-pallet")
     public Map<String, Object> bindPallet(@RequestBody Map<String, String> body) {
-        String positionCode = require(body, "positionCode");
+        String externalCode = require(body, "positionCode");
+        String positionCode = toInternal(externalCode);
         String palletCode = require(body, "palletCode");
         Position pos = positionService.bindPallet(positionCode, palletCode);
         if (pos == null)
-            throw new RuntimeException("绑定失败: 仓位 " + positionCode + " 不存在或状态不是 HAS_RACK");
+            throw new RuntimeException("绑定失败: 仓位 " + externalCode + " 不存在或状态不是 HAS_RACK");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
         result.put("message", "托盘绑定成功");
-        result.put("positionCode", positionCode);
+        result.put("positionCode", externalCode);
         result.put("palletCode", palletCode);
         result.put("currentState", pos.getState().name());
         return result;
@@ -76,31 +82,33 @@ public class WmsController {
 
     @PostMapping("/positions/unbind-rack")
     public Map<String, Object> unbindRack(@RequestBody Map<String, String> body) {
-        String positionCode = require(body, "positionCode");
+        String externalCode = require(body, "positionCode");
+        String positionCode = toInternal(externalCode);
         Position pos = positionService.unbindRack(positionCode);
         if (pos == null)
-            throw new RuntimeException("解绑失败: 仓位 " + positionCode + " 不存在或状态不是 HAS_RACK");
+            throw new RuntimeException("解绑失败: 仓位 " + externalCode + " 不存在或状态不是 HAS_RACK");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
         result.put("message", "空架解绑成功");
-        result.put("positionCode", positionCode);
+        result.put("positionCode", externalCode);
         result.put("currentState", pos.getState().name());
         return result;
     }
 
     @PostMapping("/positions/unbind-pallet")
     public Map<String, Object> unbindPallet(@RequestBody Map<String, String> body) {
-        String positionCode = require(body, "positionCode");
+        String externalCode = require(body, "positionCode");
+        String positionCode = toInternal(externalCode);
         String palletCode = body.get("palletCode"); // 可选
         Position pos = positionService.unbindPallet(positionCode, palletCode);
         if (pos == null)
-            throw new RuntimeException("解绑失败: 仓位 " + positionCode +
+            throw new RuntimeException("解绑失败: 仓位 " + externalCode +
                     " 不存在或状态不是 HAS_RACK_GOODS" +
                     (palletCode != null ? " 或托盘不匹配" : ""));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
         result.put("message", "托盘解绑成功");
-        result.put("positionCode", positionCode);
+        result.put("positionCode", externalCode);
         result.put("currentState", pos.getState().name());
         return result;
     }
@@ -127,47 +135,41 @@ public class WmsController {
     @PostMapping("/tasks")
     public Map<String, Object> createTask(@RequestBody Map<String, String> body) {
         String taskNo   = require(body, "taskNo");
-        String fromCode = require(body, "fromCode");
+        String fromCode = toInternal(require(body, "fromCode"));
         // toCode 可选：出库不传则系统自动分配目标
-        String toCode = body.get("toCode");
-        if (toCode != null && toCode.trim().isEmpty()) {
-            toCode = null;
-        }
-        return wmsTaskService.processTask(taskNo, fromCode, toCode, parseMaxHeight(body.get("maxHeight")),
-                parsePriority(body.get("priority")));
+        String toCode = optionalCode(body.get("toCode"));
+        return externalize(wmsTaskService.processTask(taskNo, fromCode, toCode,
+                parseMaxHeight(body.get("maxHeight")), parsePriority(body.get("priority"))));
     }
 
     @PostMapping("/tasks/inbound")
     public Map<String, Object> inboundTask(@RequestBody Map<String, String> body) {
         String taskNo    = require(body, "taskNo");
-        String fromCode  = require(body, "fromCode");
-        String toCode    = require(body, "toCode");
+        String fromCode  = toInternal(require(body, "fromCode"));
+        String toCode    = toInternal(require(body, "toCode"));
         // maxHeight 可选：入库最大堆高，未传则 null（不限制）
-        return wmsTaskService.processDirectionTask("INBOUND", taskNo, fromCode, toCode,
-                parseMaxHeight(body.get("maxHeight")), parsePriority(body.get("priority")), TaskSource.WMS);
+        return externalize(wmsTaskService.processDirectionTask("INBOUND", taskNo, fromCode, toCode,
+                parseMaxHeight(body.get("maxHeight")), parsePriority(body.get("priority")), TaskSource.WMS));
     }
 
     @PostMapping("/tasks/outbound")
     public Map<String, Object> outboundTask(@RequestBody Map<String, String> body) {
         String taskNo   = require(body, "taskNo");
-        String fromCode = require(body, "fromCode");
+        String fromCode = toInternal(require(body, "fromCode"));
         // toCode 可选：WMS 指定目标位置，不传则系统自动分配
-        String toCode = body.get("toCode");
-        if (toCode != null && toCode.trim().isEmpty()) {
-            toCode = null;
-        }
-        return wmsTaskService.processDirectionTask("OUTBOUND", taskNo, fromCode, toCode,
-                null, parsePriority(body.get("priority")), TaskSource.WMS);
+        String toCode = optionalCode(body.get("toCode"));
+        return externalize(wmsTaskService.processDirectionTask("OUTBOUND", taskNo, fromCode, toCode,
+                null, parsePriority(body.get("priority")), TaskSource.WMS));
     }
 
     @PostMapping("/tasks/move")
     public Map<String, Object> moveTask(@RequestBody Map<String, String> body) {
         String taskNo   = require(body, "taskNo");
-        String fromCode = require(body, "fromCode");
-        String toCode   = require(body, "toCode");
+        String fromCode = toInternal(require(body, "fromCode"));
+        String toCode   = toInternal(require(body, "toCode"));
         // maxHeight 可选：移库最大堆高，未传则 null
-        return wmsTaskService.processDirectionTask("MOVE", taskNo, fromCode, toCode,
-                parseMaxHeight(body.get("maxHeight")), DEFAULT_PRIORITY, TaskSource.WMS);
+        return externalize(wmsTaskService.processDirectionTask("MOVE", taskNo, fromCode, toCode,
+                parseMaxHeight(body.get("maxHeight")), DEFAULT_PRIORITY, TaskSource.WMS));
     }
 
     /**
@@ -180,10 +182,10 @@ public class WmsController {
     @PostMapping("/tasks/p2p")
     public Map<String, Object> p2pTask(@RequestBody Map<String, String> body) {
         String taskNo   = require(body, "taskNo");
-        String fromCode = require(body, "fromCode");
-        String toCode   = require(body, "toCode");
+        String fromCode = toInternal(require(body, "fromCode"));
+        String toCode   = toInternal(require(body, "toCode"));
         String robotId  = require(body, "robotId");
-        return wmsTaskService.processP2P(taskNo, fromCode, toCode, robotId);
+        return externalize(wmsTaskService.processP2P(taskNo, fromCode, toCode, robotId));
     }
 
     @PostMapping("/tasks/cancel")
@@ -193,6 +195,40 @@ public class WmsController {
     }
 
     // ==================== 工具方法 ====================
+
+    /** WMS 外部编码 → WCS 内部库位码（未配置映射时原样返回） */
+    private String toInternal(String externalCode) {
+        return mappingProvider.toInternalOrDefault(LocationCodeMappingProvider.SYSTEM_WMS, externalCode);
+    }
+
+    /** WCS 内部库位码 → WMS 外部编码（未配置映射时原样返回） */
+    private String toExternal(String locationCode) {
+        return mappingProvider.toExternalOrDefault(LocationCodeMappingProvider.SYSTEM_WMS, locationCode);
+    }
+
+    /** 可选编码字段：空串按未传处理，其余转内部码 */
+    private String optionalCode(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return null;
+        }
+        return toInternal(raw);
+    }
+
+    /** 建单响应里的 fromCode / toCode 是内部码，回给 WMS 前转回外部码 */
+    private Map<String, Object> externalize(Map<String, Object> result) {
+        if (result == null) {
+            return result;
+        }
+        Object from = result.get("fromCode");
+        if (from instanceof String && !((String) from).isEmpty()) {
+            result.put("fromCode", toExternal((String) from));
+        }
+        Object to = result.get("toCode");
+        if (to instanceof String && !((String) to).isEmpty()) {
+            result.put("toCode", toExternal((String) to));
+        }
+        return result;
+    }
 
     /** 解析可选的 maxHeight 参数，未传或为空返回 null */
     private static Integer parseMaxHeight(String raw) {

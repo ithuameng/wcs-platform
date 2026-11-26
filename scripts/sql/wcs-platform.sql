@@ -2122,3 +2122,24 @@ END
 delimiter ;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+
+-- ----------------------------
+-- Table structure for t_location_code_mapping (external WMS/RCS location code mapping)
+-- ----------------------------
+DROP TABLE IF EXISTS `t_location_code_mapping`;
+CREATE TABLE `t_location_code_mapping` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `system_type` varchar(16) NOT NULL COMMENT 'External system: WMS / RCS',
+  `external_code` varchar(64) NOT NULL COMMENT 'External location code / point code',
+  `location_code` varchar(32) NOT NULL COMMENT 'Internal t_location.location_code',
+  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'Enabled: 1 yes 0 no',
+  `remark` varchar(255) DEFAULT NULL COMMENT 'Remark',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Create time',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Update time',
+  `create_by` varchar(64) DEFAULT NULL COMMENT 'Created by',
+  `update_by` varchar(64) DEFAULT NULL COMMENT 'Updated by',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_system_external` (`system_type`, `external_code`),
+  KEY `idx_system_location` (`system_type`, `location_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Location code mapping (external WMS/RCS <-> internal)';

@@ -497,6 +497,27 @@ export type AvailableDocksResponse = Record<string, DockDTO[]>;
 
 export type AisleDockListResponse = AisleDockConfig[];
 
+// ===== 库位编码映射（产品化适配外部 WMS / RCS） =====
+export interface LocationCodeMapping {
+  id?: number;
+  systemType: string;
+  externalCode: string;
+  locationCode: string;
+  enabled?: boolean;
+  remark?: string;
+  createTime?: any;
+  updateTime?: any;
+}
+
+export interface LocationMappingImportResult {
+  success: boolean;
+  successCount?: number;
+  skipCount?: number;
+  errorCount?: number;
+  errors?: string[];
+  message?: string;
+}
+
 // ===== 系统控制 =====
 export interface ReplenishStatus {
   enabled: boolean;
