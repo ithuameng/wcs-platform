@@ -66,9 +66,6 @@
           @refresh="refresh"
         />
 
-        <button class="btn btn-ghost" @click="clearTraces">
-          <Trash2 :size="14" /> 清空记录
-        </button>
       </div>
     </div>
 
@@ -300,7 +297,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import {
-  Search, Trash2, ChevronDown,
+  Search, ChevronDown,
   CheckCircle, XCircle, Clock, Loader,
   MapPin, ArrowRight, Layers, AlertTriangle, Gauge,
   Target, X
@@ -449,22 +446,6 @@ async function fetchDetail(traceId: string) {
     const { data } = await http.get(`/orchestration/trace/detail/${traceId}`);
     if (data.success) selectedDetail.value = data.record;
   } catch (e) { /* ignore */ }
-}
-
-async function clearTraces() {
-  try {
-    const { data } = await http.post("/orchestration/trace/clear");
-    if (data?.success === false) {
-      toast("error", data.message || "清空记录失败");
-      return;
-    }
-    records.value = [];
-    selectedDetail.value = null;
-    expandedRecord.value = null;
-    toast("success", data?.message || "记录已清空");
-  } catch (e: any) {
-    toast("error", e?.message || "清空记录失败");
-  }
 }
 
 function toggleExpand(traceId: string) {

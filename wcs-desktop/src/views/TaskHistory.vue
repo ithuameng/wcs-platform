@@ -6,6 +6,7 @@ import Drawer from "@/components/Drawer.vue";
 import Pagination from "@/components/Pagination.vue";
 import FilterBar from "@/components/FilterBar.vue";
 import SearchInput from "@/components/SearchInput.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import { toast } from "@/composables/useToast";
 import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
@@ -297,6 +298,7 @@ onMounted(refresh);
       />
       <SearchInput v-model="filterTaskNo" placeholder="搜索任务号" :width="140" @search="onFilterChange" />
       <button v-if="hasFilter" class="btn-mini ghost" @click="onReset">重置</button>
+      <RefreshButton variant="outline" label="刷新" :loading="loading" @click="refresh" />
     </FilterBar>
 
 
