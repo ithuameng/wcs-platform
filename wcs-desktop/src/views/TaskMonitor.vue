@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount, reactive } from "vue";
 import CopyCode from "@/components/CopyCode.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -30,7 +30,13 @@ import {
 import type { TaskPlan, TaskStep, AgvStatus } from "@/types";
 import { STEP_STATUS_TEXT } from "@/types";
 import { getActiveScene } from "@/api/scene";
-import { listExceptions } from "@/api/exceptions";
+import {
+  listExceptions,
+  getExceptionActions,
+  resolveException,
+  type ResolveActionItem,
+  type TaskExceptionItem,
+} from "@/api/exceptions";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { toast } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
@@ -122,14 +128,21 @@ function locateTask(t: TaskPlan) {
 const exNav = useExceptionNav();
 const stepExceptionLoading = ref<string | null>(null);
 
+/** 查询该步骤对应的待处置异常单（异常上报按 stepId 幂等，stepNo 仅作旧数据兜底；接口按 id 倒序，取首个即最新） */
+async function findStepOpenException(t: TaskPlan, s: TaskStep): Promise<TaskExceptionItem | null> {
+  const result = await listExceptions({ taskNo: t.taskNo, status: "OPEN", limit: 100 });
+  return (
+    result.rows.find((e) => e.stepId === s.stepId) ??
+    result.rows.find((e) => e.stepNo === s.stepNo) ??
+    null
+  );
+}
+
 async function openStepException(t: TaskPlan, s: TaskStep) {
   if (stepExceptionLoading.value) return;
   stepExceptionLoading.value = s.stepId;
   try {
-    const result = await listExceptions({ taskNo: t.taskNo, status: "OPEN", limit: 100 });
-    // 异常上报按 stepId 幂等；stepNo 仅作旧数据兜底。接口按 id 倒序，取首个即最新
-    const match = result.rows.find((e) => e.stepId === s.stepId)
-      ?? result.rows.find((e) => e.stepNo === s.stepNo);
+    const match = await findStepOpenException(t, s);
     if (!match) {
       toast("info", "该步骤暂无待处置异常单");
       return;
@@ -140,6 +153,109 @@ async function openStepException(t: TaskPlan, s: TaskStep) {
   } finally {
     stepExceptionLoading.value = null;
   }
+}
+
+/* ========== 右键快捷处置：不跳页，直接在菜单内执行处置动作 ========== */
+const stepMenu = reactive({
+  open: false,
+  x: 0,
+  y: 0,
+  loading: false,
+  busy: null as string | null,
+  exceptionNo: "",
+  taskNo: "",
+  stepId: "",
+  actions: [] as ResolveActionItem[],
+});
+
+/** 菜单分组：处置动作在前，close（归档）单独成组并用分隔线隔开 */
+const menuActions = computed(() => ({
+  primary: stepMenu.actions.filter((a) => a.action !== "close"),
+  closing: stepMenu.actions.filter((a) => a.action === "close"),
+}));
+
+function closeStepMenu() {
+  if (!stepMenu.open) return;
+  stepMenu.open = false;
+  stepMenu.actions = [];
+  stepMenu.exceptionNo = "";
+  stepMenu.taskNo = "";
+  stepMenu.stepId = "";
+  stepMenu.busy = null;
+}
+
+async function openStepExceptionMenu(t: TaskPlan, s: TaskStep, ev: MouseEvent) {
+  // 仅异常/挂起步骤提供快捷处置，其余保留浏览器默认菜单
+  if (!(s.status === "FAILED" || s.status === "SUSPENDED")) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (stepExceptionLoading.value || stepMenu.busy) return;
+
+  // 先定位再加载：菜单即时出现并展示加载态
+  const MENU_W = 180;
+  const MENU_H = 180;
+  stepMenu.x = Math.max(4, Math.min(ev.clientX, window.innerWidth - MENU_W - 4));
+  stepMenu.y = Math.max(4, Math.min(ev.clientY, window.innerHeight - MENU_H - 4));
+  stepMenu.open = true;
+  stepMenu.loading = true;
+  stepMenu.busy = null;
+  stepMenu.actions = [];
+  stepMenu.exceptionNo = "";
+  stepMenu.taskNo = t.taskNo;
+  stepMenu.stepId = s.stepId;
+  stepExceptionLoading.value = s.stepId;
+  try {
+    const match = await findStepOpenException(t, s);
+    if (!match) {
+      toast("info", "该步骤暂无待处置异常单");
+      closeStepMenu();
+      return;
+    }
+    stepMenu.exceptionNo = match.exceptionNo;
+    stepMenu.actions = await getExceptionActions(match.exceptionNo);
+  } catch (e: any) {
+    toast("error", e?.message || "获取可用处置动作失败");
+    closeStepMenu();
+  } finally {
+    stepMenu.loading = false;
+    stepExceptionLoading.value = null;
+  }
+}
+
+async function runStepResolve(action: ResolveActionItem) {
+  // 先固化目标：确认弹窗期间菜单可能被外部点击关闭
+  const exceptionNo = stepMenu.exceptionNo;
+  if (!exceptionNo || stepMenu.busy) return;
+  const isClose = action.action === "close";
+  const ok = await confirm({
+    title: isClose ? "关闭异常单" : "执行处置动作",
+    message: isClose
+      ? `确认关闭异常单 ${exceptionNo}？（不再处置，仅归档）`
+      : `确认对 ${exceptionNo} 执行「${action.actionDesc}」？\n执行后将按所选处置方式收口该异常单。`,
+    danger: !isClose,
+    confirmText: isClose ? "关闭" : "执行",
+  });
+  if (!ok) return;
+
+  stepMenu.busy = action.action;
+  try {
+    await resolveException(exceptionNo, action.action);
+    toast("success", `已执行「${action.actionDesc}」，异常单状态已更新`);
+    closeStepMenu();
+    await refresh();
+  } catch (e: any) {
+    toast("error", e?.message || "处置失败");
+  } finally {
+    stepMenu.busy = null;
+  }
+}
+
+function onStepMenuKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape") closeStepMenu();
+}
+/** 页面任意点击/滚动/缩放时收起菜单（菜单内点击已 stop 冒泡） */
+function dismissStepMenu() {
+  if (stepMenu.open) closeStepMenu();
 }
 
 /** 已完成/已取消/已补偿收尾的任务不应再显示 */
@@ -293,6 +409,11 @@ const sceneCompensationTarget = ref<"ORIGIN" | "ABNORMAL_AREA" | null>(null);
 onMounted(() => {
   refresh(false);
   startTimer();
+  // 右键菜单的外部收起：点击任意处、滚动（捕获滚动）或窗口缩放
+  window.addEventListener("click", dismissStepMenu);
+  window.addEventListener("scroll", dismissStepMenu, true);
+  window.addEventListener("resize", dismissStepMenu);
+  window.addEventListener("keydown", onStepMenuKeydown);
   // 拉取激活场景的补偿落点配置（MANUAL 模式的推荐项），失败静默（不影响监控）
   getActiveScene()
     .then((s: any) => {
@@ -301,7 +422,13 @@ onMounted(() => {
     })
     .catch(() => { sceneCompensationTarget.value = null; });
 });
-onBeforeUnmount(stopTimer);
+onBeforeUnmount(() => {
+  stopTimer();
+  window.removeEventListener("click", dismissStepMenu);
+  window.removeEventListener("scroll", dismissStepMenu, true);
+  window.removeEventListener("resize", dismissStepMenu);
+  window.removeEventListener("keydown", onStepMenuKeydown);
+});
 
 /* ================= 操作 ================= */
 const pendingOp = ref<Set<string>>(new Set());
@@ -789,11 +916,12 @@ function progressPct(t: TaskPlan) {
                       'is-clickable': s.status === 'FAILED' || s.status === 'SUSPENDED',
                       'is-loading': stepExceptionLoading === s.stepId,
                     }"
-                    :title="s.failReason + '\n点击打开对应异常单'"
+                    :title="s.failReason + '\n左键打开异常单 · 右键快捷处置'"
                     :role="s.status === 'FAILED' || s.status === 'SUSPENDED' ? 'button' : undefined"
                     :tabindex="s.status === 'FAILED' || s.status === 'SUSPENDED' ? 0 : undefined"
                     @click.stop="(s.status === 'FAILED' || s.status === 'SUSPENDED') && openStepException(t, s)"
                     @keydown.enter.stop="(s.status === 'FAILED' || s.status === 'SUSPENDED') && openStepException(t, s)"
+                    @contextmenu="(s.status === 'FAILED' || s.status === 'SUSPENDED') && openStepExceptionMenu(t, s, $event)"
                   >
                     <AlertTriangle :size="13" /> {{ s.failReason }}
                   </span>
@@ -876,6 +1004,45 @@ function progressPct(t: TaskPlan) {
       @confirm="onOk"
       @cancel="onCancel"
     />
+
+    <!-- 失败原因右键快捷处置 -->
+    <Teleport to="body">
+      <Transition name="ctx-fade">
+        <div
+          v-if="stepMenu.open"
+          class="ctx-menu"
+          :style="{ left: stepMenu.x + 'px', top: stepMenu.y + 'px' }"
+          @click.stop
+          @contextmenu.prevent
+        >
+          <div v-if="stepMenu.loading" class="ctx-empty">加载中…</div>
+          <div v-else-if="!stepMenu.actions.length" class="ctx-empty">无可用的处置动作</div>
+          <template v-else>
+            <button
+              v-for="a in menuActions.primary"
+              :key="a.action"
+              class="ctx-item"
+              :disabled="stepMenu.busy !== null"
+              @click="runStepResolve(a)"
+            >
+              <span class="ctx-text">{{ a.actionDesc }}</span>
+              <span v-if="stepMenu.busy === a.action" class="ctx-more">执行中</span>
+            </button>
+            <div v-if="menuActions.closing.length" class="ctx-sep" />
+            <button
+              v-for="a in menuActions.closing"
+              :key="a.action"
+              class="ctx-item is-close"
+              :disabled="stepMenu.busy !== null"
+              @click="runStepResolve(a)"
+            >
+              <span class="ctx-text">{{ a.actionDesc }}</span>
+              <span v-if="stepMenu.busy === a.action" class="ctx-more">执行中</span>
+            </button>
+          </template>
+        </div>
+      </Transition>
+    </Teleport>
 
     <!-- AGV 详情弹窗 -->
     <Teleport to="body">
@@ -1822,6 +1989,77 @@ function progressPct(t: TaskPlan) {
   border-radius: var(--radius-sm);
   line-height: 1.4;
 }
+/* ===== 失败原因右键快捷处置菜单 ===== */
+.ctx-menu {
+  position: fixed;
+  z-index: 400;
+  min-width: 132px;
+  max-width: 240px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+}
+.ctx-empty {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ctx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.ctx-item:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+.ctx-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ctx-item.is-close {
+  color: var(--text-2);
+}
+.ctx-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctx-more {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--primary);
+}
+.ctx-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border);
+}
+.ctx-fade-enter-active,
+.ctx-fade-leave-active {
+  transition: opacity 0.1s ease, transform 0.1s ease;
+}
+.ctx-fade-enter-from,
+.ctx-fade-leave-to {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
 /* 语义徽章统一走全局 style.css 的 .badge / .badge-*（含 1px 同色描边） */
 /* ===== 移动端适配 ===== */
 @media (max-width: 900px) {
