@@ -1249,6 +1249,55 @@ const layers = computed(() => {
   return [...s].sort((a, b) => a - b);
 });
 
+// ===== 层切换滑动高亮：与菜单 glider 同款 back-out 微回弹（cubic-bezier 0.34,1.45,0.64,1） =====
+// 按钮自身的底色交给浮动 glider：切层时高亮块从旧层滑到新层并轻微回弹，不再瞬切。
+const layerSegEl = ref<HTMLElement | null>(null);
+const layerGliderEl = ref<HTMLElement | null>(null);
+const layerGlider = reactive({ x: 0, y: 0, w: 0, h: 0, on: false });
+const layerGliderStyle = computed(() => ({
+  transform: `translate(${layerGlider.x}px, ${layerGlider.y}px)`,
+  width: `${layerGlider.w}px`,
+  height: `${layerGlider.h}px`,
+  opacity: layerGlider.on ? "1" : "0",
+}));
+
+/** imm=true 跳过滑动直接落位（首次定位 / 容器尺寸或按钮数量变化） */
+function measureLayerGlider(imm = false) {
+  const container = layerSegEl.value;
+  const gliderEl = layerGliderEl.value;
+  if (!container || !gliderEl) {
+    layerGlider.on = false;
+    return;
+  }
+  const item = container.querySelector<HTMLElement>(".seg-btn.on");
+  if (!item) {
+    layerGlider.on = false;
+    return;
+  }
+  const cr = container.getBoundingClientRect();
+  const ir = item.getBoundingClientRect();
+  if (!ir.width || !ir.height) {
+    layerGlider.on = false;
+    return;
+  }
+  layerGlider.x = ir.left - cr.left;
+  layerGlider.y = ir.top - cr.top;
+  layerGlider.w = ir.width;
+  layerGlider.h = ir.height;
+  layerGlider.on = true;
+  if (imm) {
+    gliderEl.style.transition = "none";
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => { gliderEl.style.transition = ""; }),
+    );
+  }
+}
+
+watch(layer, () => nextTick(() => measureLayerGlider()));
+watch(layers, () => nextTick(() => measureLayerGlider(true)), { immediate: true });
+
+let layerGliderRo: ResizeObserver | null = null;
+
 // 统计口径 = 全部库位（跨所有层），层级切换只影响网格渲染，不改统计数字
 const stats = computed(() => {
   const c: Record<string, number> = { total: 0 };
@@ -1394,9 +1443,14 @@ onMounted(() => {
   loadAgv();
   startTimer();
   document.addEventListener("keydown", onKeydown);
+  if (typeof ResizeObserver !== "undefined" && layerSegEl.value) {
+    layerGliderRo = new ResizeObserver(() => measureLayerGlider(true));
+    layerGliderRo.observe(layerSegEl.value);
+  }
 });
 onBeforeUnmount(() => {
   stopTimer();
+  layerGliderRo?.disconnect();
   if (changeTimer) window.clearTimeout(changeTimer);
   if (resizeRaf) cancelAnimationFrame(resizeRaf);
   closeCtxSubmenu();
@@ -1432,7 +1486,8 @@ onBeforeUnmount(() => {
     <div class="tools">
       <SearchInput v-model="search" placeholder="搜索库位编码 / 托盘码" :width="170" />
 
-      <div class="layer-seg">
+      <div ref="layerSegEl" class="layer-seg">
+        <i ref="layerGliderEl" class="seg-glider" :style="layerGliderStyle" aria-hidden="true"></i>
         <Layers3 :size="15" class="seg-ico" />
         <button
           v-for="l in layers.length ? layers : [1, 2, 3, 4]"
@@ -2300,6 +2355,7 @@ onBeforeUnmount(() => {
 }
 
 .layer-seg {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -2308,11 +2364,32 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
   padding: 2px;
 }
+/* 与 App.vue 的 .nav-glider 同款：back-out 约 8% 过冲，滑动到新层并轻微回弹 */
+.seg-glider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  transition:
+    transform 0.32s cubic-bezier(0.34, 1.45, 0.64, 1),
+    width 0.32s cubic-bezier(0.34, 1.45, 0.64, 1),
+    height 0.26s cubic-bezier(0.34, 1.45, 0.64, 1),
+    opacity 0.12s ease;
+  will-change: transform, width, height;
+}
 .seg-ico {
+  position: relative;
+  z-index: 1;
   color: var(--text-muted);
   margin: 0 4px 0 2px;
 }
 .seg-btn {
+  position: relative;
+  z-index: 1;
   border: none;
   background: transparent;
   padding: 4px 9px;
@@ -2321,15 +2398,17 @@ onBeforeUnmount(() => {
   font-weight: 600;
   color: var(--text-2);
   cursor: pointer;
-  transition: all 0.14s;
+  transition: color 0.14s;
 }
 .seg-btn:hover {
   color: var(--text);
 }
-.seg-btn.on {
-  background: var(--surface);
+.seg-btn.on,
+.seg-btn.on:hover {
   color: var(--primary-600);
-  box-shadow: var(--shadow-sm);
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg-glider { transition: none; }
 }
 
 .mock-tip {
