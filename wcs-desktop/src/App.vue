@@ -48,6 +48,7 @@ import {
   Loader2,
   Wrench,
   ChevronDown,
+  Server,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
@@ -68,6 +69,7 @@ import CallbackRecord from "@/views/CallbackRecord.vue";
 import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import DirectionManage from "@/views/DirectionManage.vue";
+import RcsConfig from "@/views/RcsConfig.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
 import AuditLog from "@/views/AuditLog.vue";
@@ -96,6 +98,7 @@ type PageKey =
   | "aisleDock"
   | "zoneType"
   | "direction"
+  | "rcsConfig"
   | "trace"
   | "plcDevice"
   | "plcVariable"
@@ -188,6 +191,7 @@ const navGroups: NavGroup[] = [
     toneSoft: "var(--primary-soft)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
+      { key: "rcsConfig", label: "RCS 配置", desc: "RCS 实例与车辆品类", icon: Server },
       { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
       { key: "control", label: "系统开关", desc: "系统运行参数配置", icon: SlidersHorizontal },
     ],
@@ -241,6 +245,7 @@ const pages: Record<PageKey, any> = {
   plcDashboard: PlcDashboard,
   sceneManage: SceneManage,
   direction: DirectionManage,
+  rcsConfig: RcsConfig,
 };
 
 const active = ref<PageKey>("grid");

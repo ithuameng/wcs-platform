@@ -18,7 +18,10 @@ import com.warehouse.wcs.service.task.step.StepRuntime;
 import com.warehouse.wcs.service.task.step.ValidateHandler;
 import com.warehouse.wcs.service.task.step.signal.SignalWaitManager;
 import com.warehouse.wcs.spi.AgvDriver;
+import com.warehouse.wcs.spi.RcsInstance;
+import com.warehouse.wcs.spi.RcsRouter;
 import com.warehouse.wcs.utils.SnowflakeIdGenerator;
+import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -66,6 +69,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     private final RetryPolicy retryPolicy;
     /** 延迟重试调度：退避在独立线程池里等，绝不阻塞回调线程 */
     private final StepRetryScheduler retryScheduler;
+    /** RCS 路由器（多 RCS：按 step 品类解析实例，用于补偿/取消下发到正确实例；无实现时返回 null） */
+    private final ObjectProvider<RcsRouter> rcsRouterProvider;
 
     /** S2 双路径开关：true=按 kind 分发到 StepRuntime 插件；false=本类老路径（原逻辑不动） */
     @org.springframework.beans.factory.annotation.Value("${feature.step-runtime.enabled:false}")
@@ -117,7 +122,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                         StepRetryScheduler retryScheduler,
                         ValidateHandler validateHandler,
                         LockHandler lockHandler,
-                        DispatchHandler dispatchHandler) {
+                        DispatchHandler dispatchHandler,
+                        ObjectProvider<RcsRouter> rcsRouterProvider) {
         this.positionService = positionService;
         this.agvTaskQueue = agvTaskQueue;
         this.taskPlanStore = taskPlanStore;
@@ -129,6 +135,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         this.dispatchGate = dispatchGate;
         this.retryPolicy = retryPolicy;
         this.retryScheduler = retryScheduler;
+        this.rcsRouterProvider = rcsRouterProvider;
 
         // 硬编码注册顺序，不搞动态加载
         List<StepHandler> chain = new ArrayList<>(3);
@@ -316,7 +323,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             return;
         }
         step.setAgvReleased(true);
-        if (agvTaskQueue.isRcsAssign()) {
+        if (agvTaskQueue.isRcsAssign(step.getVehicleClass())) {
             agvTaskQueue.onAgvIdleForClass(step.getVehicleClass(), step.getTaskNo());
         } else {
             // TODO RCS接收状态控制-恢复：中止路径（失败/取消/补偿收口）车辆停在"暂停接收"状态，
@@ -326,6 +333,22 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 agvTaskQueue.releaseTaskLock(step.getVehicleClass(), step.getTaskNo());
             }
             agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
+        }
+    }
+
+    /**
+     * 按 step 品类路由目标 RCS 实例（多 RCS）；无路由器实现时返回 null（调用方回落默认实例）。
+     */
+    private RcsInstance resolveRcsInstance(TaskStep step) {
+        RcsRouter router = rcsRouterProvider != null ? rcsRouterProvider.getIfAvailable() : null;
+        if (router == null || step == null) {
+            return null;
+        }
+        try {
+            return router.resolve(step.getVehicleClass());
+        } catch (Exception e) {
+            log.warn("RCS 实例路由失败，回落默认实例: {}", e.getMessage());
+            return null;
         }
     }
 
@@ -340,7 +363,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
      * rcs-assign=true 直通模式完全不受影响。</p>
      */
     private void releaseAgvOnStepDone(TaskStep step) {
-        if (agvTaskQueue.isTaskLevelLock()) {
+        // 多 RCS：自主选车品类直通，不受任务级锁影响（任务锁粒度暂为全局，见类注释）
+        if (agvTaskQueue.isTaskLevelLock() && !agvTaskQueue.isRcsAssign(step.getVehicleClass())) {
             TaskStep nextSame = findNextVehicleStepOfSameClass(step);
             if (nextSame != null) {
                 String pinned = nextSame.getAssignedAgvId();
@@ -916,13 +940,14 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         compStep.setAgvCommandId(compStep.getStepId());
         compStep.setAgvStatus(0);
 
-        if (!agvDriver.isEnabled()) {
+        RcsInstance compTarget = resolveRcsInstance(compStep);
+        if (!agvDriver.isEnabled(compTarget)) {
             log.info("[补偿] AgvDriver未启用，直接按送达处理: cmdId={}", compStep.getStepId());
             onCompensationCallback(compStep, originStep, 4, null);
             return;
         }
         try {
-            String result = agvDriver.dispatchTask(compStep.getRequestData());
+            String result = agvDriver.dispatchTask(compTarget, compStep.getRequestData());
             compStep.setResponseData(result);
             cn.hutool.json.JSONObject resp = cn.hutool.json.JSONUtil.parseObj(result);
             Integer code = resp.getInt("code");
@@ -1388,10 +1413,11 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             log.info("取消RCS执行中步骤: batchNumber={}, stepNo=#{}, type={}",
                     batchNumber, step.getStepNo(), typeDesc(step));
 
-            if (agvDriver.isEnabled() && step.getAgvCommandId() != null) {
+            RcsInstance cancelTarget = resolveRcsInstance(step);
+            if (agvDriver.isEnabled(cancelTarget) && step.getAgvCommandId() != null) {
                 boolean cancelResult;
                 try {
-                    cancelResult = agvDriver.cancelTask(batchNumber);
+                    cancelResult = agvDriver.cancelTask(cancelTarget, batchNumber);
                     log.info("AgvDriver取消响应: batchNumber={}, result={}", batchNumber, cancelResult);
                 } catch (Exception e) {
                     log.error("AGV取消请求失败 batchNumber={}, 拒绝取消: {}", batchNumber, e.getMessage());

@@ -1,0 +1,1162 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from "vue";
+import {
+  Plus, Edit, Trash2, Server, Boxes, Route, RefreshCw, RotateCcw,
+  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Info,
+} from "lucide-vue-next";
+import Drawer from "@/components/Drawer.vue";
+import ConfirmModal from "@/components/ConfirmModal.vue";
+import EmptyState from "@/components/EmptyState.vue";
+import { toast } from "@/composables/useToast";
+import {
+  getRcsOverview, listRcsInstances, saveRcsInstance, deleteRcsInstance, testRcsInstance,
+  listVehicleClasses, saveVehicleClass, deleteVehicleClass, reloadRcsConfig,
+} from "@/api/rcsConfig";
+import type {
+  RcsInstanceConfig, RcsVehicleClassConfig, RcsRoutingItem, RcsRuntimeInstance, RcsAdapterInfo,
+} from "@/api/rcsConfig";
+
+type TabKey = "instances" | "classes" | "routing";
+
+const tab = ref<TabKey>("instances");
+const loading = ref(false);
+const reloading = ref(false);
+
+const instances = ref<RcsInstanceConfig[]>([]);
+const classes = ref<RcsVehicleClassConfig[]>([]);
+const routing = ref<RcsRoutingItem[]>([]);
+const runtimeInstances = ref<RcsRuntimeInstance[]>([]);
+const adapters = ref<RcsAdapterInfo[]>([]);
+const globalEnabled = ref(false);
+const search = ref("");
+
+/** 运行期实例 key 集合（标注"已生效/待生效"） */
+const runtimeKeys = computed(() => new Set(runtimeInstances.value.map((r) => r.key)));
+
+async function fetchAll() {
+  loading.value = true;
+  try {
+    const [inst, cls, ov] = await Promise.all([
+      listRcsInstances(), listVehicleClasses(), getRcsOverview(),
+    ]);
+    instances.value = inst || [];
+    classes.value = cls || [];
+    globalEnabled.value = !!ov.globalEnabled;
+    runtimeInstances.value = ov.instances || [];
+    adapters.value = ov.adapters || [];
+    routing.value = ov.routing || [];
+  } catch (e: any) {
+    toast("error", e?.message || "加载 RCS 配置失败");
+  } finally {
+    loading.value = false;
+  }
+}
+
+const stats = computed(() => {
+  const instOn = instances.value.filter((i) => i.enabled !== false).length;
+  const clsOn = classes.value.filter((c) => c.enabled !== false).length;
+  const misrouted = routing.value.filter(
+    (r) => r.enabled && (!r.resolvedInstance || r.resolvedEnabled === false)
+  ).length;
+  return { inst: instances.value.length, instOn, cls: classes.value.length, clsOn, misrouted };
+});
+
+const filteredInstances = computed(() => {
+  const s = search.value.trim().toLowerCase();
+  if (!s) return instances.value;
+  return instances.value.filter(
+    (i) => i.instanceKey.toLowerCase().includes(s) || (i.instanceName || "").toLowerCase().includes(s)
+  );
+});
+const filteredClasses = computed(() => {
+  const s = search.value.trim().toLowerCase();
+  if (!s) return classes.value;
+  return classes.value.filter(
+    (c) => c.classCode.toLowerCase().includes(s) || (c.className || "").toLowerCase().includes(s)
+  );
+});
+const filteredRouting = computed(() => {
+  const s = search.value.trim().toLowerCase();
+  if (!s) return routing.value;
+  return routing.value.filter(
+    (r) => r.classCode.toLowerCase().includes(s) || (r.className || "").toLowerCase().includes(s)
+  );
+});
+
+const hasData = computed(() => instances.value.length + classes.value.length > 0);
+const hasFilter = computed(() => !!search.value.trim());
+
+function switchTab(t: TabKey) {
+  tab.value = t;
+  search.value = "";
+}
+
+/** 新建实例的默认适配器：优先内置 legacy，其次当前环境首个已注册适配器 */
+function defaultAdapter() {
+  const builtin = adapters.value.find((a) => a.builtin);
+  if (builtin) return builtin.adapter;
+  return adapters.value[0]?.adapter || "legacy";
+}
+
+/** 当前运行环境是否注册了该适配器标识（未注册会在下发时回落 legacy） */
+function adapterRegistered(key?: string | null) {
+  // 后端未返回适配器清单（旧版本）：不做未注册告警，避免满屏误报
+  if (!adapters.value.length) return true;
+  const k = (key || "").trim().toLowerCase() || "legacy";
+  return adapters.value.some((a) => a.adapter.toLowerCase() === k);
+}
+
+// ===== 实例表单 =====
+const instDrawerOpen = ref(false);
+const instEdit = ref<RcsInstanceConfig>({} as RcsInstanceConfig);
+const instIsNew = ref(false);
+const instSaving = ref(false);
+const instError = ref("");
+const testing = ref(false);
+
+function newInstance() {
+  instIsNew.value = true;
+  instEdit.value = {
+    instanceKey: "", instanceName: "", adapter: defaultAdapter(), ip: "", port: 18888,
+    timeoutMs: 3000, addOrderUrl: "/api/robot/order", cancelOrderUrl: "/api/robot/order/cancel",
+    callbackPath: "/api/rcs/callback", rcsAssign: true, enabled: true, sortNo: 0, remark: "",
+  };
+  instError.value = "";
+  instDrawerOpen.value = true;
+}
+
+function editInstance(i: RcsInstanceConfig) {
+  instIsNew.value = false;
+  instEdit.value = { ...i };
+  instError.value = "";
+  instDrawerOpen.value = true;
+}
+
+async function saveInstance() {
+  instError.value = "";
+  const f = instEdit.value;
+  if (!f.instanceKey?.trim()) { instError.value = "实例 key 不能为空"; return; }
+  if (!f.ip?.trim()) { instError.value = "RCS 地址不能为空"; return; }
+  if (f.port == null || f.port <= 0) { instError.value = "端口无效"; return; }
+  instSaving.value = true;
+  try {
+    const res = await saveRcsInstance(f);
+    if (res.success) {
+      toast("success", res.message || "保存成功");
+      instDrawerOpen.value = false;
+      await fetchAll();
+    } else { instError.value = res.message || "保存失败"; }
+  } catch (e: any) { instError.value = e?.message || "请求失败"; }
+  finally { instSaving.value = false; }
+}
+
+async function testConnection() {
+  const f = instEdit.value;
+  if (!f.ip?.trim() || !f.port) { toast("error", "请先填写地址与端口"); return; }
+  testing.value = true;
+  try {
+    const res = await testRcsInstance(f);
+    if (res.success) toast("success", res.message || "连接成功");
+    else toast("error", res.message || "连接失败");
+  } catch (e: any) { toast("error", e?.message || "测试失败"); }
+  finally { testing.value = false; }
+}
+
+// ===== 品类表单 =====
+const clsDrawerOpen = ref(false);
+const clsEdit = ref<RcsVehicleClassConfig>({} as RcsVehicleClassConfig);
+const clsIsNew = ref(false);
+const clsSaving = ref(false);
+const clsError = ref("");
+
+/** 可选实例 key（含默认 default） */
+const instanceKeyOptions = computed(() => {
+  const keys = instances.value.map((i) => i.instanceKey);
+  if (!keys.includes("default")) keys.unshift("default");
+  return keys;
+});
+
+function newClass() {
+  clsIsNew.value = true;
+  clsEdit.value = {
+    classCode: "", className: "", robotTag: "", rcsInstance: "default",
+    areaLimit: "", enabled: true, sortNo: 0, remark: "",
+  };
+  clsError.value = "";
+  clsDrawerOpen.value = true;
+}
+
+function editClass(c: RcsVehicleClassConfig) {
+  clsIsNew.value = false;
+  clsEdit.value = { ...c, rcsInstance: c.rcsInstance || "default" };
+  clsError.value = "";
+  clsDrawerOpen.value = true;
+}
+
+async function saveClass() {
+  clsError.value = "";
+  const f = clsEdit.value;
+  if (!f.classCode?.trim()) { clsError.value = "品类编码不能为空"; return; }
+  clsSaving.value = true;
+  try {
+    const res = await saveVehicleClass(f);
+    if (res.success) {
+      toast("success", res.message || "保存成功");
+      clsDrawerOpen.value = false;
+      await fetchAll();
+    } else { clsError.value = res.message || "保存失败"; }
+  } catch (e: any) { clsError.value = e?.message || "请求失败"; }
+  finally { clsSaving.value = false; }
+}
+
+// ===== 删除 =====
+const delKind = ref<"instance" | "class">("instance");
+const delKey = ref("");
+const delName = ref("");
+const confirmOpen = ref(false);
+const deleting = ref(false);
+
+function confirmDeleteInstance(i: RcsInstanceConfig) {
+  delKind.value = "instance";
+  delKey.value = i.instanceKey;
+  delName.value = i.instanceName || i.instanceKey;
+  confirmOpen.value = true;
+}
+function confirmDeleteClass(c: RcsVehicleClassConfig) {
+  delKind.value = "class";
+  delKey.value = c.classCode;
+  delName.value = c.className || c.classCode;
+  confirmOpen.value = true;
+}
+async function handleDelete() {
+  deleting.value = true;
+  try {
+    const res = delKind.value === "instance"
+      ? await deleteRcsInstance(delKey.value)
+      : await deleteVehicleClass(delKey.value);
+    if (res.success) {
+      toast("success", res.message || "已删除");
+      confirmOpen.value = false;
+      await fetchAll();
+    } else { toast("error", res.message || "删除失败"); }
+  } catch (e: any) { toast("error", e?.message || "删除失败"); }
+  finally { deleting.value = false; }
+}
+
+// ===== 重载 =====
+async function handleReload() {
+  reloading.value = true;
+  try {
+    const res = await reloadRcsConfig();
+    if (res.success) {
+      toast("success", res.message || "已重载到内存");
+      await fetchAll();
+    } else { toast("error", res.message || "重载失败"); }
+  } catch (e: any) { toast("error", e?.message || "重载失败"); }
+  finally { reloading.value = false; }
+}
+
+// ===== 展示辅助 =====
+function addr(i: RcsInstanceConfig) {
+  return i.ip ? `${i.ip}:${i.port ?? ""}` : "—";
+}
+function isRuntime(key: string) {
+  return runtimeKeys.value.has(key);
+}
+function routerStatus(r: RcsRoutingItem): { cls: string; text: string } {
+  if (!r.enabled) return { cls: "off", text: "品类停用" };
+  if (!r.resolvedInstance) return { cls: "warn", text: "未解析" };
+  if (!r.resolvedEnabled) return { cls: "warn", text: "实例停用" };
+  return { cls: "on", text: "路由正常" };
+}
+
+onMounted(fetchAll);
+</script>
+
+<template>
+  <div class="rc-page">
+    <!-- ========== 顶部：统计 + 操作 ========== -->
+    <div class="head card">
+      <div class="stats">
+        <div class="stat" :class="globalEnabled ? 's-on' : 's-off'">
+          <span class="num">{{ globalEnabled ? "ON" : "OFF" }}</span>
+          <span class="lbl">RCS 全局开关</span>
+        </div>
+        <div class="stat">
+          <span class="num">{{ stats.inst }}</span>
+          <span class="lbl">RCS 实例</span>
+        </div>
+        <div class="stat s-on">
+          <span class="num">{{ stats.instOn }}</span>
+          <span class="lbl">实例已启用</span>
+        </div>
+        <div class="stat">
+          <span class="num">{{ stats.cls }}</span>
+          <span class="lbl">车辆品类</span>
+        </div>
+        <div v-if="stats.misrouted" class="stat s-warn">
+          <span class="num">{{ stats.misrouted }}</span>
+          <span class="lbl">路由异常</span>
+        </div>
+      </div>
+
+      <div class="filters">
+        <div class="tabs">
+          <button class="tab" :class="{ on: tab === 'instances' }" @click="switchTab('instances')">
+            <Server :size="14" /> RCS 实例
+          </button>
+          <button class="tab" :class="{ on: tab === 'classes' }" @click="switchTab('classes')">
+            <Boxes :size="14" /> 车辆品类
+          </button>
+          <button class="tab" :class="{ on: tab === 'routing' }" @click="switchTab('routing')">
+            <Route :size="14" /> 路由解析
+          </button>
+        </div>
+        <div class="search">
+          <Search :size="15" />
+          <input v-model="search" class="input" placeholder="搜索 key / 名称" />
+        </div>
+        <button v-if="hasFilter" class="btn btn-ghost" @click="search = ''">
+          <RotateCcw :size="14" /> 重置
+        </button>
+        <button class="btn btn-ghost" :disabled="loading" title="仅重新拉取列表（不重载内存）" @click="fetchAll">
+          <RefreshCw :size="14" :class="{ spin: loading }" /> 刷新
+        </button>
+        <button class="btn btn-ghost reload-btn" :disabled="reloading" title="把数据库配置重载到内存，无需重启后端" @click="handleReload">
+          <RotateCw :size="14" :class="{ spin: reloading }" /> 重载到内存
+        </button>
+        <button v-if="tab === 'instances'" class="btn btn-primary" @click="newInstance">
+          <Plus :size="14" /> 新建实例
+        </button>
+        <button v-else-if="tab === 'classes'" class="btn btn-primary" @click="newClass">
+          <Plus :size="14" /> 新建品类
+        </button>
+      </div>
+    </div>
+
+    <div class="hint">
+      <Info :size="14" />
+      <span>配置权威在数据库，保存/删除只写库；需点「重载到内存」或重启后端后生效。</span>
+    </div>
+
+    <!-- ========== 表格 ========== -->
+    <div class="tbl-wrap">
+      <div v-if="loading && !hasData" class="center-msg">
+        <div class="spinner" />
+        <p>加载中...</p>
+      </div>
+
+      <!-- RCS 实例：空状态 -->
+      <EmptyState v-else-if="tab === 'instances' && !instances.length" title="暂无 RCS 实例" />
+      <EmptyState v-else-if="tab === 'instances' && !filteredInstances.length" title="未找到匹配的实例">
+        <button class="btn btn-ghost" @click="search = ''">清除筛选</button>
+      </EmptyState>
+
+      <!-- RCS 实例 -->
+      <table v-else-if="tab === 'instances'" class="data-tbl">
+        <thead>
+          <tr>
+            <th class="col-key">实例 Key</th>
+            <th class="col-name">名称</th>
+            <th class="col-addr">地址</th>
+            <th class="col-adapter">适配器</th>
+            <th class="col-assign">选车模式</th>
+            <th class="col-timeout">超时</th>
+            <th class="col-on">启用</th>
+            <th class="col-runtime">内存</th>
+            <th class="col-act">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="i in filteredInstances" :key="i.instanceKey" :class="{ off: i.enabled === false }">
+            <td class="col-key">
+              <code class="kcode">{{ i.instanceKey }}</code>
+              <span v-if="i.instanceKey === 'default'" class="default-tag">兜底</span>
+            </td>
+            <td class="col-name">{{ i.instanceName || "—" }}</td>
+            <td class="col-addr"><span class="mono">{{ addr(i) }}</span></td>
+            <td class="col-adapter">
+              <span
+                class="adapter-badge"
+                :class="{ 'adapter-badge-warn': !adapterRegistered(i.adapter) }"
+                :title="adapterRegistered(i.adapter) ? '' : '本环境未注册该适配器，下发时将回落 legacy 驱动'"
+              >{{ i.adapter || "legacy" }}</span>
+            </td>
+            <td class="col-assign">
+              <span class="mode-badge" :class="i.rcsAssign ? 'rcs' : 'wcs'">
+                {{ i.rcsAssign ? "RCS 自主" : "WCS 指定" }}
+              </span>
+            </td>
+            <td class="col-timeout"><span class="mono">{{ i.timeoutMs ?? "—" }} ms</span></td>
+            <td class="col-on">
+              <span class="on-badge" :class="i.enabled !== false ? 'on' : 'off'">
+                {{ i.enabled !== false ? "启用" : "禁用" }}
+              </span>
+            </td>
+            <td class="col-runtime">
+              <span v-if="isRuntime(i.instanceKey)" class="rt-badge on"><Wifi :size="12" /> 已生效</span>
+              <span v-else class="rt-badge off" title="需重载或重启后生效"><WifiOff :size="12" /> 待生效</span>
+            </td>
+            <td class="col-act">
+              <div class="act-row">
+                <button class="ico-btn edit" title="编辑" @click="editInstance(i)"><Edit :size="14" /></button>
+                <button class="ico-btn del" title="删除" :disabled="i.instanceKey === 'default'" @click="confirmDeleteInstance(i)">
+                  <Trash2 :size="14" />
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- 车辆品类：空状态 -->
+      <EmptyState v-else-if="tab === 'classes' && !classes.length" title="暂无车辆品类" />
+      <EmptyState v-else-if="tab === 'classes' && !filteredClasses.length" title="未找到匹配的品类">
+        <button class="btn btn-ghost" @click="search = ''">清除筛选</button>
+      </EmptyState>
+
+      <!-- 车辆品类 -->
+      <table v-else-if="tab === 'classes'" class="data-tbl">
+        <thead>
+          <tr>
+            <th class="col-code">品类编码</th>
+            <th class="col-name">品类名称</th>
+            <th class="col-tag">机器人标签</th>
+            <th class="col-instance">所属实例</th>
+            <th class="col-area">区域限制</th>
+            <th class="col-on">启用</th>
+            <th class="col-act">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="c in filteredClasses" :key="c.classCode" :class="{ off: c.enabled === false }">
+            <td class="col-code"><code class="kcode">{{ c.classCode }}</code></td>
+            <td class="col-name">{{ c.className || "—" }}</td>
+            <td class="col-tag"><span class="mono">{{ c.robotTag || "—" }}</span></td>
+            <td class="col-instance"><span class="inst-link">{{ c.rcsInstance || "default" }}</span></td>
+            <td class="col-area">{{ c.areaLimit || "—" }}</td>
+            <td class="col-on">
+              <span class="on-badge" :class="c.enabled !== false ? 'on' : 'off'">
+                {{ c.enabled !== false ? "启用" : "禁用" }}
+              </span>
+            </td>
+            <td class="col-act">
+              <div class="act-row">
+                <button class="ico-btn edit" title="编辑" @click="editClass(c)"><Edit :size="14" /></button>
+                <button class="ico-btn del" title="删除" @click="confirmDeleteClass(c)"><Trash2 :size="14" /></button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- 路由解析：空状态 -->
+      <EmptyState v-else-if="!filteredRouting.length && !search" title="暂无车辆品类，无法解析路由" />
+      <EmptyState v-else-if="!filteredRouting.length" title="未找到匹配的路由">
+        <button class="btn btn-ghost" @click="search = ''">清除筛选</button>
+      </EmptyState>
+
+      <!-- 路由解析 -->
+      <table v-else class="data-tbl">
+        <thead>
+          <tr>
+            <th class="col-code">品类编码</th>
+            <th class="col-name">品类名称</th>
+            <th class="col-tag">机器人标签</th>
+            <th class="col-on">品类启用</th>
+            <th class="col-instance">配置实例</th>
+            <th class="col-instance">解析实例</th>
+            <th class="col-assign">选车模式</th>
+            <th class="col-status">状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in filteredRouting" :key="r.classCode">
+            <td class="col-code"><code class="kcode">{{ r.classCode }}</code></td>
+            <td class="col-name">{{ r.className || "—" }}</td>
+            <td class="col-tag"><span class="mono">{{ r.robotTag || "—" }}</span></td>
+            <td class="col-on">
+              <span class="on-badge" :class="r.enabled ? 'on' : 'off'">{{ r.enabled ? "启用" : "禁用" }}</span>
+            </td>
+            <td class="col-instance"><span class="dim">{{ r.configuredInstance || "default" }}</span></td>
+            <td class="col-instance"><span class="inst-link resolved">{{ r.resolvedInstance || "—" }}</span></td>
+            <td class="col-assign">
+              <span class="mode-badge" :class="r.resolvedAssign ? 'rcs' : 'wcs'">
+                {{ r.resolvedAssign ? "RCS 自主" : "WCS 指定" }}
+              </span>
+            </td>
+            <td class="col-status">
+              <span class="rt-badge" :class="routerStatus(r).cls">
+                <CheckCircle2 v-if="routerStatus(r).cls === 'on'" :size="12" />
+                <XCircle v-else-if="routerStatus(r).cls === 'warn'" :size="12" />
+                {{ routerStatus(r).text }}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ========== 实例编辑抽屉 ========== -->
+    <Drawer v-model:open="instDrawerOpen" width="520">
+      <template #title>
+        <div class="drawer-title-wrap">
+          <Server :size="18" />
+          <span>{{ instIsNew ? "新建 RCS 实例" : "编辑 RCS 实例" }}</span>
+        </div>
+      </template>
+      <div class="form">
+        <div class="form-row">
+          <label class="fld flex-1">
+            <span>实例 Key <em>*</em></span>
+            <input v-model="instEdit.instanceKey" class="inp" placeholder="如 default / rcs-01" :disabled="!instIsNew" />
+            <small class="fld-tip">路由用的唯一键，default 为兜底实例</small>
+          </label>
+          <label class="fld flex-1">
+            <span>实例名称</span>
+            <input v-model="instEdit.instanceName" class="inp" placeholder="如 一号 RCS" />
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label class="fld flex-1">
+            <span>适配器</span>
+            <select v-model="instEdit.adapter" class="inp">
+              <option v-for="a in adapters" :key="a.adapter" :value="a.adapter">
+                {{ a.adapter }}{{ a.builtin ? "（内置 HTTP 老协议）" : "（" + a.driver + "）" }}{{ a.enabled ? "" : " · 未启用" }}
+              </option>
+              <option v-if="!adapters.length" value="legacy">legacy（内置 HTTP 老协议）</option>
+              <option v-if="instEdit.adapter && !adapterRegistered(instEdit.adapter)" :value="instEdit.adapter">
+                {{ instEdit.adapter }}（本环境未注册，将回落 legacy）
+              </option>
+            </select>
+            <small class="fld-tip">协议由后端驱动实现，新增厂商驱动后自动出现在此列表</small>
+          </label>
+          <label class="fld flex-1">
+            <span>超时（ms）</span>
+            <input v-model.number="instEdit.timeoutMs" class="inp" type="number" placeholder="3000" />
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label class="fld flex-1">
+            <span>RCS 地址 <em>*</em></span>
+            <input v-model="instEdit.ip" class="inp" placeholder="如 127.0.0.1" />
+          </label>
+          <label class="fld flex-1">
+            <span>端口 <em>*</em></span>
+            <input v-model.number="instEdit.port" class="inp" type="number" placeholder="18888" />
+          </label>
+        </div>
+
+        <label class="fld">
+          <span>下单接口 URL</span>
+          <input v-model="instEdit.addOrderUrl" class="inp mono-inp" placeholder="/api/robot/order" />
+        </label>
+        <label class="fld">
+          <span>取消接口 URL</span>
+          <input v-model="instEdit.cancelOrderUrl" class="inp mono-inp" placeholder="/api/robot/order/cancel" />
+        </label>
+        <label class="fld">
+          <span>回调路径</span>
+          <input v-model="instEdit.callbackPath" class="inp mono-inp" placeholder="/api/rcs/callback" />
+        </label>
+
+        <div class="form-row">
+          <label class="fld fld-row flex-1">
+            <span>RCS 自主选车</span>
+            <label class="tgl">
+              <input type="checkbox" v-model="instEdit.rcsAssign" />
+              <span class="tgl-knob" />
+            </label>
+          </label>
+          <label class="fld fld-row flex-1">
+            <span>启用实例</span>
+            <label class="tgl">
+              <input type="checkbox" v-model="instEdit.enabled" />
+              <span class="tgl-knob" />
+            </label>
+          </label>
+        </div>
+
+        <label class="fld">
+          <span>备注</span>
+          <textarea v-model="instEdit.remark" class="inp ta" rows="2" placeholder="可选"></textarea>
+        </label>
+
+        <div v-if="instError" class="form-err"><XCircle :size="14" /> {{ instError }}</div>
+        <div class="form-acts">
+          <button class="btn btn-ghost" @click="instDrawerOpen = false">取消</button>
+          <button class="btn btn-ghost" :disabled="testing" @click="testConnection">
+            <RotateCw v-if="testing" :size="14" class="spin" />
+            <Wifi v-else :size="14" /> 测试连接
+          </button>
+          <button class="btn btn-primary" :disabled="instSaving" @click="saveInstance">
+            <CheckCircle2 v-if="!instSaving" :size="15" />
+            {{ instSaving ? "保存中..." : "保存" }}
+          </button>
+        </div>
+      </div>
+    </Drawer>
+
+    <!-- ========== 品类编辑抽屉 ========== -->
+    <Drawer v-model:open="clsDrawerOpen" width="480">
+      <template #title>
+        <div class="drawer-title-wrap">
+          <Boxes :size="18" />
+          <span>{{ clsIsNew ? "新建车辆品类" : "编辑车辆品类" }}</span>
+        </div>
+      </template>
+      <div class="form">
+        <div class="form-row">
+          <label class="fld flex-1">
+            <span>品类编码 <em>*</em></span>
+            <input v-model="clsEdit.classCode" class="inp" placeholder="如 CARRY / LATENT" :disabled="!clsIsNew" />
+          </label>
+          <label class="fld flex-1">
+            <span>品类名称</span>
+            <input v-model="clsEdit.className" class="inp" placeholder="如 载货车型" />
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label class="fld flex-1">
+            <span>机器人标签 robotTag</span>
+            <input v-model="clsEdit.robotTag" class="inp mono-inp" placeholder="如 1 / 2" />
+            <small class="fld-tip">下发给 RCS 的类型标签</small>
+          </label>
+          <label class="fld flex-1">
+            <span>所属 RCS 实例</span>
+            <select v-model="clsEdit.rcsInstance" class="inp">
+              <option v-for="k in instanceKeyOptions" :key="k" :value="k">{{ k }}</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="fld">
+          <span>区域限制</span>
+          <input v-model="clsEdit.areaLimit" class="inp" placeholder="可选，如 A1,A2" />
+        </label>
+
+        <div class="form-row">
+          <label class="fld fld-row flex-1">
+            <span>启用</span>
+            <label class="tgl">
+              <input type="checkbox" v-model="clsEdit.enabled" />
+              <span class="tgl-knob" />
+            </label>
+          </label>
+          <label class="fld flex-1">
+            <span>排序权重</span>
+            <input v-model.number="clsEdit.sortNo" class="inp" type="number" placeholder="0" />
+          </label>
+        </div>
+
+        <label class="fld">
+          <span>备注</span>
+          <textarea v-model="clsEdit.remark" class="inp ta" rows="2" placeholder="可选"></textarea>
+        </label>
+
+        <div v-if="clsError" class="form-err"><XCircle :size="14" /> {{ clsError }}</div>
+        <div class="form-acts">
+          <button class="btn btn-ghost" @click="clsDrawerOpen = false">取消</button>
+          <button class="btn btn-primary" :disabled="clsSaving" @click="saveClass">
+            <CheckCircle2 v-if="!clsSaving" :size="15" />
+            {{ clsSaving ? "保存中..." : "保存" }}
+          </button>
+        </div>
+      </div>
+    </Drawer>
+
+    <!-- 删除确认 -->
+    <ConfirmModal
+      :open="confirmOpen"
+      title="确认删除"
+      :message="delKind === 'instance'
+        ? `确定删除 RCS 实例「${delName}」吗？挂载该实例的品类将回落到 default。`
+        : `确定删除车辆品类「${delName}」吗？此操作不可撤销。`"
+      danger
+      :busy="deleting"
+      @confirm="handleDelete"
+      @cancel="confirmOpen = false"
+    />
+  </div>
+</template>
+
+<style scoped>
+/* ==================== 页面容器 ==================== */
+.rc-page {
+  padding: 0;
+  margin-top: 1px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  gap: 14px;
+}
+
+/* ==================== 顶栏：统计 + 操作 ==================== */
+.head {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stats {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 96px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.stat .num {
+  font-size: 19px;
+  font-weight: 600;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  line-height: 1.15;
+}
+.stat .lbl {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.stat.s-on .num { color: var(--success); }
+.stat.s-off .num { color: var(--text-muted); }
+.stat.s-warn .num { color: var(--warning); }
+
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* 分段 tab */
+.tabs {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all .15s;
+  white-space: nowrap;
+}
+.tab:hover:not(.on) { color: var(--text); }
+.tab.on {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search .input {
+  padding-left: 32px;
+  width: 220px;
+}
+
+.reload-btn { color: var(--primary); }
+
+/* 说明条 */
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--info, var(--primary)) 30%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--info, var(--primary)) 8%, transparent);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.hint svg { color: var(--info, var(--primary)); flex-shrink: 0; }
+
+/* ==================== 表格 ==================== */
+.tbl-wrap {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.tbl-wrap:has(.center-msg),
+.tbl-wrap:has(.empty-state) {
+  display: flex;
+  flex-direction: column;
+}
+.tbl-wrap > .empty-state { flex: 1; }
+.data-tbl {
+  width: 100%;
+  min-width: 960px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.data-tbl thead { position: sticky; top: 0; z-index: 2; }
+.data-tbl th {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  text-align: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.data-tbl td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  text-align: center;
+  vertical-align: middle;
+}
+.data-tbl tbody tr:hover { background: var(--surface-2); }
+.data-tbl tbody tr.off { opacity: .55; }
+.data-tbl tbody tr.off:hover { opacity: .7; }
+
+.col-key     { min-width: 130px; }
+.col-code    { min-width: 120px; }
+.col-name    { min-width: 120px; }
+.col-addr    { min-width: 150px; }
+.col-adapter { min-width: 90px; }
+.col-assign  { min-width: 100px; }
+.col-timeout { min-width: 90px; }
+.col-on      { min-width: 76px; }
+.col-runtime { min-width: 96px; }
+.col-instance{ min-width: 110px; }
+.col-area    { min-width: 100px; }
+.col-status  { min-width: 110px; }
+.col-act     { min-width: 92px; }
+
+.kcode {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.7;
+  background: var(--primary-soft);
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  border-radius: var(--radius-sm);
+  color: var(--primary-600);
+  font-weight: 500;
+}
+.default-tag {
+  margin-left: 6px;
+  font-size: 10.5px;
+  padding: 0 5px;
+  line-height: 1.6;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-muted);
+}
+.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.dim { color: var(--text-muted); }
+
+.adapter-badge {
+  display: inline-flex;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+/* 适配器未在本环境注册：下发会回落 legacy，给醒目提示 */
+.adapter-badge-warn {
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  color: var(--warning);
+  border: 1px solid color-mix(in srgb, var(--warning) 34%, transparent);
+}
+.mode-badge {
+  display: inline-flex;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mode-badge.rcs {
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+  color: var(--success);
+}
+.mode-badge.wcs {
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+  color: var(--warning);
+}
+
+.on-badge {
+  display: inline-flex;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.on-badge.on {
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+  color: var(--success);
+}
+.on-badge.off {
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  border-color: color-mix(in srgb, var(--text-muted) 26%, transparent);
+  color: var(--text-muted);
+}
+
+.rt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rt-badge.on {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+  color: var(--primary);
+}
+.rt-badge.off {
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  border-color: color-mix(in srgb, var(--text-muted) 26%, transparent);
+  color: var(--text-muted);
+}
+.rt-badge.warn {
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+  color: var(--warning);
+}
+
+.inst-link {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+.inst-link.resolved { color: var(--primary); font-weight: 600; }
+
+.act-row { display: flex; gap: 6px; justify-content: center; }
+.ico-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: all .15s;
+}
+.ico-btn:disabled { opacity: .35; cursor: not-allowed; }
+.ico-btn.edit:hover:not(:disabled) {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.ico-btn.del:hover:not(:disabled) {
+  color: #ef4444;
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+[data-theme="dark"] .ico-btn.del:hover:not(:disabled) {
+  color: #f87171;
+  border-color: #f87171;
+  background: rgba(248, 113, 113, .12);
+}
+
+.center-msg {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 20px;
+  color: var(--text-muted);
+}
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: rc-spin .6s linear infinite;
+}
+.spin { animation: rc-spin .8s linear infinite; }
+@keyframes rc-spin { to { transform: rotate(360deg); } }
+
+/* ==================== 按钮 ==================== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all .15s;
+  font-family: inherit;
+}
+.btn:hover { background: var(--surface-3); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, .2);
+}
+.btn-primary:hover:not(:disabled) { opacity: .92; box-shadow: 0 2px 8px rgba(37, 99, 235, .25); }
+.btn-ghost { border-color: transparent; color: var(--text-2); }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+
+/* ==================== 抽屉表单 ==================== */
+.drawer-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--primary);
+}
+.form { display: flex; flex-direction: column; gap: 16px; }
+.form-row { display: flex; gap: 14px; }
+.form-row .flex-1 { flex: 1; min-width: 0; }
+.fld { display: flex; flex-direction: column; gap: 5px; }
+.fld > span { font-size: 13px; font-weight: 600; color: var(--text); }
+.fld > span em { color: #ef4444; font-style: normal; margin-left: 2px; }
+.fld-tip { font-size: 11px; color: var(--text-muted); }
+.fld-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  transform: translateY(12px);
+}
+.inp {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+  font-family: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+.inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .08); }
+.inp:disabled { opacity: .65; cursor: not-allowed; background: var(--surface-2); }
+.inp::placeholder { color: var(--text-muted); }
+.mono-inp { font-family: var(--mono); font-size: 12.5px; }
+.ta { height: auto; padding: 8px 12px; resize: vertical; }
+
+.tgl { position: relative; display: inline-block; width: 44px; height: 24px; cursor: pointer; }
+.tgl input { display: none; }
+.tgl-knob {
+  position: absolute; inset: 0;
+  border-radius: 14px;
+  background: #d1d5db;
+  transition: background .2s;
+}
+.tgl-knob::after {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
+  transition: transform .2s;
+}
+.tgl input:checked + .tgl-knob { background: var(--primary); }
+.tgl input:checked + .tgl-knob::after { transform: translateX(20px); }
+[data-theme="dark"] .tgl-knob { background: #374151; }
+[data-theme="dark"] .tgl-knob::after { background: #94a3b8; }
+
+.form-err {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+[data-theme="dark"] .form-err {
+  background: rgba(248, 113, 113, .10);
+  color: #f87171;
+  border-color: rgba(248, 113, 113, .25);
+}
+.form-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* ==================== 响应式 ==================== */
+@media (max-width: 768px) {
+  .form-row { flex-direction: column; }
+  .search .input { width: 150px; }
+  .filters { gap: 8px; }
+}
+</style>
+

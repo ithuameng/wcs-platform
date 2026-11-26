@@ -1,0 +1,63 @@
+package com.warehouse.wcs.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
+
+/**
+ * RCS 实例配置实体 — 映射 t_rcs_instance 表。
+ *
+ * <p>取代原 {@code application.yml} 的 {@code rcs.*} 与 {@code rcs.instances.*}：
+ * 实例地址、接口路径、超时、选车模式、回调路径全部入库，由配置页
+ * （{@code /api/rcs-config}）可视化维护。</p>
+ *
+ * <p>{@code instanceKey} 即路由 key：车辆品类的 {@code rcs_instance} 指向它；
+ * 未指向任何实例时统一回落 {@code default} 实例。</p>
+ */
+@Data
+@TableName("t_rcs_instance")
+public class RcsInstanceEntity extends BaseEntity {
+
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    /** 实例唯一键（如 default / vendor-a），即原 rcs.instances.<key> 的 key */
+    private String instanceKey;
+
+    /** 实例显示名（页面展示用） */
+    private String instanceName;
+
+    /** 适配器类型标识：legacy=内置 HTTP 老协议；后续厂商各注册自己的值 */
+    private String adapter;
+
+    /** RCS 地址主机 */
+    private String ip;
+
+    /** RCS 地址端口 */
+    private Integer port;
+
+    /** 下单接口路径（含 token 等查询串，保持与存量一致） */
+    private String addOrderUrl;
+
+    /** 取消接口路径（含 token 等查询串） */
+    private String cancelOrderUrl;
+
+    /** HTTP 超时（ms） */
+    private Integer timeoutMs;
+
+    /** 实例软开关（false=跳过真实 HTTP 下发） */
+    private Boolean enabled;
+
+    /** 该实例是否由 RCS 自主选车（true=不注入 robotId） */
+    private Boolean rcsAssign;
+
+    /** 该实例回调路径（每实例独立回调，缺省 /rcsTaskResultBack） */
+    private String callbackPath;
+
+    /** 备注（现场可读） */
+    private String remark;
+
+    /** 排序权重（页面列表顺序） */
+    private Integer sortNo;
+}

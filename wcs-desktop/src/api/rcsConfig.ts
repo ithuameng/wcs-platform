@@ -1,0 +1,143 @@
+import http, { unwrap } from "./http";
+
+/**
+ * RCS 配置 API（实例 + 车辆品类）。
+ *
+ * 后端：`RcsConfigController`，路径前缀 `/api/rcs-config`（http 的 baseURL 已含 /api）。
+ * 配置权威在数据库；保存/删除只写库，需重启后端或调用 `reloadRcsConfig()` 生效。
+ */
+
+/** RCS 实例配置（页面表单口径，与 t_rcs_instance 一一对应） */
+export interface RcsInstanceConfig {
+  id?: number | null;
+  /** 实例唯一键（路由 key），default 为兜底实例 */
+  instanceKey: string;
+  instanceName?: string | null;
+  /** 适配器类型：legacy=内置 HTTP 老协议 */
+  adapter?: string | null;
+  ip?: string | null;
+  port?: number | null;
+  addOrderUrl?: string | null;
+  cancelOrderUrl?: string | null;
+  timeoutMs?: number | null;
+  /** 实例软开关 */
+  enabled?: boolean | null;
+  /** 选车模式：true=RCS 自主选车（不注入 robotId） */
+  rcsAssign?: boolean | null;
+  callbackPath?: string | null;
+  remark?: string | null;
+  sortNo?: number | null;
+}
+
+/** 运行期实例（/overview.instances 与 /runtime-instances 返回的 RcsInstance SPI 形态） */
+export interface RcsRuntimeInstance {
+  key: string;
+  adapter?: string;
+  ip?: string;
+  port?: number;
+  enabled?: boolean;
+  rcsAssign?: boolean;
+  callbackPath?: string;
+}
+
+/** 车辆品类配置（页面表单口径，与 t_rcs_vehicle_class 一一对应） */
+export interface RcsVehicleClassConfig {
+  id?: number | null;
+  classCode: string;
+  className?: string | null;
+  robotTag?: string | null;
+  enabled?: boolean | null;
+  areaLimit?: string | null;
+  /** 所属 RCS 实例 key；空=default */
+  rcsInstance?: string | null;
+  remark?: string | null;
+  sortNo?: number | null;
+}
+
+/** 品类 → 实例 的运行期解析结果 */
+export interface RcsRoutingItem {
+  classCode: string;
+  className?: string | null;
+  enabled: boolean;
+  robotTag?: string | null;
+  configuredInstance?: string | null;
+  resolvedInstance?: string | null;
+  resolvedAssign?: boolean;
+  resolvedEnabled?: boolean;
+}
+
+/** 已注册的 AGV 驱动适配器（协议标识 → 实现类），由后端 RcsDriverDispatcher 提供 */
+export interface RcsAdapterInfo {
+  /** 协议标识，与实例表单的 adapter 字段对应 */
+  adapter: string;
+  /** 实现类简名 */
+  driver: string;
+  /** 是否内置 legacy 协议 */
+  builtin?: boolean;
+  /** 该驱动当前是否启用（受 rcs.enabled 等总闸影响） */
+  enabled?: boolean;
+}
+
+export interface RcsOverview {
+  globalEnabled: boolean;
+  instances: RcsRuntimeInstance[];
+  instanceKeys: string[];
+  vehicleClasses: RcsVehicleClassConfig[];
+  routing: RcsRoutingItem[];
+  /** 当前运行环境已注册的适配器 */
+  adapters?: RcsAdapterInfo[];
+}
+
+export interface RcsOpResult {
+  success: boolean;
+  message?: string;
+  data?: any;
+}
+
+// ===== 总览 =====
+export function getRcsOverview(): Promise<RcsOverview> {
+  return http.get("/rcs-config/overview").then(unwrap) as Promise<RcsOverview>;
+}
+
+// ===== RCS 实例 =====
+export function listRcsInstances(): Promise<RcsInstanceConfig[]> {
+  return http.get("/rcs-config/instances").then(unwrap) as Promise<RcsInstanceConfig[]>;
+}
+
+export function saveRcsInstance(form: RcsInstanceConfig): Promise<RcsOpResult> {
+  return http.post("/rcs-config/instances/save", form).then((r) => r.data);
+}
+
+export function deleteRcsInstance(instanceKey: string): Promise<RcsOpResult> {
+  return http.post(`/rcs-config/instances/delete/${encodeURIComponent(instanceKey)}`).then((r) => r.data);
+}
+
+/** TCP 探活（只测端口可达性，不发业务请求） */
+export function testRcsInstance(form: RcsInstanceConfig): Promise<RcsOpResult> {
+  return http.post("/rcs-config/instances/test", form).then((r) => r.data);
+}
+
+// ===== 适配器 =====
+/** 当前运行环境已注册的 AGV 驱动适配器（新增厂商驱动后自动出现，无需改前端） */
+export function listRcsAdapters(): Promise<RcsAdapterInfo[]> {
+  return http.get("/rcs-config/adapters").then(unwrap) as Promise<RcsAdapterInfo[]>;
+}
+
+// ===== 车辆品类 =====
+export function listVehicleClasses(): Promise<RcsVehicleClassConfig[]> {
+  return http.get("/rcs-config/vehicle-classes").then(unwrap) as Promise<RcsVehicleClassConfig[]>;
+}
+
+export function saveVehicleClass(form: RcsVehicleClassConfig): Promise<RcsOpResult> {
+  return http.post("/rcs-config/vehicle-classes/save", form).then((r) => r.data);
+}
+
+export function deleteVehicleClass(classCode: string): Promise<RcsOpResult> {
+  return http.post(`/rcs-config/vehicle-classes/delete/${encodeURIComponent(classCode)}`).then((r) => r.data);
+}
+
+// ===== 重载 =====
+/** 重载配置到内存（等效于重启后端） */
+export function reloadRcsConfig(): Promise<RcsOpResult> {
+  return http.post("/rcs-config/reload").then((r) => r.data);
+}

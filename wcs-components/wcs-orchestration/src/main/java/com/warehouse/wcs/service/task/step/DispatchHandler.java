@@ -6,8 +6,11 @@ import com.warehouse.wcs.model.StepStatus;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import com.warehouse.wcs.spi.AgvDriver;
+import com.warehouse.wcs.spi.RcsInstance;
+import com.warehouse.wcs.spi.RcsRouter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
@@ -31,14 +34,17 @@ public class DispatchHandler implements StepHandler {
 
     private final AgvDriver agvDriver;
     private final TaskPlanStore taskPlanStore;
+    private final ObjectProvider<RcsRouter> rcsRouterProvider;
 
-    /** RCS 自主分配模式开关（rcs.rcs-assign）：为 true 时不注入 robotId */
+    /** 全局回落开关（rcs.rcs-assign）：无路由器实现时使用 */
     @org.springframework.beans.factory.annotation.Value("${rcs.rcs-assign:false}")
     private boolean rcsAssign;
 
-    public DispatchHandler(AgvDriver agvDriver, TaskPlanStore taskPlanStore) {
+    public DispatchHandler(AgvDriver agvDriver, TaskPlanStore taskPlanStore,
+                           ObjectProvider<RcsRouter> rcsRouterProvider) {
         this.agvDriver = agvDriver;
         this.taskPlanStore = taskPlanStore;
+        this.rcsRouterProvider = rcsRouterProvider;
     }
 
     @Override
@@ -55,9 +61,12 @@ public class DispatchHandler implements StepHandler {
             return false;
         }
 
-        // 2. RCS 自主分配模式：不注入 robotId（RCS 凭 robotTags 选车）；旧模式按 assignedAgvId 注入
+        // 2. 多 RCS：按 step 品类路由目标实例，由其 rcs-assign 决定是否注入 robotId
+        //    自主分配模式：不注入 robotId（RCS 凭 robotTags 选车）；旧模式按 assignedAgvId 注入
+        RcsInstance target = resolveInstance(step);
+        boolean assign = target != null ? target.isRcsAssign() : rcsAssign;
         String finalRequestData;
-        if (rcsAssign) {
+        if (assign) {
             finalRequestData = requestData;
         } else {
             finalRequestData = injectRobotId(requestData, step.getAssignedAgvId());
@@ -73,13 +82,13 @@ public class DispatchHandler implements StepHandler {
 
         log.info("Phase 3 下发AGV指令: cmdId={}, agv={}, request={}", cmdId, step.getAssignedAgvId(), finalRequestData);
 
-        // 4. 通过 AgvDriver 下发
-        if (agvDriver.isEnabled()) {
+        // 4. 通过 AgvDriver 下发到目标实例
+        if (agvDriver.isEnabled(target)) {
             try {
                 // TODO RCS接收状态控制-恢复：下发前调用 RCS 的"恢复接收任务"接口（针对本步骤
                 //  assignedAgvId 对应的车），解除上一次下发后设置的"暂停接收"，否则 RCS 会拒绝新任务。
                 //  首次下发（该车此前未被暂停）时恢复接口应可幂等调用或按 RCS 语义忽略。
-                String result = agvDriver.dispatchTask(finalRequestData);
+                String result = agvDriver.dispatchTask(target, finalRequestData);
                 log.info("AgvDriver响应: {}", result);
                 step.setResponseData(result);
 
@@ -106,6 +115,22 @@ public class DispatchHandler implements StepHandler {
 
         log.info("Phase 3 下发AGV指令完成 ✓");
         return true;
+    }
+
+    /**
+     * 按 step 品类路由目标 RCS 实例；无路由器实现时返回 null（调用方回落全局开关）。
+     */
+    private RcsInstance resolveInstance(TaskStep step) {
+        RcsRouter router = rcsRouterProvider != null ? rcsRouterProvider.getIfAvailable() : null;
+        if (router == null) {
+            return null;
+        }
+        try {
+            return router.resolve(step.getVehicleClass());
+        } catch (Exception e) {
+            log.warn("RCS 实例路由失败，回落全局开关: {}", e.getMessage());
+            return null;
+        }
     }
 
     private String injectRobotId(String requestData, String agvId) {

@@ -5,8 +5,10 @@ import com.warehouse.wcs.config.AgvFleetConfig.AgvInfo;
 import com.warehouse.wcs.config.VehicleClassRegistry;
 import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.spi.RcsRouter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -46,8 +48,11 @@ public class AgvTaskQueue {
     // ── 车辆品类注册表（enabled 校验） ──
     private final VehicleClassRegistry vehicleClassRegistry;
 
-    // ── RCS 自主分配模式开关（rcs.rcs-assign） ──
+    // ── RCS 自主分配模式开关（rcs.rcs-assign）── 全局默认值，多 RCS 下按品类经路由器覆盖 ──
     private final boolean rcsAssign;
+
+    // ── RCS 路由器（多 RCS：按品类解析实例/选车模式；无实现时回落全局 rcsAssign） ──
+    private final ObjectProvider<RcsRouter> rcsRouterProvider;
 
     // ── 任务级车辆锁开关（wcs.vehicle-lock.granularity=task；仅 rcs-assign=false 时生效） ──
     private final boolean taskLevelLock;
@@ -70,11 +75,13 @@ public class AgvTaskQueue {
 
     public AgvTaskQueue(AgvFleetConfig fleetConfig,
                         VehicleClassRegistry vehicleClassRegistry,
+                        ObjectProvider<RcsRouter> rcsRouterProvider,
                         @Value("${wcs.aisle-priority.enabled:false}") boolean aislePriorityEnabled,
                         @Value("${wcs.aisle-priority.max-wait-ms:30000}") long maxWaitMs,
                         @Value("${rcs.rcs-assign:false}") boolean rcsAssign,
                         @Value("${wcs.vehicle-lock.granularity:step}") String vehicleLockGranularity) {
         this.vehicleClassRegistry = vehicleClassRegistry;
+        this.rcsRouterProvider = rcsRouterProvider;
         this.aislePriorityEnabled = aislePriorityEnabled;
         this.maxWaitMs = maxWaitMs;
         this.rcsAssign = rcsAssign;
@@ -190,7 +197,7 @@ public class AgvTaskQueue {
         }
 
         // ===== RCS 自主分配模式：直通下发，不经并发控制/队列 =====
-        if (rcsAssign) {
+        if (isRcsAssign(vc)) {
             submitDirect(step);
             return;
         }
@@ -319,7 +326,7 @@ public class AgvTaskQueue {
         step.setAssignedAgvId(agvId);
 
         // RCS 自主分配模式：不维护 busy 标记（该模式槽位 busy 语义已放弃），直接投递
-        if (rcsAssign) {
+        if (isRcsAssign(stepClass)) {
             log.info("定向指定车提交(RCS自主分配模式): agvId={}, task={}#{}, class={}",
                     agvId, step.getTaskNo(), step.getStepNo(), typeLabel(slot.vehicleClass));
             slot.worker.execute(() -> executor.executeStep(step));
@@ -345,7 +352,9 @@ public class AgvTaskQueue {
      * 使重启后同任务后续步骤仍复用原车（assignedAgvId 已随步骤落库，数据基础现成）。</p>
      */
     public void submitForResume(TaskStep step) {
-        if (rcsAssign) {
+        String vc = step.getVehicleClass() != null ? step.getVehicleClass()
+                : (step.getStepType() != null ? step.getStepType().name() : null);
+        if (isRcsAssign(vc)) {
             submitDirect(step);
             return;
         }
@@ -358,14 +367,28 @@ public class AgvTaskQueue {
                 log.info("重启恢复重建任务锁: task={}, agv={}", step.getTaskNo(), resumeAgv);
             }
         }
-        submit(step.getVehicleClass() != null ? step.getVehicleClass()
-                : (step.getStepType() != null ? step.getStepType().name() : null), step);
+        submit(vc, step);
     }
 
     /**
-     * RCS 自主分配模式是否开启。
+     * RCS 自主分配模式是否开启（全局默认值；多 RCS 请用 {@link #isRcsAssign(String)}）。
      */
     public boolean isRcsAssign() {
+        return rcsAssign;
+    }
+
+    /**
+     * 指定品类的选车模式（多 RCS 核心）：按 {@code vehicleClass → RCS 实例} 路由后
+     * 取该实例的 {@code rcs-assign}；无路由器实现或品类为空时回落全局 {@code rcs.rcs-assign}。
+     *
+     * <p>队列层（选不选车）与下发层（注入不注入 robotId）必须共用本方法结果，
+     * 否则混合车队下会出现"队列按指定车排队、下发却不注入 robotId"。</p>
+     */
+    public boolean isRcsAssign(String vehicleClass) {
+        RcsRouter router = rcsRouterProvider != null ? rcsRouterProvider.getIfAvailable() : null;
+        if (router != null && vehicleClass != null && !vehicleClass.trim().isEmpty()) {
+            return router.isRcsAssign(vehicleClass);
+        }
         return rcsAssign;
     }
 
@@ -457,7 +480,7 @@ public class AgvTaskQueue {
         }
 
         // ===== RCS 自主分配模式：直通无槽位概念，仅通知空闲监听器（蓄单池预热） =====
-        if (rcsAssign) {
+        if (isRcsAssign(slot.vehicleClass)) {
             log.debug("RCS自主分配模式，忽略槽位释放: class={}", typeLabel(slot.vehicleClass));
             notifyAgvIdle(slot.vehicleClass);
             return;
@@ -510,7 +533,7 @@ public class AgvTaskQueue {
      * @param justFinishedTaskNo 刚完成步骤所属任务号（旧模式连续性用，直通模式忽略）
      */
     public void onAgvIdleForClass(String vehicleClass, String justFinishedTaskNo) {
-        if (!rcsAssign) {
+        if (!isRcsAssign(vehicleClass)) {
             log.warn("onAgvIdleForClass 仅用于 RCS自主分配模式: class={}", vehicleClass);
             return;
         }

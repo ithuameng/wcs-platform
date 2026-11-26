@@ -1,0 +1,126 @@
+package com.warehouse.wcs.agv;
+
+import cn.hutool.core.util.StrUtil;
+import com.warehouse.wcs.config.RcsApiConfig;
+import com.warehouse.wcs.spi.AgvDriver;
+import com.warehouse.wcs.spi.RcsInstance;
+import com.warehouse.wcs.utils.HttpClientUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+
+/**
+ * 生产环境 RCS 适配器（内置 legacy HTTP 老协议，{@link #adapter()} = {@code legacy}）。
+ *
+ * <p>由原 {@code HttpAgvDriver} 抽取而来。调用方传入路由出的 {@link RcsInstance}
+ * 时，按该实例的地址/接口/超时下发；实例配置来自数据库（{@code t_rcs_instance}），
+ * 由「RCS 配置」页维护。</p>
+ *
+ * <p>全局总闸 {@code rcs.enabled=false} 时跳过所有实例的真实 HTTP 下发；
+ * 实例自身 {@code enabled=false} 时只跳过该实例。</p>
+ *
+ * <p>simulation 模式未启用时激活；simulation 启用时由 {@code VirtualAgvDriver} 接管。
+ * 本类不再标 {@code @Primary}——由 {@code RcsDriverDispatcher} 按实例 adapter 分发。</p>
+ */
+@Component
+@ConditionalOnProperty(prefix = "wcs.simulation", name = "enabled", havingValue = "false", matchIfMissing = true)
+public class LegacyRcsAdapter implements AgvDriver {
+
+    /** 本适配器的协议标识 */
+    public static final String ADAPTER = "legacy";
+
+    private static final Logger log = LoggerFactory.getLogger(LegacyRcsAdapter.class);
+    private static final String TAG = "[LegacyRcsAdapter]";
+    private static final int DEFAULT_TIMEOUT_MS = 3000;
+
+    private final RcsApiConfig rcsApiConfig;
+
+    public LegacyRcsAdapter(RcsApiConfig rcsApiConfig) {
+        this.rcsApiConfig = rcsApiConfig;
+    }
+
+    @Override
+    public String adapter() {
+        return ADAPTER;
+    }
+
+    @Override
+    public String dispatchTask(String requestData) {
+        return dispatchTask(null, requestData);
+    }
+
+    @Override
+    public String dispatchTask(RcsInstance target, String requestData) {
+        if (target == null) {
+            log.warn("{} 未提供 RCS 实例，跳过任务下发（请检查「RCS 配置」页的实例与品类映射）", TAG);
+            return null;
+        }
+        if (!isEnabled(target)) {
+            log.info("{} RCS 未启用，跳过任务下发: instance={}, globalEnabled={}", TAG, instanceLabel(target),
+                    globalEnabled());
+            return null;
+        }
+        log.info("{} 下发AGV任务: instance={}, request={}", TAG, instanceLabel(target), requestData);
+        try {
+            String rspBody = HttpClientUtils.sendPost(
+                    target.getIp(), target.getPort(),
+                    target.getAddOrderUrl(), requestData, timeout(target));
+            log.info("{} RCS响应: {}", TAG, rspBody);
+            return rspBody;
+        } catch (Exception e) {
+            log.error("{} RCS下发失败: {}", TAG, e.getMessage(), e);
+            throw new RuntimeException("RCS任务下发失败: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public boolean cancelTask(String batchNumber) {
+        return cancelTask(null, batchNumber);
+    }
+
+    @Override
+    public boolean cancelTask(RcsInstance target, String batchNumber) {
+        if (target == null || !isEnabled(target)) {
+            return false;
+        }
+        log.info("{} 取消AGV任务: instance={}, batchNumber={}", TAG, instanceLabel(target), batchNumber);
+        try {
+            String cancelBody = String.format("{\"batchNumber\":\"%s\"}", batchNumber);
+            String rspBody = HttpClientUtils.sendPost(
+                    target.getIp(), target.getPort(),
+                    target.getCancelOrderUrl(), cancelBody, timeout(target));
+            log.info("{} 取消响应: {}", TAG, rspBody);
+            return true;
+        } catch (Exception e) {
+            log.error("{} 取消任务失败: {}", TAG, e.getMessage(), e);
+            return false;
+        }
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return globalEnabled();
+    }
+
+    @Override
+    public boolean isEnabled(RcsInstance target) {
+        if (target == null) {
+            return globalEnabled();
+        }
+        return globalEnabled() && target.isEnabled() && StrUtil.isNotBlank(target.getIp());
+    }
+
+    /** 全局总闸：{@code rcs.enabled} */
+    private boolean globalEnabled() {
+        return rcsApiConfig != null && Boolean.TRUE.equals(rcsApiConfig.getEnabled());
+    }
+
+    private Integer timeout(RcsInstance target) {
+        return target.getTimeOutMs() != null ? target.getTimeOutMs() : DEFAULT_TIMEOUT_MS;
+    }
+
+    private static String instanceLabel(RcsInstance target) {
+        return target != null ? target.getKey() : RcsInstanceRegistry.DEFAULT_KEY;
+    }
+}

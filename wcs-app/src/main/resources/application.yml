@@ -91,37 +91,17 @@ wms:
     retry-backoff-sec: 30,60,120  # 退避间隔（秒），第1次等待30s，第2次60s...
 
 rcs:
-  # 现场含义：HttpAgvDriver 的运行时软开关。
-  #   false = 跳过真实 HTTP 下发，用仿真/记录模式跑通编排（默认，安全）；
-  #   true  = 向下方 ip:port 真发下单/取消请求，接真车前须先确认 RCS 地址与 token。
-  # 注意：它与 rcs-assign（RCS 自主选车 vs WCS 选车）正交，互不影响。
-  enabled: false
-  ip: localhost
-  port: 18888
-  rcs-add-order-url: /external/order/add?token=z001 # 创建搬运/移动任务
-  rcs-cancel-order-url: /external/order/cancel?token=z001 # 取消任务
-  timeOut: 3000
-  # ── AGV 车队配置（S1 品类配置化） ──
-  # 旧格式 fleet.latent/carry 原样兼容；新格式 fleet.classes.<品类> 支持任意品类。
-  # 例：潜伏加3台 → classes: { LATENT: [{id: "60002"}, {id: "LATENT-02"}, {id: "LATENT-03"}] }
-  # 新增品类（如 CTU）仅需在 fleet.classes 与 vehicle-classes 各加一段，Java 零改动。
+  # 现场含义：全局运行时软开关（所有 RCS 实例的总闸）。
+  #   false = 跳过所有实例的真实 HTTP 下发，用仿真/记录模式跑通编排（默认，安全）；
+  #   true  = 允许按各实例配置真发下单/取消请求，接真车前须先确认 RCS 地址与 token。
+  # 注意：它与「选车模式」（rcs-assign：WCS 选车 vs RCS 自主选车）正交，互不影响。
   #
-  # 注意：rcs.enabled 只是 HttpAgvDriver 的运行时软开关（决定是否真发 HTTP），
-  # 与下面两个配置正交——rcs.enabled=false 时调度模式与车队定义仍然生效（只是下发被跳过）。
-  rcs-assign: true
-  fleet:
-    classes:
-      LATENT:
-        - id: "60002"
-      CARRY:
-        - id: "80001"
-  # ── 车辆品类定义（S1 品类配置化） ──
-  # robotTag: 下发 RCS 区分车型；enabled: false 拒绝该品类派车。
-  # 未配置时内置默认 LATENT→"2"、CARRY→"1"（与存量硬编码一致）。
-  vehicle-classes:
-    LATENT: { robotTag: "2", enabled: true }
-    CARRY:  { robotTag: "1", enabled: true }
-    # CTU:  { robotTag: "3", enabled: false }   # 新品类示例：取消注释即接入
+  # ⚠ 迁移说明（2026-11-26）：实例地址/接口路径/超时/选车模式/回调路径
+  #   （原 ip / port / rcs-add-order-url / rcs-cancel-order-url / timeOut /
+  #     rcs-assign / instances.<key>）与车辆品类定义（原 vehicle-classes.<CLASS>）
+  #   已全部迁移至数据库（t_rcs_instance / t_rcs_vehicle_class），
+  #   请在「RCS 配置」页（/api/rcs-config）维护；本文件不再读取上述配置。
+  enabled: false
 
 # ── 车辆锁粒度（仅 rcs-assign=false 时生效） ──
 # step: 步骤级锁（默认，当前行为）——每步完成即释放车；

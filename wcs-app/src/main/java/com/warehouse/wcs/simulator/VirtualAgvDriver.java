@@ -8,7 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PreDestroy;
@@ -32,8 +31,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <h3>架构说明</h3>
  * 使用 @Lazy 注入 StepExecutor 打破循环依赖（StepExecutor → AgvDriver → VirtualAgvDriver → StepExecutor）。
+ *
+ * <p>本类不再标 {@code @Primary}——由 {@code RcsDriverDispatcher} 按实例 adapter 分发；
+ * {@link #adapter()} 沿用 {@code legacy}，仿真即"透明替换" legacy 协议，
+ * 因此仿真环境无需改动「RCS 配置」页里存量实例的 adapter 值。</p>
  */
-@Primary
 @Component
 @ConditionalOnProperty(prefix = "wcs.simulation", name = "enabled", havingValue = "true")
 public class VirtualAgvDriver implements AgvDriver {
@@ -71,6 +73,12 @@ public class VirtualAgvDriver implements AgvDriver {
         this.faultInjectEnabled = config.isFaultInject();
         log.info("[VirtualAgvDriver] 虚拟AGV驱动已初始化: speedMultiplier={}x, faultInject={}",
                 this.speedMultiplier, this.faultInjectEnabled);
+    }
+
+    /** 仿真驱动沿用 legacy 协议标识，透明接替真实 RCS 实例的 adapter 值。 */
+    @Override
+    public String adapter() {
+        return com.warehouse.wcs.agv.RcsDriverDispatcher.DEFAULT_ADAPTER;
     }
 
     @Override
