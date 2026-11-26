@@ -30,7 +30,10 @@ public final class ApiDescMap {
         MAP.put("cancelTask",            "取消任务");
         // ===== RCS 接口 =====
         MAP.put("rcsTaskResultBack",     "RCS指令任务回传");
-        MAP.put("rcsLoadUnLoadPermission", "取卸货权限申请");
+        MAP.put("rcsLoadUnLoadPermission", "RCS取卸货权限申请");
+        // ===== RCS 出站调用（非 Controller，由 LegacyRcsAdapter 写入） =====
+        MAP.put("rcsDispatchTask",       "RCS任务下发");
+        MAP.put("rcsCancelTask",         "RCS取消任务");
     }
 
     private ApiDescMap() {}

@@ -101,7 +101,7 @@ rcs:
   #     rcs-assign / instances.<key>）与车辆品类定义（原 vehicle-classes.<CLASS>）
   #   已全部迁移至数据库（t_rcs_instance / t_rcs_vehicle_class），
   #   请在「RCS 配置」页（/api/rcs-config）维护；本文件不再读取上述配置。
-  enabled: false
+  enabled: true
 
 # ── 车辆锁粒度（仅 rcs-assign=false 时生效） ──
 # step: 步骤级锁（默认，当前行为）——每步完成即释放车；

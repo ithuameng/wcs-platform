@@ -2,6 +2,9 @@ package com.warehouse.wcs.agv;
 
 import cn.hutool.core.util.StrUtil;
 import com.warehouse.wcs.config.RcsApiConfig;
+import com.warehouse.wcs.constant.ApiDescMap;
+import com.warehouse.wcs.entity.ApiLogEntity;
+import com.warehouse.wcs.service.wms.ApiLogService;
 import com.warehouse.wcs.spi.AgvDriver;
 import com.warehouse.wcs.spi.RcsInstance;
 import com.warehouse.wcs.utils.HttpClientUtils;
@@ -35,9 +38,11 @@ public class LegacyRcsAdapter implements AgvDriver {
     private static final int DEFAULT_TIMEOUT_MS = 3000;
 
     private final RcsApiConfig rcsApiConfig;
+    private final ApiLogService apiLogService;
 
-    public LegacyRcsAdapter(RcsApiConfig rcsApiConfig) {
+    public LegacyRcsAdapter(RcsApiConfig rcsApiConfig, ApiLogService apiLogService) {
         this.rcsApiConfig = rcsApiConfig;
+        this.apiLogService = apiLogService;
     }
 
     @Override
@@ -61,14 +66,19 @@ public class LegacyRcsAdapter implements AgvDriver {
                     globalEnabled());
             return null;
         }
+        long start = System.currentTimeMillis();
+        String apiPath = endpoint(target, target.getAddOrderUrl());
+        String apiDesc = ApiDescMap.getDesc("rcsDispatchTask");
         log.info("{} 下发AGV任务: instance={}, request={}", TAG, instanceLabel(target), requestData);
         try {
             String rspBody = HttpClientUtils.sendPost(
                     target.getIp(), target.getPort(),
                     target.getAddOrderUrl(), requestData, timeout(target));
             log.info("{} RCS响应: {}", TAG, rspBody);
+            saveApiLog(apiPath, apiDesc, requestData, rspBody, 1, null, start);
             return rspBody;
         } catch (Exception e) {
+            saveApiLog(apiPath, apiDesc, requestData, null, 0, e.getMessage(), start);
             log.error("{} RCS下发失败: {}", TAG, e.getMessage(), e);
             throw new RuntimeException("RCS任务下发失败: " + e.getMessage(), e);
         }
@@ -84,6 +94,9 @@ public class LegacyRcsAdapter implements AgvDriver {
         if (target == null || !isEnabled(target)) {
             return false;
         }
+        long start = System.currentTimeMillis();
+        String apiPath = endpoint(target, target.getCancelOrderUrl());
+        String apiDesc = ApiDescMap.getDesc("rcsCancelTask");
         log.info("{} 取消AGV任务: instance={}, batchNumber={}", TAG, instanceLabel(target), batchNumber);
         try {
             String cancelBody = String.format("{\"batchNumber\":\"%s\"}", batchNumber);
@@ -91,8 +104,12 @@ public class LegacyRcsAdapter implements AgvDriver {
                     target.getIp(), target.getPort(),
                     target.getCancelOrderUrl(), cancelBody, timeout(target));
             log.info("{} 取消响应: {}", TAG, rspBody);
+            saveApiLog(apiPath, apiDesc, String.format("{\"batchNumber\":\"%s\"}", batchNumber),
+                    rspBody, 1, null, start);
             return true;
         } catch (Exception e) {
+            saveApiLog(apiPath, apiDesc, String.format("{\"batchNumber\":\"%s\"}", batchNumber),
+                    null, 0, e.getMessage(), start);
             log.error("{} 取消任务失败: {}", TAG, e.getMessage(), e);
             return false;
         }
@@ -118,6 +135,35 @@ public class LegacyRcsAdapter implements AgvDriver {
 
     private Integer timeout(RcsInstance target) {
         return target.getTimeOutMs() != null ? target.getTimeOutMs() : DEFAULT_TIMEOUT_MS;
+    }
+
+    /** 记录 RCS 出站调用到 t_api_log；日志写入失败不影响业务下发 */
+    private void saveApiLog(String apiPath, String apiDesc, String requestBody, String responseBody,
+                            Integer success, String errorMessage, long start) {
+        try {
+            ApiLogEntity entity = new ApiLogEntity();
+            entity.setApiPath(truncate(apiPath, 200));
+            entity.setApiDesc(apiDesc);
+            entity.setRequestBody(truncate(requestBody, 4000));
+            entity.setResponseBody(truncate(responseBody, 4000));
+            entity.setSuccess(success);
+            entity.setErrorMessage(truncate(errorMessage, 500));
+            entity.setDurationMs((int) (System.currentTimeMillis() - start));
+            apiLogService.save(entity);
+        } catch (Exception e) {
+            log.warn("{} RCS 出站接口日志保存失败: {}", TAG, e.getMessage());
+        }
+    }
+
+    private static String endpoint(RcsInstance target, String url) {
+        return target.getIp() + ":" + target.getPort() + (url == null ? "" : url);
+    }
+
+    private static String truncate(String value, int max) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= max ? value : value.substring(0, max);
     }
 
     private static String instanceLabel(RcsInstance target) {
