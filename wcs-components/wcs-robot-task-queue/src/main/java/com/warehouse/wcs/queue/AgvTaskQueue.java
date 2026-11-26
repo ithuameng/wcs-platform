@@ -5,6 +5,7 @@ import com.warehouse.wcs.config.AgvFleetConfig.AgvInfo;
 import com.warehouse.wcs.config.VehicleClassRegistry;
 import com.warehouse.wcs.model.StepType;
 import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.spi.RcsInstance;
 import com.warehouse.wcs.spi.RcsRouter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,7 +49,7 @@ public class AgvTaskQueue {
     // ── 车辆品类注册表（enabled 校验） ──
     private final VehicleClassRegistry vehicleClassRegistry;
 
-    // ── RCS 自主分配模式开关（rcs.rcs-assign）── 全局默认值，多 RCS 下按品类经路由器覆盖 ──
+    // ── RCS 自主分配模式默认值（来自 t_rcs_instance 的 default 实例）── 多 RCS 下按品类经路由器覆盖 ──
     private final boolean rcsAssign;
 
     // ── RCS 路由器（多 RCS：按品类解析实例/选车模式；无实现时回落全局 rcsAssign） ──
@@ -78,8 +79,10 @@ public class AgvTaskQueue {
                         ObjectProvider<RcsRouter> rcsRouterProvider,
                         @Value("${wcs.aisle-priority.enabled:false}") boolean aislePriorityEnabled,
                         @Value("${wcs.aisle-priority.max-wait-ms:30000}") long maxWaitMs,
-                        @Value("${rcs.rcs-assign:false}") boolean rcsAssign,
                         @Value("${wcs.vehicle-lock.granularity:step}") String vehicleLockGranularity) {
+        RcsRouter router = rcsRouterProvider != null ? rcsRouterProvider.getIfAvailable() : null;
+        RcsInstance defaultInstance = router != null ? router.defaultInstance() : null;
+        boolean rcsAssign = defaultInstance != null && defaultInstance.isRcsAssign();
         this.vehicleClassRegistry = vehicleClassRegistry;
         this.rcsRouterProvider = rcsRouterProvider;
         this.aislePriorityEnabled = aislePriorityEnabled;
@@ -379,7 +382,7 @@ public class AgvTaskQueue {
 
     /**
      * 指定品类的选车模式（多 RCS 核心）：按 {@code vehicleClass → RCS 实例} 路由后
-     * 取该实例的 {@code rcs-assign}；无路由器实现或品类为空时回落全局 {@code rcs.rcs-assign}。
+     * 取该实例的 {@code rcs_assign}；无路由器实现或品类为空时回落默认实例的 {@code rcs_assign}。
      *
      * <p>队列层（选不选车）与下发层（注入不注入 robotId）必须共用本方法结果，
      * 否则混合车队下会出现"队列按指定车排队、下发却不注入 robotId"。</p>

@@ -24,6 +24,8 @@ import com.warehouse.wcs.service.wms.ApiLogService;
 import com.warehouse.wcs.service.wms.WmsTaskService;
 import com.warehouse.wcs.service.wms.WmsCallbackService;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
+import com.warehouse.wcs.spi.RcsInstance;
+import com.warehouse.wcs.spi.RcsRouter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.*;
@@ -73,9 +75,8 @@ public class DashboardController {
 
     private static final Logger log = LoggerFactory.getLogger(DashboardController.class);
 
-    /** RCS 自主分配模式开关（rcs.rcs-assign）：为 true 时 WCS 不负责选车，隐藏 AGV 车队状态 */
-    @org.springframework.beans.factory.annotation.Value("${rcs.rcs-assign:false}")
-    private boolean rcsAssign;
+    /** RCS 路由（实例来自 t_rcs_instance）：决定 AGV 车队面板显隐 */
+    private final RcsRouter rcsRouter;
 
     public DashboardController(TaskPlanStore taskPlanStore,
                                AgvTaskQueue agvTaskQueue,
@@ -94,7 +95,8 @@ public class DashboardController {
                                UnownedLockChecker unownedLockChecker,
                                StepKindRegistry stepKindRegistry,
                                StepTimeoutWatchdog stepTimeoutWatchdog,
-                               LocationLockService locationLockService) {
+                               LocationLockService locationLockService,
+                               RcsRouter rcsRouter) {
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.positionService = positionService;
@@ -113,6 +115,20 @@ public class DashboardController {
         this.stepKindRegistry = stepKindRegistry;
         this.stepTimeoutWatchdog = stepTimeoutWatchdog;
         this.locationLockService = locationLockService;
+        this.rcsRouter = rcsRouter;
+    }
+
+    /**
+     * AGV 车队面板显隐：所有 RCS 实例均由其自主选车时才隐藏面板。
+     * 配置源为 t_rcs_instance.rcs_assign（不再读已迁移的 rcs.rcs-assign yml key）。
+     * 实例表为空时按 WCS 选车处理（返回 false，保守显示）。
+     */
+    private boolean resolveRcsAssign() {
+        List<RcsInstance> instances = rcsRouter != null ? rcsRouter.instances() : Collections.emptyList();
+        if (instances.isEmpty()) {
+            return false;
+        }
+        return instances.stream().allMatch(RcsInstance::isRcsAssign);
     }
 
     // ==================== 任务监控 ====================
@@ -183,7 +199,7 @@ public class DashboardController {
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("tasks", list);
         resp.put("agv", buildAgvList());
-        resp.put("rcsAssign", rcsAssign);
+        resp.put("rcsAssign", resolveRcsAssign());
         resp.put("generatedAt", System.currentTimeMillis());
         return resp;
     }

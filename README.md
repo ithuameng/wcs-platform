@@ -212,10 +212,10 @@ npm run dev        # http://localhost:5177，/api 已代理到 8888
 | 配置项 | 默认值 | 说明 / 现场何时改 |
 |---|---|---|
 | `server.port` | `8888` | 后端端口；`wcs-desktop/vite.config.ts` 的 `/api`、`/actuator` 代理同步指向它 |
-| `rcs.enabled` | `false` | 是否真发 HTTP 到 RCS。false=仿真跑通不下发；**接真车前改 true**，并核对 `ip/port/token` |
-| `rcs.rcs-assign` | `true` | true = RCS 自主派车（凭 robotTags）；false = WCS 侧并发控制选车 |
-| `rcs.fleet.classes.<品类>` | LATENT/CARRY | 车队定义（AGV ID 列表），新增品类只需加一段 |
-| `rcs.vehicle-classes.<品类>` | LATENT/CARRY | 品类注册：robotTag / enabled / areaLimit |
+| `rcs.enabled` | `true` | 全局总闸（仍留在 yml）：是否真发 HTTP 到 RCS。false=仿真跑通不下发；接真车前确认 true |
+| `t_rcs_instance.rcs_assign` | `1` | 选车模式（原 `rcs.rcs-assign`，已迁库）：1=RCS 自主派车（不注入 robotId、隐藏 AGV 车队面板）；0=WCS 侧选车。在「RCS 配置」页维护 |
+| `rcs.fleet.classes.<品类>` | 内置默认 | AGV 车队 ID 列表；yml 中该段已删除，当前回退代码内置 LATENT-01/CARRY-01 |
+| `t_rcs_vehicle_class` | — | 品类注册（robotTag / enabled / rcs_instance，原 `rcs.vehicle-classes.*`，已迁库）。在「RCS 配置」页维护 |
 | `vehicle-lock.granularity` | `task` | 车辆锁粒度，task=同任务同品类步骤复用同一台车 |
 | `feature.step-runtime.enabled` | `true` | 步骤框架新路径（非车辆步骤仅新路径支持） |
 | `wcs.scene.enabled` | `true` | true=场景配置由数据库驱动；库里无场景时用 `default-scene` |

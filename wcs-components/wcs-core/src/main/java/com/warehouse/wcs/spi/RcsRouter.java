@@ -30,6 +30,11 @@ public interface RcsRouter {
     /** 按实例 key 取实例；未知返回 {@code null}。 */
     RcsInstance byKey(String key);
 
+    /** 默认实例（key=default），供无品类上下文的全局判断使用；无实例时返回 {@code null}。 */
+    default RcsInstance defaultInstance() {
+        return byKey("default");
+    }
+
     /** 全部实例（含 {@code default}），保持配置顺序。 */
     List<RcsInstance> instances();
 }

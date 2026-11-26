@@ -43,7 +43,8 @@ const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger:
 /* ================= 数据 ================= */
 const tasks = ref<TaskPlan[]>([]);
 const agvs = ref<AgvStatus[]>([]);
-// AGV 车队展示开关：由后端 rcs.rcs-assign 决定（false=WCS 选车显示，true=RCS 自主分配隐藏）
+// AGV 车队展示开关：由后端 /api/ops/tasks 的 rcsAssign 决定
+// （来自 t_rcs_instance.rcs_assign：false=WCS 选车显示，true=RCS 自主分配隐藏）
 const showAgvFleet = ref(true);
 const loading = ref(false);
 const backendDown = ref(false);
@@ -263,7 +264,7 @@ async function refresh(silent = true) {
     const r = await getTasks();
     tasks.value = r.tasks ?? [];
     agvs.value = r.agv ?? [];
-    // rcs-assign=true（RCS 自主分配）时 WCS 不选车，隐藏 AGV 车队面板
+    // 所有 RCS 实例均为自主选车（rcs_assign=1）时隐藏 AGV 车队面板
     showAgvFleet.value = r.rcsAssign !== true;
     backendDown.value = false;
   } catch (e: any) {

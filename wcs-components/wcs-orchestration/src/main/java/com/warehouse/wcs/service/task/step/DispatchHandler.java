@@ -36,15 +36,18 @@ public class DispatchHandler implements StepHandler {
     private final TaskPlanStore taskPlanStore;
     private final ObjectProvider<RcsRouter> rcsRouterProvider;
 
-    /** 全局回落开关（rcs.rcs-assign）：无路由器实现时使用 */
-    @org.springframework.beans.factory.annotation.Value("${rcs.rcs-assign:false}")
-    private boolean rcsAssign;
-
     public DispatchHandler(AgvDriver agvDriver, TaskPlanStore taskPlanStore,
                            ObjectProvider<RcsRouter> rcsRouterProvider) {
         this.agvDriver = agvDriver;
         this.taskPlanStore = taskPlanStore;
         this.rcsRouterProvider = rcsRouterProvider;
+    }
+
+    /** 无目标实例时从数据库默认实例读选车模式（rcs_assign），不再读已迁移的 yml key */
+    private boolean resolveRcsAssign() {
+        RcsRouter router = rcsRouterProvider != null ? rcsRouterProvider.getIfAvailable() : null;
+        RcsInstance inst = router != null ? router.defaultInstance() : null;
+        return inst != null && inst.isRcsAssign();
     }
 
     @Override
@@ -64,7 +67,7 @@ public class DispatchHandler implements StepHandler {
         // 2. 多 RCS：按 step 品类路由目标实例，由其 rcs-assign 决定是否注入 robotId
         //    自主分配模式：不注入 robotId（RCS 凭 robotTags 选车）；旧模式按 assignedAgvId 注入
         RcsInstance target = resolveInstance(step);
-        boolean assign = target != null ? target.isRcsAssign() : rcsAssign;
+        boolean assign = target != null ? target.isRcsAssign() : resolveRcsAssign();
         String finalRequestData;
         if (assign) {
             finalRequestData = requestData;
