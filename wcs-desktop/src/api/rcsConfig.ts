@@ -66,6 +66,19 @@ export interface RcsRoutingItem {
   resolvedEnabled?: boolean;
 }
 
+/** AGV 车队配置（与 t_agv_fleet 一一对应） */
+export interface AgvFleetItem {
+  id?: number | null;
+  /** AGV 唯一编号 */
+  agvId: string;
+  /** 车辆品类（大写） */
+  vehicleClass: string;
+  agvName?: string | null;
+  enabled?: boolean | null;
+  sortNo?: number | null;
+  remark?: string | null;
+}
+
 /** 已注册的 AGV 驱动适配器（协议标识 → 实现类），由后端 RcsDriverDispatcher 提供 */
 export interface RcsAdapterInfo {
   /** 协议标识，与实例表单的 adapter 字段对应 */
@@ -134,6 +147,24 @@ export function saveVehicleClass(form: RcsVehicleClassConfig): Promise<RcsOpResu
 
 export function deleteVehicleClass(classCode: string): Promise<RcsOpResult> {
   return http.post(`/rcs-config/vehicle-classes/delete/${encodeURIComponent(classCode)}`).then((r) => r.data);
+}
+
+// ===== AGV 车队 =====
+export function listAgvFleet(): Promise<AgvFleetItem[]> {
+  return http.get("/rcs-config/agv-fleet").then(unwrap) as Promise<AgvFleetItem[]>;
+}
+
+/** 当前内存已生效的车队：品类 → AGV ID 列表 */
+export function getRuntimeAgvFleet(): Promise<Record<string, string[]>> {
+  return http.get("/rcs-config/runtime-agv-fleet").then(unwrap) as Promise<Record<string, string[]>>;
+}
+
+export function saveAgvFleet(form: AgvFleetItem): Promise<RcsOpResult> {
+  return http.post("/rcs-config/agv-fleet/save", form).then((r) => r.data);
+}
+
+export function deleteAgvFleet(id: number): Promise<RcsOpResult> {
+  return http.post(`/rcs-config/agv-fleet/delete/${id}`).then((r) => r.data);
 }
 
 // ===== 重载 =====

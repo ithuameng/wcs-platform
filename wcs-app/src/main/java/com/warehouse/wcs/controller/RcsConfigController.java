@@ -4,8 +4,10 @@ import cn.hutool.core.util.StrUtil;
 import com.warehouse.wcs.agv.RcsConfigService;
 import com.warehouse.wcs.agv.RcsDriverDispatcher;
 import com.warehouse.wcs.agv.RcsInstanceRegistry;
+import com.warehouse.wcs.config.AgvFleetConfig;
 import com.warehouse.wcs.config.RcsApiConfig;
 import com.warehouse.wcs.config.VehicleClassRegistry;
+import com.warehouse.wcs.entity.AgvFleetEntity;
 import com.warehouse.wcs.entity.RcsInstanceEntity;
 import com.warehouse.wcs.entity.RcsVehicleClassEntity;
 import com.warehouse.wcs.spi.RcsInstance;
@@ -45,17 +47,20 @@ public class RcsConfigController {
     private final RcsInstanceRegistry rcsInstanceRegistry;
     private final RcsApiConfig rcsApiConfig;
     private final RcsDriverDispatcher rcsDriverDispatcher;
+    private final AgvFleetConfig agvFleetConfig;
 
     public RcsConfigController(RcsConfigService rcsConfigService,
                                VehicleClassRegistry vehicleClassRegistry,
                                RcsInstanceRegistry rcsInstanceRegistry,
                                RcsApiConfig rcsApiConfig,
-                               RcsDriverDispatcher rcsDriverDispatcher) {
+                               RcsDriverDispatcher rcsDriverDispatcher,
+                               AgvFleetConfig agvFleetConfig) {
         this.rcsConfigService = rcsConfigService;
         this.vehicleClassRegistry = vehicleClassRegistry;
         this.rcsInstanceRegistry = rcsInstanceRegistry;
         this.rcsApiConfig = rcsApiConfig;
         this.rcsDriverDispatcher = rcsDriverDispatcher;
+        this.agvFleetConfig = agvFleetConfig;
     }
 
     // ────────────────────────── 总览 ──────────────────────────
@@ -209,6 +214,55 @@ public class RcsConfigController {
         }
     }
 
+    // ────────────────────────── AGV 车队 ──────────────────────────
+
+    @GetMapping("/agv-fleet")
+    public Map<String, Object> listAgvFleet() {
+        Map<String, Object> result = ok();
+        result.put("data", agvFleetConfig.listAll());
+        return result;
+    }
+
+    /** 当前内存已生效的车队（品类 → AGV ID 列表），与页面列表对比「已保存 vs 已生效」 */
+    @GetMapping("/runtime-agv-fleet")
+    public Map<String, Object> runtimeAgvFleet() {
+        Map<String, Object> result = ok();
+        result.put("data", agvFleetConfig.runtimeFleet());
+        return result;
+    }
+
+    @PostMapping("/agv-fleet/save")
+    public Map<String, Object> saveAgvFleet(@RequestBody AgvFleetEntity form) {
+        try {
+            Map<String, Object> saved = agvFleetConfig.save(
+                    form != null ? form.getId() : null,
+                    form != null ? form.getAgvId() : null,
+                    form != null ? form.getVehicleClass() : null,
+                    form != null ? form.getAgvName() : null,
+                    form != null ? form.getEnabled() : null,
+                    form != null ? form.getSortNo() : null,
+                    form != null ? form.getRemark() : null);
+            saved.put("message", "保存成功（重启后端或点「重载到内存」后生效）");
+            return saved;
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return fail(e.getMessage());
+        }
+    }
+
+    @PostMapping("/agv-fleet/delete/{id}")
+    public Map<String, Object> deleteAgvFleet(@PathVariable Long id) {
+        try {
+            if (!agvFleetConfig.delete(id)) {
+                return fail("记录不存在或已被删除");
+            }
+            Map<String, Object> result = ok();
+            result.put("message", "删除成功（重启后端或点「重载到内存」后生效）");
+            return result;
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return fail(e.getMessage());
+        }
+    }
+
     // ────────────────────────── 重载 ──────────────────────────
 
     /** 重载配置到内存（等效于重启后端，无需重启进程） */
@@ -216,6 +270,7 @@ public class RcsConfigController {
     public Map<String, Object> reload() {
         rcsConfigService.reload();
         vehicleClassRegistry.reload();
+        agvFleetConfig.reload();
         rcsInstanceRegistry.rebuild();
         rcsDriverDispatcher.refresh();
         Map<String, Object> result = ok();

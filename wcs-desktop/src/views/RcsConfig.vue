@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import {
   Plus, Edit, Trash2, Server, Boxes, Route, RefreshCw, RotateCcw,
-  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Info,
+  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Info, Bot,
 } from "lucide-vue-next";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -11,12 +11,14 @@ import { toast } from "@/composables/useToast";
 import {
   getRcsOverview, listRcsInstances, saveRcsInstance, deleteRcsInstance, testRcsInstance,
   listVehicleClasses, saveVehicleClass, deleteVehicleClass, reloadRcsConfig,
+  listAgvFleet, getRuntimeAgvFleet, saveAgvFleet, deleteAgvFleet,
 } from "@/api/rcsConfig";
 import type {
   RcsInstanceConfig, RcsVehicleClassConfig, RcsRoutingItem, RcsRuntimeInstance, RcsAdapterInfo,
+  AgvFleetItem,
 } from "@/api/rcsConfig";
 
-type TabKey = "instances" | "classes" | "routing";
+type TabKey = "instances" | "classes" | "fleet" | "routing";
 
 const tab = ref<TabKey>("instances");
 const loading = ref(false);
@@ -25,6 +27,8 @@ const reloading = ref(false);
 const instances = ref<RcsInstanceConfig[]>([]);
 const classes = ref<RcsVehicleClassConfig[]>([]);
 const routing = ref<RcsRoutingItem[]>([]);
+const fleetItems = ref<AgvFleetItem[]>([]);
+const runtimeFleet = ref<Record<string, string[]>>({});
 const runtimeInstances = ref<RcsRuntimeInstance[]>([]);
 const adapters = ref<RcsAdapterInfo[]>([]);
 const globalEnabled = ref(false);
@@ -36,11 +40,13 @@ const runtimeKeys = computed(() => new Set(runtimeInstances.value.map((r) => r.k
 async function fetchAll() {
   loading.value = true;
   try {
-    const [inst, cls, ov] = await Promise.all([
-      listRcsInstances(), listVehicleClasses(), getRcsOverview(),
+    const [inst, cls, ov, fleet, rf] = await Promise.all([
+      listRcsInstances(), listVehicleClasses(), getRcsOverview(), listAgvFleet(), getRuntimeAgvFleet(),
     ]);
     instances.value = inst || [];
     classes.value = cls || [];
+    fleetItems.value = fleet || [];
+    runtimeFleet.value = rf || {};
     globalEnabled.value = !!ov.globalEnabled;
     runtimeInstances.value = ov.instances || [];
     adapters.value = ov.adapters || [];
@@ -55,10 +61,16 @@ async function fetchAll() {
 const stats = computed(() => {
   const instOn = instances.value.filter((i) => i.enabled !== false).length;
   const clsOn = classes.value.filter((c) => c.enabled !== false).length;
+  const fleetOn = fleetItems.value.filter((i) => i.enabled !== false).length;
   const misrouted = routing.value.filter(
     (r) => r.enabled && (!r.resolvedInstance || r.resolvedEnabled === false)
   ).length;
-  return { inst: instances.value.length, instOn, cls: classes.value.length, clsOn, misrouted };
+  return {
+    inst: instances.value.length, instOn,
+    cls: classes.value.length, clsOn,
+    fleet: fleetItems.value.length, fleetOn,
+    misrouted,
+  };
 });
 
 const filteredInstances = computed(() => {
@@ -83,7 +95,17 @@ const filteredRouting = computed(() => {
   );
 });
 
-const hasData = computed(() => instances.value.length + classes.value.length > 0);
+const filteredFleet = computed(() => {
+  const s = search.value.trim().toLowerCase();
+  if (!s) return fleetItems.value;
+  return fleetItems.value.filter(
+    (i) => i.agvId.toLowerCase().includes(s)
+      || i.vehicleClass.toLowerCase().includes(s)
+      || (i.agvName || "").toLowerCase().includes(s)
+  );
+});
+
+const hasData = computed(() => instances.value.length + classes.value.length + fleetItems.value.length > 0);
 const hasFilter = computed(() => !!search.value.trim());
 
 function switchTab(t: TabKey) {
@@ -209,9 +231,57 @@ async function saveClass() {
   finally { clsSaving.value = false; }
 }
 
+// ===== AGV 车队表单 =====
+const fleetDrawerOpen = ref(false);
+const fleetEdit = ref<AgvFleetItem>({} as AgvFleetItem);
+const fleetIsNew = ref(false);
+const fleetSaving = ref(false);
+const fleetError = ref("");
+
+/** 可选品类：常见默认 + 已配置品类 + 车辆品类表 */
+const fleetClassOptions = computed(() => {
+  const set = new Set<string>(["LATENT", "CARRY"]);
+  classes.value.forEach((c) => { if (c.classCode) set.add(c.classCode.toUpperCase()); });
+  fleetItems.value.forEach((i) => { if (i.vehicleClass) set.add(i.vehicleClass.toUpperCase()); });
+  return [...set];
+});
+
+function newFleet() {
+  fleetIsNew.value = true;
+  fleetEdit.value = {
+    agvId: "", vehicleClass: "LATENT", agvName: "", enabled: true, sortNo: 0, remark: "",
+  };
+  fleetError.value = "";
+  fleetDrawerOpen.value = true;
+}
+
+function editFleet(i: AgvFleetItem) {
+  fleetIsNew.value = false;
+  fleetEdit.value = { ...i };
+  fleetError.value = "";
+  fleetDrawerOpen.value = true;
+}
+
+async function saveFleet() {
+  fleetError.value = "";
+  const f = fleetEdit.value;
+  if (!f.agvId?.trim()) { fleetError.value = "AGV 编号不能为空"; return; }
+  if (!f.vehicleClass?.trim()) { fleetError.value = "车辆品类不能为空"; return; }
+  fleetSaving.value = true;
+  try {
+    const res = await saveAgvFleet(f);
+    if (res.success) {
+      toast("success", res.message || "保存成功");
+      fleetDrawerOpen.value = false;
+      await fetchAll();
+    } else { fleetError.value = res.message || "保存失败"; }
+  } catch (e: any) { fleetError.value = e?.message || "请求失败"; }
+  finally { fleetSaving.value = false; }
+}
+
 // ===== 删除 =====
-const delKind = ref<"instance" | "class">("instance");
-const delKey = ref("");
+const delKind = ref<"instance" | "class" | "fleet">("instance");
+const delKey = ref<string | number>("");
 const delName = ref("");
 const confirmOpen = ref(false);
 const deleting = ref(false);
@@ -228,12 +298,21 @@ function confirmDeleteClass(c: RcsVehicleClassConfig) {
   delName.value = c.className || c.classCode;
   confirmOpen.value = true;
 }
+function confirmDeleteFleet(i: AgvFleetItem) {
+  delKind.value = "fleet";
+  delKey.value = i.id as number;
+  delName.value = i.agvId;
+  confirmOpen.value = true;
+}
+
 async function handleDelete() {
   deleting.value = true;
   try {
     const res = delKind.value === "instance"
-      ? await deleteRcsInstance(delKey.value)
-      : await deleteVehicleClass(delKey.value);
+      ? await deleteRcsInstance(delKey.value as string)
+      : delKind.value === "class"
+        ? await deleteVehicleClass(delKey.value as string)
+        : await deleteAgvFleet(delKey.value as number);
     if (res.success) {
       toast("success", res.message || "已删除");
       confirmOpen.value = false;
@@ -294,6 +373,10 @@ onMounted(fetchAll);
           <span class="num">{{ stats.cls }}</span>
           <span class="lbl">车辆品类</span>
         </div>
+        <div class="stat">
+          <span class="num">{{ stats.fleet }}</span>
+          <span class="lbl">AGV 数量</span>
+        </div>
         <div v-if="stats.misrouted" class="stat s-warn">
           <span class="num">{{ stats.misrouted }}</span>
           <span class="lbl">路由异常</span>
@@ -307,6 +390,9 @@ onMounted(fetchAll);
           </button>
           <button class="tab" :class="{ on: tab === 'classes' }" @click="switchTab('classes')">
             <Boxes :size="14" /> 车辆品类
+          </button>
+          <button class="tab" :class="{ on: tab === 'fleet' }" @click="switchTab('fleet')">
+            <Bot :size="14" /> AGV 车队
           </button>
           <button class="tab" :class="{ on: tab === 'routing' }" @click="switchTab('routing')">
             <Route :size="14" /> 路由解析
@@ -330,6 +416,9 @@ onMounted(fetchAll);
         </button>
         <button v-else-if="tab === 'classes'" class="btn btn-primary" @click="newClass">
           <Plus :size="14" /> 新建品类
+        </button>
+        <button v-else-if="tab === 'fleet'" class="btn btn-primary" @click="newFleet">
+          <Plus :size="14" /> 新增 AGV
         </button>
       </div>
     </div>
@@ -444,6 +533,52 @@ onMounted(fetchAll);
               <div class="act-row">
                 <button class="ico-btn edit" title="编辑" @click="editClass(c)"><Edit :size="14" /></button>
                 <button class="ico-btn del" title="删除" @click="confirmDeleteClass(c)"><Trash2 :size="14" /></button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- AGV 车队：空状态 -->
+      <EmptyState v-else-if="tab === 'fleet' && !fleetItems.length" title="暂无 AGV 配置" />
+      <EmptyState v-else-if="tab === 'fleet' && !filteredFleet.length" title="未找到匹配的 AGV">
+        <button class="btn btn-ghost" @click="search = ''">清除筛选</button>
+      </EmptyState>
+
+      <!-- AGV 车队 -->
+      <table v-else-if="tab === 'fleet'" class="data-tbl">
+        <thead>
+          <tr>
+            <th class="col-code">AGV 编号</th>
+            <th class="col-name">名称</th>
+            <th class="col-code">车辆品类</th>
+            <th class="col-on">启用</th>
+            <th class="col-runtime">内存</th>
+            <th class="col-act">操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="i in filteredFleet" :key="i.id ?? i.agvId" :class="{ off: i.enabled === false }">
+            <td class="col-code"><code class="kcode">{{ i.agvId }}</code></td>
+            <td class="col-name">{{ i.agvName || "—" }}</td>
+            <td class="col-code"><span class="inst-link">{{ i.vehicleClass }}</span></td>
+            <td class="col-on">
+              <span class="on-badge" :class="i.enabled !== false ? 'on' : 'off'">
+                {{ i.enabled !== false ? "启用" : "禁用" }}
+              </span>
+            </td>
+            <td class="col-runtime">
+              <span v-if="runtimeFleet[i.vehicleClass]?.includes(i.agvId)" class="rt-badge on">
+                <Wifi :size="12" /> 已生效
+              </span>
+              <span v-else class="rt-badge off" title="需重载或重启后生效">
+                <WifiOff :size="12" /> 待生效
+              </span>
+            </td>
+            <td class="col-act">
+              <div class="act-row">
+                <button class="ico-btn edit" title="编辑" @click="editFleet(i)"><Edit :size="14" /></button>
+                <button class="ico-btn del" title="删除" @click="confirmDeleteFleet(i)"><Trash2 :size="14" /></button>
               </div>
             </td>
           </tr>
@@ -668,13 +803,67 @@ onMounted(fetchAll);
       </div>
     </Drawer>
 
+    <!-- AGV 车队编辑抽屉 -->
+    <Drawer v-model:open="fleetDrawerOpen" width="460">
+      <template #title>
+        <div class="drawer-title-wrap">
+          <Bot :size="18" />
+          <span>{{ fleetIsNew ? "新增 AGV" : "编辑 AGV" }}</span>
+        </div>
+      </template>
+      <div class="form">
+        <label class="fld">
+          <span>AGV 编号 <em>*</em></span>
+          <input v-model="fleetEdit.agvId" class="inp mono-inp" placeholder="如 LATENT-01" />
+        </label>
+        <label class="fld">
+          <span>车辆品类 <em>*</em></span>
+          <input v-model="fleetEdit.vehicleClass" class="inp mono-inp" list="fleet-class-options" placeholder="如 LATENT / CTU，可输入新品类" />
+          <datalist id="fleet-class-options">
+            <option v-for="c in fleetClassOptions" :key="c" :value="c" />
+          </datalist>
+        </label>
+        <label class="fld">
+          <span>显示名称</span>
+          <input v-model="fleetEdit.agvName" class="inp" placeholder="如 潜伏AGV-01" />
+        </label>
+        <div class="form-row">
+          <label class="fld fld-row flex-1">
+            <span>启用</span>
+            <label class="tgl">
+              <input type="checkbox" v-model="fleetEdit.enabled" />
+              <span class="tgl-knob" />
+            </label>
+          </label>
+          <label class="fld flex-1">
+            <span>排序权重</span>
+            <input v-model.number="fleetEdit.sortNo" class="inp" type="number" placeholder="0" />
+          </label>
+        </div>
+        <label class="fld">
+          <span>备注</span>
+          <textarea v-model="fleetEdit.remark" class="inp ta" rows="2" placeholder="可选"></textarea>
+        </label>
+        <div v-if="fleetError" class="form-err"><XCircle :size="14" /> {{ fleetError }}</div>
+        <div class="form-acts">
+          <button class="btn btn-ghost" @click="fleetDrawerOpen = false">取消</button>
+          <button class="btn btn-primary" :disabled="fleetSaving" @click="saveFleet">
+            <CheckCircle2 v-if="!fleetSaving" :size="15" />
+            {{ fleetSaving ? "保存中..." : "保存" }}
+          </button>
+        </div>
+      </div>
+    </Drawer>
+
     <!-- 删除确认 -->
     <ConfirmModal
       :open="confirmOpen"
       title="确认删除"
       :message="delKind === 'instance'
         ? `确定删除 RCS 实例「${delName}」吗？挂载该实例的品类将回落到 default。`
-        : `确定删除车辆品类「${delName}」吗？此操作不可撤销。`"
+        : delKind === 'class'
+          ? `确定删除车辆品类「${delName}」吗？此操作不可撤销。`
+          : `确定删除 AGV「${delName}」吗？此操作不可撤销。`"
       danger
       :busy="deleting"
       @confirm="handleDelete"

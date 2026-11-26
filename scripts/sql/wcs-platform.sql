@@ -2143,3 +2143,35 @@ CREATE TABLE `t_location_code_mapping` (
   UNIQUE KEY `uk_system_external` (`system_type`, `external_code`),
   KEY `idx_system_location` (`system_type`, `location_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Location code mapping (external WMS/RCS <-> internal)';
+-- =============================================
+-- AGV 车队配置表（原 rcs.fleet.* yml 配置迁移到数据库）
+--
+-- 用途：按车辆品类维护 AGV ID 清单；AgvTaskQueue 据此建立槽位。
+-- 兼容：表为空时 AgvFleetConfig 仍回退内置默认 LATENT-01 / CARRY-01。
+-- 变更：保存/删除只写库，需在「RCS 配置 → AGV 车队」点「重载到内存」或重启生效。
+-- =============================================
+
+CREATE TABLE IF NOT EXISTS `t_agv_fleet` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `agv_id` varchar(64) NOT NULL COMMENT 'AGV 唯一编号，如 LATENT-01',
+  `vehicle_class` varchar(32) NOT NULL COMMENT '车辆品类（大写），如 LATENT / CARRY / CTU',
+  `agv_name` varchar(64) DEFAULT NULL COMMENT '显示名称',
+  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT '是否启用：1启用 0停用',
+  `sort_no` int(11) NOT NULL DEFAULT 0 COMMENT '同品类内排序',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_by` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `update_by` varchar(64) DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_agv_id` (`agv_id`),
+  KEY `idx_vehicle_class` (`vehicle_class`, `sort_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AGV 车队配置（按品类维护 AGV 清单）';
+
+-- 种子数据：与迁移前 yml 缺失时的内置默认一致，便于页面直接维护
+INSERT INTO `t_agv_fleet` (`agv_id`, `vehicle_class`, `agv_name`, `enabled`, `sort_no`)
+SELECT 'LATENT-01', 'LATENT', '潜伏AGV-01', 1, 1 FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `t_agv_fleet` WHERE `agv_id` = 'LATENT-01');
+INSERT INTO `t_agv_fleet` (`agv_id`, `vehicle_class`, `agv_name`, `enabled`, `sort_no`)
+SELECT 'CARRY-01', 'CARRY', '搬运AGV-01', 1, 1 FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `t_agv_fleet` WHERE `agv_id` = 'CARRY-01');
