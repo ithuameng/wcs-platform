@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import {
   Plus, Edit, Trash2, Server, Boxes, Route, RefreshCw, RotateCcw,
-  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Info, Bot,
+  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Bot,
 } from "lucide-vue-next";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -421,11 +421,6 @@ onMounted(fetchAll);
           <Plus :size="14" /> 新增 AGV
         </button>
       </div>
-    </div>
-
-    <div class="hint">
-      <Info :size="14" />
-      <span>配置权威在数据库，保存/删除只写库；需点「重载到内存」或重启后端后生效。</span>
     </div>
 
     <!-- ========== 表格 ========== -->
@@ -980,20 +975,6 @@ onMounted(fetchAll);
 }
 
 .reload-btn { color: var(--primary); }
-
-/* 说明条 */
-.hint {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 14px;
-  border: 1px solid color-mix(in srgb, var(--info, var(--primary)) 30%, transparent);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--info, var(--primary)) 8%, transparent);
-  color: var(--text-2);
-  font-size: 12.5px;
-}
-.hint svg { color: var(--info, var(--primary)); flex-shrink: 0; }
 
 /* ==================== 表格 ==================== */
 .tbl-wrap {
