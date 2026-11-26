@@ -153,8 +153,6 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
       { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
-      { key: "aisleDock", label: "接驳配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
-      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
   },
   {
@@ -197,6 +195,8 @@ const navGroups: NavGroup[] = [
       { key: "locationMapping", label: "编码映射", desc: "外部 WMS/RCS 库位编码映射", icon: ArrowRightLeft },
       { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
       { key: "control", label: "系统开关", desc: "系统运行参数配置", icon: SlidersHorizontal },
+      { key: "aisleDock", label: "接驳配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
+      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
   },
   {
