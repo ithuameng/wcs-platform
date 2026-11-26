@@ -319,10 +319,10 @@ onMounted(fetchAll);
         <button v-if="hasFilter" class="btn btn-ghost" @click="search = ''">
           <RotateCcw :size="14" /> 重置
         </button>
-        <button class="btn btn-ghost" :disabled="loading" title="仅重新拉取列表（不重载内存）" @click="fetchAll">
+        <button class="btn btn-ghost refresh-btn" :disabled="loading" title="仅重新拉取列表（不重载内存）" @click="fetchAll">
           <RefreshCw :size="14" :class="{ spin: loading }" /> 刷新
         </button>
-        <button class="btn btn-ghost reload-btn" :disabled="reloading" title="把数据库配置重载到内存，无需重启后端" @click="handleReload">
+        <button class="btn btn-ghost refresh-btn reload-btn" :disabled="reloading" title="把数据库配置重载到内存，无需重启后端" @click="handleReload">
           <RotateCw :size="14" :class="{ spin: reloading }" /> 重载到内存
         </button>
         <button v-if="tab === 'instances'" class="btn btn-primary" @click="newInstance">
@@ -1036,7 +1036,9 @@ onMounted(fetchAll);
 .spin { animation: rc-spin .8s linear infinite; }
 @keyframes rc-spin { to { transform: rotate(360deg); } }
 
-/* ==================== 按钮 ==================== */
+/* ==================== 按钮 ====================
+   悬浮效果对齐全局 style.css 的 .btn（即「方向管理」页“新建方向”按钮）：
+   主按钮 hover 加深为 primary-600，幽灵按钮 hover 抬升到 surface-3 并增强描边 */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -1051,20 +1053,42 @@ onMounted(fetchAll);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: all .15s;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
   font-family: inherit;
 }
-.btn:hover { background: var(--surface-3); }
+.btn:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text); background: var(--surface-3); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn-primary {
   background: var(--primary);
   border-color: var(--primary);
   color: #fff;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, .2);
 }
-.btn-primary:hover:not(:disabled) { opacity: .92; box-shadow: 0 2px 8px rgba(37, 99, 235, .25); }
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-600);
+  border-color: var(--primary-600);
+  color: #fff;
+}
 .btn-ghost { border-color: transparent; color: var(--text-2); }
-.btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-3); }
+/* 刷新按钮：与「方向管理 / 区域管理」页的 .refresh-btn 同款——细边框 + hover 主色软底 */
+.refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all .15s;
+  font-family: inherit;
+}
+.refresh-btn:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
+.refresh-btn:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ==================== 抽屉表单 ==================== */
 .drawer-title-wrap {
