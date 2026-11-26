@@ -238,7 +238,14 @@ async function submit() {
               把每一个任务<br />
               编排成<span class="hl">一条清晰的路径</span>
             </h1>
-            <p class="brand-sub">从 WMS 接单到 AGV 送达，全链路可视、可控、可回溯</p>
+            <!-- 产品定位语：中文主句 + 英文对照，承接大标题下方的说明位 -->
+            <div class="brand-manifesto">
+              <span class="manifesto-rule" aria-hidden="true"></span>
+              <div class="manifesto-text">
+                <p class="manifesto-cn">以任务编排为内核，赋能工业智造——这是一款功能卓越的新一代控制系统</p>
+                <p class="manifesto-en">With task orchestration at its core, it empowers industrial intelligent manufacturing - this is a new generation of control system with outstanding functions</p>
+              </div>
+            </div>
 
             <ul class="cap-list">
               <li v-for="c in capabilities" :key="c.title" class="cap">
@@ -526,8 +533,46 @@ async function submit() {
   margin-top: auto;
   margin-bottom: auto;
 }
+
+/* 产品定位语：竖线 + 双语文字，位于大标题与能力列表之间，不额外造卡片 */
+.brand-manifesto {
+  display: flex;
+  align-items: stretch;
+  gap: 13px;
+  max-width: 540px;
+  margin: 0 0 34px;
+  animation: manifesto-in 0.58s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+.manifesto-rule {
+  flex-shrink: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(to bottom, var(--brand-hl), rgba(251, 146, 60, 0.12));
+}
+.manifesto-cn {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  letter-spacing: 0.045em;
+  color: rgba(226, 232, 240, 0.9);
+}
+.manifesto-en {
+  margin: 5px 0 0;
+  font-size: 10px;
+  line-height: 1.6;
+  letter-spacing: 0.055em;
+  color: rgba(148, 163, 184, 0.68);
+}
+@keyframes manifesto-in {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-manifesto { animation: none; }
+}
+
 .brand-title {
-  margin: 0 0 14px;
+  margin: 0 0 30px;
   font-size: clamp(28px, 2.1vw, 36px);
   line-height: 1.34;
   font-weight: 700;
@@ -537,14 +582,6 @@ async function submit() {
 .brand-title .hl {
   color: var(--brand-hl);
 }
-.brand-sub {
-  margin: 0 0 34px;
-  max-width: 460px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: rgba(203, 213, 225, 0.72);
-}
-
 .cap-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -910,12 +947,12 @@ form {
     padding: 38px 44px 28px;
     gap: 28px;
   }
+  .brand-manifesto { margin-bottom: 18px; }
+  .manifesto-cn { font-size: 11.5px; }
+  .manifesto-en { font-size: 9.5px; }
   .brand-title {
     font-size: 26px;
-    margin-bottom: 10px;
-  }
-  .brand-sub {
-    margin-bottom: 24px;
+    margin-bottom: 20px;
   }
   .cap-list {
     gap: 14px 24px;
