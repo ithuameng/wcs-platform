@@ -1595,7 +1595,10 @@ CREATE TABLE `t_rcs_instance`  (
   `timeout_ms` int(11) NULL DEFAULT 3000 COMMENT 'HTTP è¶…æ—¶ï¼ˆmsï¼‰',
   `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'å®ä¾‹è½¯å¼€å…³ï¼š0=è·³è¿‡çœŸå® HTTP ä¸‹å‘',
   `rcs_assign` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'æ˜¯å¦ç”± RCS è‡ªä¸»é€‰è½¦ï¼š1=ä¸æ³¨å…¥ robotId',
-  `callback_path` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '/rcsTaskResultBack' COMMENT 'è¯¥å®ä¾‹å›è°ƒè·¯å¾„',
+  `callback_path` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'è¯¥å®ä¾‹å›è°ƒè·¯å¾„ï¼ˆç©º=æŒ‰å®ä¾‹è‡ªåŠ¨ç”Ÿæˆ /rcs/callback/{instanceKey}ï¼‰',
+  `callback_token` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'å›è°ƒæ ¡éªŒä»¤ç‰Œï¼ˆç©º=ä¸æ ¡éªŒæ¥æºï¼Œå…¼å®¹å­˜é‡ï¼›éç©º=å…¥ç«™å›è°ƒå¿…é¡»æºå¸¦ï¼‰',
+  `resume_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'æ¢å¤æ¥æ”¶ä»»åŠ¡æ¥å£è·¯å¾„ï¼ˆå‡ºç«™ï¼Œå« token æŸ¥è¯¢ä¸²ï¼›ç©º=æ— éœ€æ¥æ”¶æ§åˆ¶ï¼‰',
+  `pause_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'æš‚åœæ¥æ”¶ä»»åŠ¡æ¥å£è·¯å¾„ï¼ˆå‡ºç«™ï¼Œå« token æŸ¥è¯¢ä¸²ï¼›ç©º=æ— éœ€æ¥æ”¶æ§åˆ¶ï¼‰',
   `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'å¤‡æ³¨',
   `sort_no` int(11) NOT NULL DEFAULT 0 COMMENT 'æ’åºæƒé‡',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT 'åˆ›å»ºäºº',
@@ -1609,7 +1612,9 @@ CREATE TABLE `t_rcs_instance`  (
 -- ----------------------------
 -- Records of t_rcs_instance
 -- ----------------------------
-INSERT INTO `t_rcs_instance` VALUES (1, 'default', 'é»˜è®¤å®ä¾‹', 'legacy', 'localhost', 18888, '/external/order/add?token=z001', '/external/order/cancel?token=z001', 3000, 0, 1, '/rcsTaskResultBack', 'åŸ yml rcs.* é¡¶å±‚é…ç½®è¿ç§»', 0, NULL, 'xucong', '2026-11-26 11:12:50', '2026-11-26 11:12:50');
+INSERT INTO `t_rcs_instance`
+(`id`, `instance_key`, `instance_name`, `adapter`, `ip`, `port`, `add_order_url`, `cancel_order_url`, `timeout_ms`, `enabled`, `rcs_assign`, `callback_path`, `callback_token`, `resume_url`, `pause_url`, `remark`, `sort_no`, `create_by`, `update_by`, `create_time`, `update_time`)
+VALUES (1, 'default', 'é»˜è®¤å®ä¾‹', 'legacy', 'localhost', 18888, '/external/order/add?token=z001', '/external/order/cancel?token=z001', 3000, 0, 1, NULL, NULL, NULL, NULL, 'åŸ yml rcs.* é¡¶å±‚é…ç½®è¿ç§»', 0, NULL, 'xucong', '2026-11-26 11:12:50', '2026-11-26 11:12:50');
 
 -- ----------------------------
 -- Table structure for t_rcs_vehicle_class
@@ -2144,34 +2149,34 @@ CREATE TABLE `t_location_code_mapping` (
   KEY `idx_system_location` (`system_type`, `location_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Location code mapping (external WMS/RCS <-> internal)';
 -- =============================================
--- AGV ³µ¶ÓÅäÖÃ±í£¨Ô­ rcs.fleet.* yml ÅäÖÃÇ¨ÒÆµ½Êı¾İ¿â£©
+-- AGV ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ã±ï¿½ï¿½ï¿½Ô­ rcs.fleet.* yml ï¿½ï¿½ï¿½ï¿½Ç¨ï¿½Æµï¿½ï¿½ï¿½ï¿½İ¿â£©
 --
--- ÓÃÍ¾£º°´³µÁ¾Æ·ÀàÎ¬»¤ AGV ID Çåµ¥£»AgvTaskQueue ¾İ´Ë½¨Á¢²ÛÎ»¡£
--- ¼æÈİ£º±íÎª¿ÕÊ± AgvFleetConfig ÈÔ»ØÍËÄÚÖÃÄ¬ÈÏ LATENT-01 / CARRY-01¡£
--- ±ä¸ü£º±£´æ/É¾³ıÖ»Ğ´¿â£¬ĞèÔÚ¡¸RCS ÅäÖÃ ¡ú AGV ³µ¶Ó¡¹µã¡¸ÖØÔØµ½ÄÚ´æ¡¹»òÖØÆôÉúĞ§¡£
+-- ï¿½ï¿½Í¾ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Æ·ï¿½ï¿½Î¬ï¿½ï¿½ AGV ID ï¿½åµ¥ï¿½ï¿½AgvTaskQueue ï¿½İ´Ë½ï¿½ï¿½ï¿½ï¿½ï¿½Î»ï¿½ï¿½
+-- ï¿½ï¿½ï¿½İ£ï¿½ï¿½ï¿½Îªï¿½ï¿½Ê± AgvFleetConfig ï¿½Ô»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¬ï¿½ï¿½ LATENT-01 / CARRY-01ï¿½ï¿½
+-- ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½/É¾ï¿½ï¿½Ö»Ğ´ï¿½â£¬ï¿½ï¿½ï¿½Ú¡ï¿½RCS ï¿½ï¿½ï¿½ï¿½ ï¿½ï¿½ AGV ï¿½ï¿½ï¿½Ó¡ï¿½ï¿½ã¡¸ï¿½ï¿½ï¿½Øµï¿½ï¿½Ú´æ¡¹ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ğ§ï¿½ï¿½
 -- =============================================
 
 CREATE TABLE IF NOT EXISTS `t_agv_fleet` (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'Ö÷¼üID',
-  `agv_id` varchar(64) NOT NULL COMMENT 'AGV Î¨Ò»±àºÅ£¬Èç LATENT-01',
-  `vehicle_class` varchar(32) NOT NULL COMMENT '³µÁ¾Æ·Àà£¨´óĞ´£©£¬Èç LATENT / CARRY / CTU',
-  `agv_name` varchar(64) DEFAULT NULL COMMENT 'ÏÔÊ¾Ãû³Æ',
-  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'ÊÇ·ñÆôÓÃ£º1ÆôÓÃ 0Í£ÓÃ',
-  `sort_no` int(11) NOT NULL DEFAULT 0 COMMENT 'Í¬Æ·ÀàÄÚÅÅĞò',
-  `remark` varchar(255) DEFAULT NULL COMMENT '±¸×¢',
-  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '´´½¨Ê±¼ä',
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '¸üĞÂÊ±¼ä',
-  `create_by` varchar(64) DEFAULT NULL COMMENT '´´½¨ÈË',
-  `update_by` varchar(64) DEFAULT NULL COMMENT '¸üĞÂÈË',
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'ï¿½ï¿½ï¿½ï¿½ID',
+  `agv_id` varchar(64) NOT NULL COMMENT 'AGV Î¨Ò»ï¿½ï¿½Å£ï¿½ï¿½ï¿½ LATENT-01',
+  `vehicle_class` varchar(32) NOT NULL COMMENT 'ï¿½ï¿½ï¿½ï¿½Æ·ï¿½à£¨ï¿½ï¿½Ğ´ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ LATENT / CARRY / CTU',
+  `agv_name` varchar(64) DEFAULT NULL COMMENT 'ï¿½ï¿½Ê¾ï¿½ï¿½ï¿½ï¿½',
+  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'ï¿½Ç·ï¿½ï¿½ï¿½ï¿½Ã£ï¿½1ï¿½ï¿½ï¿½ï¿½ 0Í£ï¿½ï¿½',
+  `sort_no` int(11) NOT NULL DEFAULT 0 COMMENT 'Í¬Æ·ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½',
+  `remark` varchar(255) DEFAULT NULL COMMENT 'ï¿½ï¿½×¢',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'ï¿½ï¿½ï¿½ï¿½Ê±ï¿½ï¿½',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'ï¿½ï¿½ï¿½ï¿½Ê±ï¿½ï¿½',
+  `create_by` varchar(64) DEFAULT NULL COMMENT 'ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½',
+  `update_by` varchar(64) DEFAULT NULL COMMENT 'ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_agv_id` (`agv_id`),
   KEY `idx_vehicle_class` (`vehicle_class`, `sort_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AGV ³µ¶ÓÅäÖÃ£¨°´Æ·ÀàÎ¬»¤ AGV Çåµ¥£©';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AGV ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ã£ï¿½ï¿½ï¿½Æ·ï¿½ï¿½Î¬ï¿½ï¿½ AGV ï¿½åµ¥ï¿½ï¿½';
 
--- ÖÖ×ÓÊı¾İ£ºÓëÇ¨ÒÆÇ° yml È±Ê§Ê±µÄÄÚÖÃÄ¬ÈÏÒ»ÖÂ£¬±ãÓÚÒ³ÃæÖ±½ÓÎ¬»¤
+-- ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½İ£ï¿½ï¿½ï¿½Ç¨ï¿½ï¿½Ç° yml È±Ê§Ê±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¬ï¿½ï¿½Ò»ï¿½Â£ï¿½ï¿½ï¿½ï¿½ï¿½Ò³ï¿½ï¿½Ö±ï¿½ï¿½Î¬ï¿½ï¿½
 INSERT INTO `t_agv_fleet` (`agv_id`, `vehicle_class`, `agv_name`, `enabled`, `sort_no`)
-SELECT 'LATENT-01', 'LATENT', 'Ç±·üAGV-01', 1, 1 FROM DUAL
+SELECT 'LATENT-01', 'LATENT', 'Ç±ï¿½ï¿½AGV-01', 1, 1 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `t_agv_fleet` WHERE `agv_id` = 'LATENT-01');
 INSERT INTO `t_agv_fleet` (`agv_id`, `vehicle_class`, `agv_name`, `enabled`, `sort_no`)
-SELECT 'CARRY-01', 'CARRY', '°áÔËAGV-01', 1, 1 FROM DUAL
+SELECT 'CARRY-01', 'CARRY', 'ï¿½ï¿½ï¿½ï¿½AGV-01', 1, 1 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `t_agv_fleet` WHERE `agv_id` = 'CARRY-01');

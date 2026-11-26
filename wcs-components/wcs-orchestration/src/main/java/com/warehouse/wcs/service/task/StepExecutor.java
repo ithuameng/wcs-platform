@@ -326,13 +326,61 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         if (agvTaskQueue.isRcsAssign(step.getVehicleClass())) {
             agvTaskQueue.onAgvIdleForClass(step.getVehicleClass(), step.getTaskNo());
         } else {
-            // TODO RCS接收状态控制-恢复：中止路径（失败/取消/补偿收口）车辆停在"暂停接收"状态，
-            //  必须调用 RCS 的"恢复接收任务"接口，否则该车永远不会被 RCS 再次派发（含充电）。
+            // RCS接收状态控制-恢复：中止路径（失败/取消/补偿收口）车辆停在"暂停接收"状态，
+            // 必须解除，否则该车永远不会被 RCS 再次派发（含充电）。
+            resumeReceiveQuietly(step);
             // 任务级锁模式：中止路径（失败/取消/补偿收口）清任务锁后释放车辆
             if (agvTaskQueue.isTaskLevelLock()) {
                 agvTaskQueue.releaseTaskLock(step.getVehicleClass(), step.getTaskNo());
             }
             agvTaskQueue.onAgvIdle(step.getAssignedAgvId());
+        }
+    }
+
+    /**
+     * 针对具体车的"恢复接收任务"（best-effort）。
+     * <p>RCS 自主选车模式（assignedAgvId 为空）不针对具体车，直接跳过。</p>
+     */
+    private void resumeReceiveQuietly(TaskStep step) {
+        if (step == null) {
+            return;
+        }
+        String robotId = step.getAssignedAgvId();
+        if (robotId == null || robotId.isBlank()) {
+            return;
+        }
+        resumeReceiveTaskQuietly(step, robotId);
+    }
+
+    /**
+     * 任务级"恢复接收"：遍历本任务全部车辆步骤，对其涉及的每台车各恢复一次
+     * （按 robotId 去重；best-effort，异常不影响主流程）。
+     */
+    private void resumeReceiveForPlan(TaskPlan plan) {
+        if (plan == null || plan.getAllSteps() == null) {
+            return;
+        }
+        java.util.Set<String> handled = new java.util.HashSet<>();
+        for (TaskStep s : plan.getAllSteps()) {
+            if (s == null) {
+                continue;
+            }
+            String robotId = s.getAssignedAgvId();
+            if (robotId == null || robotId.isBlank() || !handled.add(robotId)) {
+                continue;
+            }
+            resumeReceiveTaskQuietly(s, robotId);
+        }
+    }
+
+    /** 调用驱动恢复接收任务（best-effort，绝不抛出） */
+    private void resumeReceiveTaskQuietly(TaskStep step, String robotId) {
+        RcsInstance target = resolveRcsInstance(step);
+        try {
+            agvDriver.resumeReceiveTask(target, robotId);
+        } catch (Exception e) {
+            log.warn("恢复接收任务调用异常（忽略）: task={}, robot={}, {}",
+                    step.getTaskNo(), robotId, e.getMessage());
         }
     }
 
@@ -778,9 +826,9 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             }
         } else {
             log.info("========== 任务单完成: {} ==========", plan.getTaskNo());
-            // TODO RCS接收状态控制-恢复：任务整体完成，最后一次下发后的"暂停接收"在此解除——
-            //  调用 RCS 的"恢复接收任务"接口（针对本任务的车辆，可能有多台/多品类），
-            //  让 RCS 重新接管该车的后台调度（充电等）。步骤级/任务级锁两种粒度都要覆盖。
+            // RCS接收状态控制-恢复：任务整体完成，解除本任务所有车辆步骤的"暂停接收"，
+            // 让 RCS 重新接管该车的后台调度（充电等）；步骤级/任务级锁两种粒度都覆盖。
+            resumeReceiveForPlan(plan);
             // 任务整体完成，释放任务失败时挂起的补偿锁（位置仍由本任务持有时才释放）
             releaseCompensatedPositions(plan.getTaskNo());
             printPlanSummary(plan);
@@ -949,10 +997,10 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         try {
             String result = agvDriver.dispatchTask(compTarget, compStep.getRequestData());
             compStep.setResponseData(result);
-            cn.hutool.json.JSONObject resp = cn.hutool.json.JSONUtil.parseObj(result);
-            Integer code = resp.getInt("code");
-            if (code != null && code != 0) {
-                onCompensationCallback(compStep, originStep, 5, resp.getStr("msg", "AGV返回异常"));
+            // 成功判定交由驱动（适配各厂商成功码/字段差异）
+            String failReason = agvDriver.checkDispatchResponse(compTarget, result);
+            if (failReason != null) {
+                onCompensationCallback(compStep, originStep, 5, failReason);
                 return;
             }
             log.info("[补偿] 已下发反向搬运: cmdId={}, {} → {}",

@@ -11,6 +11,7 @@ import com.warehouse.wcs.entity.AgvFleetEntity;
 import com.warehouse.wcs.entity.RcsInstanceEntity;
 import com.warehouse.wcs.entity.RcsVehicleClassEntity;
 import com.warehouse.wcs.spi.RcsInstance;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -65,13 +67,14 @@ public class RcsConfigController {
 
     // ────────────────────────── 总览 ──────────────────────────
 
-    /** 总览：全局开关 + 实例列表 + 品类列表 + 品类→实例解析结果 */
+    /** 总览：全局开关 + 实例列表 + 回调地址 + 品类列表 + 品类→实例解析结果 */
     @GetMapping("/overview")
-    public Map<String, Object> overview() {
+    public Map<String, Object> overview(HttpServletRequest request) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("globalEnabled", rcsApiConfig != null && Boolean.TRUE.equals(rcsApiConfig.getEnabled()));
         data.put("instances", rcsInstanceRegistry.instances());
         data.put("instanceKeys", rcsConfigService.keys());
+        data.put("callbackUrls", callbackUrls(request));
         data.put("vehicleClasses", vehicleClassRegistry.listAll());
         data.put("routing", routing());
         data.put("adapters", rcsDriverDispatcher.describe());
@@ -125,6 +128,9 @@ public class RcsConfigController {
             Map<String, Object> result = ok();
             result.put("data", saved);
             String message = "保存成功（重启后端或点「重载到内存」后生效）";
+            if (saved != null && StrUtil.isNotBlank(saved.getCallbackPath())) {
+                message += "；回调地址 " + saved.getCallbackPath();
+            }
             String adapter = StrUtil.trim(saved != null ? saved.getAdapter() : null);
             if (StrUtil.isNotBlank(adapter) && !rcsDriverDispatcher.supports(adapter)) {
                 message += "；注意：本环境未注册适配器「" + adapter + "」，下发时将回落 "
@@ -279,6 +285,23 @@ public class RcsConfigController {
     }
 
     // ────────────────────────── 内部 ──────────────────────────
+
+    /**
+     * 各实例的入站回调地址：相对路径取实例生效中的 {@code callbackPath}，
+     * 完整 URL 按当前请求的 scheme/host/context 拼接，供页面展示与一键复制。
+     */
+    private Map<String, Object> callbackUrls(HttpServletRequest request) {
+        String base = ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString();
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (RcsInstance inst : rcsInstanceRegistry.instances()) {
+            String path = inst.getCallbackPath();
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("path", path);
+            item.put("url", StrUtil.isBlank(path) ? null : base + path);
+            map.put(inst.getKey(), item);
+        }
+        return map;
+    }
 
     /** 品类 → 实例解析结果（页面展示"这个品类实际走哪个实例"） */
     private List<Map<String, Object>> routing() {

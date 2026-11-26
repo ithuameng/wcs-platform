@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import {
   Plus, Edit, Trash2, Server, Boxes, Route, RefreshCw, RotateCcw,
-  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Bot,
+  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Bot, Copy,
 } from "lucide-vue-next";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -33,6 +33,8 @@ const runtimeInstances = ref<RcsRuntimeInstance[]>([]);
 const adapters = ref<RcsAdapterInfo[]>([]);
 const globalEnabled = ref(false);
 const search = ref("");
+/** 各实例的入站回调地址（相对路径 + 按当前 host 拼好的完整 URL），由后端 /overview 返回 */
+const callbackUrls = ref<Record<string, { path: string; url: string | null }>>({});
 
 /** 运行期实例 key 集合（标注"已生效/待生效"） */
 const runtimeKeys = computed(() => new Set(runtimeInstances.value.map((r) => r.key)));
@@ -51,6 +53,7 @@ async function fetchAll() {
     runtimeInstances.value = ov.instances || [];
     adapters.value = ov.adapters || [];
     routing.value = ov.routing || [];
+    callbackUrls.value = ov.callbackUrls || {};
   } catch (e: any) {
     toast("error", e?.message || "加载 RCS 配置失败");
   } finally {
@@ -141,7 +144,8 @@ function newInstance() {
   instEdit.value = {
     instanceKey: "", instanceName: "", adapter: defaultAdapter(), ip: "", port: 18888,
     timeoutMs: 3000, addOrderUrl: "/api/robot/order", cancelOrderUrl: "/api/robot/order/cancel",
-    callbackPath: "/api/rcs/callback", rcsAssign: true, enabled: true, sortNo: 0, remark: "",
+    callbackPath: "", callbackToken: "", resumeUrl: "", pauseUrl: "",
+    rcsAssign: true, enabled: true, sortNo: 0, remark: "",
   };
   instError.value = "";
   instDrawerOpen.value = true;
@@ -339,6 +343,28 @@ async function handleReload() {
 function addr(i: RcsInstanceConfig) {
   return i.ip ? `${i.ip}:${i.port ?? ""}` : "—";
 }
+/** 实例回调相对路径（后端已生效的，兜底按实例 key 推导） */
+function callbackPathOf(key: string) {
+  return callbackUrls.value[key]?.path || `/rcs/callback/${key}`;
+}
+/** 实例回调完整地址（后端按当前 host 拼好；缺失时退化为相对路径） */
+function callbackUrlOf(key: string) {
+  return callbackUrls.value[key]?.url || callbackPathOf(key);
+}
+/** 抽屉内按当前输入的实例 key 预览回调路径 */
+const previewCallbackPath = computed(() => {
+  const k = (instEdit.value.instanceKey || "").trim();
+  return k ? `/rcs/callback/${k}` : "/rcs/callback/{实例Key}";
+});
+async function copyCallback(key: string) {
+  const url = callbackUrlOf(key);
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("success", `已复制：${url}`);
+  } catch {
+    toast("error", `复制失败，请手动复制：${url}`);
+  }
+}
 function isRuntime(key: string) {
   return runtimeKeys.value.has(key);
 }
@@ -446,6 +472,7 @@ onMounted(fetchAll);
             <th class="col-adapter">适配器</th>
             <th class="col-assign">选车模式</th>
             <th class="col-timeout">超时</th>
+            <th class="col-callback">回调地址</th>
             <th class="col-on">启用</th>
             <th class="col-runtime">内存</th>
             <th class="col-act">操作</th>
@@ -472,6 +499,14 @@ onMounted(fetchAll);
               </span>
             </td>
             <td class="col-timeout"><span class="mono">{{ i.timeoutMs ?? "—" }} ms</span></td>
+            <td class="col-callback">
+              <div class="cb-cell">
+                <code class="cb-path" :title="callbackUrlOf(i.instanceKey)">{{ callbackPathOf(i.instanceKey) }}</code>
+                <button class="ico-btn copy" title="复制完整回调地址" @click="copyCallback(i.instanceKey)">
+                  <Copy :size="13" />
+                </button>
+              </div>
+            </td>
             <td class="col-on">
               <span class="on-badge" :class="i.enabled !== false ? 'on' : 'off'">
                 {{ i.enabled !== false ? "启用" : "禁用" }}
@@ -689,7 +724,32 @@ onMounted(fetchAll);
         </label>
         <label class="fld">
           <span>回调路径</span>
-          <input v-model="instEdit.callbackPath" class="inp mono-inp" placeholder="/api/rcs/callback" />
+          <input
+            v-model="instEdit.callbackPath"
+            class="inp mono-inp"
+            :placeholder="previewCallbackPath"
+          />
+          <small class="fld-tip">
+            留空即使用 <code>{{ previewCallbackPath }}</code>（按实例 key 定位厂商驱动）。
+            注意<b>不带 <code>/api</code> 前缀</b>——/api 仅是前端与配置接口前缀，RCS 直连后端，照抄带 /api 的地址会 404。
+          </small>
+        </label>
+        <label class="fld">
+          <span>回调校验令牌</span>
+          <input v-model="instEdit.callbackToken" class="inp mono-inp" placeholder="留空=不校验来源" />
+          <small class="fld-tip">
+            非空时入站回调必须携带匹配值（Header <code>X-RCS-Token</code> 或 Query <code>token</code>），否则拒绝；生产环境建议配置
+          </small>
+        </label>
+        <label class="fld">
+          <span>恢复接收任务 URL</span>
+          <input v-model="instEdit.resumeUrl" class="inp mono-inp" placeholder="/api/robot/receive/resume" />
+          <small class="fld-tip">出站；WCS 下发前与任务收口时调用，解除该车「暂停接收」。留空表示无需接收控制</small>
+        </label>
+        <label class="fld">
+          <span>暂停接收任务 URL</span>
+          <input v-model="instEdit.pauseUrl" class="inp mono-inp" placeholder="/api/robot/receive/pause" />
+          <small class="fld-tip">出站；下发成功后调用，阻止 RCS 对该车触发后台任务（充电/回库）。留空表示无需接收控制</small>
         </label>
 
         <div class="form-row">
@@ -992,7 +1052,7 @@ onMounted(fetchAll);
 .tbl-wrap > .empty-state { flex: 1; }
 .data-tbl {
   width: 100%;
-  min-width: 960px;
+  min-width: 1160px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 13px;
@@ -1028,6 +1088,7 @@ onMounted(fetchAll);
 .col-adapter { min-width: 90px; }
 .col-assign  { min-width: 100px; }
 .col-timeout { min-width: 90px; }
+.col-callback{ min-width: 210px; }
 .col-on      { min-width: 76px; }
 .col-runtime { min-width: 96px; }
 .col-instance{ min-width: 110px; }
@@ -1153,6 +1214,24 @@ onMounted(fetchAll);
   color: var(--text-2);
 }
 .inst-link.resolved { color: var(--primary); font-weight: 600; }
+
+/* 实例行：回调地址 + 一键复制 */
+.cb-cell { display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
+.cb-path {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-2);
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ico-btn.copy { width: 26px; height: 26px; }
+.ico-btn.copy:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
 
 .act-row { display: flex; gap: 6px; justify-content: center; }
 .ico-btn {

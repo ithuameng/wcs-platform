@@ -116,6 +116,56 @@ public class LegacyRcsAdapter implements AgvDriver {
     }
 
     @Override
+    public boolean resumeReceiveTask(RcsInstance target, String robotId) {
+        return callReceiveAction(target, robotId, true);
+    }
+
+    @Override
+    public boolean pauseReceiveTask(RcsInstance target, String robotId) {
+        return callReceiveAction(target, robotId, false);
+    }
+
+    /**
+     * 出站「恢复/暂停接收任务」。
+     *
+     * <p>目标实例未配置对应接口路径、未启用或无实例时视为无需控制，返回 true 不阻断编排；
+     * HTTP 失败仅告警并返回 false（调用方按 best-effort 处理，不抛出）。</p>
+     */
+    private boolean callReceiveAction(RcsInstance target, String robotId, boolean resume) {
+        String action = resume ? "恢复接收任务" : "暂停接收任务";
+        if (target == null) {
+            log.debug("{} {}跳过：无 RCS 实例", TAG, action);
+            return true;
+        }
+        String url = resume ? target.getResumeUrl() : target.getPauseUrl();
+        if (StrUtil.isBlank(url)) {
+            log.debug("{} {}未配置接口路径，跳过: instance={}", TAG, action, instanceLabel(target));
+            return true;
+        }
+        if (!isEnabled(target)) {
+            log.info("{} RCS 未启用，跳过{}: instance={}", TAG, action, instanceLabel(target));
+            return true;
+        }
+        long start = System.currentTimeMillis();
+        String apiPath = endpoint(target, url);
+        String apiDesc = ApiDescMap.getDesc(resume ? "rcsResumeReceive" : "rcsPauseReceive");
+        String body = String.format("{\"robotId\":\"%s\"}", robotId);
+        log.info("{} {}: instance={}, robotId={}", TAG, action, instanceLabel(target), robotId);
+        try {
+            String rspBody = HttpClientUtils.sendPost(
+                    target.getIp(), target.getPort(), url, body, timeout(target));
+            log.info("{} {}响应: {}", TAG, action, rspBody);
+            saveApiLog(apiPath, apiDesc, body, rspBody, 1, null, start);
+            return true;
+        } catch (Exception e) {
+            saveApiLog(apiPath, apiDesc, body, null, 0, e.getMessage(), start);
+            log.warn("{} {}失败（忽略）: instance={}, robotId={}, {}", TAG, action,
+                    instanceLabel(target), robotId, e.getMessage());
+            return false;
+        }
+    }
+
+    @Override
     public boolean isEnabled() {
         return globalEnabled();
     }

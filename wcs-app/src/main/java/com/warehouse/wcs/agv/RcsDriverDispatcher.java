@@ -1,5 +1,8 @@
 package com.warehouse.wcs.agv;
 
+import com.warehouse.wcs.dto.RcsCallbackEvent;
+import com.warehouse.wcs.dto.RcsPermissionRequest;
+import com.warehouse.wcs.dto.RcsPermissionResult;
 import com.warehouse.wcs.spi.AgvDriver;
 import com.warehouse.wcs.spi.RcsInstance;
 import org.slf4j.Logger;
@@ -230,6 +233,68 @@ public class RcsDriverDispatcher implements AgvDriver {
             return false;
         }
         return driver.isEnabled(target);
+    }
+
+    // ────────────────────────── 入站解析 / 出站补充动作 门面 ──────────────────────────
+
+    @Override
+    public RcsCallbackEvent parseCallback(RcsInstance target, String rawBody) {
+        AgvDriver driver = driverFor(target);
+        if (driver == null) {
+            // 无可用驱动时按内置 legacy 协议兜底解析，避免入站回调整体丢失
+            return RcsCallbackEvent.fromLegacy(rawBody);
+        }
+        return driver.parseCallback(target, rawBody);
+    }
+
+    @Override
+    public RcsPermissionRequest parsePermission(RcsInstance target, String rawBody) {
+        AgvDriver driver = driverFor(target);
+        if (driver == null) {
+            return RcsPermissionRequest.fromLegacy(rawBody);
+        }
+        return driver.parsePermission(target, rawBody);
+    }
+
+    @Override
+    public String formatPermissionResponse(RcsInstance target, RcsPermissionResult result) {
+        AgvDriver driver = driverFor(target);
+        if (driver == null) {
+            return result == null ? null : result.toJson();
+        }
+        return driver.formatPermissionResponse(target, result);
+    }
+
+    @Override
+    public String buildDispatchRequest(RcsInstance target, String requestData, String robotId) {
+        AgvDriver driver = driverFor(target);
+        if (driver == null) {
+            // 无可用驱动（任务本就不会下发）：兜底按内置 legacy 规则组装，保持 step 持久化报文的存量形态
+            return AgvDriver.legacyBuildDispatchRequest(requestData, robotId);
+        }
+        return driver.buildDispatchRequest(target, requestData, robotId);
+    }
+
+    @Override
+    public String checkDispatchResponse(RcsInstance target, String rawResponse) {
+        AgvDriver driver = driverFor(target);
+        if (driver == null) {
+            // 无可用驱动时按内置 legacy 规则兜底判定，避免厂商差异导致静默放行
+            return AgvDriver.legacyCheckDispatchResponse(rawResponse);
+        }
+        return driver.checkDispatchResponse(target, rawResponse);
+    }
+
+    @Override
+    public boolean resumeReceiveTask(RcsInstance target, String robotId) {
+        AgvDriver driver = driverFor(target);
+        return driver != null && driver.resumeReceiveTask(target, robotId);
+    }
+
+    @Override
+    public boolean pauseReceiveTask(RcsInstance target, String robotId) {
+        AgvDriver driver = driverFor(target);
+        return driver != null && driver.pauseReceiveTask(target, robotId);
     }
 
     // ────────────────────────── 内部 ──────────────────────────

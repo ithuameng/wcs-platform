@@ -1,7 +1,5 @@
 package com.warehouse.wcs.service.task.step;
 
-import cn.hutool.json.JSONObject;
-import cn.hutool.json.JSONUtil;
 import com.warehouse.wcs.model.StepStatus;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.task.TaskPlanStore;
@@ -64,16 +62,13 @@ public class DispatchHandler implements StepHandler {
             return false;
         }
 
-        // 2. 多 RCS：按 step 品类路由目标实例，由其 rcs-assign 决定是否注入 robotId
-        //    自主分配模式：不注入 robotId（RCS 凭 robotTags 选车）；旧模式按 assignedAgvId 注入
+        // 2. 多 RCS：按 step 品类路由目标实例，由其 rcs-assign 决定是否指定车辆
+        //    自主分配模式：不指定车辆（RCS 凭 robotTags 选车）；旧模式按 assignedAgvId 指定
+        //    车号落在哪个字段/是否额外包裹由驱动决定（厂商字段命名差异收敛在驱动内）
         RcsInstance target = resolveInstance(step);
         boolean assign = target != null ? target.isRcsAssign() : resolveRcsAssign();
-        String finalRequestData;
-        if (assign) {
-            finalRequestData = requestData;
-        } else {
-            finalRequestData = injectRobotId(requestData, step.getAssignedAgvId());
-        }
+        String finalRequestData = agvDriver.buildDispatchRequest(target, requestData,
+                assign ? null : step.getAssignedAgvId());
         step.setRequestData(finalRequestData);
 
         // 3. 标记执行中 + 持久化
@@ -86,21 +81,21 @@ public class DispatchHandler implements StepHandler {
         log.info("Phase 3 下发AGV指令: cmdId={}, agv={}, request={}", cmdId, step.getAssignedAgvId(), finalRequestData);
 
         // 4. 通过 AgvDriver 下发到目标实例
+        boolean dispatched = false;
         if (agvDriver.isEnabled(target)) {
             try {
-                // TODO RCS接收状态控制-恢复：下发前调用 RCS 的"恢复接收任务"接口（针对本步骤
-                //  assignedAgvId 对应的车），解除上一次下发后设置的"暂停接收"，否则 RCS 会拒绝新任务。
-                //  首次下发（该车此前未被暂停）时恢复接口应可幂等调用或按 RCS 语义忽略。
+                // RCS接收状态控制-恢复：下发前解除该车"暂停接收"（幂等；未配置接口时为空操作），
+                // 否则上一次下发后设置的"暂停接收"会导致 RCS 拒绝本车的新任务。
+                resumeReceiveQuietly(target, step.getAssignedAgvId(), cmdId);
                 String result = agvDriver.dispatchTask(target, finalRequestData);
                 log.info("AgvDriver响应: {}", result);
                 step.setResponseData(result);
+                dispatched = true;
 
-                // 检查响应 code 是否为非 0
-                JSONObject resp = JSONUtil.parseObj(result);
-                Integer code = resp.getInt("code");
-                if (code != null && code != 0) {
-                    String msg = resp.getStr("msg", "AGV返回异常");
-                    fail(step, msg);
+                // 成功判定交由驱动（适配各厂商成功码/字段差异）
+                String failReason = agvDriver.checkDispatchResponse(target, result);
+                if (failReason != null) {
+                    fail(step, failReason);
                     return false;
                 }
             } catch (Exception e) {
@@ -112,12 +107,38 @@ public class DispatchHandler implements StepHandler {
             step.setResponseData("{\"driverEnabled\":false,\"result\":\"skipped\"}");
         }
 
-        // TODO RCS接收状态控制-暂停：下发成功后立即调用 RCS 的"暂停接收任务"接口（针对本车），
-        //  防止 RCS 在该车空闲窗口自动触发充电/回库等后台任务导致现场异常。
-        //  调用失败需告警但不阻断流程（AGV 已在执行本任务）。
+        // RCS接收状态控制-暂停：下发成功后阻止 RCS 在该车空闲窗口自动触发充电/回库等后台任务。
+        // 失败仅告警不阻断（AGV 已在执行本任务）。
+        if (dispatched) {
+            pauseReceiveQuietly(target, step.getAssignedAgvId(), cmdId);
+        }
 
         log.info("Phase 3 下发AGV指令完成 ✓");
         return true;
+    }
+
+    /** 恢复接收任务（best-effort：不针对具体车 / 异常均不影响下发主流程） */
+    private void resumeReceiveQuietly(RcsInstance target, String robotId, String cmdId) {
+        if (robotId == null || robotId.isBlank()) {
+            return;
+        }
+        try {
+            agvDriver.resumeReceiveTask(target, robotId);
+        } catch (Exception e) {
+            log.warn("恢复接收任务调用异常（忽略）: cmdId={}, robot={}, {}", cmdId, robotId, e.getMessage());
+        }
+    }
+
+    /** 暂停接收任务（best-effort：不针对具体车 / 异常均不影响下发主流程） */
+    private void pauseReceiveQuietly(RcsInstance target, String robotId, String cmdId) {
+        if (robotId == null || robotId.isBlank()) {
+            return;
+        }
+        try {
+            agvDriver.pauseReceiveTask(target, robotId);
+        } catch (Exception e) {
+            log.warn("暂停接收任务调用异常（忽略）: cmdId={}, robot={}, {}", cmdId, robotId, e.getMessage());
+        }
     }
 
     /**
@@ -133,18 +154,6 @@ public class DispatchHandler implements StepHandler {
         } catch (Exception e) {
             log.warn("RCS 实例路由失败，回落全局开关: {}", e.getMessage());
             return null;
-        }
-    }
-
-    private String injectRobotId(String requestData, String agvId) {
-        if (agvId == null || agvId.isEmpty()) return requestData;
-        try {
-            JSONObject obj = JSONUtil.parseObj(requestData);
-            obj.set("robotId", agvId);
-            return obj.toString();
-        } catch (Exception e) {
-            log.warn("injectRobotId 解析 requestData 失败，保持原文: {}", e.getMessage());
-            return requestData;
         }
     }
 

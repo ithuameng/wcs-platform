@@ -50,4 +50,16 @@ public class RcsInstance {
 
     /** 该实例的回调路径（每实例独立回调） */
     private final String callbackPath;
+
+    /**
+     * 回调校验令牌：非空时入站回调必须携带匹配值（Query {@code token} 或 Header
+     * {@code X-RCS-Token}）；为空表示不校验来源（兼容存量现场）。
+     */
+    private final String callbackToken;
+
+    /** 恢复接收任务接口路径（出站，含 token 等查询串；为空表示该实例无需接收控制） */
+    private final String resumeUrl;
+
+    /** 暂停接收任务接口路径（出站，含 token 等查询串；为空表示该实例无需接收控制） */
+    private final String pauseUrl;
 }

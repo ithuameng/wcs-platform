@@ -25,6 +25,12 @@ export interface RcsInstanceConfig {
   /** 选车模式：true=RCS 自主选车（不注入 robotId） */
   rcsAssign?: boolean | null;
   callbackPath?: string | null;
+  /** 回调校验令牌：留空=不校验来源（兼容存量）；非空=入站回调必须携带 */
+  callbackToken?: string | null;
+  /** 恢复接收任务接口路径（出站）；留空表示该实例无需接收控制 */
+  resumeUrl?: string | null;
+  /** 暂停接收任务接口路径（出站）；留空表示该实例无需接收控制 */
+  pauseUrl?: string | null;
   remark?: string | null;
   sortNo?: number | null;
 }
@@ -38,6 +44,10 @@ export interface RcsRuntimeInstance {
   enabled?: boolean;
   rcsAssign?: boolean;
   callbackPath?: string;
+  /** 回调校验令牌（页面不回显，仅用于「是否已开启校验」的判断） */
+  callbackToken?: string;
+  resumeUrl?: string;
+  pauseUrl?: string;
 }
 
 /** 车辆品类配置（页面表单口径，与 t_rcs_vehicle_class 一一对应） */
@@ -91,10 +101,18 @@ export interface RcsAdapterInfo {
   enabled?: boolean;
 }
 
+/** 实例的入站回调地址：path 为相对路径，url 为后端按当前 host 拼出的完整地址 */
+export interface RcsCallbackUrl {
+  path: string;
+  url: string | null;
+}
+
 export interface RcsOverview {
   globalEnabled: boolean;
   instances: RcsRuntimeInstance[];
   instanceKeys: string[];
+  /** 实例 key → 回调地址（页面展示与一键复制） */
+  callbackUrls?: Record<string, RcsCallbackUrl>;
   vehicleClasses: RcsVehicleClassConfig[];
   routing: RcsRoutingItem[];
   /** 当前运行环境已注册的适配器 */

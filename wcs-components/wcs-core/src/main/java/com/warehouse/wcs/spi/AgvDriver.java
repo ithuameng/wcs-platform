@@ -1,5 +1,11 @@
 package com.warehouse.wcs.spi;
 
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
+import com.warehouse.wcs.dto.RcsCallbackEvent;
+import com.warehouse.wcs.dto.RcsPermissionRequest;
+import com.warehouse.wcs.dto.RcsPermissionResult;
+
 /**
  * AGV 通信驱动 SPI 接口
  * <p>
@@ -98,5 +104,152 @@ public interface AgvDriver {
      */
     default boolean isEnabled(RcsInstance target) {
         return isEnabled();
+    }
+
+    // ==================== 入站回调解析（多厂商） ====================
+    // 入站端点固定为 /rcs/callback/{instanceKey}、/rcs/permission/{instanceKey}，
+    // 由 instanceKey 定位实例后交给对应驱动解析——各厂商字段/语义差异收敛在驱动内部。
+
+    /**
+     * 解析入站「任务状态回传」报文为规范化事件（多厂商扩展点）。
+     *
+     * <p>默认按内置 legacy 协议解析（{@code batchNumber / status / loadCompleted}）。</p>
+     *
+     * @param target  目标 RCS 实例；{@code null} 表示默认实例
+     * @param rawBody 原始回调报文
+     * @return 规范化事件
+     * @throws RuntimeException 报文非法时抛出（调用方据此返回失败）
+     */
+    default RcsCallbackEvent parseCallback(RcsInstance target, String rawBody) {
+        return RcsCallbackEvent.fromLegacy(rawBody);
+    }
+
+    /**
+     * 解析入站「取/卸货权限申请」报文为规范化请求（多厂商扩展点）。
+     *
+     * <p>默认按内置 legacy 协议解析（{@code batchNumber / taskType}）。</p>
+     *
+     * @param target  目标 RCS 实例；{@code null} 表示默认实例
+     * @param rawBody 原始权限申请报文
+     * @return 规范化请求
+     * @throws RuntimeException 报文非法时抛出
+     */
+    default RcsPermissionRequest parsePermission(RcsInstance target, String rawBody) {
+        return RcsPermissionRequest.fromLegacy(rawBody);
+    }
+
+    /**
+     * 将规范化的权限响应格式化为厂商期望的响应报文（多厂商扩展点）。
+     *
+     * <p>默认直接序列化规范化响应（与内置 legacy 协议一致）。</p>
+     *
+     * @param target 目标 RCS 实例；{@code null} 表示默认实例
+     * @param result WCS 业务判定结果
+     * @return 厂商期望的响应报文（JSON 文本）
+     */
+    default String formatPermissionResponse(RcsInstance target, RcsPermissionResult result) {
+        return result == null ? null : result.toJson();
+    }
+
+    // ==================== 出站请求组装 / 响应判定（多厂商） ====================
+
+    /**
+     * 把 WCS 规范任务报文组装为该厂商的出站下发报文（多厂商扩展点）。
+     *
+     * <p>内置 legacy 协议把车辆编号写入 {@code robotId} 字段；厂商字段名不同
+     * （{@code agvCode} / {@code vehicleNo} 等）或需要额外包裹、签名时由该厂商驱动覆写。</p>
+     *
+     * <p>调用时机：步骤下发前由 {@code DispatchHandler} 调用一次，返回值同时写回 step 持久化。
+     * {@code robotId} 为空表示 RCS 自主选车，默认实现原样返回。</p>
+     *
+     * @param target      目标 RCS 实例；{@code null} 表示默认实例
+     * @param requestData WCS 规范下发报文
+     * @param robotId     AGV 编号；为空表示不指定车辆
+     * @return 厂商期望的出站请求报文
+     */
+    default String buildDispatchRequest(RcsInstance target, String requestData, String robotId) {
+        return legacyBuildDispatchRequest(requestData, robotId);
+    }
+
+    /**
+     * 判定「下发任务」出站响应是否成功（多厂商扩展点）。
+     *
+     * <p>内置 legacy 协议：响应须为可解析 JSON 且 {@code code} 缺省或为 0，否则判失败。
+     * 厂商用 {@code success} / {@code errcode} / HTTP 状态码 / 纯文本应答时覆写本方法。</p>
+     *
+     * <p>调用方（{@code DispatchHandler} / 补偿下发）据此把步骤判失败，方法内不抛异常。</p>
+     *
+     * @param target      目标 RCS 实例；{@code null} 表示默认实例
+     * @param rawResponse RCS 返回的原始响应文本
+     * @return {@code null}=成功；非空=失败原因
+     */
+    default String checkDispatchResponse(RcsInstance target, String rawResponse) {
+        return legacyCheckDispatchResponse(rawResponse);
+    }
+
+    /**
+     * 内置 legacy 协议的出站报文组装（默认实现与「无驱动」兜底共用）。
+     *
+     * @apiNote 非 SPI 契约，厂商驱动无需调用
+     */
+    static String legacyBuildDispatchRequest(String requestData, String robotId) {
+        if (robotId == null || robotId.isEmpty()) {
+            return requestData;
+        }
+        try {
+            JSONObject obj = JSONUtil.parseObj(requestData);
+            obj.set("robotId", robotId);
+            return obj.toString();
+        } catch (Exception e) {
+            // 报文非 JSON 时保持原文（与存量行为一致）
+            return requestData;
+        }
+    }
+
+    /**
+     * 内置 legacy 协议的出站响应判定（默认实现与「无驱动」兜底共用）。
+     *
+     * @apiNote 非 SPI 契约，厂商驱动无需调用
+     */
+    static String legacyCheckDispatchResponse(String rawResponse) {
+        try {
+            JSONObject resp = JSONUtil.parseObj(rawResponse);
+            Integer code = resp.getInt("code");
+            if (code != null && code != 0) {
+                return resp.getStr("msg", "AGV返回异常");
+            }
+            return null;
+        } catch (Exception e) {
+            return "AGV响应无法解析: " + e.getMessage();
+        }
+    }
+
+    // ==================== 出站补充动作（多厂商） ====================
+
+    /**
+     * 恢复接收任务：解除该车的「暂停接收」状态，交还 RCS 后台调度（充电/回库等）。
+     *
+     * <p>本次下发前解除上一次下发后设置的暂停；中止/任务完成后同样需要调用，否则该车
+     * 将永远不被 RCS 再次派发。默认无操作返回 {@code true}，仅按需厂商覆写。</p>
+     *
+     * @param target  目标 RCS 实例；{@code null} 表示默认实例
+     * @param robotId AGV 编号；为空表示不针对具体车（调用方可跳过）
+     * @return true=调用成功或无需调用
+     */
+    default boolean resumeReceiveTask(RcsInstance target, String robotId) {
+        return true;
+    }
+
+    /**
+     * 暂停接收任务：下发成功后阻止 RCS 对该车触发后台任务，由 WCS 独占控制。
+     *
+     * <p>默认无操作返回 {@code true}，仅按需厂商覆写。</p>
+     *
+     * @param target  目标 RCS 实例；{@code null} 表示默认实例
+     * @param robotId AGV 编号；为空表示不针对具体车（调用方可跳过）
+     * @return true=调用成功或无需调用
+     */
+    default boolean pauseReceiveTask(RcsInstance target, String robotId) {
+        return true;
     }
 }

@@ -34,6 +34,8 @@ public final class ApiDescMap {
         // ===== RCS 出站调用（非 Controller，由 LegacyRcsAdapter 写入） =====
         MAP.put("rcsDispatchTask",       "RCS任务下发");
         MAP.put("rcsCancelTask",         "RCS取消任务");
+        MAP.put("rcsResumeReceive",      "RCS恢复接收任务");
+        MAP.put("rcsPauseReceive",       "RCS暂停接收任务");
     }
 
     private ApiDescMap() {}

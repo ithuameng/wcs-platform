@@ -38,8 +38,21 @@ public class RcsConfigService {
     public static final String DEFAULT_KEY = "default";
 
     private static final String DEFAULT_ADAPTER = "legacy";
-    private static final String DEFAULT_CALLBACK = "/rcsTaskResultBack";
     private static final int DEFAULT_TIMEOUT_MS = 3000;
+
+    /**
+     * 统一回调端点前缀（与 {@code RcsController} 的映射一致：{@code /rcs/callback/{instanceKey}}）。
+     *
+     * <p><b>注意不带 {@code /api}</b>：{@code /api} 只是前端与配置接口的前缀，RCS 是直连后端的
+     * 外部系统，照抄带 {@code /api} 的地址会 404。</p>
+     */
+    public static final String CALLBACK_PREFIX = "/rcs/callback/";
+
+    /** 存量 legacy 回调路径（独立端点，不经实例路由；default 实例可选保留以兼容老现场） */
+    public static final String LEGACY_CALLBACK = "/rcsTaskResultBack";
+
+    /** 前端/配置接口前缀：回调路径里若误带会被规范化去掉 */
+    private static final String API_PREFIX = "/api";
 
     private final RcsInstanceMapper instanceMapper;
 
@@ -153,8 +166,15 @@ public class RcsConfigService {
         if (StrUtil.isBlank(form.getAdapter())) {
             form.setAdapter(DEFAULT_ADAPTER);
         }
-        if (StrUtil.isBlank(form.getCallbackPath())) {
-            form.setCallbackPath(DEFAULT_CALLBACK);
+        String canonicalCallback = canonicalCallbackPath(key, form.getCallbackPath());
+        if (canonicalCallback == null) {
+            throw new IllegalArgumentException("回调路径不合法: " + form.getCallbackPath()
+                    + "，本实例应为 " + defaultCallbackPath(key)
+                    + (DEFAULT_KEY.equals(key) ? "（或兼容值 " + LEGACY_CALLBACK + "）" : ""));
+        }
+        form.setCallbackPath(canonicalCallback);
+        if (form.getCallbackToken() != null) {
+            form.setCallbackToken(StrUtil.trim(form.getCallbackToken()));
         }
         if (form.getTimeoutMs() == null) {
             form.setTimeoutMs(DEFAULT_TIMEOUT_MS);
@@ -229,7 +249,55 @@ public class RcsConfigService {
                 .timeOutMs(e.getTimeoutMs() != null ? e.getTimeoutMs() : DEFAULT_TIMEOUT_MS)
                 .enabled(Boolean.TRUE.equals(e.getEnabled()))
                 .rcsAssign(Boolean.TRUE.equals(e.getRcsAssign()))
-                .callbackPath(StrUtil.blankToDefault(e.getCallbackPath(), DEFAULT_CALLBACK))
+                .callbackPath(callbackPathOf(e))
+                .callbackToken(StrUtil.blankToDefault(e.getCallbackToken(), null))
+                .resumeUrl(StrUtil.blankToDefault(e.getResumeUrl(), null))
+                .pauseUrl(StrUtil.blankToDefault(e.getPauseUrl(), null))
                 .build();
+    }
+
+    // ────────────────────────── 回调路径（生产口径统一） ──────────────────────────
+
+    /** 实例标准回调路径：{@code /rcs/callback/{instanceKey}}（与 RcsController 映射一致，不带 /api） */
+    public static String defaultCallbackPath(String instanceKey) {
+        return CALLBACK_PREFIX + instanceKey;
+    }
+
+    /**
+     * 把回调路径规范化到标准形式；非法返回 {@code null}。
+     *
+     * <p>合法形式：{@code /rcs/callback/{instanceKey}}（容错：可误带 {@code /api} 前缀与结尾斜杠）；
+     * {@code default} 实例另允许存量 legacy 路径 {@link #LEGACY_CALLBACK}。</p>
+     */
+    private static String canonicalCallbackPath(String instanceKey, String raw) {
+        String path = StrUtil.trim(raw);
+        if (StrUtil.isBlank(path)) {
+            return defaultCallbackPath(instanceKey);
+        }
+        if (path.startsWith(API_PREFIX + "/")) {
+            path = path.substring(API_PREFIX.length());
+        }
+        while (path.length() > 1 && path.endsWith("/")) {
+            path = path.substring(0, path.length() - 1);
+        }
+        if (defaultCallbackPath(instanceKey).equals(path)) {
+            return path;
+        }
+        if (DEFAULT_KEY.equals(instanceKey) && LEGACY_CALLBACK.equals(path)) {
+            return path;
+        }
+        return null;
+    }
+
+    /** 加载期取回调路径：非法不阻断启动，回落标准路径并告警（页面上仍可看到并修正） */
+    private static String callbackPathOf(RcsInstanceEntity e) {
+        String canonical = canonicalCallbackPath(e.getInstanceKey(), e.getCallbackPath());
+        if (canonical != null) {
+            return canonical;
+        }
+        String fallback = defaultCallbackPath(e.getInstanceKey());
+        log.warn("实例 {} 的回调路径 {} 不合法，已回落 {}（请到「RCS 配置」页修正）",
+                e.getInstanceKey(), e.getCallbackPath(), fallback);
+        return fallback;
     }
 }

@@ -52,8 +52,17 @@ public class RcsInstanceEntity extends BaseEntity {
     /** 该实例是否由 RCS 自主选车（true=不注入 robotId） */
     private Boolean rcsAssign;
 
-    /** 该实例回调路径（每实例独立回调，缺省 /rcsTaskResultBack） */
+    /** 该实例回调路径（每实例独立回调；空=按实例自动生成 /rcs/callback/{instanceKey}） */
     private String callbackPath;
+
+    /** 回调校验令牌：非空时入站回调必须携带（Query token 或 Header X-RCS-Token）；空=不校验来源 */
+    private String callbackToken;
+
+    /** 恢复接收任务接口路径（出站，含 token 等查询串；为空表示该实例无需接收控制） */
+    private String resumeUrl;
+
+    /** 暂停接收任务接口路径（出站，含 token 等查询串；为空表示该实例无需接收控制） */
+    private String pauseUrl;
 
     /** 备注（现场可读） */
     private String remark;
