@@ -176,8 +176,10 @@ public class AisleDockConfigController {
         map.put("outboundEnabled", config.isOutboundEnabled());
         map.put("outboundDockCodes", new ArrayList<>(config.getOutboundDockCodes()));
         map.put("outboundActive", config.isOutboundActive());
-        // 排级配置
+        // 排级配置（级别按方向独立：入库排级 + 出库巷道级 是合法组合）
         map.put("hasRowLevelConfig", config.hasRowLevelConfig());
+        map.put("inboundRowLevel", config.hasInboundRowLevelConfig());
+        map.put("outboundRowLevel", config.hasOutboundRowLevelConfig());
         map.put("inboundDockCodesByRow", convertRowConfigForApi(config.getInboundDockCodesByRow()));
         map.put("outboundDockCodesByRow", convertRowConfigForApi(config.getOutboundDockCodesByRow()));
         return map;

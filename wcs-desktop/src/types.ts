@@ -479,8 +479,12 @@ export interface AisleDockConfig {
   outboundDockCodes: string[];
   inboundActive?: boolean;
   outboundActive?: boolean;
-  /** 是否启用了排级配置（排级与巷道级互斥） */
+  /** 是否启用了排级配置（任一方向，仅用于总览） */
   hasRowLevelConfig?: boolean;
+  /** 入库是否走排级（与巷道级入库互斥） */
+  inboundRowLevel?: boolean;
+  /** 出库是否走排级（与巷道级出库互斥） */
+  outboundRowLevel?: boolean;
   /** 排级入库接驳位：rowNo → 接驳位编码列表 */
   inboundDockCodesByRow?: Record<string, string[]>;
   /** 排级出库接驳位：rowNo → 接驳位编码列表 */

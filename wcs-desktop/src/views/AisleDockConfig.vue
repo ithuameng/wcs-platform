@@ -12,16 +12,20 @@
           <span class="lbl">已配置</span>
         </button>
         <button class="stat s-inbound" :class="{ on: filterType === 'inbound' }" @click="toggleType('inbound')">
-          <span class="num">{{ stats.inboundEnabled }}</span>
-          <span class="lbl">入库接驳位</span>
+          <span class="num">{{ stats.inboundOn }}</span>
+          <span class="lbl">入库已启用</span>
         </button>
         <button class="stat s-outbound" :class="{ on: filterType === 'outbound' }" @click="toggleType('outbound')">
-          <span class="num">{{ stats.outboundEnabled }}</span>
-          <span class="lbl">出库接驳位</span>
+          <span class="num">{{ stats.outboundOn }}</span>
+          <span class="lbl">出库已启用</span>
         </button>
         <div class="stat plain">
-          <span class="num">{{ stats.rowLevel }}</span>
-          <span class="lbl">排级配置</span>
+          <span class="num">{{ stats.inboundRowLevel }}</span>
+          <span class="lbl">入库排级</span>
+        </div>
+        <div class="stat plain">
+          <span class="num">{{ stats.outboundRowLevel }}</span>
+          <span class="lbl">出库排级</span>
         </div>
       </div>
 
@@ -71,8 +75,8 @@
           </div>
           <div class="channel-body">
             <div class="channel-label">入库通道</div>
-            <div class="channel-status" :class="row.inboundEnabled ? 'on' : 'off'">
-              {{ row.inboundEnabled ? '已启用' : '未启用' }}
+            <div class="channel-status" :class="row.inboundOn ? 'on' : 'off'">
+              {{ row.inboundOn ? (row.inboundRowLevel ? '已启用 · 排级' : '已启用 · 巷道级') : '未启用' }}
             </div>
           </div>
           <div class="channel-docks" v-if="row.inboundDocks">
@@ -95,8 +99,8 @@
           </div>
           <div class="channel-body">
             <div class="channel-label">出库通道</div>
-            <div class="channel-status" :class="row.outboundEnabled ? 'on' : 'off'">
-              {{ row.outboundEnabled ? '已启用' : '未启用' }}
+            <div class="channel-status" :class="row.outboundOn ? 'on' : 'off'">
+              {{ row.outboundOn ? (row.outboundRowLevel ? '已启用 · 排级' : '已启用 · 巷道级') : '未启用' }}
             </div>
           </div>
           <div class="channel-docks" v-if="row.outboundDocks">
@@ -120,44 +124,37 @@
     <Drawer v-model:open="drawerOpen">
       <template #title>接驳位配置 · {{ drawer?.aisleCode }}</template>
 
-        <!-- 模式切换 -->
-        <div class="mode-toggle-row">
-          <span class="mode-label">配置模式</span>
-          <div class="mode-tabs">
-            <button
-              class="mode-tab"
-              :class="{ active: editForm.configMode === 'aisle' }"
-              @click="switchMode('aisle')"
-            >巷道级</button>
-            <button
-              class="mode-tab"
-              :class="{ active: editForm.configMode === 'row' }"
-              @click="switchMode('row')"
-            >排级</button>
-          </div>
-        </div>
-
-        <div class="divider" />
-
-        <!-- ========== 巷道级配置 ========== -->
-        <template v-if="editForm.configMode === 'aisle'">
-          <!-- 入库配置 -->
-          <div class="section">
-            <div class="section-head">
-              <div class="channel-icon channel-in" style="width:28px;height:28px">
-                <ArrowDownToLine :size="16" />
-              </div>
-              <span class="section-title">入库通道</span>
-              <label class="toggle-switch">
-                <input
-                  type="checkbox"
-                  v-model="editForm.inboundEnabled"
-                  @change="onToggleInbound"
-                />
-                <span class="toggle-slider"></span>
-              </label>
+        <!-- ========== 入库通道（级别与出库互相独立） ========== -->
+        <div class="section">
+          <div class="section-head">
+            <div class="channel-icon channel-in" style="width:28px;height:28px">
+              <ArrowDownToLine :size="16" />
             </div>
+            <span class="section-title">入库通道</span>
+            <div class="mode-tabs">
+              <button
+                class="mode-tab"
+                :class="{ active: editForm.inboundMode === 'aisle' }"
+                @click="switchMode('inbound', 'aisle')"
+              >巷道级</button>
+              <button
+                class="mode-tab"
+                :class="{ active: editForm.inboundMode === 'row' }"
+                @click="switchMode('inbound', 'row')"
+              >排级</button>
+            </div>
+            <label v-if="editForm.inboundMode === 'aisle'" class="toggle-switch">
+              <input
+                type="checkbox"
+                v-model="editForm.inboundEnabled"
+                @change="onToggleInbound"
+              />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
 
+          <!-- 入库 · 巷道级 -->
+          <template v-if="editForm.inboundMode === 'aisle'">
             <div v-if="editForm.inboundEnabled" class="dock-matrix">
               <div class="matrix-row matrix-header">
                 <div class="matrix-corner"></div>
@@ -177,66 +174,16 @@
               </div>
             </div>
             <div v-else class="section-disabled">入库通道已关闭</div>
-          </div>
+          </template>
 
-          <div class="divider" />
-
-          <!-- 出库配置 -->
-          <div class="section">
-            <div class="section-head">
-              <div class="channel-icon channel-out" style="width:28px;height:28px">
-                <ArrowUpFromLine :size="16" />
-              </div>
-              <span class="section-title">出库通道</span>
-              <label class="toggle-switch">
-                <input
-                  type="checkbox"
-                  v-model="editForm.outboundEnabled"
-                  @change="onToggleOutbound"
-                />
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-
-            <div v-if="editForm.outboundEnabled" class="dock-matrix">
-              <div class="matrix-row matrix-header">
-                <div class="matrix-corner"></div>
-                <div v-for="col in dockMatrix.columns" :key="col" class="matrix-th">{{ col }}</div>
-              </div>
-              <div v-for="(rowNo, ridx) in dockMatrix.rows" :key="rowNo" class="matrix-row">
-                <div class="matrix-th matrix-row-head">排{{ rowNo }}</div>
-                <div
-                  v-for="(cell, _cidx) in dockMatrix.matrix[ridx]"
-                  :key="cell.key"
-                  class="matrix-cell"
-                  :class="{ selected: cell.dock && editForm.outboundDocks.includes(cell.dock.code) }"
-                  @click="cell.dock && toggleDock(cell.dock.code, 'outbound')"
-                >
-                  <div class="matrix-cell-code">{{ cell.dock?.code || '-' }}</div>
-                </div>
-              </div>
-            </div>
-            <div v-else class="section-disabled">出库通道已关闭</div>
-          </div>
-        </template>
-
-        <!-- ========== 排级配置 ========== -->
-        <template v-if="editForm.configMode === 'row'">
-          <div class="row-sections">
-            <div class="section" v-for="rowNo in rowNumbers" :key="'row-'+rowNo">
-              <!-- 排标题 -->
-              <div class="row-header">
-                <span class="row-header-label">排 {{ rowNo }}</span>
-                <span class="row-dock-count">{{ (docksByRow[rowNo] || []).length }} 个接驳位</span>
-              </div>
-
-              <!-- 该排的入库 -->
-              <div class="row-channel">
-                <div class="section-head sub-head">
-                  <div class="channel-icon channel-in" style="width:22px;height:22px">
-                    <ArrowDownToLine :size="13" />
-                  </div>
-                  <span class="section-title sub-title">入库</span>
+          <!-- 入库 · 排级 -->
+          <template v-else>
+            <div v-if="!rowNumbers.length" class="section-disabled">该巷道暂无接驳位</div>
+            <div v-else class="row-sections">
+              <div class="row-block" v-for="rowNo in rowNumbers" :key="'in-'+rowNo">
+                <div class="row-header">
+                  <span class="row-header-label">排 {{ rowNo }}</span>
+                  <span class="row-dock-count">{{ (docksByRow[rowNo] || []).length }} 个接驳位</span>
                 </div>
                 <div class="row-dock-grid">
                   <button
@@ -246,17 +193,74 @@
                     :class="{ selected: isDockSelectedInRow(d.code, rowNo, 'inbound') }"
                     @click="toggleDockByRow(d.code, rowNo, 'inbound')"
                   >{{ d.code }}</button>
-                  <span v-if="!(docksByRow[rowNo] || []).length" class="section-disabled">该排无接驳位</span>
                 </div>
               </div>
+            </div>
+          </template>
+        </div>
 
-              <!-- 该排的出库 -->
-              <div class="row-channel">
-                <div class="section-head sub-head">
-                  <div class="channel-icon channel-out" style="width:22px;height:22px">
-                    <ArrowUpFromLine :size="13" />
-                  </div>
-                  <span class="section-title sub-title">出库</span>
+        <div class="divider" />
+
+        <!-- ========== 出库通道（级别与入库互相独立） ========== -->
+        <div class="section">
+          <div class="section-head">
+            <div class="channel-icon channel-out" style="width:28px;height:28px">
+              <ArrowUpFromLine :size="16" />
+            </div>
+            <span class="section-title">出库通道</span>
+            <div class="mode-tabs">
+              <button
+                class="mode-tab"
+                :class="{ active: editForm.outboundMode === 'aisle' }"
+                @click="switchMode('outbound', 'aisle')"
+              >巷道级</button>
+              <button
+                class="mode-tab"
+                :class="{ active: editForm.outboundMode === 'row' }"
+                @click="switchMode('outbound', 'row')"
+              >排级</button>
+            </div>
+            <label v-if="editForm.outboundMode === 'aisle'" class="toggle-switch">
+              <input
+                type="checkbox"
+                v-model="editForm.outboundEnabled"
+                @change="onToggleOutbound"
+              />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- 出库 · 巷道级 -->
+          <template v-if="editForm.outboundMode === 'aisle'">
+            <div v-if="editForm.outboundEnabled" class="dock-matrix">
+              <div class="matrix-row matrix-header">
+                <div class="matrix-corner"></div>
+                <div v-for="col in dockMatrix.columns" :key="'oc-'+col" class="matrix-th">{{ col }}</div>
+              </div>
+              <div v-for="(rowNo, ridx) in dockMatrix.rows" :key="'or-'+rowNo" class="matrix-row">
+                <div class="matrix-th matrix-row-head">排{{ rowNo }}</div>
+                <div
+                  v-for="(cell, _cidx) in dockMatrix.matrix[ridx]"
+                  :key="'oc-'+cell.key"
+                  class="matrix-cell"
+                  :class="{ selected: cell.dock && editForm.outboundDocks.includes(cell.dock.code) }"
+                  @click="cell.dock && toggleDock(cell.dock.code, 'outbound')"
+                >
+                  <div class="matrix-cell-code">{{ cell.dock?.code || '-' }}</div>
+                </div>
+              </div>
+            </div>
+            <div v-else class="section-disabled">出库通道已关闭</div>
+          </template>
+
+          <!-- 出库 · 排级 -->
+          <template v-else>
+            <div v-if="!rowNumbers.length" class="section-disabled">该巷道暂无接驳位</div>
+            <div v-else class="row-sections">
+              <div class="row-block" v-for="rowNo in rowNumbers" :key="'out-'+rowNo">
+                <div class="row-header">
+                  <span class="row-header-label">排 {{ rowNo }}</span>
+                  <span class="row-dock-count">{{ (docksByRow[rowNo] || []).length }} 个接驳位</span>
                 </div>
                 <div class="row-dock-grid">
                   <button
@@ -266,14 +270,11 @@
                     :class="{ selected: isDockSelectedInRow(d.code, rowNo, 'outbound') }"
                     @click="toggleDockByRow(d.code, rowNo, 'outbound')"
                   >{{ d.code }}</button>
-                  <span v-if="!(docksByRow[rowNo] || []).length" class="section-disabled">该排无接驳位</span>
                 </div>
               </div>
-
-              <div class="divider" v-if="rowNo !== rowNumbers[rowNumbers.length-1]" />
             </div>
-          </div>
-        </template>
+          </template>
+        </div>
 
       <template #footer>
         <div class="drawer-footer-row">
@@ -360,7 +361,16 @@ interface AisleRow {
   aisleCode: string;
   dockCount: number;
   configured: boolean;
+  /** 任一方向走排级（仅用于总览徽章） */
   hasRowLevelConfig: boolean;
+  /** 入库走排级（与巷道级入库互斥） */
+  inboundRowLevel: boolean;
+  /** 出库走排级（与巷道级出库互斥） */
+  outboundRowLevel: boolean;
+  /** 入库方向是否生效（巷道级已启用 或 已配排级） */
+  inboundOn: boolean;
+  /** 出库方向是否生效（巷道级已启用 或 已配排级） */
+  outboundOn: boolean;
   inboundEnabled: boolean;
   outboundEnabled: boolean;
   inboundDocks: string[];
@@ -384,17 +394,37 @@ const mergedRows = computed<AisleRow[]>(() => {
     .map((code) => {
       const cfg = configMap[code] || null;
       const docks = allDocks.value[code] || [];
+      const inboundRowLevel = cfg?.inboundRowLevel ?? false;
+      const outboundRowLevel = cfg?.outboundRowLevel ?? false;
+      const inboundEnabled = cfg?.inboundEnabled ?? false;
+      const outboundEnabled = cfg?.outboundEnabled ?? false;
+      const inboundDockCodesByRow = cfg?.inboundDockCodesByRow || {};
+      const outboundDockCodesByRow = cfg?.outboundDockCodesByRow || {};
+      // 排级模式下巷道级列表为空，卡片上展示该方向所有排接驳位的并集
+      const unionRowDocks = (m: Record<string, string[]>) => {
+        const set = new Set<string>();
+        Object.values(m).forEach((arr) => (arr || []).forEach((c) => set.add(c)));
+        return Array.from(set);
+      };
       return {
         aisleCode: code,
         dockCount: docks.length,
         configured: cfg != null,
         hasRowLevelConfig: cfg?.hasRowLevelConfig ?? false,
-        inboundEnabled: cfg?.inboundEnabled ?? false,
-        outboundEnabled: cfg?.outboundEnabled ?? false,
-        inboundDocks: cfg?.inboundDockCodes || [],
-        outboundDocks: cfg?.outboundDockCodes || [],
-        inboundDockCodesByRow: cfg?.inboundDockCodesByRow || {},
-        outboundDockCodesByRow: cfg?.outboundDockCodesByRow || {},
+        inboundRowLevel,
+        outboundRowLevel,
+        inboundOn: inboundEnabled || inboundRowLevel,
+        outboundOn: outboundEnabled || outboundRowLevel,
+        inboundEnabled,
+        outboundEnabled,
+        inboundDocks: inboundRowLevel
+          ? unionRowDocks(inboundDockCodesByRow)
+          : cfg?.inboundDockCodes || [],
+        outboundDocks: outboundRowLevel
+          ? unionRowDocks(outboundDockCodesByRow)
+          : cfg?.outboundDockCodes || [],
+        inboundDockCodesByRow,
+        outboundDockCodesByRow,
         config: cfg,
       };
     });
@@ -410,9 +440,10 @@ const filteredRows = computed(() => {
     case "configured":
       return rows.filter((r) => r.configured);
     case "inbound":
-      return rows.filter((r) => r.inboundEnabled);
+      // 巷道级启用 或 入库排级，都算"入库已启用"
+      return rows.filter((r) => r.inboundOn);
     case "outbound":
-      return rows.filter((r) => r.outboundEnabled);
+      return rows.filter((r) => r.outboundOn);
     default:
       return rows;
   }
@@ -421,9 +452,10 @@ const filteredRows = computed(() => {
 const stats = computed(() => ({
   total: mergedRows.value.length,
   configured: mergedRows.value.filter((r) => r.configured).length,
-  inboundEnabled: mergedRows.value.filter((r) => r.inboundEnabled).length,
-  outboundEnabled: mergedRows.value.filter((r) => r.outboundEnabled).length,
-  rowLevel: mergedRows.value.filter((r) => r.hasRowLevelConfig).length,
+  inboundOn: mergedRows.value.filter((r) => r.inboundOn).length,
+  outboundOn: mergedRows.value.filter((r) => r.outboundOn).length,
+  inboundRowLevel: mergedRows.value.filter((r) => r.inboundRowLevel).length,
+  outboundRowLevel: mergedRows.value.filter((r) => r.outboundRowLevel).length,
 }));
 
 // ==================== 抽屉 ====================
@@ -436,8 +468,10 @@ const drawerOpen = computed({
 });
 
 interface EditForm {
-  /** 配置模式: aisle=巷道级, row=排级 */
-  configMode: 'aisle' | 'row';
+  /** 入库配置级别: aisle=巷道级, row=排级（与出库互相独立） */
+  inboundMode: 'aisle' | 'row';
+  /** 出库配置级别: aisle=巷道级, row=排级（与入库互相独立） */
+  outboundMode: 'aisle' | 'row';
   // 巷道级字段
   inboundEnabled: boolean;
   outboundEnabled: boolean;
@@ -448,7 +482,8 @@ interface EditForm {
   outboundDockCodesByRow: Record<string, string[]>;
 }
 const editForm = reactive<EditForm>({
-  configMode: 'aisle',
+  inboundMode: 'aisle',
+  outboundMode: 'aisle',
   inboundEnabled: false,
   outboundEnabled: false,
   inboundDocks: [],
@@ -490,29 +525,34 @@ function sortedDocks(docks: DockDTO[]): DockDTO[] {
 
 function openDrawer(row: AisleRow) {
   drawer.value = row;
-  if (row.hasRowLevelConfig) {
-    // 排级模式
-    editForm.configMode = 'row';
+
+  // 入库方向：是否已有排级配置决定初始页签（与出库互相独立）
+  if (row.inboundRowLevel) {
+    editForm.inboundMode = 'row';
     editForm.inboundEnabled = false;
-    editForm.outboundEnabled = false;
     editForm.inboundDocks = [];
-    editForm.outboundDocks = [];
-    editForm.inboundDockCodesByRow = row.inboundDockCodesByRow
-      ? JSON.parse(JSON.stringify(row.inboundDockCodesByRow))
-      : {};
-    editForm.outboundDockCodesByRow = row.outboundDockCodesByRow
-      ? JSON.parse(JSON.stringify(row.outboundDockCodesByRow))
-      : {};
   } else {
-    // 巷道级模式
-    editForm.configMode = 'aisle';
+    editForm.inboundMode = 'aisle';
     editForm.inboundEnabled = row.inboundEnabled;
-    editForm.outboundEnabled = row.outboundEnabled;
     editForm.inboundDocks = [...row.inboundDocks];
-    editForm.outboundDocks = [...row.outboundDocks];
-    editForm.inboundDockCodesByRow = {};
-    editForm.outboundDockCodesByRow = {};
   }
+  editForm.inboundDockCodesByRow = row.inboundDockCodesByRow
+    ? JSON.parse(JSON.stringify(row.inboundDockCodesByRow))
+    : {};
+
+  // 出库方向：独立判定
+  if (row.outboundRowLevel) {
+    editForm.outboundMode = 'row';
+    editForm.outboundEnabled = false;
+    editForm.outboundDocks = [];
+  } else {
+    editForm.outboundMode = 'aisle';
+    editForm.outboundEnabled = row.outboundEnabled;
+    editForm.outboundDocks = [...row.outboundDocks];
+  }
+  editForm.outboundDockCodesByRow = row.outboundDockCodesByRow
+    ? JSON.parse(JSON.stringify(row.outboundDockCodesByRow))
+    : {};
 
   // ESC 关闭
   const onEsc = (e: KeyboardEvent) => {
@@ -539,18 +579,24 @@ function onToggleOutbound() {
   if (!editForm.outboundEnabled) editForm.outboundDocks = [];
 }
 
-/** 切换配置模式 */
-function switchMode(mode: 'aisle' | 'row') {
-  editForm.configMode = mode;
-  // 清空另一模式的数据
-  if (mode === 'aisle') {
-    editForm.inboundDockCodesByRow = {};
-    editForm.outboundDockCodesByRow = {};
+/** 切换某方向的配置级别（入库/出库各自独立） */
+function switchMode(channel: 'inbound' | 'outbound', mode: 'aisle' | 'row') {
+  if (channel === 'inbound') {
+    editForm.inboundMode = mode;
+    if (mode === 'aisle') {
+      editForm.inboundDockCodesByRow = {};
+    } else {
+      editForm.inboundEnabled = false;
+      editForm.inboundDocks = [];
+    }
   } else {
-    editForm.inboundEnabled = false;
-    editForm.outboundEnabled = false;
-    editForm.inboundDocks = [];
-    editForm.outboundDocks = [];
+    editForm.outboundMode = mode;
+    if (mode === 'aisle') {
+      editForm.outboundDockCodesByRow = {};
+    } else {
+      editForm.outboundEnabled = false;
+      editForm.outboundDocks = [];
+    }
   }
 }
 
@@ -600,19 +646,22 @@ async function doSave() {
       outboundEnabled: false,
       inboundDockCodes: [],
       outboundDockCodes: [],
+      inboundDockCodesByRow: {},
+      outboundDockCodesByRow: {},
     };
-    if (editForm.configMode === 'row') {
-      // 排级模式：发送排级配置，清理巷道级字段
+    // 入库方向：按级别分别下发（与出库互相独立）
+    if (editForm.inboundMode === 'row') {
       payload.inboundDockCodesByRow = editForm.inboundDockCodesByRow || {};
+    } else {
+      payload.inboundEnabled = editForm.inboundEnabled;
+      payload.inboundDockCodes = editForm.inboundDocks;
+    }
+    // 出库方向：按级别分别下发（与入库互相独立）
+    if (editForm.outboundMode === 'row') {
       payload.outboundDockCodesByRow = editForm.outboundDockCodesByRow || {};
     } else {
-      // 巷道级模式
-      payload.inboundEnabled = editForm.inboundEnabled;
       payload.outboundEnabled = editForm.outboundEnabled;
-      payload.inboundDockCodes = editForm.inboundDocks;
       payload.outboundDockCodes = editForm.outboundDocks;
-      payload.inboundDockCodesByRow = {};
-      payload.outboundDockCodesByRow = {};
     }
     await saveDockConfig(payload);
     closeDrawer();
@@ -1140,6 +1189,9 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
 .row-sections {
   display: flex;
   flex-direction: column;
+}
+.row-block {
+  margin-bottom: 6px;
 }
 .row-header {
   display: flex;

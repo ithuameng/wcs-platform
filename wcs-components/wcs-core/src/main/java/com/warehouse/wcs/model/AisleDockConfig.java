@@ -10,12 +10,14 @@ import java.util.Set;
 /**
  * 巷道指定接驳位配置 — 运行时不可变模型
  *
- * 支持两级配置（互斥，二选一）：
+ * 支持两级配置（同一方向内互斥，二选一；入库与出库互相独立）：
  * <ul>
  *   <li><b>巷道级</b>：{@link #inboundDockCodes} / {@link #outboundDockCodes}（原有字段）</li>
  *   <li><b>排级</b>：{@link #inboundDockCodesByRow} / {@link #outboundDockCodesByRow}（新增字段）</li>
  * </ul>
- * 当 {@link #hasRowLevelConfig()} 为 true 时，排级配置生效，巷道级配置被忽略。
+ * 入库方向：{@link #hasInboundRowLevelConfig()} 为 true 时排级生效，巷道级入库配置被忽略；
+ * 出库方向：{@link #hasOutboundRowLevelConfig()} 为 true 时排级生效，巷道级出库配置被忽略。
+ * 两个方向可分别取不同的级别（如入库排级 + 出库巷道级）。
  */
 @Value
 @Builder(toBuilder = true)
@@ -78,12 +80,27 @@ public class AisleDockConfig {
     // ==================== 排级方法（新增） ====================
 
     /**
-     * 是否启用了排级配置（排级与巷道级互斥，二选一）。
-     * 只要入库或出库任一方配置了排级接驳位，即视为排级模式。
+     * 是否启用了排级配置（任一方向）。
+     * <p>仅用于状态总览（前端徽章/日志）。判定具体业务时请使用
+     * {@link #hasInboundRowLevelConfig()} / {@link #hasOutboundRowLevelConfig()}，
+     * 因为入库与出库的配置级别互相独立。
      */
     public boolean hasRowLevelConfig() {
-        return (inboundDockCodesByRow != null && !inboundDockCodesByRow.isEmpty())
-                || (outboundDockCodesByRow != null && !outboundDockCodesByRow.isEmpty());
+        return hasInboundRowLevelConfig() || hasOutboundRowLevelConfig();
+    }
+
+    /**
+     * 入库是否启用了排级配置（与巷道级入库配置互斥，二选一）。
+     */
+    public boolean hasInboundRowLevelConfig() {
+        return inboundDockCodesByRow != null && !inboundDockCodesByRow.isEmpty();
+    }
+
+    /**
+     * 出库是否启用了排级配置（与巷道级出库配置互斥，二选一）。
+     */
+    public boolean hasOutboundRowLevelConfig() {
+        return outboundDockCodesByRow != null && !outboundDockCodesByRow.isEmpty();
     }
 
     /**
