@@ -13,6 +13,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * 生产环境 RCS 适配器（内置 legacy HTTP 老协议，{@link #adapter()} = {@code legacy}）。
  *
@@ -73,7 +76,8 @@ public class LegacyRcsAdapter implements AgvDriver {
         try {
             String rspBody = HttpClientUtils.sendPost(
                     target.getIp(), target.getPort(),
-                    target.getAddOrderUrl(), requestData, timeout(target));
+                    target.getAddOrderUrl(), requestData, timeout(target),
+                    extraHeaders(target), contentType(target));
             log.info("{} RCS响应: {}", TAG, rspBody);
             saveApiLog(apiPath, apiDesc, requestData, rspBody, 1, null, start);
             return rspBody;
@@ -102,7 +106,8 @@ public class LegacyRcsAdapter implements AgvDriver {
             String cancelBody = String.format("{\"batchNumber\":\"%s\"}", batchNumber);
             String rspBody = HttpClientUtils.sendPost(
                     target.getIp(), target.getPort(),
-                    target.getCancelOrderUrl(), cancelBody, timeout(target));
+                    target.getCancelOrderUrl(), cancelBody, timeout(target),
+                    extraHeaders(target), contentType(target));
             log.info("{} 取消响应: {}", TAG, rspBody);
             saveApiLog(apiPath, apiDesc, String.format("{\"batchNumber\":\"%s\"}", batchNumber),
                     rspBody, 1, null, start);
@@ -153,7 +158,8 @@ public class LegacyRcsAdapter implements AgvDriver {
         log.info("{} {}: instance={}, robotId={}", TAG, action, instanceLabel(target), robotId);
         try {
             String rspBody = HttpClientUtils.sendPost(
-                    target.getIp(), target.getPort(), url, body, timeout(target));
+                    target.getIp(), target.getPort(), url, body, timeout(target),
+                    extraHeaders(target), contentType(target));
             log.info("{} {}响应: {}", TAG, action, rspBody);
             saveApiLog(apiPath, apiDesc, body, rspBody, 1, null, start);
             return true;
@@ -185,6 +191,36 @@ public class LegacyRcsAdapter implements AgvDriver {
 
     private Integer timeout(RcsInstance target) {
         return target.getTimeOutMs() != null ? target.getTimeOutMs() : DEFAULT_TIMEOUT_MS;
+    }
+
+    /** 实例出站 Content-Type（空=HttpClientUtils 默认） */
+    private static String contentType(RcsInstance target) {
+        return target.getContentType();
+    }
+
+    /**
+     * 解析实例「出站自定义请求头」文本为 Map：每行 {@code key: value}，支持空行与 {@code #} 注释。
+     *
+     * <p>保存时已做格式校验，此处异常行静默跳过，不阻断下发。</p>
+     */
+    private static Map<String, String> extraHeaders(RcsInstance target) {
+        String raw = target.getExtraHeaders();
+        if (StrUtil.isBlank(raw)) {
+            return null;
+        }
+        Map<String, String> headers = new LinkedHashMap<>();
+        for (String line : raw.split("\\r?\\n")) {
+            String s = line.trim();
+            if (s.isEmpty() || s.startsWith("#")) {
+                continue;
+            }
+            int idx = s.indexOf(':');
+            if (idx <= 0) {
+                continue;
+            }
+            headers.put(s.substring(0, idx).trim(), s.substring(idx + 1).trim());
+        }
+        return headers.isEmpty() ? null : headers;
     }
 
     /** 记录 RCS 出站调用到 t_api_log；日志写入失败不影响业务下发 */

@@ -28,6 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * RCS 回调接口
@@ -44,9 +46,10 @@ import java.security.MessageDigest;
  * <p>存量路径 {@code /rcsTaskResultBack}、{@code /rcsLoadUnLoadPermission} 继续保留
  * （内置 legacy 协议，直接绑定 DTO），供老现场不改配置平滑升级。</p>
  *
- * <p><b>回调来源校验：</b>实例若配置了回调校验令牌（{@code t_rcs_instance.callback_token}），
- * 统一端点的入站请求必须携带匹配值（Header {@code X-RCS-Token} 或 Query {@code token}），
- * 否则拒绝；未配置令牌则放行，以兼容存量现场。</p>
+ * <p><b>回调来源校验：</b>实例可配置来源 IP 白名单（{@code callback_ip_whitelist}）与回调校验令牌
+ * （{@code t_rcs_instance.callback_token}）：白名单非空时仅允许命中 IP；令牌非空时入站请求必须携带
+ * 匹配值（Header {@code X-RCS-Token} 或 Query {@code token}）。两者均未配置则放行，以兼容存量现场。
+ * 响应体可由 {@code callback_response_body} 定制（支持 {@code {code}} / {@code {msg}} 占位符）。</p>
  */
 @RestController
 public class RcsController {
@@ -80,33 +83,33 @@ public class RcsController {
      * @return code=0 表示接收成功
      */
     @PostMapping(value = "/rcs/callback/{instanceKey}", produces = MediaType.APPLICATION_JSON_VALUE)
-    public RcsTaskReturnDto rcsCallback(@PathVariable("instanceKey") String instanceKey,
-                                        @RequestBody(required = false) String rawBody,
-                                        HttpServletRequest httpRequest) {
+    public String rcsCallback(@PathVariable("instanceKey") String instanceKey,
+                              @RequestBody(required = false) String rawBody,
+                              HttpServletRequest httpRequest) {
         RcsInstance target = rcsRouter.byKey(instanceKey);
         if (target == null) {
             log.warn("RCS 回调: 未知实例 instanceKey={}", instanceKey);
-            return taskReturn(1, "未知 RCS 实例: " + instanceKey);
+            return taskReturnJson(null, 1, "未知 RCS 实例: " + instanceKey);
         }
         if (!verifyCallbackAuth(target, httpRequest)) {
             log.warn("RCS 回调鉴权失败: instanceKey={}, remote={}", instanceKey, httpRequest.getRemoteAddr());
-            return taskReturn(4, "回调鉴权失败");
+            return taskReturnJson(target, 4, "回调鉴权失败");
         }
         RcsCallbackEvent event;
         try {
             event = agvDriver.parseCallback(target, rawBody);
         } catch (Exception e) {
             log.warn("RCS 回调解析失败: instanceKey={}, body={}, err={}", instanceKey, rawBody, e.getMessage());
-            return taskReturn(2, "回调报文解析失败: " + e.getMessage());
+            return taskReturnJson(target, 2, "回调报文解析失败: " + e.getMessage());
         }
         if (event == null || !event.isComplete()) {
             log.warn("RCS 回调缺少必要字段: instanceKey={}, body={}", instanceKey, rawBody);
-            return taskReturn(3, "回调报文缺少 batchNumber/status");
+            return taskReturnJson(target, 3, "回调报文缺少 batchNumber/status");
         }
         log.info("收到RCS回调[{}]: batchNumber={}, status={}, loadCompleted={}", instanceKey,
                 event.getBatchNumber(), event.getStatus(), event.getLoadCompleted());
         stepExecutor.handleRcsCallback(event.getBatchNumber(), event.getStatus(), event.getLoadCompleted());
-        return taskReturn(0, "success");
+        return taskReturnJson(target, 0, "success");
     }
 
     /**
@@ -192,6 +195,10 @@ public class RcsController {
      * 仅 debug 日志提示可开启。</p>
      */
     private boolean verifyCallbackAuth(RcsInstance target, HttpServletRequest httpRequest) {
+        if (!verifyCallbackIp(target, httpRequest)) {
+            log.warn("实例 {} 入站回调来源 IP 不在白名单: remote={}", target.getKey(), httpRequest.getRemoteAddr());
+            return false;
+        }
         String expected = StrUtil.trim(target.getCallbackToken());
         if (StrUtil.isBlank(expected)) {
             log.debug("实例 {} 未配置回调校验令牌，入站回调跳过来源校验", target.getKey());
@@ -206,6 +213,77 @@ public class RcsController {
         }
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 actual.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * 入站来源 IP 白名单校验。
+     *
+     * <p>未配置白名单则放行；配置后仅允许精确 IP 或前缀通配（如 {@code 192.168.1.*}）命中。
+     * 反向代理场景同时接受 {@code X-Forwarded-For} 首个地址。</p>
+     */
+    private boolean verifyCallbackIp(RcsInstance target, HttpServletRequest httpRequest) {
+        String whitelist = StrUtil.trimToNull(target.getCallbackIpWhitelist());
+        if (whitelist == null) {
+            return true;
+        }
+        List<String> candidates = candidateIps(httpRequest);
+        for (String rule : whitelist.split(",")) {
+            String r = rule.trim();
+            if (r.isEmpty()) {
+                continue;
+            }
+            for (String candidate : candidates) {
+                if (matchesIp(candidate, r)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 候选来源地址：remoteAddr + X-Forwarded-For 首个（反代场景） */
+    private static List<String> candidateIps(HttpServletRequest httpRequest) {
+        List<String> list = new ArrayList<>(2);
+        String remote = StrUtil.trimToNull(httpRequest.getRemoteAddr());
+        if (remote != null) {
+            list.add(remote);
+        }
+        String xff = StrUtil.trimToNull(httpRequest.getHeader("X-Forwarded-For"));
+        if (xff != null) {
+            int comma = xff.indexOf(',');
+            String first = StrUtil.trimToNull(comma > 0 ? xff.substring(0, comma) : xff);
+            if (first != null) {
+                list.add(first);
+            }
+        }
+        return list;
+    }
+
+    /** 匹配单条白名单规则：{@code *} 全放行、以 {@code *} 结尾视为前缀匹配，否则精确匹配 */
+    private static boolean matchesIp(String ip, String rule) {
+        if (ip == null) {
+            return false;
+        }
+        if ("*".equals(rule)) {
+            return true;
+        }
+        if (rule.endsWith("*")) {
+            return ip.startsWith(rule.substring(0, rule.length() - 1));
+        }
+        return ip.equals(rule);
+    }
+
+    /**
+     * 回调响应体：实例配置了定制模板则套用（{@code {code}} / {@code {msg}} 占位符），
+     * 否则用默认 DTO JSON（{@code {"code":0,"msg":"success"}}）。
+     */
+    private String taskReturnJson(RcsInstance target, int code, String msg) {
+        String template = target != null ? StrUtil.trimToNull(target.getCallbackResponseBody()) : null;
+        if (template != null) {
+            return template.replace("{code}", String.valueOf(code))
+                    .replace("{msg}", msg == null ? "" : msg);
+        }
+        return taskReturn(code, msg).toJson();
     }
 
     private RcsTaskReturnDto taskReturn(int code, String msg) {

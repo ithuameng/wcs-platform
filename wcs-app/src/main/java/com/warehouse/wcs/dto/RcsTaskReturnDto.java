@@ -16,4 +16,8 @@ public class RcsTaskReturnDto implements Serializable {
     public boolean checkResultSuccessValid() {
         return 0 == this.code;
     }
+
+    public String toJson() {
+        return cn.hutool.json.JSONUtil.toJsonStr(this);
+    }
 }

@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.SocketTimeoutException;
+import java.util.Map;
 
 /**
  * @author qq115
@@ -41,6 +42,18 @@ public class HttpClientUtils {
      * @date 2024/7/16 14:38
      */
     public static String sendPost(String host, int port, String url, String request, int timeout) {
+        return sendPost(host, port, url, request, timeout, null, null);
+    }
+
+    /**
+     * 带自定义请求头与 Content-Type 的 POST（供 RCS 实例扩展配置使用）。
+     *
+     * @param headers     额外请求头，可为空；同名默认头会被覆盖（Content-Type 请走 contentType 参数）
+     * @param contentType 出站 Content-Type，可为空（默认 application/json;charset=UTF-8）；
+     *                    不含 charset 时自动补 UTF-8
+     */
+    public static String sendPost(String host, int port, String url, String request, int timeout,
+                                  Map<String, String> headers, String contentType) {
         String response = null;
         CloseableHttpClient httpClient = null;
         CloseableHttpResponse httpResponse = null;
@@ -55,9 +68,17 @@ public class HttpClientUtils {
             HttpHost httpHost = new HttpHost(host, port, "http");
             HttpPost httppost = new HttpPost(url);
             httppost.setConfig(requestConfig);
-            StringEntity stringentity = new StringEntity(request,
-                    ContentType.create("application/json", "UTF-8"));
+            StringEntity stringentity = new StringEntity(request, resolveContentType(contentType));
             httppost.setEntity(stringentity);
+            if (headers != null) {
+                for (Map.Entry<String, String> h : headers.entrySet()) {
+                    if (h.getKey() == null || h.getValue() == null
+                            || "content-type".equalsIgnoreCase(h.getKey().trim())) {
+                        continue;
+                    }
+                    httppost.setHeader(h.getKey().trim(), h.getValue());
+                }
+            }
             httpResponse = httpClient.execute(httpHost,httppost);
             //7. 转换成实体类
             HttpEntity entity = httpResponse.getEntity();
@@ -275,6 +296,18 @@ public class HttpClientUtils {
             }
         }
         return response;
+    }
+
+    /** 解析出站 Content-Type：空=application/json;charset=UTF-8；不含 charset 时自动补 UTF-8 */
+    private static ContentType resolveContentType(String contentType) {
+        if (contentType == null || contentType.trim().isEmpty()) {
+            return ContentType.create("application/json", "UTF-8");
+        }
+        String ct = contentType.trim();
+        if (ct.toLowerCase().contains("charset")) {
+            return ContentType.parse(ct);
+        }
+        return ContentType.create(ct, "UTF-8");
     }
 
 }

@@ -64,6 +64,22 @@ public class RcsInstanceEntity extends BaseEntity {
     /** 暂停接收任务接口路径（出站，含 token 等查询串；为空表示该实例无需接收控制） */
     private String pauseUrl;
 
+    /**
+     * 出站自定义请求头（每行一条 {@code key: value}；空=仅默认头）。
+     *
+     * <p>用于对接需要固定鉴权头/租户头的厂商 RCS，会覆盖同名默认头。</p>
+     */
+    private String extraHeaders;
+
+    /** 出站 Content-Type（空=application/json;charset=UTF-8） */
+    private String contentType;
+
+    /** 入站回调来源 IP 白名单（逗号分隔，支持精确 IP 与 {@code 192.168.1.*} 前缀通配；空=不限制） */
+    private String callbackIpWhitelist;
+
+    /** 入站回调响应体定制（空=默认 {"code":0,"msg":"success"}）；支持 JSON 模板字符串 */
+    private String callbackResponseBody;
+
     /** 备注（现场可读） */
     private String remark;
 

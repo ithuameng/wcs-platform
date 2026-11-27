@@ -4,7 +4,8 @@ import http, { unwrap } from "./http";
  * RCS 配置 API（实例 + 车辆品类）。
  *
  * 后端：`RcsConfigController`，路径前缀 `/api/rcs-config`（http 的 baseURL 已含 /api）。
- * 配置权威在数据库；保存/删除只写库，需重启后端或调用 `reloadRcsConfig()` 生效。
+ * 配置权威在数据库；保存/删除写库后后端会自动重载到内存**即时生效**（无需重启），
+ * `reloadRcsConfig()` 用于手动兜底重载；全局总闸 `setRcsGlobalEnabled()` 热切换并持久化。
  */
 
 /** RCS 实例配置（页面表单口径，与 t_rcs_instance 一一对应） */
@@ -31,6 +32,14 @@ export interface RcsInstanceConfig {
   resumeUrl?: string | null;
   /** 暂停接收任务接口路径（出站）；留空表示该实例无需接收控制 */
   pauseUrl?: string | null;
+  /** 出站自定义请求头（每行 `key: value`）；留空=仅默认头 */
+  extraHeaders?: string | null;
+  /** 出站 Content-Type；留空=application/json;charset=UTF-8 */
+  contentType?: string | null;
+  /** 入站回调来源 IP 白名单（逗号分隔，支持 `192.168.1.*` 前缀通配）；留空=不限制 */
+  callbackIpWhitelist?: string | null;
+  /** 入站回调响应体定制（支持 `{code}` / `{msg}` 占位符）；留空=默认 {"code":0,"msg":"success"} */
+  callbackResponseBody?: string | null;
   remark?: string | null;
   sortNo?: number | null;
 }
@@ -186,7 +195,13 @@ export function deleteAgvFleet(id: number): Promise<RcsOpResult> {
 }
 
 // ===== 重载 =====
-/** 重载配置到内存（等效于重启后端） */
+/** 重载配置到内存（等效于重启后端，手动兜底） */
 export function reloadRcsConfig(): Promise<RcsOpResult> {
   return http.post("/rcs-config/reload").then((r) => r.data);
+}
+
+// ===== 全局总闸 =====
+/** 热切换 RCS 全局下发开关（false=所有实例均不真发 HTTP），并持久化，立即生效 */
+export function setRcsGlobalEnabled(enabled: boolean): Promise<RcsOpResult> {
+  return http.post("/rcs-config/global-enabled", { enabled }).then((r) => r.data);
 }

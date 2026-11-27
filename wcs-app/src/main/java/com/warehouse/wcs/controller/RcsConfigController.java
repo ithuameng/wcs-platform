@@ -10,6 +10,7 @@ import com.warehouse.wcs.config.VehicleClassRegistry;
 import com.warehouse.wcs.entity.AgvFleetEntity;
 import com.warehouse.wcs.entity.RcsInstanceEntity;
 import com.warehouse.wcs.entity.RcsVehicleClassEntity;
+import com.warehouse.wcs.service.RuntimeConfigService;
 import com.warehouse.wcs.spi.RcsInstance;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -35,8 +36,8 @@ import java.util.Map;
  * <p>路径前缀：{@code /api/rcs-config}。</p>
  *
  * <p>配置权威在数据库（{@code t_rcs_instance} / {@code t_rcs_vehicle_class}）。
- * 保存/删除只写库，<b>不</b>自动刷新内存缓存——改完需重启后端，或在页面点
- * 「重载到内存」（{@code POST /reload}）立即生效。</p>
+ * 保存/删除写库后<b>自动重载到内存即时生效</b>（重载失败仅告警，可点 {@code POST /reload} 重试）；
+ * 全局总闸支持热切换并持久化到 {@code t_sys_config}（重启后仍生效）。</p>
  */
 @RestController
 @RequestMapping("/api/rcs-config")
@@ -50,19 +51,22 @@ public class RcsConfigController {
     private final RcsApiConfig rcsApiConfig;
     private final RcsDriverDispatcher rcsDriverDispatcher;
     private final AgvFleetConfig agvFleetConfig;
+    private final RuntimeConfigService runtimeConfigService;
 
     public RcsConfigController(RcsConfigService rcsConfigService,
                                VehicleClassRegistry vehicleClassRegistry,
                                RcsInstanceRegistry rcsInstanceRegistry,
                                RcsApiConfig rcsApiConfig,
                                RcsDriverDispatcher rcsDriverDispatcher,
-                               AgvFleetConfig agvFleetConfig) {
+                               AgvFleetConfig agvFleetConfig,
+                               RuntimeConfigService runtimeConfigService) {
         this.rcsConfigService = rcsConfigService;
         this.vehicleClassRegistry = vehicleClassRegistry;
         this.rcsInstanceRegistry = rcsInstanceRegistry;
         this.rcsApiConfig = rcsApiConfig;
         this.rcsDriverDispatcher = rcsDriverDispatcher;
         this.agvFleetConfig = agvFleetConfig;
+        this.runtimeConfigService = runtimeConfigService;
     }
 
     // ────────────────────────── 总览 ──────────────────────────
@@ -127,16 +131,16 @@ public class RcsConfigController {
             RcsInstanceEntity saved = rcsConfigService.save(form);
             Map<String, Object> result = ok();
             result.put("data", saved);
-            String message = "保存成功（重启后端或点「重载到内存」后生效）";
+            StringBuilder message = new StringBuilder(reloadAfterWrite("保存"));
             if (saved != null && StrUtil.isNotBlank(saved.getCallbackPath())) {
-                message += "；回调地址 " + saved.getCallbackPath();
+                message.append("；回调地址 ").append(saved.getCallbackPath());
             }
             String adapter = StrUtil.trim(saved != null ? saved.getAdapter() : null);
             if (StrUtil.isNotBlank(adapter) && !rcsDriverDispatcher.supports(adapter)) {
-                message += "；注意：本环境未注册适配器「" + adapter + "」，下发时将回落 "
-                        + RcsDriverDispatcher.DEFAULT_ADAPTER + " 驱动，请确认已部署对应厂商驱动";
+                message.append("；注意：本环境未注册适配器「").append(adapter).append("」，下发时将回落 ")
+                        .append(RcsDriverDispatcher.DEFAULT_ADAPTER).append(" 驱动，请确认已部署对应厂商驱动");
             }
-            result.put("message", message);
+            result.put("message", message.toString());
             return result;
         } catch (IllegalArgumentException e) {
             return fail(e.getMessage());
@@ -146,9 +150,15 @@ public class RcsConfigController {
     @PostMapping("/instances/delete/{instanceKey}")
     public Map<String, Object> deleteInstance(@PathVariable String instanceKey) {
         try {
-            rcsConfigService.delete(instanceKey);
+            String key = StrUtil.trim(instanceKey);
+            List<String> refs = classesReferencing(key);
+            if (!refs.isEmpty()) {
+                return fail("实例「" + key + "」被车辆品类引用，无法删除：" + String.join(", ", refs)
+                        + "（请先把这些品类的所属实例改到其它实例或删除后再删）");
+            }
+            rcsConfigService.delete(key);
             Map<String, Object> result = ok();
-            result.put("message", "删除成功（重启后端或点「重载到内存」后生效）");
+            result.put("message", reloadAfterWrite("删除"));
             return result;
         } catch (IllegalArgumentException e) {
             return fail(e.getMessage());
@@ -195,13 +205,13 @@ public class RcsConfigController {
     public Map<String, Object> saveVehicleClass(@RequestBody RcsVehicleClassEntity form) {
         try {
             String mapped = form != null ? StrUtil.trim(form.getRcsInstance()) : null;
-            if (StrUtil.isNotBlank(mapped) && !rcsConfigService.keyExists(mapped)) {
+            if (StrUtil.isNotBlank(mapped) && !rcsConfigService.existsInDb(mapped)) {
                 return fail("所属 RCS 实例不存在: " + mapped + "（请先在「RCS 实例」页新增）");
             }
             RcsVehicleClassEntity saved = vehicleClassRegistry.save(form);
             Map<String, Object> result = ok();
             result.put("data", saved);
-            result.put("message", "保存成功（重启后端或点「重载到内存」后生效）");
+            result.put("message", reloadAfterWrite("保存"));
             return result;
         } catch (IllegalArgumentException | IllegalStateException e) {
             return fail(e.getMessage());
@@ -211,9 +221,15 @@ public class RcsConfigController {
     @PostMapping("/vehicle-classes/delete/{classCode}")
     public Map<String, Object> deleteVehicleClass(@PathVariable String classCode) {
         try {
-            vehicleClassRegistry.delete(classCode);
+            String code = StrUtil.trim(classCode);
+            List<String> refs = fleetReferencing(code);
+            if (!refs.isEmpty()) {
+                return fail("车辆品类「" + code + "」被 AGV 车队引用，无法删除：" + String.join(", ", refs)
+                        + "（请先删除或改绑这些 AGV）");
+            }
+            vehicleClassRegistry.delete(code);
             Map<String, Object> result = ok();
-            result.put("message", "删除成功（重启后端或点「重载到内存」后生效）");
+            result.put("message", reloadAfterWrite("删除"));
             return result;
         } catch (IllegalArgumentException | IllegalStateException e) {
             return fail(e.getMessage());
@@ -248,7 +264,7 @@ public class RcsConfigController {
                     form != null ? form.getEnabled() : null,
                     form != null ? form.getSortNo() : null,
                     form != null ? form.getRemark() : null);
-            saved.put("message", "保存成功（重启后端或点「重载到内存」后生效）");
+            saved.put("message", reloadAfterWrite("保存"));
             return saved;
         } catch (IllegalArgumentException | IllegalStateException e) {
             return fail(e.getMessage());
@@ -262,10 +278,37 @@ public class RcsConfigController {
                 return fail("记录不存在或已被删除");
             }
             Map<String, Object> result = ok();
-            result.put("message", "删除成功（重启后端或点「重载到内存」后生效）");
+            result.put("message", reloadAfterWrite("删除"));
             return result;
         } catch (IllegalArgumentException | IllegalStateException e) {
             return fail(e.getMessage());
+        }
+    }
+
+    // ────────────────────────── 全局总闸 ──────────────────────────
+
+    /**
+     * 热切换 RCS 全局总闸（{@code rcs.global.enabled}）：false=所有实例均不真发 HTTP（演练/停机），
+     * 并持久化到 {@code t_sys_config}，重启后仍生效。立即生效，无需重启。
+     */
+    @PostMapping("/global-enabled")
+    public Map<String, Object> setGlobalEnabled(@RequestBody(required = false) Map<String, Object> body) {
+        Object raw = body != null ? body.get("enabled") : null;
+        if (raw == null) {
+            return fail("缺少参数 enabled");
+        }
+        boolean enabled = raw instanceof Boolean ? (Boolean) raw : Boolean.parseBoolean(String.valueOf(raw));
+        try {
+            boolean now = runtimeConfigService.setGlobalRcsEnabled(enabled);
+            Map<String, Object> result = ok();
+            result.put("data", now);
+            result.put("message", now
+                    ? "已开启 RCS 全局下发（立即生效）"
+                    : "已关闭 RCS 全局下发：所有实例均不真发 HTTP（立即生效）");
+            return result;
+        } catch (Exception e) {
+            log.warn("切换 RCS 全局开关失败: {}", e.getMessage(), e);
+            return fail("切换失败：" + e.getMessage());
         }
     }
 
@@ -274,17 +317,61 @@ public class RcsConfigController {
     /** 重载配置到内存（等效于重启后端，无需重启进程） */
     @PostMapping("/reload")
     public Map<String, Object> reload() {
-        rcsConfigService.reload();
-        vehicleClassRegistry.reload();
-        agvFleetConfig.reload();
-        rcsInstanceRegistry.rebuild();
-        rcsDriverDispatcher.refresh();
+        reloadRegistries();
         Map<String, Object> result = ok();
         result.put("message", "已重载到内存：" + rcsConfigService.describe());
         return result;
     }
 
     // ────────────────────────── 内部 ──────────────────────────
+
+    /** 从数据库全量重建各内存注册表 */
+    private void reloadRegistries() {
+        rcsConfigService.reload();
+        vehicleClassRegistry.reload();
+        agvFleetConfig.reload();
+        rcsInstanceRegistry.rebuild();
+        rcsDriverDispatcher.refresh();
+    }
+
+    /** 写库成功后统一重载到内存，使配置即时生效；重载失败仅告警（数据已入库，可点「重载到内存」重试） */
+    private String reloadAfterWrite(String action) {
+        try {
+            reloadRegistries();
+            return action + "成功，已即时生效";
+        } catch (Exception e) {
+            log.warn("配置已入库但重载到内存失败: {}", e.getMessage(), e);
+            return action + "成功，但重载到内存失败：" + e.getMessage() + "（数据已入库，可点「重载到内存」重试）";
+        }
+    }
+
+    /** 引用了该 RCS 实例的车辆品类 code 列表（删除实例前引用校验用） */
+    private List<String> classesReferencing(String instanceKey) {
+        List<String> refs = new ArrayList<>();
+        if (StrUtil.isBlank(instanceKey)) {
+            return refs;
+        }
+        for (RcsVehicleClassEntity vc : vehicleClassRegistry.listAll()) {
+            if (instanceKey.equals(StrUtil.trim(vc.getRcsInstance()))) {
+                refs.add(vc.getClassCode());
+            }
+        }
+        return refs;
+    }
+
+    /** 引用了该车辆品类的 AGV 列表（删除品类前引用校验用） */
+    private List<String> fleetReferencing(String classCode) {
+        List<String> refs = new ArrayList<>();
+        if (StrUtil.isBlank(classCode)) {
+            return refs;
+        }
+        for (AgvFleetEntity agv : agvFleetConfig.listAll()) {
+            if (classCode.equals(StrUtil.trim(agv.getVehicleClass()))) {
+                refs.add(StrUtil.blankToDefault(agv.getAgvId(), "id=" + agv.getId()));
+            }
+        }
+        return refs;
+    }
 
     /**
      * 各实例的入站回调地址：相对路径取实例生效中的 {@code callbackPath}，

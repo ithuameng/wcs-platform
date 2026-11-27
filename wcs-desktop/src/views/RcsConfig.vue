@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import {
   Plus, Edit, Trash2, Server, Boxes, Route, RefreshCw, RotateCcw,
-  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Bot, Copy,
+  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Bot, Copy, ChevronRight,
 } from "lucide-vue-next";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -11,7 +11,7 @@ import { toast } from "@/composables/useToast";
 import {
   getRcsOverview, listRcsInstances, saveRcsInstance, deleteRcsInstance, testRcsInstance,
   listVehicleClasses, saveVehicleClass, deleteVehicleClass, reloadRcsConfig,
-  listAgvFleet, getRuntimeAgvFleet, saveAgvFleet, deleteAgvFleet,
+  listAgvFleet, getRuntimeAgvFleet, saveAgvFleet, deleteAgvFleet, setRcsGlobalEnabled,
 } from "@/api/rcsConfig";
 import type {
   RcsInstanceConfig, RcsVehicleClassConfig, RcsRoutingItem, RcsRuntimeInstance, RcsAdapterInfo,
@@ -138,6 +138,8 @@ const instIsNew = ref(false);
 const instSaving = ref(false);
 const instError = ref("");
 const testing = ref(false);
+/** 实例抽屉「扩展配置」折叠区展开状态 */
+const extOpen = ref(false);
 
 function newInstance() {
   instIsNew.value = true;
@@ -145,8 +147,10 @@ function newInstance() {
     instanceKey: "", instanceName: "", adapter: defaultAdapter(), ip: "", port: 18888,
     timeoutMs: 3000, addOrderUrl: "/api/robot/order", cancelOrderUrl: "/api/robot/order/cancel",
     callbackPath: "", callbackToken: "", resumeUrl: "", pauseUrl: "",
+    extraHeaders: "", contentType: "", callbackIpWhitelist: "", callbackResponseBody: "",
     rcsAssign: true, enabled: true, sortNo: 0, remark: "",
   };
+  extOpen.value = false;
   instError.value = "";
   instDrawerOpen.value = true;
 }
@@ -154,6 +158,7 @@ function newInstance() {
 function editInstance(i: RcsInstanceConfig) {
   instIsNew.value = false;
   instEdit.value = { ...i };
+  extOpen.value = !!(i.extraHeaders || i.contentType || i.callbackIpWhitelist || i.callbackResponseBody);
   instError.value = "";
   instDrawerOpen.value = true;
 }
@@ -326,6 +331,25 @@ async function handleDelete() {
   finally { deleting.value = false; }
 }
 
+// ===== 全局总闸 =====
+const switchingGlobal = ref(false);
+async function switchGlobal() {
+  const next = !globalEnabled.value;
+  const tip = next
+    ? "确认开启 RCS 全局下发？所有启用实例将真实下发 HTTP 任务。"
+    : "确认关闭 RCS 全局下发？所有实例将不再真发 HTTP（演练/停机模式）。";
+  if (!window.confirm(tip)) return;
+  switchingGlobal.value = true;
+  try {
+    const res = await setRcsGlobalEnabled(next);
+    if (res.success) {
+      globalEnabled.value = !!res.data;
+      toast("success", res.message || "已切换");
+    } else { toast("error", res.message || "切换失败"); }
+  } catch (e: any) { toast("error", e?.message || "切换失败"); }
+  finally { switchingGlobal.value = false; }
+}
+
 // ===== 重载 =====
 async function handleReload() {
   reloading.value = true;
@@ -383,10 +407,16 @@ onMounted(fetchAll);
     <!-- ========== 顶部：统计 + 操作 ========== -->
     <div class="head card">
       <div class="stats">
-        <div class="stat" :class="globalEnabled ? 's-on' : 's-off'">
-          <span class="num">{{ globalEnabled ? "ON" : "OFF" }}</span>
+        <button
+          class="stat stat-btn"
+          :class="globalEnabled ? 's-on' : 's-off'"
+          :disabled="switchingGlobal"
+          :title="globalEnabled ? '点击关闭：所有实例均不真发 HTTP（立即生效并持久化）' : '点击开启：允许真实下发 HTTP（立即生效并持久化）'"
+          @click="switchGlobal"
+        >
+          <span class="num">{{ switchingGlobal ? "…" : (globalEnabled ? "ON" : "OFF") }}</span>
           <span class="lbl">RCS 全局开关</span>
-        </div>
+        </button>
         <div class="stat">
           <span class="num">{{ stats.inst }}</span>
           <span class="lbl">RCS 实例</span>
@@ -752,6 +782,38 @@ onMounted(fetchAll);
           <small class="fld-tip">出站；下发成功后调用，阻止 RCS 对该车触发后台任务（充电/回库）。留空表示无需接收控制</small>
         </label>
 
+        <div class="ext-block">
+          <div class="ext-head" @click="extOpen = !extOpen">
+            <ChevronRight :size="14" class="ext-arrow" :class="{ rot: extOpen }" />
+            <span>扩展配置</span>
+            <span class="ext-badge" v-if="instEdit.extraHeaders || instEdit.contentType || instEdit.callbackIpWhitelist || instEdit.callbackResponseBody">已配置</span>
+            <span class="ext-sub">出站请求头 / Content-Type / 入站来源与应答</span>
+          </div>
+          <div v-show="extOpen" class="ext-body">
+            <label class="fld">
+              <span>出站自定义请求头</span>
+              <textarea v-model="instEdit.extraHeaders" class="inp ta mono-inp" rows="3"
+                placeholder="每行一条，例如：&#10;Authorization: Bearer xxxx&#10;X-Tenant-Id: zjg"></textarea>
+              <small class="fld-tip">每行 <code>key: value</code>；空行与 <code>#</code> 注释忽略；同名默认头会被覆盖</small>
+            </label>
+            <label class="fld">
+              <span>出站 Content-Type</span>
+              <input v-model="instEdit.contentType" class="inp mono-inp" placeholder="留空=application/json;charset=UTF-8" />
+              <small class="fld-tip">不含 charset 时自动补 UTF-8（如填 <code>text/plain</code>）</small>
+            </label>
+            <label class="fld">
+              <span>入站来源 IP 白名单</span>
+              <input v-model="instEdit.callbackIpWhitelist" class="inp mono-inp" placeholder="如 192.168.1.10,192.168.1.*" />
+              <small class="fld-tip">逗号分隔；支持精确 IP 与 <code>前缀*</code> 通配；留空=不限制来源</small>
+            </label>
+            <label class="fld">
+              <span>回调响应体定制</span>
+              <input v-model="instEdit.callbackResponseBody" class="inp mono-inp" placeholder='留空={"code":0,"msg":"success"}' />
+              <small class="fld-tip">厂商要求的固定应答格式；支持 <code>{code}</code> / <code>{msg}</code> 占位符</small>
+            </label>
+          </div>
+        </div>
+
         <div class="form-row">
           <label class="fld fld-row flex-1">
             <span>RCS 自主选车</span>
@@ -977,6 +1039,15 @@ onMounted(fetchAll);
 .stat.s-on .num { color: var(--success); }
 .stat.s-off .num { color: var(--text-muted); }
 .stat.s-warn .num { color: var(--warning); }
+/* 可点击的全局开关 */
+.stat-btn {
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: border-color .15s, box-shadow .15s;
+}
+.stat-btn:hover:not(:disabled) { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .08); }
+.stat-btn:disabled { opacity: .65; cursor: wait; }
 
 .filters {
   display: flex;
@@ -1353,6 +1424,15 @@ onMounted(fetchAll);
 .fld > span { font-size: 13px; font-weight: 600; color: var(--text); }
 .fld > span em { color: #ef4444; font-style: normal; margin-left: 2px; }
 .fld-tip { font-size: 11px; color: var(--text-muted); }
+/* 扩展配置折叠块 */
+.ext-block { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); overflow: hidden; }
+.ext-head { display: flex; align-items: center; gap: 6px; padding: 9px 12px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text); user-select: none; }
+.ext-head:hover { background: var(--surface); }
+.ext-arrow { color: var(--text-muted); transition: transform .15s; flex-shrink: 0; }
+.ext-arrow.rot { transform: rotate(90deg); }
+.ext-badge { font-size: 11px; font-weight: 600; color: var(--primary); border: 1px solid var(--primary); border-radius: 999px; padding: 0 6px; line-height: 16px; }
+.ext-sub { font-size: 11px; font-weight: 400; color: var(--text-muted); margin-left: auto; }
+.ext-body { display: flex; flex-direction: column; gap: 14px; padding: 12px; border-top: 1px solid var(--border); background: var(--surface); }
 .fld-row {
   flex-direction: row;
   align-items: center;

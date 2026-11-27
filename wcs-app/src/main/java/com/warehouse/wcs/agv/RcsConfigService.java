@@ -23,8 +23,9 @@ import java.util.Map;
  * {@code t_rcs_instance}，本服务是运行期唯一数据源：启动时 {@link #init()} 全量加载到内存，
  * 运行期 {@link RcsInstanceRegistry} 只读缓存。</p>
  *
- * <p><b>生效方式</b>：页面保存/删除只写库，<b>不</b>自动刷新缓存（与"配置变更需重启/显式重载"
- * 的既定策略一致）。现场改完配置后，重启后端或在配置页点「重载到内存」即可生效。</p>
+ * <p><b>生效方式</b>：页面保存/删除写库成功后，由 {@code RcsConfigController} 立刻调用
+ * {@link #reload()} 重建缓存<b>即时生效</b>（无需重启）；重载异常时仅告警，可再点
+ * 「重载到内存」重试。</p>
  *
  * <p><b>纯 DB 权威</b>：数据库无实例时，运行期就没有任何实例可路由（页面上会有空态提示）；
  * 这是刻意的取舍——避免 yml 与数据库双份配置产生歧义。</p>
@@ -121,6 +122,11 @@ public class RcsConfigService {
         return get(instanceKey) != null;
     }
 
+    /** 是否存在该实例 key（直查库，写校验用，不受缓存影响） */
+    public boolean existsInDb(String instanceKey) {
+        return StrUtil.isNotBlank(instanceKey) && findByKey(instanceKey.trim()) != null;
+    }
+
     /** 转为运行期只读描述符（供 {@link RcsInstanceRegistry} 构建路由表） */
     public synchronized List<RcsInstance> instances() {
         List<RcsInstance> list = new ArrayList<>(cache.size());
@@ -176,6 +182,11 @@ public class RcsConfigService {
         if (form.getCallbackToken() != null) {
             form.setCallbackToken(StrUtil.trim(form.getCallbackToken()));
         }
+        form.setExtraHeaders(StrUtil.trimToNull(form.getExtraHeaders()));
+        validateExtraHeaders(form.getExtraHeaders());
+        form.setContentType(StrUtil.trimToNull(form.getContentType()));
+        form.setCallbackIpWhitelist(StrUtil.trimToNull(form.getCallbackIpWhitelist()));
+        form.setCallbackResponseBody(StrUtil.trimToNull(form.getCallbackResponseBody()));
         if (form.getTimeoutMs() == null) {
             form.setTimeoutMs(DEFAULT_TIMEOUT_MS);
         }
@@ -253,6 +264,10 @@ public class RcsConfigService {
                 .callbackToken(StrUtil.blankToDefault(e.getCallbackToken(), null))
                 .resumeUrl(StrUtil.blankToDefault(e.getResumeUrl(), null))
                 .pauseUrl(StrUtil.blankToDefault(e.getPauseUrl(), null))
+                .extraHeaders(StrUtil.blankToDefault(e.getExtraHeaders(), null))
+                .contentType(StrUtil.blankToDefault(e.getContentType(), null))
+                .callbackIpWhitelist(StrUtil.blankToDefault(e.getCallbackIpWhitelist(), null))
+                .callbackResponseBody(StrUtil.blankToDefault(e.getCallbackResponseBody(), null))
                 .build();
     }
 
@@ -287,6 +302,29 @@ public class RcsConfigService {
             return path;
         }
         return null;
+    }
+
+    /**
+     * 校验出站自定义请求头格式：每行一条 {@code key: value}。
+     *
+     * <p>允许空行与 {@code #} 注释行；非法行直接抛异常由页面提示，避免运行期静默丢失。</p>
+     */
+    private static void validateExtraHeaders(String raw) {
+        if (StrUtil.isBlank(raw)) {
+            return;
+        }
+        int lineNo = 0;
+        for (String line : raw.split("\\r?\\n")) {
+            lineNo++;
+            String s = line.trim();
+            if (s.isEmpty() || s.startsWith("#")) {
+                continue;
+            }
+            int idx = s.indexOf(':');
+            if (idx <= 0 || StrUtil.isBlank(s.substring(0, idx))) {
+                throw new IllegalArgumentException("自定义请求头第 " + lineNo + " 行格式不合法（应为 key: value）: " + s);
+            }
+        }
     }
 
     /** 加载期取回调路径：非法不阻断启动，回落标准路径并告警（页面上仍可看到并修正） */
