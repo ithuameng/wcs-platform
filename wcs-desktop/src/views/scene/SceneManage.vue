@@ -979,7 +979,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page" :class="{ 'page-empty': view === 'list' && !scenes.length }">
     <!-- ===== 场景配置视图 ===== -->
       <template v-if="view === 'list'">
       <div class="head card">
@@ -993,7 +993,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="scene-grid">
+      <div v-if="scenes.length" class="scene-grid">
         <div
           v-for="(s, i) in scenes"
           :key="s.sceneCode"
@@ -1724,6 +1724,8 @@ export default { name: "SceneManage" };
 
 <style scoped>
 .page { display: flex; flex-direction: column; gap: 14px; }
+/* 空列表才给确定高度，空态面板才能撑满剩余空间；详情态保持 auto 由外层滚动 */
+.page-empty { height: 100%; }
 
 .head { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .stats { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
@@ -1860,6 +1862,7 @@ export default { name: "SceneManage" };
 .dot-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--text-muted); opacity: 0.3; }
 
 .scene-empty {
+  flex: 1;
   min-height: 260px;
   border: 2px dashed var(--border);
   border-radius: var(--radius-lg);

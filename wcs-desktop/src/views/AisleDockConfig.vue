@@ -49,7 +49,7 @@
     </div>
 
     <!-- ===== 卡片网格 ===== -->
-    <div class="cards-grid">
+    <div v-if="filteredRows.length" class="cards-grid">
       <div
         v-for="row in filteredRows"
         :key="row.aisleCode"
@@ -1057,9 +1057,13 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   color: var(--text-muted);
 }
 
-/* 空态由公共 EmptyState 渲染，这里只让它撑满剩余空间以居中 */
+/* 空态由公共 EmptyState 渲染：撑满剩余空间 + 与场景配置页同款虚线底板 */
 .empty-state {
   flex: 1;
+  min-height: 260px;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
 
 .drawer-footer-row {
