@@ -79,6 +79,12 @@ export interface StrategyMeta {
   priority?: number;
   requiredClasses?: string[];
   steps?: any[];
+  /** 实现类全限定名（/scene/strategies 返回，供前端展示注册来源） */
+  className?: string;
+  /** 实现类简单类名 */
+  simpleClassName?: string;
+  /** 是否自声明能力（StrategyCapability） */
+  hasCapability?: boolean;
 }
 
 export interface ValidateIssue {

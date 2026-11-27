@@ -7,6 +7,7 @@ import com.warehouse.wcs.model.DockStrategy;
 import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.service.config.SceneConfigService;
 import com.warehouse.wcs.service.config.SceneSeedLoader;
+import com.warehouse.wcs.service.orchestration.OrchestrationStrategy;
 import com.warehouse.wcs.service.orchestration.StrategyCapability;
 import com.warehouse.wcs.service.orchestration.StrategyChainFactory;
 import com.warehouse.wcs.service.orchestration.StrategyMetadata;
@@ -256,6 +257,15 @@ public class SceneConfigController {
             meta.putIfAbsent("needsCarry", false);
             meta.putIfAbsent("needsDock", false);
             meta.putIfAbsent("priority", 100);
+
+            // 实现类来源：前端据此展示策略注册来源，无需再维护本地策略清单字典
+            OrchestrationStrategy impl = strategyChainFactory.getStrategy(name);
+            if (impl != null) {
+                meta.put("className", impl.getClass().getName());
+                meta.put("simpleClassName", impl.getClass().getSimpleName());
+            }
+            // 是否自声明能力（未声明时上方能力块被跳过，前端可据此提示"能力未注册"）
+            meta.put("hasCapability", cap != null);
 
             strategyList.add(meta);
         }

@@ -44,10 +44,6 @@ import ConfirmModal from "@/components/ConfirmModal.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import DropdownSelect from "@/components/DropdownSelect.vue";
 import { ZONE_OPTIONS, POSITION_STATE_OPTIONS, POSITION_STATE_TEXT } from "@/types";
-import {
-  STRATEGY_DESC,
-  STRATEGY_META,
-} from "./strategyPseudo";
 const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
 type View = "list" | "detail";
@@ -541,18 +537,31 @@ function strategyCompat(name: string, item?: StrategyMeta) {
   };
 }
 
+/** 策略元信息：全部来自后端 /scene/strategies，前端不再维护策略清单字典 */
 function metaOf(name: string) {
-  const m = STRATEGY_META[name];
   const s = strategies.value.find((x) => x.name === name);
-  return { steps: (s?.stepCount ?? m?.steps ?? "?") as number | "?", agv: m?.agv || "carry", agvLabel: s?.agvTypes || m?.agvLabel || "自定义" };
+  return { steps: (s?.stepCount ?? "?") as number | "?", agvLabel: s?.agvTypes || "自定义" };
 }
 
+/** 链节点的小车类型圆点：由后端能力标记（needsLatent/needsCarry）推导 */
 function agvDotClass(name: string): string {
-  const m = STRATEGY_META[name];
-  if (m?.agv && m.agv.includes("latent") && m.agv.includes("carry")) return "both";
-  if (m?.agv && m.agv.includes("latent")) return "latent";
-  if (m?.agv && m.agv.includes("carry")) return "carry";
+  const s = strategies.value.find((x) => x.name === name);
+  if (!s) return "";
+  if (s.needsLatent && s.needsCarry) return "both";
+  if (s.needsLatent) return "latent";
+  if (s.needsCarry) return "carry";
   return "";
+}
+
+/** 策略图标：按名称语义推导（纯装饰，不参与业务判定；自定义策略统一 🧩） */
+function strategyEmoji(s: StrategyMeta): string {
+  if (!s?.isBuiltin) return "🧩";
+  const n = s.name || "";
+  if (n.includes("Inbound")) return "📥";
+  if (n.includes("Outbound")) return "📤";
+  if (n.includes("Replenish")) return "🔄";
+  if (n.includes("Move")) return "↔️";
+  return "🚀";
 }
 
 const chainDrag = ref<{ key: string; idx: number } | null>(null);
@@ -1640,7 +1649,7 @@ onBeforeUnmount(() => {
         <div class="strategy-list">
           <div v-if="!sortedStrategies.length" class="muted center-pad">策略列表为空</div>
           <div v-for="item in sortedStrategies" :key="item.name" class="strategy-item" :style="{ opacity: strategyCompat(item.name, item).ok ? 1 : 0.65 }">
-            <div class="s-icon" :class="item.taskType?.toLowerCase() || 'custom'">{{ STRATEGY_DESC[item.name] ? (item.name.includes('Inbound') ? '📥' : item.name.includes('Outbound') ? '📤' : item.name.includes('Replenish') ? '🔄' : item.name.includes('Move') ? '↔️' : '🚀') : '🧩' }}</div>
+            <div class="s-icon" :class="item.taskType?.toLowerCase() || 'custom'">{{ strategyEmoji(item) }}</div>
             <div class="s-info">
               <div class="s-name">
                 {{ item.displayName || item.name }}
@@ -1652,10 +1661,12 @@ onBeforeUnmount(() => {
                   {{ strategyCompat(item.name, item).ok ? '✅ 兼容' : '⚠ 不兼容' }}
                 </span>
               </div>
-              <div class="s-desc">{{ STRATEGY_DESC[item.name] || item.description || '暂无描述' }}</div>
+              <div class="s-desc">{{ item.description || '暂无描述' }}</div>
               <div class="s-meta">
                 <span class="step-badge">{{ metaOf(item.name).steps }} 步</span>
                 <span class="step-badge">{{ metaOf(item.name).agvLabel }}</span>
+                <span v-if="!item.hasCapability" class="step-badge warn">能力未注册</span>
+                <span v-if="item.simpleClassName" class="s-src mono" :title="item.className">{{ item.simpleClassName }}</span>
               </div>
             </div>
             <div class="s-actions">
@@ -2094,6 +2105,8 @@ textarea.input { resize: vertical; font-family: inherit; }
 .s-desc { font-size: 11.5px; color: var(--text-2); margin-top: 2px; }
 .s-meta { display: flex; gap: 6px; margin-top: 4px; }
 .step-badge { font-size: 10.5px; padding: 1px 5px; border: 1px solid color-mix(in srgb, var(--text-muted) 24%, transparent); border-radius: var(--radius-sm); background: var(--surface-3); color: var(--text-2); font-weight: 500; }
+.step-badge.warn { background: var(--warning-soft); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
+.s-src { font-size: 10.5px; color: var(--text-muted); align-self: center; }
 .compat-tag { font-size: 10.5px; padding: 1px 5px; border: 1px solid transparent; border-radius: var(--radius-sm); font-weight: 500; }
 .compat-tag.latent { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 .compat-tag.carry { background: var(--warning-soft); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 30%, transparent); }
