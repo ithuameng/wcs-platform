@@ -11,7 +11,7 @@
  Target Server Version : 50744
  File Encoding         : 65001
 
- Date: 26/11/2026 13:04:04
+ Date: 27/11/2026 08:44:23
 */
 
 SET NAMES utf8mb4;
@@ -34,6 +34,33 @@ CREATE TABLE `sequence`  (
 INSERT INTO `sequence` VALUES ('seq_auto_num', 0, 1);
 
 -- ----------------------------
+-- Table structure for t_agv_fleet
+-- ----------------------------
+DROP TABLE IF EXISTS `t_agv_fleet`;
+CREATE TABLE `t_agv_fleet`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `agv_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT 'AGV 唯一编号，如 LATENT-01',
+  `vehicle_class` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '车辆品类（大写），如 LATENT / CARRY / CTU',
+  `agv_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '显示名称',
+  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT '是否启用：1启用 0停用',
+  `sort_no` int(11) NOT NULL DEFAULT 0 COMMENT '同品类内排序',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
+  `create_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_agv_id`(`agv_id`) USING BTREE,
+  INDEX `idx_vehicle_class`(`vehicle_class`, `sort_no`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 3 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'AGV 车队配置（按品类维护 AGV 清单）' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_agv_fleet
+-- ----------------------------
+INSERT INTO `t_agv_fleet` VALUES (1, '60002', 'LATENT', '潜伏AGV-01', 1, 1, NULL, '2026-11-26 15:34:14', '2026-11-26 15:37:53', NULL, NULL);
+INSERT INTO `t_agv_fleet` VALUES (2, '80001', 'CARRY', '搬运AGV-01', 1, 1, NULL, '2026-11-26 15:34:14', '2026-11-26 15:37:53', NULL, NULL);
+
+-- ----------------------------
 -- Table structure for t_aisle_dock_config
 -- ----------------------------
 DROP TABLE IF EXISTS `t_aisle_dock_config`;
@@ -52,7 +79,7 @@ CREATE TABLE `t_aisle_dock_config`  (
   `outbound_dock_codes_by_row` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '出库按排指定接驳位，JSON格式。不为空时启用排级模式',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_aisle`(`aisle_code`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 4 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '巷道指定接驳位配置表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '巷道指定接驳位配置表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_aisle_dock_config
@@ -76,11 +103,18 @@ CREATE TABLE `t_api_log`  (
   INDEX `idx_create_time`(`create_time`) USING BTREE,
   INDEX `idx_api_path`(`api_path`) USING BTREE,
   INDEX `idx_success`(`success`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '接口调用日志（WMS + RCS）' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 8 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '接口调用日志（WMS + RCS）' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_api_log
 -- ----------------------------
+INSERT INTO `t_api_log` VALUES (1, '/api/wms/positions/bind-rack', '空架绑定仓位', '{\"positionCode\":\"EXT-TEST-01\"}', '{\"error\":\"绑定失败: 仓位 EXT-TEST-01 不存在或状态不是 FREE\"}', 0, '绑定失败: 仓位 EXT-TEST-01 不存在或状态不是 FREE', 6, '2026-11-26 13:48:37');
+INSERT INTO `t_api_log` VALUES (2, '/api/wms/positions/bind-rack', '空架绑定仓位', '{\"positionCode\":\"B01-02-03-01\"}', '{\"error\":\"绑定失败: 仓位 B01-02-03-01 不存在或状态不是 FREE\"}', 0, '绑定失败: 仓位 B01-02-03-01 不存在或状态不是 FREE', 1, '2026-11-26 13:48:57');
+INSERT INTO `t_api_log` VALUES (3, '/api/wms/positions/bind-pallet', '托盘绑定仓位', '{\"positionCode\":\"EXT-TEST-01\",\"palletCode\":\"TEST-PALLET-01\"}', '{\"success\":true,\"message\":\"托盘绑定成功\",\"positionCode\":\"EXT-TEST-01\",\"palletCode\":\"TEST-PALLET-01\",\"currentState\":\"HAS_RACK_GOODS\"}', 1, NULL, 10, '2026-11-26 13:49:14');
+INSERT INTO `t_api_log` VALUES (4, '/api/wms/positions/unbind-pallet', '托盘解绑仓位', '{\"positionCode\":\"EXT-TEST-01\",\"palletCode\":\"TEST-PALLET-01\"}', '{\"success\":true,\"message\":\"托盘解绑成功\",\"positionCode\":\"EXT-TEST-01\",\"currentState\":\"FREE\"}', 1, NULL, 8, '2026-11-26 13:49:22');
+INSERT INTO `t_api_log` VALUES (5, 'localhost:18888/external/order/cancel?token=z001', 'RCS取消任务', '{\"batchNumber\":\"STEP_2125835518766878720\"}', NULL, 0, 'HTTP POST外部请求连接失败 IOException：Connect to localhost:18888 [localhost/127.0.0.1, localhost/0:0:0:0:0:0:0:1] failed: Connection refused: getsockopt', 182, '2026-11-26 14:15:20');
+INSERT INTO `t_api_log` VALUES (6, 'localhost:18888/external/order/add?token=z001', 'RCS任务下发', '{\"batchNumber\":\"STEP_2125835828944048128\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B02-02-14-01\",\"targetCode\":\"B02-02-26-01\",\"robotTags\":\"1\"}', NULL, 0, 'HTTP POST外部请求连接失败 IOException：Connect to localhost:18888 [localhost/127.0.0.1, localhost/0:0:0:0:0:0:0:1] failed: Connection refused: getsockopt', 4, '2026-11-26 14:15:32');
+INSERT INTO `t_api_log` VALUES (7, 'localhost:18888/external/order/add?token=z001', 'RCS任务下发', '{\"batchNumber\":\"STEP_2125864578490437632\",\"type\":\"TRANSPORT\",\"sourceCode\":\"OUT-003\",\"targetCode\":\"B01-02-24-01\",\"robotTags\":\"1\"}', NULL, 0, 'HTTP POST外部请求连接失败 IOException：Connect to localhost:18888 [localhost/127.0.0.1, localhost/0:0:0:0:0:0:0:1] failed: Connection refused: getsockopt', 283, '2026-11-26 16:09:47');
 
 -- ----------------------------
 -- Table structure for t_audit_log
@@ -104,7 +138,7 @@ CREATE TABLE `t_audit_log`  (
   INDEX `idx_create_time`(`create_time`) USING BTREE,
   INDEX `idx_username`(`username`) USING BTREE,
   INDEX `idx_module`(`module`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 193 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '操作审计日志（人工写操作留痕）' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 303 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '操作审计日志（人工写操作留痕）' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_audit_log
@@ -301,6 +335,116 @@ INSERT INTO `t_audit_log` VALUES (189, 'xucong', '接驳位配置', 'CREATE', 'P
 INSERT INTO `t_audit_log` VALUES (190, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 10:35:04');
 INSERT INTO `t_audit_log` VALUES (191, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY2NzcwNiwidXNlcm5hbWUiOiJ4dWNvbmcifQ.83c41WA2Jfmv59XLpkVPPSz-SjwqBL8zicH5hQgNam4\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 63, '2026-11-26 10:35:06');
 INSERT INTO `t_audit_log` VALUES (192, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY3NDk5NCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.vP1iRFd8Y-SX2xS7aQFwCa9oVIIkPh1oUAVbfDEIvAI\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 92, '2026-11-26 12:36:34');
+INSERT INTO `t_audit_log` VALUES (193, 'xucong', '库位编码映射', 'CREATE', 'POST', '/api/ops/location-mappings/reload', NULL, '{\"success\":true,\"message\":\"映射缓存已重载\"}', 1, NULL, '0:0:0:0:0:0:0:1', 4, '2026-11-26 13:52:13');
+INSERT INTO `t_audit_log` VALUES (194, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:00:10');
+INSERT INTO `t_audit_log` VALUES (195, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MDAxMSwidXNlcm5hbWUiOiJ4dWNvbmcifQ.JrikI8XyBT4cP_I7_MTDbgMnGMc-xq2iKgcAJurJ3Hc\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 74, '2026-11-26 14:00:12');
+INSERT INTO `t_audit_log` VALUES (196, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:05:18');
+INSERT INTO `t_audit_log` VALUES (197, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MDMxOSwidXNlcm5hbWUiOiJ4dWNvbmcifQ.csMMBnA3f2xYtM_TIlrpzz5ZhlPooBDZwYAvT8Fgnvs\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 63, '2026-11-26 14:05:19');
+INSERT INTO `t_audit_log` VALUES (198, 'xucong', '监控看板', 'UPDATE', 'PUT', '/api/ops/locations/{code}', '[\"B02-01-12-01\",{\"zoneType\":\"STORAGE\",\"state\":\"HAS_RACK_GOODS\",\"aisleCode\":\"02\",\"rowNo\":1,\"columnNo\":12,\"layerNo\":1,\"palletCode\":\"\"}]', '{\"success\":true,\"message\":\"已更新库位 B02-01-12-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 12, '2026-11-26 14:12:43');
+INSERT INTO `t_audit_log` VALUES (199, 'xucong', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"OUTBOUND\",\"fromCode\":\"B02-01-12-01\"}]', '{\"success\":true,\"message\":\"出库任务已下发: SYS-593AEEE7\",\"taskNo\":\"SYS-593AEEE7\",\"directionCode\":\"OUTBOUND\",\"taskType\":\"出库(直接搬运)\",\"totalSteps\":1,\"toCode\":\"OUT-001\"}', 1, NULL, '0:0:0:0:0:0:0:1', 63, '2026-11-26 14:12:47');
+INSERT INTO `t_audit_log` VALUES (200, 'xucong', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"INBOUND\",\"fromCode\":\"OUT-001\",\"toCode\":\"B02-01-10-01\"}]', '{\"success\":true,\"message\":\"入库任务已下发: SYS-95D30A3C\",\"taskNo\":\"SYS-95D30A3C\",\"directionCode\":\"INBOUND\",\"taskType\":\"余料回库(直接搬运)\",\"totalSteps\":1,\"toCode\":\"B02-01-10-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 69, '2026-11-26 14:13:38');
+INSERT INTO `t_audit_log` VALUES (201, 'xucong', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{stepId}/complete', '[\"STEP_2125835349908393984\"]', '{\"success\":true,\"message\":\"手动完成已提交: STEP_2125835349908393984\"}', 1, NULL, '0:0:0:0:0:0:0:1', 23, '2026-11-26 14:14:14');
+INSERT INTO `t_audit_log` VALUES (202, 'xucong', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"OUTBOUND\",\"fromCode\":\"B02-01-10-01\"}]', '{\"success\":true,\"message\":\"出库任务已下发: SYS-9CCE13D6\",\"taskNo\":\"SYS-9CCE13D6\",\"directionCode\":\"OUTBOUND\",\"taskType\":\"出库(直接搬运)\",\"totalSteps\":1,\"toCode\":\"OUT-001\"}', 1, NULL, '0:0:0:0:0:0:0:1', 72, '2026-11-26 14:14:18');
+INSERT INTO `t_audit_log` VALUES (203, 'xucong', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{taskNo}/cancel', '[\"SYS-9CCE13D6\"]', '{\"success\":false,\"message\":\"RCS拒绝取消任务: SYS-9CCE13D6\",\"taskNo\":\"SYS-9CCE13D6\",\"reason\":\"RCS_REJECTED\"}', 0, 'RCS拒绝取消任务: SYS-9CCE13D6', '0:0:0:0:0:0:0:1', 190, '2026-11-26 14:15:20');
+INSERT INTO `t_audit_log` VALUES (204, 'xucong', '监控看板', 'UPDATE', 'PUT', '/api/ops/locations/{code}', '[\"B02-02-14-01\",{\"zoneType\":\"STORAGE\",\"state\":\"HAS_RACK_GOODS\",\"aisleCode\":\"02\",\"rowNo\":2,\"columnNo\":14,\"layerNo\":1,\"palletCode\":\"\"}]', '{\"success\":true,\"message\":\"已更新库位 B02-02-14-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 8, '2026-11-26 14:15:29');
+INSERT INTO `t_audit_log` VALUES (205, 'xucong', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"MOVE\",\"fromCode\":\"B02-02-14-01\",\"toCode\":\"B02-02-26-01\"}]', '{\"success\":true,\"message\":\"移库任务已下发: SYS-3F4236D1\",\"taskNo\":\"SYS-3F4236D1\",\"directionCode\":\"MOVE\",\"taskType\":\"移库\",\"totalSteps\":1,\"toCode\":\"B02-02-26-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 14, '2026-11-26 14:15:32');
+INSERT INTO `t_audit_log` VALUES (206, 'xucong', '监控看板', 'UPDATE', 'PUT', '/api/ops/locations/{code}', '[\"B02-02-20-01\",{\"zoneType\":\"STORAGE\",\"state\":\"HAS_RACK_GOODS\",\"aisleCode\":\"02\",\"rowNo\":2,\"columnNo\":20,\"layerNo\":1,\"palletCode\":\"\"}]', '{\"success\":true,\"message\":\"已更新库位 B02-02-20-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 12, '2026-11-26 14:16:53');
+INSERT INTO `t_audit_log` VALUES (207, 'xucong', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"MOVE\",\"fromCode\":\"B02-02-20-01\",\"toCode\":\"B02-02-23-01\"}]', '{\"success\":true,\"message\":\"移库任务已下发: SYS-7CC99E0D\",\"taskNo\":\"SYS-7CC99E0D\",\"directionCode\":\"MOVE\",\"taskType\":\"移库\",\"totalSteps\":1,\"toCode\":\"B02-02-23-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 52, '2026-11-26 14:16:57');
+INSERT INTO `t_audit_log` VALUES (208, 'xucong', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{taskNo}/cancel', '[\"SYS-9CCE13D6\"]', '{\"success\":false,\"message\":\"RCS拒绝取消任务: SYS-9CCE13D6\",\"taskNo\":\"SYS-9CCE13D6\",\"reason\":\"RCS_REJECTED\"}', 0, 'RCS拒绝取消任务: SYS-9CCE13D6', '0:0:0:0:0:0:0:1', 1, '2026-11-26 14:17:19');
+INSERT INTO `t_audit_log` VALUES (209, 'xucong', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{taskNo}/cancel', '[\"SYS-3F4236D1\"]', '{\"success\":true,\"message\":\"任务已取消: SYS-3F4236D1\",\"taskNo\":\"SYS-3F4236D1\",\"rcsResult\":\"no_step\",\"removedSteps\":0,\"rolledBackPositions\":2}', 1, NULL, '0:0:0:0:0:0:0:1', 12, '2026-11-26 14:17:21');
+INSERT INTO `t_audit_log` VALUES (210, 'xucong', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{taskNo}/cancel', '[\"SYS-9CCE13D6\"]', '{\"success\":false,\"message\":\"RCS拒绝取消任务: SYS-9CCE13D6\",\"taskNo\":\"SYS-9CCE13D6\",\"reason\":\"RCS_REJECTED\"}', 0, 'RCS拒绝取消任务: SYS-9CCE13D6', '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:17:23');
+INSERT INTO `t_audit_log` VALUES (211, 'xucong', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{stepId}/complete', '[\"STEP_2125835518766878720\"]', '{\"success\":true,\"message\":\"手动完成已提交: STEP_2125835518766878720\"}', 1, NULL, '0:0:0:0:0:0:0:1', 14, '2026-11-26 14:17:26');
+INSERT INTO `t_audit_log` VALUES (212, 'xucong', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"OUTBOUND\",\"fromCode\":\"B02-02-14-01\"}]', '{\"success\":true,\"message\":\"出库任务已下发: SYS-A597A5B1\",\"taskNo\":\"SYS-A597A5B1\",\"directionCode\":\"OUTBOUND\",\"taskType\":\"出库(直接搬运)\",\"totalSteps\":1,\"toCode\":\"OUT-002\"}', 1, NULL, '0:0:0:0:0:0:0:1', 21, '2026-11-26 14:17:32');
+INSERT INTO `t_audit_log` VALUES (213, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 2, '2026-11-26 14:21:50');
+INSERT INTO `t_audit_log` VALUES (214, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTMxMiwidXNlcm5hbWUiOiJ4dWNvbmcifQ._tTjc3vGg-A4WwlJR7jmoleu3NsTppVKJTUvLAZsjnk\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 82, '2026-11-26 14:21:52');
+INSERT INTO `t_audit_log` VALUES (215, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:26:11');
+INSERT INTO `t_audit_log` VALUES (216, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTU4NSwidXNlcm5hbWUiOiJ4dWNvbmcifQ.MIA827oBPNuD_poA9WUUGhBmMXDjD6AsxKqxEW1LGy0\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 62, '2026-11-26 14:26:25');
+INSERT INTO `t_audit_log` VALUES (217, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:26:29');
+INSERT INTO `t_audit_log` VALUES (218, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTU5MCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.5ZjyXHKEf4ujVx6EP1IxaFNa1aWtP_bKROGgJ1Gk2EI\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 62, '2026-11-26 14:26:30');
+INSERT INTO `t_audit_log` VALUES (219, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:26:33');
+INSERT INTO `t_audit_log` VALUES (220, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTU5NCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.Ap5SG4S-i9Win3SwP0uM7G3KFAdixirzy5JC2dAK4aI\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 61, '2026-11-26 14:26:34');
+INSERT INTO `t_audit_log` VALUES (221, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:26:38');
+INSERT INTO `t_audit_log` VALUES (222, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTU5OCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.QzE_cuod0MWpS_BTzERakYvT-1vK0KQi3QZ-OPNTP7k\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 63, '2026-11-26 14:26:39');
+INSERT INTO `t_audit_log` VALUES (223, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:26:42');
+INSERT INTO `t_audit_log` VALUES (224, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTYwMiwidXNlcm5hbWUiOiJ4dWNvbmcifQ.OnE7gmdiu1uUM6hdB4ppdY7xc8mXkJ5hPoU6eRKS8yc\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 61, '2026-11-26 14:26:43');
+INSERT INTO `t_audit_log` VALUES (225, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:26:50');
+INSERT INTO `t_audit_log` VALUES (226, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTYxMCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.U_9wjShy9AASEDFGLCPcISSaoXXtAXtxa4oDVqFp2D0\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 63, '2026-11-26 14:26:50');
+INSERT INTO `t_audit_log` VALUES (227, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 1, '2026-11-26 14:26:54');
+INSERT INTO `t_audit_log` VALUES (228, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTYxNCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.6IMY6gWyY7iRwCTfm4KUNPTDxlG241QlG59ui94IiGw\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 61, '2026-11-26 14:26:55');
+INSERT INTO `t_audit_log` VALUES (229, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:26:58');
+INSERT INTO `t_audit_log` VALUES (230, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTYyMCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.enej0NkC1WXSzIPy1ai2izTo38GpbGHzjCAnAaLlm4U\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 62, '2026-11-26 14:27:01');
+INSERT INTO `t_audit_log` VALUES (231, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:27:04');
+INSERT INTO `t_audit_log` VALUES (232, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTYyNCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.YPlX2JAOnP4j09V9tsnauSKfuIhZrFZKsX1noD0xK3s\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 61, '2026-11-26 14:27:05');
+INSERT INTO `t_audit_log` VALUES (233, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:27:08');
+INSERT INTO `t_audit_log` VALUES (234, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTYyOSwidXNlcm5hbWUiOiJ4dWNvbmcifQ.5AjKI_ukcSWkFLxfi0MXds8UFCWwuaDY28M9qvvs8IA\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 63, '2026-11-26 14:27:09');
+INSERT INTO `t_audit_log` VALUES (235, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:27:36');
+INSERT INTO `t_audit_log` VALUES (236, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTY1NywidXNlcm5hbWUiOiJ4dWNvbmcifQ.kH-eSM9FJxHlNBYzbBr6fW0UGK0lvKfWJ7OFMi_XiT4\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 62, '2026-11-26 14:27:37');
+INSERT INTO `t_audit_log` VALUES (237, 'xucong', '编排追踪', 'CREATE', 'POST', '/api/orchestration/trace/clear', NULL, '{\"success\":true,\"message\":\"追踪记录已清空\"}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:29:59');
+INSERT INTO `t_audit_log` VALUES (238, 'xucong', '编排追踪', 'CREATE', 'POST', '/api/orchestration/trace/clear', NULL, '{\"success\":true,\"message\":\"追踪记录已清空\"}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:30:03');
+INSERT INTO `t_audit_log` VALUES (239, 'xucong', '编排追踪', 'CREATE', 'POST', '/api/orchestration/trace/clear', NULL, '{\"success\":true,\"message\":\"追踪记录已清空\"}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:30:04');
+INSERT INTO `t_audit_log` VALUES (240, 'xucong', '编排追踪', 'CREATE', 'POST', '/api/orchestration/trace/clear', NULL, '{\"success\":true,\"message\":\"追踪记录已清空\"}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:30:04');
+INSERT INTO `t_audit_log` VALUES (241, 'xucong', '编排追踪', 'CREATE', 'POST', '/api/orchestration/trace/clear', NULL, '{\"success\":true,\"message\":\"追踪记录已清空\"}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:30:04');
+INSERT INTO `t_audit_log` VALUES (242, 'xucong', '编排追踪', 'CREATE', 'POST', '/api/orchestration/trace/clear', NULL, '{\"success\":true,\"message\":\"追踪记录已清空\"}', 1, NULL, '0:0:0:0:0:0:0:1', 1, '2026-11-26 14:30:04');
+INSERT INTO `t_audit_log` VALUES (243, 'xucong', '编排追踪', 'CREATE', 'POST', '/api/orchestration/trace/clear', NULL, '{\"success\":true,\"message\":\"追踪记录已清空\"}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:30:04');
+INSERT INTO `t_audit_log` VALUES (244, 'xucong', '编排追踪', 'CREATE', 'POST', '/api/orchestration/trace/clear', NULL, '{\"success\":true,\"message\":\"追踪记录已清空\"}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:30:05');
+INSERT INTO `t_audit_log` VALUES (245, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:30:51');
+INSERT INTO `t_audit_log` VALUES (246, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTg1MiwidXNlcm5hbWUiOiJ4dWNvbmcifQ.EQSTaH-nZ5nax-h8cjoIMVr_jfw5TQtcterisEIn6wc\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 70, '2026-11-26 14:30:52');
+INSERT INTO `t_audit_log` VALUES (247, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 1, '2026-11-26 14:31:00');
+INSERT INTO `t_audit_log` VALUES (248, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"admin\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"系统管理员\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6Iuezu-e7n-euoeeQhuWRmCIsImV4cCI6MTc5NTY4MTg5NiwidXNlcm5hbWUiOiJhZG1pbiJ9.Epr2hBD9jIZwKtTY7oxMzz-GCCvq5OPxbcDXuOFGoCw\",\"username\":\"admin\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 86, '2026-11-26 14:31:37');
+INSERT INTO `t_audit_log` VALUES (249, 'admin', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:31:44');
+INSERT INTO `t_audit_log` VALUES (250, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"admin\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"系统管理员\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6Iuezu-e7n-euoeeQhuWRmCIsImV4cCI6MTc5NTY4MTkxNSwidXNlcm5hbWUiOiJhZG1pbiJ9.x2KAOEjRq_2SOt6r8riGPG3aI3-madlSAQhJ7jlHm2M\",\"username\":\"admin\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 63, '2026-11-26 14:31:56');
+INSERT INTO `t_audit_log` VALUES (251, 'admin', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:32:06');
+INSERT INTO `t_audit_log` VALUES (252, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MTk1OSwidXNlcm5hbWUiOiJ4dWNvbmcifQ.J1d8-lnzIzVmObwxeYafMPzSRJeX3Syh_6cDesQDGAo\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 63, '2026-11-26 14:32:40');
+INSERT INTO `t_audit_log` VALUES (253, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:40:41');
+INSERT INTO `t_audit_log` VALUES (254, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4MjUyMSwidXNlcm5hbWUiOiJ4dWNvbmcifQ.n9WzXnZYkDzFHwynTAWG8NymB7av_bZ8oqitgx3FFJs\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 63, '2026-11-26 14:42:01');
+INSERT INTO `t_audit_log` VALUES (255, 'xucong', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"P2P\",\"fromCode\":\"B02-02-23-01\",\"toCode\":\"B01-02-20-01\",\"robotId\":\"CARRY-01\"}]', '{\"success\":true,\"message\":\"点对点任务已下发: SYS-FBE79A4F (车辆=CARRY-01)\",\"taskNo\":\"SYS-FBE79A4F\",\"taskType\":\"点对点搬运(带货)\",\"robotId\":\"CARRY-01\",\"totalSteps\":1}', 1, NULL, '0:0:0:0:0:0:0:1', 40, '2026-11-26 14:51:45');
+INSERT INTO `t_audit_log` VALUES (256, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 14:55:46');
+INSERT INTO `t_audit_log` VALUES (257, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4NDE5OSwidXNlcm5hbWUiOiJ4dWNvbmcifQ.AaK-HHJ7oZA8n2HfrRJIz0gBMD_AKuWJcBcvEvUm56s\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 351, '2026-11-26 15:10:00');
+INSERT INTO `t_audit_log` VALUES (258, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 15:10:05');
+INSERT INTO `t_audit_log` VALUES (259, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4NDMzMCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.n-Vpt37tr_Phqrz3_vBe8jnCOTNgmz8CrBJom6hAa8s\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 62, '2026-11-26 15:12:11');
+INSERT INTO `t_audit_log` VALUES (260, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 15:12:31');
+INSERT INTO `t_audit_log` VALUES (261, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4NDM1NiwidXNlcm5hbWUiOiJ4dWNvbmcifQ.9LtXgTctSpqX6krcAhSuJk1Q66mSpcUwovo8RxXDYTo\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 79, '2026-11-26 15:12:36');
+INSERT INTO `t_audit_log` VALUES (262, 'xucong', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"OUTBOUND\",\"fromCode\":\"B01-02-20-01\"}]', '{\"success\":true,\"message\":\"出库任务已下发: SYS-F192A8A3\",\"taskNo\":\"SYS-F192A8A3\",\"directionCode\":\"OUTBOUND\",\"taskType\":\"出库(直接搬运)\",\"totalSteps\":1,\"toCode\":\"OUT-003\"}', 1, NULL, '0:0:0:0:0:0:0:1', 67, '2026-11-26 15:40:20');
+INSERT INTO `t_audit_log` VALUES (263, 'xucong', '监控看板', 'CREATE', 'POST', '/api/ops/locations/initialize', NULL, '{\"success\":true,\"message\":\"已初始化 750 个库位\"}', 1, NULL, '0:0:0:0:0:0:0:1', 973, '2026-11-26 15:40:34');
+INSERT INTO `t_audit_log` VALUES (264, 'xucong', '场景配置', 'CREATE', 'POST', '/api/scene/validate', '[{\"sceneCode\":\"DIRECT_CARRY_NO_RACK\",\"sceneName\":\"直接搬运仓库（无移动支架）\",\"description\":\"无移动支架：搬运AGV直达，源位搬走后不留空架，只有FREE/HAS_RACK_GOODS/LOCKED三种状态\",\"latentEnabled\":false,\"carryEnabled\":true,\"inboundEnabled\":true,\"outboundEnabled\":true,\"moveEnabled\":true,\"replenishEnabled\":false,\"inboundStrategyChain\":[\"DirectCarryNoRackStrategy\"],\"outboundStrategyChain\":[\"SignalLinkedOutbound\"],\"replenishStrategyChain\":[],\"moveStrategyChain\":[\"NormalMoveStrategy\"],\"enabledDirections\":[\"INBOUND\",\"OUTBOUND\",\"MOVE\"],\"strategyChains\":{\"INBOUND\":[\"DirectCarryNoRackStrategy\"],\"OUTBOUND\":[\"SignalLinkedOutbound\"],\"REPLENISH\":[],\"MOVE\":[\"NormalMoveStrategy\"]},\"directAisles\":\"\",\"globalDirect\":true,\"dockStrategy\":\"SKIP\",\"noRackMode\":true,\"compensationMode\":\"NONE\",\"compensationTarget\":\"ORIGIN\",\"replenishAutoStart\":false,\"replenishThreshold\":3,\"replenishIntervalSec\":30,\"orderPoolEnabled\":false,\"accumulationSeconds\":300,\"maxActiveChannels\":4,\"maxWaitMinutes\":30,\"retryIntervalMs\":30000,\"timeoutCheckIntervalMs\":30000,\"aislePriorityEnabled\":false,\"aislePriorityMaxWaitMs\":600000,\"hotAisleEnabled\":false,\"highPriorityAisles\":\"\",\"hotAisleBoostFactor\":2,\"taskFlowRules\":\"{\\\"INBOUND\\\":{\\\"sourceZones\\\":[\\\"INBOUND_BUFFER\\\",\\\"OUTBOUND_BUFFER\\\"],\\\"targetZones\\\":[\\\"STORAGE\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"INBOUND_BUFFER\\\":\\\"入库\\\",\\\"OUTBOUND_BUFFER\\\":\\\"余料回库\\\"}},\\\"OUTBOUND\\\":{\\\"sourceZones\\\":[\\\"STORAGE\\\"],\\\"targetZones\\\":[\\\"OUTBOUND_BUFFER\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"STORAGE\\\":\\\"出库\\\"}},\\\"REPLENISH\\\":{\\\"sourceZones\\\":[\\\"DOCK\\\",\\\"OUTBOUND_BUFFER\\\"],\\\"targetZones\\\":[\\\"INBOUND_BUFFER\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"DOCK\\\":\\\"跨区补空架\\\",\\\"OUTBOUND_BUFFER\\\":\\\"跨区补空架\\\"}},\\\"MOVE\\\":{\\\"sourceZones\\\":[\\\"STORAGE\\\"],\\\"targetZones\\\":[\\\"STORAGE\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"STORAGE\\\":\\\"移库\\\"}},\\\"RETURN\\\":{\\\"sourceZones\\\":[\\\"OUTBOUND_BUFFER\\\"],\\\"targetZones\\\":[\\\"STORAGE\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"OUTBOUND_BUFFER\\\":\\\"退货回库\\\"}}}\",\"inboundTaskLabels\":\"{\\\"INBOUND_BUFFER\\\":\\\"入库\\\",\\\"OUTBOUND_BUFFER\\\":\\\"余料回库\\\"}\"}]', '{\"success\":true,\"issues\":[],\"errorCount\":0,\"warningCount\":0}', 1, NULL, '0:0:0:0:0:0:0:1', 1, '2026-11-26 15:40:42');
+INSERT INTO `t_audit_log` VALUES (265, 'xucong', '监控看板', 'UPDATE', 'PUT', '/api/ops/locations/{code}', '[\"B01-02-09-01\",{\"zoneType\":\"STORAGE\",\"state\":\"HAS_RACK_GOODS\",\"aisleCode\":\"01\",\"rowNo\":2,\"columnNo\":9,\"layerNo\":1,\"palletCode\":\"\"}]', '{\"success\":true,\"message\":\"已更新库位 B01-02-09-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 5, '2026-11-26 15:40:47');
+INSERT INTO `t_audit_log` VALUES (266, 'xucong', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"OUTBOUND\",\"fromCode\":\"B01-02-09-01\"}]', '{\"success\":true,\"message\":\"出库任务已下发: SYS-28CB6177\",\"taskNo\":\"SYS-28CB6177\",\"directionCode\":\"OUTBOUND\",\"taskType\":\"出库(直接搬运)(信号联动)\",\"totalSteps\":3,\"toCode\":\"OUT-001\"}', 1, NULL, '0:0:0:0:0:0:0:1', 14, '2026-11-26 15:40:50');
+INSERT INTO `t_audit_log` VALUES (267, 'xucong', 'PLC 调试', 'CREATE', 'POST', '/api/plc/variable/toggle-poll', '[{\"id\":1,\"pollEnable\":true}]', '{\"success\":true,\"data\":{\"id\":1,\"deviceCode\":\"SIM-PLC-01\",\"varName\":\"agvArrived\",\"varAddress\":\"DB1.DBX0.0\",\"dataType\":\"BOOL\",\"readWrite\":\"READ_WRITE\",\"writeVerify\":false,\"pollEnable\":true,\"pollInterval\":500,\"strLength\":0,\"remark\":\"S3 信号等待验证源（方波自动翻转）\"}}', 1, NULL, '0:0:0:0:0:0:0:1', 4, '2026-11-26 15:40:55');
+INSERT INTO `t_audit_log` VALUES (268, 'xucong', 'PLC 调试', 'CREATE', 'POST', '/api/plc/variable/toggle-poll', '[{\"id\":2,\"pollEnable\":true}]', '{\"success\":true,\"data\":{\"id\":2,\"deviceCode\":\"SIM-PLC-01\",\"varName\":\"ready\",\"varAddress\":\"DB1.DBX0.1\",\"dataType\":\"BOOL\",\"readWrite\":\"READ\",\"writeVerify\":false,\"pollEnable\":true,\"pollInterval\":500,\"strLength\":0,\"remark\":\"常 true 就绪信号\"}}', 1, NULL, '0:0:0:0:0:0:0:1', 4, '2026-11-26 15:40:55');
+INSERT INTO `t_audit_log` VALUES (269, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 15:42:34');
+INSERT INTO `t_audit_log` VALUES (270, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY4NjIxMSwidXNlcm5hbWUiOiJ4dWNvbmcifQ.w0LcPmE06ul9CuZG6gH-IedzQnqfFCHqV2w9nFR4FP4\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 72, '2026-11-26 15:43:32');
+INSERT INTO `t_audit_log` VALUES (271, 'xucong', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 15:48:44');
+INSERT INTO `t_audit_log` VALUES (272, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"admin\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"系统管理员\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6Iuezu-e7n-euoeeQhuWRmCIsImV4cCI6MTc5NTY4NjU2MywidXNlcm5hbWUiOiJhZG1pbiJ9.ifhiSuO0BAacvdVtJs-oICKRgWBC52NRQMNHV7POknY\",\"username\":\"admin\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 64, '2026-11-26 15:49:24');
+INSERT INTO `t_audit_log` VALUES (273, 'admin', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{stepId}/retry', '[\"STEP_2125857293756141568\"]', '{\"success\":true,\"message\":\"重试已提交: STEP_2125857293756141568\"}', 1, NULL, '0:0:0:0:0:0:0:1', 11, '2026-11-26 15:49:52');
+INSERT INTO `t_audit_log` VALUES (274, 'admin', 'PLC 调试', 'CREATE', 'POST', '/api/plc/variable/read-batch', '[{\"deviceCode\":\"SIM-PLC-01\",\"varNames\":[\"agvArrived\"]}]', '{\"success\":true,\"data\":{\"agvArrived\":false}}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 15:51:55');
+INSERT INTO `t_audit_log` VALUES (275, 'admin', 'PLC 调试', 'CREATE', 'POST', '/api/plc/variable/read-batch', '[{\"deviceCode\":\"SIM-PLC-01\",\"varNames\":[\"agvArrived\",\"ready\"]}]', '{\"success\":true,\"data\":{\"agvArrived\":false,\"ready\":true}}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 15:52:07');
+INSERT INTO `t_audit_log` VALUES (276, 'admin', 'PLC 调试', 'CREATE', 'POST', '/api/plc/variable/read-batch', '[{\"deviceCode\":\"SIM-PLC-01\",\"varNames\":[\"agvArrived\",\"ready\"]}]', '{\"success\":true,\"data\":{\"agvArrived\":false,\"ready\":true}}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 15:52:11');
+INSERT INTO `t_audit_log` VALUES (277, 'admin', 'PLC 调试', 'CREATE', 'POST', '/api/plc/variable/read-batch', '[{\"deviceCode\":\"SIM-PLC-01\",\"varNames\":[\"agvArrived\",\"ready\"]}]', '{\"success\":true,\"data\":{\"agvArrived\":false,\"ready\":true}}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 15:52:41');
+INSERT INTO `t_audit_log` VALUES (278, 'admin', 'PLC 调试', 'CREATE', 'POST', '/api/plc/variable/read-batch', '[{\"deviceCode\":\"SIM-PLC-01\",\"varNames\":[\"agvArrived\",\"ready\"]}]', '{\"success\":true,\"data\":{\"agvArrived\":false,\"ready\":true}}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 15:53:11');
+INSERT INTO `t_audit_log` VALUES (279, 'admin', '场景配置', 'CREATE', 'POST', '/api/scene/validate', '[{\"sceneCode\":\"DIRECT_CARRY_NO_RACK\",\"sceneName\":\"直接搬运仓库（无移动支架）\",\"description\":\"无移动支架：搬运AGV直达，源位搬走后不留空架，只有FREE/HAS_RACK_GOODS/LOCKED三种状态\",\"latentEnabled\":false,\"carryEnabled\":true,\"inboundEnabled\":true,\"outboundEnabled\":true,\"moveEnabled\":true,\"replenishEnabled\":false,\"inboundStrategyChain\":[\"DirectCarryNoRackStrategy\"],\"outboundStrategyChain\":[\"SignalLinkedOutbound\"],\"replenishStrategyChain\":[],\"moveStrategyChain\":[\"NormalMoveStrategy\"],\"enabledDirections\":[\"INBOUND\",\"OUTBOUND\",\"MOVE\"],\"strategyChains\":{\"INBOUND\":[\"DirectCarryNoRackStrategy\"],\"OUTBOUND\":[\"SignalLinkedOutbound\"],\"REPLENISH\":[],\"MOVE\":[\"NormalMoveStrategy\"]},\"directAisles\":\"\",\"globalDirect\":true,\"dockStrategy\":\"SKIP\",\"noRackMode\":true,\"compensationMode\":\"AUTO\",\"compensationTarget\":\"HOLD\",\"replenishAutoStart\":false,\"replenishThreshold\":3,\"replenishIntervalSec\":30,\"orderPoolEnabled\":false,\"accumulationSeconds\":300,\"maxActiveChannels\":4,\"maxWaitMinutes\":30,\"retryIntervalMs\":30000,\"timeoutCheckIntervalMs\":30000,\"aislePriorityEnabled\":false,\"aislePriorityMaxWaitMs\":600000,\"hotAisleEnabled\":false,\"highPriorityAisles\":\"\",\"hotAisleBoostFactor\":2,\"taskFlowRules\":\"{\\\"INBOUND\\\":{\\\"sourceZones\\\":[\\\"INBOUND_BUFFER\\\",\\\"OUTBOUND_BUFFER\\\"],\\\"targetZones\\\":[\\\"STORAGE\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"INBOUND_BUFFER\\\":\\\"入库\\\",\\\"OUTBOUND_BUFFER\\\":\\\"余料回库\\\"}},\\\"OUTBOUND\\\":{\\\"sourceZones\\\":[\\\"STORAGE\\\"],\\\"targetZones\\\":[\\\"OUTBOUND_BUFFER\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"STORAGE\\\":\\\"出库\\\"}},\\\"REPLENISH\\\":{\\\"sourceZones\\\":[\\\"DOCK\\\",\\\"OUTBOUND_BUFFER\\\"],\\\"targetZones\\\":[\\\"INBOUND_BUFFER\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"DOCK\\\":\\\"跨区补空架\\\",\\\"OUTBOUND_BUFFER\\\":\\\"跨区补空架\\\"}},\\\"MOVE\\\":{\\\"sourceZones\\\":[\\\"STORAGE\\\"],\\\"targetZones\\\":[\\\"STORAGE\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"STORAGE\\\":\\\"移库\\\"}},\\\"RETURN\\\":{\\\"sourceZones\\\":[\\\"OUTBOUND_BUFFER\\\"],\\\"targetZones\\\":[\\\"STORAGE\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"OUTBOUND_BUFFER\\\":\\\"退货回库\\\"}}}\",\"inboundTaskLabels\":\"{\\\"INBOUND_BUFFER\\\":\\\"入库\\\",\\\"OUTBOUND_BUFFER\\\":\\\"余料回库\\\"}\"}]', '{\"success\":true,\"issues\":[],\"errorCount\":0,\"warningCount\":0}', 1, NULL, '0:0:0:0:0:0:0:1', 1, '2026-11-26 15:57:55');
+INSERT INTO `t_audit_log` VALUES (280, 'admin', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{stepId}/retry', '[\"STEP_2125859566116802560\"]', '{\"success\":true,\"message\":\"重试已提交: STEP_2125859566116802560\"}', 1, NULL, '0:0:0:0:0:0:0:1', 8, '2026-11-26 15:57:59');
+INSERT INTO `t_audit_log` VALUES (281, 'admin', '场景配置', 'CREATE', 'POST', '/api/scene/validate', '[{\"sceneCode\":\"DIRECT_CARRY_NO_RACK\",\"sceneName\":\"直接搬运仓库（无移动支架）\",\"description\":\"无移动支架：搬运AGV直达，源位搬走后不留空架，只有FREE/HAS_RACK_GOODS/LOCKED三种状态\",\"latentEnabled\":false,\"carryEnabled\":true,\"inboundEnabled\":true,\"outboundEnabled\":true,\"moveEnabled\":true,\"replenishEnabled\":false,\"inboundStrategyChain\":[\"DirectCarryNoRackStrategy\"],\"outboundStrategyChain\":[\"SignalLinkedOutbound\"],\"replenishStrategyChain\":[],\"moveStrategyChain\":[\"NormalMoveStrategy\"],\"enabledDirections\":[\"INBOUND\",\"OUTBOUND\",\"MOVE\"],\"strategyChains\":{\"INBOUND\":[\"DirectCarryNoRackStrategy\"],\"OUTBOUND\":[\"SignalLinkedOutbound\"],\"REPLENISH\":[],\"MOVE\":[\"NormalMoveStrategy\"]},\"directAisles\":\"\",\"globalDirect\":true,\"dockStrategy\":\"SKIP\",\"noRackMode\":true,\"compensationMode\":\"NONE\",\"compensationTarget\":\"HOLD\",\"replenishAutoStart\":false,\"replenishThreshold\":3,\"replenishIntervalSec\":30,\"orderPoolEnabled\":false,\"accumulationSeconds\":300,\"maxActiveChannels\":4,\"maxWaitMinutes\":30,\"retryIntervalMs\":30000,\"timeoutCheckIntervalMs\":30000,\"aislePriorityEnabled\":false,\"aislePriorityMaxWaitMs\":600000,\"hotAisleEnabled\":false,\"highPriorityAisles\":\"\",\"hotAisleBoostFactor\":2,\"taskFlowRules\":\"{\\\"INBOUND\\\":{\\\"sourceZones\\\":[\\\"INBOUND_BUFFER\\\",\\\"OUTBOUND_BUFFER\\\"],\\\"targetZones\\\":[\\\"STORAGE\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"INBOUND_BUFFER\\\":\\\"入库\\\",\\\"OUTBOUND_BUFFER\\\":\\\"余料回库\\\"}},\\\"OUTBOUND\\\":{\\\"sourceZones\\\":[\\\"STORAGE\\\"],\\\"targetZones\\\":[\\\"OUTBOUND_BUFFER\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"STORAGE\\\":\\\"出库\\\"}},\\\"REPLENISH\\\":{\\\"sourceZones\\\":[\\\"DOCK\\\",\\\"OUTBOUND_BUFFER\\\"],\\\"targetZones\\\":[\\\"INBOUND_BUFFER\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"DOCK\\\":\\\"跨区补空架\\\",\\\"OUTBOUND_BUFFER\\\":\\\"跨区补空架\\\"}},\\\"MOVE\\\":{\\\"sourceZones\\\":[\\\"STORAGE\\\"],\\\"targetZones\\\":[\\\"STORAGE\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"STORAGE\\\":\\\"移库\\\"}},\\\"RETURN\\\":{\\\"sourceZones\\\":[\\\"OUTBOUND_BUFFER\\\"],\\\"targetZones\\\":[\\\"STORAGE\\\"],\\\"sourceExpect\\\":\\\"HAS_RACK_GOODS\\\",\\\"targetExpect\\\":\\\"FREE\\\",\\\"taskLabels\\\":{\\\"OUTBOUND_BUFFER\\\":\\\"退货回库\\\"}}}\",\"inboundTaskLabels\":\"{\\\"INBOUND_BUFFER\\\":\\\"入库\\\",\\\"OUTBOUND_BUFFER\\\":\\\"余料回库\\\"}\"}]', '{\"success\":true,\"issues\":[],\"errorCount\":0,\"warningCount\":0}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 16:00:18');
+INSERT INTO `t_audit_log` VALUES (282, 'admin', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{stepId}/retry', '[\"STEP_2125862240698634240\"]', '{\"success\":true,\"message\":\"重试已提交: STEP_2125862240698634240\"}', 1, NULL, '0:0:0:0:0:0:0:1', 9, '2026-11-26 16:02:44');
+INSERT INTO `t_audit_log` VALUES (283, 'admin', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{stepId}/retry', '[\"STEP_2125862806279557120\"]', '{\"success\":true,\"message\":\"重试已提交: STEP_2125862806279557120\"}', 1, NULL, '0:0:0:0:0:0:0:1', 11, '2026-11-26 16:08:25');
+INSERT INTO `t_audit_log` VALUES (284, 'admin', '监控看板', 'UPDATE', 'PUT', '/api/ops/locations/{code}', '[\"B02-01-12-01\",{\"zoneType\":\"STORAGE\",\"state\":\"HAS_RACK_GOODS\",\"aisleCode\":\"02\",\"rowNo\":1,\"columnNo\":12,\"layerNo\":1,\"palletCode\":\"\"}]', '{\"success\":true,\"message\":\"已更新库位 B02-01-12-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 15, '2026-11-26 16:09:19');
+INSERT INTO `t_audit_log` VALUES (285, 'admin', '监控看板', 'UPDATE', 'PUT', '/api/ops/locations/{code}', '[\"OUT-003\",{\"zoneType\":\"OUTBOUND_BUFFER\",\"state\":\"HAS_RACK_GOODS\",\"aisleCode\":\"03\",\"rowNo\":2,\"columnNo\":35,\"layerNo\":1,\"palletCode\":\"\"}]', '{\"success\":true,\"message\":\"已更新库位 OUT-003\"}', 1, NULL, '0:0:0:0:0:0:0:1', 15, '2026-11-26 16:09:38');
+INSERT INTO `t_audit_log` VALUES (286, 'admin', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"INBOUND\",\"fromCode\":\"OUT-003\",\"toCode\":\"B01-02-24-01\"}]', '{\"success\":true,\"message\":\"入库任务已下发: SYS-2D061E30\",\"taskNo\":\"SYS-2D061E30\",\"directionCode\":\"INBOUND\",\"taskType\":\"余料回库(直接搬运)\",\"totalSteps\":1,\"toCode\":\"B01-02-24-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 40, '2026-11-26 16:09:47');
+INSERT INTO `t_audit_log` VALUES (287, 'admin', '仿真实验室', 'CREATE', 'POST', '/api/simulation/fault-inject', '[{\"type\":\"AGV_OFFLINE\"}]', '{\"success\":true,\"faultType\":\"AGV_OFFLINE\",\"targetId\":\"random\",\"message\":\"已激活AGV异常故障注入（概率80%：60%可恢复离线自动恢复 / 20%明确失败触发补偿）\"}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-26 16:10:31');
+INSERT INTO `t_audit_log` VALUES (288, 'admin', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{stepId}/retry', '[\"STEP_2125864578490437632\"]', '{\"success\":true,\"message\":\"重试已提交: STEP_2125864578490437632\"}', 1, NULL, '0:0:0:0:0:0:0:1', 15, '2026-11-26 16:10:34');
+INSERT INTO `t_audit_log` VALUES (289, 'admin', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"OUTBOUND\",\"fromCode\":\"B02-01-12-01\"}]', '{\"success\":true,\"message\":\"出库任务已下发: SYS-BBE1D737\",\"taskNo\":\"SYS-BBE1D737\",\"directionCode\":\"OUTBOUND\",\"taskType\":\"出库(直接搬运)(信号联动)\",\"totalSteps\":3,\"toCode\":\"OUT-002\"}', 1, NULL, '0:0:0:0:0:0:0:1', 42, '2026-11-26 16:11:02');
+INSERT INTO `t_audit_log` VALUES (290, 'admin', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"OUTBOUND\",\"fromCode\":\"B01-02-24-01\"}]', '{\"success\":true,\"message\":\"出库任务已下发: SYS-5FB20D54\",\"taskNo\":\"SYS-5FB20D54\",\"directionCode\":\"OUTBOUND\",\"taskType\":\"出库(直接搬运)(信号联动)\",\"totalSteps\":3,\"toCode\":\"OUT-003\"}', 1, NULL, '0:0:0:0:0:0:0:1', 19, '2026-11-26 16:11:03');
+INSERT INTO `t_audit_log` VALUES (291, 'admin', '异常中心', 'CREATE', 'POST', '/api/exceptions/batch-close', '[{\"exceptionNos\":[\"EXC20261126161123849001\",\"EXC20261126161111727000\"]}]', '{\"success\":true,\"message\":\"已关闭 2 单\",\"data\":{\"closedCount\":2,\"skipped\":[]}}', 1, NULL, '0:0:0:0:0:0:0:1', 10, '2026-11-26 16:16:25');
+INSERT INTO `t_audit_log` VALUES (292, 'admin', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{stepId}/retry', '[\"STEP_2125864892060798976\"]', '{\"success\":true,\"message\":\"重试已提交: STEP_2125864892060798976\"}', 1, NULL, '0:0:0:0:0:0:0:1', 10, '2026-11-26 16:16:30');
+INSERT INTO `t_audit_log` VALUES (293, 'admin', '异常中心', 'CREATE', 'POST', '/api/exceptions/{exceptionNo}/resolve', '[\"EXC20261126161639509002\",\"localize\"]', '{\"success\":true,\"message\":\"处置已执行: localize\",\"data\":{\"id\":8,\"exceptionNo\":\"EXC20261126161639509002\",\"taskNo\":\"SYS-BBE1D737\",\"stepNo\":1,\"stepId\":\"STEP_2125866268530708480\",\"type\":\"STEP_FAIL\",\"positionCode\":\"OUT-002\",\"fromPosition\":\"B02-01-12-01\",\"toPosition\":\"OUT-002\",\"description\":\"RCS回调已取消: status=5\",\"status\":\"RESOLVED\",\"resolveAction\":\"localize\",\"resolveBy\":\"admin\",\"resolveTime\":1795681368737,\"createTime\":1795681000000,\"updateTime\":1795681000000,\"createBy\":\"system\",\"updateBy\":\"system\"}}', 1, NULL, '0:0:0:0:0:0:0:1', 17, '2026-11-26 16:22:49');
+INSERT INTO `t_audit_log` VALUES (294, 'admin', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"INBOUND\",\"fromCode\":\"OUT-001\",\"toCode\":\"B01-02-06-01\"}]', '{\"success\":true,\"message\":\"入库任务已下发: SYS-A8D3EC6D\",\"taskNo\":\"SYS-A8D3EC6D\",\"directionCode\":\"INBOUND\",\"taskType\":\"余料回库(直接搬运)\",\"totalSteps\":1,\"toCode\":\"B01-02-06-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 11, '2026-11-26 16:28:14');
+INSERT INTO `t_audit_log` VALUES (295, 'admin', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"INBOUND\",\"fromCode\":\"OUT-002\",\"toCode\":\"B03-02-15-01\"}]', '{\"success\":true,\"message\":\"入库任务已下发: SYS-DF09D544\",\"taskNo\":\"SYS-DF09D544\",\"directionCode\":\"INBOUND\",\"taskType\":\"余料回库(直接搬运)\",\"totalSteps\":1,\"toCode\":\"B03-02-15-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 10, '2026-11-26 16:28:18');
+INSERT INTO `t_audit_log` VALUES (296, 'admin', '任务操作', 'CREATE', 'POST', '/api/ops/task/create', '[{\"taskType\":\"INBOUND\",\"fromCode\":\"OUT-003\",\"toCode\":\"B02-01-27-01\"}]', '{\"success\":true,\"message\":\"入库任务已下发: SYS-20115935\",\"taskNo\":\"SYS-20115935\",\"directionCode\":\"INBOUND\",\"taskType\":\"余料回库(直接搬运)\",\"totalSteps\":1,\"toCode\":\"B02-01-27-01\"}', 1, NULL, '0:0:0:0:0:0:0:1', 9, '2026-11-26 16:28:21');
+INSERT INTO `t_audit_log` VALUES (297, 'admin', '异常中心', 'CREATE', 'POST', '/api/exceptions/{exceptionNo}/resolve', '[\"EXC20261126162830683004\",\"localize\"]', '{\"success\":true,\"message\":\"处置已执行: localize\",\"data\":{\"id\":10,\"exceptionNo\":\"EXC20261126162830683004\",\"taskNo\":\"SYS-20115935\",\"stepNo\":1,\"stepId\":\"STEP_2125869249657442304\",\"type\":\"STEP_FAIL\",\"positionCode\":\"B02-01-27-01\",\"fromPosition\":\"OUT-003\",\"toPosition\":\"B02-01-27-01\",\"description\":\"RCS回调已取消: status=5\",\"status\":\"RESOLVED\",\"resolveAction\":\"localize\",\"resolveBy\":\"admin\",\"resolveTime\":1795681719902,\"createTime\":1795681711000,\"updateTime\":1795681711000,\"createBy\":\"system\",\"updateBy\":\"system\"}}', 1, NULL, '0:0:0:0:0:0:0:1', 11, '2026-11-26 16:28:40');
+INSERT INTO `t_audit_log` VALUES (298, 'admin', '监控看板', 'CREATE', 'POST', '/api/ops/tasks/{stepId}/complete', '[\"STEP_2125869224260931584\"]', '{\"success\":true,\"message\":\"异常步骤已强制完成: STEP_2125869224260931584\"}', 1, NULL, '0:0:0:0:0:0:0:1', 8, '2026-11-26 16:28:43');
+INSERT INTO `t_audit_log` VALUES (299, 'admin', '异常中心', 'CREATE', 'POST', '/api/exceptions/batch-close', '[{\"exceptionNos\":[\"EXC20261126162841927005\",\"EXC20261126162830402003\"]}]', '{\"success\":true,\"message\":\"已关闭 2 单\",\"data\":{\"closedCount\":2,\"skipped\":[]}}', 1, NULL, '0:0:0:0:0:0:0:1', 7, '2026-11-26 16:28:49');
+INSERT INTO `t_audit_log` VALUES (300, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTY5MTIzNCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.BVkUyNQopS9NCVQv2FYMraE7_YvWC6l1YK3b-wIirJM\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 73, '2026-11-26 17:07:14');
+INSERT INTO `t_audit_log` VALUES (301, 'xucong', '监控看板', 'CREATE', 'POST', '/api/ops/locations/initialize', NULL, '{\"success\":true,\"message\":\"已初始化 750 个库位\"}', 1, NULL, '0:0:0:0:0:0:0:1', 1060, '2026-11-26 17:07:20');
+INSERT INTO `t_audit_log` VALUES (302, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTc0NzM5NCwidXNlcm5hbWUiOiJ4dWNvbmcifQ.kOgLBUXpxbNM_-8OLjDVUQ73mEHqdP2igWOf89xJVGA\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 78, '2026-11-27 08:43:15');
 
 -- ----------------------------
 -- Table structure for t_direction
@@ -369,756 +513,780 @@ CREATE TABLE `t_location`  (
 -- ----------------------------
 -- Records of t_location
 -- ----------------------------
-INSERT INTO `t_location` VALUES (12207, 'B01-02-03-01', 'STORAGE', '01', 2, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12208, 'B01-02-03-02', 'STORAGE', '01', 2, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12209, 'B01-02-03-03', 'STORAGE', '01', 2, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12210, 'B01-02-03-04', 'STORAGE', '01', 2, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12211, 'B01-02-04-01', 'STORAGE', '01', 2, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12212, 'B01-02-04-02', 'STORAGE', '01', 2, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12213, 'B01-02-04-03', 'STORAGE', '01', 2, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12214, 'B01-02-04-04', 'STORAGE', '01', 2, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12215, 'B01-02-05-01', 'STORAGE', '01', 2, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12216, 'B01-02-05-02', 'STORAGE', '01', 2, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12217, 'B01-02-05-03', 'STORAGE', '01', 2, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12218, 'B01-02-05-04', 'STORAGE', '01', 2, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12219, 'B01-02-06-01', 'STORAGE', '01', 2, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12220, 'B01-02-06-02', 'STORAGE', '01', 2, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12221, 'B01-02-06-03', 'STORAGE', '01', 2, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12222, 'B01-02-06-04', 'STORAGE', '01', 2, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12223, 'B01-02-07-01', 'STORAGE', '01', 2, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12224, 'B01-02-07-02', 'STORAGE', '01', 2, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12225, 'B01-02-07-03', 'STORAGE', '01', 2, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12226, 'B01-02-07-04', 'STORAGE', '01', 2, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12227, 'B01-02-08-01', 'STORAGE', '01', 2, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12228, 'B01-02-08-02', 'STORAGE', '01', 2, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12229, 'B01-02-08-03', 'STORAGE', '01', 2, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12230, 'B01-02-08-04', 'STORAGE', '01', 2, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12231, 'B01-02-09-01', 'STORAGE', '01', 2, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12232, 'B01-02-09-02', 'STORAGE', '01', 2, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12233, 'B01-02-09-03', 'STORAGE', '01', 2, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12234, 'B01-02-09-04', 'STORAGE', '01', 2, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12235, 'B01-02-10-01', 'STORAGE', '01', 2, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12236, 'B01-02-10-02', 'STORAGE', '01', 2, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12237, 'B01-02-10-03', 'STORAGE', '01', 2, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12238, 'B01-02-10-04', 'STORAGE', '01', 2, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12239, 'B01-02-11-01', 'STORAGE', '01', 2, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12240, 'B01-02-11-02', 'STORAGE', '01', 2, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12241, 'B01-02-11-03', 'STORAGE', '01', 2, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12242, 'B01-02-11-04', 'STORAGE', '01', 2, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12243, 'B01-02-12-01', 'STORAGE', '01', 2, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12244, 'B01-02-12-02', 'STORAGE', '01', 2, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12245, 'B01-02-12-03', 'STORAGE', '01', 2, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12246, 'B01-02-12-04', 'STORAGE', '01', 2, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12247, 'B01-02-13-01', 'STORAGE', '01', 2, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12248, 'B01-02-13-02', 'STORAGE', '01', 2, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12249, 'B01-02-13-03', 'STORAGE', '01', 2, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12250, 'B01-02-13-04', 'STORAGE', '01', 2, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12251, 'B01-02-14-01', 'STORAGE', '01', 2, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12252, 'B01-02-14-02', 'STORAGE', '01', 2, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12253, 'B01-02-14-03', 'STORAGE', '01', 2, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12254, 'B01-02-14-04', 'STORAGE', '01', 2, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12255, 'B01-02-15-01', 'STORAGE', '01', 2, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12256, 'B01-02-15-02', 'STORAGE', '01', 2, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12257, 'B01-02-15-03', 'STORAGE', '01', 2, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12258, 'B01-02-15-04', 'STORAGE', '01', 2, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12259, 'B01-02-16-01', 'STORAGE', '01', 2, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12260, 'B01-02-16-02', 'STORAGE', '01', 2, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12261, 'B01-02-16-03', 'STORAGE', '01', 2, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12262, 'B01-02-16-04', 'STORAGE', '01', 2, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12263, 'B01-02-17-01', 'STORAGE', '01', 2, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12264, 'B01-02-17-02', 'STORAGE', '01', 2, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12265, 'B01-02-17-03', 'STORAGE', '01', 2, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12266, 'B01-02-17-04', 'STORAGE', '01', 2, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12267, 'B01-02-18-01', 'STORAGE', '01', 2, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12268, 'B01-02-18-02', 'STORAGE', '01', 2, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12269, 'B01-02-18-03', 'STORAGE', '01', 2, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12270, 'B01-02-18-04', 'STORAGE', '01', 2, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12271, 'B01-02-19-01', 'STORAGE', '01', 2, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12272, 'B01-02-19-02', 'STORAGE', '01', 2, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12273, 'B01-02-19-03', 'STORAGE', '01', 2, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12274, 'B01-02-19-04', 'STORAGE', '01', 2, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12275, 'B01-02-20-01', 'STORAGE', '01', 2, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12276, 'B01-02-20-02', 'STORAGE', '01', 2, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12277, 'B01-02-20-03', 'STORAGE', '01', 2, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12278, 'B01-02-20-04', 'STORAGE', '01', 2, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12279, 'B01-02-21-01', 'STORAGE', '01', 2, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12280, 'B01-02-21-02', 'STORAGE', '01', 2, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12281, 'B01-02-21-03', 'STORAGE', '01', 2, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12282, 'B01-02-21-04', 'STORAGE', '01', 2, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12283, 'B01-02-22-01', 'STORAGE', '01', 2, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12284, 'B01-02-22-02', 'STORAGE', '01', 2, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12285, 'B01-02-22-03', 'STORAGE', '01', 2, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12286, 'B01-02-22-04', 'STORAGE', '01', 2, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12287, 'B01-02-23-01', 'STORAGE', '01', 2, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12288, 'B01-02-23-02', 'STORAGE', '01', 2, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12289, 'B01-02-23-03', 'STORAGE', '01', 2, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12290, 'B01-02-23-04', 'STORAGE', '01', 2, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12291, 'B01-02-24-01', 'STORAGE', '01', 2, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12292, 'B01-02-24-02', 'STORAGE', '01', 2, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12293, 'B01-02-24-03', 'STORAGE', '01', 2, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12294, 'B01-02-24-04', 'STORAGE', '01', 2, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12295, 'B01-02-25-01', 'STORAGE', '01', 2, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12296, 'B01-02-25-02', 'STORAGE', '01', 2, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12297, 'B01-02-25-03', 'STORAGE', '01', 2, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12298, 'B01-02-25-04', 'STORAGE', '01', 2, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12299, 'B01-02-26-01', 'STORAGE', '01', 2, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12300, 'B01-02-26-02', 'STORAGE', '01', 2, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12301, 'B01-02-26-03', 'STORAGE', '01', 2, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12302, 'B01-02-26-04', 'STORAGE', '01', 2, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12303, 'B01-02-27-01', 'STORAGE', '01', 2, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12304, 'B01-02-27-02', 'STORAGE', '01', 2, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12305, 'B01-02-27-03', 'STORAGE', '01', 2, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12306, 'B01-02-27-04', 'STORAGE', '01', 2, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12307, 'B01-02-28-01', 'STORAGE', '01', 2, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12308, 'B01-02-28-02', 'STORAGE', '01', 2, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12309, 'B01-02-28-03', 'STORAGE', '01', 2, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12310, 'B01-02-28-04', 'STORAGE', '01', 2, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12311, 'B01-02-29-01', 'STORAGE', '01', 2, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12312, 'B01-02-29-02', 'STORAGE', '01', 2, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12313, 'B01-02-29-03', 'STORAGE', '01', 2, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12314, 'B01-02-29-04', 'STORAGE', '01', 2, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12315, 'B01-02-30-01', 'DOCK', '01', 2, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12316, 'B01-02-30-02', 'STORAGE', '01', 2, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12317, 'B01-02-30-03', 'STORAGE', '01', 2, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12318, 'B01-02-30-04', 'STORAGE', '01', 2, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12319, 'B01-02-31-01', 'STORAGE', '01', 2, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12320, 'B01-02-31-02', 'STORAGE', '01', 2, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12321, 'B01-02-31-03', 'STORAGE', '01', 2, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12322, 'B01-02-31-04', 'STORAGE', '01', 2, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12323, 'B01-02-32-01', 'STORAGE', '01', 2, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12324, 'B01-02-32-02', 'STORAGE', '01', 2, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12325, 'B01-02-32-03', 'STORAGE', '01', 2, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12326, 'B01-02-32-04', 'STORAGE', '01', 2, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12327, 'B01-02-33-01', 'STORAGE', '01', 2, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12328, 'B01-02-33-02', 'STORAGE', '01', 2, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12329, 'B01-02-33-03', 'STORAGE', '01', 2, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12330, 'B01-02-33-04', 'STORAGE', '01', 2, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12339, 'IN-001', 'INBOUND_BUFFER', '02', 1, 1, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12347, 'B02-01-03-01', 'STORAGE', '02', 1, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12348, 'B02-01-03-02', 'STORAGE', '02', 1, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12349, 'B02-01-03-03', 'STORAGE', '02', 1, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12350, 'B02-01-03-04', 'STORAGE', '02', 1, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12351, 'B02-01-04-01', 'STORAGE', '02', 1, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12352, 'B02-01-04-02', 'STORAGE', '02', 1, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12353, 'B02-01-04-03', 'STORAGE', '02', 1, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12354, 'B02-01-04-04', 'STORAGE', '02', 1, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12355, 'B02-01-05-01', 'STORAGE', '02', 1, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12356, 'B02-01-05-02', 'STORAGE', '02', 1, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12357, 'B02-01-05-03', 'STORAGE', '02', 1, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12358, 'B02-01-05-04', 'STORAGE', '02', 1, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12359, 'B02-01-06-01', 'STORAGE', '02', 1, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12360, 'B02-01-06-02', 'STORAGE', '02', 1, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12361, 'B02-01-06-03', 'STORAGE', '02', 1, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12362, 'B02-01-06-04', 'STORAGE', '02', 1, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12363, 'B02-01-07-01', 'STORAGE', '02', 1, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12364, 'B02-01-07-02', 'STORAGE', '02', 1, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12365, 'B02-01-07-03', 'STORAGE', '02', 1, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12366, 'B02-01-07-04', 'STORAGE', '02', 1, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12367, 'B02-01-08-01', 'STORAGE', '02', 1, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12368, 'B02-01-08-02', 'STORAGE', '02', 1, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12369, 'B02-01-08-03', 'STORAGE', '02', 1, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12370, 'B02-01-08-04', 'STORAGE', '02', 1, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12371, 'B02-01-09-01', 'STORAGE', '02', 1, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12372, 'B02-01-09-02', 'STORAGE', '02', 1, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12373, 'B02-01-09-03', 'STORAGE', '02', 1, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12374, 'B02-01-09-04', 'STORAGE', '02', 1, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12375, 'B02-01-10-01', 'STORAGE', '02', 1, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12376, 'B02-01-10-02', 'STORAGE', '02', 1, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12377, 'B02-01-10-03', 'STORAGE', '02', 1, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12378, 'B02-01-10-04', 'STORAGE', '02', 1, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12379, 'B02-01-11-01', 'STORAGE', '02', 1, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12380, 'B02-01-11-02', 'STORAGE', '02', 1, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12381, 'B02-01-11-03', 'STORAGE', '02', 1, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12382, 'B02-01-11-04', 'STORAGE', '02', 1, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12383, 'B02-01-12-01', 'STORAGE', '02', 1, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12384, 'B02-01-12-02', 'STORAGE', '02', 1, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12385, 'B02-01-12-03', 'STORAGE', '02', 1, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12386, 'B02-01-12-04', 'STORAGE', '02', 1, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12387, 'B02-01-13-01', 'STORAGE', '02', 1, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12388, 'B02-01-13-02', 'STORAGE', '02', 1, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12389, 'B02-01-13-03', 'STORAGE', '02', 1, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12390, 'B02-01-13-04', 'STORAGE', '02', 1, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12391, 'B02-01-14-01', 'STORAGE', '02', 1, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12392, 'B02-01-14-02', 'STORAGE', '02', 1, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12393, 'B02-01-14-03', 'STORAGE', '02', 1, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12394, 'B02-01-14-04', 'STORAGE', '02', 1, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12395, 'B02-01-15-01', 'STORAGE', '02', 1, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12396, 'B02-01-15-02', 'STORAGE', '02', 1, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12397, 'B02-01-15-03', 'STORAGE', '02', 1, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12398, 'B02-01-15-04', 'STORAGE', '02', 1, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12399, 'B02-01-16-01', 'STORAGE', '02', 1, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12400, 'B02-01-16-02', 'STORAGE', '02', 1, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12401, 'B02-01-16-03', 'STORAGE', '02', 1, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12402, 'B02-01-16-04', 'STORAGE', '02', 1, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12403, 'B02-01-17-01', 'STORAGE', '02', 1, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12404, 'B02-01-17-02', 'STORAGE', '02', 1, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12405, 'B02-01-17-03', 'STORAGE', '02', 1, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12406, 'B02-01-17-04', 'STORAGE', '02', 1, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12407, 'B02-01-18-01', 'STORAGE', '02', 1, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12408, 'B02-01-18-02', 'STORAGE', '02', 1, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12409, 'B02-01-18-03', 'STORAGE', '02', 1, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12410, 'B02-01-18-04', 'STORAGE', '02', 1, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12411, 'B02-01-19-01', 'STORAGE', '02', 1, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12412, 'B02-01-19-02', 'STORAGE', '02', 1, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12413, 'B02-01-19-03', 'STORAGE', '02', 1, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12414, 'B02-01-19-04', 'STORAGE', '02', 1, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12415, 'B02-01-20-01', 'STORAGE', '02', 1, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12416, 'B02-01-20-02', 'STORAGE', '02', 1, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12417, 'B02-01-20-03', 'STORAGE', '02', 1, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12418, 'B02-01-20-04', 'STORAGE', '02', 1, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12419, 'B02-01-21-01', 'STORAGE', '02', 1, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12420, 'B02-01-21-02', 'STORAGE', '02', 1, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12421, 'B02-01-21-03', 'STORAGE', '02', 1, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12422, 'B02-01-21-04', 'STORAGE', '02', 1, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12423, 'B02-01-22-01', 'STORAGE', '02', 1, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12424, 'B02-01-22-02', 'STORAGE', '02', 1, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12425, 'B02-01-22-03', 'STORAGE', '02', 1, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12426, 'B02-01-22-04', 'STORAGE', '02', 1, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12427, 'B02-01-23-01', 'STORAGE', '02', 1, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12428, 'B02-01-23-02', 'STORAGE', '02', 1, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12429, 'B02-01-23-03', 'STORAGE', '02', 1, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12430, 'B02-01-23-04', 'STORAGE', '02', 1, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12431, 'B02-01-24-01', 'STORAGE', '02', 1, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12432, 'B02-01-24-02', 'STORAGE', '02', 1, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12433, 'B02-01-24-03', 'STORAGE', '02', 1, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12434, 'B02-01-24-04', 'STORAGE', '02', 1, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12435, 'B02-01-25-01', 'STORAGE', '02', 1, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12436, 'B02-01-25-02', 'STORAGE', '02', 1, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12437, 'B02-01-25-03', 'STORAGE', '02', 1, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12438, 'B02-01-25-04', 'STORAGE', '02', 1, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12439, 'B02-01-26-01', 'STORAGE', '02', 1, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12440, 'B02-01-26-02', 'STORAGE', '02', 1, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12441, 'B02-01-26-03', 'STORAGE', '02', 1, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12442, 'B02-01-26-04', 'STORAGE', '02', 1, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12443, 'B02-01-27-01', 'STORAGE', '02', 1, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12444, 'B02-01-27-02', 'STORAGE', '02', 1, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12445, 'B02-01-27-03', 'STORAGE', '02', 1, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12446, 'B02-01-27-04', 'STORAGE', '02', 1, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12447, 'B02-01-28-01', 'STORAGE', '02', 1, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12448, 'B02-01-28-02', 'STORAGE', '02', 1, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12449, 'B02-01-28-03', 'STORAGE', '02', 1, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12450, 'B02-01-28-04', 'STORAGE', '02', 1, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12451, 'B02-01-29-01', 'STORAGE', '02', 1, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12452, 'B02-01-29-02', 'STORAGE', '02', 1, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12453, 'B02-01-29-03', 'STORAGE', '02', 1, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12454, 'B02-01-29-04', 'STORAGE', '02', 1, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12455, 'B02-01-30-01', 'DOCK', '02', 1, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12456, 'B02-01-30-02', 'STORAGE', '02', 1, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12457, 'B02-01-30-03', 'STORAGE', '02', 1, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12458, 'B02-01-30-04', 'STORAGE', '02', 1, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12459, 'B02-01-31-01', 'STORAGE', '02', 1, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12460, 'B02-01-31-02', 'STORAGE', '02', 1, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12461, 'B02-01-31-03', 'STORAGE', '02', 1, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12462, 'B02-01-31-04', 'STORAGE', '02', 1, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12463, 'B02-01-32-01', 'STORAGE', '02', 1, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12464, 'B02-01-32-02', 'STORAGE', '02', 1, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12465, 'B02-01-32-03', 'STORAGE', '02', 1, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12466, 'B02-01-32-04', 'STORAGE', '02', 1, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12467, 'B02-01-33-01', 'STORAGE', '02', 1, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12468, 'B02-01-33-02', 'STORAGE', '02', 1, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12469, 'B02-01-33-03', 'STORAGE', '02', 1, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12470, 'B02-01-33-04', 'STORAGE', '02', 1, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12475, 'IN-002', 'INBOUND_BUFFER', '02', 1, 35, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12487, 'B02-02-03-01', 'STORAGE', '02', 2, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12488, 'B02-02-03-02', 'STORAGE', '02', 2, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12489, 'B02-02-03-03', 'STORAGE', '02', 2, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12490, 'B02-02-03-04', 'STORAGE', '02', 2, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12491, 'B02-02-04-01', 'STORAGE', '02', 2, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12492, 'B02-02-04-02', 'STORAGE', '02', 2, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12493, 'B02-02-04-03', 'STORAGE', '02', 2, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12494, 'B02-02-04-04', 'STORAGE', '02', 2, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12495, 'B02-02-05-01', 'STORAGE', '02', 2, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12496, 'B02-02-05-02', 'STORAGE', '02', 2, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12497, 'B02-02-05-03', 'STORAGE', '02', 2, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12498, 'B02-02-05-04', 'STORAGE', '02', 2, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12499, 'B02-02-06-01', 'STORAGE', '02', 2, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12500, 'B02-02-06-02', 'STORAGE', '02', 2, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12501, 'B02-02-06-03', 'STORAGE', '02', 2, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12502, 'B02-02-06-04', 'STORAGE', '02', 2, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12503, 'B02-02-07-01', 'STORAGE', '02', 2, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12504, 'B02-02-07-02', 'STORAGE', '02', 2, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12505, 'B02-02-07-03', 'STORAGE', '02', 2, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12506, 'B02-02-07-04', 'STORAGE', '02', 2, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12507, 'B02-02-08-01', 'STORAGE', '02', 2, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12508, 'B02-02-08-02', 'STORAGE', '02', 2, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12509, 'B02-02-08-03', 'STORAGE', '02', 2, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12510, 'B02-02-08-04', 'STORAGE', '02', 2, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12511, 'B02-02-09-01', 'STORAGE', '02', 2, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12512, 'B02-02-09-02', 'STORAGE', '02', 2, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12513, 'B02-02-09-03', 'STORAGE', '02', 2, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12514, 'B02-02-09-04', 'STORAGE', '02', 2, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12515, 'B02-02-10-01', 'STORAGE', '02', 2, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12516, 'B02-02-10-02', 'STORAGE', '02', 2, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12517, 'B02-02-10-03', 'STORAGE', '02', 2, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12518, 'B02-02-10-04', 'STORAGE', '02', 2, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12519, 'B02-02-11-01', 'STORAGE', '02', 2, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12520, 'B02-02-11-02', 'STORAGE', '02', 2, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12521, 'B02-02-11-03', 'STORAGE', '02', 2, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12522, 'B02-02-11-04', 'STORAGE', '02', 2, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12523, 'B02-02-12-01', 'STORAGE', '02', 2, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12524, 'B02-02-12-02', 'STORAGE', '02', 2, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12525, 'B02-02-12-03', 'STORAGE', '02', 2, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12526, 'B02-02-12-04', 'STORAGE', '02', 2, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12527, 'B02-02-13-01', 'STORAGE', '02', 2, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12528, 'B02-02-13-02', 'STORAGE', '02', 2, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12529, 'B02-02-13-03', 'STORAGE', '02', 2, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12530, 'B02-02-13-04', 'STORAGE', '02', 2, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12531, 'B02-02-14-01', 'STORAGE', '02', 2, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12532, 'B02-02-14-02', 'STORAGE', '02', 2, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12533, 'B02-02-14-03', 'STORAGE', '02', 2, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12534, 'B02-02-14-04', 'STORAGE', '02', 2, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12535, 'B02-02-15-01', 'STORAGE', '02', 2, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12536, 'B02-02-15-02', 'STORAGE', '02', 2, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12537, 'B02-02-15-03', 'STORAGE', '02', 2, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12538, 'B02-02-15-04', 'STORAGE', '02', 2, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12539, 'B02-02-16-01', 'STORAGE', '02', 2, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12540, 'B02-02-16-02', 'STORAGE', '02', 2, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12541, 'B02-02-16-03', 'STORAGE', '02', 2, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12542, 'B02-02-16-04', 'STORAGE', '02', 2, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12543, 'B02-02-17-01', 'STORAGE', '02', 2, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12544, 'B02-02-17-02', 'STORAGE', '02', 2, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12545, 'B02-02-17-03', 'STORAGE', '02', 2, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12546, 'B02-02-17-04', 'STORAGE', '02', 2, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12547, 'B02-02-18-01', 'STORAGE', '02', 2, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12548, 'B02-02-18-02', 'STORAGE', '02', 2, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12549, 'B02-02-18-03', 'STORAGE', '02', 2, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12550, 'B02-02-18-04', 'STORAGE', '02', 2, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12551, 'B02-02-19-01', 'STORAGE', '02', 2, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12552, 'B02-02-19-02', 'STORAGE', '02', 2, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12553, 'B02-02-19-03', 'STORAGE', '02', 2, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12554, 'B02-02-19-04', 'STORAGE', '02', 2, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12555, 'B02-02-20-01', 'STORAGE', '02', 2, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12556, 'B02-02-20-02', 'STORAGE', '02', 2, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12557, 'B02-02-20-03', 'STORAGE', '02', 2, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12558, 'B02-02-20-04', 'STORAGE', '02', 2, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12559, 'B02-02-21-01', 'STORAGE', '02', 2, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12560, 'B02-02-21-02', 'STORAGE', '02', 2, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12561, 'B02-02-21-03', 'STORAGE', '02', 2, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12562, 'B02-02-21-04', 'STORAGE', '02', 2, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12563, 'B02-02-22-01', 'STORAGE', '02', 2, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12564, 'B02-02-22-02', 'STORAGE', '02', 2, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12565, 'B02-02-22-03', 'STORAGE', '02', 2, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12566, 'B02-02-22-04', 'STORAGE', '02', 2, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12567, 'B02-02-23-01', 'STORAGE', '02', 2, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12568, 'B02-02-23-02', 'STORAGE', '02', 2, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12569, 'B02-02-23-03', 'STORAGE', '02', 2, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12570, 'B02-02-23-04', 'STORAGE', '02', 2, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12571, 'B02-02-24-01', 'STORAGE', '02', 2, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12572, 'B02-02-24-02', 'STORAGE', '02', 2, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12573, 'B02-02-24-03', 'STORAGE', '02', 2, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12574, 'B02-02-24-04', 'STORAGE', '02', 2, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12575, 'B02-02-25-01', 'STORAGE', '02', 2, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12576, 'B02-02-25-02', 'STORAGE', '02', 2, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12577, 'B02-02-25-03', 'STORAGE', '02', 2, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12578, 'B02-02-25-04', 'STORAGE', '02', 2, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12579, 'B02-02-26-01', 'STORAGE', '02', 2, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12580, 'B02-02-26-02', 'STORAGE', '02', 2, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12581, 'B02-02-26-03', 'STORAGE', '02', 2, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12582, 'B02-02-26-04', 'STORAGE', '02', 2, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12583, 'B02-02-27-01', 'STORAGE', '02', 2, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12584, 'B02-02-27-02', 'STORAGE', '02', 2, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12585, 'B02-02-27-03', 'STORAGE', '02', 2, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12586, 'B02-02-27-04', 'STORAGE', '02', 2, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12587, 'B02-02-28-01', 'STORAGE', '02', 2, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12588, 'B02-02-28-02', 'STORAGE', '02', 2, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12589, 'B02-02-28-03', 'STORAGE', '02', 2, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12590, 'B02-02-28-04', 'STORAGE', '02', 2, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12591, 'B02-02-29-01', 'STORAGE', '02', 2, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12592, 'B02-02-29-02', 'STORAGE', '02', 2, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12593, 'B02-02-29-03', 'STORAGE', '02', 2, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12594, 'B02-02-29-04', 'STORAGE', '02', 2, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12595, 'B02-02-30-01', 'DOCK', '02', 2, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12596, 'B02-02-30-02', 'STORAGE', '02', 2, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12597, 'B02-02-30-03', 'STORAGE', '02', 2, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12598, 'B02-02-30-04', 'STORAGE', '02', 2, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12599, 'B02-02-31-01', 'STORAGE', '02', 2, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12600, 'B02-02-31-02', 'STORAGE', '02', 2, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12601, 'B02-02-31-03', 'STORAGE', '02', 2, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12602, 'B02-02-31-04', 'STORAGE', '02', 2, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12603, 'B02-02-32-01', 'STORAGE', '02', 2, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12604, 'B02-02-32-02', 'STORAGE', '02', 2, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12605, 'B02-02-32-03', 'STORAGE', '02', 2, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12606, 'B02-02-32-04', 'STORAGE', '02', 2, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12607, 'B02-02-33-01', 'STORAGE', '02', 2, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12608, 'B02-02-33-02', 'STORAGE', '02', 2, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12609, 'B02-02-33-03', 'STORAGE', '02', 2, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12610, 'B02-02-33-04', 'STORAGE', '02', 2, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12627, 'B03-01-03-01', 'STORAGE', '03', 1, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12628, 'B03-01-03-02', 'STORAGE', '03', 1, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12629, 'B03-01-03-03', 'STORAGE', '03', 1, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12630, 'B03-01-03-04', 'STORAGE', '03', 1, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12631, 'B03-01-04-01', 'STORAGE', '03', 1, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12632, 'B03-01-04-02', 'STORAGE', '03', 1, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12633, 'B03-01-04-03', 'STORAGE', '03', 1, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12634, 'B03-01-04-04', 'STORAGE', '03', 1, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12635, 'B03-01-05-01', 'STORAGE', '03', 1, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12636, 'B03-01-05-02', 'STORAGE', '03', 1, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12637, 'B03-01-05-03', 'STORAGE', '03', 1, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12638, 'B03-01-05-04', 'STORAGE', '03', 1, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12639, 'B03-01-06-01', 'STORAGE', '03', 1, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12640, 'B03-01-06-02', 'STORAGE', '03', 1, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12641, 'B03-01-06-03', 'STORAGE', '03', 1, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12642, 'B03-01-06-04', 'STORAGE', '03', 1, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12643, 'B03-01-07-01', 'STORAGE', '03', 1, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12644, 'B03-01-07-02', 'STORAGE', '03', 1, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12645, 'B03-01-07-03', 'STORAGE', '03', 1, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12646, 'B03-01-07-04', 'STORAGE', '03', 1, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12647, 'B03-01-08-01', 'STORAGE', '03', 1, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12648, 'B03-01-08-02', 'STORAGE', '03', 1, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12649, 'B03-01-08-03', 'STORAGE', '03', 1, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12650, 'B03-01-08-04', 'STORAGE', '03', 1, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12651, 'B03-01-09-01', 'STORAGE', '03', 1, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12652, 'B03-01-09-02', 'STORAGE', '03', 1, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12653, 'B03-01-09-03', 'STORAGE', '03', 1, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12654, 'B03-01-09-04', 'STORAGE', '03', 1, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12655, 'B03-01-10-01', 'STORAGE', '03', 1, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12656, 'B03-01-10-02', 'STORAGE', '03', 1, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12657, 'B03-01-10-03', 'STORAGE', '03', 1, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12658, 'B03-01-10-04', 'STORAGE', '03', 1, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12659, 'B03-01-11-01', 'STORAGE', '03', 1, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12660, 'B03-01-11-02', 'STORAGE', '03', 1, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12661, 'B03-01-11-03', 'STORAGE', '03', 1, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12662, 'B03-01-11-04', 'STORAGE', '03', 1, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12663, 'B03-01-12-01', 'STORAGE', '03', 1, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12664, 'B03-01-12-02', 'STORAGE', '03', 1, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12665, 'B03-01-12-03', 'STORAGE', '03', 1, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12666, 'B03-01-12-04', 'STORAGE', '03', 1, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12667, 'B03-01-13-01', 'STORAGE', '03', 1, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12668, 'B03-01-13-02', 'STORAGE', '03', 1, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12669, 'B03-01-13-03', 'STORAGE', '03', 1, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12670, 'B03-01-13-04', 'STORAGE', '03', 1, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12671, 'B03-01-14-01', 'STORAGE', '03', 1, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12672, 'B03-01-14-02', 'STORAGE', '03', 1, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12673, 'B03-01-14-03', 'STORAGE', '03', 1, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12674, 'B03-01-14-04', 'STORAGE', '03', 1, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12675, 'B03-01-15-01', 'STORAGE', '03', 1, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12676, 'B03-01-15-02', 'STORAGE', '03', 1, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12677, 'B03-01-15-03', 'STORAGE', '03', 1, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12678, 'B03-01-15-04', 'STORAGE', '03', 1, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12679, 'B03-01-16-01', 'STORAGE', '03', 1, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12680, 'B03-01-16-02', 'STORAGE', '03', 1, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12681, 'B03-01-16-03', 'STORAGE', '03', 1, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12682, 'B03-01-16-04', 'STORAGE', '03', 1, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12683, 'B03-01-17-01', 'STORAGE', '03', 1, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12684, 'B03-01-17-02', 'STORAGE', '03', 1, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12685, 'B03-01-17-03', 'STORAGE', '03', 1, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12686, 'B03-01-17-04', 'STORAGE', '03', 1, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12687, 'B03-01-18-01', 'STORAGE', '03', 1, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12688, 'B03-01-18-02', 'STORAGE', '03', 1, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12689, 'B03-01-18-03', 'STORAGE', '03', 1, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12690, 'B03-01-18-04', 'STORAGE', '03', 1, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12691, 'B03-01-19-01', 'STORAGE', '03', 1, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12692, 'B03-01-19-02', 'STORAGE', '03', 1, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12693, 'B03-01-19-03', 'STORAGE', '03', 1, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12694, 'B03-01-19-04', 'STORAGE', '03', 1, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12695, 'B03-01-20-01', 'STORAGE', '03', 1, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12696, 'B03-01-20-02', 'STORAGE', '03', 1, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12697, 'B03-01-20-03', 'STORAGE', '03', 1, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12698, 'B03-01-20-04', 'STORAGE', '03', 1, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12699, 'B03-01-21-01', 'STORAGE', '03', 1, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12700, 'B03-01-21-02', 'STORAGE', '03', 1, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12701, 'B03-01-21-03', 'STORAGE', '03', 1, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12702, 'B03-01-21-04', 'STORAGE', '03', 1, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12703, 'B03-01-22-01', 'STORAGE', '03', 1, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12704, 'B03-01-22-02', 'STORAGE', '03', 1, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12705, 'B03-01-22-03', 'STORAGE', '03', 1, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12706, 'B03-01-22-04', 'STORAGE', '03', 1, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12707, 'B03-01-23-01', 'STORAGE', '03', 1, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12708, 'B03-01-23-02', 'STORAGE', '03', 1, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12709, 'B03-01-23-03', 'STORAGE', '03', 1, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12710, 'B03-01-23-04', 'STORAGE', '03', 1, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12711, 'B03-01-24-01', 'STORAGE', '03', 1, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12712, 'B03-01-24-02', 'STORAGE', '03', 1, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12713, 'B03-01-24-03', 'STORAGE', '03', 1, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12714, 'B03-01-24-04', 'STORAGE', '03', 1, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12715, 'B03-01-25-01', 'STORAGE', '03', 1, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12716, 'B03-01-25-02', 'STORAGE', '03', 1, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12717, 'B03-01-25-03', 'STORAGE', '03', 1, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12718, 'B03-01-25-04', 'STORAGE', '03', 1, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12719, 'B03-01-26-01', 'STORAGE', '03', 1, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12720, 'B03-01-26-02', 'STORAGE', '03', 1, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12721, 'B03-01-26-03', 'STORAGE', '03', 1, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12722, 'B03-01-26-04', 'STORAGE', '03', 1, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12723, 'B03-01-27-01', 'STORAGE', '03', 1, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12724, 'B03-01-27-02', 'STORAGE', '03', 1, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12725, 'B03-01-27-03', 'STORAGE', '03', 1, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12726, 'B03-01-27-04', 'STORAGE', '03', 1, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12727, 'B03-01-28-01', 'STORAGE', '03', 1, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12728, 'B03-01-28-02', 'STORAGE', '03', 1, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12729, 'B03-01-28-03', 'STORAGE', '03', 1, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12730, 'B03-01-28-04', 'STORAGE', '03', 1, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12731, 'B03-01-29-01', 'STORAGE', '03', 1, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12732, 'B03-01-29-02', 'STORAGE', '03', 1, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12733, 'B03-01-29-03', 'STORAGE', '03', 1, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12734, 'B03-01-29-04', 'STORAGE', '03', 1, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12735, 'B03-01-30-01', 'DOCK', '03', 1, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12736, 'B03-01-30-02', 'STORAGE', '03', 1, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12737, 'B03-01-30-03', 'STORAGE', '03', 1, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12738, 'B03-01-30-04', 'STORAGE', '03', 1, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12739, 'B03-01-31-01', 'STORAGE', '03', 1, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12740, 'B03-01-31-02', 'STORAGE', '03', 1, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12741, 'B03-01-31-03', 'STORAGE', '03', 1, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12742, 'B03-01-31-04', 'STORAGE', '03', 1, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12743, 'B03-01-32-01', 'STORAGE', '03', 1, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12744, 'B03-01-32-02', 'STORAGE', '03', 1, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12745, 'B03-01-32-03', 'STORAGE', '03', 1, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12746, 'B03-01-32-04', 'STORAGE', '03', 1, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12747, 'B03-01-33-01', 'STORAGE', '03', 1, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12748, 'B03-01-33-02', 'STORAGE', '03', 1, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12749, 'B03-01-33-03', 'STORAGE', '03', 1, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12750, 'B03-01-33-04', 'STORAGE', '03', 1, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12759, 'OUT-001', 'OUTBOUND_BUFFER', '03', 2, 1, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12767, 'B03-02-03-01', 'STORAGE', '03', 2, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12768, 'B03-02-03-02', 'STORAGE', '03', 2, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12769, 'B03-02-03-03', 'STORAGE', '03', 2, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12770, 'B03-02-03-04', 'STORAGE', '03', 2, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12771, 'B03-02-04-01', 'STORAGE', '03', 2, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12772, 'B03-02-04-02', 'STORAGE', '03', 2, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12773, 'B03-02-04-03', 'STORAGE', '03', 2, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12774, 'B03-02-04-04', 'STORAGE', '03', 2, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12775, 'B03-02-05-01', 'STORAGE', '03', 2, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12776, 'B03-02-05-02', 'STORAGE', '03', 2, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12777, 'B03-02-05-03', 'STORAGE', '03', 2, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12778, 'B03-02-05-04', 'STORAGE', '03', 2, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12779, 'B03-02-06-01', 'STORAGE', '03', 2, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12780, 'B03-02-06-02', 'STORAGE', '03', 2, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12781, 'B03-02-06-03', 'STORAGE', '03', 2, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12782, 'B03-02-06-04', 'STORAGE', '03', 2, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12783, 'B03-02-07-01', 'STORAGE', '03', 2, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12784, 'B03-02-07-02', 'STORAGE', '03', 2, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12785, 'B03-02-07-03', 'STORAGE', '03', 2, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12786, 'B03-02-07-04', 'STORAGE', '03', 2, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12787, 'B03-02-08-01', 'STORAGE', '03', 2, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12788, 'B03-02-08-02', 'STORAGE', '03', 2, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12789, 'B03-02-08-03', 'STORAGE', '03', 2, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12790, 'B03-02-08-04', 'STORAGE', '03', 2, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12791, 'B03-02-09-01', 'STORAGE', '03', 2, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12792, 'B03-02-09-02', 'STORAGE', '03', 2, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12793, 'B03-02-09-03', 'STORAGE', '03', 2, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12794, 'B03-02-09-04', 'STORAGE', '03', 2, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12795, 'B03-02-10-01', 'STORAGE', '03', 2, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12796, 'B03-02-10-02', 'STORAGE', '03', 2, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12797, 'B03-02-10-03', 'STORAGE', '03', 2, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12798, 'B03-02-10-04', 'STORAGE', '03', 2, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12799, 'B03-02-11-01', 'STORAGE', '03', 2, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12800, 'B03-02-11-02', 'STORAGE', '03', 2, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12801, 'B03-02-11-03', 'STORAGE', '03', 2, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12802, 'B03-02-11-04', 'STORAGE', '03', 2, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12803, 'B03-02-12-01', 'STORAGE', '03', 2, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12804, 'B03-02-12-02', 'STORAGE', '03', 2, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12805, 'B03-02-12-03', 'STORAGE', '03', 2, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12806, 'B03-02-12-04', 'STORAGE', '03', 2, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12807, 'B03-02-13-01', 'STORAGE', '03', 2, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12808, 'B03-02-13-02', 'STORAGE', '03', 2, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12809, 'B03-02-13-03', 'STORAGE', '03', 2, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12810, 'B03-02-13-04', 'STORAGE', '03', 2, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12811, 'B03-02-14-01', 'STORAGE', '03', 2, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12812, 'B03-02-14-02', 'STORAGE', '03', 2, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12813, 'B03-02-14-03', 'STORAGE', '03', 2, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12814, 'B03-02-14-04', 'STORAGE', '03', 2, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12815, 'B03-02-15-01', 'STORAGE', '03', 2, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12816, 'B03-02-15-02', 'STORAGE', '03', 2, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12817, 'B03-02-15-03', 'STORAGE', '03', 2, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12818, 'B03-02-15-04', 'STORAGE', '03', 2, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12819, 'B03-02-16-01', 'STORAGE', '03', 2, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12820, 'B03-02-16-02', 'STORAGE', '03', 2, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12821, 'B03-02-16-03', 'STORAGE', '03', 2, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12822, 'B03-02-16-04', 'STORAGE', '03', 2, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12823, 'B03-02-17-01', 'STORAGE', '03', 2, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12824, 'B03-02-17-02', 'STORAGE', '03', 2, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12825, 'B03-02-17-03', 'STORAGE', '03', 2, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12826, 'B03-02-17-04', 'STORAGE', '03', 2, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12827, 'B03-02-18-01', 'STORAGE', '03', 2, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12828, 'B03-02-18-02', 'STORAGE', '03', 2, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12829, 'B03-02-18-03', 'STORAGE', '03', 2, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12830, 'B03-02-18-04', 'STORAGE', '03', 2, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12831, 'B03-02-19-01', 'STORAGE', '03', 2, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12832, 'B03-02-19-02', 'STORAGE', '03', 2, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12833, 'B03-02-19-03', 'STORAGE', '03', 2, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12834, 'B03-02-19-04', 'STORAGE', '03', 2, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12835, 'B03-02-20-01', 'STORAGE', '03', 2, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12836, 'B03-02-20-02', 'STORAGE', '03', 2, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12837, 'B03-02-20-03', 'STORAGE', '03', 2, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12838, 'B03-02-20-04', 'STORAGE', '03', 2, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12839, 'B03-02-21-01', 'STORAGE', '03', 2, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12840, 'B03-02-21-02', 'STORAGE', '03', 2, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12841, 'B03-02-21-03', 'STORAGE', '03', 2, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12842, 'B03-02-21-04', 'STORAGE', '03', 2, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12843, 'B03-02-22-01', 'STORAGE', '03', 2, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12844, 'B03-02-22-02', 'STORAGE', '03', 2, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12845, 'B03-02-22-03', 'STORAGE', '03', 2, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12846, 'B03-02-22-04', 'STORAGE', '03', 2, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12847, 'B03-02-23-01', 'STORAGE', '03', 2, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12848, 'B03-02-23-02', 'STORAGE', '03', 2, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12849, 'B03-02-23-03', 'STORAGE', '03', 2, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12850, 'B03-02-23-04', 'STORAGE', '03', 2, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12851, 'B03-02-24-01', 'STORAGE', '03', 2, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12852, 'B03-02-24-02', 'STORAGE', '03', 2, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12853, 'B03-02-24-03', 'STORAGE', '03', 2, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12854, 'B03-02-24-04', 'STORAGE', '03', 2, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12855, 'B03-02-25-01', 'STORAGE', '03', 2, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12856, 'B03-02-25-02', 'STORAGE', '03', 2, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12857, 'B03-02-25-03', 'STORAGE', '03', 2, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12858, 'B03-02-25-04', 'STORAGE', '03', 2, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12859, 'B03-02-26-01', 'STORAGE', '03', 2, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12860, 'B03-02-26-02', 'STORAGE', '03', 2, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12861, 'B03-02-26-03', 'STORAGE', '03', 2, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12862, 'B03-02-26-04', 'STORAGE', '03', 2, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12863, 'B03-02-27-01', 'STORAGE', '03', 2, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12864, 'B03-02-27-02', 'STORAGE', '03', 2, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12865, 'B03-02-27-03', 'STORAGE', '03', 2, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12866, 'B03-02-27-04', 'STORAGE', '03', 2, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12867, 'B03-02-28-01', 'STORAGE', '03', 2, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12868, 'B03-02-28-02', 'STORAGE', '03', 2, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12869, 'B03-02-28-03', 'STORAGE', '03', 2, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12870, 'B03-02-28-04', 'STORAGE', '03', 2, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12871, 'B03-02-29-01', 'STORAGE', '03', 2, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12872, 'B03-02-29-02', 'STORAGE', '03', 2, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12873, 'B03-02-29-03', 'STORAGE', '03', 2, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12874, 'B03-02-29-04', 'STORAGE', '03', 2, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12875, 'B03-02-30-01', 'DOCK', '03', 2, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12876, 'B03-02-30-02', 'STORAGE', '03', 2, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12877, 'B03-02-30-03', 'STORAGE', '03', 2, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12878, 'B03-02-30-04', 'STORAGE', '03', 2, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12879, 'B03-02-31-01', 'STORAGE', '03', 2, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12880, 'B03-02-31-02', 'STORAGE', '03', 2, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12881, 'B03-02-31-03', 'STORAGE', '03', 2, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12882, 'B03-02-31-04', 'STORAGE', '03', 2, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12883, 'B03-02-32-01', 'STORAGE', '03', 2, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12884, 'B03-02-32-02', 'STORAGE', '03', 2, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12885, 'B03-02-32-03', 'STORAGE', '03', 2, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12886, 'B03-02-32-04', 'STORAGE', '03', 2, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12887, 'B03-02-33-01', 'STORAGE', '03', 2, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12888, 'B03-02-33-02', 'STORAGE', '03', 2, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12889, 'B03-02-33-03', 'STORAGE', '03', 2, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12890, 'B03-02-33-04', 'STORAGE', '03', 2, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12895, 'OUT-003', 'OUTBOUND_BUFFER', '03', 2, 35, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12899, 'OUT-002', 'OUTBOUND_BUFFER', '04', 1, 1, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12907, 'B04-01-03-01', 'STORAGE', '04', 1, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12908, 'B04-01-03-02', 'STORAGE', '04', 1, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12909, 'B04-01-03-03', 'STORAGE', '04', 1, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12910, 'B04-01-03-04', 'STORAGE', '04', 1, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12911, 'B04-01-04-01', 'STORAGE', '04', 1, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12912, 'B04-01-04-02', 'STORAGE', '04', 1, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12913, 'B04-01-04-03', 'STORAGE', '04', 1, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12914, 'B04-01-04-04', 'STORAGE', '04', 1, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12915, 'B04-01-05-01', 'STORAGE', '04', 1, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12916, 'B04-01-05-02', 'STORAGE', '04', 1, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12917, 'B04-01-05-03', 'STORAGE', '04', 1, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12918, 'B04-01-05-04', 'STORAGE', '04', 1, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12919, 'B04-01-06-01', 'STORAGE', '04', 1, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12920, 'B04-01-06-02', 'STORAGE', '04', 1, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12921, 'B04-01-06-03', 'STORAGE', '04', 1, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12922, 'B04-01-06-04', 'STORAGE', '04', 1, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12923, 'B04-01-07-01', 'STORAGE', '04', 1, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12924, 'B04-01-07-02', 'STORAGE', '04', 1, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12925, 'B04-01-07-03', 'STORAGE', '04', 1, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12926, 'B04-01-07-04', 'STORAGE', '04', 1, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12927, 'B04-01-08-01', 'STORAGE', '04', 1, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12928, 'B04-01-08-02', 'STORAGE', '04', 1, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12929, 'B04-01-08-03', 'STORAGE', '04', 1, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12930, 'B04-01-08-04', 'STORAGE', '04', 1, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12931, 'B04-01-09-01', 'STORAGE', '04', 1, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12932, 'B04-01-09-02', 'STORAGE', '04', 1, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12933, 'B04-01-09-03', 'STORAGE', '04', 1, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12934, 'B04-01-09-04', 'STORAGE', '04', 1, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12935, 'B04-01-10-01', 'STORAGE', '04', 1, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12936, 'B04-01-10-02', 'STORAGE', '04', 1, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12937, 'B04-01-10-03', 'STORAGE', '04', 1, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12938, 'B04-01-10-04', 'STORAGE', '04', 1, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12939, 'B04-01-11-01', 'STORAGE', '04', 1, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12940, 'B04-01-11-02', 'STORAGE', '04', 1, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12941, 'B04-01-11-03', 'STORAGE', '04', 1, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12942, 'B04-01-11-04', 'STORAGE', '04', 1, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12943, 'B04-01-12-01', 'STORAGE', '04', 1, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12944, 'B04-01-12-02', 'STORAGE', '04', 1, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12945, 'B04-01-12-03', 'STORAGE', '04', 1, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12946, 'B04-01-12-04', 'STORAGE', '04', 1, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12947, 'B04-01-13-01', 'STORAGE', '04', 1, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12948, 'B04-01-13-02', 'STORAGE', '04', 1, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12949, 'B04-01-13-03', 'STORAGE', '04', 1, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12950, 'B04-01-13-04', 'STORAGE', '04', 1, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12951, 'B04-01-14-01', 'STORAGE', '04', 1, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12952, 'B04-01-14-02', 'STORAGE', '04', 1, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12953, 'B04-01-14-03', 'STORAGE', '04', 1, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12954, 'B04-01-14-04', 'STORAGE', '04', 1, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12955, 'B04-01-15-01', 'STORAGE', '04', 1, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12956, 'B04-01-15-02', 'STORAGE', '04', 1, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12957, 'B04-01-15-03', 'STORAGE', '04', 1, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12958, 'B04-01-15-04', 'STORAGE', '04', 1, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12959, 'B04-01-16-01', 'STORAGE', '04', 1, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12960, 'B04-01-16-02', 'STORAGE', '04', 1, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12961, 'B04-01-16-03', 'STORAGE', '04', 1, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12962, 'B04-01-16-04', 'STORAGE', '04', 1, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12963, 'B04-01-17-01', 'STORAGE', '04', 1, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12964, 'B04-01-17-02', 'STORAGE', '04', 1, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12965, 'B04-01-17-03', 'STORAGE', '04', 1, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12966, 'B04-01-17-04', 'STORAGE', '04', 1, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12967, 'B04-01-18-01', 'STORAGE', '04', 1, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12968, 'B04-01-18-02', 'STORAGE', '04', 1, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12969, 'B04-01-18-03', 'STORAGE', '04', 1, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12970, 'B04-01-18-04', 'STORAGE', '04', 1, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12971, 'B04-01-19-01', 'STORAGE', '04', 1, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12972, 'B04-01-19-02', 'STORAGE', '04', 1, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12973, 'B04-01-19-03', 'STORAGE', '04', 1, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12974, 'B04-01-19-04', 'STORAGE', '04', 1, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12975, 'B04-01-20-01', 'STORAGE', '04', 1, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12976, 'B04-01-20-02', 'STORAGE', '04', 1, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12977, 'B04-01-20-03', 'STORAGE', '04', 1, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12978, 'B04-01-20-04', 'STORAGE', '04', 1, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12979, 'B04-01-21-01', 'STORAGE', '04', 1, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12980, 'B04-01-21-02', 'STORAGE', '04', 1, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12981, 'B04-01-21-03', 'STORAGE', '04', 1, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12982, 'B04-01-21-04', 'STORAGE', '04', 1, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12983, 'B04-01-22-01', 'STORAGE', '04', 1, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12984, 'B04-01-22-02', 'STORAGE', '04', 1, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12985, 'B04-01-22-03', 'STORAGE', '04', 1, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12986, 'B04-01-22-04', 'STORAGE', '04', 1, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12987, 'B04-01-23-01', 'STORAGE', '04', 1, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12988, 'B04-01-23-02', 'STORAGE', '04', 1, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12989, 'B04-01-23-03', 'STORAGE', '04', 1, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12990, 'B04-01-23-04', 'STORAGE', '04', 1, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12991, 'B04-01-24-01', 'STORAGE', '04', 1, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12992, 'B04-01-24-02', 'STORAGE', '04', 1, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12993, 'B04-01-24-03', 'STORAGE', '04', 1, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12994, 'B04-01-24-04', 'STORAGE', '04', 1, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12995, 'B04-01-25-01', 'STORAGE', '04', 1, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12996, 'B04-01-25-02', 'STORAGE', '04', 1, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12997, 'B04-01-25-03', 'STORAGE', '04', 1, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12998, 'B04-01-25-04', 'STORAGE', '04', 1, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (12999, 'B04-01-26-01', 'STORAGE', '04', 1, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13000, 'B04-01-26-02', 'STORAGE', '04', 1, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13001, 'B04-01-26-03', 'STORAGE', '04', 1, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13002, 'B04-01-26-04', 'STORAGE', '04', 1, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13003, 'B04-01-27-01', 'STORAGE', '04', 1, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13004, 'B04-01-27-02', 'STORAGE', '04', 1, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13005, 'B04-01-27-03', 'STORAGE', '04', 1, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13006, 'B04-01-27-04', 'STORAGE', '04', 1, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:53', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13007, 'B04-01-28-01', 'STORAGE', '04', 1, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13008, 'B04-01-28-02', 'STORAGE', '04', 1, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13009, 'B04-01-28-03', 'STORAGE', '04', 1, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13010, 'B04-01-28-04', 'STORAGE', '04', 1, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13011, 'B04-01-29-01', 'STORAGE', '04', 1, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13012, 'B04-01-29-02', 'STORAGE', '04', 1, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13013, 'B04-01-29-03', 'STORAGE', '04', 1, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13014, 'B04-01-29-04', 'STORAGE', '04', 1, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13015, 'B04-01-30-01', 'DOCK', '04', 1, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13016, 'B04-01-30-02', 'STORAGE', '04', 1, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13017, 'B04-01-30-03', 'STORAGE', '04', 1, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13018, 'B04-01-30-04', 'STORAGE', '04', 1, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13019, 'B04-01-31-01', 'STORAGE', '04', 1, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13020, 'B04-01-31-02', 'STORAGE', '04', 1, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13021, 'B04-01-31-03', 'STORAGE', '04', 1, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13022, 'B04-01-31-04', 'STORAGE', '04', 1, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13023, 'B04-01-32-01', 'ABNORMAL_AREA', '04', 1, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13024, 'B04-01-32-02', 'STORAGE', '04', 1, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13025, 'B04-01-32-03', 'STORAGE', '04', 1, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13026, 'B04-01-32-04', 'STORAGE', '04', 1, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13027, 'B04-01-33-01', 'ABNORMAL_AREA', '04', 1, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13028, 'B04-01-33-02', 'STORAGE', '04', 1, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13029, 'B04-01-33-03', 'STORAGE', '04', 1, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13030, 'B04-01-33-04', 'STORAGE', '04', 1, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
-INSERT INTO `t_location` VALUES (13035, 'OUT-004', 'OUTBOUND_BUFFER', '04', 1, 35, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-25 13:49:54', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12207, 'B01-02-03-01', 'STORAGE', '01', 2, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12208, 'B01-02-03-02', 'STORAGE', '01', 2, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12209, 'B01-02-03-03', 'STORAGE', '01', 2, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12210, 'B01-02-03-04', 'STORAGE', '01', 2, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12211, 'B01-02-04-01', 'STORAGE', '01', 2, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12212, 'B01-02-04-02', 'STORAGE', '01', 2, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12213, 'B01-02-04-03', 'STORAGE', '01', 2, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12214, 'B01-02-04-04', 'STORAGE', '01', 2, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12215, 'B01-02-05-01', 'STORAGE', '01', 2, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12216, 'B01-02-05-02', 'STORAGE', '01', 2, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12217, 'B01-02-05-03', 'STORAGE', '01', 2, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12218, 'B01-02-05-04', 'STORAGE', '01', 2, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12219, 'B01-02-06-01', 'STORAGE', '01', 2, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12220, 'B01-02-06-02', 'STORAGE', '01', 2, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12221, 'B01-02-06-03', 'STORAGE', '01', 2, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12222, 'B01-02-06-04', 'STORAGE', '01', 2, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12223, 'B01-02-07-01', 'STORAGE', '01', 2, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12224, 'B01-02-07-02', 'STORAGE', '01', 2, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12225, 'B01-02-07-03', 'STORAGE', '01', 2, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12226, 'B01-02-07-04', 'STORAGE', '01', 2, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12227, 'B01-02-08-01', 'STORAGE', '01', 2, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12228, 'B01-02-08-02', 'STORAGE', '01', 2, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12229, 'B01-02-08-03', 'STORAGE', '01', 2, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12230, 'B01-02-08-04', 'STORAGE', '01', 2, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12231, 'B01-02-09-01', 'STORAGE', '01', 2, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12232, 'B01-02-09-02', 'STORAGE', '01', 2, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12233, 'B01-02-09-03', 'STORAGE', '01', 2, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12234, 'B01-02-09-04', 'STORAGE', '01', 2, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12235, 'B01-02-10-01', 'STORAGE', '01', 2, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12236, 'B01-02-10-02', 'STORAGE', '01', 2, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12237, 'B01-02-10-03', 'STORAGE', '01', 2, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12238, 'B01-02-10-04', 'STORAGE', '01', 2, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12239, 'B01-02-11-01', 'STORAGE', '01', 2, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12240, 'B01-02-11-02', 'STORAGE', '01', 2, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12241, 'B01-02-11-03', 'STORAGE', '01', 2, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12242, 'B01-02-11-04', 'STORAGE', '01', 2, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12243, 'B01-02-12-01', 'STORAGE', '01', 2, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12244, 'B01-02-12-02', 'STORAGE', '01', 2, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12245, 'B01-02-12-03', 'STORAGE', '01', 2, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12246, 'B01-02-12-04', 'STORAGE', '01', 2, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12247, 'B01-02-13-01', 'STORAGE', '01', 2, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12248, 'B01-02-13-02', 'STORAGE', '01', 2, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12249, 'B01-02-13-03', 'STORAGE', '01', 2, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12250, 'B01-02-13-04', 'STORAGE', '01', 2, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12251, 'B01-02-14-01', 'STORAGE', '01', 2, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12252, 'B01-02-14-02', 'STORAGE', '01', 2, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12253, 'B01-02-14-03', 'STORAGE', '01', 2, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12254, 'B01-02-14-04', 'STORAGE', '01', 2, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12255, 'B01-02-15-01', 'STORAGE', '01', 2, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12256, 'B01-02-15-02', 'STORAGE', '01', 2, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12257, 'B01-02-15-03', 'STORAGE', '01', 2, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12258, 'B01-02-15-04', 'STORAGE', '01', 2, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12259, 'B01-02-16-01', 'STORAGE', '01', 2, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12260, 'B01-02-16-02', 'STORAGE', '01', 2, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12261, 'B01-02-16-03', 'STORAGE', '01', 2, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12262, 'B01-02-16-04', 'STORAGE', '01', 2, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12263, 'B01-02-17-01', 'STORAGE', '01', 2, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12264, 'B01-02-17-02', 'STORAGE', '01', 2, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12265, 'B01-02-17-03', 'STORAGE', '01', 2, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12266, 'B01-02-17-04', 'STORAGE', '01', 2, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12267, 'B01-02-18-01', 'STORAGE', '01', 2, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12268, 'B01-02-18-02', 'STORAGE', '01', 2, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12269, 'B01-02-18-03', 'STORAGE', '01', 2, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12270, 'B01-02-18-04', 'STORAGE', '01', 2, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12271, 'B01-02-19-01', 'STORAGE', '01', 2, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12272, 'B01-02-19-02', 'STORAGE', '01', 2, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12273, 'B01-02-19-03', 'STORAGE', '01', 2, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12274, 'B01-02-19-04', 'STORAGE', '01', 2, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12275, 'B01-02-20-01', 'STORAGE', '01', 2, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12276, 'B01-02-20-02', 'STORAGE', '01', 2, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12277, 'B01-02-20-03', 'STORAGE', '01', 2, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12278, 'B01-02-20-04', 'STORAGE', '01', 2, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12279, 'B01-02-21-01', 'STORAGE', '01', 2, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12280, 'B01-02-21-02', 'STORAGE', '01', 2, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12281, 'B01-02-21-03', 'STORAGE', '01', 2, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12282, 'B01-02-21-04', 'STORAGE', '01', 2, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12283, 'B01-02-22-01', 'STORAGE', '01', 2, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12284, 'B01-02-22-02', 'STORAGE', '01', 2, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12285, 'B01-02-22-03', 'STORAGE', '01', 2, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12286, 'B01-02-22-04', 'STORAGE', '01', 2, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12287, 'B01-02-23-01', 'STORAGE', '01', 2, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12288, 'B01-02-23-02', 'STORAGE', '01', 2, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12289, 'B01-02-23-03', 'STORAGE', '01', 2, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12290, 'B01-02-23-04', 'STORAGE', '01', 2, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12291, 'B01-02-24-01', 'STORAGE', '01', 2, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12292, 'B01-02-24-02', 'STORAGE', '01', 2, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12293, 'B01-02-24-03', 'STORAGE', '01', 2, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12294, 'B01-02-24-04', 'STORAGE', '01', 2, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12295, 'B01-02-25-01', 'STORAGE', '01', 2, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12296, 'B01-02-25-02', 'STORAGE', '01', 2, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12297, 'B01-02-25-03', 'STORAGE', '01', 2, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12298, 'B01-02-25-04', 'STORAGE', '01', 2, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12299, 'B01-02-26-01', 'STORAGE', '01', 2, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12300, 'B01-02-26-02', 'STORAGE', '01', 2, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12301, 'B01-02-26-03', 'STORAGE', '01', 2, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12302, 'B01-02-26-04', 'STORAGE', '01', 2, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12303, 'B01-02-27-01', 'STORAGE', '01', 2, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12304, 'B01-02-27-02', 'STORAGE', '01', 2, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12305, 'B01-02-27-03', 'STORAGE', '01', 2, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12306, 'B01-02-27-04', 'STORAGE', '01', 2, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12307, 'B01-02-28-01', 'STORAGE', '01', 2, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12308, 'B01-02-28-02', 'STORAGE', '01', 2, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12309, 'B01-02-28-03', 'STORAGE', '01', 2, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12310, 'B01-02-28-04', 'STORAGE', '01', 2, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12311, 'B01-02-29-01', 'STORAGE', '01', 2, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12312, 'B01-02-29-02', 'STORAGE', '01', 2, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12313, 'B01-02-29-03', 'STORAGE', '01', 2, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12314, 'B01-02-29-04', 'STORAGE', '01', 2, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12315, 'B01-02-30-01', 'DOCK', '01', 2, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12316, 'B01-02-30-02', 'STORAGE', '01', 2, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12317, 'B01-02-30-03', 'STORAGE', '01', 2, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12318, 'B01-02-30-04', 'STORAGE', '01', 2, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12319, 'B01-02-31-01', 'STORAGE', '01', 2, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12320, 'B01-02-31-02', 'STORAGE', '01', 2, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12321, 'B01-02-31-03', 'STORAGE', '01', 2, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12322, 'B01-02-31-04', 'STORAGE', '01', 2, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12323, 'B01-02-32-01', 'STORAGE', '01', 2, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12324, 'B01-02-32-02', 'STORAGE', '01', 2, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12325, 'B01-02-32-03', 'STORAGE', '01', 2, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12326, 'B01-02-32-04', 'STORAGE', '01', 2, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12327, 'B01-02-33-01', 'STORAGE', '01', 2, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12328, 'B01-02-33-02', 'STORAGE', '01', 2, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12329, 'B01-02-33-03', 'STORAGE', '01', 2, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12330, 'B01-02-33-04', 'STORAGE', '01', 2, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12339, 'IN-001', 'INBOUND_BUFFER', '02', 1, 1, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12347, 'B02-01-03-01', 'STORAGE', '02', 1, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12348, 'B02-01-03-02', 'STORAGE', '02', 1, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12349, 'B02-01-03-03', 'STORAGE', '02', 1, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12350, 'B02-01-03-04', 'STORAGE', '02', 1, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12351, 'B02-01-04-01', 'STORAGE', '02', 1, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12352, 'B02-01-04-02', 'STORAGE', '02', 1, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12353, 'B02-01-04-03', 'STORAGE', '02', 1, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12354, 'B02-01-04-04', 'STORAGE', '02', 1, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12355, 'B02-01-05-01', 'STORAGE', '02', 1, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12356, 'B02-01-05-02', 'STORAGE', '02', 1, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12357, 'B02-01-05-03', 'STORAGE', '02', 1, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12358, 'B02-01-05-04', 'STORAGE', '02', 1, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12359, 'B02-01-06-01', 'STORAGE', '02', 1, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12360, 'B02-01-06-02', 'STORAGE', '02', 1, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12361, 'B02-01-06-03', 'STORAGE', '02', 1, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12362, 'B02-01-06-04', 'STORAGE', '02', 1, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12363, 'B02-01-07-01', 'STORAGE', '02', 1, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12364, 'B02-01-07-02', 'STORAGE', '02', 1, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12365, 'B02-01-07-03', 'STORAGE', '02', 1, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12366, 'B02-01-07-04', 'STORAGE', '02', 1, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12367, 'B02-01-08-01', 'STORAGE', '02', 1, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12368, 'B02-01-08-02', 'STORAGE', '02', 1, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12369, 'B02-01-08-03', 'STORAGE', '02', 1, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12370, 'B02-01-08-04', 'STORAGE', '02', 1, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12371, 'B02-01-09-01', 'STORAGE', '02', 1, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12372, 'B02-01-09-02', 'STORAGE', '02', 1, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12373, 'B02-01-09-03', 'STORAGE', '02', 1, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12374, 'B02-01-09-04', 'STORAGE', '02', 1, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12375, 'B02-01-10-01', 'STORAGE', '02', 1, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12376, 'B02-01-10-02', 'STORAGE', '02', 1, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12377, 'B02-01-10-03', 'STORAGE', '02', 1, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12378, 'B02-01-10-04', 'STORAGE', '02', 1, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12379, 'B02-01-11-01', 'STORAGE', '02', 1, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12380, 'B02-01-11-02', 'STORAGE', '02', 1, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12381, 'B02-01-11-03', 'STORAGE', '02', 1, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12382, 'B02-01-11-04', 'STORAGE', '02', 1, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12383, 'B02-01-12-01', 'STORAGE', '02', 1, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12384, 'B02-01-12-02', 'STORAGE', '02', 1, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12385, 'B02-01-12-03', 'STORAGE', '02', 1, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12386, 'B02-01-12-04', 'STORAGE', '02', 1, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12387, 'B02-01-13-01', 'STORAGE', '02', 1, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12388, 'B02-01-13-02', 'STORAGE', '02', 1, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12389, 'B02-01-13-03', 'STORAGE', '02', 1, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12390, 'B02-01-13-04', 'STORAGE', '02', 1, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12391, 'B02-01-14-01', 'STORAGE', '02', 1, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12392, 'B02-01-14-02', 'STORAGE', '02', 1, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12393, 'B02-01-14-03', 'STORAGE', '02', 1, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12394, 'B02-01-14-04', 'STORAGE', '02', 1, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12395, 'B02-01-15-01', 'STORAGE', '02', 1, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12396, 'B02-01-15-02', 'STORAGE', '02', 1, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12397, 'B02-01-15-03', 'STORAGE', '02', 1, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12398, 'B02-01-15-04', 'STORAGE', '02', 1, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12399, 'B02-01-16-01', 'STORAGE', '02', 1, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12400, 'B02-01-16-02', 'STORAGE', '02', 1, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12401, 'B02-01-16-03', 'STORAGE', '02', 1, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12402, 'B02-01-16-04', 'STORAGE', '02', 1, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12403, 'B02-01-17-01', 'STORAGE', '02', 1, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12404, 'B02-01-17-02', 'STORAGE', '02', 1, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12405, 'B02-01-17-03', 'STORAGE', '02', 1, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12406, 'B02-01-17-04', 'STORAGE', '02', 1, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12407, 'B02-01-18-01', 'STORAGE', '02', 1, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12408, 'B02-01-18-02', 'STORAGE', '02', 1, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12409, 'B02-01-18-03', 'STORAGE', '02', 1, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12410, 'B02-01-18-04', 'STORAGE', '02', 1, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12411, 'B02-01-19-01', 'STORAGE', '02', 1, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12412, 'B02-01-19-02', 'STORAGE', '02', 1, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12413, 'B02-01-19-03', 'STORAGE', '02', 1, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12414, 'B02-01-19-04', 'STORAGE', '02', 1, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12415, 'B02-01-20-01', 'STORAGE', '02', 1, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12416, 'B02-01-20-02', 'STORAGE', '02', 1, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12417, 'B02-01-20-03', 'STORAGE', '02', 1, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12418, 'B02-01-20-04', 'STORAGE', '02', 1, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12419, 'B02-01-21-01', 'STORAGE', '02', 1, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12420, 'B02-01-21-02', 'STORAGE', '02', 1, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12421, 'B02-01-21-03', 'STORAGE', '02', 1, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12422, 'B02-01-21-04', 'STORAGE', '02', 1, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12423, 'B02-01-22-01', 'STORAGE', '02', 1, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12424, 'B02-01-22-02', 'STORAGE', '02', 1, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12425, 'B02-01-22-03', 'STORAGE', '02', 1, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12426, 'B02-01-22-04', 'STORAGE', '02', 1, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12427, 'B02-01-23-01', 'STORAGE', '02', 1, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12428, 'B02-01-23-02', 'STORAGE', '02', 1, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12429, 'B02-01-23-03', 'STORAGE', '02', 1, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12430, 'B02-01-23-04', 'STORAGE', '02', 1, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12431, 'B02-01-24-01', 'STORAGE', '02', 1, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12432, 'B02-01-24-02', 'STORAGE', '02', 1, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12433, 'B02-01-24-03', 'STORAGE', '02', 1, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12434, 'B02-01-24-04', 'STORAGE', '02', 1, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12435, 'B02-01-25-01', 'STORAGE', '02', 1, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12436, 'B02-01-25-02', 'STORAGE', '02', 1, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12437, 'B02-01-25-03', 'STORAGE', '02', 1, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12438, 'B02-01-25-04', 'STORAGE', '02', 1, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12439, 'B02-01-26-01', 'STORAGE', '02', 1, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12440, 'B02-01-26-02', 'STORAGE', '02', 1, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12441, 'B02-01-26-03', 'STORAGE', '02', 1, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12442, 'B02-01-26-04', 'STORAGE', '02', 1, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12443, 'B02-01-27-01', 'STORAGE', '02', 1, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12444, 'B02-01-27-02', 'STORAGE', '02', 1, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12445, 'B02-01-27-03', 'STORAGE', '02', 1, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12446, 'B02-01-27-04', 'STORAGE', '02', 1, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12447, 'B02-01-28-01', 'STORAGE', '02', 1, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12448, 'B02-01-28-02', 'STORAGE', '02', 1, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12449, 'B02-01-28-03', 'STORAGE', '02', 1, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12450, 'B02-01-28-04', 'STORAGE', '02', 1, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12451, 'B02-01-29-01', 'STORAGE', '02', 1, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12452, 'B02-01-29-02', 'STORAGE', '02', 1, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12453, 'B02-01-29-03', 'STORAGE', '02', 1, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12454, 'B02-01-29-04', 'STORAGE', '02', 1, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12455, 'B02-01-30-01', 'DOCK', '02', 1, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12456, 'B02-01-30-02', 'STORAGE', '02', 1, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12457, 'B02-01-30-03', 'STORAGE', '02', 1, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12458, 'B02-01-30-04', 'STORAGE', '02', 1, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12459, 'B02-01-31-01', 'STORAGE', '02', 1, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12460, 'B02-01-31-02', 'STORAGE', '02', 1, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12461, 'B02-01-31-03', 'STORAGE', '02', 1, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12462, 'B02-01-31-04', 'STORAGE', '02', 1, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12463, 'B02-01-32-01', 'STORAGE', '02', 1, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12464, 'B02-01-32-02', 'STORAGE', '02', 1, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12465, 'B02-01-32-03', 'STORAGE', '02', 1, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12466, 'B02-01-32-04', 'STORAGE', '02', 1, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12467, 'B02-01-33-01', 'STORAGE', '02', 1, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12468, 'B02-01-33-02', 'STORAGE', '02', 1, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12469, 'B02-01-33-03', 'STORAGE', '02', 1, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12470, 'B02-01-33-04', 'STORAGE', '02', 1, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12475, 'IN-002', 'INBOUND_BUFFER', '02', 1, 35, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12487, 'B02-02-03-01', 'STORAGE', '02', 2, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12488, 'B02-02-03-02', 'STORAGE', '02', 2, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12489, 'B02-02-03-03', 'STORAGE', '02', 2, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12490, 'B02-02-03-04', 'STORAGE', '02', 2, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12491, 'B02-02-04-01', 'STORAGE', '02', 2, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12492, 'B02-02-04-02', 'STORAGE', '02', 2, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12493, 'B02-02-04-03', 'STORAGE', '02', 2, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12494, 'B02-02-04-04', 'STORAGE', '02', 2, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12495, 'B02-02-05-01', 'STORAGE', '02', 2, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12496, 'B02-02-05-02', 'STORAGE', '02', 2, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12497, 'B02-02-05-03', 'STORAGE', '02', 2, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12498, 'B02-02-05-04', 'STORAGE', '02', 2, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12499, 'B02-02-06-01', 'STORAGE', '02', 2, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12500, 'B02-02-06-02', 'STORAGE', '02', 2, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12501, 'B02-02-06-03', 'STORAGE', '02', 2, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12502, 'B02-02-06-04', 'STORAGE', '02', 2, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12503, 'B02-02-07-01', 'STORAGE', '02', 2, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12504, 'B02-02-07-02', 'STORAGE', '02', 2, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12505, 'B02-02-07-03', 'STORAGE', '02', 2, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12506, 'B02-02-07-04', 'STORAGE', '02', 2, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12507, 'B02-02-08-01', 'STORAGE', '02', 2, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12508, 'B02-02-08-02', 'STORAGE', '02', 2, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12509, 'B02-02-08-03', 'STORAGE', '02', 2, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12510, 'B02-02-08-04', 'STORAGE', '02', 2, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12511, 'B02-02-09-01', 'STORAGE', '02', 2, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12512, 'B02-02-09-02', 'STORAGE', '02', 2, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12513, 'B02-02-09-03', 'STORAGE', '02', 2, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12514, 'B02-02-09-04', 'STORAGE', '02', 2, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12515, 'B02-02-10-01', 'STORAGE', '02', 2, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12516, 'B02-02-10-02', 'STORAGE', '02', 2, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12517, 'B02-02-10-03', 'STORAGE', '02', 2, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12518, 'B02-02-10-04', 'STORAGE', '02', 2, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12519, 'B02-02-11-01', 'STORAGE', '02', 2, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12520, 'B02-02-11-02', 'STORAGE', '02', 2, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12521, 'B02-02-11-03', 'STORAGE', '02', 2, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12522, 'B02-02-11-04', 'STORAGE', '02', 2, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12523, 'B02-02-12-01', 'STORAGE', '02', 2, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12524, 'B02-02-12-02', 'STORAGE', '02', 2, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12525, 'B02-02-12-03', 'STORAGE', '02', 2, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12526, 'B02-02-12-04', 'STORAGE', '02', 2, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12527, 'B02-02-13-01', 'STORAGE', '02', 2, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12528, 'B02-02-13-02', 'STORAGE', '02', 2, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12529, 'B02-02-13-03', 'STORAGE', '02', 2, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12530, 'B02-02-13-04', 'STORAGE', '02', 2, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12531, 'B02-02-14-01', 'STORAGE', '02', 2, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12532, 'B02-02-14-02', 'STORAGE', '02', 2, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12533, 'B02-02-14-03', 'STORAGE', '02', 2, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12534, 'B02-02-14-04', 'STORAGE', '02', 2, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12535, 'B02-02-15-01', 'STORAGE', '02', 2, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12536, 'B02-02-15-02', 'STORAGE', '02', 2, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12537, 'B02-02-15-03', 'STORAGE', '02', 2, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12538, 'B02-02-15-04', 'STORAGE', '02', 2, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12539, 'B02-02-16-01', 'STORAGE', '02', 2, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12540, 'B02-02-16-02', 'STORAGE', '02', 2, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12541, 'B02-02-16-03', 'STORAGE', '02', 2, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12542, 'B02-02-16-04', 'STORAGE', '02', 2, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12543, 'B02-02-17-01', 'STORAGE', '02', 2, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12544, 'B02-02-17-02', 'STORAGE', '02', 2, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12545, 'B02-02-17-03', 'STORAGE', '02', 2, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12546, 'B02-02-17-04', 'STORAGE', '02', 2, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12547, 'B02-02-18-01', 'STORAGE', '02', 2, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12548, 'B02-02-18-02', 'STORAGE', '02', 2, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12549, 'B02-02-18-03', 'STORAGE', '02', 2, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12550, 'B02-02-18-04', 'STORAGE', '02', 2, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12551, 'B02-02-19-01', 'STORAGE', '02', 2, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12552, 'B02-02-19-02', 'STORAGE', '02', 2, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12553, 'B02-02-19-03', 'STORAGE', '02', 2, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12554, 'B02-02-19-04', 'STORAGE', '02', 2, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12555, 'B02-02-20-01', 'STORAGE', '02', 2, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12556, 'B02-02-20-02', 'STORAGE', '02', 2, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12557, 'B02-02-20-03', 'STORAGE', '02', 2, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12558, 'B02-02-20-04', 'STORAGE', '02', 2, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12559, 'B02-02-21-01', 'STORAGE', '02', 2, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12560, 'B02-02-21-02', 'STORAGE', '02', 2, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12561, 'B02-02-21-03', 'STORAGE', '02', 2, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12562, 'B02-02-21-04', 'STORAGE', '02', 2, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12563, 'B02-02-22-01', 'STORAGE', '02', 2, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12564, 'B02-02-22-02', 'STORAGE', '02', 2, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12565, 'B02-02-22-03', 'STORAGE', '02', 2, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12566, 'B02-02-22-04', 'STORAGE', '02', 2, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12567, 'B02-02-23-01', 'STORAGE', '02', 2, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12568, 'B02-02-23-02', 'STORAGE', '02', 2, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12569, 'B02-02-23-03', 'STORAGE', '02', 2, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12570, 'B02-02-23-04', 'STORAGE', '02', 2, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12571, 'B02-02-24-01', 'STORAGE', '02', 2, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12572, 'B02-02-24-02', 'STORAGE', '02', 2, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12573, 'B02-02-24-03', 'STORAGE', '02', 2, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12574, 'B02-02-24-04', 'STORAGE', '02', 2, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12575, 'B02-02-25-01', 'STORAGE', '02', 2, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12576, 'B02-02-25-02', 'STORAGE', '02', 2, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12577, 'B02-02-25-03', 'STORAGE', '02', 2, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12578, 'B02-02-25-04', 'STORAGE', '02', 2, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12579, 'B02-02-26-01', 'STORAGE', '02', 2, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12580, 'B02-02-26-02', 'STORAGE', '02', 2, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12581, 'B02-02-26-03', 'STORAGE', '02', 2, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12582, 'B02-02-26-04', 'STORAGE', '02', 2, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12583, 'B02-02-27-01', 'STORAGE', '02', 2, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12584, 'B02-02-27-02', 'STORAGE', '02', 2, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12585, 'B02-02-27-03', 'STORAGE', '02', 2, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12586, 'B02-02-27-04', 'STORAGE', '02', 2, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12587, 'B02-02-28-01', 'STORAGE', '02', 2, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12588, 'B02-02-28-02', 'STORAGE', '02', 2, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12589, 'B02-02-28-03', 'STORAGE', '02', 2, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12590, 'B02-02-28-04', 'STORAGE', '02', 2, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12591, 'B02-02-29-01', 'STORAGE', '02', 2, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12592, 'B02-02-29-02', 'STORAGE', '02', 2, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12593, 'B02-02-29-03', 'STORAGE', '02', 2, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12594, 'B02-02-29-04', 'STORAGE', '02', 2, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12595, 'B02-02-30-01', 'DOCK', '02', 2, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12596, 'B02-02-30-02', 'STORAGE', '02', 2, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12597, 'B02-02-30-03', 'STORAGE', '02', 2, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12598, 'B02-02-30-04', 'STORAGE', '02', 2, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12599, 'B02-02-31-01', 'STORAGE', '02', 2, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12600, 'B02-02-31-02', 'STORAGE', '02', 2, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12601, 'B02-02-31-03', 'STORAGE', '02', 2, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12602, 'B02-02-31-04', 'STORAGE', '02', 2, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12603, 'B02-02-32-01', 'STORAGE', '02', 2, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12604, 'B02-02-32-02', 'STORAGE', '02', 2, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12605, 'B02-02-32-03', 'STORAGE', '02', 2, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12606, 'B02-02-32-04', 'STORAGE', '02', 2, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12607, 'B02-02-33-01', 'STORAGE', '02', 2, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12608, 'B02-02-33-02', 'STORAGE', '02', 2, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12609, 'B02-02-33-03', 'STORAGE', '02', 2, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12610, 'B02-02-33-04', 'STORAGE', '02', 2, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12627, 'B03-01-03-01', 'STORAGE', '03', 1, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12628, 'B03-01-03-02', 'STORAGE', '03', 1, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12629, 'B03-01-03-03', 'STORAGE', '03', 1, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12630, 'B03-01-03-04', 'STORAGE', '03', 1, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12631, 'B03-01-04-01', 'STORAGE', '03', 1, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12632, 'B03-01-04-02', 'STORAGE', '03', 1, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12633, 'B03-01-04-03', 'STORAGE', '03', 1, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12634, 'B03-01-04-04', 'STORAGE', '03', 1, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12635, 'B03-01-05-01', 'STORAGE', '03', 1, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12636, 'B03-01-05-02', 'STORAGE', '03', 1, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12637, 'B03-01-05-03', 'STORAGE', '03', 1, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12638, 'B03-01-05-04', 'STORAGE', '03', 1, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12639, 'B03-01-06-01', 'STORAGE', '03', 1, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12640, 'B03-01-06-02', 'STORAGE', '03', 1, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12641, 'B03-01-06-03', 'STORAGE', '03', 1, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12642, 'B03-01-06-04', 'STORAGE', '03', 1, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12643, 'B03-01-07-01', 'STORAGE', '03', 1, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12644, 'B03-01-07-02', 'STORAGE', '03', 1, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12645, 'B03-01-07-03', 'STORAGE', '03', 1, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12646, 'B03-01-07-04', 'STORAGE', '03', 1, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12647, 'B03-01-08-01', 'STORAGE', '03', 1, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12648, 'B03-01-08-02', 'STORAGE', '03', 1, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12649, 'B03-01-08-03', 'STORAGE', '03', 1, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12650, 'B03-01-08-04', 'STORAGE', '03', 1, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12651, 'B03-01-09-01', 'STORAGE', '03', 1, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12652, 'B03-01-09-02', 'STORAGE', '03', 1, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12653, 'B03-01-09-03', 'STORAGE', '03', 1, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12654, 'B03-01-09-04', 'STORAGE', '03', 1, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12655, 'B03-01-10-01', 'STORAGE', '03', 1, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12656, 'B03-01-10-02', 'STORAGE', '03', 1, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12657, 'B03-01-10-03', 'STORAGE', '03', 1, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12658, 'B03-01-10-04', 'STORAGE', '03', 1, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12659, 'B03-01-11-01', 'STORAGE', '03', 1, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12660, 'B03-01-11-02', 'STORAGE', '03', 1, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12661, 'B03-01-11-03', 'STORAGE', '03', 1, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12662, 'B03-01-11-04', 'STORAGE', '03', 1, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12663, 'B03-01-12-01', 'STORAGE', '03', 1, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12664, 'B03-01-12-02', 'STORAGE', '03', 1, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12665, 'B03-01-12-03', 'STORAGE', '03', 1, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12666, 'B03-01-12-04', 'STORAGE', '03', 1, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12667, 'B03-01-13-01', 'STORAGE', '03', 1, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12668, 'B03-01-13-02', 'STORAGE', '03', 1, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12669, 'B03-01-13-03', 'STORAGE', '03', 1, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12670, 'B03-01-13-04', 'STORAGE', '03', 1, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12671, 'B03-01-14-01', 'STORAGE', '03', 1, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12672, 'B03-01-14-02', 'STORAGE', '03', 1, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12673, 'B03-01-14-03', 'STORAGE', '03', 1, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12674, 'B03-01-14-04', 'STORAGE', '03', 1, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12675, 'B03-01-15-01', 'STORAGE', '03', 1, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12676, 'B03-01-15-02', 'STORAGE', '03', 1, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12677, 'B03-01-15-03', 'STORAGE', '03', 1, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12678, 'B03-01-15-04', 'STORAGE', '03', 1, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12679, 'B03-01-16-01', 'STORAGE', '03', 1, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12680, 'B03-01-16-02', 'STORAGE', '03', 1, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12681, 'B03-01-16-03', 'STORAGE', '03', 1, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12682, 'B03-01-16-04', 'STORAGE', '03', 1, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12683, 'B03-01-17-01', 'STORAGE', '03', 1, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12684, 'B03-01-17-02', 'STORAGE', '03', 1, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12685, 'B03-01-17-03', 'STORAGE', '03', 1, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12686, 'B03-01-17-04', 'STORAGE', '03', 1, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12687, 'B03-01-18-01', 'STORAGE', '03', 1, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12688, 'B03-01-18-02', 'STORAGE', '03', 1, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12689, 'B03-01-18-03', 'STORAGE', '03', 1, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12690, 'B03-01-18-04', 'STORAGE', '03', 1, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12691, 'B03-01-19-01', 'STORAGE', '03', 1, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12692, 'B03-01-19-02', 'STORAGE', '03', 1, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12693, 'B03-01-19-03', 'STORAGE', '03', 1, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12694, 'B03-01-19-04', 'STORAGE', '03', 1, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12695, 'B03-01-20-01', 'STORAGE', '03', 1, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12696, 'B03-01-20-02', 'STORAGE', '03', 1, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12697, 'B03-01-20-03', 'STORAGE', '03', 1, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12698, 'B03-01-20-04', 'STORAGE', '03', 1, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12699, 'B03-01-21-01', 'STORAGE', '03', 1, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12700, 'B03-01-21-02', 'STORAGE', '03', 1, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12701, 'B03-01-21-03', 'STORAGE', '03', 1, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12702, 'B03-01-21-04', 'STORAGE', '03', 1, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12703, 'B03-01-22-01', 'STORAGE', '03', 1, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12704, 'B03-01-22-02', 'STORAGE', '03', 1, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12705, 'B03-01-22-03', 'STORAGE', '03', 1, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12706, 'B03-01-22-04', 'STORAGE', '03', 1, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12707, 'B03-01-23-01', 'STORAGE', '03', 1, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12708, 'B03-01-23-02', 'STORAGE', '03', 1, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12709, 'B03-01-23-03', 'STORAGE', '03', 1, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12710, 'B03-01-23-04', 'STORAGE', '03', 1, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12711, 'B03-01-24-01', 'STORAGE', '03', 1, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12712, 'B03-01-24-02', 'STORAGE', '03', 1, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12713, 'B03-01-24-03', 'STORAGE', '03', 1, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12714, 'B03-01-24-04', 'STORAGE', '03', 1, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12715, 'B03-01-25-01', 'STORAGE', '03', 1, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12716, 'B03-01-25-02', 'STORAGE', '03', 1, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12717, 'B03-01-25-03', 'STORAGE', '03', 1, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12718, 'B03-01-25-04', 'STORAGE', '03', 1, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12719, 'B03-01-26-01', 'STORAGE', '03', 1, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12720, 'B03-01-26-02', 'STORAGE', '03', 1, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12721, 'B03-01-26-03', 'STORAGE', '03', 1, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12722, 'B03-01-26-04', 'STORAGE', '03', 1, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12723, 'B03-01-27-01', 'STORAGE', '03', 1, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12724, 'B03-01-27-02', 'STORAGE', '03', 1, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12725, 'B03-01-27-03', 'STORAGE', '03', 1, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12726, 'B03-01-27-04', 'STORAGE', '03', 1, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12727, 'B03-01-28-01', 'STORAGE', '03', 1, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12728, 'B03-01-28-02', 'STORAGE', '03', 1, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12729, 'B03-01-28-03', 'STORAGE', '03', 1, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12730, 'B03-01-28-04', 'STORAGE', '03', 1, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12731, 'B03-01-29-01', 'STORAGE', '03', 1, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12732, 'B03-01-29-02', 'STORAGE', '03', 1, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12733, 'B03-01-29-03', 'STORAGE', '03', 1, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12734, 'B03-01-29-04', 'STORAGE', '03', 1, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12735, 'B03-01-30-01', 'DOCK', '03', 1, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12736, 'B03-01-30-02', 'STORAGE', '03', 1, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12737, 'B03-01-30-03', 'STORAGE', '03', 1, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12738, 'B03-01-30-04', 'STORAGE', '03', 1, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12739, 'B03-01-31-01', 'STORAGE', '03', 1, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12740, 'B03-01-31-02', 'STORAGE', '03', 1, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12741, 'B03-01-31-03', 'STORAGE', '03', 1, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12742, 'B03-01-31-04', 'STORAGE', '03', 1, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12743, 'B03-01-32-01', 'STORAGE', '03', 1, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12744, 'B03-01-32-02', 'STORAGE', '03', 1, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12745, 'B03-01-32-03', 'STORAGE', '03', 1, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12746, 'B03-01-32-04', 'STORAGE', '03', 1, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12747, 'B03-01-33-01', 'STORAGE', '03', 1, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12748, 'B03-01-33-02', 'STORAGE', '03', 1, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12749, 'B03-01-33-03', 'STORAGE', '03', 1, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12750, 'B03-01-33-04', 'STORAGE', '03', 1, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12759, 'OUT-001', 'OUTBOUND_BUFFER', '03', 2, 1, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12767, 'B03-02-03-01', 'STORAGE', '03', 2, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12768, 'B03-02-03-02', 'STORAGE', '03', 2, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12769, 'B03-02-03-03', 'STORAGE', '03', 2, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12770, 'B03-02-03-04', 'STORAGE', '03', 2, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12771, 'B03-02-04-01', 'STORAGE', '03', 2, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12772, 'B03-02-04-02', 'STORAGE', '03', 2, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12773, 'B03-02-04-03', 'STORAGE', '03', 2, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12774, 'B03-02-04-04', 'STORAGE', '03', 2, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12775, 'B03-02-05-01', 'STORAGE', '03', 2, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12776, 'B03-02-05-02', 'STORAGE', '03', 2, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12777, 'B03-02-05-03', 'STORAGE', '03', 2, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12778, 'B03-02-05-04', 'STORAGE', '03', 2, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12779, 'B03-02-06-01', 'STORAGE', '03', 2, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12780, 'B03-02-06-02', 'STORAGE', '03', 2, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12781, 'B03-02-06-03', 'STORAGE', '03', 2, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12782, 'B03-02-06-04', 'STORAGE', '03', 2, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12783, 'B03-02-07-01', 'STORAGE', '03', 2, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12784, 'B03-02-07-02', 'STORAGE', '03', 2, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12785, 'B03-02-07-03', 'STORAGE', '03', 2, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12786, 'B03-02-07-04', 'STORAGE', '03', 2, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12787, 'B03-02-08-01', 'STORAGE', '03', 2, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12788, 'B03-02-08-02', 'STORAGE', '03', 2, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12789, 'B03-02-08-03', 'STORAGE', '03', 2, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12790, 'B03-02-08-04', 'STORAGE', '03', 2, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12791, 'B03-02-09-01', 'STORAGE', '03', 2, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:19', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12792, 'B03-02-09-02', 'STORAGE', '03', 2, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12793, 'B03-02-09-03', 'STORAGE', '03', 2, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12794, 'B03-02-09-04', 'STORAGE', '03', 2, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12795, 'B03-02-10-01', 'STORAGE', '03', 2, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12796, 'B03-02-10-02', 'STORAGE', '03', 2, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12797, 'B03-02-10-03', 'STORAGE', '03', 2, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12798, 'B03-02-10-04', 'STORAGE', '03', 2, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12799, 'B03-02-11-01', 'STORAGE', '03', 2, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12800, 'B03-02-11-02', 'STORAGE', '03', 2, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12801, 'B03-02-11-03', 'STORAGE', '03', 2, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12802, 'B03-02-11-04', 'STORAGE', '03', 2, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12803, 'B03-02-12-01', 'STORAGE', '03', 2, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12804, 'B03-02-12-02', 'STORAGE', '03', 2, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12805, 'B03-02-12-03', 'STORAGE', '03', 2, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12806, 'B03-02-12-04', 'STORAGE', '03', 2, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12807, 'B03-02-13-01', 'STORAGE', '03', 2, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12808, 'B03-02-13-02', 'STORAGE', '03', 2, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12809, 'B03-02-13-03', 'STORAGE', '03', 2, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12810, 'B03-02-13-04', 'STORAGE', '03', 2, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12811, 'B03-02-14-01', 'STORAGE', '03', 2, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12812, 'B03-02-14-02', 'STORAGE', '03', 2, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12813, 'B03-02-14-03', 'STORAGE', '03', 2, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12814, 'B03-02-14-04', 'STORAGE', '03', 2, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12815, 'B03-02-15-01', 'STORAGE', '03', 2, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12816, 'B03-02-15-02', 'STORAGE', '03', 2, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12817, 'B03-02-15-03', 'STORAGE', '03', 2, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12818, 'B03-02-15-04', 'STORAGE', '03', 2, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12819, 'B03-02-16-01', 'STORAGE', '03', 2, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12820, 'B03-02-16-02', 'STORAGE', '03', 2, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12821, 'B03-02-16-03', 'STORAGE', '03', 2, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12822, 'B03-02-16-04', 'STORAGE', '03', 2, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12823, 'B03-02-17-01', 'STORAGE', '03', 2, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12824, 'B03-02-17-02', 'STORAGE', '03', 2, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12825, 'B03-02-17-03', 'STORAGE', '03', 2, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12826, 'B03-02-17-04', 'STORAGE', '03', 2, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12827, 'B03-02-18-01', 'STORAGE', '03', 2, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12828, 'B03-02-18-02', 'STORAGE', '03', 2, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12829, 'B03-02-18-03', 'STORAGE', '03', 2, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12830, 'B03-02-18-04', 'STORAGE', '03', 2, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12831, 'B03-02-19-01', 'STORAGE', '03', 2, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12832, 'B03-02-19-02', 'STORAGE', '03', 2, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12833, 'B03-02-19-03', 'STORAGE', '03', 2, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12834, 'B03-02-19-04', 'STORAGE', '03', 2, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12835, 'B03-02-20-01', 'STORAGE', '03', 2, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12836, 'B03-02-20-02', 'STORAGE', '03', 2, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12837, 'B03-02-20-03', 'STORAGE', '03', 2, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12838, 'B03-02-20-04', 'STORAGE', '03', 2, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12839, 'B03-02-21-01', 'STORAGE', '03', 2, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12840, 'B03-02-21-02', 'STORAGE', '03', 2, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12841, 'B03-02-21-03', 'STORAGE', '03', 2, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12842, 'B03-02-21-04', 'STORAGE', '03', 2, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12843, 'B03-02-22-01', 'STORAGE', '03', 2, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12844, 'B03-02-22-02', 'STORAGE', '03', 2, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12845, 'B03-02-22-03', 'STORAGE', '03', 2, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12846, 'B03-02-22-04', 'STORAGE', '03', 2, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12847, 'B03-02-23-01', 'STORAGE', '03', 2, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12848, 'B03-02-23-02', 'STORAGE', '03', 2, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12849, 'B03-02-23-03', 'STORAGE', '03', 2, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12850, 'B03-02-23-04', 'STORAGE', '03', 2, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12851, 'B03-02-24-01', 'STORAGE', '03', 2, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12852, 'B03-02-24-02', 'STORAGE', '03', 2, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12853, 'B03-02-24-03', 'STORAGE', '03', 2, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12854, 'B03-02-24-04', 'STORAGE', '03', 2, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12855, 'B03-02-25-01', 'STORAGE', '03', 2, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12856, 'B03-02-25-02', 'STORAGE', '03', 2, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12857, 'B03-02-25-03', 'STORAGE', '03', 2, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12858, 'B03-02-25-04', 'STORAGE', '03', 2, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12859, 'B03-02-26-01', 'STORAGE', '03', 2, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12860, 'B03-02-26-02', 'STORAGE', '03', 2, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12861, 'B03-02-26-03', 'STORAGE', '03', 2, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12862, 'B03-02-26-04', 'STORAGE', '03', 2, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12863, 'B03-02-27-01', 'STORAGE', '03', 2, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12864, 'B03-02-27-02', 'STORAGE', '03', 2, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12865, 'B03-02-27-03', 'STORAGE', '03', 2, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12866, 'B03-02-27-04', 'STORAGE', '03', 2, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12867, 'B03-02-28-01', 'STORAGE', '03', 2, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12868, 'B03-02-28-02', 'STORAGE', '03', 2, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12869, 'B03-02-28-03', 'STORAGE', '03', 2, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12870, 'B03-02-28-04', 'STORAGE', '03', 2, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12871, 'B03-02-29-01', 'STORAGE', '03', 2, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12872, 'B03-02-29-02', 'STORAGE', '03', 2, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12873, 'B03-02-29-03', 'STORAGE', '03', 2, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12874, 'B03-02-29-04', 'STORAGE', '03', 2, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12875, 'B03-02-30-01', 'DOCK', '03', 2, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12876, 'B03-02-30-02', 'STORAGE', '03', 2, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12877, 'B03-02-30-03', 'STORAGE', '03', 2, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12878, 'B03-02-30-04', 'STORAGE', '03', 2, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12879, 'B03-02-31-01', 'STORAGE', '03', 2, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12880, 'B03-02-31-02', 'STORAGE', '03', 2, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12881, 'B03-02-31-03', 'STORAGE', '03', 2, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12882, 'B03-02-31-04', 'STORAGE', '03', 2, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12883, 'B03-02-32-01', 'STORAGE', '03', 2, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12884, 'B03-02-32-02', 'STORAGE', '03', 2, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12885, 'B03-02-32-03', 'STORAGE', '03', 2, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12886, 'B03-02-32-04', 'STORAGE', '03', 2, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12887, 'B03-02-33-01', 'STORAGE', '03', 2, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12888, 'B03-02-33-02', 'STORAGE', '03', 2, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12889, 'B03-02-33-03', 'STORAGE', '03', 2, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12890, 'B03-02-33-04', 'STORAGE', '03', 2, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12895, 'OUT-003', 'OUTBOUND_BUFFER', '03', 2, 35, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12899, 'OUT-002', 'OUTBOUND_BUFFER', '04', 1, 1, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12907, 'B04-01-03-01', 'STORAGE', '04', 1, 3, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12908, 'B04-01-03-02', 'STORAGE', '04', 1, 3, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12909, 'B04-01-03-03', 'STORAGE', '04', 1, 3, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12910, 'B04-01-03-04', 'STORAGE', '04', 1, 3, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12911, 'B04-01-04-01', 'STORAGE', '04', 1, 4, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12912, 'B04-01-04-02', 'STORAGE', '04', 1, 4, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12913, 'B04-01-04-03', 'STORAGE', '04', 1, 4, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12914, 'B04-01-04-04', 'STORAGE', '04', 1, 4, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12915, 'B04-01-05-01', 'STORAGE', '04', 1, 5, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12916, 'B04-01-05-02', 'STORAGE', '04', 1, 5, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12917, 'B04-01-05-03', 'STORAGE', '04', 1, 5, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12918, 'B04-01-05-04', 'STORAGE', '04', 1, 5, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12919, 'B04-01-06-01', 'STORAGE', '04', 1, 6, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12920, 'B04-01-06-02', 'STORAGE', '04', 1, 6, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12921, 'B04-01-06-03', 'STORAGE', '04', 1, 6, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12922, 'B04-01-06-04', 'STORAGE', '04', 1, 6, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12923, 'B04-01-07-01', 'STORAGE', '04', 1, 7, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12924, 'B04-01-07-02', 'STORAGE', '04', 1, 7, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12925, 'B04-01-07-03', 'STORAGE', '04', 1, 7, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12926, 'B04-01-07-04', 'STORAGE', '04', 1, 7, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12927, 'B04-01-08-01', 'STORAGE', '04', 1, 8, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12928, 'B04-01-08-02', 'STORAGE', '04', 1, 8, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12929, 'B04-01-08-03', 'STORAGE', '04', 1, 8, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12930, 'B04-01-08-04', 'STORAGE', '04', 1, 8, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12931, 'B04-01-09-01', 'STORAGE', '04', 1, 9, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12932, 'B04-01-09-02', 'STORAGE', '04', 1, 9, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12933, 'B04-01-09-03', 'STORAGE', '04', 1, 9, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12934, 'B04-01-09-04', 'STORAGE', '04', 1, 9, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12935, 'B04-01-10-01', 'STORAGE', '04', 1, 10, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12936, 'B04-01-10-02', 'STORAGE', '04', 1, 10, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12937, 'B04-01-10-03', 'STORAGE', '04', 1, 10, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12938, 'B04-01-10-04', 'STORAGE', '04', 1, 10, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12939, 'B04-01-11-01', 'STORAGE', '04', 1, 11, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12940, 'B04-01-11-02', 'STORAGE', '04', 1, 11, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12941, 'B04-01-11-03', 'STORAGE', '04', 1, 11, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12942, 'B04-01-11-04', 'STORAGE', '04', 1, 11, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12943, 'B04-01-12-01', 'STORAGE', '04', 1, 12, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12944, 'B04-01-12-02', 'STORAGE', '04', 1, 12, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12945, 'B04-01-12-03', 'STORAGE', '04', 1, 12, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12946, 'B04-01-12-04', 'STORAGE', '04', 1, 12, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12947, 'B04-01-13-01', 'STORAGE', '04', 1, 13, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12948, 'B04-01-13-02', 'STORAGE', '04', 1, 13, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12949, 'B04-01-13-03', 'STORAGE', '04', 1, 13, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12950, 'B04-01-13-04', 'STORAGE', '04', 1, 13, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12951, 'B04-01-14-01', 'STORAGE', '04', 1, 14, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12952, 'B04-01-14-02', 'STORAGE', '04', 1, 14, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12953, 'B04-01-14-03', 'STORAGE', '04', 1, 14, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12954, 'B04-01-14-04', 'STORAGE', '04', 1, 14, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12955, 'B04-01-15-01', 'STORAGE', '04', 1, 15, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12956, 'B04-01-15-02', 'STORAGE', '04', 1, 15, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12957, 'B04-01-15-03', 'STORAGE', '04', 1, 15, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12958, 'B04-01-15-04', 'STORAGE', '04', 1, 15, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12959, 'B04-01-16-01', 'STORAGE', '04', 1, 16, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12960, 'B04-01-16-02', 'STORAGE', '04', 1, 16, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12961, 'B04-01-16-03', 'STORAGE', '04', 1, 16, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12962, 'B04-01-16-04', 'STORAGE', '04', 1, 16, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12963, 'B04-01-17-01', 'STORAGE', '04', 1, 17, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12964, 'B04-01-17-02', 'STORAGE', '04', 1, 17, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12965, 'B04-01-17-03', 'STORAGE', '04', 1, 17, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12966, 'B04-01-17-04', 'STORAGE', '04', 1, 17, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12967, 'B04-01-18-01', 'STORAGE', '04', 1, 18, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12968, 'B04-01-18-02', 'STORAGE', '04', 1, 18, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12969, 'B04-01-18-03', 'STORAGE', '04', 1, 18, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12970, 'B04-01-18-04', 'STORAGE', '04', 1, 18, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12971, 'B04-01-19-01', 'STORAGE', '04', 1, 19, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12972, 'B04-01-19-02', 'STORAGE', '04', 1, 19, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12973, 'B04-01-19-03', 'STORAGE', '04', 1, 19, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12974, 'B04-01-19-04', 'STORAGE', '04', 1, 19, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12975, 'B04-01-20-01', 'STORAGE', '04', 1, 20, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12976, 'B04-01-20-02', 'STORAGE', '04', 1, 20, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12977, 'B04-01-20-03', 'STORAGE', '04', 1, 20, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12978, 'B04-01-20-04', 'STORAGE', '04', 1, 20, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12979, 'B04-01-21-01', 'STORAGE', '04', 1, 21, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12980, 'B04-01-21-02', 'STORAGE', '04', 1, 21, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12981, 'B04-01-21-03', 'STORAGE', '04', 1, 21, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12982, 'B04-01-21-04', 'STORAGE', '04', 1, 21, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12983, 'B04-01-22-01', 'STORAGE', '04', 1, 22, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12984, 'B04-01-22-02', 'STORAGE', '04', 1, 22, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12985, 'B04-01-22-03', 'STORAGE', '04', 1, 22, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12986, 'B04-01-22-04', 'STORAGE', '04', 1, 22, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12987, 'B04-01-23-01', 'STORAGE', '04', 1, 23, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12988, 'B04-01-23-02', 'STORAGE', '04', 1, 23, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12989, 'B04-01-23-03', 'STORAGE', '04', 1, 23, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12990, 'B04-01-23-04', 'STORAGE', '04', 1, 23, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12991, 'B04-01-24-01', 'STORAGE', '04', 1, 24, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12992, 'B04-01-24-02', 'STORAGE', '04', 1, 24, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12993, 'B04-01-24-03', 'STORAGE', '04', 1, 24, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12994, 'B04-01-24-04', 'STORAGE', '04', 1, 24, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12995, 'B04-01-25-01', 'STORAGE', '04', 1, 25, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12996, 'B04-01-25-02', 'STORAGE', '04', 1, 25, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12997, 'B04-01-25-03', 'STORAGE', '04', 1, 25, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12998, 'B04-01-25-04', 'STORAGE', '04', 1, 25, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (12999, 'B04-01-26-01', 'STORAGE', '04', 1, 26, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13000, 'B04-01-26-02', 'STORAGE', '04', 1, 26, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13001, 'B04-01-26-03', 'STORAGE', '04', 1, 26, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13002, 'B04-01-26-04', 'STORAGE', '04', 1, 26, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13003, 'B04-01-27-01', 'STORAGE', '04', 1, 27, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13004, 'B04-01-27-02', 'STORAGE', '04', 1, 27, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13005, 'B04-01-27-03', 'STORAGE', '04', 1, 27, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13006, 'B04-01-27-04', 'STORAGE', '04', 1, 27, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13007, 'B04-01-28-01', 'STORAGE', '04', 1, 28, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13008, 'B04-01-28-02', 'STORAGE', '04', 1, 28, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13009, 'B04-01-28-03', 'STORAGE', '04', 1, 28, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13010, 'B04-01-28-04', 'STORAGE', '04', 1, 28, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13011, 'B04-01-29-01', 'STORAGE', '04', 1, 29, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13012, 'B04-01-29-02', 'STORAGE', '04', 1, 29, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13013, 'B04-01-29-03', 'STORAGE', '04', 1, 29, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13014, 'B04-01-29-04', 'STORAGE', '04', 1, 29, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13015, 'B04-01-30-01', 'DOCK', '04', 1, 30, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13016, 'B04-01-30-02', 'STORAGE', '04', 1, 30, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13017, 'B04-01-30-03', 'STORAGE', '04', 1, 30, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13018, 'B04-01-30-04', 'STORAGE', '04', 1, 30, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13019, 'B04-01-31-01', 'STORAGE', '04', 1, 31, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13020, 'B04-01-31-02', 'STORAGE', '04', 1, 31, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13021, 'B04-01-31-03', 'STORAGE', '04', 1, 31, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13022, 'B04-01-31-04', 'STORAGE', '04', 1, 31, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13023, 'B04-01-32-01', 'ABNORMAL_AREA', '04', 1, 32, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13024, 'B04-01-32-02', 'STORAGE', '04', 1, 32, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13025, 'B04-01-32-03', 'STORAGE', '04', 1, 32, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13026, 'B04-01-32-04', 'STORAGE', '04', 1, 32, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13027, 'B04-01-33-01', 'ABNORMAL_AREA', '04', 1, 33, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13028, 'B04-01-33-02', 'STORAGE', '04', 1, 33, 2, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13029, 'B04-01-33-03', 'STORAGE', '04', 1, 33, 3, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13030, 'B04-01-33-04', 'STORAGE', '04', 1, 33, 4, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:19', NULL, 'xucong');
+INSERT INTO `t_location` VALUES (13035, 'OUT-004', 'OUTBOUND_BUFFER', '04', 1, 35, 1, 'FREE', NULL, 0, NULL, NULL, '2026-10-28 20:40:20', '2026-11-26 17:07:20', NULL, 'xucong');
+
+-- ----------------------------
+-- Table structure for t_location_code_mapping
+-- ----------------------------
+DROP TABLE IF EXISTS `t_location_code_mapping`;
+CREATE TABLE `t_location_code_mapping`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `system_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '外部系统类型: WMS / RCS',
+  `external_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '外部系统库位编码 / 点位编码',
+  `location_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT 'WCS 内部库位编码(t_location.location_code)',
+  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT '是否启用: 1启用 0停用',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
+  `create_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_system_external`(`system_type`, `external_code`) USING BTREE,
+  INDEX `idx_system_location`(`system_type`, `location_code`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '库位编码映射表(外部WMS/RCS ↔ 内部库位)' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_location_code_mapping
+-- ----------------------------
 
 -- ----------------------------
 -- Table structure for t_location_lock
@@ -1177,11 +1345,14 @@ CREATE TABLE `t_plc_alarm_record`  (
   INDEX `idx_status`(`alarm_status`) USING BTREE,
   INDEX `idx_rule_device`(`rule_code`, `device_code`) USING BTREE,
   INDEX `idx_create_time`(`create_time`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC告警记录表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 4 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC告警记录表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_alarm_record
 -- ----------------------------
+INSERT INTO `t_plc_alarm_record` VALUES (1, 'DEVICE_OFFLINE', 'SIM-PLC-01', NULL, 'CRITICAL', 'DEVICE_OFFLINE', 'CLOSED', '【设备离线】SIM-PLC-01 连续 10 次读取失败，已停止采集：心跳读取 ready 失败: S7读取失败: PLC 连接失败: SIM-PLC-01 -> java.net.ConnectException: Connection refused: getsockopt', '{}', '{}', NULL, NULL, NULL, '2026-11-26 13:47:35', '2026-11-26 13:44:43', '2026-11-26 13:44:43', 'system', 'system');
+INSERT INTO `t_plc_alarm_record` VALUES (2, 'DEVICE_OFFLINE', 'SIM-PLC-01', NULL, 'CRITICAL', 'DEVICE_OFFLINE', 'CLOSED', '【设备离线】SIM-PLC-01 连续 10 次读取失败，已停止采集：心跳读取 ready 失败: S7读取失败: PLC 连接失败: SIM-PLC-01 -> java.net.ConnectException: Connection refused: getsockopt', '{}', '{}', NULL, NULL, NULL, '2026-11-26 13:50:52', '2026-11-26 13:49:19', '2026-11-26 13:49:19', 'system', 'system');
+INSERT INTO `t_plc_alarm_record` VALUES (3, 'DEVICE_OFFLINE', 'SIM-PLC-01', NULL, 'CRITICAL', 'DEVICE_OFFLINE', 'CLOSED', '【设备离线】SIM-PLC-01 连续 10 次读取失败，已停止采集：心跳读取 ready 失败: S7读取失败: PLC 连接失败: SIM-PLC-01 -> java.net.ConnectException: Connection refused: getsockopt', '{}', '{}', NULL, NULL, NULL, '2026-11-26 14:16:38', '2026-11-26 14:15:08', '2026-11-26 14:15:08', 'system', 'system');
 
 -- ----------------------------
 -- Table structure for t_plc_device
@@ -1242,13 +1413,15 @@ CREATE TABLE `t_plc_device_stats`  (
   UNIQUE INDEX `uk_device_date`(`device_code`, `stat_date`) USING BTREE,
   INDEX `idx_device_code`(`device_code`) USING BTREE,
   INDEX `idx_status`(`current_status`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 3 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备运行统计表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 5 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC设备运行统计表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_device_stats
 -- ----------------------------
 INSERT INTO `t_plc_device_stats` VALUES (1, 'SIM-PLC-01', '2026-11-07', 0, 0, 6394, 6394, 2, 2, NULL, NULL, 'ONLINE', '2026-11-07 08:42:51', '2026-11-07 08:42:51', NULL, NULL);
 INSERT INTO `t_plc_device_stats` VALUES (2, 'SIM-PLC-01', '2026-11-25', 0, 0, 7278, 7278, 0, 0, NULL, NULL, 'ONLINE', '2026-11-25 12:24:39', '2026-11-25 12:24:39', 'system', 'system');
+INSERT INTO `t_plc_device_stats` VALUES (3, 'SIM-PLC-01', '2026-11-26', 0, 0, 13474, 13474, 0, 0, NULL, NULL, 'ONLINE', '2026-11-26 15:40:55', '2026-11-26 18:11:19', 'system', 'system');
+INSERT INTO `t_plc_device_stats` VALUES (4, 'SIM-PLC-01', '2026-11-27', 0, 0, 210, 210, 0, 0, NULL, NULL, 'ONLINE', '2026-11-27 08:42:38', '2026-11-27 08:44:25', 'system', 'system');
 
 -- ----------------------------
 -- Table structure for t_plc_product
@@ -1475,8 +1648,8 @@ CREATE TABLE `t_plc_variable`  (
 -- ----------------------------
 -- Records of t_plc_variable
 -- ----------------------------
-INSERT INTO `t_plc_variable` VALUES (1, 'SIM-PLC-01', 'agvArrived', 'DB1.DBX0.0', 'BOOL', 'READ_WRITE', 0, 500, 0, 0, 'S3 信号等待验证源（方波自动翻转）', '2026-11-07 08:31:56', '2026-11-07 08:31:56', NULL, 'admin', NULL, NULL, NULL, NULL);
-INSERT INTO `t_plc_variable` VALUES (2, 'SIM-PLC-01', 'ready', 'DB1.DBX0.1', 'BOOL', 'READ', 0, 500, 0, 0, '常 true 就绪信号', '2026-11-07 08:31:56', '2026-11-07 08:31:56', NULL, 'admin', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (1, 'SIM-PLC-01', 'agvArrived', 'DB1.DBX0.0', 'BOOL', 'READ_WRITE', 1, 500, 0, 0, 'S3 信号等待验证源（方波自动翻转）', '2026-11-07 08:31:56', '2026-11-07 08:31:56', NULL, 'admin', NULL, NULL, NULL, NULL);
+INSERT INTO `t_plc_variable` VALUES (2, 'SIM-PLC-01', 'ready', 'DB1.DBX0.1', 'BOOL', 'READ', 1, 500, 0, 0, '常 true 就绪信号', '2026-11-07 08:31:56', '2026-11-07 08:31:56', NULL, 'admin', NULL, NULL, NULL, NULL);
 
 -- ----------------------------
 -- Table structure for t_plc_variable_record
@@ -1526,7 +1699,7 @@ CREATE TABLE `t_plc_variable_record_202611`  (
   `record_time` datetime(0) NOT NULL COMMENT '采集时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_dev_var_time`(`device_code`, `var_name`, `record_time`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 21 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量值历史记录(按月分表 t_plc_variable_record_YYYYMM)' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 39 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = 'PLC变量值历史记录(按月分表 t_plc_variable_record_YYYYMM)' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_plc_variable_record_202611
@@ -1551,6 +1724,24 @@ INSERT INTO `t_plc_variable_record_202611` VALUES (17, 'SIM-PLC-01', 'agvArrived
 INSERT INTO `t_plc_variable_record_202611` VALUES (18, 'SIM-PLC-01', 'ready', 'true', '2026-11-25 12:24:40');
 INSERT INTO `t_plc_variable_record_202611` VALUES (19, 'SIM-PLC-01', 'ready', 'true', '2026-11-25 12:25:03');
 INSERT INTO `t_plc_variable_record_202611` VALUES (20, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-25 12:25:03');
+INSERT INTO `t_plc_variable_record_202611` VALUES (21, 'SIM-PLC-01', 'agvArrived', 'false', '2026-11-26 15:40:55');
+INSERT INTO `t_plc_variable_record_202611` VALUES (22, 'SIM-PLC-01', 'ready', 'true', '2026-11-26 15:40:56');
+INSERT INTO `t_plc_variable_record_202611` VALUES (23, 'SIM-PLC-01', 'ready', 'true', '2026-11-26 16:10:24');
+INSERT INTO `t_plc_variable_record_202611` VALUES (24, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-26 16:10:24');
+INSERT INTO `t_plc_variable_record_202611` VALUES (25, 'SIM-PLC-01', 'ready', 'false', '2026-11-26 16:16:51');
+INSERT INTO `t_plc_variable_record_202611` VALUES (26, 'SIM-PLC-01', 'ready', 'true', '2026-11-26 16:16:52');
+INSERT INTO `t_plc_variable_record_202611` VALUES (27, 'SIM-PLC-01', 'ready', 'true', '2026-11-26 17:06:40');
+INSERT INTO `t_plc_variable_record_202611` VALUES (28, 'SIM-PLC-01', 'agvArrived', 'false', '2026-11-26 17:06:40');
+INSERT INTO `t_plc_variable_record_202611` VALUES (29, 'SIM-PLC-01', 'ready', 'true', '2026-11-26 17:14:53');
+INSERT INTO `t_plc_variable_record_202611` VALUES (30, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-26 17:14:53');
+INSERT INTO `t_plc_variable_record_202611` VALUES (31, 'SIM-PLC-01', 'ready', 'true', '2026-11-26 17:32:20');
+INSERT INTO `t_plc_variable_record_202611` VALUES (32, 'SIM-PLC-01', 'agvArrived', 'false', '2026-11-26 17:32:20');
+INSERT INTO `t_plc_variable_record_202611` VALUES (33, 'SIM-PLC-01', 'ready', 'true', '2026-11-26 17:56:45');
+INSERT INTO `t_plc_variable_record_202611` VALUES (34, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-26 17:56:45');
+INSERT INTO `t_plc_variable_record_202611` VALUES (35, 'SIM-PLC-01', 'ready', 'true', '2026-11-26 18:07:47');
+INSERT INTO `t_plc_variable_record_202611` VALUES (36, 'SIM-PLC-01', 'agvArrived', 'true', '2026-11-26 18:07:47');
+INSERT INTO `t_plc_variable_record_202611` VALUES (37, 'SIM-PLC-01', 'ready', 'true', '2026-11-27 08:42:38');
+INSERT INTO `t_plc_variable_record_202611` VALUES (38, 'SIM-PLC-01', 'agvArrived', 'false', '2026-11-27 08:42:38');
 
 -- ----------------------------
 -- Table structure for t_pooled_order
@@ -1599,6 +1790,10 @@ CREATE TABLE `t_rcs_instance`  (
   `callback_token` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '回调校验令牌（空=不校验来源，兼容存量；非空=入站回调必须携带）',
   `resume_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '恢复接收任务接口路径（出站，含 token 查询串；空=无需接收控制）',
   `pause_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '暂停接收任务接口路径（出站，含 token 查询串；空=无需接收控制）',
+  `extra_headers` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '出站自定义请求头（每行 key: value；空=仅默认头）',
+  `content_type` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '出站 Content-Type（空=application/json;charset=UTF-8）',
+  `callback_ip_whitelist` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '入站回调来源 IP 白名单（逗号分隔，支持前缀通配；空=不限制）',
+  `callback_response_body` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '入站回调响应体定制（空=默认 {\"code\":0,\"msg\":\"success\"}）',
   `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
   `sort_no` int(11) NOT NULL DEFAULT 0 COMMENT '排序权重',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
@@ -1612,9 +1807,7 @@ CREATE TABLE `t_rcs_instance`  (
 -- ----------------------------
 -- Records of t_rcs_instance
 -- ----------------------------
-INSERT INTO `t_rcs_instance`
-(`id`, `instance_key`, `instance_name`, `adapter`, `ip`, `port`, `add_order_url`, `cancel_order_url`, `timeout_ms`, `enabled`, `rcs_assign`, `callback_path`, `callback_token`, `resume_url`, `pause_url`, `remark`, `sort_no`, `create_by`, `update_by`, `create_time`, `update_time`)
-VALUES (1, 'default', '默认实例', 'legacy', 'localhost', 18888, '/external/order/add?token=z001', '/external/order/cancel?token=z001', 3000, 0, 1, NULL, NULL, NULL, NULL, '原 yml rcs.* 顶层配置迁移', 0, NULL, 'xucong', '2026-11-26 11:12:50', '2026-11-26 11:12:50');
+INSERT INTO `t_rcs_instance` VALUES (1, 'default', '默认实例', 'legacy', 'localhost', 18888, '/external/order/add?token=z001', '/external/order/cancel?token=z001', 3000, 1, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '原 yml rcs.* 顶层配置迁移', 0, NULL, 'xucong', '2026-11-26 11:12:50', '2026-11-26 18:06:19');
 
 -- ----------------------------
 -- Table structure for t_rcs_vehicle_class
@@ -1724,7 +1917,28 @@ CREATE TABLE `t_scene_config`  (
 -- ----------------------------
 -- Records of t_scene_config
 -- ----------------------------
-INSERT INTO `t_scene_config` VALUES (143, 'DIRECT_CARRY_NO_RACK', '直接搬运仓库（无移动支架）', '无移动支架：搬运AGV直达，源位搬走后不留空架，只有FREE/HAS_RACK_GOODS/LOCKED三种状态', 1, 0, 1, 1, 1, 1, 0, '[\"DirectCarryNoRackStrategy\"]', '[\"DirectCarryNoRackStrategy\"]', '[]', '[\"NormalMoveStrategy\"]', '[\"INBOUND\",\"OUTBOUND\",\"MOVE\"]', '{\"INBOUND\":[\"DirectCarryNoRackStrategy\"],\"OUTBOUND\":[\"DirectCarryNoRackStrategy\"],\"REPLENISH\":[],\"MOVE\":[\"NormalMoveStrategy\"]}', '', 1, 'SKIP', 1, 'NONE', 'ORIGIN', 0, 3, 30, 0, 300, 4, 30, 30000, 30000, 0, 600000, 0, '', 2, '{\"INBOUND\":{\"sourceZones\":[\"INBOUND_BUFFER\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}},\"OUTBOUND\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"OUTBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"出库\"}},\"REPLENISH\":{\"sourceZones\":[\"DOCK\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"INBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"DOCK\":\"跨区补空架\",\"OUTBOUND_BUFFER\":\"跨区补空架\"}},\"MOVE\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"移库\"}},\"RETURN\":{\"sourceZones\":[\"OUTBOUND_BUFFER\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"OUTBOUND_BUFFER\":\"退货回库\"}}}', '{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}', 'SINGLE_AISLE', '2026-10-30 09:44:48', '2026-11-25 11:32:44', NULL, 'admin');
+INSERT INTO `t_scene_config` VALUES (143, 'DIRECT_CARRY_NO_RACK', '直接搬运仓库（无移动支架）', '无移动支架：搬运AGV直达，源位搬走后不留空架，只有FREE/HAS_RACK_GOODS/LOCKED三种状态', 1, 0, 1, 1, 1, 1, 0, '[\"DirectCarryNoRackStrategy\"]', '[\"SignalLinkedOutbound\"]', '[]', '[\"NormalMoveStrategy\"]', '[\"INBOUND\",\"OUTBOUND\",\"MOVE\"]', '{\"INBOUND\":[\"DirectCarryNoRackStrategy\"],\"OUTBOUND\":[\"SignalLinkedOutbound\"],\"REPLENISH\":[],\"MOVE\":[\"NormalMoveStrategy\"]}', '', 1, 'SKIP', 1, 'NONE', 'HOLD', 0, 3, 30, 0, 300, 4, 30, 30000, 30000, 0, 600000, 0, '', 2, '{\"INBOUND\":{\"sourceZones\":[\"INBOUND_BUFFER\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}},\"OUTBOUND\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"OUTBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"出库\"}},\"REPLENISH\":{\"sourceZones\":[\"DOCK\",\"OUTBOUND_BUFFER\"],\"targetZones\":[\"INBOUND_BUFFER\"],\"sourceExpect\":\"HAS_RACK\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"DOCK\":\"跨区补空架\",\"OUTBOUND_BUFFER\":\"跨区补空架\"}},\"MOVE\":{\"sourceZones\":[\"STORAGE\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"STORAGE\":\"移库\"}},\"RETURN\":{\"sourceZones\":[\"OUTBOUND_BUFFER\"],\"targetZones\":[\"STORAGE\"],\"sourceExpect\":\"HAS_RACK_GOODS\",\"targetExpect\":\"FREE\",\"taskLabels\":{\"OUTBOUND_BUFFER\":\"退货回库\"}}}', '{\"INBOUND_BUFFER\":\"入库\",\"OUTBOUND_BUFFER\":\"余料回库\"}', 'SINGLE_AISLE', '2026-10-30 09:44:48', '2026-11-26 16:00:18', NULL, 'admin');
+
+-- ----------------------------
+-- Table structure for t_sys_config
+-- ----------------------------
+DROP TABLE IF EXISTS `t_sys_config`;
+CREATE TABLE `t_sys_config`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `config_key` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '配置键（唯一，如 rcs.global.enabled）',
+  `config_value` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '配置值',
+  `remark` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '备注',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  `create_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_config_key`(`config_key`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '系统运行时配置（热切换全局开关）' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_sys_config
+-- ----------------------------
 
 -- ----------------------------
 -- Table structure for t_sys_user
@@ -1780,11 +1994,22 @@ CREATE TABLE `t_task_exception`  (
   INDEX `idx_exc_status`(`status`) USING BTREE,
   INDEX `idx_exc_type`(`type`) USING BTREE,
   INDEX `idx_exc_create_time`(`create_time`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务异常单' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 12 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务异常单' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_task_exception
 -- ----------------------------
+INSERT INTO `t_task_exception` VALUES (1, 'EXC20261126154200409000', 'SYS-28CB6177', 2, 'STEP_2125857293756141568', 'TIMEOUT', 'OUT-001', 'OUT-001', 'OUT-001', '信号等待超时(PT1M): SIM-PLC-01/agvArrived expect=1[未满足]，已挂起待人工处理', 'CLOSED', 'close', 'admin', '2026-11-26 15:49:30', '2026-11-26 15:42:00', '2026-11-26 15:42:00', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (2, 'EXC20261126155052297001', 'SYS-28CB6177', 2, 'STEP_2125859566116802560', 'TIMEOUT', 'OUT-001', 'OUT-001', 'OUT-001', '信号等待超时(PT1M): SIM-PLC-01/agvArrived expect=1[未满足]，已挂起待人工处理', 'CLOSED', 'close', 'admin', '2026-11-26 15:58:05', '2026-11-26 15:50:52', '2026-11-26 15:50:52', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (3, 'EXC20261126155925992002', 'SYS-28CB6177', 2, 'STEP_2125861609250361344', 'TIMEOUT', 'OUT-001', 'OUT-001', 'OUT-001', '信号等待超时(PT1M): SIM-PLC-01/agvArrived expect=1[未满足]，已挂起待人工处理', 'RESOLVED', 'resume', 'admin', '2026-11-26 16:00:29', '2026-11-26 15:59:26', '2026-11-26 15:59:26', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (4, 'EXC20261126160155601003', 'SYS-28CB6177', 2, 'STEP_2125862240698634240', 'TIMEOUT', 'OUT-001', 'OUT-001', 'OUT-001', '信号等待超时(PT1M): SIM-PLC-01/agvArrived expect=1[未满足]，已挂起待人工处理', 'CLOSED', 'close', 'admin', '2026-11-26 16:03:04', '2026-11-26 16:01:56', '2026-11-26 16:01:56', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (5, 'EXC20261126160426271004', 'SYS-28CB6177', 2, 'STEP_2125862806279557120', 'TIMEOUT', 'OUT-001', 'OUT-001', 'OUT-001', '信号等待超时(PT1M): SIM-PLC-01/agvArrived expect=1[未满足]，已挂起待人工处理', 'CLOSED', 'close', 'admin', '2026-11-26 16:08:13', '2026-11-26 16:04:26', '2026-11-26 16:04:26', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (6, 'EXC20261126161111727000', 'SYS-BBE1D737', 1, 'STEP_2125864892060798976', 'STEP_FAIL', 'OUT-002', 'B02-01-12-01', 'OUT-002', 'RCS回调已取消: status=5', 'CLOSED', 'batch_close', 'admin', '2026-11-26 16:16:25', '2026-11-26 16:11:12', '2026-11-26 16:11:12', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (7, 'EXC20261126161123849001', 'SYS-5FB20D54', 1, 'STEP_2125864899405025280', 'STEP_FAIL', 'OUT-003', 'B01-02-24-01', 'OUT-003', 'RCS回调异常: status=6', 'CLOSED', 'batch_close', 'admin', '2026-11-26 16:16:25', '2026-11-26 16:11:24', '2026-11-26 16:11:24', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (8, 'EXC20261126161639509002', 'SYS-BBE1D737', 1, 'STEP_2125866268530708480', 'STEP_FAIL', 'OUT-002', 'B02-01-12-01', 'OUT-002', 'RCS回调已取消: status=5', 'RESOLVED', 'localize', 'admin', '2026-11-26 16:22:49', '2026-11-26 16:16:40', '2026-11-26 16:16:40', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (9, 'EXC20261126162830402003', 'SYS-DF09D544', 1, 'STEP_2125869239364620288', 'STEP_FAIL', 'B03-02-15-01', 'OUT-002', 'B03-02-15-01', 'RCS回调异常: status=6', 'CLOSED', 'batch_close', 'admin', '2026-11-26 16:28:49', '2026-11-26 16:28:30', '2026-11-26 16:28:30', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (10, 'EXC20261126162830683004', 'SYS-20115935', 1, 'STEP_2125869249657442304', 'STEP_FAIL', 'B02-01-27-01', 'OUT-003', 'B02-01-27-01', 'RCS回调已取消: status=5', 'RESOLVED', 'localize', 'admin', '2026-11-26 16:28:40', '2026-11-26 16:28:31', '2026-11-26 16:28:31', 'system', 'system');
+INSERT INTO `t_task_exception` VALUES (11, 'EXC20261126162841927005', 'SYS-A8D3EC6D', 1, 'STEP_2125869224260931584', 'STEP_FAIL', 'B01-02-06-01', 'OUT-001', 'B01-02-06-01', 'RCS回调异常: status=6', 'CLOSED', 'batch_close', 'admin', '2026-11-26 16:28:49', '2026-11-26 16:28:42', '2026-11-26 16:28:42', 'system', 'system');
 
 -- ----------------------------
 -- Table structure for t_task_plan
@@ -1810,7 +2035,7 @@ CREATE TABLE `t_task_plan`  (
   INDEX `idx_create_time`(`create_time`) USING BTREE,
   INDEX `idx_source`(`source`) USING BTREE,
   INDEX `idx_task_type_status`(`task_type`, `status`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 37 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务计划表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 52 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务计划表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_task_plan
@@ -1842,6 +2067,21 @@ INSERT INTO `t_task_plan` VALUES (33, 'SYS-E7BBD7F9', '退货回库(直接搬运
 INSERT INTO `t_task_plan` VALUES (34, 'SYS-55A5B8A7', '退货回库(直接搬运)', 1, 1, 'DONE', 'OUT-003', 'B02-01-13-01', 'SYSTEM', '2026-11-25 10:54:30', '2026-11-25 10:54:40', 'admin', 'system');
 INSERT INTO `t_task_plan` VALUES (35, 'SYS-EAF792E5', '退货回库(直接搬运)', 1, 1, 'DONE', 'OUT-003', 'B01-02-25-01', 'SYSTEM', '2026-11-25 11:01:48', '2026-11-25 11:01:58', 'admin', 'system');
 INSERT INTO `t_task_plan` VALUES (36, 'SYS-0AB25B3B', '退货回库(直接搬运)', 1, 1, 'DONE', 'OUT-004', 'B01-02-03-01', 'SYSTEM', '2026-11-25 11:01:57', '2026-11-25 11:02:07', 'admin', 'system');
+INSERT INTO `t_task_plan` VALUES (37, 'SYS-593AEEE7', '出库(直接搬运)', 1, 1, 'DONE', 'B02-01-12-01', 'OUT-001', 'SYSTEM', '2026-11-26 14:12:47', '2026-11-26 14:12:57', 'xucong', 'system');
+INSERT INTO `t_task_plan` VALUES (38, 'SYS-95D30A3C', '余料回库(直接搬运)', 1, 1, 'DONE', 'OUT-001', 'B02-01-10-01', 'SYSTEM', '2026-11-26 14:13:38', '2026-11-26 14:14:14', 'xucong', 'xucong');
+INSERT INTO `t_task_plan` VALUES (39, 'SYS-9CCE13D6', '出库(直接搬运)', 1, 1, 'DONE', 'B02-01-10-01', 'OUT-001', 'SYSTEM', '2026-11-26 14:14:18', '2026-11-26 14:17:26', 'xucong', 'xucong');
+INSERT INTO `t_task_plan` VALUES (40, 'SYS-3F4236D1', '移库', 0, 1, 'CANCELLED', 'B02-02-14-01', 'B02-02-26-01', 'SYSTEM', '2026-11-26 14:15:32', '2026-11-26 14:17:21', 'xucong', 'xucong');
+INSERT INTO `t_task_plan` VALUES (41, 'SYS-7CC99E0D', '移库', 1, 1, 'DONE', 'B02-02-20-01', 'B02-02-23-01', 'SYSTEM', '2026-11-26 14:16:57', '2026-11-26 14:17:00', 'xucong', 'system');
+INSERT INTO `t_task_plan` VALUES (42, 'SYS-A597A5B1', '出库(直接搬运)', 1, 1, 'DONE', 'B02-02-14-01', 'OUT-002', 'SYSTEM', '2026-11-26 14:17:32', '2026-11-26 14:17:42', 'xucong', 'system');
+INSERT INTO `t_task_plan` VALUES (43, 'SYS-FBE79A4F', '点对点搬运(带货)', 1, 1, 'DONE', 'B02-02-23-01', 'B01-02-20-01', 'SYSTEM', '2026-11-26 14:51:45', '2026-11-26 14:51:47', 'xucong', 'system');
+INSERT INTO `t_task_plan` VALUES (44, 'SYS-F192A8A3', '出库(直接搬运)', 1, 1, 'DONE', 'B01-02-20-01', 'OUT-003', 'SYSTEM', '2026-11-26 15:40:20', '2026-11-26 15:40:30', 'xucong', 'system');
+INSERT INTO `t_task_plan` VALUES (45, 'SYS-28CB6177', '出库(直接搬运)(信号联动)', 3, 3, 'DONE', 'B01-02-09-01', 'OUT-001', 'SYSTEM', '2026-11-26 15:40:50', '2026-11-26 16:10:22', 'xucong', 'system');
+INSERT INTO `t_task_plan` VALUES (46, 'SYS-2D061E30', '余料回库(直接搬运)', 1, 1, 'DONE', 'OUT-003', 'B01-02-24-01', 'SYSTEM', '2026-11-26 16:09:47', '2026-11-26 16:10:53', 'admin', 'system');
+INSERT INTO `t_task_plan` VALUES (47, 'SYS-BBE1D737', '出库(直接搬运)(信号联动)', 0, 3, 'FAILED', 'B02-01-12-01', 'OUT-002', 'SYSTEM', '2026-11-26 16:11:02', '2026-11-26 16:16:40', 'admin', 'system');
+INSERT INTO `t_task_plan` VALUES (48, 'SYS-5FB20D54', '出库(直接搬运)(信号联动)', 3, 3, 'DONE', 'B01-02-24-01', 'OUT-003', 'SYSTEM', '2026-11-26 16:11:03', '2026-11-26 16:16:51', 'admin', 'system');
+INSERT INTO `t_task_plan` VALUES (49, 'SYS-A8D3EC6D', '余料回库(直接搬运)', 1, 1, 'DONE', 'OUT-001', 'B01-02-06-01', 'SYSTEM', '2026-11-26 16:28:14', '2026-11-26 16:28:53', 'admin', 'system');
+INSERT INTO `t_task_plan` VALUES (50, 'SYS-DF09D544', '余料回库(直接搬运)', 1, 1, 'DONE', 'OUT-002', 'B03-02-15-01', 'SYSTEM', '2026-11-26 16:28:18', '2026-11-26 16:28:39', 'admin', 'system');
+INSERT INTO `t_task_plan` VALUES (51, 'SYS-20115935', '余料回库(直接搬运)', 0, 1, 'FAILED', 'OUT-003', 'B02-01-27-01', 'SYSTEM', '2026-11-26 16:28:21', '2026-11-26 16:28:31', 'admin', 'system');
 
 -- ----------------------------
 -- Table structure for t_task_step
@@ -1880,7 +2120,7 @@ CREATE TABLE `t_task_step`  (
   UNIQUE INDEX `uk_step_id`(`step_id`) USING BTREE,
   INDEX `idx_task_no`(`task_no`) USING BTREE,
   INDEX `idx_status`(`status`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 61 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务步骤表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 89 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务步骤表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_task_step
@@ -1930,6 +2170,27 @@ INSERT INTO `t_task_step` VALUES (57, 'STEP_2125400329955708928', 'SYS-E7BBD7F9'
 INSERT INTO `t_task_step` VALUES (58, 'STEP_2125422846560833536', 'SYS-55A5B8A7', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'OUT-003', 'B02-01-13-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125422846560833536', 'DONE', NULL, '2026-11-25 10:54:30', '2026-11-25 10:54:40', 'admin', 'system', '{\"batchNumber\":\"STEP_2125422846560833536\",\"type\":\"TRANSPORT\",\"sourceCode\":\"OUT-003\",\"targetCode\":\"B02-01-13-01\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '02', NULL, NULL);
 INSERT INTO `t_task_step` VALUES (59, 'STEP_2125424684228022272', 'SYS-EAF792E5', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'OUT-003', 'B01-02-25-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125424684228022272', 'DONE', NULL, '2026-11-25 11:01:48', '2026-11-25 11:01:58', 'admin', 'system', '{\"batchNumber\":\"STEP_2125424684228022272\",\"type\":\"TRANSPORT\",\"sourceCode\":\"OUT-003\",\"targetCode\":\"B01-02-25-01\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '01', NULL, NULL);
 INSERT INTO `t_task_step` VALUES (60, 'STEP_2125424723377655808', 'SYS-0AB25B3B', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'OUT-004', 'B01-02-03-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125424723377655808', 'DONE', NULL, '2026-11-25 11:01:57', '2026-11-25 11:02:07', 'admin', 'system', '{\"batchNumber\":\"STEP_2125424723377655808\",\"type\":\"TRANSPORT\",\"sourceCode\":\"OUT-004\",\"targetCode\":\"B01-02-03-01\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, NULL, NULL, NULL);
+INSERT INTO `t_task_step` VALUES (61, 'STEP_2125835133243232256', 'SYS-593AEEE7', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B02-01-12-01', 'OUT-001', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125835133243232256', 'DONE', NULL, '2026-11-26 14:12:47', '2026-11-26 14:12:57', 'xucong', 'system', '{\"batchNumber\":\"STEP_2125835133243232256\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B02-01-12-01\",\"targetCode\":\"OUT-001\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '02', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (62, 'STEP_2125835349908393984', 'SYS-95D30A3C', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'OUT-001', 'B02-01-10-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125835349908393984', 'DONE', NULL, '2026-11-26 14:13:38', '2026-11-26 14:14:14', 'xucong', 'xucong', '{\"batchNumber\":\"STEP_2125835349908393984\",\"type\":\"TRANSPORT\",\"sourceCode\":\"OUT-001\",\"targetCode\":\"B02-01-10-01\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '02', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (63, 'STEP_2125835518766878720', 'SYS-9CCE13D6', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B02-01-10-01', 'OUT-001', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125835518766878720', 'DONE', NULL, '2026-11-26 14:14:18', '2026-11-26 14:17:26', 'xucong', 'xucong', '{\"batchNumber\":\"STEP_2125835518766878720\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B02-01-10-01\",\"targetCode\":\"OUT-001\",\"robotTags\":\"1\"}', NULL, 4, NULL, 1, '02', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (64, 'STEP_2125835828944048128', 'SYS-3F4236D1', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B02-02-14-01', 'B02-02-26-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125835828944048128', 'CANCELLED', '任务已取消', '2026-11-26 14:15:32', '2026-11-26 14:17:21', 'xucong', 'xucong', '{\"batchNumber\":\"STEP_2125835828944048128\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B02-02-14-01\",\"targetCode\":\"B02-02-26-01\",\"robotTags\":\"1\"}', NULL, 0, NULL, 0, '02', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (65, 'STEP_2125836184306454528', 'SYS-7CC99E0D', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B02-02-20-01', 'B02-02-23-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125836184306454528', 'DONE', NULL, '2026-11-26 14:16:57', '2026-11-26 14:17:00', 'xucong', 'system', '{\"batchNumber\":\"STEP_2125836184306454528\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B02-02-20-01\",\"targetCode\":\"B02-02-23-01\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '02', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (66, 'STEP_2125836329551007744', 'SYS-A597A5B1', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B02-02-14-01', 'OUT-002', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125836329551007744', 'DONE', NULL, '2026-11-26 14:17:32', '2026-11-26 14:17:42', 'xucong', 'system', '{\"batchNumber\":\"STEP_2125836329551007744\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B02-02-14-01\",\"targetCode\":\"OUT-002\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '02', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (67, 'STEP_2125844939651813376', 'SYS-FBE79A4F', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B02-02-23-01', 'B01-02-20-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125844939651813376', 'DONE', NULL, '2026-11-26 14:51:45', '2026-11-26 14:51:47', 'xucong', 'system', '{\"batchNumber\":\"STEP_2125844939651813376\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B02-02-23-01\",\"targetCode\":\"B01-02-20-01\",\"robotId\":\"CARRY-01\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, NULL, 'CARRY-01', NULL);
+INSERT INTO `t_task_step` VALUES (68, 'STEP_2125857169680240640', 'SYS-F192A8A3', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B01-02-20-01', 'OUT-003', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125857169680240640', 'DONE', NULL, '2026-11-26 15:40:20', '2026-11-26 15:40:30', 'xucong', 'system', '{\"batchNumber\":\"STEP_2125857169680240640\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B01-02-20-01\",\"targetCode\":\"OUT-003\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '01', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (69, 'STEP_2125857293751947264', 'SYS-28CB6177', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B01-02-09-01', 'OUT-001', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125857293751947264', 'DONE', NULL, '2026-11-26 15:40:50', '2026-11-26 15:41:00', 'xucong', 'system', '{\"batchNumber\":\"STEP_2125857293751947264\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B01-02-09-01\",\"targetCode\":\"OUT-001\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '01', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (71, 'STEP_2125857293756141569', 'SYS-28CB6177', 3, 'SIGNAL_WRITE', '{\"device\":\"SIM-PLC-01\",\"tag\":\"ready\",\"value\":\"1\",\"pulseMs\":500,\"verify\":true}', NULL, 'OUT-001', 'OUT-001', NULL, NULL, NULL, NULL, NULL, 'DONE', NULL, '2026-11-26 15:40:50', '2026-11-26 16:10:22', 'xucong', 'system', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
+INSERT INTO `t_task_step` VALUES (76, 'STEP_2125864233546682368', 'SYS-28CB6177', 2, 'SIGNAL_WAIT', '{\"device\":\"SIM-PLC-01\",\"tag\":\"agvArrived\",\"expect\":\"1\",\"mode\":\"LEVEL\",\"fanout\":false,\"timeout\":\"PT1M\",\"onTimeout\":\"SUSPEND\"}', NULL, 'OUT-001', 'OUT-001', NULL, NULL, NULL, NULL, NULL, 'DONE', NULL, '2026-11-26 16:08:25', '2026-11-26 16:10:22', 'admin', 'system', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
+INSERT INTO `t_task_step` VALUES (78, 'STEP_2125864777778597888', 'SYS-2D061E30', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'OUT-003', 'B01-02-24-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125864777778597888', 'DONE', NULL, '2026-11-26 16:10:34', '2026-11-26 16:10:53', 'admin', 'system', '{\"batchNumber\":\"STEP_2125864777778597888\",\"type\":\"TRANSPORT\",\"sourceCode\":\"OUT-003\",\"targetCode\":\"B01-02-24-01\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '01', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (80, 'STEP_2125864892073381888', 'SYS-BBE1D737', 2, 'SIGNAL_WAIT', '{\"device\":\"SIM-PLC-01\",\"tag\":\"agvArrived\",\"expect\":\"1\",\"mode\":\"LEVEL\",\"fanout\":false,\"timeout\":\"PT1M\",\"onTimeout\":\"SUSPEND\"}', NULL, 'OUT-002', 'OUT-002', NULL, NULL, NULL, NULL, NULL, 'CANCELLED', '前置步骤 #1 已补偿，本步骤自动取消', '2026-11-26 16:11:02', '2026-11-26 16:22:49', 'admin', 'admin', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
+INSERT INTO `t_task_step` VALUES (81, 'STEP_2125864892073381889', 'SYS-BBE1D737', 3, 'SIGNAL_WRITE', '{\"device\":\"SIM-PLC-01\",\"tag\":\"ready\",\"value\":\"1\",\"pulseMs\":500,\"verify\":true}', NULL, 'OUT-002', 'OUT-002', NULL, NULL, NULL, NULL, NULL, 'CANCELLED', '前置步骤 #1 已补偿，本步骤自动取消', '2026-11-26 16:11:02', '2026-11-26 16:22:49', 'admin', 'admin', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
+INSERT INTO `t_task_step` VALUES (82, 'STEP_2125864899405025280', 'SYS-5FB20D54', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B01-02-24-01', 'OUT-003', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125864899405025280', 'DONE', 'RCS回调异常: status=6', '2026-11-26 16:11:03', '2026-11-26 16:11:33', 'admin', 'system', '{\"batchNumber\":\"STEP_2125864899405025280\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B01-02-24-01\",\"targetCode\":\"OUT-003\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '01', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (83, 'STEP_2125864899405025281', 'SYS-5FB20D54', 2, 'SIGNAL_WAIT', '{\"device\":\"SIM-PLC-01\",\"tag\":\"agvArrived\",\"expect\":\"1\",\"mode\":\"LEVEL\",\"fanout\":false,\"timeout\":\"PT1M\",\"onTimeout\":\"SUSPEND\"}', NULL, 'OUT-003', 'OUT-003', NULL, NULL, NULL, NULL, NULL, 'DONE', '门禁拒绝: 源位存在未关闭异常单: OUT-003', '2026-11-26 16:11:03', '2026-11-26 16:16:51', 'admin', 'system', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
+INSERT INTO `t_task_step` VALUES (84, 'STEP_2125864899405025282', 'SYS-5FB20D54', 3, 'SIGNAL_WRITE', '{\"device\":\"SIM-PLC-01\",\"tag\":\"ready\",\"value\":\"1\",\"pulseMs\":500,\"verify\":true}', NULL, 'OUT-003', 'OUT-003', NULL, NULL, NULL, NULL, NULL, 'DONE', NULL, '2026-11-26 16:11:03', '2026-11-26 16:16:51', 'admin', 'system', NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
+INSERT INTO `t_task_step` VALUES (85, 'STEP_2125866268530708480', 'SYS-BBE1D737', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'B02-01-12-01', 'OUT-002', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125866268530708480', 'COMPENSATED', 'RCS回调已取消: status=5', '2026-11-26 16:16:30', '2026-11-26 16:22:49', 'admin', 'admin', '{\"batchNumber\":\"STEP_2125866268530708480\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B02-01-12-01\",\"targetCode\":\"OUT-002\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 5, NULL, 1, '02', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (86, 'STEP_2125869224260931584', 'SYS-A8D3EC6D', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'OUT-001', 'B01-02-06-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125869224260931584', 'DONE', 'RCS回调异常: status=6', '2026-11-26 16:28:14', '2026-11-26 16:28:53', 'admin', 'system', '{\"batchNumber\":\"STEP_2125869224260931584\",\"type\":\"TRANSPORT\",\"sourceCode\":\"OUT-001\",\"targetCode\":\"B01-02-06-01\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '01', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (87, 'STEP_2125869239364620288', 'SYS-DF09D544', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'OUT-002', 'B03-02-15-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125869239364620288', 'DONE', 'RCS回调异常: status=6', '2026-11-26 16:28:18', '2026-11-26 16:28:39', 'admin', 'system', '{\"batchNumber\":\"STEP_2125869239364620288\",\"type\":\"TRANSPORT\",\"sourceCode\":\"OUT-002\",\"targetCode\":\"B03-02-15-01\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, '03', NULL, NULL);
+INSERT INTO `t_task_step` VALUES (88, 'STEP_2125869249657442304', 'SYS-20115935', 1, 'VEHICLE_MOVE', NULL, 'CARRY', 'OUT-003', 'B02-01-27-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2125869249657442304', 'COMPENSATED', 'RCS回调已取消: status=5', '2026-11-26 16:28:21', '2026-11-26 16:28:40', 'admin', 'admin', '{\"batchNumber\":\"STEP_2125869249657442304\",\"type\":\"TRANSPORT\",\"sourceCode\":\"OUT-003\",\"targetCode\":\"B02-01-27-01\",\"robotTags\":\"1\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 5, NULL, 1, '02', NULL, NULL);
 
 -- ----------------------------
 -- Table structure for t_wms_callback_retry
@@ -2127,56 +2388,3 @@ END
 delimiter ;
 
 SET FOREIGN_KEY_CHECKS = 1;
-
-
--- ----------------------------
--- Table structure for t_location_code_mapping (external WMS/RCS location code mapping)
--- ----------------------------
-DROP TABLE IF EXISTS `t_location_code_mapping`;
-CREATE TABLE `t_location_code_mapping` (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'ID',
-  `system_type` varchar(16) NOT NULL COMMENT 'External system: WMS / RCS',
-  `external_code` varchar(64) NOT NULL COMMENT 'External location code / point code',
-  `location_code` varchar(32) NOT NULL COMMENT 'Internal t_location.location_code',
-  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'Enabled: 1 yes 0 no',
-  `remark` varchar(255) DEFAULT NULL COMMENT 'Remark',
-  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'Create time',
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Update time',
-  `create_by` varchar(64) DEFAULT NULL COMMENT 'Created by',
-  `update_by` varchar(64) DEFAULT NULL COMMENT 'Updated by',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_system_external` (`system_type`, `external_code`),
-  KEY `idx_system_location` (`system_type`, `location_code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Location code mapping (external WMS/RCS <-> internal)';
--- =============================================
--- AGV �������ñ���ԭ rcs.fleet.* yml ����Ǩ�Ƶ����ݿ⣩
---
--- ��;��������Ʒ��ά�� AGV ID �嵥��AgvTaskQueue �ݴ˽�����λ��
--- ���ݣ���Ϊ��ʱ AgvFleetConfig �Ի�������Ĭ�� LATENT-01 / CARRY-01��
--- ���������/ɾ��ֻд�⣬���ڡ�RCS ���� �� AGV ���ӡ��㡸���ص��ڴ桹��������Ч��
--- =============================================
-
-CREATE TABLE IF NOT EXISTS `t_agv_fleet` (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '����ID',
-  `agv_id` varchar(64) NOT NULL COMMENT 'AGV Ψһ��ţ��� LATENT-01',
-  `vehicle_class` varchar(32) NOT NULL COMMENT '����Ʒ�ࣨ��д������ LATENT / CARRY / CTU',
-  `agv_name` varchar(64) DEFAULT NULL COMMENT '��ʾ����',
-  `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT '�Ƿ����ã�1���� 0ͣ��',
-  `sort_no` int(11) NOT NULL DEFAULT 0 COMMENT 'ͬƷ��������',
-  `remark` varchar(255) DEFAULT NULL COMMENT '��ע',
-  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '����ʱ��',
-  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '����ʱ��',
-  `create_by` varchar(64) DEFAULT NULL COMMENT '������',
-  `update_by` varchar(64) DEFAULT NULL COMMENT '������',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_agv_id` (`agv_id`),
-  KEY `idx_vehicle_class` (`vehicle_class`, `sort_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AGV �������ã���Ʒ��ά�� AGV �嵥��';
-
--- �������ݣ���Ǩ��ǰ yml ȱʧʱ������Ĭ��һ�£�����ҳ��ֱ��ά��
-INSERT INTO `t_agv_fleet` (`agv_id`, `vehicle_class`, `agv_name`, `enabled`, `sort_no`)
-SELECT 'LATENT-01', 'LATENT', 'Ǳ��AGV-01', 1, 1 FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `t_agv_fleet` WHERE `agv_id` = 'LATENT-01');
-INSERT INTO `t_agv_fleet` (`agv_id`, `vehicle_class`, `agv_name`, `enabled`, `sort_no`)
-SELECT 'CARRY-01', 'CARRY', '����AGV-01', 1, 1 FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM `t_agv_fleet` WHERE `agv_id` = 'CARRY-01');
