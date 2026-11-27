@@ -53,6 +53,7 @@ import {
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
 import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
+import { getSystemInfo } from "@/api/system";
 import RegisterCodeDialog from "@/components/RegisterCodeDialog.vue";
 import Modal from "@/components/Modal.vue";
 import ToastHost from "@/components/ToastHost.vue";
@@ -396,17 +397,36 @@ async function loadCurrentUser() {
   }
 }
 
+// ===== 仿真模式标识（后端 /api/system/info 返回） =====
+const simulationMode = ref(false);
+async function loadSystemInfo() {
+  try {
+    const info = await getSystemInfo();
+    simulationMode.value = !!info.simulation;
+  } catch {
+    simulationMode.value = false; // 拉取失败不误报
+  }
+}
+
 watch(loggedIn, (v) => {
   userMenuOpen.value = false;
   pwdDialogOpen.value = false;
   regCodeDialogOpen.value = false;
-  if (v) loadCurrentUser();
-  else currentUser.value = null;
+  if (v) {
+    loadCurrentUser();
+    loadSystemInfo();
+  } else {
+    currentUser.value = null;
+    simulationMode.value = false;
+  }
 });
 
 // 刷新页面时 token 仍在（loggedIn 初始即 true，watch 不触发），需单独恢复用户信息
 onMounted(() => {
-  if (loggedIn.value) loadCurrentUser();
+  if (loggedIn.value) {
+    loadCurrentUser();
+    loadSystemInfo();
+  }
 });
 
 function handleLogout() {
@@ -1078,6 +1098,15 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <!-- ===== 仿真模式警示条（仅 simulator profile 下显示） ===== -->
+    <div v-if="simulationMode" class="sim-banner" role="alert">
+      <span class="sim-dot" aria-hidden="true"></span>
+      <FlaskConical :size="14" />
+      <strong>仿真模式</strong>
+      <span class="sim-main">当前系统运行在仿真环境，AGV / PLC 均为虚拟设备，数据为模拟数据</span>
+      <span class="sim-sub">请勿用于生产环境</span>
+    </div>
+
     <!-- ===== 移动端：功能抽屉 + 遮罩（≤900px 才显示） ===== -->
     <div v-if="mobileToolsOpen" class="drawer-mask" @click="mobileToolsOpen = false" />
     <div class="tools-drawer" :class="{ open: mobileToolsOpen }">
@@ -1276,6 +1305,56 @@ onUnmounted(() => {
   opacity: 0.96;
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
+}
+
+/* ===== 仿真模式警示条（仅 simulator profile 下显示） ===== */
+.sim-banner {
+  position: relative;
+  z-index: 60;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 18px;
+  color: #fff;
+  font-size: 12.5px;
+  background-color: #d97706;
+  /* 斜纹警示肌理 + 暖色渐变底 */
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.14) 0 12px, rgba(255, 255, 255, 0) 12px 24px),
+    linear-gradient(90deg, #d97706, #dc2626);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+}
+.sim-banner strong {
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.sim-banner .sim-main {
+  opacity: 0.95;
+}
+.sim-banner .sim-sub {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.18);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+/* 呼吸圆点：持续提醒 */
+.sim-banner .sim-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #fff;
+  animation: sim-pulse 1.4s ease-in-out infinite;
+}
+@keyframes sim-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-banner .sim-dot { animation: none; }
 }
 
 .brand {
@@ -2186,6 +2265,11 @@ onUnmounted(() => {
   }
   .topnav-actions { gap: 6px; }
   .topnav-actions .act-btn { display: none; }
+
+  /* ---- 仿真警示条：窄屏只留图标 + “仿真模式” ---- */
+  .sim-banner { padding: 6px 12px; font-size: 12px; }
+  .sim-banner .sim-main,
+  .sim-banner .sim-sub { display: none; }
 
   .hamburger {
     display: grid;
