@@ -40,6 +40,17 @@ public class PlcLatestValueCache {
                 .put(event.getVarName(), event.getValue());
     }
 
+    /**
+     * 手动写入后立即刷新缓存：真实设备由轮询采集自然更新，仿真模式下写入值若被动画覆盖前
+     * 未同步缓存，read-batch 会在一个轮询周期内返回旧值，看起来像"写值没生效"。
+     */
+    public void put(String deviceCode, String varName, Object value) {
+        if (deviceCode == null || varName == null || value == null) {
+            return;
+        }
+        cache.computeIfAbsent(deviceCode, k -> new ConcurrentHashMap<>()).put(varName, value);
+    }
+
     /** 读单个变量最新值；未采集/无数据返回 null（调用方回源直读） */
     public Object get(String deviceCode, String varName) {
         ConcurrentHashMap<String, Object> dev = cache.get(deviceCode);

@@ -7,10 +7,12 @@ import com.warehouse.wcs.plc.s7.S7ConnectionManager;
 import com.warehouse.wcs.plc.core.PlcIoRouter;
 import com.warehouse.wcs.plc.core.PlcLatestValueCache;
 import com.warehouse.wcs.plc.enums.PlcDataType;
+import com.warehouse.wcs.plc.sim.VirtualPlcServer;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
 import com.warehouse.wcs.plc.service.PlcDeviceStatsService;
 import com.warehouse.wcs.plc.service.PlcVariableExcelService;
 import com.warehouse.wcs.plc.service.PlcVariableService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -48,6 +50,11 @@ public class PlcController {
     private final com.warehouse.wcs.plc.opcua.OpcUaConnectionManager opcUaConnectionManager;
     private final PlcIoRouter ioRouter;
     private final PlcLatestValueCache valueCache;
+    /** 仿真服务器仅在仿真模式装配；生产环境 getIfAvailable() 返回 null */
+    private final ObjectProvider<VirtualPlcServer> virtualPlcServerProvider;
+
+    /** 手动写值后暂停信号引擎覆盖的时长（30s 足够人工调试观察，过期自动恢复动画） */
+    private static final long SIM_MANUAL_LOCK_MS = 30_000L;
 
     public PlcController(PlcDeviceService deviceService,
                          PlcVariableService variableService,
@@ -57,7 +64,8 @@ public class PlcController {
                          ModbusConnectionManager modbusConnectionManager,
                          com.warehouse.wcs.plc.opcua.OpcUaConnectionManager opcUaConnectionManager,
                          PlcIoRouter ioRouter,
-                         PlcLatestValueCache valueCache) {
+                         PlcLatestValueCache valueCache,
+                         ObjectProvider<VirtualPlcServer> virtualPlcServerProvider) {
         this.deviceService = deviceService;
         this.variableService = variableService;
         this.variableExcelService = variableExcelService;
@@ -67,6 +75,19 @@ public class PlcController {
         this.opcUaConnectionManager = opcUaConnectionManager;
         this.ioRouter = ioRouter;
         this.valueCache = valueCache;
+        this.virtualPlcServerProvider = virtualPlcServerProvider;
+    }
+
+    /** 仿真模式下锁定被手动写入的通道，避免虚拟信号引擎在下一个 500ms 周期覆盖 */
+    private void lockSimChannel(String deviceCode, String address) {
+        try {
+            VirtualPlcServer server = virtualPlcServerProvider.getIfAvailable();
+            if (server != null) {
+                server.lockChannel(deviceCode, address, SIM_MANUAL_LOCK_MS);
+            }
+        } catch (Exception ignored) {
+            // 锁定失败不影响写值本身
+        }
     }
 
     // ==================== 设备管理 ====================
@@ -397,6 +418,8 @@ public class PlcController {
             String type = (String) body.get("type");
             Object value = body.get("value");
             ioRouter.write(deviceCode, address, PlcDataType.of(type), value);
+            // 仿真模式：锁定通道，防止虚拟信号引擎立即覆盖手动写入值
+            lockSimChannel(deviceCode, address);
             statsService.recordWrite(deviceCode, true);
             return result(true, "写入成功");
         } catch (Exception e) {
@@ -423,6 +446,12 @@ public class PlcController {
             String varName = (String) body.get("varName");
             Object value = body.get("value");
             ioRouter.writeVar(deviceCode, varName, value);
+            // 仿真模式：按变量名取地址并锁定，防止信号引擎覆盖；同时刷新实时值缓存
+            PlcVariableEntity variable = variableService.getByVarName(deviceCode, varName);
+            if (variable != null) {
+                lockSimChannel(deviceCode, variable.getVarAddress());
+            }
+            valueCache.put(deviceCode, varName, value);
             statsService.recordWrite(deviceCode, true);
             return result(true, "写入成功");
         } catch (Exception e) {
@@ -551,6 +580,12 @@ public class PlcController {
                 for (String code : deviceCodes) {
                     try {
                         ioRouter.writeVar(code, varName, value);
+                        // 仿真模式：每台设备都锁定通道并刷新缓存
+                        PlcVariableEntity variable = variableService.getByVarName(code, varName);
+                        if (variable != null) {
+                            lockSimChannel(code, variable.getVarAddress());
+                        }
+                        valueCache.put(code, varName, value);
                         statsService.recordWrite(code, true);
                         success.add(code);
                     } catch (Exception ex) {

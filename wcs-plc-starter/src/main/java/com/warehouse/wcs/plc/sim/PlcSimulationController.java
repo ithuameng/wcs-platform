@@ -193,6 +193,8 @@ public class PlcSimulationController {
                 type = PlcDataType.of(dt);
             }
             virtualPlcServer.writeValue(deviceCode, address, type, body.get("value"));
+            // 手动写入后锁定通道，否则信号引擎会在下个 500ms 周期覆盖该值
+            virtualPlcServer.lockChannel(deviceCode, address, 30_000L);
             Object actual = virtualPlcServer.readValue(deviceCode, address, type, strLength);
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("deviceCode", deviceCode);

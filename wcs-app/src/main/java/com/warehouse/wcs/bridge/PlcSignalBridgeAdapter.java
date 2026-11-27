@@ -5,9 +5,12 @@ import com.warehouse.wcs.plc.entity.PlcDeviceEntity;
 import com.warehouse.wcs.plc.modbus.ModbusPlcIoService;
 import com.warehouse.wcs.plc.s7.S7ReadWriteService;
 import com.warehouse.wcs.plc.service.PlcDeviceService;
+import com.warehouse.wcs.plc.service.PlcVariableService;
+import com.warehouse.wcs.plc.sim.VirtualPlcServer;
 import com.warehouse.wcs.service.task.step.signal.PlcSignalBridge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -28,10 +31,15 @@ public class PlcSignalBridgeAdapter implements PlcSignalBridge {
 
     private static final Logger log = LoggerFactory.getLogger(PlcSignalBridgeAdapter.class);
 
+    private static final long SIM_SIGNAL_LOCK_MS = 30_000L;
+
     private final PlcDataPublisher publisher;
     private final PlcDeviceService deviceService;
+    private final PlcVariableService variableService;
     private final S7ReadWriteService s7Service;
     private final ModbusPlcIoService modbusService;
+    /** 仿真模式专用；生产环境无该 Bean，getIfAvailable() 返回 null */
+    private final ObjectProvider<VirtualPlcServer> virtualPlcServerProvider;
 
     /** ACK 脉冲还原调度（单线程即可，量级极低） */
     private final ScheduledExecutorService pulseExecutor =
@@ -43,12 +51,32 @@ public class PlcSignalBridgeAdapter implements PlcSignalBridge {
 
     public PlcSignalBridgeAdapter(PlcDataPublisher publisher,
                                   PlcDeviceService deviceService,
+                                  PlcVariableService variableService,
                                   S7ReadWriteService s7Service,
-                                  ModbusPlcIoService modbusService) {
+                                  ModbusPlcIoService modbusService,
+                                  ObjectProvider<VirtualPlcServer> virtualPlcServerProvider) {
         this.publisher = publisher;
         this.deviceService = deviceService;
+        this.variableService = variableService;
         this.s7Service = s7Service;
         this.modbusService = modbusService;
+        this.virtualPlcServerProvider = virtualPlcServerProvider;
+    }
+
+    /** 仿真模式下锁定业务写入的通道，避免虚拟信号引擎覆盖任务信号 */
+    private void lockSimChannel(String device, String varName) {
+        try {
+            VirtualPlcServer server = virtualPlcServerProvider.getIfAvailable();
+            if (server == null) {
+                return;
+            }
+            var variable = variableService.getByVarName(device, varName);
+            if (variable != null) {
+                server.lockChannel(device, variable.getVarAddress(), SIM_SIGNAL_LOCK_MS);
+            }
+        } catch (Exception ignored) {
+            // 锁定失败不影响信号写入本身
+        }
     }
 
     @Override
@@ -82,11 +110,14 @@ public class PlcSignalBridgeAdapter implements PlcSignalBridge {
     @Override
     public void writeSignal(String device, String tag, String value, Long pulseMs) {
         route(device).writeVar(device, tag, value);
+        lockSimChannel(device, tag);
         long pulse = pulseMs != null ? pulseMs : 0;
         if (pulse > 0) {
             pulseExecutor.schedule(() -> {
                 try {
                     route(device).writeVar(device, tag, "0");
+                    // 脉冲还原同样续锁，避免 0 值在下个仿真周期被动画覆盖
+                    lockSimChannel(device, tag);
                     log.info("ACK 脉冲还原: device={}, tag={} → 0 (pulseMs={})", device, tag, pulse);
                 } catch (Exception e) {
                     log.warn("ACK 脉冲还原失败: device={}, tag={}, err={}", device, tag, e.getMessage());
