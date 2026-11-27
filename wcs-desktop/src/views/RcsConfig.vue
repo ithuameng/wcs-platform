@@ -1302,11 +1302,12 @@ onMounted(fetchAll);
 /* ==================== 页面容器 ==================== */
 .rc-page {
   padding: 0;
-  margin-top: 1px;
   height: 100%;
   display: flex;
   flex-direction: column;
-  overflow: auto;
+  /* 页面自身不滚动：滚动只发生在下方表格区（.tbl-wrap），
+     避免 height:100% 与外层 .content 高度差一点就常驻一条页面级滚动条 */
+  overflow: hidden;
   gap: 14px;
 }
 
@@ -1419,6 +1420,8 @@ onMounted(fetchAll);
 /* ==================== 表格 ==================== */
 .tbl-wrap {
   flex: 1;
+  /* min-height:0 才能让 flex 子项真正收缩，表格无论多少行都只在框内滚动 */
+  min-height: 0;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1593,6 +1596,7 @@ onMounted(fetchAll);
    适配器 × AgvDriver 多厂商扩展点：高风险未覆写（会静默套用 legacy 语义）标红 */
 /* 图例条（仅「能力矩阵」页显示） */
 .cap-legend {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
