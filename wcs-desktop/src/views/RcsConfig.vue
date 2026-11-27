@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from "vue";
 import {
   Plus, Edit, Trash2, Server, Boxes, Route, RefreshCw, RotateCcw,
   CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Bot, Copy, ChevronRight, Activity,
-  LayoutGrid, AlertTriangle,
+  LayoutGrid, AlertTriangle, HelpCircle,
 } from "lucide-vue-next";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -34,6 +34,8 @@ const runtimeInstances = ref<RcsRuntimeInstance[]>([]);
 const adapters = ref<RcsAdapterInfo[]>([]);
 const globalEnabled = ref(false);
 const search = ref("");
+/** 能力矩阵图例浮层开关（仅「能力矩阵」tab 可用） */
+const legendOpen = ref(false);
 /** 各实例的入站回调地址（相对路径 + 按当前 host 拼好的完整 URL），由后端 /overview 返回 */
 const callbackUrls = ref<Record<string, { path: string; url: string | null }>>({});
 /** 各实例的取卸货权限申请地址（口径同回调地址，由后端 /overview 返回） */
@@ -129,6 +131,7 @@ const hasFilter = computed(() => !!search.value.trim());
 function switchTab(t: TabKey) {
   tab.value = t;
   search.value = "";
+  legendOpen.value = false;
 }
 
 /** 新建实例的默认适配器：优先内置 legacy，其次当前环境首个已注册适配器 */
@@ -643,6 +646,7 @@ onMounted(fetchAll);
             :placeholder="tab === 'capability' ? '搜索 适配器 / 驱动类' : '搜索 key / 名称'"
           />
         </div>
+
         <button v-if="hasFilter" class="btn btn-ghost" @click="search = ''">
           <RotateCcw :size="14" /> 重置
         </button>
@@ -661,19 +665,33 @@ onMounted(fetchAll);
         <button v-else-if="tab === 'fleet'" class="btn btn-primary" @click="newFleet">
           <Plus :size="14" /> 新增 AGV
         </button>
-      </div>
-    </div>
 
-    <!-- ========== 适配器能力矩阵：图例 ========== -->
-    <div v-if="tab === 'capability'" class="cap-legend card">
-      <span class="lg-item"><i class="lg-dot ok" />自实现 — 该适配器自己实现了该扩展点</span>
-      <span class="lg-item"><i class="lg-dot bad" />未覆写 — 高风险，会静默套用 legacy 内置语义</span>
-      <span class="lg-item"><i class="lg-dot mid" />空操作 — 默认实现只返回成功、不做任何事</span>
-      <span class="lg-item"><i class="lg-dot dim" />继承默认 — 用接口默认实现（单实例 / 无此语义时正常）</span>
-      <span class="lg-item lg-note">
-        表中不含 dispatchTask / cancelTask / isEnabled —— 它们是接口必选方法，
-        由编译器强制实现；扩展点的「默认实现」即 legacy 内置协议语义。
-      </span>
+        <!-- 能力矩阵图例：折叠为按钮，点击展开（同网格视图） -->
+        <div v-if="tab === 'capability'" class="legend-wrap">
+          <button
+            class="legend-btn"
+            :class="{ on: legendOpen }"
+            @click="legendOpen = !legendOpen"
+          >
+            <HelpCircle :size="13" /> 图例
+          </button>
+          <template v-if="legendOpen">
+            <div class="legend-mask" @click="legendOpen = false" />
+            <div class="legend-pop">
+              <div class="legend">
+                <span class="lg"><i class="lg-dot ok" />自实现 — 该适配器自己实现了该扩展点</span>
+                <span class="lg"><i class="lg-dot bad" />未覆写 — 高风险，会静默套用 legacy 内置语义</span>
+                <span class="lg"><i class="lg-dot mid" />空操作 — 默认实现只返回成功、不做任何事</span>
+                <span class="lg"><i class="lg-dot dim" />继承默认 — 用接口默认实现（单实例 / 无此语义时正常）</span>
+                <span class="lg wide lg-note">
+                  表中不含 dispatchTask / cancelTask / isEnabled —— 它们是接口必选方法，
+                  由编译器强制实现；扩展点的「默认实现」即 legacy 内置协议语义。
+                </span>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
     </div>
 
     <!-- ========== 表格 ========== -->
@@ -1594,23 +1612,78 @@ onMounted(fetchAll);
 
 /* ==================== 适配器能力矩阵 ====================
    适配器 × AgvDriver 多厂商扩展点：高风险未覆写（会静默套用 legacy 语义）标红 */
-/* 图例条（仅「能力矩阵」页显示） */
-.cap-legend {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
+/* 图例：折叠按钮 + 浮层（同网格视图 PositionGrid） */
+.legend-wrap {
+  position: relative;
+  margin-left: auto;
+}
+.legend-btn {
+  display: inline-flex;
   align-items: center;
-  gap: 6px 18px;
-  padding: 10px 14px;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
   font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.legend-btn svg { opacity: 0.75; }
+.legend-btn:hover { background: var(--surface-2); color: var(--text); }
+.legend-btn.on {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+.legend-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.legend-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 41;
+  width: 420px;
+  max-width: min(420px, calc(100vw - 48px));
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.legend {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px 14px;
+}
+.lg {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.lg.wide { grid-column: 1 / -1; }
+.lg-note {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
   color: var(--text-muted);
 }
-.lg-item { display: inline-flex; align-items: center; gap: 6px; }
-.lg-note { flex: 1 1 100%; padding-top: 2px; opacity: .85; }
 .lg-dot {
   flex: none;
   width: 8px;
   height: 8px;
+  margin-top: 5px;
   border-radius: 2px;
   background: var(--text-muted);
 }
