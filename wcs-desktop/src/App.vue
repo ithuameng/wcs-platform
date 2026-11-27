@@ -172,6 +172,18 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
+    title: "配置",
+    icon: SlidersHorizontal,
+    tab: "ops",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
+    items: [
+      { key: "aisleDock", label: "接驳配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
+      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
+    ],
+  },
+  {
     title: "记录",
     icon: History,
     tab: "ops",
@@ -183,18 +195,6 @@ const navGroups: NavGroup[] = [
       { key: "apilog", label: "接口日志", desc: "外部接口调用留痕", icon: ScrollText },
       { key: "callback", label: "回调记录", desc: "回调投递与重试", icon: Webhook },
       { key: "trace", label: "编排追踪", desc: "策略编排链路追踪", icon: BarChart3 },
-    ],
-  },
-  {
-    title: "配置",
-    icon: SlidersHorizontal,
-    tab: "ops",
-    tone: "var(--primary)",
-    tone2: "var(--accent)",
-    toneSoft: "var(--primary-soft)",
-    items: [
-      { key: "aisleDock", label: "接驳配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
-      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
   },
   {
@@ -360,11 +360,10 @@ const avatarChar = computed(() => {
   return n.trim().charAt(0).toUpperCase() || "U";
 });
 
-/** 点击用户区/工具菜单以外任意位置时收起 */
+/** 点击用户区/提醒铃铛以外任意位置时收起 */
 function onDocClick(e: MouseEvent) {
   const el = e.target as HTMLElement | null;
   if (userMenuOpen.value && (!el || !el.closest(".user-chip-wrap"))) userMenuOpen.value = false;
-  if (toolsMenuOpen.value && (!el || !el.closest(".tools-wrap"))) toolsMenuOpen.value = false;
   if (bellOpen.value && (!el || !el.closest(".bell-wrap"))) closeBellNow();
 }
 
