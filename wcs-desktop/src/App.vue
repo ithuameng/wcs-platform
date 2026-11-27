@@ -47,7 +47,6 @@ import {
   Ticket,
   Loader2,
   Wrench,
-  ChevronDown,
   Server,
   Settings,
 } from "lucide-vue-next";
@@ -110,7 +109,9 @@ type PageKey =
   | "sceneManage"
   | "locationMapping"
   | "audit"
-  | "logs";
+  | "logs"
+  | "systemUpdate"
+  | "simulation";
 
 type TopTabKey = "ops" | "device" | "system";
 
@@ -227,7 +228,7 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: "运行监控",
+    title: "监控",
     icon: LayoutDashboard,
     tab: "device",
     tone: "var(--primary)",
@@ -239,7 +240,7 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: "日志审计",
+    title: "日志",
     icon: FileSearch,
     tab: "system",
     tone: "var(--primary)",
@@ -248,6 +249,18 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "audit", label: "操作审计", desc: "操作留痕查询与详情", icon: FileSearch },
       { key: "logs", label: "日志下载", desc: "运行日志列表与下载", icon: Download },
+    ],
+  },
+  {
+    title: "工具",
+    icon: Wrench,
+    tab: "system",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
+    items: [
+      { key: "systemUpdate", label: "服务更新", desc: "上传 jar 包并重启服务", icon: Upload },
+      { key: "simulation", label: "仿真实验室", desc: "倍速控制与故障注入", icon: FlaskConical },
     ],
   },
 ];
@@ -277,6 +290,8 @@ const pages: Record<PageKey, any> = {
   locationMapping: LocationMapping,
   audit: AuditLog,
   logs: LogViewer,
+  systemUpdate: SystemUpdate,
+  simulation: SimulationLab,
 };
 
 const active = ref<PageKey>("grid");
@@ -304,6 +319,12 @@ const topTabLabel = computed(() => topTabs.find(t => t.key === topTab.value)?.la
 
 /** 各顶部 tab 的固定默认页面：点击 tab 时始终落到该页面 */
 const tabDefaultPage: Record<string, PageKey> = { ops: "grid", device: "plcProduct", system: "sceneManage" };
+
+/** 由弹框改为页面的工具页：保持原弹框宽度并居中显示 */
+const TOOL_PAGE_KEYS: PageKey[] = ["systemUpdate", "simulation"];
+function isToolPage(key: PageKey) {
+  return TOOL_PAGE_KEYS.includes(key);
+}
 
 function navigateTo(key: PageKey) {
   // 同步顶部 tab：快捷键、跨组件跳转等入口都能自动切到正确的 tab
@@ -453,14 +474,6 @@ function onAuthExpired() {
 }
 
 
-// ===== 服务更新弹框 =====
-const systemUpdateOpen = ref(false);
-/** 上传/重启期间锁定弹框，禁止关闭 */
-const systemUpdateBusy = ref(false);
-
-// ===== 仿真实验室弹框 =====
-const simulationLabOpen = ref(false);
-
 /** 侧边栏分组（菜单配置功能已移除，全部菜单始终可见） */
 const visibleNavGroups = computed(() => navGroups.map((g) => ({ g, items: g.items })));
 
@@ -597,7 +610,6 @@ const mobileSidebarOpen = ref(false);
 /** 移动端顶栏功能抽屉（主题/审计/更新/仿真/菜单/快捷键） */
 const mobileToolsOpen = ref(false);
 /** 移动端功能菜单「工具」二级展开状态 */
-const toolsSubOpen = ref(false);
 let mqMobile: MediaQueryList | null = null;
 
 function onMqMobile(e: MediaQueryList | MediaQueryListEvent) {
@@ -926,7 +938,7 @@ onUnmounted(() => {
       </nav>
 
       <div class="topnav-actions">
-        <button class="hamburger" title="功能菜单" @click="mobileToolsOpen = true; toolsSubOpen = false">
+        <button class="hamburger" title="功能菜单" @click="mobileToolsOpen = true">
           <Menu :size="18" />
         </button>
         <button class="act-btn" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
@@ -935,12 +947,6 @@ onUnmounted(() => {
         </button>
         <button class="act-btn" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
           <Columns2 :size="16" />
-        </button>
-        <button class="act-btn" title="服务更新" @click="systemUpdateOpen = true">
-          <Upload :size="16" />
-        </button>
-        <button class="act-btn" title="仿真实验室" @click="simulationLabOpen = true">
-          <FlaskConical :size="16" />
         </button>
 
         <!-- 异常/告警提醒铃铛 -->
@@ -1084,19 +1090,6 @@ onUnmounted(() => {
           <Sun v-if="isDark" :size="15" /><Moon v-else :size="15" />
           <span>{{ isDark ? "切换亮色" : "切换暗色" }}</span>
         </button>
-        <button class="tools-item" :class="{ open: toolsSubOpen }" @click="toolsSubOpen = !toolsSubOpen">
-          <Wrench :size="15" />
-          <span>工具</span>
-          <ChevronDown :size="15" class="tools-chev" :class="{ up: toolsSubOpen }" />
-        </button>
-        <template v-if="toolsSubOpen">
-          <button class="tools-item sub" @click="systemUpdateOpen = true; mobileToolsOpen = false">
-            <Upload :size="15" /><span>服务更新</span>
-          </button>
-          <button class="tools-item sub" @click="simulationLabOpen = true; mobileToolsOpen = false">
-            <FlaskConical :size="15" /><span>仿真实验室</span>
-          </button>
-        </template>
       </div>
     </div>
 
@@ -1171,7 +1164,7 @@ onUnmounted(() => {
       <!-- 内容区 -->
       <div v-if="!splitMode" class="content">
         <Transition name="page-slide" mode="out-in">
-          <div :key="active" class="page-shell">
+          <div :key="active" class="page-shell" :class="{ 'tool-page-shell': isToolPage(active), 'tool-update': active === 'systemUpdate' }">
             <component :is="pages[active]" :title="activeLabel" @navigate="handlePageNavigate" />
           </div>
         </Transition>
@@ -1184,7 +1177,7 @@ onUnmounted(() => {
           @click="switchPane('left')"
         >
           <Transition name="page-slide" mode="out-in">
-            <div :key="leftActive" class="page-shell">
+            <div :key="leftActive" class="page-shell" :class="{ 'tool-page-shell': isToolPage(leftActive), 'tool-update': leftActive === 'systemUpdate' }">
               <component :is="pages[leftActive]" :title="leftLabel" @navigate="handlePageNavigate" />
             </div>
           </Transition>
@@ -1199,35 +1192,13 @@ onUnmounted(() => {
           @click="switchPane('right')"
         >
           <Transition name="page-slide" mode="out-in">
-            <div :key="rightActive" class="page-shell">
+            <div :key="rightActive" class="page-shell" :class="{ 'tool-page-shell': isToolPage(rightActive), 'tool-update': rightActive === 'systemUpdate' }">
               <component :is="pages[rightActive]" :title="rightLabel" @navigate="handlePageNavigate" />
             </div>
           </Transition>
         </div>
       </div>
     </div>
-
-    <!-- 服务更新弹框 -->
-    <Modal
-      v-model:open="systemUpdateOpen"
-      :busy="systemUpdateBusy"
-      :width="880"
-    >
-      <template #title>
-        <Upload :size="15" />
-        <span>服务更新</span>
-      </template>
-      <SystemUpdate @busy="systemUpdateBusy = $event" />
-    </Modal>
-
-    <!-- 仿真实验室弹框 -->
-    <Modal v-model:open="simulationLabOpen" :width="920">
-      <template #title>
-        <FlaskConical :size="15" />
-        <span>仿真实验室</span>
-      </template>
-      <SimulationLab />
-    </Modal>
 
     <!-- 注册码弹框（仅 admin） -->
     <RegisterCodeDialog v-model:open="regCodeDialogOpen" />
@@ -1443,38 +1414,6 @@ onUnmounted(() => {
   background: var(--primary);
   border-color: var(--primary);
 }
-
-/* ===== 顶栏「工具」下拉菜单 ===== */
-.tools-wrap { position: relative; }
-.tools-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 59;
-  width: 150px;
-  padding: 5px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-  display: flex;
-  flex-direction: column;
-}
-.tools-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-.tools-menu-item:hover { background: var(--surface-3); color: var(--text); }
 
 /* ===== 顶栏异常/告警提醒铃铛 ===== */
 .bell-wrap {
@@ -2130,6 +2069,20 @@ onUnmounted(() => {
 .page-shell {
   height: 100%;
 }
+/* 服务更新 / 仿真实验室：由弹框改为页面后保留原弹框宽度，居中显示 */
+.page-shell.tool-page-shell {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+/* 服务更新原弹框宽 880（仿真实验室 920） */
+.page-shell.tool-page-shell.tool-update { max-width: 880px; }
 .page-slide-enter-active {
   transition:
     opacity 0.16s cubic-bezier(0.22, 0.61, 0.36, 1),
@@ -2369,18 +2322,4 @@ onUnmounted(() => {
 }
 .tools-item:hover { background: var(--surface-3); color: var(--text); }
 .tools-item:active { transform: scale(0.985); }
-
-/* 工具二级菜单 */
-.tools-item .tools-chev {
-  margin-left: auto;
-  color: var(--text-muted);
-  transition: transform 0.15s;
-}
-.tools-item .tools-chev.up { transform: rotate(180deg); }
-.tools-item.sub {
-  padding-left: 22px;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.tools-item.sub:hover { color: var(--text); }
 </style>

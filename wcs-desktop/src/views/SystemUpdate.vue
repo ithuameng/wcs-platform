@@ -1,9 +1,9 @@
 <template>
   <div class="update-page">
-    <!-- ===== 顶部说明（标题已在弹框头部，这里只保留一句话流程提示） ===== -->
-    <div class="hint-line">
-      <Package :size="14" />
-      <span>上传新的 jar 包 → 原子替换旧包 → 自动重启服务，全程无需登录服务器。</span>
+    <!-- ===== 页面标题（原弹框头部内容，页面化后移到这里） ===== -->
+    <div class="page-head">
+      <div class="page-title"><Package :size="16" /> 服务更新</div>
+      <div class="page-sub">上传新的 jar 包 → 原子替换旧包 → 自动重启服务，全程无需登录服务器。</div>
     </div>
 
     <!-- ===== 当前配置 ===== -->
@@ -378,21 +378,30 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  height: 100%;
 }
 
-/* ===== 顶部流程提示 ===== */
-.hint-line {
+/* ===== 页面标题 ===== */
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.page-title {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 2px;
-  font-size: 12.5px;
-  color: var(--text-2);
-  line-height: 1.5;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
 }
-.hint-line svg {
-  flex-shrink: 0;
-  color: var(--primary);
+.page-title svg { color: var(--primary); }
+.page-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 
 /* ===== 配置信息 ===== */
@@ -483,10 +492,15 @@ onUnmounted(() => {
 
 /* ===== 上传区 ===== */
 .upload-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   padding: 16px 18px;
 }
 .drop-zone {
   position: relative;
+  flex: 1;
+  min-height: 180px;
   border: 1.5px dashed var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface-2);
@@ -494,6 +508,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   cursor: pointer;
   transition: all 0.18s ease;
@@ -580,7 +595,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 14px;
+  margin-top: auto;
+  padding-top: 14px;
 }
 
 /* ===== 状态卡 ===== */

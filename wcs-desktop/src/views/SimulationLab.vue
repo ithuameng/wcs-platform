@@ -7,7 +7,7 @@
  * 真实 WMS 任务通过 VirtualAgvDriver 拦截，自动模拟 AGV 回调。
  */
 import { ref, onMounted, onUnmounted } from "vue";
-import { AlertTriangle, Gauge, Play, WifiOff, Router, Clock, BookOpen } from "lucide-vue-next";
+import { AlertTriangle, Gauge, Play, WifiOff, Router, Clock, BookOpen, FlaskConical } from "lucide-vue-next";
 import {
   getSimulationStatus, setSpeed, toggleFaultInject, injectFault,
   type SimulationStatus,
@@ -75,6 +75,11 @@ onUnmounted(() => {
 
 <template>
   <div class="lab-page">
+    <!-- ===== 页面标题（原弹框头部内容，页面化后移到这里） ===== -->
+    <div class="page-head">
+      <div class="page-title"><FlaskConical :size="16" /> 仿真实验室</div>
+      <div class="page-sub">倍速控制与故障注入，模拟真实任务执行；仅在 simulator 模式下生效。</div>
+    </div>
 
     <!-- 主要内容双栏 -->
     <div class="main-grid">
@@ -214,11 +219,35 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* ========== 页面容器（仅用于弹框内） ========== */
+/* ========== 页面容器 ========== */
 .lab-page {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  height: 100%;
+}
+
+/* ===== 页面标题 ===== */
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.page-title svg { color: var(--primary); }
+.page-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 
 /* ========== 双栏布局 ========== */
