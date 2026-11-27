@@ -490,12 +490,17 @@ async function handleDelete() {
 
 // ===== 全局总闸 =====
 const switchingGlobal = ref(false);
-async function switchGlobal() {
+const globalConfirmOpen = ref(false);
+
+/** 打开确认框（样式与项目其他确认框一致） */
+function switchGlobal() {
+  globalConfirmOpen.value = true;
+}
+
+/** 确认后执行切换 */
+async function doSwitchGlobal() {
+  globalConfirmOpen.value = false;
   const next = !globalEnabled.value;
-  const tip = next
-    ? "确认开启 RCS 全局下发？所有启用实例将真实下发 HTTP 任务。"
-    : "确认关闭 RCS 全局下发？所有实例将不再真发 HTTP（演练/停机模式）。";
-  if (!window.confirm(tip)) return;
   switchingGlobal.value = true;
   try {
     const res = await setRcsGlobalEnabled(next);
@@ -1312,6 +1317,20 @@ onMounted(fetchAll);
       :busy="deleting"
       @confirm="handleDelete"
       @cancel="confirmOpen = false"
+    />
+
+    <!-- RCS 全局开关确认 -->
+    <ConfirmModal
+      :open="globalConfirmOpen"
+      :title="globalEnabled ? '关闭 RCS 全局下发' : '开启 RCS 全局下发'"
+      :message="globalEnabled
+        ? '确认关闭 RCS 全局下发？所有实例将不再真发 HTTP（演练/停机模式）。'
+        : '确认开启 RCS 全局下发？所有启用实例将真实下发 HTTP 任务。'"
+      :danger="globalEnabled"
+      :confirm-text="globalEnabled ? '确认关闭' : '确认开启'"
+      :busy="switchingGlobal"
+      @confirm="doSwitchGlobal"
+      @cancel="globalConfirmOpen = false"
     />
   </div>
 </template>

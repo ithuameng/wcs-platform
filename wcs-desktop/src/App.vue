@@ -210,7 +210,7 @@ const navGroups: NavGroup[] = [
       { key: "rcsConfig", label: "RCS 配置", desc: "RCS 实例与车辆品类", icon: Server },
       { key: "locationMapping", label: "编码映射", desc: "外部 WMS/RCS 库位编码映射", icon: ArrowRightLeft },
       { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
-      { key: "control", label: "系统开关", desc: "系统运行参数配置", icon: SlidersHorizontal },
+      { key: "control", label: "控制面板", desc: "系统运行参数配置", icon: SlidersHorizontal },
     ],
   },
   {
