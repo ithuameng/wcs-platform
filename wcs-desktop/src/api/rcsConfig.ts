@@ -102,6 +102,22 @@ export interface AgvFleetItem {
   remark?: string | null;
 }
 
+/** 适配器在某个多厂商扩展点上的覆写情况（能力矩阵的一格） */
+export interface RcsAdapterCapability {
+  /** 扩展点方法名（如 buildDispatchRequest） */
+  key: string;
+  /** 中文短名（如 出站报文组装） */
+  label: string;
+  /** 分组标题（出站报文 / 入站解析 / 多实例透传 / 补充动作），同组在表头合并 */
+  group: string;
+  /** 风险等级：HIGH=厂商语义必然不同；MID=默认空操作会「假成功」；LOW=默认委托属正常 */
+  risk: "HIGH" | "MID" | "LOW" | string;
+  /** 继承默认实现会导致什么后果 */
+  hint: string;
+  /** 该适配器是否自行实现了该扩展点 */
+  overridden: boolean;
+}
+
 /** 已注册的 AGV 驱动适配器（协议标识 → 实现类），由后端 RcsDriverDispatcher 提供 */
 export interface RcsAdapterInfo {
   /** 协议标识，与实例表单的 adapter 字段对应 */
@@ -112,6 +128,10 @@ export interface RcsAdapterInfo {
   builtin?: boolean;
   /** 该驱动当前是否启用（受 rcs.enabled 等总闸影响） */
   enabled?: boolean;
+  /** 多厂商扩展点覆写矩阵（反射扫描 AgvDriver 默认方法得出）；旧版后端不返回 */
+  capabilities?: RcsAdapterCapability[];
+  /** 非内置适配器「高风险且未覆写」的方法名清单：会静默套用 legacy 内置语义 */
+  silentLegacyRisks?: string[];
 }
 
 /** 实例的入站地址（回调 / 权限申请共用）：path 为相对路径，url 为后端按当前 host 拼出的完整地址 */

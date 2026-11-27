@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from "vue";
 import {
   Plus, Edit, Trash2, Server, Boxes, Route, RefreshCw, RotateCcw,
   CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Bot, Copy, ChevronRight, Activity,
+  LayoutGrid, AlertTriangle,
 } from "lucide-vue-next";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -15,10 +16,10 @@ import {
 } from "@/api/rcsConfig";
 import type {
   RcsInstanceConfig, RcsVehicleClassConfig, RcsRoutingItem, RcsRuntimeInstance, RcsAdapterInfo,
-  AgvFleetItem,
+  RcsAdapterCapability, AgvFleetItem,
 } from "@/api/rcsConfig";
 
-type TabKey = "instances" | "classes" | "fleet" | "routing";
+type TabKey = "instances" | "classes" | "fleet" | "routing" | "capability";
 
 const tab = ref<TabKey>("instances");
 const loading = ref(false);
@@ -143,6 +144,118 @@ function adapterRegistered(key?: string | null) {
   if (!adapters.value.length) return true;
   const k = (key || "").trim().toLowerCase() || "legacy";
   return adapters.value.some((a) => a.adapter.toLowerCase() === k);
+}
+
+// ===== 适配器能力矩阵（适配器 × 多厂商扩展点）=====
+/**
+ * 表头分组：把后端目录按「同组连续」折叠成 colspan 段，列与分组全部由数据推导——
+ * 后端新增厂商驱动多一行、新增扩展点多一列，前端无需改动。
+ */
+const capGroups = computed(() => {
+  const groups: { group: string; items: RcsAdapterCapability[] }[] = [];
+  for (const a of adapters.value) {
+    if (!a.capabilities?.length) continue;
+    for (const c of a.capabilities) {
+      const last = groups[groups.length - 1];
+      if (last && last.group === c.group) last.items.push(c);
+      else groups.push({ group: c.group, items: [c] });
+    }
+    break;
+  }
+  return groups;
+});
+/** 展平后的扩展点列（顺序即后端目录顺序） */
+const capCols = computed(() => capGroups.value.flatMap((g) => g.items));
+/** 后端是否返回了能力矩阵（旧版本后端没有，此时不渲染表格） */
+const hasCaps = computed(() => capCols.value.length > 0);
+
+/** 某适配器「高风险且未覆写」的项数（0 = 无协议隐患） */
+function riskCount(a: RcsAdapterInfo) {
+  return (a.silentLegacyRisks || []).length;
+}
+
+/**
+ * 矩阵行（预计算好的渲染数据）：模板只负责画，所有兜底判断都在这里做完。
+ * 过滤沿用顶栏搜索框，命中适配器标识或驱动类名。
+ */
+const capRows = computed(() => {
+  const s = search.value.trim().toLowerCase();
+  return adapters.value
+    .filter((a) => !s || a.adapter.toLowerCase().includes(s) || (a.driver || "").toLowerCase().includes(s))
+    .map((a) => {
+      const risk = riskCount(a);
+      return {
+        adapter: a.adapter,
+        driver: a.driver || "—",
+        builtin: !!a.builtin,
+        enabled: a.enabled !== false,
+        riskBad: !a.builtin && risk > 0,
+        riskCls: !a.builtin && risk > 0 ? "warn" : "on",
+        riskText: a.builtin ? "legacy 基准" : risk > 0 ? `${risk} 项未覆写` : "无隐患",
+        riskTitle: a.builtin
+          ? "内置 legacy 协议基准：未覆写的扩展点用的就是本协议语义，不算隐患"
+          : risk > 0
+            ? riskTitle(a)
+            : "所有高风险扩展点均已由该适配器自行实现",
+        cells: capCols.value.map((c) => {
+          const cell = cellOf(a, c.key);
+          if (!cell) {
+            return { key: c.key, text: "—", cls: "cap-dim", title: "后端未返回该扩展点", overridden: false, bad: false, missing: true };
+          }
+          return {
+            key: c.key,
+            text: capText(a, cell),
+            cls: capClass(a, cell),
+            title: capTitle(cell),
+            overridden: cell.overridden,
+            bad: !a.builtin && isSilent(a, c.key),
+            missing: false,
+          };
+        }),
+      };
+    });
+});
+
+/** 该适配器在某扩展点上的覆写情况（无矩阵数据返回 undefined） */
+function cellOf(a: RcsAdapterInfo, key: string): RcsAdapterCapability | undefined {
+  return (a.capabilities || []).find((c) => c.key === key);
+}
+/** 该扩展点是否属于「高风险且未覆写」——该格即隐患所在 */
+function isSilent(a: RcsAdapterInfo, key: string) {
+  return (a.silentLegacyRisks || []).includes(key);
+}
+/** 单元格样式：内置适配器用默认实现就是本协议语义，一律中性色 */
+function capClass(a: RcsAdapterInfo, c: RcsAdapterCapability) {
+  if (c.overridden) return "cap-ok";
+  if (a.builtin) return "cap-dim";
+  if (isSilent(a, c.key)) return "cap-bad";
+  return c.risk === "MID" ? "cap-mid" : "cap-dim";
+}
+/** 单元格文案 */
+function capText(a: RcsAdapterInfo, c: RcsAdapterCapability) {
+  if (c.overridden) return "自实现";
+  if (a.builtin) return "继承默认";
+  if (isSilent(a, c.key)) return "未覆写";
+  return c.risk === "MID" ? "空操作" : "继承默认";
+}
+/** 单元格悬停说明（覆写情况 + 继承默认的后果） */
+function capTitle(c: RcsAdapterCapability) {
+  const head = c.overridden
+    ? `${c.label}（${c.key}）：本适配器自行实现`
+    : `${c.label}（${c.key}）：使用接口默认实现（风险 ${c.risk}）`;
+  return `${head}\n${c.hint}`;
+}
+/** 行首徽章悬停明细：逐条列出高风险未覆写项及其后果 */
+function riskTitle(a: RcsAdapterInfo) {
+  const parts = (a.silentLegacyRisks || []).map((k) => {
+    const c = cellOf(a, k);
+    return c ? `· ${c.label}（${k}）：${c.hint}` : `· ${k}`;
+  });
+  return `以下扩展点未覆写，将静默套用 legacy 内置语义：\n${parts.join("\n")}`;
+}
+/** 该列是否为分组首列（用于画分组分隔线） */
+function isGroupStart(idx: number) {
+  return idx === 0 || capCols.value[idx - 1].group !== capCols.value[idx].group;
 }
 
 // ===== 实例表单 =====
@@ -518,10 +631,17 @@ onMounted(fetchAll);
           <button class="tab" :class="{ on: tab === 'routing' }" @click="switchTab('routing')">
             <Route :size="14" /> 路由解析
           </button>
+          <button class="tab" :class="{ on: tab === 'capability' }" @click="switchTab('capability')">
+            <LayoutGrid :size="14" /> 能力矩阵
+          </button>
         </div>
         <div class="search">
           <Search :size="15" />
-          <input v-model="search" class="input" placeholder="搜索 key / 名称" />
+          <input
+            v-model="search"
+            class="input"
+            :placeholder="tab === 'capability' ? '搜索 适配器 / 驱动类' : '搜索 key / 名称'"
+          />
         </div>
         <button v-if="hasFilter" class="btn btn-ghost" @click="search = ''">
           <RotateCcw :size="14" /> 重置
@@ -542,6 +662,18 @@ onMounted(fetchAll);
           <Plus :size="14" /> 新增 AGV
         </button>
       </div>
+    </div>
+
+    <!-- ========== 适配器能力矩阵：图例 ========== -->
+    <div v-if="tab === 'capability'" class="cap-legend card">
+      <span class="lg-item"><i class="lg-dot ok" />自实现 — 该适配器自己实现了该扩展点</span>
+      <span class="lg-item"><i class="lg-dot bad" />未覆写 — 高风险，会静默套用 legacy 内置语义</span>
+      <span class="lg-item"><i class="lg-dot mid" />空操作 — 默认实现只返回成功、不做任何事</span>
+      <span class="lg-item"><i class="lg-dot dim" />继承默认 — 用接口默认实现（单实例 / 无此语义时正常）</span>
+      <span class="lg-item lg-note">
+        表中不含 dispatchTask / cancelTask / isEnabled —— 它们是接口必选方法，
+        由编译器强制实现；扩展点的「默认实现」即 legacy 内置协议语义。
+      </span>
     </div>
 
     <!-- ========== 表格 ========== -->
@@ -739,13 +871,16 @@ onMounted(fetchAll);
       </table>
 
       <!-- 路由解析：空状态 -->
-      <EmptyState v-else-if="!filteredRouting.length && !search" title="暂无车辆品类，无法解析路由" />
-      <EmptyState v-else-if="!filteredRouting.length" title="未找到匹配的路由">
+      <EmptyState
+        v-else-if="tab === 'routing' && !filteredRouting.length && !search"
+        title="暂无车辆品类，无法解析路由"
+      />
+      <EmptyState v-else-if="tab === 'routing' && !filteredRouting.length" title="未找到匹配的路由">
         <button class="btn btn-ghost" @click="search = ''">清除筛选</button>
       </EmptyState>
 
       <!-- 路由解析 -->
-      <table v-else class="data-tbl">
+      <table v-else-if="tab === 'routing'" class="data-tbl">
         <thead>
           <tr>
             <th class="col-code">品类编码</th>
@@ -778,6 +913,75 @@ onMounted(fetchAll);
                 <CheckCircle2 v-if="routerStatus(r).cls === 'on'" :size="12" />
                 <XCircle v-else-if="routerStatus(r).cls === 'warn'" :size="12" />
                 {{ routerStatus(r).text }}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <!-- 能力矩阵：空状态 -->
+      <EmptyState v-else-if="tab === 'capability' && !adapters.length" title="未检测到已注册的 AGV 驱动适配器" />
+      <EmptyState v-else-if="tab === 'capability' && !capRows.length" title="未找到匹配的适配器">
+        <button class="btn btn-ghost" @click="search = ''">清除筛选</button>
+      </EmptyState>
+      <div v-else-if="tab === 'capability' && !hasCaps" class="center-msg">
+        <p>后端未返回适配器能力矩阵（旧版本接口）。</p>
+        <p class="dim">请升级后端后重试。</p>
+      </div>
+
+      <!-- 能力矩阵：行=适配器，列=AgvDriver 的多厂商扩展点（分组表头） -->
+      <table v-else-if="tab === 'capability'" class="data-tbl cap-tbl">
+        <thead>
+          <tr>
+            <th rowspan="2" class="col-key">适配器</th>
+            <th rowspan="2" class="col-name">驱动实现</th>
+            <th rowspan="2" class="col-on">启用</th>
+            <th rowspan="2" class="col-capwarn">协议隐患</th>
+            <th v-for="g in capGroups" :key="g.group" :colspan="g.items.length" class="cap-ghead">
+              {{ g.group }}
+            </th>
+          </tr>
+          <tr>
+            <th
+              v-for="(c, ci) in capCols"
+              :key="c.key"
+              class="col-cap cap-ghead-cap"
+              :class="{ 'cap-gsep': isGroupStart(ci), 'cap-high-col': c.risk === 'HIGH' }"
+              :title="c.hint"
+            >
+              <code class="cap-key">{{ c.key }}</code>
+              <span class="cap-lbl">{{ c.label }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in capRows" :key="row.adapter" :class="{ off: !row.enabled }">
+            <td class="col-key">
+              <code class="kcode">{{ row.adapter }}</code>
+              <span v-if="row.builtin" class="default-tag">内置</span>
+            </td>
+            <td class="col-name"><span class="mono">{{ row.driver }}</span></td>
+            <td class="col-on">
+              <span class="on-badge" :class="row.enabled ? 'on' : 'off'">{{ row.enabled ? "启用" : "禁用" }}</span>
+            </td>
+            <td class="col-capwarn">
+              <span class="rt-badge" :class="row.riskCls" :title="row.riskTitle">
+                <AlertTriangle v-if="row.riskBad" :size="12" />
+                <CheckCircle2 v-else :size="12" />
+                {{ row.riskText }}
+              </span>
+            </td>
+            <td
+              v-for="(cell, ci) in row.cells"
+              :key="cell.key"
+              class="col-cap"
+              :class="{ 'cap-gsep': isGroupStart(ci) }"
+            >
+              <span v-if="cell.missing" class="dim">—</span>
+              <span v-else class="cap-badge" :class="cell.cls" :title="cell.title">
+                <CheckCircle2 v-if="cell.overridden" :size="12" />
+                <AlertTriangle v-else-if="cell.bad" :size="12" />
+                {{ cell.text }}
               </span>
             </td>
           </tr>
@@ -1383,6 +1587,104 @@ onMounted(fetchAll);
   background: color-mix(in srgb, var(--warning) 12%, transparent);
   border-color: color-mix(in srgb, var(--warning) 30%, transparent);
   color: var(--warning);
+}
+
+/* ==================== 适配器能力矩阵 ====================
+   适配器 × AgvDriver 多厂商扩展点：高风险未覆写（会静默套用 legacy 语义）标红 */
+/* 图例条（仅「能力矩阵」页显示） */
+.cap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.lg-item { display: inline-flex; align-items: center; gap: 6px; }
+.lg-note { flex: 1 1 100%; padding-top: 2px; opacity: .85; }
+.lg-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+.lg-dot.ok  { background: var(--success); }
+.lg-dot.bad { background: var(--danger); }
+.lg-dot.mid { background: var(--warning); }
+.lg-dot.dim { opacity: .5; }
+
+/* 扩展点列比实例表密：列窄、不换行，靠横向滚动 */
+.cap-tbl { min-width: 1560px; }
+.cap-tbl th, .cap-tbl td { padding: 10px; }
+.col-cap { min-width: 78px; }
+.col-capwarn { min-width: 132px; }
+/* 两级表头：分组行 + 扩展点行 */
+.cap-ghead {
+  background: var(--surface-3);
+  color: var(--text-2);
+}
+.cap-ghead-cap {
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: normal;
+}
+.cap-key {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: none;
+  letter-spacing: 0;
+  word-break: break-all;
+}
+.cap-lbl {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-transform: none;
+  letter-spacing: 0;
+}
+/* HIGH 风险列名用警告色提示「这一列最容易踩坑」 */
+.cap-high-col, .cap-high-col .cap-key { color: var(--warning); }
+/* 分组分隔线 */
+.cap-tbl .cap-gsep { border-left: 1px solid var(--border-strong); }
+/* 单元格状态徽章 */
+.cap-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cap-badge.cap-ok {
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+  color: var(--success);
+}
+.cap-badge.cap-bad {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 34%, transparent);
+  color: var(--danger);
+  font-weight: 600;
+}
+.cap-badge.cap-mid {
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+  color: var(--warning);
+}
+.cap-badge.cap-dim {
+  background: color-mix(in srgb, var(--text-muted) 8%, transparent);
+  border-color: color-mix(in srgb, var(--text-muted) 22%, transparent);
+  color: var(--text-muted);
 }
 
 /* 列表内一键探活结果角标（跟在地址后面） */

@@ -125,21 +125,31 @@ public class RcsDriverDispatcher implements AgvDriver {
         return registry().containsKey(normalize(adapter));
     }
 
-    /** 适配器清单（标识 + 实现类 + 是否启用），供「RCS 配置」页展示 */
+    /**
+     * 适配器清单（标识 + 实现类 + 是否启用 + 扩展点覆写矩阵），供「RCS 配置」页展示。
+     *
+     * <p>每项额外带 {@code capabilities}（各多厂商扩展点是否被该驱动覆写）与
+     * {@code silentLegacyRisks}（非内置适配器上"高风险且未覆写"的方法名清单，
+     * 即会静默套用 legacy 语义的项），由 {@link AgvDriverCapabilities} 反射探测得出。</p>
+     */
     public List<Map<String, Object>> describe() {
         List<Map<String, Object>> list = new ArrayList<>();
         for (Map.Entry<String, AgvDriver> e : registry().entrySet()) {
+            AgvDriver driver = e.getValue();
+            boolean builtin = DEFAULT_ADAPTER.equals(e.getKey());
+
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("adapter", e.getKey());
-            item.put("driver", e.getValue().getClass().getSimpleName());
-            item.put("builtin", DEFAULT_ADAPTER.equals(e.getKey()));
+            item.put("driver", driver.getClass().getSimpleName());
+            item.put("builtin", builtin);
             boolean enabled;
             try {
-                enabled = e.getValue().isEnabled();
+                enabled = driver.isEnabled();
             } catch (Exception ex) {
                 enabled = false;
             }
             item.put("enabled", enabled);
+            item.putAll(AgvDriverCapabilities.inspect(driver, builtin));
             list.add(item);
         }
         return list;
