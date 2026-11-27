@@ -437,7 +437,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
   <tr><td>taskNo</td><td>String</td><td>是</td><td>任务单号，由 WMS 生成并保证唯一性</td></tr>
   <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码</td></tr>
-  <tr><td>toCode</td><td>String</td><td>否</td><td>目标仓位编码。入库/移库必传；<strong>出库不传</strong>则系统自动分配目标。<strong>WCS 启用蓄单池时</strong>，出库订单先入池、接单阶段不生成目标位，响应不返回 toCode（详见 4.3、5.1）</td></tr>
+  <tr><td>toCode</td><td>String</td><td>否</td><td>目标仓位编码。入库/移库必传；<strong>出库不传</strong>则系统自动分配目标。<strong>WCS 启用蓄单池时</strong>，命中蓄单池的方向（标准场景为入库/出库/移库）订单先入池：接单阶段不生成、也不校验目标位，响应不返回 toCode（详见 4.2 ~ 4.4、5.1）</td></tr>
   <tr><td>maxHeight</td><td>Integer</td><td>否</td><td>最大堆高（mm），仅入库/移库有效，不传则不限制</td></tr>
   <tr><td>priority</td><td>Integer</td><td>否</td><td>编排优先级，取值 <code>0~999</code>，<strong>数值越小越优先</strong>；不传或留空默认 <code>99</code>。仅入库/出库（蓄单池编排）生效，移库忽略</td></tr>
 </table>
@@ -596,7 +596,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <li>taskNo / fromCode / toCode 任一缺失</li>
   <li>源仓位区域不是入库缓存区或出库缓存区</li>
   <li>源仓位状态不是 HAS_RACK_GOODS（无货可入）</li>
-  <li>目标仓位状态不是 FREE（已被占用）</li>
+  <li>目标仓位状态不是 FREE（已被占用）<br><em>注：蓄单池开启时接单阶段不校验目标位状态，改为出池编排时校验，不通过则订单回池重试，不会直接拒绝任务。</em></li>
   <li>无可用接驳位或潜伏AGV资源</li>
 </ul>
 </div>
@@ -613,7 +613,8 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   接单时<strong>不生成、不预分配目标位</strong>，也不生成腾位任务。<br>
   当 <strong>WMS 未传 toCode</strong> 时，WCS 接单响应中<strong>不会返回 toCode</strong>；目标位在订单出池编排时自动分配，
   并在任务计划创建时通过 <code>CREATED</code> <strong>任务状态回调</strong>携带最终目标位下发给 WMS（见 5.1）。<br>
-  若 WMS 传入了 <code>toCode</code>，该值在接单时校验区域/状态并锁定，仅作为出池编排的目标约束，响应同样不返回该字段。
+  若 WMS 传入了 <code>toCode</code>，该值<strong>在接单时不校验、不锁定</strong>，仅作为出池编排的目标约束：
+  区域/状态是否符合流向规则由出池编排判定，不符合时订单回池重试，响应同样不返回该字段。
 </div>
 
 <h4>请求参数</h4>
@@ -621,7 +622,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
   <tr><td>taskNo</td><td>String</td><td>是</td><td>任务单号，由 WMS 生成并保证唯一性，例如 <code>WMS-OUT-20260604-001</code></td></tr>
   <tr><td>fromCode</td><td>String</td><td>是</td><td>源仓位编码（存储区，状态应为 HAS_RACK_GOODS），例如 <code>STORE_01</code></td></tr>
-  <tr><td>toCode</td><td>String</td><td>否</td><td>目标出库缓存位编码。<strong>不传</strong>则由系统自动分配可用缓存位；<strong>传入</strong>则使用指定仓位（需状态为 FREE 或 HAS_RACK，视场景配置而定）。例如 <code>BUFFER_06</code>。<br><strong>蓄单池开启且不传时</strong>，WCS 此时不会生成 toCode，最终目标位由 <code>CREATED</code> 回调下发（见 5.1）</td></tr>
+  <tr><td>toCode</td><td>String</td><td>否</td><td>目标出库缓存位编码。<strong>不传</strong>则由系统自动分配可用缓存位；<strong>传入</strong>则使用指定仓位（非蓄单池即时编排时需状态为 FREE 或 HAS_RACK，视场景配置而定）。例如 <code>BUFFER_06</code>。<br><strong>蓄单池开启时</strong>接单阶段<strong>不校验该位置状态、不预锁</strong>，校验与锁定由出池编排完成，校验不通过则订单回池重试。<br><strong>蓄单池开启且不传时</strong>，WCS 此时不会生成 toCode，最终目标位由 <code>CREATED</code> 回调下发（见 5.1）</td></tr>
   <tr><td>priority</td><td>Integer</td><td>否</td><td>编排优先级，取值 <code>0~999</code>，数值越小越优先；不传或留空默认 <code>99</code>。蓄单池模式下用于该订单的出池编排排序（同优先级按入池先后）</td></tr>
 </table>
 
@@ -689,7 +690,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
 <ul>
   <li>taskNo 或 fromCode 缺失</li>
   <li>源仓位状态不是 HAS_RACK_GOODS（无货可出）</li>
-  <li>指定了 toCode 但目标仓位状态不满足条件</li>
+  <li>指定了 toCode 但目标仓位状态不满足条件（非蓄单池即时编排；蓄单池模式入池时不校验，编排不通过则订单回池重试）</li>
   <li>无可用接驳位或搬运AGV资源</li>
 </ul>
 </div>
@@ -737,7 +738,7 @@ FREE  ──绑空架──▶  HAS_RACK  ──绑托盘──▶  HAS_RACK_GOO
   <li>taskNo、fromCode 或 toCode 缺失或为空</li>
   <li>maxHeight 格式错误（非整数）</li>
   <li>源仓位状态非 HAS_RACK_GOODS</li>
-  <li>目标仓位状态非 FREE</li>
+  <li>目标仓位状态非 FREE<br><em>注：蓄单池开启时移库订单同样先入池（<code>aisle_source = TO</code>），接单阶段不校验目标位，改为出池编排时校验，不通过则订单回池重试。</em></li>
   <li>任务号重复</li>
   <li>无可用 AGV 或路径资源</li>
 </ul>
