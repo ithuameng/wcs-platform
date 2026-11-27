@@ -49,13 +49,13 @@ import {
   Wrench,
   ChevronDown,
   Server,
+  Settings,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
 import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
 import RegisterCodeDialog from "@/components/RegisterCodeDialog.vue";
 import Modal from "@/components/Modal.vue";
-import Drawer from "@/components/Drawer.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -108,9 +108,11 @@ type PageKey =
   | "plcAlarm"
   | "plcDashboard"
   | "sceneManage"
-  | "locationMapping";
+  | "locationMapping"
+  | "audit"
+  | "logs";
 
-type TopTabKey = "ops" | "device";
+type TopTabKey = "ops" | "device" | "system";
 
 interface NavItem {
   key: PageKey;
@@ -140,6 +142,7 @@ interface TopTab {
 const topTabs: TopTab[] = [
   { key: "ops", label: "运营", icon: Activity },
   { key: "device", label: "设备", icon: Cpu },
+  { key: "system", label: "系统", icon: Settings },
 ];
 
 const navGroups: NavGroup[] = [
@@ -184,8 +187,20 @@ const navGroups: NavGroup[] = [
   },
   {
     title: "配置",
-    icon: Braces,
+    icon: SlidersHorizontal,
     tab: "ops",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
+    items: [
+      { key: "aisleDock", label: "接驳配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
+      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
+    ],
+  },
+  {
+    title: "配置",
+    icon: Braces,
+    tab: "system",
     tone: "var(--primary)",
     tone2: "var(--accent)",
     toneSoft: "var(--primary-soft)",
@@ -195,8 +210,6 @@ const navGroups: NavGroup[] = [
       { key: "locationMapping", label: "编码映射", desc: "外部 WMS/RCS 库位编码映射", icon: ArrowRightLeft },
       { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
       { key: "control", label: "系统开关", desc: "系统运行参数配置", icon: SlidersHorizontal },
-      { key: "aisleDock", label: "接驳配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
-      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
   },
   {
@@ -225,6 +238,18 @@ const navGroups: NavGroup[] = [
       { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing },
     ],
   },
+  {
+    title: "日志审计",
+    icon: FileSearch,
+    tab: "system",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
+    items: [
+      { key: "audit", label: "操作审计", desc: "操作留痕查询与详情", icon: FileSearch },
+      { key: "logs", label: "日志下载", desc: "运行日志列表与下载", icon: Download },
+    ],
+  },
 ];
 
 const pages: Record<PageKey, any> = {
@@ -250,6 +275,8 @@ const pages: Record<PageKey, any> = {
   direction: DirectionManage,
   rcsConfig: RcsConfig,
   locationMapping: LocationMapping,
+  audit: AuditLog,
+  logs: LogViewer,
 };
 
 const active = ref<PageKey>("grid");
@@ -276,7 +303,7 @@ const topTab = ref<TopTabKey>("ops");
 const topTabLabel = computed(() => topTabs.find(t => t.key === topTab.value)?.label ?? "");
 
 /** 各顶部 tab 的固定默认页面：点击 tab 时始终落到该页面 */
-const tabDefaultPage: Record<string, PageKey> = { ops: "grid", device: "plcProduct" };
+const tabDefaultPage: Record<string, PageKey> = { ops: "grid", device: "plcProduct", system: "sceneManage" };
 
 function navigateTo(key: PageKey) {
   // 同步顶部 tab：快捷键、跨组件跳转等入口都能自动切到正确的 tab
@@ -326,7 +353,6 @@ const loggedIn = ref(!!getToken());
 const currentUser = ref<{ username: string; displayName: string } | null>(null);
 const userMenuOpen = ref(false);
 /** 顶栏「工具」下拉菜单 */
-const toolsMenuOpen = ref(false);
 
 /** 头像字符：取姓名/用户名首字符 */
 const avatarChar = computed(() => {
@@ -433,14 +459,8 @@ const systemUpdateOpen = ref(false);
 /** 上传/重启期间锁定弹框，禁止关闭 */
 const systemUpdateBusy = ref(false);
 
-// ===== 日志查看弹框 =====
-const logViewerOpen = ref(false);
-
 // ===== 仿真实验室弹框 =====
 const simulationLabOpen = ref(false);
-
-// ===== 操作审计弹框 =====
-const auditLogOpen = ref(false);
 
 /** 侧边栏分组（菜单配置功能已移除，全部菜单始终可见） */
 const visibleNavGroups = computed(() => navGroups.map((g) => ({ g, items: g.items })));
@@ -917,31 +937,12 @@ onUnmounted(() => {
         <button class="act-btn" :class="{ active: splitMode }" @click="toggleSplit" :title="splitMode ? '退出分屏' : '分屏模式'">
           <Columns2 :size="16" />
         </button>
-        <!-- 工具下拉菜单：操作审计/日志下载等服务项收拢于此 -->
-        <div class="tools-wrap">
-          <button
-            class="act-btn"
-            :class="{ active: toolsMenuOpen }"
-            title="工具"
-            @click="toolsMenuOpen = !toolsMenuOpen"
-          >
-            <Wrench :size="16" />
-          </button>
-          <div v-if="toolsMenuOpen" class="tools-menu">
-            <button class="tools-menu-item" @click="auditLogOpen = true; toolsMenuOpen = false">
-              <FileSearch :size="14" /><span>操作审计</span>
-            </button>
-            <button class="tools-menu-item" @click="logViewerOpen = true; toolsMenuOpen = false">
-              <Download :size="14" /><span>日志下载</span>
-            </button>
-            <button class="tools-menu-item" @click="systemUpdateOpen = true; toolsMenuOpen = false">
-              <Upload :size="14" /><span>服务更新</span>
-            </button>
-            <button class="tools-menu-item" @click="simulationLabOpen = true; toolsMenuOpen = false">
-              <FlaskConical :size="14" /><span>仿真实验室</span>
-            </button>
-          </div>
-        </div>
+        <button class="act-btn" title="服务更新" @click="systemUpdateOpen = true">
+          <Upload :size="16" />
+        </button>
+        <button class="act-btn" title="仿真实验室" @click="simulationLabOpen = true">
+          <FlaskConical :size="16" />
+        </button>
 
         <!-- 异常/告警提醒铃铛 -->
         <div v-if="loggedIn" class="bell-wrap" @mouseenter="openBell" @mouseleave="closeBellDelayed">
@@ -1090,12 +1091,6 @@ onUnmounted(() => {
           <ChevronDown :size="15" class="tools-chev" :class="{ up: toolsSubOpen }" />
         </button>
         <template v-if="toolsSubOpen">
-          <button class="tools-item sub" @click="auditLogOpen = true; mobileToolsOpen = false">
-            <FileSearch :size="15" /><span>操作审计</span>
-          </button>
-          <button class="tools-item sub" @click="logViewerOpen = true; mobileToolsOpen = false">
-            <Download :size="15" /><span>日志下载</span>
-          </button>
           <button class="tools-item sub" @click="systemUpdateOpen = true; mobileToolsOpen = false">
             <Upload :size="15" /><span>服务更新</span>
           </button>
@@ -1226,15 +1221,6 @@ onUnmounted(() => {
       <SystemUpdate @busy="systemUpdateBusy = $event" />
     </Modal>
 
-    <!-- 日志下载抽屉 -->
-    <Drawer v-model:open="logViewerOpen" :width="720">
-      <template #title>
-        <Download :size="15" />
-        <span>日志下载</span>
-      </template>
-      <LogViewer />
-    </Drawer>
-
     <!-- 仿真实验室弹框 -->
     <Modal v-model:open="simulationLabOpen" :width="920">
       <template #title>
@@ -1242,17 +1228,6 @@ onUnmounted(() => {
         <span>仿真实验室</span>
       </template>
       <SimulationLab />
-    </Modal>
-
-    <!-- 操作审计弹框 -->
-    <Modal v-model:open="auditLogOpen" :width="1180">
-      <template #title>
-        <FileSearch :size="15" />
-        <span>操作审计</span>
-      </template>
-      <div class="audit-modal-body">
-        <AuditLog />
-      </div>
     </Modal>
 
     <!-- 注册码弹框（仅 admin） -->
@@ -2227,18 +2202,6 @@ onUnmounted(() => {
 }
 .split-divider:hover .divider-handle {
   background: #fff;
-}
-
-/* ===== 操作审计弹框内容区（固定高度，表格区域内滚动） ===== */
-.audit-modal-body {
-  max-height: min(640px, 72vh);
-  display: flex;
-  align-items: flex-start;
-}
-
-/* 审计加载图标的颜色（旋转动画走全局 .spin） */
-.audit-modal-body .spin {
-  color: var(--primary);
 }
 
 /* ===== 移动端适配（≤900px，与全局断点一致） ===== */

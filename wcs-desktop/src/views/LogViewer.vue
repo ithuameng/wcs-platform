@@ -5,7 +5,7 @@
       <div class="tb-row">
         <span class="dir-label" :title="dir">{{ dir || "日志目录未配置" }}</span>
         <span class="tb-gap" />
-        <RefreshButton :loading="loadingFiles" label="" @click="loadFiles" />
+        <RefreshButton :loading="loadingFiles" label="刷新" variant="outline" @click="loadFiles" />
       </div>
       <div v-if="errorMsg" class="error-line"><AlertCircle :size="13" /> {{ errorMsg }}</div>
     </div>
