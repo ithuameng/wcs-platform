@@ -52,7 +52,16 @@ public class RcsConfigService {
     /** 存量 legacy 回调路径（独立端点，不经实例路由；default 实例可选保留以兼容老现场） */
     public static final String LEGACY_CALLBACK = "/rcsTaskResultBack";
 
-    /** 前端/配置接口前缀：回调路径里若误带会被规范化去掉 */
+    /**
+     * 统一取卸货权限申请端点前缀（与 {@code RcsController} 的映射一致：
+     * {@code /rcs/permission/{instanceKey}}，同样不带 {@code /api}）。
+     */
+    public static final String PERMISSION_PREFIX = "/rcs/permission/";
+
+    /** 存量 legacy 权限申请路径（独立端点，不经实例路由；default 实例可选保留以兼容老现场） */
+    public static final String LEGACY_PERMISSION = "/rcsLoadUnLoadPermission";
+
+    /** 前端/配置接口前缀：入站路径里若误带会被规范化去掉 */
     private static final String API_PREFIX = "/api";
 
     private final RcsInstanceMapper instanceMapper;
@@ -179,6 +188,13 @@ public class RcsConfigService {
                     + (DEFAULT_KEY.equals(key) ? "（或兼容值 " + LEGACY_CALLBACK + "）" : ""));
         }
         form.setCallbackPath(canonicalCallback);
+        String canonicalPermission = canonicalPermissionPath(key, form.getPermissionPath());
+        if (canonicalPermission == null) {
+            throw new IllegalArgumentException("权限申请路径不合法: " + form.getPermissionPath()
+                    + "，本实例应为 " + defaultPermissionPath(key)
+                    + (DEFAULT_KEY.equals(key) ? "（或兼容值 " + LEGACY_PERMISSION + "）" : ""));
+        }
+        form.setPermissionPath(canonicalPermission);
         if (form.getCallbackToken() != null) {
             form.setCallbackToken(StrUtil.trim(form.getCallbackToken()));
         }
@@ -261,6 +277,7 @@ public class RcsConfigService {
                 .enabled(Boolean.TRUE.equals(e.getEnabled()))
                 .rcsAssign(Boolean.TRUE.equals(e.getRcsAssign()))
                 .callbackPath(callbackPathOf(e))
+                .permissionPath(permissionPathOf(e))
                 .callbackToken(StrUtil.blankToDefault(e.getCallbackToken(), null))
                 .resumeUrl(StrUtil.blankToDefault(e.getResumeUrl(), null))
                 .pauseUrl(StrUtil.blankToDefault(e.getPauseUrl(), null))
@@ -271,11 +288,16 @@ public class RcsConfigService {
                 .build();
     }
 
-    // ────────────────────────── 回调路径（生产口径统一） ──────────────────────────
+    // ────────────────────────── 入站路径（回调 / 权限申请，生产口径统一） ──────────────────────────
 
     /** 实例标准回调路径：{@code /rcs/callback/{instanceKey}}（与 RcsController 映射一致，不带 /api） */
     public static String defaultCallbackPath(String instanceKey) {
         return CALLBACK_PREFIX + instanceKey;
+    }
+
+    /** 实例标准权限申请路径：{@code /rcs/permission/{instanceKey}}（与 RcsController 映射一致，不带 /api） */
+    public static String defaultPermissionPath(String instanceKey) {
+        return PERMISSION_PREFIX + instanceKey;
     }
 
     /**
@@ -285,9 +307,29 @@ public class RcsConfigService {
      * {@code default} 实例另允许存量 legacy 路径 {@link #LEGACY_CALLBACK}。</p>
      */
     private static String canonicalCallbackPath(String instanceKey, String raw) {
+        return canonicalInboundPath(instanceKey, raw, defaultCallbackPath(instanceKey), LEGACY_CALLBACK);
+    }
+
+    /**
+     * 把权限申请路径规范化到标准形式；非法返回 {@code null}。
+     *
+     * <p>合法形式：{@code /rcs/permission/{instanceKey}}（容错同上）；
+     * {@code default} 实例另允许存量 legacy 路径 {@link #LEGACY_PERMISSION}。</p>
+     */
+    private static String canonicalPermissionPath(String instanceKey, String raw) {
+        return canonicalInboundPath(instanceKey, raw, defaultPermissionPath(instanceKey), LEGACY_PERMISSION);
+    }
+
+    /**
+     * 入站路径规范化（回调 / 权限申请共用）。
+     *
+     * <p>空值取标准路径 {@code standard}；容错误带的 {@code /api} 前缀与结尾斜杠；
+     * 仅标准路径与（{@code default} 实例的）legacy 路径 {@code legacy} 合法，其余返回 {@code null}。</p>
+     */
+    private static String canonicalInboundPath(String instanceKey, String raw, String standard, String legacy) {
         String path = StrUtil.trim(raw);
         if (StrUtil.isBlank(path)) {
-            return defaultCallbackPath(instanceKey);
+            return standard;
         }
         if (path.startsWith(API_PREFIX + "/")) {
             path = path.substring(API_PREFIX.length());
@@ -295,10 +337,10 @@ public class RcsConfigService {
         while (path.length() > 1 && path.endsWith("/")) {
             path = path.substring(0, path.length() - 1);
         }
-        if (defaultCallbackPath(instanceKey).equals(path)) {
+        if (standard.equals(path)) {
             return path;
         }
-        if (DEFAULT_KEY.equals(instanceKey) && LEGACY_CALLBACK.equals(path)) {
+        if (DEFAULT_KEY.equals(instanceKey) && legacy.equals(path)) {
             return path;
         }
         return null;
@@ -329,13 +371,25 @@ public class RcsConfigService {
 
     /** 加载期取回调路径：非法不阻断启动，回落标准路径并告警（页面上仍可看到并修正） */
     private static String callbackPathOf(RcsInstanceEntity e) {
-        String canonical = canonicalCallbackPath(e.getInstanceKey(), e.getCallbackPath());
+        return inboundPathOf(e.getInstanceKey(), e.getCallbackPath(), "回调路径",
+                defaultCallbackPath(e.getInstanceKey()), LEGACY_CALLBACK);
+    }
+
+    /** 加载期取权限申请路径：非法不阻断启动，回落标准路径并告警（页面上仍可看到并修正） */
+    private static String permissionPathOf(RcsInstanceEntity e) {
+        return inboundPathOf(e.getInstanceKey(), e.getPermissionPath(), "权限申请路径",
+                defaultPermissionPath(e.getInstanceKey()), LEGACY_PERMISSION);
+    }
+
+    /** 加载期取入站路径（回调 / 权限申请共用）：非法不阻断启动，回落标准路径并告警 */
+    private static String inboundPathOf(String instanceKey, String raw, String label,
+                                        String standard, String legacy) {
+        String canonical = canonicalInboundPath(instanceKey, raw, standard, legacy);
         if (canonical != null) {
             return canonical;
         }
-        String fallback = defaultCallbackPath(e.getInstanceKey());
-        log.warn("实例 {} 的回调路径 {} 不合法，已回落 {}（请到「RCS 配置」页修正）",
-                e.getInstanceKey(), e.getCallbackPath(), fallback);
-        return fallback;
+        log.warn("实例 {} 的{} {} 不合法，已回落 {}（请到「RCS 配置」页修正）",
+                instanceKey, label, raw, standard);
+        return standard;
     }
 }

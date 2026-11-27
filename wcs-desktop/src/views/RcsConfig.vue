@@ -35,6 +35,8 @@ const globalEnabled = ref(false);
 const search = ref("");
 /** 各实例的入站回调地址（相对路径 + 按当前 host 拼好的完整 URL），由后端 /overview 返回 */
 const callbackUrls = ref<Record<string, { path: string; url: string | null }>>({});
+/** 各实例的取卸货权限申请地址（口径同回调地址，由后端 /overview 返回） */
+const permissionUrls = ref<Record<string, { path: string; url: string | null }>>({});
 
 /** 运行期实例 key 集合（标注"已生效/待生效"） */
 const runtimeKeys = computed(() => new Set(runtimeInstances.value.map((r) => r.key)));
@@ -54,6 +56,7 @@ async function fetchAll() {
     adapters.value = ov.adapters || [];
     routing.value = ov.routing || [];
     callbackUrls.value = ov.callbackUrls || {};
+    permissionUrls.value = ov.permissionUrls || {};
   } catch (e: any) {
     toast("error", e?.message || "加载 RCS 配置失败");
   } finally {
@@ -146,7 +149,7 @@ function newInstance() {
   instEdit.value = {
     instanceKey: "", instanceName: "", adapter: defaultAdapter(), ip: "", port: 18888,
     timeoutMs: 3000, addOrderUrl: "/api/robot/order", cancelOrderUrl: "/api/robot/order/cancel",
-    callbackPath: "", callbackToken: "", resumeUrl: "", pauseUrl: "",
+    callbackPath: "", permissionPath: "", callbackToken: "", resumeUrl: "", pauseUrl: "",
     extraHeaders: "", contentType: "", callbackIpWhitelist: "", callbackResponseBody: "",
     rcsAssign: true, enabled: true, sortNo: 0, remark: "",
   };
@@ -375,13 +378,35 @@ function callbackPathOf(key: string) {
 function callbackUrlOf(key: string) {
   return callbackUrls.value[key]?.url || callbackPathOf(key);
 }
+/** 实例取卸货权限申请相对路径（后端已生效的，兜底按实例 key 推导） */
+function permissionPathOf(key: string) {
+  return permissionUrls.value[key]?.path || `/rcs/permission/${key}`;
+}
+/** 实例取卸货权限申请完整地址（后端按当前 host 拼好；缺失时退化为相对路径） */
+function permissionUrlOf(key: string) {
+  return permissionUrls.value[key]?.url || permissionPathOf(key);
+}
 /** 抽屉内按当前输入的实例 key 预览回调路径 */
 const previewCallbackPath = computed(() => {
   const k = (instEdit.value.instanceKey || "").trim();
   return k ? `/rcs/callback/${k}` : "/rcs/callback/{实例Key}";
 });
+/** 抽屉内按当前输入的实例 key 预览权限申请路径 */
+const previewPermissionPath = computed(() => {
+  const k = (instEdit.value.instanceKey || "").trim();
+  return k ? `/rcs/permission/${k}` : "/rcs/permission/{实例Key}";
+});
 async function copyCallback(key: string) {
   const url = callbackUrlOf(key);
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("success", `已复制：${url}`);
+  } catch {
+    toast("error", `复制失败，请手动复制：${url}`);
+  }
+}
+async function copyPermission(key: string) {
+  const url = permissionUrlOf(key);
   try {
     await navigator.clipboard.writeText(url);
     toast("success", `已复制：${url}`);
@@ -503,6 +528,7 @@ onMounted(fetchAll);
             <th class="col-assign">选车模式</th>
             <th class="col-timeout">超时</th>
             <th class="col-callback">回调地址</th>
+            <th class="col-permission">权限申请地址</th>
             <th class="col-on">启用</th>
             <th class="col-runtime">内存</th>
             <th class="col-act">操作</th>
@@ -533,6 +559,14 @@ onMounted(fetchAll);
               <div class="cb-cell">
                 <code class="cb-path" :title="callbackUrlOf(i.instanceKey)">{{ callbackPathOf(i.instanceKey) }}</code>
                 <button class="ico-btn copy" title="复制完整回调地址" @click="copyCallback(i.instanceKey)">
+                  <Copy :size="13" />
+                </button>
+              </div>
+            </td>
+            <td class="col-permission">
+              <div class="cb-cell">
+                <code class="cb-path" :title="permissionUrlOf(i.instanceKey)">{{ permissionPathOf(i.instanceKey) }}</code>
+                <button class="ico-btn copy" title="复制完整权限申请地址" @click="copyPermission(i.instanceKey)">
                   <Copy :size="13" />
                 </button>
               </div>
@@ -762,6 +796,18 @@ onMounted(fetchAll);
           <small class="fld-tip">
             留空即使用 <code>{{ previewCallbackPath }}</code>（按实例 key 定位厂商驱动）。
             注意<b>不带 <code>/api</code> 前缀</b>——/api 仅是前端与配置接口前缀，RCS 直连后端，照抄带 /api 的地址会 404。
+          </small>
+        </label>
+        <label class="fld">
+          <span>权限申请路径</span>
+          <input
+            v-model="instEdit.permissionPath"
+            class="inp mono-inp"
+            :placeholder="previewPermissionPath"
+          />
+          <small class="fld-tip">
+            留空即使用 <code>{{ previewPermissionPath }}</code>（按实例 key 定位厂商驱动）。
+            RCS 取/卸货前申请权限时上报的地址，同样<b>不带 <code>/api</code> 前缀</b>。
           </small>
         </label>
         <label class="fld">
@@ -1160,6 +1206,7 @@ onMounted(fetchAll);
 .col-assign  { min-width: 100px; }
 .col-timeout { min-width: 90px; }
 .col-callback{ min-width: 210px; }
+.col-permission{ min-width: 210px; }
 .col-on      { min-width: 76px; }
 .col-runtime { min-width: 96px; }
 .col-instance{ min-width: 110px; }

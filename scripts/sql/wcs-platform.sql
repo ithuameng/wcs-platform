@@ -1787,6 +1787,7 @@ CREATE TABLE `t_rcs_instance`  (
   `enabled` tinyint(1) NOT NULL DEFAULT 1 COMMENT '实例软开关：0=跳过真实 HTTP 下发',
   `rcs_assign` tinyint(1) NOT NULL DEFAULT 1 COMMENT '是否由 RCS 自主选车：1=不注入 robotId',
   `callback_path` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '该实例回调路径（空=按实例自动生成 /rcs/callback/{instanceKey}）',
+  `permission_path` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '该实例取卸货权限申请路径（空=按实例自动生成 /rcs/permission/{instanceKey}）',
   `callback_token` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '回调校验令牌（空=不校验来源，兼容存量；非空=入站回调必须携带）',
   `resume_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '恢复接收任务接口路径（出站，含 token 查询串；空=无需接收控制）',
   `pause_url` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '暂停接收任务接口路径（出站，含 token 查询串；空=无需接收控制）',
@@ -1807,7 +1808,7 @@ CREATE TABLE `t_rcs_instance`  (
 -- ----------------------------
 -- Records of t_rcs_instance
 -- ----------------------------
-INSERT INTO `t_rcs_instance` VALUES (1, 'default', '默认实例', 'legacy', 'localhost', 18888, '/external/order/add?token=z001', '/external/order/cancel?token=z001', 3000, 1, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '原 yml rcs.* 顶层配置迁移', 0, NULL, 'xucong', '2026-11-26 11:12:50', '2026-11-26 18:06:19');
+INSERT INTO `t_rcs_instance` (`id`, `instance_key`, `instance_name`, `adapter`, `ip`, `port`, `add_order_url`, `cancel_order_url`, `timeout_ms`, `enabled`, `rcs_assign`, `callback_path`, `permission_path`, `callback_token`, `resume_url`, `pause_url`, `extra_headers`, `content_type`, `callback_ip_whitelist`, `callback_response_body`, `remark`, `sort_no`, `create_by`, `update_by`, `create_time`, `update_time`) VALUES (1, 'default', '默认实例', 'legacy', 'localhost', 18888, '/external/order/add?token=z001', '/external/order/cancel?token=z001', 3000, 1, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '原 yml rcs.* 顶层配置迁移', 0, NULL, 'xucong', '2026-11-26 11:12:50', '2026-11-26 18:06:19');
 
 -- ----------------------------
 -- Table structure for t_rcs_vehicle_class

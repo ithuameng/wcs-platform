@@ -26,6 +26,8 @@ export interface RcsInstanceConfig {
   /** 选车模式：true=RCS 自主选车（不注入 robotId） */
   rcsAssign?: boolean | null;
   callbackPath?: string | null;
+  /** 取卸货权限申请路径；留空=按实例自动生成 `/rcs/permission/{instanceKey}` */
+  permissionPath?: string | null;
   /** 回调校验令牌：留空=不校验来源（兼容存量）；非空=入站回调必须携带 */
   callbackToken?: string | null;
   /** 恢复接收任务接口路径（出站）；留空表示该实例无需接收控制 */
@@ -53,6 +55,8 @@ export interface RcsRuntimeInstance {
   enabled?: boolean;
   rcsAssign?: boolean;
   callbackPath?: string;
+  /** 取卸货权限申请路径（运行期生效值） */
+  permissionPath?: string;
   /** 回调校验令牌（页面不回显，仅用于「是否已开启校验」的判断） */
   callbackToken?: string;
   resumeUrl?: string;
@@ -110,7 +114,7 @@ export interface RcsAdapterInfo {
   enabled?: boolean;
 }
 
-/** 实例的入站回调地址：path 为相对路径，url 为后端按当前 host 拼出的完整地址 */
+/** 实例的入站地址（回调 / 权限申请共用）：path 为相对路径，url 为后端按当前 host 拼出的完整地址 */
 export interface RcsCallbackUrl {
   path: string;
   url: string | null;
@@ -122,6 +126,8 @@ export interface RcsOverview {
   instanceKeys: string[];
   /** 实例 key → 回调地址（页面展示与一键复制） */
   callbackUrls?: Record<string, RcsCallbackUrl>;
+  /** 实例 key → 取卸货权限申请地址（页面展示与一键复制） */
+  permissionUrls?: Record<string, RcsCallbackUrl>;
   vehicleClasses: RcsVehicleClassConfig[];
   routing: RcsRoutingItem[];
   /** 当前运行环境已注册的适配器 */

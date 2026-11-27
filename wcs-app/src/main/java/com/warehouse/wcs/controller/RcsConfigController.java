@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * RCS 配置 REST API（RCS 实例 + 车辆品类可视化维护）。
@@ -79,6 +80,7 @@ public class RcsConfigController {
         data.put("instances", rcsInstanceRegistry.instances());
         data.put("instanceKeys", rcsConfigService.keys());
         data.put("callbackUrls", callbackUrls(request));
+        data.put("permissionUrls", permissionUrls(request));
         data.put("vehicleClasses", vehicleClassRegistry.listAll());
         data.put("routing", routing());
         data.put("adapters", rcsDriverDispatcher.describe());
@@ -134,6 +136,9 @@ public class RcsConfigController {
             StringBuilder message = new StringBuilder(reloadAfterWrite("保存"));
             if (saved != null && StrUtil.isNotBlank(saved.getCallbackPath())) {
                 message.append("；回调地址 ").append(saved.getCallbackPath());
+            }
+            if (saved != null && StrUtil.isNotBlank(saved.getPermissionPath())) {
+                message.append("；权限申请地址 ").append(saved.getPermissionPath());
             }
             String adapter = StrUtil.trim(saved != null ? saved.getAdapter() : null);
             if (StrUtil.isNotBlank(adapter) && !rcsDriverDispatcher.supports(adapter)) {
@@ -373,15 +378,25 @@ public class RcsConfigController {
         return refs;
     }
 
+    /** 各实例的入站回调地址（相对路径 + 按当前请求 host 拼好的完整 URL），供页面展示与一键复制 */
+    private Map<String, Object> callbackUrls(HttpServletRequest request) {
+        return inboundUrls(request, RcsInstance::getCallbackPath);
+    }
+
+    /** 各实例的入站取卸货权限申请地址（相对路径 + 完整 URL），供页面展示与一键复制 */
+    private Map<String, Object> permissionUrls(HttpServletRequest request) {
+        return inboundUrls(request, RcsInstance::getPermissionPath);
+    }
+
     /**
-     * 各实例的入站回调地址：相对路径取实例生效中的 {@code callbackPath}，
+     * 各实例的入站地址（回调 / 权限申请共用）：相对路径取实例生效中的配置项，
      * 完整 URL 按当前请求的 scheme/host/context 拼接，供页面展示与一键复制。
      */
-    private Map<String, Object> callbackUrls(HttpServletRequest request) {
+    private Map<String, Object> inboundUrls(HttpServletRequest request, Function<RcsInstance, String> pathOf) {
         String base = ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString();
         Map<String, Object> map = new LinkedHashMap<>();
         for (RcsInstance inst : rcsInstanceRegistry.instances()) {
-            String path = inst.getCallbackPath();
+            String path = pathOf.apply(inst);
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("path", path);
             item.put("url", StrUtil.isBlank(path) ? null : base + path);

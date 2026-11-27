@@ -55,6 +55,9 @@ public class RcsInstanceEntity extends BaseEntity {
     /** 该实例回调路径（每实例独立回调；空=按实例自动生成 /rcs/callback/{instanceKey}） */
     private String callbackPath;
 
+    /** 该实例取卸货权限申请路径（空=按实例自动生成 /rcs/permission/{instanceKey}） */
+    private String permissionPath;
+
     /** 回调校验令牌：非空时入站回调必须携带（Query token 或 Header X-RCS-Token）；空=不校验来源 */
     private String callbackToken;
 
