@@ -55,6 +55,7 @@ public class AuditLogAspect {
             Map.entry("AisleDockConfig", "接驳位配置"),
             Map.entry("SceneConfig", "场景配置"),
             Map.entry("OrchestrationTrace", "编排追踪"),
+            Map.entry("RcsConfig", "RCS 配置"),
             Map.entry("Preference", "偏好设置"),
             Map.entry("Update", "服务更新"),
             Map.entry("Simulation", "仿真实验室"),
@@ -68,6 +69,16 @@ public class AuditLogAspect {
             Map.entry("PlcSimulation", "PLC 仿真")
     );
 
+    /**
+     * 外部系统协议流量 Controller：由 {@code ApiLogAspect} 留痕，审计切面排除。
+     *
+     * <p>必须用<b>精确类名</b>匹配——早先用 {@code className.startsWith("Rcs")} 会把人工配置接口
+     * {@code RcsConfigController} 一并排除，导致 RCS 实例/品类/车队的增删改在
+     * {@code t_audit_log} 与 {@code t_api_log} 里<b>都没有留痕</b>。</p>
+     */
+    private static final java.util.Set<String> EXTERNAL_PROTOCOL_CONTROLLERS =
+            java.util.Set.of("WmsController", "RcsController");
+
     @Around("execution(* com.warehouse.wcs..*Controller.*(..))")
     public Object audit(ProceedingJoinPoint joinPoint) throws Throwable {
         MethodSignature signature = (MethodSignature) joinPoint.getSignature();
@@ -80,8 +91,8 @@ public class AuditLogAspect {
 
         Class<?> clazz = joinPoint.getTarget().getClass();
         String className = clazz.getSimpleName();
-        // 外部系统协议流量走 ApiLogAspect，非人工业务操作，不审计
-        if (className.startsWith("Wms") || className.startsWith("Rcs")) {
+        // 外部系统协议流量走 ApiLogAspect，非人工业务操作，不审计（精确类名，见 EXTERNAL_PROTOCOL_CONTROLLERS）
+        if (EXTERNAL_PROTOCOL_CONTROLLERS.contains(className)) {
             return joinPoint.proceed();
         }
 
@@ -224,11 +235,11 @@ public class AuditLogAspect {
         }
     }
 
-    /** 敏感字段脱敏：密码类字段在审计参数中只保留掩码，不落明文 */
+    /** 敏感字段脱敏：密码/令牌类字段在审计参数中只保留掩码，不落明文 */
     private String maskSensitive(String json) {
         if (json == null) return null;
         return json.replaceAll(
-                "(?i)(\"(?:password|oldPassword|newPassword|confirmPassword|registerCode)\"\\s*:\\s*\")[^\"]*(\")",
+                "(?i)(\"(?:password|oldPassword|newPassword|confirmPassword|registerCode|callbackToken)\"\\s*:\\s*\")[^\"]*(\")",
                 "$1******$2");
     }
 

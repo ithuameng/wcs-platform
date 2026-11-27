@@ -158,8 +158,13 @@ export function deleteRcsInstance(instanceKey: string): Promise<RcsOpResult> {
   return http.post(`/rcs-config/instances/delete/${encodeURIComponent(instanceKey)}`).then((r) => r.data);
 }
 
-/** TCP 探活（只测端口可达性，不发业务请求） */
-export function testRcsInstance(form: RcsInstanceConfig): Promise<RcsOpResult> {
+/**
+ * TCP 探活（只测端口可达性，不发业务请求）。
+ *
+ * 两种用法：① 传表单（含 `ip`/`port`）测抽屉里正在编辑的草稿地址；
+ * ② 只传 `{ instanceKey }` 测已保存实例的地址（列表内一键探活）。
+ */
+export function testRcsInstance(form: Partial<RcsInstanceConfig>): Promise<RcsOpResult> {
   return http.post("/rcs-config/instances/test", form).then((r) => r.data);
 }
 

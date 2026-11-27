@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import {
   Plus, Edit, Trash2, Server, Boxes, Route, RefreshCw, RotateCcw,
-  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Bot, Copy, ChevronRight,
+  CheckCircle2, XCircle, Wifi, WifiOff, Search, RotateCw, Bot, Copy, ChevronRight, Activity,
 } from "lucide-vue-next";
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
@@ -64,12 +64,23 @@ async function fetchAll() {
   }
 }
 
+/**
+ * 配置实例 ≠ 解析实例 = 品类指向了不存在的 RCS 实例，被后端**静默回落 default**。
+ *
+ * <p>这种回落 `resolvedInstance` 依然非空（等于 default），只判空会显示"路由正常"而漏报，
+ * 现场会误以为映射已生效——必须显式识别。</p>
+ */
+function isFallback(r: RcsRoutingItem) {
+  const cfg = (r.configuredInstance || "").trim();
+  return !!cfg && cfg !== (r.resolvedInstance || "").trim();
+}
+
 const stats = computed(() => {
   const instOn = instances.value.filter((i) => i.enabled !== false).length;
   const clsOn = classes.value.filter((c) => c.enabled !== false).length;
   const fleetOn = fleetItems.value.filter((i) => i.enabled !== false).length;
   const misrouted = routing.value.filter(
-    (r) => r.enabled && (!r.resolvedInstance || r.resolvedEnabled === false)
+    (r) => r.enabled && (!r.resolvedInstance || r.resolvedEnabled === false || isFallback(r))
   ).length;
   return {
     inst: instances.value.length, instOn,
@@ -194,6 +205,33 @@ async function testConnection() {
     else toast("error", res.message || "连接失败");
   } catch (e: any) { toast("error", e?.message || "测试失败"); }
   finally { testing.value = false; }
+}
+
+// ===== 列表内一键探活（TCP 端口可达性） =====
+/** instanceKey → 探活结果；"probing" 表示进行中。地址已保存的实例无需打开抽屉即可自检 */
+const probeState = ref<Record<string, "probing" | { ok: boolean; message: string }>>({});
+
+async function probeInstance(i: RcsInstanceConfig) {
+  const key = i.instanceKey;
+  probeState.value = { ...probeState.value, [key]: "probing" };
+  try {
+    const res = await testRcsInstance({ instanceKey: key });
+    probeState.value = { ...probeState.value, [key]: { ok: !!res.success, message: res.message || "" } };
+    if (res.success) toast("success", res.message || "端口可达");
+    else toast("error", res.message || "连接失败");
+  } catch (e: any) {
+    const message = e?.message || "测试失败";
+    probeState.value = { ...probeState.value, [key]: { ok: false, message } };
+    toast("error", message);
+  }
+}
+function probingRow(key: string) {
+  return probeState.value[key] === "probing";
+}
+/** 该行已有的探活结果（未测 / 进行中返回 null） */
+function probeOf(key: string): { ok: boolean; message: string } | null {
+  const s = probeState.value[key];
+  return s && s !== "probing" ? s : null;
 }
 
 // ===== 品类表单 =====
@@ -420,6 +458,8 @@ function isRuntime(key: string) {
 function routerStatus(r: RcsRoutingItem): { cls: string; text: string } {
   if (!r.enabled) return { cls: "off", text: "品类停用" };
   if (!r.resolvedInstance) return { cls: "warn", text: "未解析" };
+  // 映射到不存在的实例 → 后端静默回落 default：必须显式告警，否则看着像"路由正常"
+  if (isFallback(r)) return { cls: "warn", text: "已回落 default" };
   if (!r.resolvedEnabled) return { cls: "warn", text: "实例停用" };
   return { cls: "on", text: "路由正常" };
 }
@@ -541,7 +581,18 @@ onMounted(fetchAll);
               <span v-if="i.instanceKey === 'default'" class="default-tag">兜底</span>
             </td>
             <td class="col-name">{{ i.instanceName || "—" }}</td>
-            <td class="col-addr"><span class="mono">{{ addr(i) }}</span></td>
+            <td class="col-addr">
+              <span class="mono">{{ addr(i) }}</span>
+              <span
+                v-if="probeOf(i.instanceKey)"
+                class="probe-badge"
+                :class="probeOf(i.instanceKey)?.ok ? 'ok' : 'bad'"
+                :title="probeOf(i.instanceKey)?.message"
+              >
+                <CheckCircle2 v-if="probeOf(i.instanceKey)?.ok" :size="12" />
+                <XCircle v-else :size="12" />
+              </span>
+            </td>
             <td class="col-adapter">
               <span
                 class="adapter-badge"
@@ -582,6 +633,14 @@ onMounted(fetchAll);
             </td>
             <td class="col-act">
               <div class="act-row">
+                <button
+                  class="ico-btn probe"
+                  title="连接测试（TCP 探活已保存地址，不发业务请求）"
+                  :disabled="probingRow(i.instanceKey)"
+                  @click="probeInstance(i)"
+                >
+                  <Activity :size="14" :class="{ spin: probingRow(i.instanceKey) }" />
+                </button>
                 <button class="ico-btn edit" title="编辑" @click="editInstance(i)"><Edit :size="14" /></button>
                 <button class="ico-btn del" title="删除" :disabled="i.instanceKey === 'default'" @click="confirmDeleteInstance(i)">
                   <Trash2 :size="14" />
@@ -1326,6 +1385,18 @@ onMounted(fetchAll);
   color: var(--warning);
 }
 
+/* 列表内一键探活结果角标（跟在地址后面） */
+.probe-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  vertical-align: middle;
+  color: var(--text-muted);
+}
+.probe-badge.ok { color: var(--primary); }
+.probe-badge.bad { color: #ef4444; }
+[data-theme="dark"] .probe-badge.bad { color: #f87171; }
+
 .inst-link {
   font-family: var(--mono);
   font-size: 12px;
@@ -1367,6 +1438,11 @@ onMounted(fetchAll);
 }
 .ico-btn:disabled { opacity: .35; cursor: not-allowed; }
 .ico-btn.edit:hover:not(:disabled) {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.ico-btn.probe:hover:not(:disabled) {
   color: var(--primary);
   border-color: var(--primary);
   background: var(--primary-soft);

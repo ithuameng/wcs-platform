@@ -172,28 +172,47 @@ public class RcsConfigController {
 
     /**
      * 连接测试：对该实例的 ip:port 做 TCP 探活（只测端口可达性，不发任何业务请求）。
+     *
+     * <p>两种调用方式：</p>
+     * <ul>
+     *   <li>抽屉表单：直接 POST 表单里的 {@code ip}/{@code port}（可测"还没保存"的草稿地址）；</li>
+     *   <li>列表一键探活：只 POST {@code instanceKey}，后端取<b>已保存</b>配置的地址探测。</li>
+     * </ul>
      */
     @PostMapping("/instances/test")
     public Map<String, Object> testInstance(@RequestBody RcsInstanceEntity form) {
         String host = form != null ? StrUtil.trim(form.getIp()) : null;
         Integer port = form != null ? form.getPort() : null;
+        Integer timeoutMs = form != null ? form.getTimeoutMs() : null;
+
+        // 只给了 instanceKey（列表内一键探活）：取已保存配置的地址
+        String label = null;
+        if ((StrUtil.isBlank(host) || port == null) && form != null) {
+            String key = StrUtil.trim(form.getInstanceKey());
+            RcsInstanceEntity saved = rcsConfigService.get(key);
+            if (saved != null) {
+                host = StrUtil.trim(saved.getIp());
+                port = saved.getPort();
+                timeoutMs = saved.getTimeoutMs();
+                label = saved.getInstanceKey();
+            }
+        }
         if (StrUtil.isBlank(host) || port == null) {
             return fail("请先填写 RCS 地址与端口");
         }
-        int timeout = form.getTimeoutMs() != null && form.getTimeoutMs() > 0
-                ? Math.min(form.getTimeoutMs(), 5000) : 2000;
+        int timeout = timeoutMs != null && timeoutMs > 0 ? Math.min(timeoutMs, 5000) : 2000;
+        String target = (label != null ? label + " " : "") + host + ":" + port;
         long start = System.currentTimeMillis();
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress(host, port), timeout);
             long ms = System.currentTimeMillis() - start;
             Map<String, Object> result = ok();
-            result.put("message", "端口可达 " + host + ":" + port + "（" + ms + " ms）");
+            result.put("message", "端口可达 " + target + "（" + ms + " ms）");
             return result;
         } catch (Exception e) {
             long ms = System.currentTimeMillis() - start;
             log.warn("RCS 连接测试失败 {}:{}（{}ms）: {}", host, port, ms, e.getMessage());
-            Map<String, Object> result = fail("连接失败（" + ms + " ms）: " + e.getMessage());
-            return result;
+            return fail("连接失败 " + target + "（" + ms + " ms）: " + e.getMessage());
         }
     }
 
