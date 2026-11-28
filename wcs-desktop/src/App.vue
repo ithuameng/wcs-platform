@@ -933,6 +933,9 @@ onUnmounted(() => {
     <!-- 背景网格肌理（与登录页同款） -->
     <div class="grid-lines" aria-hidden="true"></div>
 
+    <!-- 仿真模式水印：全屏斜向平铺，仅提示不拦截交互 -->
+    <div v-if="simulationMode" class="sim-watermark" aria-hidden="true"></div>
+
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav">
       <div class="brand">
@@ -961,15 +964,6 @@ onUnmounted(() => {
         <button class="hamburger" title="功能菜单" @click="mobileToolsOpen = true">
           <Menu :size="18" />
         </button>
-        <span
-          v-if="simulationMode"
-          class="sim-marker"
-          title="仿真模式：当前系统运行在仿真环境，AGV / PLC 均为虚拟设备，数据为模拟数据，请勿用于生产环境"
-          role="status"
-          aria-label="仿真模式"
-        >
-          <AlertTriangle :size="16" :stroke-width="2.2" />
-        </span>
         <button class="act-btn" @click="toggleTheme" :title="isDark ? '切换亮色' : '切换暗色'">
           <Sun v-if="isDark" :size="16" />
           <Moon v-else :size="16" />
@@ -1307,15 +1301,19 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--border);
 }
 
-/* ===== 仿真模式标记（仅 simulator profile 下显示）=====
-   顶栏主题按钮左侧的橘黄三角，hover 由 title 给出含义 */
-.sim-marker {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  color: var(--warning);
-  cursor: help;
+/* ===== 仿真模式水印（仅 simulator profile 下显示）=====
+   与网格线同处背景层（z-index:-1），SVG 文字 pattern 平铺 + CSS mask，
+   颜色跟随 --warning 主题令牌。仅衬在内容之下，不影响任何页面元素。 */
+.sim-watermark {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+  background-color: var(--warning);
+  opacity: 0.1;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='150'%3E%3Ctext x='50%25' y='50%25' transform='rotate(-24 130 75)' text-anchor='middle' dominant-baseline='middle' font-family='sans-serif' font-size='18' font-weight='600' fill='%23fff'%3E%E4%BB%BF%E7%9C%9F%E6%A8%A1%E5%BC%8F%3C/text%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='150'%3E%3Ctext x='50%25' y='50%25' transform='rotate(-24 130 75)' text-anchor='middle' dominant-baseline='middle' font-family='sans-serif' font-size='18' font-weight='600' fill='%23fff'%3E%E4%BB%BF%E7%9C%9F%E6%A8%A1%E5%BC%8F%3C/text%3E%3C/svg%3E");
 }
 
 .brand {
