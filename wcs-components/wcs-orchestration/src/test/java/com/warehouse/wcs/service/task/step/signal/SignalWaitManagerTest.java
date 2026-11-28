@@ -6,6 +6,7 @@ import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.orchestration.SignalWaitSpec;
 import com.warehouse.wcs.service.task.TaskPlanStore;
+import com.warehouse.wcs.service.task.TaskStepRuntimeStore;
 import com.warehouse.wcs.service.task.step.StepCompletionGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,6 +47,8 @@ class SignalWaitManagerTest {
     private StepCompletionGateway gateway;
     @Mock
     private ExceptionService exceptionService;
+    @Mock
+    private TaskStepRuntimeStore runtimeStore;
 
     private SignalWaitManager manager;
 
@@ -53,7 +56,7 @@ class SignalWaitManagerTest {
     void setUp() {
         when(bridgeProvider.getIfAvailable()).thenReturn(bridge);
         when(bridge.isAvailable()).thenReturn(true);
-        manager = new SignalWaitManager(bridgeProvider, taskPlanStore, exceptionService);
+        manager = new SignalWaitManager(bridgeProvider, taskPlanStore, exceptionService, runtimeStore);
     }
 
     private TaskStep step(String stepId) {

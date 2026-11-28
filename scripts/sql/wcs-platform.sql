@@ -2124,6 +2124,23 @@ CREATE TABLE `t_task_step`  (
 ) ENGINE = InnoDB AUTO_INCREMENT = 89 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务步骤表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
+-- Table structure for t_task_step_runtime
+-- ----------------------------
+DROP TABLE IF EXISTS `t_task_step_runtime`;
+CREATE TABLE `t_task_step_runtime`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `step_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '步骤唯一ID（关联 t_task_step.step_id）',
+  `wait_deadline` bigint(20) NULL DEFAULT NULL COMMENT 'SIGNAL_WAIT 绝对超时时间戳(ms)，重启恢复沿用',
+  `comp_step_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '补偿步骤ID（标记该步骤已创建补偿）',
+  `comp_status` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '补偿状态：COMPENSATING/DONE/FAILED/CANCELLED',
+  `create_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_step_id`(`step_id`) USING BTREE,
+  INDEX `idx_comp_status`(`comp_status`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务步骤运行态扩展（deadline/补偿持久化）' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
 -- Records of t_task_step
 -- ----------------------------
 INSERT INTO `t_task_step` VALUES (16, 'STEP_2118872158322167808', 'SYS-5AECBF48', 1, 'VEHICLE_MOVE', NULL, 'LATENT', 'B03-01-27-01', 'B03-01-28-01', 'HAS_RACK_GOODS', 'FREE', 'FREE', 'HAS_RACK_GOODS', 'STEP_2118872158322167808', 'DONE', NULL, '2026-11-07 09:04:24', '2026-11-07 09:04:26', NULL, NULL, '{\"batchNumber\":\"STEP_2118872158322167808\",\"type\":\"TRANSPORT\",\"sourceCode\":\"B03-01-27-01\",\"targetCode\":\"B03-01-28-01\",\"robotId\":\"60002\"}', '{\"code\":0,\"msg\":\"virtual dispatch success\"}', 4, NULL, 1, NULL, '60002', NULL);

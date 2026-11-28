@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -129,7 +130,9 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
             // CANCELLED 为终态，不恢复
             List<TaskPlanEntity> activePlans = taskPlanMapper.selectList(
                     new LambdaQueryWrapper<TaskPlanEntity>()
-                            .notIn(TaskPlanEntity::getStatus, "DONE", "CANCELLED"));
+                            .notIn(TaskPlanEntity::getStatus, "DONE", "CANCELLED")
+                            // 确定性：固定恢复优先级，避免 DB 返回顺序影响抢占结果
+                            .orderByAsc(TaskPlanEntity::getTaskNo));
 
             if (activePlans.isEmpty()) {
                 log.info("无待恢复的任务计划");
@@ -300,7 +303,8 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         // 由 StepExecutor.rehydrateExecutingSteps(@Order(2)) 经 runtime.rehydrate 幂等恢复，
         // 此处跳过，避免 vehicleClass=null 被队列拒绝。
         int resumedCount = 0;
-        for (TaskPlan plan : planMap.values()) {
+        // 确定性：按 taskNo 排序，避免 ConcurrentHashMap 迭代序影响恢复优先级
+        for (TaskPlan plan : sortedPlans()) {
             TaskStep currentStep = plan.getCurrentStep();
             if (currentStep == null) continue;
             if (!currentStep.getStatus().isExecuting()) continue;
@@ -323,7 +327,7 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
 
         // ===== Phase 2b: 再提交 PENDING 任务（入队等待，AGV 空闲后依次执行） =====
         int submittedCount = 0;
-        for (TaskPlan plan : planMap.values()) {
+        for (TaskPlan plan : sortedPlans()) {
             TaskStep currentStep = plan.getCurrentStep();
             if (currentStep == null) continue;
             if (!currentStep.getStatus().isPending()) continue;
@@ -418,7 +422,15 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
 
     /** 获取所有任务计划 */
     public Collection<TaskPlan> getAllPlans() {
-        return planMap.values();
+        return sortedPlans();
+    }
+
+    /** 稳定顺序快照：ConcurrentHashMap 迭代序不确定，恢复/巡检一律走这里 */
+    private List<TaskPlan> sortedPlans() {
+        List<TaskPlan> plans = new ArrayList<>(planMap.values());
+        plans.sort(Comparator.comparing(TaskPlan::getTaskNo,
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        return plans;
     }
 
     /**

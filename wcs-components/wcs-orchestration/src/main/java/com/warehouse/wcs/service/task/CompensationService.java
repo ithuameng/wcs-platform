@@ -10,6 +10,7 @@ import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.StepStatus;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.model.ZoneType;
+import com.warehouse.wcs.entity.TaskStepRuntimeEntity;
 import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
 import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.orchestration.StepBuilder;
@@ -18,8 +19,12 @@ import com.warehouse.wcs.service.position.PositionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -42,8 +47,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>只补一次：补偿自身失败立即降级人工，禁止自动重试（否则 AGV 无限空跑）。</li>
  * </ol>
  *
- * <p><b>不落库</b>：补偿步骤是秒级短动作，不写 {@code t_task_step}。进程重启后补偿队列丢失，
- * 原步骤仍保持 FAILED，人工可重新发起。这是有意的取舍——补偿失败本身就是需要人工介入的信号。</p>
+ * <p><b>补偿步骤本体不落 t_task_step</b>，但补偿映射与状态落步骤运行态表：
+ * 原步骤 stepId → 补偿步骤 stepId，以及 COMPENSATING / DONE / FAILED / CANCELLED。
+ * 进程重启后据此重建待补偿队列，MANUAL 挂起的补偿不会丢失。</p>
  */
 @Component
 public class CompensationService {
@@ -54,6 +60,7 @@ public class CompensationService {
     private final PositionService positionService;
     private final TaskPlanStore taskPlanStore;
     private final ExceptionService exceptionService;
+    private final TaskStepRuntimeStore runtimeStore;
 
     /** 待补偿步骤（key=原失败 stepId）：MANUAL 模式下挂起等人工，同时防止重复发起 */
     private final Map<String, TaskStep> pendingCompensations = new ConcurrentHashMap<>();
@@ -61,11 +68,53 @@ public class CompensationService {
     public CompensationService(ObjectProvider<SceneConfigProvider> sceneConfigProvider,
                                PositionService positionService,
                                TaskPlanStore taskPlanStore,
-                               ExceptionService exceptionService) {
+                               ExceptionService exceptionService,
+                               TaskStepRuntimeStore runtimeStore) {
         this.sceneConfigProvider = sceneConfigProvider;
         this.positionService = positionService;
         this.taskPlanStore = taskPlanStore;
         this.exceptionService = exceptionService;
+        this.runtimeStore = runtimeStore;
+    }
+
+    /**
+     * 重启后重建待补偿队列：从运行态表找出所有 COMPENSATING 步骤，
+     * 按 stepId 从已恢复的 TaskPlan 中找原步骤重新登记——MANUAL 模式的人工补偿不会因重启丢失。
+     * Order(3) 在 TaskPlanStore.resumeExecution(Order 0) 与 runtime rehydrate(Order 2) 之后。
+     */
+    @Order(3)
+    @EventListener(ApplicationReadyEvent.class)
+    public void restorePendingCompensations() {
+        try {
+            List<TaskStepRuntimeEntity> records = runtimeStore.findCompensating();
+            int restored = 0;
+            for (TaskStepRuntimeEntity r : records) {
+                if (r.getStepId() == null || pendingCompensations.containsKey(r.getStepId())) continue;
+                TaskStep found = findStep(r.getStepId());
+                if (found != null) {
+                    pendingCompensations.put(r.getStepId(), found);
+                    restored++;
+                    log.warn("[补偿] 重启重建待补偿步骤: taskNo={}, stepNo=#{}, stepId={}, compStepId={}",
+                            found.getTaskNo(), found.getStepNo(), r.getStepId(), r.getCompStepId());
+                } else {
+                    log.warn("[补偿] 重启重建失败：找不到步骤 stepId={}", r.getStepId());
+                }
+            }
+            if (restored > 0) {
+                log.warn("[补偿] 重启重建待补偿队列完成: {} 个步骤待人工处置", restored);
+            }
+        } catch (Exception e) {
+            log.error("[补偿] 重启重建待补偿队列异常", e);
+        }
+    }
+
+    private TaskStep findStep(String stepId) {
+        for (TaskPlan plan : taskPlanStore.getAllPlans()) {
+            for (TaskStep s : plan.getAllSteps()) {
+                if (stepId.equals(s.getStepId())) return s;
+            }
+        }
+        return null;
     }
 
     // ==================== 配置读取 ====================
@@ -126,18 +175,24 @@ public class CompensationService {
         return true;
     }
 
-    /** 登记待补偿步骤（MANUAL 挂起用，同时幂等防止重复发起） */
+    /** 登记待补偿步骤（MANUAL 挂起用，同时落库防止重启丢失/重复发起） */
     public void registerPending(TaskStep step) {
         pendingCompensations.put(step.getStepId(), step);
+        runtimeStore.update(step.getStepId(), null, null, "COMPENSATING");
     }
 
-    /** 是否为待补偿步骤 */
+    /** 是否为待补偿步骤（内存 + DB 兜底，重启后内存未重建时也能判定） */
     public boolean isPending(String stepId) {
-        return pendingCompensations.containsKey(stepId);
+        if (pendingCompensations.containsKey(stepId)) {
+            return true;
+        }
+        TaskStepRuntimeEntity runtime = runtimeStore.get(stepId);
+        return runtime != null && "COMPENSATING".equals(runtime.getCompStatus());
     }
 
-    /** 移除待补偿登记 */
+    /** 移除待补偿登记（落 CANCELLED，与补偿完成/失败区分） */
     public TaskStep removePending(String stepId) {
+        runtimeStore.update(stepId, null, null, "CANCELLED");
         return pendingCompensations.remove(stepId);
     }
 
@@ -186,6 +241,8 @@ public class CompensationService {
                         failedStep.getToPosition(), targetPosition),
                 null, null, null);
 
+        // 持久化补偿映射：原步骤 stepId → 补偿步骤 stepId，重启后据此识别补偿已发起
+        runtimeStore.update(failedStep.getStepId(), null, stepId, "COMPENSATING");
         log.info("[补偿] 构造反向搬运: taskNo={}, stepNo=#{}, {} → {} (落点={}), 载荷状态={}",
                 failedStep.getTaskNo(), failedStep.getStepNo(), failedStep.getToPosition(),
                 targetPosition, target.getDesc(), payloadState.getDesc());
@@ -258,6 +315,7 @@ public class CompensationService {
         originStep.setStatus(StepStatus.COMPENSATED);
         originStep.setFailReason(appendNote(originStep.getFailReason(),
                 "已补偿至 " + position + "（" + state.getDesc() + "）"));
+        runtimeStore.update(originStep.getStepId(), null, null, "DONE");
         pendingCompensations.remove(originStep.getStepId());
 
         // 落库（status=COMPENSATED）+ 对外回传 FAILED
@@ -337,6 +395,7 @@ public class CompensationService {
         originStep.setStatus(StepStatus.FAILED);
         originStep.setFailReason(appendNote(originStep.getFailReason(),
                 "补偿失败，需人工处理：" + reason));
+        runtimeStore.update(originStep.getStepId(), null, null, "FAILED");
         pendingCompensations.remove(originStep.getStepId());
         taskPlanStore.onStepFailed(originStep, true);
 
@@ -353,6 +412,7 @@ public class CompensationService {
     public void settleAsFailed(TaskStep originStep, String note) {
         originStep.setStatus(StepStatus.FAILED);
         originStep.setFailReason(appendNote(originStep.getFailReason(), note));
+        runtimeStore.update(originStep.getStepId(), null, null, "FAILED");
         pendingCompensations.remove(originStep.getStepId());
         taskPlanStore.onStepFailed(originStep, true);
 

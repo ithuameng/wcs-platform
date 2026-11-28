@@ -1,10 +1,12 @@
 package com.warehouse.wcs.service.task.step.signal;
 
+import com.warehouse.wcs.entity.TaskStepRuntimeEntity;
 import com.warehouse.wcs.model.ExceptionType;
 import com.warehouse.wcs.model.StepStatus;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.task.TaskPlanStore;
+import com.warehouse.wcs.service.task.TaskStepRuntimeStore;
 import com.warehouse.wcs.service.task.step.StepCompletionGateway;
 import com.warehouse.wcs.service.orchestration.SignalWaitSpec;
 import org.slf4j.Logger;
@@ -46,15 +48,18 @@ public class SignalWaitManager {
     private final ObjectProvider<PlcSignalBridge> bridgeProvider;
     private final TaskPlanStore taskPlanStore;
     private final ExceptionService exceptionService;
+    /** 步骤运行态：SIGNAL_WAIT deadline 持久化，重启恢复沿用原超时点 */
+    private final TaskStepRuntimeStore runtimeStore;
 
     /** stepId → 等待项 */
     private final Map<String, Waiter> waiters = new ConcurrentHashMap<>();
 
     public SignalWaitManager(ObjectProvider<PlcSignalBridge> bridgeProvider, TaskPlanStore taskPlanStore,
-                             ExceptionService exceptionService) {
+                             ExceptionService exceptionService, TaskStepRuntimeStore runtimeStore) {
         this.bridgeProvider = bridgeProvider;
         this.taskPlanStore = taskPlanStore;
         this.exceptionService = exceptionService;
+        this.runtimeStore = runtimeStore;
     }
 
     /** 等待项 */
@@ -128,8 +133,13 @@ public class SignalWaitManager {
      */
     public void register(TaskStep step, SignalWaitSpec spec, StepCompletionGateway gateway, boolean recovering) {
         long deadline = 0;
-        if (spec.getTimeout() != null && !spec.getTimeout().isEmpty()) {
+        // 恢复路径沿用持久化的绝对 deadline（重启不重新计时）；首次注册计算后落库
+        TaskStepRuntimeEntity runtime = recovering ? runtimeStore.get(step.getStepId()) : null;
+        if (recovering && runtime != null && runtime.getWaitDeadline() != null) {
+            deadline = runtime.getWaitDeadline();
+        } else if (spec.getTimeout() != null && !spec.getTimeout().isEmpty()) {
             deadline = System.currentTimeMillis() + Duration.parse(spec.getTimeout()).toMillis();
+            runtimeStore.update(step.getStepId(), deadline, null, null);
         }
         Waiter waiter = new Waiter(step, spec, gateway, deadline);
         // fanout 占用检查：新 waiter 的每个条件 key 不得与现有 waiter 冲突（同步骤除外——
@@ -364,6 +374,7 @@ public class SignalWaitManager {
     /** 消费：移除注册 → ACK 回写（尽力而为）→ 完成步骤（推进链） */
     private void consume(Waiter w, String value, String source) {
         waiters.remove(w.step.getStepId());
+        runtimeStore.clearWaitDeadline(w.step.getStepId());
         log.info("信号匹配，步骤完成: stepId={}, taskNo={} #{}, conditions=[{}], lastChange={}, source={}",
                 w.step.getStepId(), w.step.getTaskNo(), w.step.getStepNo(),
                 describeConditions(w), value, source);
@@ -385,6 +396,7 @@ public class SignalWaitManager {
 
     private void handleTimeout(Waiter w) {
         waiters.remove(w.step.getStepId());
+        runtimeStore.clearWaitDeadline(w.step.getStepId());
         StringBuilder sb = new StringBuilder("信号等待超时(").append(w.spec.getTimeout()).append("): ");
         for (int i = 0; i < w.conditions.size(); i++) {
             Waiter.CondState c = w.conditions.get(i);

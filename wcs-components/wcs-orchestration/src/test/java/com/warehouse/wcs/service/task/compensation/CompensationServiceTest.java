@@ -15,6 +15,7 @@ import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.task.CompensationService;
 import com.warehouse.wcs.service.task.TaskPlanStore;
+import com.warehouse.wcs.service.task.TaskStepRuntimeStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,12 +63,14 @@ class CompensationServiceTest {
     private TaskPlanStore taskPlanStore;
     @Mock
     private ExceptionService exceptionService;
+    @Mock
+    private TaskStepRuntimeStore runtimeStore;
 
     private CompensationService service;
 
     @BeforeEach
     void setUp() {
-        service = new CompensationService(providerHolder, positionService, taskPlanStore, exceptionService);
+        service = new CompensationService(providerHolder, positionService, taskPlanStore, exceptionService, runtimeStore);
         when(providerHolder.getIfAvailable()).thenReturn(sceneProvider);
     }
 
