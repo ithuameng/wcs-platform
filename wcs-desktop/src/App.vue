@@ -928,13 +928,13 @@ onUnmounted(() => {
   <!-- 登录页（未登录/登录过期） -->
   <Login v-if="!loggedIn" @done="loggedIn = true" />
   <!-- 正常布局 -->
-  <div v-else class="layout">
+  <div v-else class="layout" :class="{ 'sim-mode': simulationMode }">
+
+    <!-- 仿真模式顶部警示线：固定在视口最顶端，贯穿全宽、零布局占用 -->
+    <div v-if="simulationMode" class="sim-edge" role="status" aria-label="仿真模式"></div>
 
     <!-- 背景网格肌理（与登录页同款） -->
     <div class="grid-lines" aria-hidden="true"></div>
-
-    <!-- 仿真模式水印：全屏斜向平铺，仅提示不拦截交互 -->
-    <div v-if="simulationMode" class="sim-watermark" aria-hidden="true"></div>
 
     <!-- ===== 顶部导航（一级菜单 + 二级下拉） ===== -->
     <header class="topnav">
@@ -1301,19 +1301,32 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--border);
 }
 
-/* ===== 仿真模式水印（仅 simulator profile 下显示）=====
-   与网格线同处背景层（z-index:-1），SVG 文字 pattern 平铺 + CSS mask，
-   颜色跟随 --warning 主题令牌。仅衬在内容之下，不影响任何页面元素。 */
-.sim-watermark {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
+/* ===== 仿真模式顶部警示线（仅 simulator profile 下显示）=====
+   固定在视口最顶端的琥珀流光条，零布局占用；顶栏底色同步轻微染暖。 */
+.sim-edge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  z-index: 120;
   pointer-events: none;
-  user-select: none;
-  background-color: var(--warning);
-  opacity: 0.1;
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='150'%3E%3Ctext x='50%25' y='50%25' transform='rotate(-24 130 75)' text-anchor='middle' dominant-baseline='middle' font-family='sans-serif' font-size='18' font-weight='600' fill='%23fff'%3E%E4%BB%BF%E7%9C%9F%E6%A8%A1%E5%BC%8F%3C/text%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='150'%3E%3Ctext x='50%25' y='50%25' transform='rotate(-24 130 75)' text-anchor='middle' dominant-baseline='middle' font-family='sans-serif' font-size='18' font-weight='600' fill='%23fff'%3E%E4%BB%BF%E7%9C%9F%E6%A8%A1%E5%BC%8F%3C/text%3E%3C/svg%3E");
+  background: linear-gradient(90deg, #d97706, #f59e0b, #dc2626, #f59e0b, #d97706);
+  background-size: 200% 100%;
+  animation: sim-edge-flow 3.2s linear infinite;
+  box-shadow: 0 1px 8px rgba(217, 119, 6, 0.5);
+}
+@keyframes sim-edge-flow {
+  0% { background-position: 0% 0; }
+  100% { background-position: 200% 0; }
+}
+/* 顶栏轻微暖染，与警示线形成一组视觉提示 */
+.layout.sim-mode .topnav {
+  background: color-mix(in srgb, var(--warning-soft) 35%, var(--surface));
+  border-bottom-color: color-mix(in srgb, var(--warning) 24%, var(--border));
+}
+@media (prefers-reduced-motion: reduce) {
+  .sim-edge { animation: none; }
 }
 
 .brand {
