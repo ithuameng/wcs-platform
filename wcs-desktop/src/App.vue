@@ -944,7 +944,7 @@ onUnmounted(() => {
         <div class="logo"><WcsLogo :size="28" /></div>
         <span class="brand-sep" aria-hidden="true"></span>
         <div class="brand-txt">
-          <strong>智能仓储控制系统<span v-if="simulationMode" class="brand-sim"> · 仿真环境</span></strong>
+          <strong>智能仓储控制系统<span v-if="simulationMode" class="brand-sim">「仿真环境」</span></strong>
         </div>
       </div>
 
