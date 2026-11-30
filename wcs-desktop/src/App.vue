@@ -944,7 +944,7 @@ onUnmounted(() => {
         <div class="logo"><WcsLogo :size="28" /></div>
         <span class="brand-sep" aria-hidden="true"></span>
         <div class="brand-txt">
-          <strong>智能仓储控制系统<span v-if="simulationMode" class="brand-sim">「仿真环境」</span></strong>
+          <strong>智能仓储控制系统</strong>
         </div>
       </div>
 
@@ -1301,13 +1301,6 @@ onUnmounted(() => {
   opacity: 0.96;
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
-}
-
-/* ===== 仿真模式系统名后缀（仅 simulator profile 下显示）=====
-   不加任何新控件，仅在品牌系统名后追加橘黄色「· 仿真环境」。 */
-.brand-sim {
-  color: var(--accent-brand);
-  font-weight: 600;
 }
 
 .brand {
