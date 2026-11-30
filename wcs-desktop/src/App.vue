@@ -408,6 +408,11 @@ async function loadSystemInfo() {
   }
 }
 
+/** 仿真模式下同步浏览器 / Electron 窗口标题 */
+watch(simulationMode, (v) => {
+  document.title = v ? "[仿真] 智能仓储控制系统" : "智能仓储控制系统";
+}, { immediate: true });
+
 watch(loggedIn, (v) => {
   userMenuOpen.value = false;
   pwdDialogOpen.value = false;
@@ -928,10 +933,7 @@ onUnmounted(() => {
   <!-- 登录页（未登录/登录过期） -->
   <Login v-if="!loggedIn" @done="loggedIn = true" />
   <!-- 正常布局 -->
-  <div v-else class="layout" :class="{ 'sim-mode': simulationMode }">
-
-    <!-- 仿真模式顶部警示线：固定在视口最顶端，贯穿全宽、零布局占用 -->
-    <div v-if="simulationMode" class="sim-edge" role="status" aria-label="仿真模式"></div>
+  <div v-else class="layout">
 
     <!-- 背景网格肌理（与登录页同款） -->
     <div class="grid-lines" aria-hidden="true"></div>
@@ -942,7 +944,7 @@ onUnmounted(() => {
         <div class="logo"><WcsLogo :size="28" /></div>
         <span class="brand-sep" aria-hidden="true"></span>
         <div class="brand-txt">
-          <strong>智能仓储控制系统</strong>
+          <strong>智能仓储控制系统<span v-if="simulationMode" class="brand-sim"> · 仿真环境</span></strong>
         </div>
       </div>
 
@@ -1301,32 +1303,11 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--border);
 }
 
-/* ===== 仿真模式顶部警示线（仅 simulator profile 下显示）=====
-   固定在视口最顶端的琥珀流光条，零布局占用；顶栏底色同步轻微染暖。 */
-.sim-edge {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  z-index: 120;
-  pointer-events: none;
-  background: linear-gradient(90deg, #d97706, #f59e0b, #dc2626, #f59e0b, #d97706);
-  background-size: 200% 100%;
-  animation: sim-edge-flow 3.2s linear infinite;
-  box-shadow: 0 1px 8px rgba(217, 119, 6, 0.5);
-}
-@keyframes sim-edge-flow {
-  0% { background-position: 0% 0; }
-  100% { background-position: 200% 0; }
-}
-/* 顶栏轻微暖染，与警示线形成一组视觉提示 */
-.layout.sim-mode .topnav {
-  background: color-mix(in srgb, var(--warning-soft) 35%, var(--surface));
-  border-bottom-color: color-mix(in srgb, var(--warning) 24%, var(--border));
-}
-@media (prefers-reduced-motion: reduce) {
-  .sim-edge { animation: none; }
+/* ===== 仿真模式系统名后缀（仅 simulator profile 下显示）=====
+   不加任何新控件，仅在品牌系统名后追加橘黄色「· 仿真环境」。 */
+.brand-sim {
+  color: var(--accent-brand);
+  font-weight: 600;
 }
 
 .brand {
