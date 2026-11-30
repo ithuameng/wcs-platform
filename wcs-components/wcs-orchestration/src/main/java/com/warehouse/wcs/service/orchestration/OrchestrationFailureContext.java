@@ -9,7 +9,7 @@ import java.util.List;
  * 编排失败原因共享上下文（Spring 单例）。
  *
  * <p>各编排协作组件（策略链编排 {@link StrategyChainPlanner}、指定车直连编排
- * {@link DirectTaskPlanner}、出库目标位分配 {@link OutboundTargetAllocator}）
+ * {@link DirectTaskPlanner}、出库目标位分配）
  * 统一把最近一次失败原因写入本组件，供 {@link TaskOrchestrator} 门面对外查询
  * （WMS 接口展示 / VACATE 腾位兜底判断），语义与拆分前一致。</p>
  */

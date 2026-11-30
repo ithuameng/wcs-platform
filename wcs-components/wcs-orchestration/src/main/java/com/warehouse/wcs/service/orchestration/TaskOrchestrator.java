@@ -18,7 +18,6 @@ import java.util.List;
  *   <li>{@link StrategyChainPlanner} — 策略链编排（入库/出库/补空架/移库）+
  *       区间校验 + CAS 预锁 + 失败回滚 + 编排追踪</li>
  *   <li>{@link DirectTaskPlanner} — 指定车直连编排（点对点 P2P / 多点拆段）</li>
- *   <li>{@link OutboundTargetAllocator} — 出库目标位预分配 / WMS 指定目标位校验锁定</li>
  *   <li>{@link VacatePlanner} — 出库缓存区腾位任务编排</li>
  *   <li>{@link OrchestrationFailureContext} — 最近一次失败原因共享状态</li>
  *   <li>{@link FlowRuleSupport} — 场景流向规则解析（无状态）</li>
@@ -31,7 +30,6 @@ public class TaskOrchestrator {
 
     private final StrategyChainPlanner strategyChainPlanner;
     private final DirectTaskPlanner directTaskPlanner;
-    private final OutboundTargetAllocator outboundTargetAllocator;
     private final VacatePlanner vacatePlanner;
     private final OrchestrationFailureContext failureContext;
     private final GenericDirectionPlanBuilder genericDirectionPlanBuilder;
@@ -40,14 +38,12 @@ public class TaskOrchestrator {
     @Autowired
     public TaskOrchestrator(StrategyChainPlanner strategyChainPlanner,
                             DirectTaskPlanner directTaskPlanner,
-                            OutboundTargetAllocator outboundTargetAllocator,
                             VacatePlanner vacatePlanner,
                             OrchestrationFailureContext failureContext,
                             GenericDirectionPlanBuilder genericDirectionPlanBuilder,
                             MultiSegmentPlanBuilder multiSegmentPlanBuilder) {
         this.strategyChainPlanner = strategyChainPlanner;
         this.directTaskPlanner = directTaskPlanner;
-        this.outboundTargetAllocator = outboundTargetAllocator;
         this.vacatePlanner = vacatePlanner;
         this.failureContext = failureContext;
         this.genericDirectionPlanBuilder = genericDirectionPlanBuilder;
@@ -145,18 +141,6 @@ public class TaskOrchestrator {
     public TaskPlan buildMultiSegmentPlan(String taskNo, String taskType, List<SegmentSpec> segments,
                                           String defaultVehicleClass, String defaultRobotId) {
         return multiSegmentPlanBuilder.build(taskNo, taskType, segments, defaultVehicleClass, defaultRobotId);
-    }
-
-    // ==================== 出库目标位分配（蓄单池） ====================
-
-    /** 为出库任务预分配目标缓存区位置 */
-    public String preAllocateOutboundBuffer(String storageCode, String taskNo) {
-        return outboundTargetAllocator.preAllocateOutboundBuffer(storageCode, taskNo);
-    }
-
-    /** 校验并锁定 WMS 指定的出库目标位置 */
-    public String validateAndLockOutboundTarget(String targetCode, String storageCode, String taskNo) {
-        return outboundTargetAllocator.validateAndLockOutboundTarget(targetCode, storageCode, taskNo);
     }
 
     // ==================== 腾位 ====================

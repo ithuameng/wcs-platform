@@ -63,11 +63,6 @@ public class OrchestrationServiceImpl implements OrchestrationService {
     }
 
     @Override
-    public String preAllocateOutboundBuffer(String storageCode, String taskNo) {
-        return taskOrchestrator.preAllocateOutboundBuffer(storageCode, taskNo);
-    }
-
-    @Override
     public String getLastFailureSummary() {
         return taskOrchestrator.getLastFailureSummary();
     }

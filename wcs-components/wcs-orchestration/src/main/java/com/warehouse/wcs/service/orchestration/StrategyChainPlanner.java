@@ -206,7 +206,7 @@ public class StrategyChainPlanner {
         boolean isNoRackDirect = sceneRouter != null && sceneRouter.isNoRackMode();
 
         // 直运出库：目标位根据空架模式选择
-        // 目标位自动分配/指定校验统一委托 OutboundTargetAllocator（与蓄单池共用唯一口径，避免双份实现漂移）
+        // 目标位自动分配/指定校验统一委托 OutboundTargetAllocator（唯一口径，避免双份实现漂移）
         if (isDirect || isNoRackDirect) {
             PositionState targetState = isNoRackDirect ? PositionState.FREE : PositionState.HAS_RACK;
             boolean autoAllocated = false;

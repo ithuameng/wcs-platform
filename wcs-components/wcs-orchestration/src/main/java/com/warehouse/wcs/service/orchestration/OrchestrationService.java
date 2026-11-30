@@ -31,9 +31,6 @@ public interface OrchestrationService {
     /** 腾位兜底：出库缓冲区 → 巷道空架 */
     TaskPlan tryVacateOutboundBuffer(String taskNo);
 
-    /** 出库前置：为待出库库位预占出库缓冲区 */
-    String preAllocateOutboundBuffer(String storageCode, String taskNo);
-
     /** 最近一次编排失败的原因摘要（供业务方排错） */
     String getLastFailureSummary();
 
