@@ -256,6 +256,9 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
   e.returnValue = "";
 }
 
+/** 载入图时的节点位置快照：重置布局用，保存后不更新（语义=回到本次打开时的样子） */
+let initialPositions: Record<string, { x: number; y: number }> = {};
+
 /* ============ 应用图到画布 ============ */
 function applyGraph(def: PlanGraphDefinition) {
   meta.graphCode = def.graphCode ?? "";
@@ -273,6 +276,9 @@ function applyGraph(def: PlanGraphDefinition) {
   })) as unknown as Node[];
   const es = (def.edges ?? []).map((e) => buildEdge(e.source, e.target, e.on ?? "always", e.edgeId)) as Edge[];
 
+  initialPositions = Object.fromEntries(
+    ns.map((n) => [n.id, { x: n.position.x, y: n.position.y }]),
+  );
   vf.setNodes(ns);
   vf.setEdges(es);
   selectedNodeId.value = null;
@@ -317,11 +323,20 @@ function newGraph() {
   applyGraph(createEmptyGraph(meta.directionCode));
   toast("success", "已新建空白流程");
 }
-function onAutoLayout() {
-  const pos = autoLayout(graph.value);
-  vf.setNodes(nodes.value.map((n) => ({ ...n, position: pos[n.id] ?? n.position })) as Node[]);
+function onResetLayout() {
+  const hasUntracked = nodes.value.some((n) => !initialPositions[n.id]);
+  if (hasUntracked) {
+    // 载入后新增的节点没有快照，整图退回算法排布兜底
+    const pos = autoLayout(graph.value);
+    vf.setNodes(nodes.value.map((n) => ({ ...n, position: pos[n.id] ?? n.position })) as Node[]);
+  } else {
+    vf.setNodes(nodes.value.map((n) => {
+      const p = initialPositions[n.id];
+      return { ...n, position: { x: p.x, y: p.y } };
+    }) as Node[]);
+  }
   nextTick(() => fitView({ padding: 0.22, duration: 320 }));
-  toast("success", "已重新排布");
+  toast("success", "已重置布局");
 }
 async function onSave() {
   if (!meta.strategyName.trim()) { toast("error", "请填写策略标识（strategyName）"); rightTab.value = "props"; return; }
@@ -672,7 +687,7 @@ onUnmounted(() => {
       <div class="fd-actions">
         <button class="fd-btn" @click="newGraph"><FilePlus2 :size="14" /> 新建</button>
         <button class="fd-btn" @click="refreshLibrary(); libraryOpen = true"><FolderOpen :size="14" /> 图库</button>
-        <button class="fd-btn" @click="onAutoLayout"><LayoutGrid :size="14" /> 自动布局</button>
+        <button class="fd-btn" @click="onResetLayout"><LayoutGrid :size="14" /> 重置布局</button>
         <button class="fd-btn" :class="errorCount ? 'warn' : 'ok'" @click="rightTab = 'check'">
           <AlertTriangle v-if="errorCount" :size="14" />
           <CheckCircle2 v-else :size="14" />
@@ -955,7 +970,7 @@ onUnmounted(() => {
                 <b>{{ compiled.steps.length }}</b> 个步骤 · <b>{{ compiled.guards.length }}</b> 条守卫
               </div>
               <div class="fd-plan-actions">
-                <button class="fd-btn" @click="onAutoLayout"><LayoutGrid :size="13" /> 重排</button>
+                <button class="fd-btn" @click="onResetLayout"><LayoutGrid :size="13" /> 重置</button>
                 <button class="fd-btn" @click="copyPlan"><Copy :size="13" /> 复制 JSON</button>
               </div>
             </div>
