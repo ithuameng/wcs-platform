@@ -49,11 +49,36 @@ export interface SearchRule {
   expectState?: string;
 }
 
+/** 信号等待的单条条件（对齐后端 SignalWaitSpec.Condition） */
+export interface SignalConditionRow {
+  device: string;
+  tag: string;
+  expect: string;
+  mode?: string;
+}
+
+/** 信号写入的单条写入（对齐后端 SignalWriteSpec.WriteItem） */
+export interface SignalWriteRow {
+  device: string;
+  tag: string;
+  value: string;
+  pulseMs?: number | string;
+}
+
 /** 节点参数字段声明（决定属性面板渲染形态） */
 export interface ParamFieldSchema {
   key: string;
   label: string;
-  type: "text" | "number" | "select" | "switch" | "textarea" | "condition" | "rules";
+  type:
+    | "text"
+    | "number"
+    | "select"
+    | "switch"
+    | "textarea"
+    | "condition"
+    | "rules"
+    | "signalConditions"
+    | "signalWrites";
   options?: SelectOption[];
   placeholder?: string;
   hint?: string;
@@ -63,6 +88,8 @@ export interface ParamFieldSchema {
   showWhen?: { key: string; in: Array<string | number | boolean | null> };
   /** number 类型的单位后缀 */
   unit?: string;
+  /** 动态下拉数据源（由设计器从数据库加载；保留当前值作为兜底选项） */
+  dynamicOptions?: "plcDevices" | "plcVariables";
 }
 
 /** 节点类型声明（画布节点面板的唯一事实源） */

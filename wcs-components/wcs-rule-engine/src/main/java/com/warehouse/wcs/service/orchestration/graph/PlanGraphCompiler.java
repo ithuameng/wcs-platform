@@ -297,31 +297,43 @@ public final class PlanGraphCompiler {
         }
 
         if ("SIGNAL_WAIT".equals(nodeType)) {
-            String device = trimToNull(sub(p.getStr("device"), graphParams, runtimeVars));
-            String tag = trimToNull(sub(p.getStr("tag"), graphParams, runtimeVars));
             String timeout = trimToNull(sub(p.getStr("timeout"), graphParams, runtimeVars));
-            boolean missing = false;
-            if (device == null) {
-                errors.add("信号等待「" + label + "」未选择 PLC 设备");
-                missing = true;
-            }
-            if (tag == null) {
-                errors.add("信号等待「" + label + "」未填写信号点");
-                missing = true;
-            }
             if (timeout == null) {
                 errors.add("信号等待「" + label + "」未填写超时时长(ms)");
-                missing = true;
-            }
-            if (missing) {
                 return null;
             }
 
             JSONObject cfg = new JSONObject();
-            cfg.set("device", device);
-            cfg.set("tag", tag);
-            cfg.set("expect", sub(p.getStr("expect"), graphParams, runtimeVars));
-            cfg.set("mode", defaultIfBlank(p.getStr("mode"), "LEVEL"));
+            JSONArray conditions = p.getJSONArray("conditions");
+            if (conditions != null && !conditions.isEmpty()) {
+                // 多条件非空时覆盖顶层单信号字段（与 SignalWaitSpec.effectiveConditions 一致）
+                JSONArray parsed = signalConditions(conditions, label, graphParams, runtimeVars, errors);
+                if (parsed == null) {
+                    return null;
+                }
+                cfg.set("conditions", parsed);
+                cfg.set("logic", "ANY".equalsIgnoreCase(
+                        trimToNull(sub(p.getStr("logic"), graphParams, runtimeVars))) ? "ANY" : "ALL");
+            } else {
+                String device = trimToNull(sub(p.getStr("device"), graphParams, runtimeVars));
+                String tag = trimToNull(sub(p.getStr("tag"), graphParams, runtimeVars));
+                boolean missing = false;
+                if (device == null) {
+                    errors.add("信号等待「" + label + "」未选择 PLC 设备");
+                    missing = true;
+                }
+                if (tag == null) {
+                    errors.add("信号等待「" + label + "」未填写信号点");
+                    missing = true;
+                }
+                if (missing) {
+                    return null;
+                }
+                cfg.set("device", device);
+                cfg.set("tag", tag);
+                cfg.set("expect", sub(p.getStr("expect"), graphParams, runtimeVars));
+                cfg.set("mode", defaultIfBlank(p.getStr("mode"), "LEVEL"));
+            }
             cfg.set("timeout", timeout);
             cfg.set("onTimeout", defaultIfBlank(p.getStr("onTimeout"), "SUSPEND"));
             cfg.set("fanout", Boolean.TRUE.equals(p.getBool("fanout")));
@@ -331,31 +343,40 @@ public final class PlanGraphCompiler {
         }
 
         if ("SIGNAL_WRITE".equals(nodeType)) {
-            String device = trimToNull(sub(p.getStr("device"), graphParams, runtimeVars));
-            String tag = trimToNull(sub(p.getStr("tag"), graphParams, runtimeVars));
-            String value = trimToNull(sub(p.getStr("value"), graphParams, runtimeVars));
-            boolean missing = false;
-            if (device == null) {
-                errors.add("信号写入「" + label + "」未选择 PLC 设备");
-                missing = true;
-            }
-            if (tag == null) {
-                errors.add("信号写入「" + label + "」未填写信号点");
-                missing = true;
-            }
-            if (value == null) {
-                errors.add("信号写入「" + label + "」未填写写入值");
-                missing = true;
-            }
-            if (missing) {
-                return null;
-            }
-
             JSONObject cfg = new JSONObject();
-            cfg.set("device", device);
-            cfg.set("tag", tag);
-            cfg.set("value", value);
-            cfg.set("pulseMs", intOf(p.get("pulseMs")));
+            JSONArray writes = p.getJSONArray("writes");
+            if (writes != null && !writes.isEmpty()) {
+                // 批量写非空时覆盖顶层单写字段（与 SignalWriteSpec.effectiveWrites 一致）
+                JSONArray parsed = signalWrites(writes, label, graphParams, runtimeVars, errors);
+                if (parsed == null) {
+                    return null;
+                }
+                cfg.set("writes", parsed);
+            } else {
+                String device = trimToNull(sub(p.getStr("device"), graphParams, runtimeVars));
+                String tag = trimToNull(sub(p.getStr("tag"), graphParams, runtimeVars));
+                String value = trimToNull(sub(p.getStr("value"), graphParams, runtimeVars));
+                boolean missing = false;
+                if (device == null) {
+                    errors.add("信号写入「" + label + "」未选择 PLC 设备");
+                    missing = true;
+                }
+                if (tag == null) {
+                    errors.add("信号写入「" + label + "」未填写信号点");
+                    missing = true;
+                }
+                if (value == null) {
+                    errors.add("信号写入「" + label + "」未填写写入值");
+                    missing = true;
+                }
+                if (missing) {
+                    return null;
+                }
+                cfg.set("device", device);
+                cfg.set("tag", tag);
+                cfg.set("value", value);
+                cfg.set("pulseMs", intOf(p.get("pulseMs")));
+            }
             cfg.set("verify", Boolean.TRUE.equals(p.getBool("verify")));
 
             return new TaskStep(stepId, taskNo, stepNo, StepKind.SIGNAL_WRITE, null, cfg.toString(),
@@ -363,6 +384,95 @@ public final class PlanGraphCompiler {
         }
 
         return null;
+    }
+
+    /**
+     * 解析多条件等待列表：每条 device/tag/expect 必填，mode 缺省 LEVEL；整组同时注册监听。
+     *
+     * @return 解析后的 stepConfig.conditions；有错误返回 null（错误已写入 errors）
+     */
+    private static JSONArray signalConditions(JSONArray raw, String label, JSONArray graphParams,
+                                              Map<String, String> runtimeVars, List<String> errors) {
+        JSONArray out = new JSONArray();
+        boolean bad = false;
+        for (int i = 0; i < raw.size(); i++) {
+            JSONObject c = asObj(raw.get(i));
+            if (c == null) {
+                continue;
+            }
+            String at = "信号等待「" + label + "」conditions[" + (i + 1) + "]";
+            String device = trimToNull(sub(strOf(c.get("device")), graphParams, runtimeVars));
+            String tag = trimToNull(sub(strOf(c.get("tag")), graphParams, runtimeVars));
+            String expect = trimToNull(sub(strOf(c.get("expect")), graphParams, runtimeVars));
+            if (device == null) {
+                errors.add(at + " 未选择 PLC 设备");
+                bad = true;
+            }
+            if (tag == null) {
+                errors.add(at + " 未填写信号点");
+                bad = true;
+            }
+            if (expect == null) {
+                errors.add(at + " 未填写期望值");
+                bad = true;
+            }
+            JSONObject item = new JSONObject();
+            item.set("device", device);
+            item.set("tag", tag);
+            item.set("expect", expect);
+            item.set("mode", defaultIfBlank(
+                    trimToNull(sub(strOf(c.get("mode")), graphParams, runtimeVars)), "LEVEL"));
+            out.add(item);
+        }
+        if (out.isEmpty()) {
+            errors.add("信号等待「" + label + "」conditions 列表为空");
+            return null;
+        }
+        return bad ? null : out;
+    }
+
+    /**
+     * 解析批量写入列表：每条 device/tag/value 必填，pulseMs 可选且支持 $变量。
+     *
+     * @return 解析后的 stepConfig.writes；有错误返回 null（错误已写入 errors）
+     */
+    private static JSONArray signalWrites(JSONArray raw, String label, JSONArray graphParams,
+                                          Map<String, String> runtimeVars, List<String> errors) {
+        JSONArray out = new JSONArray();
+        boolean bad = false;
+        for (int i = 0; i < raw.size(); i++) {
+            JSONObject w = asObj(raw.get(i));
+            if (w == null) {
+                continue;
+            }
+            String at = "信号写入「" + label + "」writes[" + (i + 1) + "]";
+            String device = trimToNull(sub(strOf(w.get("device")), graphParams, runtimeVars));
+            String tag = trimToNull(sub(strOf(w.get("tag")), graphParams, runtimeVars));
+            String value = trimToNull(sub(strOf(w.get("value")), graphParams, runtimeVars));
+            if (device == null) {
+                errors.add(at + " 未选择 PLC 设备");
+                bad = true;
+            }
+            if (tag == null) {
+                errors.add(at + " 未填写信号点");
+                bad = true;
+            }
+            if (value == null) {
+                errors.add(at + " 未填写写入值");
+                bad = true;
+            }
+            JSONObject item = new JSONObject();
+            item.set("device", device);
+            item.set("tag", tag);
+            item.set("value", value);
+            item.set("pulseMs", intOf(sub(strOf(w.get("pulseMs")), graphParams, runtimeVars)));
+            out.add(item);
+        }
+        if (out.isEmpty()) {
+            errors.add("信号写入「" + label + "」writes 列表为空");
+            return null;
+        }
+        return bad ? null : out;
     }
 
     /** 变量替换：图级参数优先，其次运行期变量，未命中保留原样 */

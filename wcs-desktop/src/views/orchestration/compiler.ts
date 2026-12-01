@@ -201,6 +201,8 @@ function buildStep(
   vars: Record<string, string>,
 ): CompiledStep | null {
   const p = node.params ?? {};
+  const fail = (message: string, nodeId?: string) =>
+    diagnostics.push({ level: "error", message, nodeId });
   const need = (key: string, label: string): boolean => {
     const v = p[key];
     if (v === undefined || v === null || String(v).trim() === "") {
@@ -254,34 +256,71 @@ function buildStep(
   }
 
   if (node.nodeType === "SIGNAL_WAIT") {
-    need("device", "PLC 设备编码");
-    need("tag", "点位名称");
-    need("expect", "期望值");
     need("timeout", "超时时长");
-    base.stepConfig = {
-      device: sub("device"),
-      tag: sub("tag"),
-      expect: sub("expect"),
+    const cfg: Record<string, any> = {
       mode: str(p.mode) ?? "LEVEL",
       timeout: sub("timeout"),
       onTimeout: str(p.onTimeout) ?? "SUSPEND",
       fanout: p.fanout === true,
     };
+    const rawConditions: any[] = Array.isArray(p.conditions) ? p.conditions : [];
+    if (rawConditions.length > 0) {
+      // 多条件非空时覆盖顶层单信号字段（与后端 SignalWaitSpec.effectiveConditions 一致）
+      cfg.conditions = rawConditions.map((c, i) => {
+        const at = `信号等待「${node.label}」等待条件 ${i + 1}`;
+        const device = str(substitute(c?.device, graph.graphParams, vars));
+        const tag = str(substitute(c?.tag, graph.graphParams, vars));
+        const expect = str(substitute(c?.expect, graph.graphParams, vars));
+        if (!device) fail(`${at}缺少 PLC 设备编码`, node.nodeId);
+        if (!tag) fail(`${at}缺少点位名称`, node.nodeId);
+        if (!expect) fail(`${at}缺少期望值`, node.nodeId);
+        return {
+          device,
+          tag,
+          expect,
+          mode: str(substitute(c?.mode, graph.graphParams, vars)) ?? "LEVEL",
+        };
+      });
+      cfg.logic = str(sub(p.logic)) === "ANY" ? "ANY" : "ALL";
+    } else {
+      need("device", "PLC 设备编码");
+      need("tag", "点位名称");
+      need("expect", "期望值");
+      cfg.device = sub("device");
+      cfg.tag = sub("tag");
+      cfg.expect = sub("expect");
+    }
+    base.stepConfig = cfg;
     return base;
   }
 
   if (node.nodeType === "SIGNAL_WRITE") {
-    need("device", "PLC 设备编码");
-    need("tag", "点位名称");
-    need("value", "写入值");
-    const pulse = Number(p.pulseMs);
-    base.stepConfig = {
-      device: sub("device"),
-      tag: sub("tag"),
-      value: sub("value"),
-      pulseMs: Number.isFinite(pulse) && pulse > 0 ? pulse : null,
-      verify: p.verify === true,
-    };
+    const cfg: Record<string, any> = { verify: p.verify === true };
+    const rawWrites: any[] = Array.isArray(p.writes) ? p.writes : [];
+    if (rawWrites.length > 0) {
+      // 批量写非空时覆盖顶层单写字段（与后端 SignalWriteSpec.effectiveWrites 一致）
+      cfg.writes = rawWrites.map((w, i) => {
+        const at = `信号写入「${node.label}」写入项 ${i + 1}`;
+        const device = str(substitute(w?.device, graph.graphParams, vars));
+        const tag = str(substitute(w?.tag, graph.graphParams, vars));
+        const value = str(substitute(w?.value, graph.graphParams, vars));
+        if (!device) fail(`${at}缺少 PLC 设备编码`, node.nodeId);
+        if (!tag) fail(`${at}缺少点位名称`, node.nodeId);
+        if (!value) fail(`${at}缺少写入值`, node.nodeId);
+        const pulse = Number(w?.pulseMs);
+        return { device, tag, value, pulseMs: Number.isFinite(pulse) && pulse > 0 ? pulse : null };
+      });
+    } else {
+      need("device", "PLC 设备编码");
+      need("tag", "点位名称");
+      need("value", "写入值");
+      const pulse = Number(p.pulseMs);
+      cfg.device = sub("device");
+      cfg.tag = sub("tag");
+      cfg.value = sub("value");
+      cfg.pulseMs = Number.isFinite(pulse) && pulse > 0 ? pulse : null;
+    }
+    base.stepConfig = cfg;
     return base;
   }
 

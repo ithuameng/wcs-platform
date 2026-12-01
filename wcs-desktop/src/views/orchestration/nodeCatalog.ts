@@ -14,6 +14,8 @@ import type {
   NodeTypeSchema,
   SearchRule,
   SelectOption,
+  SignalConditionRow,
+  SignalWriteRow,
 } from "@/types/flow";
 
 /**
@@ -113,6 +115,16 @@ export function createSearchRule(): SearchRule {
   };
 }
 
+/** 新建一条信号等待条件（默认 LEVEL / 期望 1） */
+export function createSignalCondition(): SignalConditionRow {
+  return { device: "", tag: "", expect: "1", mode: "LEVEL" };
+}
+
+/** 新建一条信号写入项（默认保持写入） */
+export function createSignalWrite(): SignalWriteRow {
+  return { device: "", tag: "", value: "1", pulseMs: "" };
+}
+
 const POS_STATE_FIELD = (key: string, label: string, hint?: string) => ({
   key,
   label,
@@ -199,8 +211,8 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
     stepKind: "SIGNAL_WAIT",
     tone: "var(--warning)",
     params: [
-      { key: "device", label: "PLC 设备编码", type: "text", required: true },
-      { key: "tag", label: "点位名称 tag", type: "text", required: true },
+      { key: "device", label: "PLC 设备编码", type: "select", dynamicOptions: "plcDevices", required: true },
+      { key: "tag", label: "点位名称 tag", type: "select", dynamicOptions: "plcVariables", required: true, hint: "按所选设备过滤点表" },
       {
         key: "expect",
         label: "期望值",
@@ -245,6 +257,23 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
         defaultValue: false,
         hint: "开启后信号满足时会通知蓄单池继续编排",
       },
+      {
+        key: "logic",
+        label: "多条件逻辑",
+        type: "select",
+        defaultValue: "ALL",
+        options: [
+          { label: "ALL · 全部满足才继续", value: "ALL" },
+          { label: "ANY · 任一满足即继续", value: "ANY" },
+        ],
+        hint: "仅在下方「等待条件」非空时生效",
+      },
+      {
+        key: "conditions",
+        label: "等待条件（多信号）",
+        type: "signalConditions",
+        hint: "留空则使用上方单信号配置；添加条件后同时监听全部点位，覆盖上方单信号配置",
+      },
     ],
   },
   {
@@ -257,8 +286,8 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
     stepKind: "SIGNAL_WRITE",
     tone: "var(--warning)",
     params: [
-      { key: "device", label: "PLC 设备编码", type: "text", required: true },
-      { key: "tag", label: "点位名称 tag", type: "text", required: true },
+      { key: "device", label: "PLC 设备编码", type: "select", dynamicOptions: "plcDevices", required: true },
+      { key: "tag", label: "点位名称 tag", type: "select", dynamicOptions: "plcVariables", required: true, hint: "按所选设备过滤点表" },
       { key: "value", label: "写入值", type: "text", required: true },
       {
         key: "pulseMs",
@@ -273,6 +302,12 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
         label: "写入后回读校验",
         type: "switch",
         defaultValue: true,
+      },
+      {
+        key: "writes",
+        label: "批量写入（多信号）",
+        type: "signalWrites",
+        hint: "留空则使用上方单写配置；添加写入项后按列表顺序逐条下发，覆盖上方单写配置。任一条失败整步失败",
       },
     ],
   },
@@ -375,6 +410,10 @@ export function createDefaultParams(schema: NodeTypeSchema): Record<string, any>
       params[f.key] = { logic: "AND", rows: [] };
     } else if (f.type === "rules") {
       params[f.key] = [createSearchRule()];
+    } else if (f.type === "signalConditions") {
+      params[f.key] = [];
+    } else if (f.type === "signalWrites") {
+      params[f.key] = [];
     } else if (f.type === "switch") {
       params[f.key] = f.defaultValue ?? false;
     } else if (f.type === "number") {

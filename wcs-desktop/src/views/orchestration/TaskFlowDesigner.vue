@@ -14,11 +14,13 @@ import "@vue-flow/minimap/dist/style.css";
 
 import FlowNodeCard from "./FlowNodeCard.vue";
 import { toast } from "@/composables/useToast";
-import type { NodeTypeSchema, SelectOption, ConditionGroup, ConditionRow, EdgeSemantic, GraphParamDef, PlanGraphDefinition, CompiledStep, SearchRule } from "@/types/flow";
-import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, SEARCH_ALGO_OPTIONS, SEARCH_ALGO_NEEDS_AISLE, SEARCH_ALGO_NEEDS_ROW, SEARCH_ALGO_ROLE, SEARCH_ROLE_OPTIONS, getConditionField, getNodeType, createDefaultParams, createSearchRule, mergeNodeTypes } from "./nodeCatalog";
+import type { NodeTypeSchema, SelectOption, ConditionGroup, ConditionRow, EdgeSemantic, GraphParamDef, PlanGraphDefinition, CompiledStep, SearchRule, SignalConditionRow, SignalWriteRow } from "@/types/flow";
+import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, SEARCH_ALGO_OPTIONS, SEARCH_ALGO_NEEDS_AISLE, SEARCH_ALGO_NEEDS_ROW, SEARCH_ALGO_ROLE, SEARCH_ROLE_OPTIONS, getConditionField, getNodeType, createDefaultParams, createSearchRule, createSignalCondition, createSignalWrite, mergeNodeTypes } from "./nodeCatalog";
 import { compileGraph, autoLayout } from "./compiler";
 import { createEmptyGraph, cloneGraph } from "./graphUtils";
 import { listGraphs, saveGraph, deleteGraph, setGraphEnabled, fetchNodeTypes, type GraphSummary } from "@/api/orchestration";
+import { getDevices, getVariables } from "@/api/plc";
+import type { PlcDevice, PlcVariable } from "@/types/plc";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useFlowNav } from "@/composables/useFlowNav";
 import { listActiveDirections } from "@/api/directions";
@@ -349,12 +351,61 @@ async function copyPlan() {
   }
 }
 
+/* ============ PLC 设备 / 点表选项（数据库加载） ============ */
+const plcDevices = ref<PlcDevice[]>([]);
+const plcVariables = ref<PlcVariable[]>([]);
+const plcOptionsFailed = ref(false);
+async function loadPlcOptions() {
+  try {
+    const [devices, variables] = await Promise.all([getDevices(), getVariables()]);
+    plcDevices.value = Array.isArray(devices) ? devices : [];
+    plcVariables.value = Array.isArray(variables) ? variables : [];
+  } catch {
+    // PLC 模块未启用 / 接口不可用时降级为文本输入，不阻断设计器
+    plcOptionsFailed.value = true;
+  }
+}
+/** 保留历史/自定义值作为选项，避免存量图里的手填值在下拉中消失 */
+function withCurrentValue(options: SelectOption[], current: any): SelectOption[] {
+  const value = current == null ? "" : String(current);
+  if (!value || options.some((o) => o.value === value)) return options;
+  return [{ label: `${value}（库中未找到）`, value }, ...options];
+}
+function plcDeviceOptions(current?: any): SelectOption[] {
+  return withCurrentValue(
+    plcDevices.value.map((d) => ({
+      label: d.deviceName ? `${d.deviceCode} · ${d.deviceName}` : d.deviceCode,
+      value: d.deviceCode,
+    })),
+    current,
+  );
+}
+function plcVariableOptions(deviceCode: any, current?: any): SelectOption[] {
+  const code = deviceCode == null ? "" : String(deviceCode);
+  if (!code) {
+    return [{ label: "请先选择设备", value: "" }, ...withCurrentValue([], current)];
+  }
+  const rows = plcVariables.value.filter((v) => code.startsWith("$") || v.deviceCode === code);
+  return withCurrentValue(
+    rows.map((v) => ({
+      label: v.remark ? `${v.varName} · ${v.remark}` : `${v.varName} · ${v.dataType}`,
+      value: v.varName,
+    })),
+    current,
+  );
+}
+function onPlcDeviceChange(f: any, row: Record<string, any>) {
+  if (f?.dynamicOptions === "plcDevices") row.tag = "";
+}
+
 /* ============ 参数表单纯函数 ============ */
 function fieldVisible(f: any, p: Record<string, any>) {
   if (!f?.showWhen) return true;
   return f.showWhen.in.includes(p[f.showWhen.key]);
 }
 function paramOptions(f: any, p: Record<string, any>): SelectOption[] {
+  if (f?.dynamicOptions === "plcDevices") return plcDeviceOptions(p?.device);
+  if (f?.dynamicOptions === "plcVariables") return plcVariableOptions(p?.device, p?.tag);
   return typeof f.options === "function" ? f.options(p) : f.options ?? [];
 }
 function addGraphParam() {
@@ -431,6 +482,30 @@ function ruleNeedsRole(algo: string) {
   return SEARCH_ALGO_ROLE.includes(algo);
 }
 
+/* ---- 信号节点：多条件等待 / 批量写入 ---- */
+const signalConditions = computed<SignalConditionRow[]>(() => {
+  const c = editParams.value.conditions;
+  return Array.isArray(c) ? (c as SignalConditionRow[]) : [];
+});
+const signalWrites = computed<SignalWriteRow[]>(() => {
+  const w = editParams.value.writes;
+  return Array.isArray(w) ? (w as SignalWriteRow[]) : [];
+});
+function ensureSignalConditions(): SignalConditionRow[] {
+  const p = editParams.value;
+  if (!Array.isArray(p.conditions)) p.conditions = [];
+  return p.conditions as SignalConditionRow[];
+}
+function ensureSignalWrites(): SignalWriteRow[] {
+  const p = editParams.value;
+  if (!Array.isArray(p.writes)) p.writes = [];
+  return p.writes as SignalWriteRow[];
+}
+function addSignalCondition() { ensureSignalConditions().push(createSignalCondition()); }
+function removeSignalCondition(i: number) { ensureSignalConditions().splice(i, 1); }
+function addSignalWrite() { ensureSignalWrites().push(createSignalWrite()); }
+function removeSignalWrite(i: number) { ensureSignalWrites().splice(i, 1); }
+
 /* ============ 计划预览渲染辅助 ============ */
 /** 枚举 → 中文短名（沿用节点表单同一份字典，取「 · 」后半段） */
 const stateCn = new Map(POSITION_STATE_OPTIONS.map((o) => [o.value, o.label.split(" · ")[1] ?? o.value]));
@@ -496,7 +571,7 @@ const flowNav = useFlowNav();
 /* ============ 生命周期 ============ */
 onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
-  await Promise.all([refreshLibrary(), loadDirections()]);
+  await Promise.all([refreshLibrary(), loadDirections(), loadPlcOptions()]);
   try {
     const dtos = await fetchNodeTypes();
     if (dtos && dtos.length) catalog.value = mergeNodeTypes(dtos);
@@ -624,9 +699,10 @@ onUnmounted(() => {
                 </div>
                 <div v-for="f in selectedSchema?.params || []" v-show="fieldVisible(f, editParams)" :key="f.key" class="fd-field">
                   <span class="fd-field-label">{{ f.label }}<em v-if="f.required">*</em></span>
-                  <select v-if="f.type === 'select'" v-model="editParams[f.key]">
+                  <select v-if="f.type === 'select' && !plcOptionsFailed" v-model="editParams[f.key]" @change="onPlcDeviceChange(f, editParams)">
                     <option v-for="o in paramOptions(f, editParams)" :key="o.value" :value="o.value">{{ o.label }}</option>
                   </select>
+                  <input v-else-if="f.type === 'select' && plcOptionsFailed" v-model="editParams[f.key]" type="text" :placeholder="f.placeholder" />
                   <input v-else-if="f.type === 'number'" v-model.number="editParams[f.key]" type="number" :placeholder="f.placeholder" />
                   <label v-else-if="f.type === 'switch'" class="fd-switch">
                     <input v-model="editParams[f.key]" type="checkbox" />
@@ -652,6 +728,51 @@ onUnmounted(() => {
                       <input v-if="r.algo === 'DESIGNATED'" v-model="r.codes" type="text" placeholder="指定编码列表，逗号分隔：$owr_dock,$source" />
                     </div>
                     <button class="fd-add" @click="addSearchRule"><Plus :size="13" /> 添加降级规则</button>
+                  </div>
+                  <div v-else-if="f.type === 'signalConditions'" class="fd-rules">
+                    <div v-for="(c, ci) in signalConditions" :key="ci" class="fd-rule">
+                      <div class="fd-rule-head">
+                        <span class="fd-rule-no">等待条件 {{ ci + 1 }}</span>
+                        <button class="fd-icon-btn" title="删除条件" @click="removeSignalCondition(ci)"><Trash2 :size="12" /></button>
+                      </div>
+                      <select v-if="!plcOptionsFailed" v-model="c.device" @change="c.tag = ''">
+                        <option v-for="o in plcDeviceOptions(c.device)" :key="o.value" :value="o.value">{{ o.label }}</option>
+                      </select>
+                      <input v-else v-model="c.device" type="text" placeholder="PLC 设备编码" />
+                      <select v-if="!plcOptionsFailed" v-model="c.tag">
+                        <option v-for="o in plcVariableOptions(c.device, c.tag)" :key="o.value" :value="o.value">{{ o.label }}</option>
+                      </select>
+                      <input v-else v-model="c.tag" type="text" placeholder="点位 tag" />
+                      <div class="fd-rule-grid">
+                        <input v-model="c.expect" type="text" placeholder="期望值 如 1" />
+                        <select v-model="c.mode">
+                          <option value="LEVEL">LEVEL · 电平保持</option>
+                          <option value="EDGE">EDGE · 边沿触发</option>
+                        </select>
+                      </div>
+                    </div>
+                    <button class="fd-add" @click="addSignalCondition"><Plus :size="13" /> 添加等待条件</button>
+                  </div>
+                  <div v-else-if="f.type === 'signalWrites'" class="fd-rules">
+                    <div v-for="(w, wi) in signalWrites" :key="wi" class="fd-rule">
+                      <div class="fd-rule-head">
+                        <span class="fd-rule-no">写入项 {{ wi + 1 }}</span>
+                        <button class="fd-icon-btn" title="删除写入项" @click="removeSignalWrite(wi)"><Trash2 :size="12" /></button>
+                      </div>
+                      <select v-if="!plcOptionsFailed" v-model="w.device" @change="w.tag = ''">
+                        <option v-for="o in plcDeviceOptions(w.device)" :key="o.value" :value="o.value">{{ o.label }}</option>
+                      </select>
+                      <input v-else v-model="w.device" type="text" placeholder="PLC 设备编码" />
+                      <select v-if="!plcOptionsFailed" v-model="w.tag">
+                        <option v-for="o in plcVariableOptions(w.device, w.tag)" :key="o.value" :value="o.value">{{ o.label }}</option>
+                      </select>
+                      <input v-else v-model="w.tag" type="text" placeholder="点位 tag" />
+                      <div class="fd-rule-grid">
+                        <input v-model="w.value" type="text" placeholder="写入值 如 1" />
+                        <input v-model="w.pulseMs" type="number" placeholder="脉冲 ms，0=常置" />
+                      </div>
+                    </div>
+                    <button class="fd-add" @click="addSignalWrite"><Plus :size="13" /> 添加写入项</button>
                   </div>
                   <input v-else v-model="editParams[f.key]" type="text" :placeholder="f.placeholder" />
                   <small v-if="f.hint" class="fd-hint">{{ f.hint }}</small>
