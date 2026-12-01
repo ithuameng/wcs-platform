@@ -18,7 +18,7 @@ import type { NodeTypeSchema, SelectOption, ConditionGroup, ConditionRow, EdgeSe
 import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, SEARCH_ALGO_OPTIONS, SEARCH_ALGO_NEEDS_AISLE, SEARCH_ALGO_NEEDS_ROW, SEARCH_ALGO_ROLE, SEARCH_ROLE_OPTIONS, getConditionField, getNodeType, createDefaultParams, createSearchRule, createSignalCondition, createSignalWrite, mergeNodeTypes } from "./nodeCatalog";
 import { compileGraph, autoLayout } from "./compiler";
 import { createEmptyGraph, cloneGraph } from "./graphUtils";
-import { listGraphs, saveGraph, deleteGraph, setGraphEnabled, fetchNodeTypes, type GraphSummary } from "@/api/orchestration";
+import { listGraphs, saveGraph, deleteGraph, setGraphEnabled, fetchNodeTypes, readDraft, writeDraft, clearDraft, type GraphSummary } from "@/api/orchestration";
 import { getDevices, getVariables } from "@/api/plc";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
 import EmptyState from "@/components/EmptyState.vue";
@@ -225,6 +225,37 @@ watch(
   { immediate: true },
 );
 
+/* ============ 草稿：编辑中自动暂存，避免刷新丢内容 ============ */
+const draftPaused = ref(true); // 挂载/恢复决策期间暂停，避免覆盖待恢复的草稿
+let draftTimer: number | undefined;
+function hasDraftContent(g: PlanGraphDefinition): boolean {
+  return !!(g.graphCode || g.strategyName || g.displayName || g.nodes.length || g.edges.length);
+}
+watch(graph, (g) => {
+  if (draftPaused.value) return;
+  if (draftTimer !== undefined) window.clearTimeout(draftTimer);
+  draftTimer = window.setTimeout(() => {
+    draftTimer = undefined;
+    if (draftPaused.value || !hasDraftContent(g)) return;
+    writeDraft(cloneGraph(g));
+  }, 800);
+});
+/** 保存成功/载入已存图时暂停一轮，防止 watch 把刚清掉的草稿又写回来 */
+function pauseDraftForTick() {
+  draftPaused.value = true;
+  if (draftTimer !== undefined) {
+    window.clearTimeout(draftTimer);
+    draftTimer = undefined;
+  }
+  nextTick(() => { draftPaused.value = false; });
+}
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  const draft = readDraft();
+  if (!draft || !hasDraftContent(draft.graph)) return;
+  e.preventDefault();
+  e.returnValue = "";
+}
+
 /* ============ 应用图到画布 ============ */
 function applyGraph(def: PlanGraphDefinition) {
   meta.graphCode = def.graphCode ?? "";
@@ -282,6 +313,7 @@ async function loadDirections() {
   } catch { /* 方向字典不可用时保持空列表 */ }
 }
 function newGraph() {
+  clearDraft();
   applyGraph(createEmptyGraph(meta.directionCode));
   toast("success", "已新建空白流程");
 }
@@ -299,6 +331,8 @@ async function onSave() {
   saving.value = true;
   try {
     await saveGraph(cloneGraph(graph.value));
+    pauseDraftForTick();
+    clearDraft();
     await refreshLibrary();
     toast("success", "策略已保存");
   } catch (e: any) {
@@ -308,6 +342,8 @@ async function onSave() {
   }
 }
 function applyFromLibrary(def: PlanGraphDefinition) {
+  pauseDraftForTick();
+  clearDraft();
   applyGraph(cloneGraph(def));
   libraryOpen.value = false;
   toast("success", `已载入「${def.displayName || def.graphCode}」`);
@@ -574,6 +610,7 @@ const flowNav = useFlowNav();
 /* ============ 生命周期 ============ */
 onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
+  window.addEventListener("beforeunload", onBeforeUnload);
   await Promise.all([refreshLibrary(), loadDirections(), loadPlcOptions()]);
   try {
     const dtos = await fetchNodeTypes();
@@ -582,15 +619,38 @@ onMounted(async () => {
   // 带图跳转时直接打开指定策略图；否则呈现新建空白流程
   const pendingCode = flowNav ? flowNav.consume() : null;
   const pending = pendingCode ? library.value.find((g) => g.graphCode === pendingCode) : null;
-  if (pending) {
-    applyGraph(cloneGraph(pending));
-    toast("success", `已载入「${pending.displayName || pending.graphCode}」`);
-  } else {
-    applyGraph(createEmptyGraph(""));
+
+  const draft = readDraft();
+  let restored = false;
+  if (draft && hasDraftContent(draft.graph)) {
+    const when = new Date(draft.savedAt).toLocaleString();
+    restored = await confirm({
+      title: "恢复未保存的草稿",
+      message: `检测到 ${when} 的草稿（${draft.graph.nodes.length} 个节点），是否恢复？选择「不恢复」将${pending ? "载入策略图" : "打开空白画布"}。`,
+      confirmText: "恢复草稿",
+      cancelText: "不恢复",
+    });
   }
+  if (restored && draft) {
+    applyGraph(cloneGraph(draft.graph));
+    toast("success", "已恢复草稿");
+  } else {
+    if (draft) clearDraft();
+    // 载入已存图/空白画布不算「编辑」，避免刚拒绝恢复又立刻生成新草稿
+    pauseDraftForTick();
+    if (pending) {
+      applyGraph(cloneGraph(pending));
+      toast("success", `已载入「${pending.displayName || pending.graphCode}」`);
+    } else {
+      applyGraph(createEmptyGraph(""));
+    }
+  }
+  draftPaused.value = false;
 });
 onUnmounted(() => {
   window.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("beforeunload", onBeforeUnload);
+  if (draftTimer !== undefined) window.clearTimeout(draftTimer);
   // confirm 为模块级单例，离开页面时关闭残留的确认框，避免下次进入误弹
   if (confirmOpen.value) onConfirmCancel();
 });

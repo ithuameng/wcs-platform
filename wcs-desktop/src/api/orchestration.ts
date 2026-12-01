@@ -35,6 +35,41 @@ export interface GraphValidation {
 
 const LS_KEY = "wcs-flow-graphs";
 
+/** 未保存草稿：独立于已保存图的离线镜像，编辑中自动暂存、保存成功后清除 */
+const DRAFT_KEY = "wcs-flow-draft";
+
+export interface GraphDraft {
+  savedAt: number;
+  graph: PlanGraphDefinition;
+}
+
+export function readDraft(): GraphDraft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    return obj && typeof obj.savedAt === "number" && obj.graph ? (obj as GraphDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeDraft(graph: PlanGraphDefinition): void {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ savedAt: Date.now(), graph } satisfies GraphDraft));
+  } catch {
+    /* 忽略 localStorage 配额异常 */
+  }
+}
+
+export function clearDraft(): void {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* 忽略 localStorage 异常 */
+  }
+}
+
 export function readLocalGraphs(): PlanGraphDefinition[] {
   try {
     const raw = localStorage.getItem(LS_KEY);
