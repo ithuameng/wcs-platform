@@ -243,8 +243,10 @@ public class AuditLogAspect {
                 "$1******$2");
     }
 
-    private String truncate(String s, int maxLen) {
+    static String truncate(String s, int maxLen) {
         if (s == null) return null;
-        return s.length() <= maxLen ? s : s.substring(0, maxLen) + "...(truncated)";
+        if (s.length() <= maxLen) return s;
+        String suffix = "...(truncated)";
+        return s.substring(0, Math.max(0, maxLen - suffix.length())) + suffix;
     }
 }
