@@ -29,13 +29,22 @@ public class CompileOutcome {
     /** 告警诊断（不阻断编译） */
     private final List<String> warnings;
 
+    /** 编排期资源搜索会话（TARGET_SEARCH 落地用，可空）；持有已锁定位置以便失败回滚 */
+    private final PositionSearch search;
+
     public CompileOutcome(boolean ok, List<TaskStep> steps, List<JSONObject> guards,
                           List<String> errors, List<String> warnings) {
+        this(ok, steps, guards, errors, warnings, null);
+    }
+
+    public CompileOutcome(boolean ok, List<TaskStep> steps, List<JSONObject> guards,
+                          List<String> errors, List<String> warnings, PositionSearch search) {
         this.ok = ok;
         this.steps = steps == null ? Collections.emptyList() : steps;
         this.guards = guards == null ? Collections.emptyList() : guards;
         this.errors = errors == null ? Collections.emptyList() : errors;
         this.warnings = warnings == null ? Collections.emptyList() : warnings;
+        this.search = search;
     }
 
     public boolean isOk() { return ok; }
@@ -47,6 +56,22 @@ public class CompileOutcome {
     public List<String> getErrors() { return errors; }
 
     public List<String> getWarnings() { return warnings; }
+
+    public PositionSearch getSearch() { return search; }
+
+    /** 编排期资源搜索已锁定的位置数量 */
+    public int getLockedCount() {
+        return search == null ? 0 : search.lockedCount();
+    }
+
+    /**
+     * 释放编排期资源搜索锁定的位置（用于「编译失败」与「守卫不通过让位」两条路径）。
+     *
+     * @return 实际释放成功的位置数
+     */
+    public int releaseSearchLocks() {
+        return search == null ? 0 : search.releaseAll();
+    }
 
     /** 错误诊断汇总为单行文案（日志/失败原因用） */
     public String errorSummary() {

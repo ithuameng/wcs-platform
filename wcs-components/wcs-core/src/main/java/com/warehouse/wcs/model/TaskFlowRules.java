@@ -53,6 +53,16 @@ public class TaskFlowRules {
         String sourceExpect;
         /** 目标位期望状态（PositionState 名称，空字符串表示不校验） */
         String targetExpect;
+        /**
+         * 源位作业后状态（PositionState 名称，空字符串表示不改变）。
+         * 供图策略用 {@code $sourceAfter} 引用（如入库源位保留空架 = HAS_RACK、出库源位清空 = FREE）。
+         */
+        String sourceAfter;
+        /**
+         * 目标位作业后状态（PositionState 名称，空字符串表示不改变）。
+         * 供图策略用 {@code $targetAfter} 引用（如入库存储位 = HAS_RACK_GOODS、补空架目标 = HAS_RACK）。
+         */
+        String targetAfter;
         /** 源位区域 → 任务类型标签 映射 */
         Map<String, String> taskLabels;
 
@@ -108,12 +118,33 @@ public class TaskFlowRules {
         return builder.extraRules(extras).build();
     }
 
+    /** 默认规则缓存（进程内不变，避免每次解析都读 classpath 资源） */
+    private static volatile TaskFlowRules DEFAULTS;
+
     /**
      * 默认规则的唯一真相源：scene-config-seed.json 的 defaultTaskFlowRules。
      * 不再硬编码（旧版 buildDefaults 的重复副本已移除），避免与 seed 漂移。
      */
     public static TaskFlowRules buildDefaults() {
-        return parseNoFallback(SceneSeedLoader.getDefaultTaskFlowRules());
+        return defaults();
+    }
+
+    /**
+     * 带缓存的默认规则访问（与 {@link #buildDefaults()} 等价）。
+     * 供存量场景缺失新字段时的回退使用。
+     */
+    public static TaskFlowRules defaults() {
+        TaskFlowRules d = DEFAULTS;
+        if (d == null) {
+            synchronized (TaskFlowRules.class) {
+                d = DEFAULTS;
+                if (d == null) {
+                    d = parseNoFallback(SceneSeedLoader.getDefaultTaskFlowRules());
+                    DEFAULTS = d;
+                }
+            }
+        }
+        return d;
     }
 
     /**
@@ -190,6 +221,8 @@ public class TaskFlowRules {
             }
             String sourceExpect = (String) map.get("sourceExpect");
             String targetExpect = (String) map.get("targetExpect");
+            String sourceAfter = (String) map.get("sourceAfter");
+            String targetAfter = (String) map.get("targetAfter");
 
             Map<String, String> labels = new LinkedHashMap<>();
             Object labelsObj = map.get("taskLabels");
@@ -202,6 +235,8 @@ public class TaskFlowRules {
                     .targetZones(targetZones)
                     .sourceExpect(sourceExpect)
                     .targetExpect(targetExpect)
+                    .sourceAfter(sourceAfter)
+                    .targetAfter(targetAfter)
                     .taskLabels(labels)
                     .build();
         } catch (Exception e) {

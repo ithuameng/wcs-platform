@@ -12,6 +12,7 @@ import type {
   ConditionGroup,
   NodeCategory,
   NodeTypeSchema,
+  SearchRule,
   SelectOption,
 } from "@/types/flow";
 
@@ -49,11 +50,75 @@ export const VEHICLE_CLASS_OPTIONS: SelectOption[] = [
   { label: "CARRY · 搬运 AGV", value: "CARRY" },
 ];
 
-const POS_STATE_FIELD = (key: string, label: string) => ({
+/** 候选状态（资源搜索）：LOCKED 不可作为搜索目标，故剔除 */
+export const POSITION_STATE_SEARCH_OPTIONS: SelectOption[] = POSITION_STATE_OPTIONS.filter(
+  (o) => o.value !== "LOCKED",
+);
+
+/** 库区类型：与后端 ZoneType 枚举严格一致（资源搜索仅支持内置库区类型） */
+export const ZONE_TYPE_OPTIONS: SelectOption[] = [
+  { label: "INBOUND_BUFFER · 入库缓存区", value: "INBOUND_BUFFER" },
+  { label: "OUTBOUND_BUFFER · 出库缓存区", value: "OUTBOUND_BUFFER" },
+  { label: "OUTBOUND_RACK_BUFFER · 出库空架缓存区", value: "OUTBOUND_RACK_BUFFER" },
+  { label: "DOCK · 接驳位", value: "DOCK" },
+  { label: "STORAGE · 存储区", value: "STORAGE" },
+];
+
+/**
+ * 搜索算法：与后端 PositionSearch 常量一一对应（findAndLock*）
+ * ANY / SAME_AISLE / SAME_ROW / EXACT_ROW / NEAREST_AISLE / CODE_ASC / CODE_DESC / DESIGNATED / AISLE_DOCK_CONFIG
+ */
+export const SEARCH_ALGO_OPTIONS: SelectOption[] = [
+  { label: "ANY · 首个可用", value: "ANY" },
+  { label: "SAME_AISLE · 同巷道不限排", value: "SAME_AISLE" },
+  { label: "SAME_ROW · 同巷道同排优先", value: "SAME_ROW" },
+  { label: "EXACT_ROW · 仅同巷道同排", value: "EXACT_ROW" },
+  { label: "NEAREST_AISLE · 就近巷道扩散", value: "NEAREST_AISLE" },
+  { label: "CODE_ASC · 编码升序", value: "CODE_ASC" },
+  { label: "CODE_DESC · 编码降序（取远）", value: "CODE_DESC" },
+  { label: "DESIGNATED · 指定编码列表", value: "DESIGNATED" },
+  {
+    label: "AISLE_DOCK_CONFIG · 接驳位配置驱动",
+    value: "AISLE_DOCK_CONFIG",
+  },
+];
+
+/** 需要巷道的算法 */
+export const SEARCH_ALGO_NEEDS_AISLE = ["SAME_AISLE", "NEAREST_AISLE", "SAME_ROW", "EXACT_ROW"];
+/** 需要排号的算法 */
+export const SEARCH_ALGO_NEEDS_ROW = ["SAME_ROW", "EXACT_ROW"];
+/**
+ * 接驳位配置驱动搜索：按巷道接驳位配置自动选择搜索方式，巷道/排号取当前存储位上下文；
+ * 方向角色未填写时取当前流向（INBOUND / OUTBOUND）。
+ */
+export const SEARCH_ALGO_ROLE = ["AISLE_DOCK_CONFIG"];
+
+/** 搜索方向角色（AISLE_DOCK_CONFIG 专用，留空取当前流向） */
+export const SEARCH_ROLE_OPTIONS: SelectOption[] = [
+  { label: "跟随当前流向", value: "" },
+  { label: "INBOUND · 入库", value: "INBOUND" },
+  { label: "OUTBOUND · 出库", value: "OUTBOUND" },
+];
+
+/** 新建一条搜索规则（默认 ANY） */
+export function createSearchRule(): SearchRule {
+  return {
+    algo: "ANY",
+    aisle: "",
+    rowNo: "",
+    codes: "",
+    role: "",
+    zoneType: "",
+    expectState: "",
+  };
+}
+
+const POS_STATE_FIELD = (key: string, label: string, hint?: string) => ({
   key,
   label,
   type: "select" as const,
   options: POSITION_STATE_OPTIONS_OPTIONAL,
+  hint,
 });
 
 export const NODE_CATALOG: NodeTypeSchema[] = [
@@ -91,7 +156,7 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
         label: "起点位置",
         type: "text",
         placeholder: "$source 或具体库位编码",
-        hint: "支持 $source / $target / $config.xxx 占位符",
+        hint: "支持 $source / $target / $rowNo / $sourceZone / $targetZone 等运行期变量",
         required: true,
       },
       {
@@ -107,10 +172,14 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
         type: "text",
         placeholder: "留空则不参与蓄单池巷道优先调度",
       },
-      POS_STATE_FIELD("expectFromState", "前置·起点状态"),
-      POS_STATE_FIELD("expectToState", "前置·目标状态"),
-      POS_STATE_FIELD("afterFromState", "完成后·起点变为"),
-      POS_STATE_FIELD("afterToState", "完成后·目标变为"),
+      POS_STATE_FIELD("expectFromState", "前置·起点状态", "可填 $sourceExpect 引用流向规则"),
+      POS_STATE_FIELD("expectToState", "前置·目标状态", "可填 $targetExpect 引用流向规则"),
+      POS_STATE_FIELD(
+        "afterFromState",
+        "完成后·起点变为",
+        "可填 $sourceAfter 引用流向规则（入库保留空架 / 出库清空）",
+      ),
+      POS_STATE_FIELD("afterToState", "完成后·目标变为", "可填 $targetAfter 引用流向规则"),
       {
         key: "maxHeight",
         label: "最大堆高",
@@ -234,50 +303,49 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
     displayName: "资源搜索",
     category: "logic",
     icon: Search,
-    desc: "在指定库区搜索候选库位并预锁（对应 findAndLock）",
+    desc: "编排期在指定库区搜索候选库位并预锁（对应 findAndLock）",
     emitsStep: false,
     tone: "var(--success)",
     params: [
       {
         key: "zoneType",
         label: "目标库区类型",
-        type: "text",
-        placeholder: "OUTBOUND_BUFFER",
+        type: "select",
+        options: ZONE_TYPE_OPTIONS,
+        defaultValue: "OUTBOUND_BUFFER",
+        required: true,
       },
       {
         key: "expectState",
         label: "候选状态",
         type: "select",
-        options: POSITION_STATE_OPTIONS,
+        options: POSITION_STATE_SEARCH_OPTIONS,
         defaultValue: "FREE",
+        required: true,
+        hint: "不含 LOCKED（锁定中的库位不可被搜索）",
       },
       {
-        key: "aisleMode",
-        label: "巷道约束",
-        type: "select",
-        defaultValue: "SAME",
-        options: [
-          { label: "SAME · 同巷道", value: "SAME" },
-          { label: "ANY · 不限巷道", value: "ANY" },
-        ],
+        key: "rules",
+        label: "搜索规则链（多级降级）",
+        type: "rules",
+        required: true,
+        hint: "按顺序依次尝试，首个命中即停止；全部未命中则整条策略让位给链上下一条。AISLE_DOCK_CONFIG 按当前存储位巷道的接驳位配置自动选择搜索方式",
       },
       {
-        key: "pickStrategy",
-        label: "择优算法",
-        type: "select",
-        defaultValue: "FIRST_FIT",
-        options: [
-          { label: "FIRST_FIT · 首个可用", value: "FIRST_FIT" },
-          { label: "NEAREST · 最近优先", value: "NEAREST" },
-        ],
+        key: "excludes",
+        label: "排除库位编码",
+        type: "text",
+        placeholder: "$source, DOCK_99",
+        hint: "逗号/分号/空格分隔，每条规则均生效（可引用 $变量）",
       },
-      { key: "lock", label: "搜索后预锁", type: "switch", defaultValue: true },
       {
         key: "bindTo",
         label: "结果绑定变量",
         type: "text",
         placeholder: "$target",
         defaultValue: "$target",
+        required: true,
+        hint: "命中后写入该变量；后续步骤用 $变量 引用，可用 $变量.aisle / $变量.rowNo",
       },
     ],
   },
@@ -305,6 +373,8 @@ export function createDefaultParams(schema: NodeTypeSchema): Record<string, any>
   for (const f of schema.params) {
     if (f.type === "condition") {
       params[f.key] = { logic: "AND", rows: [] };
+    } else if (f.type === "rules") {
+      params[f.key] = [createSearchRule()];
     } else if (f.type === "switch") {
       params[f.key] = f.defaultValue ?? false;
     } else if (f.type === "number") {

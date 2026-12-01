@@ -8,6 +8,7 @@ import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.StrategyDecisionTrace;
 import com.warehouse.wcs.model.StrategyDecisionTrace.StepSummary;
 import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.config.spi.AisleDockProvider;
 import com.warehouse.wcs.service.orchestration.OrchestrationContext;
 import com.warehouse.wcs.service.orchestration.OrchestrationStrategy;
 import com.warehouse.wcs.service.orchestration.StepBuilder;
@@ -38,8 +39,16 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
 
     private final OrchestrationGraphEntity entity;
 
+    /** 接驳位配置提供者（「接驳位配置」搜索规则使用，可为 null） */
+    private final AisleDockProvider aisleDockProvider;
+
     public GraphBasedStrategy(OrchestrationGraphEntity entity) {
+        this(entity, null);
+    }
+
+    public GraphBasedStrategy(OrchestrationGraphEntity entity, AisleDockProvider aisleDockProvider) {
         this.entity = Objects.requireNonNull(entity, "策略图实体不能为空");
+        this.aisleDockProvider = aisleDockProvider;
     }
 
     public String getStrategyName() {
@@ -59,9 +68,20 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
             return fail(ctx, "图定义解析失败", e.getMessage());
         }
 
-        CompileOutcome outcome = PlanGraphCompiler.compile(graph, ctx.getTaskNo(),
-                ctx.getPositionService(), runtimeVars(ctx));
+        // 编排期资源搜索会话：TARGET_SEARCH 节点会在此会话内 findAndLock，失败时必须回滚解锁
+        PositionSearch search = PositionSearch.of(ctx.getPositionService(), ctx.getTaskNo(),
+                aisleDockProvider, ctx.getStorageAisleCode(), ctx.getStorageRowNo());
+        CompileOutcome outcome;
+        try {
+            outcome = PlanGraphCompiler.compile(graph, ctx.getTaskNo(),
+                    ctx.getPositionService(), runtimeVars(ctx), search);
+        } catch (RuntimeException e) {
+            search.releaseAll();
+            return fail(ctx, "策略图编译异常", e.getMessage());
+        }
         if (!outcome.isOk()) {
+            // 编译失败时锁已在 compile 内部回滚，这里再做一次幂等兜底
+            outcome.releaseSearchLocks();
             return fail(ctx, "策略图编译失败", outcome.errorSummary());
         }
         for (String warning : outcome.getWarnings()) {
@@ -70,16 +90,21 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
 
         GuardResult guard = evaluateGuards(outcome.getGuards(), ctx);
         if (!guard.passed) {
+            // 让位给策略链的下一条策略前，必须释放本次编排期占用的库位
+            outcome.releaseSearchLocks();
             return fail(ctx, "fail".equals(guard.onFail) ? "守卫不通过（配置为直接失败）" : "守卫不通过",
                     "守卫「" + guard.label + "」条件不满足");
         }
 
         if (outcome.getSteps().isEmpty()) {
+            outcome.releaseSearchLocks();
             return fail(ctx, "策略图未产出任何步骤", null);
         }
 
         TaskPlan plan = new TaskPlan(ctx.getTaskNo());
-        plan.setTaskType(StrategyTaskTypeLabel.of(ctx.getTaskTypeLabel(), "", label()));
+        // 任务类型标签 = 场景流向规则配置的标签 + 图级后缀（如"(纯潜伏)"），未配置标签时退回图显示名
+        plan.setTaskType(StrategyTaskTypeLabel.of(ctx.getTaskTypeLabel(),
+                graph.getStr("taskLabelSuffix", ""), label()));
         plan.setFromCode(ctx.getSourceCode());
         plan.setToCode(ctx.getTargetCode());
         for (TaskStep step : outcome.getSteps()) {
@@ -88,7 +113,9 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
 
         StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
         if (trace != null) {
-            trace.setSearchScope("策略图「" + label() + "」(" + outcome.getSteps().size() + " 步)");
+            trace.setSearchScope("策略图「" + label() + "」(" + outcome.getSteps().size() + " 步"
+                    + (outcome.getLockedCount() > 0 ? "，编排期预锁 " + outcome.getLockedCount() + " 个库位" : "")
+                    + ")");
         }
         ctx.traceSuccess(buildSummaries(outcome.getSteps()));
 
@@ -104,6 +131,15 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
         return null;
     }
 
+    /**
+     * 运行期变量：图节点里用 {@code $名字} 引用，编译期替换为真实值。
+     *
+     * <p>与手写策略一一对应的变量：{@code $source/$target/$aisle/$taskNo/$direction}
+     * 为位置与流向；{@code $rowNo} 为存储排号；
+     * {@code $sourceExpect/$targetExpect} 为流向规则的作业前校验状态；
+     * {@code $sourceAfter/$targetAfter} 为流向规则的作业后状态（入库保留空架 / 出库清空等）；
+     * {@code $sourceZone/$targetZone} 为库区编码；{@code $taskType} 为任务类型标签。</p>
+     */
     private Map<String, String> runtimeVars(OrchestrationContext ctx) {
         Map<String, String> vars = new LinkedHashMap<>();
         vars.put("source", ctx.getSourceCode());
@@ -111,6 +147,14 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
         vars.put("aisle", ctx.getStorageAisleCode());
         vars.put("taskNo", ctx.getTaskNo());
         vars.put("direction", ctx.getTaskDirection());
+        vars.put("rowNo", ctx.getStorageRowNo() == null ? null : String.valueOf(ctx.getStorageRowNo()));
+        vars.put("sourceExpect", valueName(ctx.getSourceExpectState()));
+        vars.put("targetExpect", valueName(ctx.getTargetExpectState()));
+        vars.put("sourceAfter", valueName(ctx.getSourceAfterState()));
+        vars.put("targetAfter", valueName(ctx.getTargetAfterState()));
+        vars.put("sourceZone", valueName(ctx.getSourceZoneType()));
+        vars.put("targetZone", valueName(ctx.getTargetZoneType()));
+        vars.put("taskType", ctx.getTaskTypeLabel());
         return vars;
     }
 

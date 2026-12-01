@@ -1,5 +1,6 @@
 package com.warehouse.wcs.controller;
 
+import com.warehouse.wcs.entity.OrchestrationGraphEntity;
 import com.warehouse.wcs.entity.SceneConfigEntity;
 import com.warehouse.wcs.model.CompensationMode;
 import com.warehouse.wcs.model.CompensationTarget;
@@ -223,6 +224,17 @@ public class SceneConfigController {
                 meta.put("group", strategyMeta.group());
                 meta.put("isBuiltin", "builtin".equals(strategyMeta.group()));
                 meta.put("priority", strategyMeta.priority());
+            } else {
+                // 图策略没有 Java 注解：显示名/描述回落到策略图定义，避免前端只看到策略标识
+                OrchestrationGraphEntity graph = strategyChainFactory.getStrategyGraph(name);
+                if (graph != null) {
+                    if (graph.getDisplayName() != null && !graph.getDisplayName().trim().isEmpty()) {
+                        meta.put("displayName", graph.getDisplayName().trim());
+                    }
+                    if (graph.getDescription() != null && !graph.getDescription().trim().isEmpty()) {
+                        meta.put("description", graph.getDescription().trim());
+                    }
+                }
             }
 
             // 补充策略能力信息（AGV 需求等）

@@ -22,6 +22,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
@@ -392,6 +394,11 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         } catch (Exception e) {
             log.error("任务计划持久化失败 taskNo={}，回滚内存", plan.getTaskNo(), e);
             planMap.remove(plan.getTaskNo());
+            // 异常在事务内被吞掉，若不标记回滚 Spring 仍会提交半截计划（任务单 + 前 N 步），
+            // 造成"创建失败但库里有 CREATED 计划"的脏数据（重启后还会被恢复执行）
+            if (TransactionSynchronizationManager.isActualTransactionActive()) {
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            }
             return false;
         }
     }

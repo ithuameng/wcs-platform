@@ -129,11 +129,15 @@ public class StrategyChainPlanner {
         ZoneType targetZone = flowRuleSupport.getZoneType(rule != null ? rule.getTargetZone() : null, ZoneType.STORAGE);
 
         String label = taskLabel;
+        PositionState[] after = flowRuleSupport.afterStates(rule, DirectionRegistry.INBOUND);
+        PositionState sourceAfter = after[0];
+        PositionState targetAfter = after[1];
         OrchestrationResult result = buildWithStrategies(taskNo,
                 bufferCode, sourceExpect, sourceZone,
                 storageCode, targetExpect, targetZone,
                 label, storageAisle, storageRowNo,
                 DirectionRegistry.INBOUND,
+                sourceAfter, targetAfter,
                 chain.toArray(new OrchestrationStrategy[0]));
         if (!result.isSuccess()) {
             failureContext.setFailureReasons(result.getFailureReasons());
@@ -202,6 +206,11 @@ public class StrategyChainPlanner {
             return null;
         }
 
+        // 流向规则配置的作业后状态（供图策略 $sourceAfter / $targetAfter 引用）
+        PositionState[] after = flowRuleSupport.afterStates(rule, DirectionRegistry.OUTBOUND);
+        PositionState sourceAfter = after[0];
+        PositionState targetAfter = after[1];
+
         // 判断是否为无空架直运场景（由场景配置的 noRackMode / NO_DOCK 决定）
         boolean isNoRackDirect = sceneRouter != null && sceneRouter.isNoRackMode();
 
@@ -251,6 +260,7 @@ public class StrategyChainPlanner {
                     targetBufferCode, targetState, targetZone,
                     label, storageAisle, storageRowNo,
                     DirectionRegistry.OUTBOUND,
+                    sourceAfter, targetAfter,
                     chain.toArray(new OrchestrationStrategy[0]));
             if (!result.isSuccess() && autoAllocated) {
                 positionService.unlockPosition(targetBufferCode, targetState, taskNo);
@@ -286,6 +296,7 @@ public class StrategyChainPlanner {
                 targetBufferCode, targetExpect, targetZone,
                 "出库", storageAisle, storageRowNo,
                 DirectionRegistry.OUTBOUND,
+                sourceAfter, targetAfter,
                 chain.toArray(new OrchestrationStrategy[0]));
         if (!result.isSuccess() && autoAllocated) {
             positionService.unlockPosition(targetBufferCode, targetExpect, taskNo);
@@ -341,11 +352,16 @@ public class StrategyChainPlanner {
         PositionState sourceExpect = flowRuleSupport.parseState(rule != null ? rule.getSourceExpect() : null, PositionState.HAS_RACK);
         PositionState targetExpect = flowRuleSupport.parseState(rule != null ? rule.getTargetExpect() : null, PositionState.FREE);
 
+        PositionState[] after = flowRuleSupport.afterStates(rule, DirectionRegistry.REPLENISH);
+        PositionState sourceAfter = after[0];
+        PositionState targetAfter = after[1];
+
         OrchestrationResult result = buildWithStrategies(taskNo,
                 fromCode, sourceExpect, null,
                 toInboundBuffer, targetExpect, targetZone,
                 "跨区补空架", null, null,
                 DirectionRegistry.REPLENISH,
+                sourceAfter, targetAfter,
                 chain.toArray(new OrchestrationStrategy[0]));
         if (!result.isSuccess()) {
             failureContext.setFailureReasons(result.getFailureReasons());
@@ -438,11 +454,16 @@ public class StrategyChainPlanner {
         PositionState sourceExpect = flowRuleSupport.parseState(rule != null ? rule.getSourceExpect() : null, PositionState.HAS_RACK_GOODS);
         PositionState targetExpect = flowRuleSupport.parseState(rule != null ? rule.getTargetExpect() : null, PositionState.FREE);
 
+        PositionState[] after = flowRuleSupport.afterStates(rule, DirectionRegistry.MOVE);
+        PositionState sourceAfter = after[0];
+        PositionState targetAfter = after[1];
+
         OrchestrationResult result = buildWithStrategies(taskNo,
                 fromStorageCode, sourceExpect, sourceZone,
                 toStorageCode, targetExpect, targetZone,
                 "移库", storageAisle, storageRowNo,
                 DirectionRegistry.MOVE,
+                sourceAfter, targetAfter,
                 chain.toArray(new OrchestrationStrategy[0]));
         if (!result.isSuccess()) {
             failureContext.setFailureReasons(result.getFailureReasons());
@@ -559,11 +580,17 @@ public class StrategyChainPlanner {
             return fail("方向 " + code + " 的策略链为空，无可用策略");
         }
 
+        PositionState[] after = flowRuleSupport.afterStates(rule, code);
+        PositionState sourceAfter = after[0];
+        PositionState targetAfter = after[1];
+
         OrchestrationResult result = buildWithStrategies(taskNo,
                 fromCode, sourceExpect, sourceZone,
                 resolvedTarget, targetExpect, targetZone,
                 taskLabel, storageAisle, storageRowNo,
-                code, chain.toArray(new OrchestrationStrategy[0]));
+                code,
+                sourceAfter, targetAfter,
+                chain.toArray(new OrchestrationStrategy[0]));
         if (!result.isSuccess() && autoAllocated) {
             positionService.unlockPosition(resolvedTarget, targetExpect, taskNo);
         }
@@ -620,6 +647,8 @@ public class StrategyChainPlanner {
      * @param taskTypeLabel   任务类型标签（日志用，同时传递给策略）
      * @param storageAisleCode 仓储位所在巷道（入库=目标存储位巷道，出库=源存储位巷道，补空架=null）
      * @param taskDirection   任务方向：INBOUND/OUTBOUND/REPLENISH/MOVE
+     * @param sourceAfter     源位作业后状态（流向规则配置，供图策略 $sourceAfter 引用；null 表示不改变）
+     * @param targetAfter     目标位作业后状态（流向规则配置，供图策略 $targetAfter 引用；null 表示不改变）
      * @param strategies      策略列表，按优先级从高到低依次尝试
      */
     private OrchestrationResult buildWithStrategies(String taskNo,
@@ -627,6 +656,7 @@ public class StrategyChainPlanner {
                                                     String targetCode, PositionState targetExpect, ZoneType targetZone,
                                                     String taskTypeLabel, String storageAisleCode, Integer storageRowNo,
                                                     String taskDirection,
+                                                    PositionState sourceAfter, PositionState targetAfter,
                                                     OrchestrationStrategy... strategies) {
 
         // ====== 创建追踪记录 ======
@@ -694,6 +724,8 @@ public class StrategyChainPlanner {
                     taskTypeLabel,
                     storageAisleCode,
                     storageRowNo);
+            // 流向规则配置的作业后状态透传给图策略（$sourceAfter / $targetAfter）
+            ctx.withAfterStates(sourceAfter, targetAfter);
             timing.setContextBuildNanos(System.nanoTime() - phase3Start);
 
             // ====== Phase 4: 依次尝试策略 ======

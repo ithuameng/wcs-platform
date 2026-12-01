@@ -14,13 +14,15 @@ import "@vue-flow/minimap/dist/style.css";
 
 import FlowNodeCard from "./FlowNodeCard.vue";
 import { toast } from "@/composables/useToast";
-import type { NodeTypeSchema, SelectOption, ConditionGroup, ConditionRow, EdgeSemantic, GraphParamDef, PlanGraphDefinition, CompiledStep } from "@/types/flow";
-import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, getConditionField, getNodeType, createDefaultParams, mergeNodeTypes } from "./nodeCatalog";
+import type { NodeTypeSchema, SelectOption, ConditionGroup, ConditionRow, EdgeSemantic, GraphParamDef, PlanGraphDefinition, CompiledStep, SearchRule } from "@/types/flow";
+import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, SEARCH_ALGO_OPTIONS, SEARCH_ALGO_NEEDS_AISLE, SEARCH_ALGO_NEEDS_ROW, SEARCH_ALGO_ROLE, SEARCH_ROLE_OPTIONS, getConditionField, getNodeType, createDefaultParams, createSearchRule, mergeNodeTypes } from "./nodeCatalog";
 import { compileGraph, autoLayout } from "./compiler";
 import { createEmptyGraph, cloneGraph } from "./graphUtils";
 import { listGraphs, saveGraph, deleteGraph, setGraphEnabled, fetchNodeTypes, type GraphSummary } from "@/api/orchestration";
+import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useFlowNav } from "@/composables/useFlowNav";
 import { listActiveDirections } from "@/api/directions";
+import { confirm, useConfirm } from "@/composables/useConfirm";
 
 /* ============ Vue Flow 画布 store ============ */
 const FLOW_ID = "task-flow-designer";
@@ -250,6 +252,19 @@ const libraryOpen = ref(false);
 const library = ref<GraphSummary[]>([]);
 const togglingCode = ref("");
 
+/* 图库删除二次确认 */
+const {
+  open: confirmOpen,
+  title: confirmTitle,
+  message: confirmMessage,
+  danger: confirmDanger,
+  confirmText: confirmOkText,
+  cancelText: confirmCancelText,
+  busy: confirmBusy,
+  onOk: onConfirmOk,
+  onCancel: onConfirmCancel,
+} = useConfirm();
+
 async function refreshLibrary() {
   library.value = await listGraphs();
 }
@@ -293,12 +308,22 @@ function applyFromLibrary(def: PlanGraphDefinition) {
   toast("success", `已载入「${def.displayName || def.graphCode}」`);
 }
 async function removeFromLibrary(def: PlanGraphDefinition) {
+  const ok = await confirm({
+    title: "确认删除",
+    message: `确定要删除策略图「${def.displayName || def.graphCode}」吗？此操作不可撤销。`,
+    danger: true,
+    confirmText: "删除",
+  });
+  if (!ok) return;
+  confirmBusy.value = true;
   try {
     await deleteGraph(def.graphCode);
     await refreshLibrary();
     toast("success", "已删除");
   } catch (e: any) {
     toast("error", e?.message || "删除失败");
+  } finally {
+    confirmBusy.value = false;
   }
 }
 async function toggleLibraryEnabled(def: GraphSummary) {
@@ -377,6 +402,35 @@ function condText(row: ConditionRow) {
   return `${f?.label ?? row.field} ${op}${val}`;
 }
 
+/* ---- 资源搜索：规则链编辑 ---- */
+/** 取（必要时初始化）规则链数组 */
+function ensureRules(): SearchRule[] {
+  const p = editParams.value;
+  if (!Array.isArray(p.rules)) p.rules = [createSearchRule()];
+  return p.rules as SearchRule[];
+}
+const searchRules = computed<SearchRule[]>(() => {
+  const r = editParams.value.rules;
+  return Array.isArray(r) ? (r as SearchRule[]) : [];
+});
+function addSearchRule() {
+  ensureRules().push(createSearchRule());
+}
+function removeSearchRule(i: number) {
+  const rules = ensureRules();
+  if (rules.length <= 1) return;
+  rules.splice(i, 1);
+}
+function ruleNeedsAisle(algo: string) {
+  return SEARCH_ALGO_NEEDS_AISLE.includes(algo);
+}
+function ruleNeedsRow(algo: string) {
+  return SEARCH_ALGO_NEEDS_ROW.includes(algo);
+}
+function ruleNeedsRole(algo: string) {
+  return SEARCH_ALGO_ROLE.includes(algo);
+}
+
 /* ============ 计划预览渲染辅助 ============ */
 /** 枚举 → 中文短名（沿用节点表单同一份字典，取「 · 」后半段） */
 const stateCn = new Map(POSITION_STATE_OPTIONS.map((o) => [o.value, o.label.split(" · ")[1] ?? o.value]));
@@ -447,7 +501,7 @@ onMounted(async () => {
     const dtos = await fetchNodeTypes();
     if (dtos && dtos.length) catalog.value = mergeNodeTypes(dtos);
   } catch { /* 后端节点注册表不可用时回落前端镜像 */ }
-  // 由「策略图管理」页跳转过来时，直接打开指定策略图；否则呈现新建空白流程
+  // 带图跳转时直接打开指定策略图；否则呈现新建空白流程
   const pendingCode = flowNav ? flowNav.consume() : null;
   const pending = pendingCode ? library.value.find((g) => g.graphCode === pendingCode) : null;
   if (pending) {
@@ -457,7 +511,11 @@ onMounted(async () => {
     applyGraph(createEmptyGraph(""));
   }
 });
-onUnmounted(() => window.removeEventListener("keydown", onKeydown));
+onUnmounted(() => {
+  window.removeEventListener("keydown", onKeydown);
+  // confirm 为模块级单例，离开页面时关闭残留的确认框，避免下次进入误弹
+  if (confirmOpen.value) onConfirmCancel();
+});
 </script>
 
 <template>
@@ -575,6 +633,26 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                     <span>{{ editParams[f.key] ? "已开启" : "已关闭" }}</span>
                   </label>
                   <textarea v-else-if="f.type === 'textarea'" v-model="editParams[f.key]" rows="2" :placeholder="f.placeholder" />
+                  <div v-else-if="f.type === 'rules'" class="fd-rules">
+                    <div v-for="(r, ri) in searchRules" :key="ri" class="fd-rule">
+                      <div class="fd-rule-head">
+                        <span class="fd-rule-no">规则 {{ ri + 1 }}</span>
+                        <button class="fd-icon-btn" title="删除规则" :disabled="searchRules.length <= 1" @click="removeSearchRule(ri)"><Trash2 :size="12" /></button>
+                      </div>
+                      <select v-model="r.algo">
+                        <option v-for="o in SEARCH_ALGO_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
+                      </select>
+                      <div v-if="ruleNeedsAisle(r.algo) || ruleNeedsRow(r.algo)" class="fd-rule-grid">
+                        <input v-if="ruleNeedsAisle(r.algo)" v-model="r.aisle" type="text" placeholder="巷道编码 或 $aisle" />
+                        <input v-if="ruleNeedsRow(r.algo)" v-model="r.rowNo" type="text" placeholder="排号 如 2" />
+                      </div>
+                      <select v-if="ruleNeedsRole(r.algo)" v-model="r.role">
+                        <option v-for="o in SEARCH_ROLE_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
+                      </select>
+                      <input v-if="r.algo === 'DESIGNATED'" v-model="r.codes" type="text" placeholder="指定编码列表，逗号分隔：$owr_dock,$source" />
+                    </div>
+                    <button class="fd-add" @click="addSearchRule"><Plus :size="13" /> 添加降级规则</button>
+                  </div>
                   <input v-else v-model="editParams[f.key]" type="text" :placeholder="f.placeholder" />
                   <small v-if="f.hint" class="fd-hint">{{ f.hint }}</small>
                 </div>
@@ -780,6 +858,19 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
         </div>
       </div>
     </div>
+
+    <ConfirmModal
+      :open="confirmOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :danger="confirmDanger"
+      :confirm-text="confirmOkText"
+      :cancel-text="confirmCancelText"
+      :busy="confirmBusy"
+      @update:open="confirmOpen = $event"
+      @confirm="onConfirmOk"
+      @cancel="onConfirmCancel"
+    />
   </div>
 </template>
 
@@ -975,6 +1066,18 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .fd-expr code { font-family: var(--mono, monospace); font-size: 11px; color: var(--text-muted); word-break: break-all; }
 .fd-gp-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 5px; align-items: center; }
 .fd-gp-row input { padding: 5px 6px; font-size: 11.5px; }
+
+/* 资源搜索：规则链编辑器 */
+.fd-rules { display: flex; flex-direction: column; gap: 7px; }
+.fd-rule {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  border: 1px solid var(--border); border-left: 3px solid var(--success, var(--primary));
+  border-radius: var(--radius-sm, 6px); background: var(--surface);
+}
+.fd-rule-head { display: flex; align-items: center; justify-content: space-between; }
+.fd-rule-no { font-size: 11px; font-weight: 500; color: var(--text-muted); }
+.fd-rule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.fd-rule-grid input:only-child { grid-column: 1 / -1; }
 
 /* 校验 */
 .fd-pass { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 34px 12px; color: var(--success); text-align: center; }

@@ -314,6 +314,9 @@ public class TaskCommandService {
             plan.setMaxHeightOnLastStep(maxHeight);
         }
         if (!taskPlanStore.savePlan(plan)) {
+            // 持久化失败（如步骤列约束冲突）：任务单整体回滚，同步释放编排期预锁，
+            // 避免任务号不存在而库位仍被其锁定（孤儿锁）
+            positionService.rollbackPositionsByTaskNo(taskNo);
             throw new RuntimeException(direction.getDisplayName() + "任务持久化失败: " + taskNo);
         }
         submitFirstStep(plan, direction.getDisplayName(), taskNo);
@@ -473,8 +476,11 @@ public class TaskCommandService {
         }
         plan.setSource(source);
 
-        if (!taskPlanStore.savePlan(plan))
+        if (!taskPlanStore.savePlan(plan)) {
+            // 持久化失败：任务单整体回滚，同步释放全部点位预锁，避免孤儿锁
+            positionService.rollbackPositionsByTaskNo(taskNo);
             throw new RuntimeException("多点任务持久化失败: " + taskNo);
+        }
 
         // 提交首段：指定车 → submitTo（失败回滚：取消计划 + 释放全部点位预锁）；
         // 自主模式 → 按品类 submit（队列/直通由 rcs-assign 开关决定，同业务任务）
@@ -526,8 +532,11 @@ public class TaskCommandService {
             throw new RuntimeException("多点任务编排失败: " + taskOrchestrator.getLastFailureSummary());
         }
         plan.setSource(source);
-        if (!taskPlanStore.savePlan(plan))
+        if (!taskPlanStore.savePlan(plan)) {
+            // 持久化失败：任务单整体回滚，同步释放全部点位预锁，避免孤儿锁
+            positionService.rollbackPositionsByTaskNo(taskNo);
             throw new RuntimeException("多点任务持久化失败: " + taskNo);
+        }
 
         submitFirstSegment(plan, robotId, "多点任务");
 

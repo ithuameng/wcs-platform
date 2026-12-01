@@ -63,6 +63,18 @@ public class OrchestrationContext {
     private final List<String> failureReasons = new ArrayList<>();
 
     /**
+     * 源位作业后状态（流向规则配置，如入库源位保留空架 = HAS_RACK、出库源位清空 = FREE）。
+     * 供图策略用 {@code $sourceAfter} 引用；null 表示不改变。
+     */
+    private PositionState sourceAfterState;
+
+    /**
+     * 目标位作业后状态（流向规则配置，如入库存储位 = HAS_RACK_GOODS、补空架目标 = HAS_RACK）。
+     * 供图策略用 {@code $targetAfter} 引用；null 表示不改变。
+     */
+    private PositionState targetAfterState;
+
+    /**
      * 当前策略的决策追踪记录。
      * 由 TaskOrchestrator 在每次策略尝试前设置，策略在 build() 期间写入候选位和决策依据。
      */
@@ -153,6 +165,17 @@ public class OrchestrationContext {
     public PositionState getTargetExpectState() { return targetExpectState; }
     public String getStorageAisleCode() { return storageAisleCode; }
     public Integer getStorageRowNo() { return storageRowNo; }
+    public PositionState getSourceAfterState() { return sourceAfterState; }
+    public PositionState getTargetAfterState() { return targetAfterState; }
+
+    /**
+     * 注入源/目标位作业后状态（由编排器按场景流向规则设置，链条式调用）。
+     */
+    public OrchestrationContext withAfterStates(PositionState sourceAfter, PositionState targetAfter) {
+        this.sourceAfterState = sourceAfter;
+        this.targetAfterState = targetAfter;
+        return this;
+    }
 
     /**
      * 判断是否为入库方向（包含余料回库等所有缓存区→存储区的流向）

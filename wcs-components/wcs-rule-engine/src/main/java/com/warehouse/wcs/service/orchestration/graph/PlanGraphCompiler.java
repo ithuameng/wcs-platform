@@ -2,9 +2,11 @@ package com.warehouse.wcs.service.orchestration.graph;
 
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
+import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.model.ZoneType;
 import com.warehouse.wcs.service.orchestration.StepBuilder;
 import com.warehouse.wcs.service.position.PositionService;
 
@@ -13,9 +15,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -43,23 +47,40 @@ public final class PlanGraphCompiler {
     }
 
     /**
-     * 编译图定义。
+     * 编译图定义（编排期）。
+     *
+     * <p>{@code ps} 非空时，{@code TARGET_SEARCH} 节点会在编译期真正执行 {@code findAndLock}
+     * 搜索并锁定中间库位（与手写 Java 策略在 build() 里搜索的语义一致）；
+     * {@code ps} 为空时（编译预览）只解析结构，不查库、不锁位。</p>
      *
      * @param graph       图定义 JSON（PlanGraphDefinition）
      * @param taskNo      任务号（写入步骤）
-     * @param ps          位置服务（区域合法性校验，可为 null 则跳过校验）
+     * @param ps          位置服务（区域合法性校验 + 资源搜索；null 则跳过校验且不执行搜索）
      * @param runtimeVars 运行期变量（$source / $target / $aisle 等）
      */
     public static CompileOutcome compile(JSONObject graph, String taskNo, PositionService ps,
                                          Map<String, String> runtimeVars) {
+        return compile(graph, taskNo, ps, runtimeVars, PositionSearch.of(ps, taskNo));
+    }
+
+    /**
+     * 编译图定义（显式指定资源搜索会话，便于失败回滚与编排追踪）。
+     *
+     * @param search 资源搜索会话，{@link PositionSearch#preview()} 表示只预演不锁位
+     */
+    public static CompileOutcome compile(JSONObject graph, String taskNo, PositionService ps,
+                                         Map<String, String> runtimeVars, PositionSearch search) {
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         List<TaskStep> steps = new ArrayList<>();
         List<JSONObject> guards = new ArrayList<>();
+        // 可变副本：编译期会把资源搜索命中的位置回填进来，且不污染调用方（可能传入不可变 Map）
+        Map<String, String> vars = runtimeVars == null
+                ? new LinkedHashMap<>() : new LinkedHashMap<>(runtimeVars);
 
         if (graph == null) {
             errors.add("图定义为空");
-            return new CompileOutcome(false, steps, guards, errors, warnings);
+            return new CompileOutcome(false, steps, guards, errors, warnings, search);
         }
 
         if (isBlank(graph.getStr("strategyName"))) {
@@ -130,6 +151,12 @@ public final class PlanGraphCompiler {
         if (starts.size() == 1) {
             JSONObject cur = starts.get(0);
             int stepNo = 0;
+            // 链条当前点位：非车辆步骤（信号等待/信号回写）不移动货物，起终点沿用该点位，
+            // 与 MultiSegmentPlanBuilder、原 Java 策略保持一致（t_task_step.from/to_position 非空约束）
+            String cursor = trimToNull(vars.get("source"));
+            if (cursor == null) {
+                cursor = trimToNull(vars.get("target"));
+            }
             while (cur != null) {
                 String nodeId = cur.getStr("nodeId");
                 String nodeType = cur.getStr("nodeType");
@@ -150,10 +177,13 @@ public final class PlanGraphCompiler {
 
                 if (STEP_NODE_TYPES.contains(nodeType)) {
                     stepNo++;
-                    TaskStep step = buildStep(nodeType, params, graphParams, runtimeVars,
-                            taskNo, stepNo, ps, label, errors);
+                    TaskStep step = buildStep(nodeType, params, graphParams, vars,
+                            taskNo, stepNo, ps, label, cursor, errors);
                     if (step != null) {
                         steps.add(step);
+                        if (step.getToPosition() != null) {
+                            cursor = step.getToPosition();
+                        }
                     }
                 } else if ("GUARD".equals(nodeType)) {
                     JSONObject condition = params.getJSONObject("condition");
@@ -168,7 +198,7 @@ public final class PlanGraphCompiler {
                     guard.set("onFail", "fail".equalsIgnoreCase(params.getStr("failAction")) ? "fail" : "yield");
                     guards.add(guard);
                 } else if ("TARGET_SEARCH".equals(nodeType)) {
-                    warnOnce(warnings, "存在「查找目标位」节点，执行框架暂未接入，本次编译忽略");
+                    resolveSearch(params, graphParams, vars, search, label, errors, warnings);
                 }
 
                 List<JSONObject> outs = outEdges.getOrDefault(nodeId, Collections.emptyList());
@@ -210,12 +240,17 @@ public final class PlanGraphCompiler {
             warnings.add("当前链路不产出任何步骤");
         }
 
-        return new CompileOutcome(errors.isEmpty(), steps, guards, errors, warnings);
+        if (!errors.isEmpty()) {
+            // 编译失败：回滚本次编排期已锁定的位置，避免编排未产出计划却长期占位
+            search.releaseAll();
+        }
+        return new CompileOutcome(errors.isEmpty(), steps, guards, errors, warnings, search);
     }
 
     private static TaskStep buildStep(String nodeType, JSONObject p, JSONArray graphParams,
                                       Map<String, String> runtimeVars, String taskNo, int stepNo,
-                                      PositionService ps, String label, List<String> errors) {
+                                      PositionService ps, String label, String currentPos,
+                                      List<String> errors) {
         String stepId = StepBuilder.generateStepId();
 
         if ("VEHICLE_MOVE".equals(nodeType)) {
@@ -239,10 +274,11 @@ public final class PlanGraphCompiler {
                 return null;
             }
 
-            PositionState expectFrom = stateOf(p.getStr("expectFromState"));
-            PositionState expectTo = stateOf(p.getStr("expectToState"));
-            PositionState afterFrom = stateOf(p.getStr("afterFromState"));
-            PositionState afterTo = stateOf(p.getStr("afterToState"));
+            // 四个状态字段都支持 $变量：$sourceExpect / $targetExpect / $sourceAfter / $targetAfter 等
+            PositionState expectFrom = stateOf(sub(p.getStr("expectFromState"), graphParams, runtimeVars));
+            PositionState expectTo = stateOf(sub(p.getStr("expectToState"), graphParams, runtimeVars));
+            PositionState afterFrom = stateOf(sub(p.getStr("afterFromState"), graphParams, runtimeVars));
+            PositionState afterTo = stateOf(sub(p.getStr("afterToState"), graphParams, runtimeVars));
             Integer maxHeight = intOf(p.get("maxHeight"));
             String aisle = trimToNull(sub(p.getStr("storageAisleCode"), graphParams, runtimeVars));
 
@@ -291,7 +327,7 @@ public final class PlanGraphCompiler {
             cfg.set("fanout", Boolean.TRUE.equals(p.getBool("fanout")));
 
             return new TaskStep(stepId, taskNo, stepNo, StepKind.SIGNAL_WAIT, null, cfg.toString(),
-                    null, null, null, null, null, null, null, null, null, null);
+                    currentPos, currentPos, null, null, null, null, null, null, null, null);
         }
 
         if ("SIGNAL_WRITE".equals(nodeType)) {
@@ -323,7 +359,7 @@ public final class PlanGraphCompiler {
             cfg.set("verify", Boolean.TRUE.equals(p.getBool("verify")));
 
             return new TaskStep(stepId, taskNo, stepNo, StepKind.SIGNAL_WRITE, null, cfg.toString(),
-                    null, null, null, null, null, null, null, null, null, null);
+                    currentPos, currentPos, null, null, null, null, null, null, null, null);
         }
 
         return null;
@@ -357,6 +393,179 @@ public final class PlanGraphCompiler {
             return isBlank(v) ? null : v;
         }
         return null;
+    }
+
+    /**
+     * 编排期资源搜索：按规则链 findAndLock，并把命中的位置编码回填为 {@code $变量}。
+     *
+     * <p>资源搜索<b>不产出步骤</b> —— 它只把「未定的位置」变成「已定的位置」。因此它必须出现在
+     * 引用该变量的步骤之前；主线顺序遍历天然保证了这一点。</p>
+     */
+    private static void resolveSearch(JSONObject p, JSONArray graphParams, Map<String, String> vars,
+                                      PositionSearch search, String label, List<String> errors,
+                                      List<String> warnings) {
+        // 真实编排（execute=true）下配置问题必须是 error（否则会拿错位置去跑）；
+        // 编译预览下降级为 warning，避免历史图因为占位节点被卡住无法保存。
+        final Consumer<String> report = search.isExecute()
+                ? errors::add
+                : msg -> warnOnce(warnings, "[预览] " + msg);
+
+        String bindTo = trimToNull(sub(p.getStr("bindTo"), graphParams, vars));
+        if (bindTo == null) {
+            report.accept("资源搜索「" + label + "」未填写「结果绑定变量」");
+            return;
+        }
+        if (bindTo.startsWith("$")) {
+            bindTo = bindTo.substring(1);
+        }
+
+        String zoneText = trimToNull(sub(p.getStr("zoneType"), graphParams, vars));
+        if (zoneText == null) {
+            report.accept("资源搜索「" + label + "」未选择目标库区类型");
+            return;
+        }
+        ZoneType zone = ZoneType.tryFromCode(zoneText);
+        if (zone == null) {
+            report.accept("资源搜索「" + label + "」暂不支持库区「" + zoneText + "」（资源搜索仅支持内置库区类型）");
+            return;
+        }
+
+        PositionState state = stateOf(trimToNull(sub(p.getStr("expectState"), graphParams, vars)));
+        if (state == null) {
+            report.accept("资源搜索「" + label + "」未选择候选状态");
+            return;
+        }
+        if (state == PositionState.LOCKED) {
+            report.accept("资源搜索「" + label + "」候选状态不能为 LOCKED");
+            return;
+        }
+
+        List<PositionSearch.Rule> rules = parseRules(p, graphParams, vars);
+        if (rules.isEmpty()) {
+            report.accept("资源搜索「" + label + "」未配置搜索规则");
+            return;
+        }
+        if (hasInvalidRule(rules, label, report)) {
+            return;
+        }
+
+        Position hit = search.search(zone, state, rules,
+                parseCodes(sub(p.getStr("excludes"), graphParams, vars)));
+        if (hit != null) {
+            vars.put(bindTo, hit.getPositionCode());
+            putVar(vars, bindTo + ".aisle", hit.getAisleCode());
+            putVar(vars, bindTo + ".rowNo", hit.getRowNo() == null ? null : String.valueOf(hit.getRowNo()));
+            putVar(vars, bindTo + ".zone", hit.getZoneType() == null ? null : hit.getZoneType().getCode());
+            return;
+        }
+        if (search.isExecute()) {
+            errors.add("资源搜索「" + label + "」未找到 " + zoneText + "/" + state.name()
+                    + " 的可用库位（已按顺序尝试 " + rules.size() + " 条规则，可由编排器让位给下一条策略）");
+            return;
+        }
+        // 编译预览：不查库，用占位值让后续步骤里的 $变量 可见
+        vars.put(bindTo, "<搜索:" + zoneText + "/" + state.name() + ">");
+        warnOnce(warnings, "编译预览不执行实际资源搜索，被绑定的 $变量 以占位值参与预演");
+    }
+
+    /** 规则链完整性校验，返回 true 表示存在问题（已写入报告） */
+    private static boolean hasInvalidRule(List<PositionSearch.Rule> rules, String label,
+                                          Consumer<String> report) {
+        boolean bad = false;
+        for (int i = 0; i < rules.size(); i++) {
+            PositionSearch.Rule r = rules.get(i);
+            String at = "资源搜索「" + label + "」第 " + (i + 1) + " 条规则";
+            if (PositionSearch.DESIGNATED.equals(r.algo)) {
+                if (r.codes == null || r.codes.isEmpty()) {
+                    report.accept(at + "选择「指定编码」但未填写编码列表");
+                    bad = true;
+                }
+            } else if (PositionSearch.SAME_ROW.equals(r.algo) || PositionSearch.EXACT_ROW.equals(r.algo)) {
+                if (r.aisle == null || r.rowNo == null) {
+                    report.accept(at + "使用排级搜索必须同时填写巷道与排号");
+                    bad = true;
+                }
+            } else if (PositionSearch.SAME_AISLE.equals(r.algo) || PositionSearch.NEAREST_AISLE.equals(r.algo)) {
+                if (r.aisle == null) {
+                    report.accept(at + "使用巷道搜索必须填写巷道（可填 $aisle）");
+                    bad = true;
+                }
+            } else if (PositionSearch.AISLE_DOCK_CONFIG.equals(r.algo)) {
+                if (r.inbound() == null) {
+                    report.accept(at + "使用「接驳位配置」搜索需指定方向（入库/出库），"
+                            + "或让当前流向为入库/出库");
+                    bad = true;
+                }
+            }
+        }
+        return bad;
+    }
+
+    /**
+     * 解析搜索规则链（多级降级：按顺序尝试，首个命中即停止）。
+     *
+     * <p>节点参数 {@code rules} 为数组，每项形如
+     * {@code {"algo":"SAME_ROW","aisle":"$aisle","rowNo":"2","codes":"DOCK_01,DOCK_02"}}，
+     * 所有字段均支持 {@code $变量}。规则级 {@code zoneType} / {@code expectState}
+     * 可覆盖节点级配置，用于跨库区降级（如出库缓存区无空架时改查接驳位）；
+     * {@code role} 为「接驳位配置」搜索的方向角色，缺省按当前流向推导。</p>
+     */
+    private static List<PositionSearch.Rule> parseRules(JSONObject p, JSONArray graphParams,
+                                                        Map<String, String> vars) {
+        List<PositionSearch.Rule> rules = new ArrayList<>();
+        JSONArray arr = p.getJSONArray("rules");
+        if (arr == null) {
+            return rules;
+        }
+        for (Object o : arr) {
+            JSONObject r = asObj(o);
+            if (r == null) {
+                continue;
+            }
+            String algo = trimToNull(sub(strOf(r.get("algo")), graphParams, vars));
+            String role = trimToNull(sub(strOf(r.get("role")), graphParams, vars));
+            if (role == null) {
+                role = PositionSearch.normalizeRole(vars.get("direction"));
+            }
+            rules.add(new PositionSearch.Rule(
+                    algo == null ? PositionSearch.ANY : algo,
+                    trimToNull(sub(strOf(r.get("aisle")), graphParams, vars)),
+                    intOf(sub(strOf(r.get("rowNo")), graphParams, vars)),
+                    role,
+                    zoneOf(trimToNull(sub(strOf(r.get("zoneType")), graphParams, vars))),
+                    stateOf(trimToNull(sub(strOf(r.get("expectState")), graphParams, vars))),
+                    parseCodes(sub(strOf(r.get("codes")), graphParams, vars))));
+        }
+        return rules;
+    }
+
+    private static ZoneType zoneOf(String code) {
+        return code == null ? null : ZoneType.tryFromCode(code);
+    }
+
+    /** 解析逗号/分号/空格分隔的编码列表（支持 $变量，如 "$owr_dock,$source"） */
+    private static Set<String> parseCodes(String raw) {
+        Set<String> set = new LinkedHashSet<>();
+        if (raw == null) {
+            return set;
+        }
+        for (String part : raw.split("[,;\\s]+")) {
+            String t = part.trim();
+            if (!t.isEmpty()) {
+                set.add(t);
+            }
+        }
+        return set;
+    }
+
+    private static String strOf(Object v) {
+        return v == null ? null : String.valueOf(v);
+    }
+
+    private static void putVar(Map<String, String> vars, String key, String value) {
+        if (value != null && !value.isEmpty()) {
+            vars.put(key, value);
+        }
     }
 
     private static void warnOnce(List<String> warnings, String message) {

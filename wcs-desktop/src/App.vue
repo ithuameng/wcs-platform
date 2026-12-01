@@ -29,7 +29,6 @@ import {
   Router,
   ListTree,
   Workflow,
-  Share2,
   BellRing,
   Bell,
   ArrowRight,
@@ -75,7 +74,6 @@ import RcsConfig from "@/views/RcsConfig.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
 import TaskFlowDesigner from "@/views/orchestration/TaskFlowDesigner.vue";
-import StrategyGraphOverview from "@/views/orchestration/StrategyGraphOverview.vue";
 import AuditLog from "@/views/AuditLog.vue";
 import Login from "@/views/Login.vue";
 import DeviceManage from "@/views/plc/DeviceManage.vue";
@@ -117,7 +115,6 @@ type PageKey =
   | "logs"
   | "systemUpdate"
   | "flowDesigner"
-  | "strategyGraph"
   | "simulation";
 
 type TopTabKey = "ops" | "device" | "system";
@@ -177,8 +174,6 @@ const navGroups: NavGroup[] = [
       { key: "monitor", label: "任务监控", desc: "实时任务执行追踪", icon: Activity },
       { key: "exception", label: "异常中心", desc: "任务异常单查询与处置", icon: AlertTriangle },
       { key: "pool", label: "蓄单池", desc: "订单蓄集与批量编排", icon: Layers },
-      { key: "flowDesigner", label: "流程设计器", desc: "可视化编排任务执行流程", icon: Workflow },
-      { key: "strategyGraph", label: "策略图管理", desc: "查看与管理 JSON 定义的编排策略", icon: Share2 },
     ],
   },
   {
@@ -216,6 +211,7 @@ const navGroups: NavGroup[] = [
     toneSoft: "var(--primary-soft)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
+      { key: "flowDesigner", label: "流程设计器", desc: "可视化编排任务执行流程", icon: Workflow },
       { key: "rcsConfig", label: "RCS 配置", desc: "RCS 实例与车辆品类", icon: Server },
       { key: "locationMapping", label: "编码映射", desc: "外部 WMS/RCS 库位编码映射", icon: ArrowRightLeft },
       { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
@@ -288,7 +284,6 @@ const pages: Record<PageKey, any> = {
   zoneType: ZoneTypeManage,
   trace: StrategyTraceViewer,
   flowDesigner: TaskFlowDesigner,
-  strategyGraph: StrategyGraphOverview,
   plcDevice: DeviceManage,
   plcVariable: VariableManage,
   plcProduct: ProductManage,

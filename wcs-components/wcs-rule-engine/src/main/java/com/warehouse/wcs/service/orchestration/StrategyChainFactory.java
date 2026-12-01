@@ -3,6 +3,7 @@ package com.warehouse.wcs.service.orchestration;
 import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.entity.OrchestrationGraphEntity;
 import com.warehouse.wcs.model.SceneConfig;
+import com.warehouse.wcs.service.config.spi.AisleDockProvider;
 import com.warehouse.wcs.service.orchestration.graph.GraphBasedStrategy;
 import com.warehouse.wcs.service.orchestration.graph.OrchestrationGraphService;
 import org.slf4j.Logger;
@@ -40,6 +41,9 @@ public class StrategyChainFactory {
     /** 策略图仓储（可选，无数据库宿主时降级为仅 Java 策略） */
     private final ObjectProvider<OrchestrationGraphService> graphServiceProvider;
 
+    /** 接驳位配置提供者（可选，供图策略的「接驳位配置」搜索规则使用） */
+    private final ObjectProvider<AisleDockProvider> aisleDockProvider;
+
     /**
      * Spring 自动注入所有 OrchestrationStrategy 实现类。
      *
@@ -47,7 +51,8 @@ public class StrategyChainFactory {
      * 未标注时回退到类的 simpleName。
      */
     public StrategyChainFactory(List<OrchestrationStrategy> strategies,
-                                ObjectProvider<OrchestrationGraphService> graphServiceProvider) {
+                                ObjectProvider<OrchestrationGraphService> graphServiceProvider,
+                                ObjectProvider<AisleDockProvider> aisleDockProvider) {
         Map<String, StrategyCapability> caps = new LinkedHashMap<>();
         for (OrchestrationStrategy strategy : strategies) {
 
@@ -64,6 +69,7 @@ public class StrategyChainFactory {
         }
         this.builtinCapabilities = Collections.unmodifiableMap(caps);
         this.graphServiceProvider = graphServiceProvider;
+        this.aisleDockProvider = aisleDockProvider;
         log.info("策略链工厂初始化完成，共注册 {} 个策略，{} 个有自声明能力", strategyRegistry.size(), caps.size());
     }
 
@@ -121,9 +127,14 @@ public class StrategyChainFactory {
                 log.warn("策略 '{}' 同时存在 Java 实现与启用中的策略图，按图优先执行（graphCode={}）",
                         name, graph.getGraphCode());
             }
-            return new GraphBasedStrategy(graph);
+            return new GraphBasedStrategy(graph, aisleDockProvider());
         }
         return strategyRegistry.get(name);
+    }
+
+    /** 接驳位配置提供者（无宿主实现时为 null，图策略的接驳位配置搜索会自然搜不到） */
+    private AisleDockProvider aisleDockProvider() {
+        return aisleDockProvider == null ? null : aisleDockProvider.getIfAvailable();
     }
 
     /**
@@ -192,12 +203,23 @@ public class StrategyChainFactory {
     /**
      * 获取策略的 @StrategyMetadata 元信息（名称、描述、分组等）。
      *
-     * <p>策略图无 Java 注解，返回 null，由调用方回退到策略名展示。</p>
+     * <p>策略图无 Java 注解，返回 null，调用方应通过 {@link #getStrategyGraph(String)}
+     * 取策略图定义的显示名/描述兜底，再回落策略标识。</p>
      */
     public StrategyMetadata getStrategyMetadata(String name) {
         OrchestrationStrategy s = strategyRegistry.get(name);
         if (s != null) return s.getClass().getAnnotation(StrategyMetadata.class);
         return null;
+    }
+
+    /**
+     * 按名称获取启用中的策略图定义（无该策略图或未启用时返回 null）。
+     *
+     * <p>策略图策略没有 Java 类，展示层用它补齐显示名与描述。</p>
+     */
+    public OrchestrationGraphEntity getStrategyGraph(String name) {
+        OrchestrationGraphService graphService = graphService();
+        return graphService == null ? null : graphService.findEnabledByStrategyName(name);
     }
 
     /**

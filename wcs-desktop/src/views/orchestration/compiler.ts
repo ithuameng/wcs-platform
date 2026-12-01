@@ -23,15 +23,21 @@ import { getNodeType } from "./nodeCatalog";
  * 守卫不产出步骤，编译进 GuardSpec[]，由策略在 build() 入口求值。
  */
 
-const STEP_LIKE_MSG =
-  "资源搜索节点为下一阶段能力（对应 findAndLock），当前编译预览不产出资源锁步骤";
+const SEARCH_PREVIEW_MSG =
+  "编译预览不执行实际资源搜索，被绑定的 $变量 以占位值参与预演（后端口径一致）";
 
-/** 图级参数替换：命中的 $key 展开为图参数值；未命中的视为运行期变量（$source 等）原样保留 */
-function substitute(value: any, params: GraphParamDef[]): any {
+const SEARCH_ALGO_ANY = "ANY";
+
+/**
+ * 变量替换：优先图级参数，其次「资源搜索」节点在前序绑定的运行期变量；
+ * 都未命中的视为运行期变量（$source / $target / $aisle）原样保留。
+ */
+function substitute(value: any, params: GraphParamDef[], vars?: Record<string, string>): any {
   if (typeof value !== "string") return value;
   return value.replace(/\$([A-Za-z_][A-Za-z0-9_.]*)/g, (raw, key: string) => {
     const hit = params.find((p) => p.key === key);
-    return hit ? hit.value : raw;
+    if (hit) return hit.value;
+    return vars && key in vars ? vars[key] : raw;
   });
 }
 
@@ -77,6 +83,9 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
   const steps: CompiledStep[] = [];
   const guards: GuardSpec[] = [];
   const visited = new Set<string>();
+  /** 资源搜索绑定的变量（主线顺序遍历，前置搜索对后续步骤可见） */
+  const vars: Record<string, string> = {};
+  let searchPreviewWarned = false;
 
   if (starts.length === 1) {
     let cur: GraphNodeDef | undefined = starts[0];
@@ -96,10 +105,11 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
       if (cur.nodeType === "END") break;
 
       if (schema.emitsStep) {
-        const built = buildStep(cur, graph, diagnostics);
+        const built = buildStep(cur, graph, diagnostics, vars);
         if (built) {
           stepNo += 1;
           steps.push({ ...built, stepNo });
+          warnUnresolvedVars(built, diagnostics);
         }
       } else if (cur.nodeType === "GUARD") {
         const cond = cur.params?.condition;
@@ -119,7 +129,10 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
           );
         }
       } else if (cur.nodeType === "TARGET_SEARCH") {
-        warn(`节点「${cur.label}」：${STEP_LIKE_MSG}`, cur.nodeId);
+        if (resolveSearch(cur, graph, diagnostics, vars) && !searchPreviewWarned) {
+          searchPreviewWarned = true;
+          warn(SEARCH_PREVIEW_MSG, cur.nodeId);
+        }
       }
 
       const outs: GraphEdgeDef[] = outEdges.get(cur.nodeId) ?? [];
@@ -185,6 +198,7 @@ function buildStep(
   node: GraphNodeDef,
   graph: PlanGraphDefinition,
   diagnostics: Diagnostic[],
+  vars: Record<string, string>,
 ): CompiledStep | null {
   const p = node.params ?? {};
   const need = (key: string, label: string): boolean => {
@@ -200,7 +214,7 @@ function buildStep(
     return true;
   };
   const sub = (key: string) => {
-    const v = substitute(p[key], graph.graphParams);
+    const v = substitute(p[key], graph.graphParams, vars);
     return str(v);
   };
 
@@ -229,10 +243,10 @@ function buildStep(
       vehicleClass: str(p.vehicleClass),
       fromPosition: sub("fromPosition"),
       toPosition: sub("toPosition"),
-      expectFromState: stateOf(p.expectFromState),
-      expectToState: stateOf(p.expectToState),
-      afterFromState: stateOf(p.afterFromState),
-      afterToState: stateOf(p.afterToState),
+      expectFromState: stateOf(sub("expectFromState")),
+      expectToState: stateOf(sub("expectToState")),
+      afterFromState: stateOf(sub("afterFromState")),
+      afterToState: stateOf(sub("afterToState")),
       storageAisleCode: sub("storageAisleCode"),
     });
     // requestData 由后端 StepBuilder.buildRequestData 依据 vehicleClass + from/to 派生，此处不重复捏造
@@ -272,6 +286,130 @@ function buildStep(
   }
 
   return null;
+}
+
+/**
+ * 资源搜索节点：编排期 findAndLock（与后端 PlanGraphCompiler.resolveSearch 同口径）。
+ * 预览阶段不查库、不锁位，只登记绑定变量与占位值，使后续步骤里的 $变量 可见。
+ *
+ * @returns true 表示已登记预览绑定（调用方据此给一条预览提示）
+ */
+function resolveSearch(
+  node: GraphNodeDef,
+  graph: PlanGraphDefinition,
+  diagnostics: Diagnostic[],
+  vars: Record<string, string>,
+): boolean {
+  const p = node.params ?? {};
+  const err = (message: string) =>
+    diagnostics.push({ level: "error", message, nodeId: node.nodeId });
+
+  let bindTo = str(substitute(p.bindTo, graph.graphParams, vars));
+  if (!bindTo) {
+    err(`资源搜索「${node.label}」未填写「结果绑定变量」`);
+    return false;
+  }
+  if (bindTo.startsWith("$")) bindTo = bindTo.slice(1);
+
+  const zone = str(substitute(p.zoneType, graph.graphParams, vars));
+  if (!zone) {
+    err(`资源搜索「${node.label}」未选择目标库区类型`);
+    return false;
+  }
+  const state = str(substitute(p.expectState, graph.graphParams, vars));
+  if (!state) {
+    err(`资源搜索「${node.label}」未选择候选状态`);
+    return false;
+  }
+  if (state === "LOCKED") {
+    err(`资源搜索「${node.label}」候选状态不能为 LOCKED`);
+    return false;
+  }
+
+  const rules: any[] = Array.isArray(p.rules) ? p.rules : [];
+  if (rules.length === 0) {
+    err(`资源搜索「${node.label}」未配置搜索规则`);
+    return false;
+  }
+  let invalid = false;
+  rules.forEach((r, i) => {
+    const algo = (str(r?.algo) ?? SEARCH_ALGO_ANY).toUpperCase();
+    const at = `资源搜索「${node.label}」第 ${i + 1} 条规则`;
+    if (algo === "DESIGNATED" && !str(r?.codes)) {
+      err(`${at}选择「指定编码」但未填写编码列表`);
+      invalid = true;
+    } else if ((algo === "SAME_ROW" || algo === "EXACT_ROW") && (!str(r?.aisle) || !str(r?.rowNo))) {
+      err(`${at}使用排级搜索必须同时填写巷道与排号`);
+      invalid = true;
+    } else if ((algo === "SAME_AISLE" || algo === "NEAREST_AISLE") && !str(r?.aisle)) {
+      err(`${at}使用巷道搜索必须填写巷道（可填 $aisle）`);
+      invalid = true;
+    } else if (algo === "AISLE_DOCK_CONFIG" && !str(r?.role)) {
+      diagnostics.push({
+        level: "warning",
+        nodeId: node.nodeId,
+        message: `${at}未指定方向角色，将按当前流向（入库/出库）推导`,
+      });
+    }
+    if (str(r?.expectState) === "LOCKED") {
+      err(`${at}候选状态不能为 LOCKED`);
+      invalid = true;
+    }
+  });
+  if (invalid) return false;
+
+  vars[bindTo] = `<搜索:${zone}/${state}>`;
+  // 与后端 execute 口径对齐：命中后还会派生 .aisle / .rowNo / .zone 子变量
+  vars[`${bindTo}.aisle`] = "＜搜索巷道＞";
+  vars[`${bindTo}.rowNo`] = "＜搜索排号＞";
+  vars[`${bindTo}.zone`] = zone;
+  return true;
+}
+
+/**
+ * 运行期变量：由后端 GraphBasedStrategy.runtimeVars() 在编排时注入，
+ * 无需前置「资源搜索」节点绑定。只放行精确名，形如 $source.aisle 的子变量运行期不注入，仍需搜索节点绑定。
+ *
+ * - source / target      ：任务起点 / 目标位编码
+ * - aisle / rowNo        ：当前存储位巷道 / 排号
+ * - taskNo / direction   ：任务号 / 流向
+ * - sourceExpect / targetExpect：流向规则的作业前校验状态
+ * - sourceAfter / targetAfter  ：流向规则的作业后状态（入库保留空架 / 出库清空等）
+ * - sourceZone / targetZone    ：起点 / 目标库区编码
+ * - taskType             ：任务类型标签
+ */
+const RUNTIME_VARS = new Set([
+  "source",
+  "target",
+  "aisle",
+  "rowNo",
+  "taskNo",
+  "direction",
+  "sourceExpect",
+  "targetExpect",
+  "sourceAfter",
+  "targetAfter",
+  "sourceZone",
+  "targetZone",
+  "taskType",
+]);
+
+/** 步骤里仍残留 $变量 → 说明主线缺少前置「资源搜索」节点来绑定它 */
+function warnUnresolvedVars(step: CompiledStep, diagnostics: Diagnostic[]): void {
+  const fields: Array<[string, string | null]> = [
+    ["起点位置", step.fromPosition],
+    ["目标位置", step.toPosition],
+    ["存储巷道", step.storageAisleCode],
+  ];
+  for (const [label, value] of fields) {
+    const hit = value?.match(/\$[A-Za-z_][A-Za-z0-9_.]*/);
+    if (!hit || RUNTIME_VARS.has(hit[0].slice(1))) continue;
+    diagnostics.push({
+      level: "warning",
+      nodeId: step.nodeId,
+      message: `步骤「${step.label}」的${label}引用了未绑定的变量 ${hit[0]}，主线中需要前置「资源搜索」节点来绑定它`,
+    });
+  }
 }
 
 /** 自动布局：主线竖向单列，游离节点排到右侧 */
