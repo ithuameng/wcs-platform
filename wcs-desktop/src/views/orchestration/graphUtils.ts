@@ -1,14 +1,9 @@
 import type { PlanGraphDefinition } from "@/types/flow";
 
-let seq = 0;
-
-/** 生成画布节点 id（仅前端唯一，后端落库时沿用） */
-function newNodeId(prefix = "n"): string {
-  seq += 1;
-  return `${prefix}_${Date.now().toString(36)}${seq.toString(36)}`;
-}
-
-/** 新建空白策略图：仅含「任务触发」与「编排结束」两个节点，元数据为空 */
+/**
+ * 新建完全空白策略图：画布上无任何节点/连线，由用户从左侧自行拖入任务触发与编排结束。
+ * 元数据为空；编译校验会提示缺少 START / END 节点。
+ */
 export function createEmptyGraph(directionCode = ""): PlanGraphDefinition {
   return {
     graphCode: "",
@@ -17,22 +12,7 @@ export function createEmptyGraph(directionCode = ""): PlanGraphDefinition {
     directionCode,
     description: "",
     graphParams: [],
-    nodes: [
-      {
-        nodeId: newNodeId("start"),
-        nodeType: "START",
-        label: "任务触发",
-        position: { x: 0, y: 0 },
-        params: {},
-      },
-      {
-        nodeId: newNodeId("end"),
-        nodeType: "END",
-        label: "编排结束",
-        position: { x: 0, y: 480 },
-        params: {},
-      },
-    ],
+    nodes: [],
     edges: [],
   };
 }

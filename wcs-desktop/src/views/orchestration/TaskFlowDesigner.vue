@@ -21,6 +21,7 @@ import { createEmptyGraph, cloneGraph } from "./graphUtils";
 import { listGraphs, saveGraph, deleteGraph, setGraphEnabled, fetchNodeTypes, type GraphSummary } from "@/api/orchestration";
 import { getDevices, getVariables } from "@/api/plc";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
+import EmptyState from "@/components/EmptyState.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import { useFlowNav } from "@/composables/useFlowNav";
 import { listActiveDirections } from "@/api/directions";
@@ -245,7 +246,9 @@ function applyGraph(def: PlanGraphDefinition) {
   vf.setEdges(es);
   selectedNodeId.value = null;
   selectedEdgeId.value = null;
-  nextTick(() => fitView({ padding: 0.22, duration: 320 }));
+  if (ns.length) {
+    nextTick(() => fitView({ padding: 0.22, duration: 320 }));
+  }
 }
 
 /* ============ 工具栏动作 ============ */
@@ -665,8 +668,7 @@ onUnmounted(() => {
           <Controls />
         </VueFlow>
         <div v-if="nodes.length === 0" class="fd-canvas-empty">
-          <p>画布为空</p>
-          <button class="fd-btn primary" @click="newGraph"><FilePlus2 :size="14" /> 新建流程</button>
+          <EmptyState hint="从左侧拖入「任务触发」和「编排结束」节点开始编排" />
         </div>
         <div v-if="nodes.length > 0 && nodes.length <= 2" class="fd-canvas-tip">
           <Info :size="13" /> 从左侧拖入节点，按住手柄连线；守卫节点有「满足 / 不满足」两条出边
@@ -1096,7 +1098,6 @@ onUnmounted(() => {
   align-items: center; justify-content: center; gap: 10px;
   color: var(--text-muted); pointer-events: none;
 }
-.fd-canvas-empty button { pointer-events: auto; }
 .fd-canvas-tip {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
   display: flex; align-items: center; gap: 6px;
