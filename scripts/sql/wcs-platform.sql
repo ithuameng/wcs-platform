@@ -1318,6 +1318,33 @@ CREATE TABLE `t_location_lock`  (
 -- ----------------------------
 
 -- ----------------------------
+-- Table structure for t_orchestration_graph
+-- ----------------------------
+DROP TABLE IF EXISTS `t_orchestration_graph`;
+CREATE TABLE `t_orchestration_graph`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `graph_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '图编码（全局唯一，前端 graphCode）',
+  `strategy_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '策略标识（场景策略链引用名，全局唯一）',
+  `display_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '策略显示名称',
+  `direction_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '方向编码：INBOUND/OUTBOUND/REPLENISH/MOVE 等',
+  `description` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '策略说明',
+  `enabled` tinyint(4) NOT NULL DEFAULT 1 COMMENT '是否启用：1 启用 / 0 停用',
+  `payload` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '图定义 JSON（PlanGraphDefinition 原样序列化）',
+  `create_time` datetime(0) NULL DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime(0) NULL DEFAULT NULL COMMENT '更新时间',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_graph_code`(`graph_code`) USING BTREE,
+  UNIQUE INDEX `uk_strategy_name`(`strategy_name`) USING BTREE,
+  INDEX `idx_direction_code`(`direction_code`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '编排策略图定义' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of t_orchestration_graph
+-- ----------------------------
+
+-- ----------------------------
 -- Table structure for t_plc_alarm_record
 -- ----------------------------
 DROP TABLE IF EXISTS `t_plc_alarm_record`;

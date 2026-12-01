@@ -9,7 +9,9 @@ import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -79,6 +81,23 @@ public class GlobalExceptionHandler {
             return;
         }
         log.error("未知异常", e);
+    }
+
+    /**
+     * 未匹配到任何 Controller 的路径。
+     *
+     * <p>Spring Boot 3.2+ 起，未匹配路径会交给静态资源 handler 并抛
+     * {@link NoResourceFoundException}；若被 {@link #handleGeneric} 兜底，一个「接口不存在」
+     * 会伪装成 500，误导排查方向。这里还原为 404。</p>
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNoResource(NoResourceFoundException e,
+                                                               HttpServletRequest request) {
+        log.warn("接口不存在: {} {}", request.getMethod(), request.getRequestURI());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("success", false);
+        body.put("message", "接口不存在: " + request.getRequestURI());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
     }
 
     @ExceptionHandler(Exception.class)

@@ -4,6 +4,7 @@ import { provideCrossHighlight } from "./composables/useCrossHighlight";
 import { providePlcNav } from "./composables/usePlcNav";
 import { provideExceptionNav } from "./composables/useExceptionNav";
 import { provideSplitNav } from "./composables/useSplitNav";
+import { provideFlowNav } from "./composables/useFlowNav";
 import { useNotificationCenter } from "./composables/useNotificationCenter";
 import { ALARM_LEVEL_META } from "./types/plc";
 
@@ -28,6 +29,7 @@ import {
   Router,
   ListTree,
   Workflow,
+  Share2,
   BellRing,
   Bell,
   ArrowRight,
@@ -72,6 +74,8 @@ import DirectionManage from "@/views/DirectionManage.vue";
 import RcsConfig from "@/views/RcsConfig.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
 import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
+import TaskFlowDesigner from "@/views/orchestration/TaskFlowDesigner.vue";
+import StrategyGraphOverview from "@/views/orchestration/StrategyGraphOverview.vue";
 import AuditLog from "@/views/AuditLog.vue";
 import Login from "@/views/Login.vue";
 import DeviceManage from "@/views/plc/DeviceManage.vue";
@@ -112,6 +116,8 @@ type PageKey =
   | "audit"
   | "logs"
   | "systemUpdate"
+  | "flowDesigner"
+  | "strategyGraph"
   | "simulation";
 
 type TopTabKey = "ops" | "device" | "system";
@@ -171,6 +177,8 @@ const navGroups: NavGroup[] = [
       { key: "monitor", label: "任务监控", desc: "实时任务执行追踪", icon: Activity },
       { key: "exception", label: "异常中心", desc: "任务异常单查询与处置", icon: AlertTriangle },
       { key: "pool", label: "蓄单池", desc: "订单蓄集与批量编排", icon: Layers },
+      { key: "flowDesigner", label: "流程设计器", desc: "可视化编排任务执行流程", icon: Workflow },
+      { key: "strategyGraph", label: "策略图管理", desc: "查看与管理 JSON 定义的编排策略", icon: Share2 },
     ],
   },
   {
@@ -279,6 +287,8 @@ const pages: Record<PageKey, any> = {
   aisleDock: AisleDockConfig,
   zoneType: ZoneTypeManage,
   trace: StrategyTraceViewer,
+  flowDesigner: TaskFlowDesigner,
+  strategyGraph: StrategyGraphOverview,
   plcDevice: DeviceManage,
   plcVariable: VariableManage,
   plcProduct: ProductManage,
@@ -526,6 +536,9 @@ const crossHL = provideCrossHighlight();
 
 // plc-nav: 设备管理 → 变量点表 跳转
 providePlcNav(() => navigateTo("plcVariable"));
+
+// flow-nav: 策略图总览 → 流程设计器 跳转（携带待打开图编码）
+provideFlowNav(() => navigateTo("flowDesigner"));
 
 // split-nav: 任务监控「定位关联库位」请求固定分屏（左任务监控 / 右网格视图）
 provideSplitNav(

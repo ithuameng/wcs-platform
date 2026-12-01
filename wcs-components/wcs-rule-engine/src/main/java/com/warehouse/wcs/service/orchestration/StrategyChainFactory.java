@@ -1,9 +1,13 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.constant.DirectionRegistry;
+import com.warehouse.wcs.entity.OrchestrationGraphEntity;
 import com.warehouse.wcs.model.SceneConfig;
+import com.warehouse.wcs.service.orchestration.graph.GraphBasedStrategy;
+import com.warehouse.wcs.service.orchestration.graph.OrchestrationGraphService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
@@ -17,8 +21,10 @@ import java.util.*;
  *   - 策略不存在时的安全降级
  *   - 策略注册与扩展
  *
- * <p>策略直接在项目中开发：实现 {@link OrchestrationStrategy} 并添加
- * {@link StrategyMetadata} 注解，作为 Spring Bean 自动注册。
+ * <p>策略来源分两级：<b>策略图优先</b>（可视化设计器保存到 t_orchestration_graph 的 JSON，
+ * 命中启用中的图即用 {@link GraphBasedStrategy} 执行），未命中再回落项目中开发的
+ * Java 策略（实现 {@link OrchestrationStrategy} 并添加 {@link StrategyMetadata} 注解，
+ * 作为 Spring Bean 自动注册）。因此「画图即策略」，无需为每个策略编写 Java 类。</p>
  */
 @Component
 public class StrategyChainFactory {
@@ -31,13 +37,17 @@ public class StrategyChainFactory {
     /** 已注册策略的能力清单（从策略实例自声明动态构建，不再硬编码） */
     private final Map<String, StrategyCapability> builtinCapabilities;
 
+    /** 策略图仓储（可选，无数据库宿主时降级为仅 Java 策略） */
+    private final ObjectProvider<OrchestrationGraphService> graphServiceProvider;
+
     /**
      * Spring 自动注入所有 OrchestrationStrategy 实现类。
      *
      * 策略名优先取 {@code @StrategyMetadata.name()}，
      * 未标注时回退到类的 simpleName。
      */
-    public StrategyChainFactory(List<OrchestrationStrategy> strategies) {
+    public StrategyChainFactory(List<OrchestrationStrategy> strategies,
+                                ObjectProvider<OrchestrationGraphService> graphServiceProvider) {
         Map<String, StrategyCapability> caps = new LinkedHashMap<>();
         for (OrchestrationStrategy strategy : strategies) {
 
@@ -53,6 +63,7 @@ public class StrategyChainFactory {
             log.info("注册编排策略: {} (class={})", name, strategy.getClass().getSimpleName());
         }
         this.builtinCapabilities = Collections.unmodifiableMap(caps);
+        this.graphServiceProvider = graphServiceProvider;
         log.info("策略链工厂初始化完成，共注册 {} 个策略，{} 个有自声明能力", strategyRegistry.size(), caps.size());
     }
 
@@ -80,14 +91,39 @@ public class StrategyChainFactory {
 
         List<OrchestrationStrategy> chain = new ArrayList<>();
         for (String name : strategyNames) {
-            OrchestrationStrategy strategy = strategyRegistry.get(name);
+            OrchestrationStrategy strategy = resolveStrategy(name);
             if (strategy != null) {
                 chain.add(strategy);
             } else {
-                log.warn("策略 '{}' 未注册，跳过", name);
+                log.warn("策略 '{}' 未注册（既无启用中的策略图，也无 Java 实现），跳过", name);
             }
         }
         return chain;
+    }
+
+    // ==================== 策略解析（图优先，Java 回落） ====================
+
+    private OrchestrationGraphService graphService() {
+        return graphServiceProvider == null ? null : graphServiceProvider.getIfAvailable();
+    }
+
+    /**
+     * 按名解析策略：启用中的策略图优先，未命中回落 Java 注册表。
+     *
+     * <p>因此同名策略图可覆盖内置 Java 策略（画图即生效），覆盖时会打印告警便于排查。</p>
+     */
+    private OrchestrationStrategy resolveStrategy(String name) {
+        OrchestrationGraphService graphService = graphService();
+        OrchestrationGraphEntity graph = graphService == null ? null
+                : graphService.findEnabledByStrategyName(name);
+        if (graph != null) {
+            if (strategyRegistry.containsKey(name)) {
+                log.warn("策略 '{}' 同时存在 Java 实现与启用中的策略图，按图优先执行（graphCode={}）",
+                        name, graph.getGraphCode());
+            }
+            return new GraphBasedStrategy(graph);
+        }
+        return strategyRegistry.get(name);
     }
 
     /**
@@ -134,22 +170,29 @@ public class StrategyChainFactory {
     }
 
     /**
-     * 获取所有已注册的策略名称
+     * 获取所有可用策略名称（Java 注册表 ∪ 启用中的策略图）
      */
     public Set<String> getRegisteredStrategyNames() {
-        log.debug("当前可用策略: {}", strategyRegistry.keySet());
-        return Collections.unmodifiableSet(new LinkedHashSet<>(strategyRegistry.keySet()));
+        Set<String> names = new LinkedHashSet<>(strategyRegistry.keySet());
+        OrchestrationGraphService graphService = graphService();
+        if (graphService != null) {
+            names.addAll(graphService.listEnabledStrategyNames());
+        }
+        log.debug("当前可用策略: {}", names);
+        return Collections.unmodifiableSet(names);
     }
 
     /**
-     * 按名称获取策略实例
+     * 按名称获取策略实例（图优先，Java 回落）
      */
     public OrchestrationStrategy getStrategy(String name) {
-        return strategyRegistry.get(name);
+        return resolveStrategy(name);
     }
 
     /**
-     * 获取策略的 @StrategyMetadata 元信息（名称、描述、分组等）
+     * 获取策略的 @StrategyMetadata 元信息（名称、描述、分组等）。
+     *
+     * <p>策略图无 Java 注解，返回 null，由调用方回退到策略名展示。</p>
      */
     public StrategyMetadata getStrategyMetadata(String name) {
         OrchestrationStrategy s = strategyRegistry.get(name);
@@ -158,9 +201,16 @@ public class StrategyChainFactory {
     }
 
     /**
-     * 获取策略能力信息（从策略自声明或 getCapability() 获取）
+     * 获取策略能力信息（策略图优先，其次 Java 策略自声明能力）。
      */
     public StrategyCapability getStrategyCapability(String name) {
+        OrchestrationGraphService graphService = graphService();
+        OrchestrationGraphEntity graph = graphService == null ? null
+                : graphService.findEnabledByStrategyName(name);
+        if (graph != null) {
+            return graphCapability(graph);
+        }
+
         StrategyCapability cap = builtinCapabilities.get(name);
         if (cap != null) return cap;
 
@@ -171,6 +221,16 @@ public class StrategyChainFactory {
         }
 
         return null;
+    }
+
+    /** 从策略图推断能力：所需品类取自 VEHICLE_MOVE 节点的车辆类型，步数取自可产出步骤的节点数 */
+    private StrategyCapability graphCapability(OrchestrationGraphEntity graph) {
+        OrchestrationGraphService graphService = graphService();
+        Set<String> classes = graphService == null ? Collections.emptySet()
+                : graphService.requiredVehicleClasses(graph.getPayload());
+        int stepCount = graphService == null ? 0 : graphService.stepCount(graph.getPayload());
+        String taskType = graph.getDirectionCode() != null ? graph.getDirectionCode() : "UNIVERSAL";
+        return new StrategyCapability(graph.getStrategyName(), classes, false, stepCount, taskType);
     }
 
     // ==================== 策略兼容性校验 ====================

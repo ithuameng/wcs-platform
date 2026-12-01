@@ -1,0 +1,420 @@
+import {
+  Play,
+  Flag,
+  ArrowRightLeft,
+  Radio,
+  Zap,
+  ShieldCheck,
+  Search,
+} from "lucide-vue-next";
+import type {
+  ConditionFieldOption,
+  ConditionGroup,
+  NodeCategory,
+  NodeTypeSchema,
+  SelectOption,
+} from "@/types/flow";
+
+/**
+ * 节点目录（画布左栏面板的唯一事实源）
+ * 本目录是后端 StepKindDescriptor 的前端镜像；后端 /graph/node-types 上线后
+ * 由 mergeNodeTypes() 覆盖 displayName / ops，实现「新增步骤种类零前端改动」。
+ */
+
+export const NODE_CATEGORY_META: Record<
+  NodeCategory,
+  { label: string; tone: string }
+> = {
+  trigger: { label: "触发", tone: "var(--text-muted)" },
+  vehicle: { label: "车辆动作", tone: "var(--primary)" },
+  signal: { label: "信号交互", tone: "var(--warning)" },
+  logic: { label: "逻辑控制", tone: "var(--info)" },
+  end: { label: "结束", tone: "var(--text-muted)" },
+};
+
+export const POSITION_STATE_OPTIONS: SelectOption[] = [
+  { label: "FREE · 空闲无空架", value: "FREE" },
+  { label: "HAS_RACK · 有空架无货", value: "HAS_RACK" },
+  { label: "HAS_RACK_GOODS · 空架有货", value: "HAS_RACK_GOODS" },
+  { label: "LOCKED · 任务锁定中", value: "LOCKED" },
+];
+
+export const POSITION_STATE_OPTIONS_OPTIONAL: SelectOption[] = [
+  { label: "不校验", value: "" },
+  ...POSITION_STATE_OPTIONS,
+];
+
+export const VEHICLE_CLASS_OPTIONS: SelectOption[] = [
+  { label: "LATENT · 潜伏 AGV", value: "LATENT" },
+  { label: "CARRY · 搬运 AGV", value: "CARRY" },
+];
+
+const POS_STATE_FIELD = (key: string, label: string) => ({
+  key,
+  label,
+  type: "select" as const,
+  options: POSITION_STATE_OPTIONS_OPTIONAL,
+});
+
+export const NODE_CATALOG: NodeTypeSchema[] = [
+  {
+    type: "START",
+    displayName: "任务触发",
+    category: "trigger",
+    icon: Play,
+    desc: "编排入口，策略被调用时从这里开始",
+    emitsStep: false,
+    tone: "var(--text-muted)",
+    pinned: true,
+    singleton: true,
+    params: [],
+  },
+  {
+    type: "VEHICLE_MOVE",
+    displayName: "车辆搬运",
+    category: "vehicle",
+    icon: ArrowRightLeft,
+    desc: "下发一次 RCS 运输任务并等待回调",
+    emitsStep: true,
+    stepKind: "VEHICLE_MOVE",
+    tone: "var(--primary)",
+    params: [
+      {
+        key: "vehicleClass",
+        label: "车辆品类",
+        type: "select",
+        options: VEHICLE_CLASS_OPTIONS,
+        required: true,
+      },
+      {
+        key: "fromPosition",
+        label: "起点位置",
+        type: "text",
+        placeholder: "$source 或具体库位编码",
+        hint: "支持 $source / $target / $config.xxx 占位符",
+        required: true,
+      },
+      {
+        key: "toPosition",
+        label: "目标位置",
+        type: "text",
+        placeholder: "$target 或具体库位编码",
+        required: true,
+      },
+      {
+        key: "storageAisleCode",
+        label: "仓储位巷道",
+        type: "text",
+        placeholder: "留空则不参与蓄单池巷道优先调度",
+      },
+      POS_STATE_FIELD("expectFromState", "前置·起点状态"),
+      POS_STATE_FIELD("expectToState", "前置·目标状态"),
+      POS_STATE_FIELD("afterFromState", "完成后·起点变为"),
+      POS_STATE_FIELD("afterToState", "完成后·目标变为"),
+      {
+        key: "maxHeight",
+        label: "最大堆高",
+        type: "number",
+        placeholder: "0 表示不限制",
+        unit: "层",
+      },
+    ],
+  },
+  {
+    type: "SIGNAL_WAIT",
+    displayName: "信号等待",
+    category: "signal",
+    icon: Radio,
+    desc: "等待 PLC 点位满足期望值，不占用车辆",
+    emitsStep: true,
+    stepKind: "SIGNAL_WAIT",
+    tone: "var(--warning)",
+    params: [
+      { key: "device", label: "PLC 设备编码", type: "text", required: true },
+      { key: "tag", label: "点位名称 tag", type: "text", required: true },
+      {
+        key: "expect",
+        label: "期望值",
+        type: "text",
+        placeholder: "1",
+        defaultValue: "1",
+        required: true,
+      },
+      {
+        key: "mode",
+        label: "判定方式",
+        type: "select",
+        defaultValue: "LEVEL",
+        options: [
+          { label: "LEVEL · 电平保持", value: "LEVEL" },
+          { label: "EDGE · 边沿触发", value: "EDGE" },
+        ],
+      },
+      {
+        key: "timeout",
+        label: "超时时长",
+        type: "text",
+        placeholder: "PT10M",
+        defaultValue: "PT10M",
+        hint: "ISO-8601 时长格式，如 PT30S / PT10M",
+        required: true,
+      },
+      {
+        key: "onTimeout",
+        label: "超时处理",
+        type: "select",
+        defaultValue: "SUSPEND",
+        options: [
+          { label: "SUSPEND · 挂起待人工", value: "SUSPEND" },
+          { label: "FAIL · 直接失败", value: "FAIL" },
+        ],
+      },
+      {
+        key: "fanout",
+        label: "完成后广播",
+        type: "switch",
+        defaultValue: false,
+        hint: "开启后信号满足时会通知蓄单池继续编排",
+      },
+    ],
+  },
+  {
+    type: "SIGNAL_WRITE",
+    displayName: "信号写入",
+    category: "signal",
+    icon: Zap,
+    desc: "向 PLC 点位写值（如亮灯 / 放行）",
+    emitsStep: true,
+    stepKind: "SIGNAL_WRITE",
+    tone: "var(--warning)",
+    params: [
+      { key: "device", label: "PLC 设备编码", type: "text", required: true },
+      { key: "tag", label: "点位名称 tag", type: "text", required: true },
+      { key: "value", label: "写入值", type: "text", required: true },
+      {
+        key: "pulseMs",
+        label: "脉冲时长",
+        type: "number",
+        placeholder: "0 表示常置",
+        hint: "大于 0 时写值后自动恢复原值",
+        unit: "ms",
+      },
+      {
+        key: "verify",
+        label: "写入后回读校验",
+        type: "switch",
+        defaultValue: true,
+      },
+    ],
+  },
+  {
+    type: "GUARD",
+    displayName: "条件守卫",
+    category: "logic",
+    icon: ShieldCheck,
+    desc: "不满足则本策略让位（交给链上下一个策略）",
+    emitsStep: false,
+    tone: "var(--info)",
+    params: [
+      { key: "condition", label: "条件表达式", type: "condition" },
+      {
+        key: "failAction",
+        label: "不满足时",
+        type: "select",
+        defaultValue: "yield",
+        options: [
+          { label: "让位给链上下一个策略", value: "yield" },
+          { label: "直接判定任务失败", value: "fail" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "TARGET_SEARCH",
+    displayName: "资源搜索",
+    category: "logic",
+    icon: Search,
+    desc: "在指定库区搜索候选库位并预锁（对应 findAndLock）",
+    emitsStep: false,
+    tone: "var(--success)",
+    params: [
+      {
+        key: "zoneType",
+        label: "目标库区类型",
+        type: "text",
+        placeholder: "OUTBOUND_BUFFER",
+      },
+      {
+        key: "expectState",
+        label: "候选状态",
+        type: "select",
+        options: POSITION_STATE_OPTIONS,
+        defaultValue: "FREE",
+      },
+      {
+        key: "aisleMode",
+        label: "巷道约束",
+        type: "select",
+        defaultValue: "SAME",
+        options: [
+          { label: "SAME · 同巷道", value: "SAME" },
+          { label: "ANY · 不限巷道", value: "ANY" },
+        ],
+      },
+      {
+        key: "pickStrategy",
+        label: "择优算法",
+        type: "select",
+        defaultValue: "FIRST_FIT",
+        options: [
+          { label: "FIRST_FIT · 首个可用", value: "FIRST_FIT" },
+          { label: "NEAREST · 最近优先", value: "NEAREST" },
+        ],
+      },
+      { key: "lock", label: "搜索后预锁", type: "switch", defaultValue: true },
+      {
+        key: "bindTo",
+        label: "结果绑定变量",
+        type: "text",
+        placeholder: "$target",
+        defaultValue: "$target",
+      },
+    ],
+  },
+  {
+    type: "END",
+    displayName: "编排结束",
+    category: "end",
+    icon: Flag,
+    desc: "计划产出结束，交给执行器",
+    emitsStep: false,
+    tone: "var(--text-muted)",
+    pinned: true,
+    singleton: true,
+    params: [],
+  },
+];
+
+export function getNodeType(type: string): NodeTypeSchema | undefined {
+  return NODE_CATALOG.find((n) => n.type === type);
+}
+
+/** 生成节点默认参数（含条件字段的结构化默认值） */
+export function createDefaultParams(schema: NodeTypeSchema): Record<string, any> {
+  const params: Record<string, any> = {};
+  for (const f of schema.params) {
+    if (f.type === "condition") {
+      params[f.key] = { logic: "AND", rows: [] };
+    } else if (f.type === "switch") {
+      params[f.key] = f.defaultValue ?? false;
+    } else if (f.type === "number") {
+      params[f.key] = f.defaultValue ?? "";
+    } else {
+      params[f.key] = f.defaultValue ?? "";
+    }
+  }
+  return params;
+}
+
+// ===== 守卫条件：白名单字段目录（变量空间 = OrchestrationContext） =====
+
+export const CONDITION_OPS: SelectOption[] = [
+  { label: "等于", value: "eq" },
+  { label: "不等于", value: "ne" },
+  { label: "属于", value: "in" },
+  { label: "非空", value: "notEmpty" },
+  { label: "为空", value: "isEmpty" },
+  { label: "为真", value: "isTrue" },
+  { label: "为假", value: "isFalse" },
+];
+
+/** 无值运算符：不需要填写值 */
+export const VALUELESS_OPS = ["notEmpty", "isEmpty", "isTrue", "isFalse"];
+
+const OPS_WITH_VALUE = ["eq", "ne", "in"];
+const OPS_FLAG = ["isTrue", "isFalse"];
+const OPS_TEXT = ["eq", "ne", "in", "notEmpty", "isEmpty"];
+
+export const CONDITION_FIELDS: ConditionFieldOption[] = [
+  {
+    value: "direction",
+    label: "任务方向",
+    ops: OPS_WITH_VALUE,
+    options: [
+      { label: "INBOUND · 入库", value: "INBOUND" },
+      { label: "OUTBOUND · 出库", value: "OUTBOUND" },
+      { label: "REPLENISH · 补货", value: "REPLENISH" },
+      { label: "MOVE · 移库", value: "MOVE" },
+    ],
+    hint: "对应 isInboundFlow() / isOutboundFlow()",
+  },
+  { value: "source.zoneType", label: "起点·库区类型", ops: OPS_TEXT, hint: "如 STORAGE / DOCK / CACHE" },
+  { value: "target.zoneType", label: "目标·库区类型", ops: OPS_TEXT },
+  {
+    value: "source.state",
+    label: "起点·库位状态",
+    ops: OPS_WITH_VALUE,
+    options: POSITION_STATE_OPTIONS,
+  },
+  {
+    value: "target.state",
+    label: "目标·库位状态",
+    ops: OPS_WITH_VALUE,
+    options: POSITION_STATE_OPTIONS,
+  },
+  {
+    value: "source.hasRackGoods",
+    label: "起点·载货空架",
+    ops: OPS_FLAG,
+    hint: "等同 source.state == HAS_RACK_GOODS",
+  },
+  {
+    value: "target.hasRackGoods",
+    label: "目标·载货空架",
+    ops: OPS_FLAG,
+  },
+  { value: "target.isStorage", label: "目标在存储区", ops: OPS_FLAG },
+  { value: "hasTargetCode", label: "任务已指定目标位", ops: OPS_FLAG },
+  { value: "storageAisleCode", label: "仓储位巷道编码", ops: OPS_TEXT },
+  { value: "taskType", label: "任务类型", ops: OPS_TEXT, hint: "如 MOVE / CARRY_RACK" },
+];
+
+export function getConditionField(field: string): ConditionFieldOption | undefined {
+  return CONDITION_FIELDS.find((f) => f.value === field);
+}
+
+export function getOpLabel(op: string): string {
+  return CONDITION_OPS.find((o) => o.value === op)?.label ?? op;
+}
+
+/** 条件表达式转人话（画布节点副标题 + 校验提示共用） */
+export function describeCondition(cond: ConditionGroup | undefined): string {
+  if (!cond || !cond.rows || cond.rows.length === 0) return "未配置条件";
+  return cond.rows
+    .map((r) => {
+      const f = getConditionField(r.field)?.label ?? r.field;
+      const op = getOpLabel(r.op);
+      if (VALUELESS_OPS.includes(r.op)) return `${f} ${op}`;
+      return `${f} ${op} ${r.value || "?"}`;
+    })
+    .join(cond.logic === "OR" ? " 或 " : " 且 ");
+}
+
+/** 后端节点类型 DTO → 合并进本地目录（后端未上线时本地目录独立工作） */
+export interface NodeTypeDTO {
+  kind: string;
+  displayName?: string;
+  requiresVehicle?: boolean;
+  availableOps?: string[];
+}
+
+export function mergeNodeTypes(
+  dtos: NodeTypeDTO[] | null | undefined,
+): NodeTypeSchema[] {
+  if (!dtos || !Array.isArray(dtos) || dtos.length === 0) return NODE_CATALOG;
+  return NODE_CATALOG.map((n) => {
+    const dto = dtos.find((d) => d.kind === n.stepKind);
+    if (!dto) return n;
+    return { ...n, displayName: dto.displayName || n.displayName };
+  });
+}
