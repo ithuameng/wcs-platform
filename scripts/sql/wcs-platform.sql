@@ -2145,6 +2145,8 @@ CREATE TABLE `t_task_step`  (
   `storage_aisle_code` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '仓储位巷道',
   `assigned_agv_id` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '指派AGV编号',
   `max_height` int(11) NULL DEFAULT NULL COMMENT '入库最大堆高（仅最后一步保存，单位按 WMS 约定）',
+  `parallel_group` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '并行组ID（并行汇聚算子）；null=串行步骤',
+  `branch_no` int(11) NULL DEFAULT 0 COMMENT '分支序号（0起），仅并行组内有效',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_step_id`(`step_id`) USING BTREE,
   INDEX `idx_task_no`(`task_no`) USING BTREE,

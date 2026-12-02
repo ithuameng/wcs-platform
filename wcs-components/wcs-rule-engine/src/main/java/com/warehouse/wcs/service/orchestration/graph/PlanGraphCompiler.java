@@ -46,6 +46,12 @@ public final class PlanGraphCompiler {
     /** 子流程节点类型：把另一张启用中的策略图内联到当前位置 */
     public static final String SUB_CHAIN = "SUB_CHAIN";
 
+    /** 并行分叉节点类型：多出边，每条出边开启一个并行分支（对齐 LiteFlow 的 WHEN 分叉） */
+    public static final String PARALLEL_FORK = "PARALLEL_FORK";
+
+    /** 并行汇聚节点类型：多入边（各分支终点）、单出边；所有分支到位后才放行后续 */
+    public static final String PARALLEL_JOIN = "PARALLEL_JOIN";
+
     /** 内联展开时挂在节点上的引用链（用于循环引用检测，仅存在于编译期副本，不会落库） */
     private static final String CHAIN_TRACE_KEY = "__chainTrace";
 
@@ -178,86 +184,21 @@ public final class PlanGraphCompiler {
 
         Set<String> visited = new HashSet<>();
         if (starts.size() == 1) {
-            JSONObject cur = starts.get(0);
-            int stepNo = 0;
+            Map<String, List<JSONObject>> inEdges = new LinkedHashMap<>();
+            for (List<JSONObject> es : outEdges.values()) {
+                for (JSONObject e : es) {
+                    inEdges.computeIfAbsent(e.getStr("target"), k -> new ArrayList<>()).add(e);
+                }
+            }
+            CompileCtx ctx = new CompileCtx(nodeById, outEdges, inEdges, graphParams, vars, taskNo,
+                    ps, search, steps, guards, errors, warnings, visited, new int[]{0}, new int[]{0});
             // 链条当前点位：非车辆步骤（信号等待/信号回写）不移动货物，起终点沿用该点位，
             // 与 MultiSegmentPlanBuilder、原 Java 策略保持一致（t_task_step.from/to_position 非空约束）
             String cursor = trimToNull(vars.get("source"));
             if (cursor == null) {
                 cursor = trimToNull(vars.get("target"));
             }
-            while (cur != null) {
-                String nodeId = cur.getStr("nodeId");
-                String nodeType = cur.getStr("nodeType");
-                String label = nodeLabel(cur);
-
-                if (!visited.add(nodeId)) {
-                    errors.add("检测到环路：节点「" + label + "」被重复经过");
-                    break;
-                }
-                if ("END".equals(nodeType)) {
-                    break;
-                }
-
-                JSONObject params = cur.getJSONObject("params");
-                if (params == null) {
-                    params = new JSONObject();
-                }
-
-                if (STEP_NODE_TYPES.contains(nodeType)) {
-                    stepNo++;
-                    TaskStep step = buildStep(nodeType, params, graphParams, vars,
-                            taskNo, stepNo, ps, label, cursor, errors);
-                    if (step != null) {
-                        steps.add(step);
-                        if (step.getToPosition() != null) {
-                            cursor = step.getToPosition();
-                        }
-                    }
-                } else if ("GUARD".equals(nodeType)) {
-                    JSONObject condition = params.getJSONObject("condition");
-                    JSONArray rows = condition == null ? null : condition.getJSONArray("rows");
-                    if (rows == null || rows.isEmpty()) {
-                        errors.add("守卫「" + label + "」未配置条件");
-                    }
-                    JSONObject guard = new JSONObject();
-                    guard.set("nodeId", nodeId);
-                    guard.set("label", label);
-                    guard.set("condition", condition);
-                    guard.set("onFail", "fail".equalsIgnoreCase(params.getStr("failAction")) ? "fail" : "yield");
-                    guards.add(guard);
-                } else if ("TARGET_SEARCH".equals(nodeType)) {
-                    resolveSearch(params, graphParams, vars, search, label, errors, warnings);
-                }
-
-                List<JSONObject> outs = outEdges.getOrDefault(nodeId, Collections.emptyList());
-                if ("GUARD".equals(nodeType)) {
-                    JSONObject passEdge = null;
-                    JSONObject failEdge = null;
-                    for (JSONObject e : outs) {
-                        if ("pass".equals(e.getStr("on"))) {
-                            passEdge = e;
-                        } else if ("fail".equals(e.getStr("on"))) {
-                            failEdge = e;
-                        }
-                    }
-                    if (passEdge == null) {
-                        errors.add("守卫「" + label + "」缺少「条件满足」分支连线");
-                    }
-                    if (failEdge == null) {
-                        errors.add("守卫「" + label + "」缺少「条件不满足」分支连线");
-                    }
-                    cur = passEdge == null ? null : nodeById.get(passEdge.getStr("target"));
-                } else if (outs.isEmpty()) {
-                    errors.add("节点「" + label + "」未连接到下一个节点");
-                    cur = null;
-                } else {
-                    if (outs.size() > 1) {
-                        warnOnce(warnings, "存在多出边节点，仅取第一条连线作为主线");
-                    }
-                    cur = nodeById.get(outs.get(0).getStr("target"));
-                }
-            }
+            compileChain(starts.get(0).getStr("nodeId"), ctx, cursor, 0, null, null);
         }
 
         for (JSONObject n : nodeById.values()) {
@@ -274,6 +215,264 @@ public final class PlanGraphCompiler {
             search.releaseAll();
         }
         return new CompileOutcome(errors.isEmpty(), steps, guards, errors, warnings, search);
+    }
+
+    /**
+     * 编译期上下文：把编译器原来散落的局部变量收拢，便于并行分支递归共享（步骤号、访问集、错误集等）。
+     */
+    private static final class CompileCtx {
+        final Map<String, JSONObject> nodeById;
+        final Map<String, List<JSONObject>> outEdges;
+        final Map<String, List<JSONObject>> inEdges;
+        final JSONArray graphParams;
+        final Map<String, String> vars;
+        final String taskNo;
+        final PositionService ps;
+        final PositionSearch search;
+        final List<TaskStep> steps;
+        final List<JSONObject> guards;
+        final List<String> errors;
+        final List<String> warnings;
+        final Set<String> visited;
+        /** 步骤号自增计数器（1-based） */
+        final int[] stepNo;
+        /** 并行组序号自增计数器 */
+        final int[] groupSeq;
+
+        CompileCtx(Map<String, JSONObject> nodeById, Map<String, List<JSONObject>> outEdges,
+                   Map<String, List<JSONObject>> inEdges, JSONArray graphParams, Map<String, String> vars,
+                   String taskNo, PositionService ps, PositionSearch search,
+                   List<TaskStep> steps, List<JSONObject> guards, List<String> errors,
+                   List<String> warnings, Set<String> visited, int[] stepNo, int[] groupSeq) {
+            this.nodeById = nodeById;
+            this.outEdges = outEdges;
+            this.inEdges = inEdges;
+            this.graphParams = graphParams;
+            this.vars = vars;
+            this.taskNo = taskNo;
+            this.ps = ps;
+            this.search = search;
+            this.steps = steps;
+            this.guards = guards;
+            this.errors = errors;
+            this.warnings = warnings;
+            this.visited = visited;
+            this.stepNo = stepNo;
+            this.groupSeq = groupSeq;
+        }
+    }
+
+    /**
+     * 沿主线编译一段链条。
+     * <p>遇到 END、未配对的 PARALLEL_JOIN 或指定停靠的汇聚节点（stopJoinId）时停止。
+     * 并行分叉节点会递归编译其各分支并继续编译汇聚点之后的主线（因此 fork 处直接 return）。</p>
+     *
+     * @param branchNo   当前所处分支序号（串行主线为 0）
+     * @param groupId    当前所处并行组ID（串行主线为 null）
+     * @param stopJoinId 分支编译时需停靠的汇聚节点ID（主线上为 null）
+     * @return 链条结束时的点位 cursor（用于后续非车辆步骤的起终点）
+     */
+    private static String compileChain(String startId, CompileCtx ctx, String cursor,
+                                       int branchNo, String groupId, String stopJoinId) {
+        JSONObject cur = startId == null ? null : ctx.nodeById.get(startId);
+        String curCursor = cursor;
+        while (cur != null) {
+            String nodeId = cur.getStr("nodeId");
+            String nodeType = cur.getStr("nodeType");
+            String label = nodeLabel(cur);
+
+            if (stopJoinId != null && stopJoinId.equals(nodeId)) {
+                return curCursor;
+            }
+            if (!ctx.visited.add(nodeId)) {
+                ctx.errors.add("检测到环路：节点「" + label + "」被重复经过");
+                return curCursor;
+            }
+            if ("END".equals(nodeType) || PARALLEL_JOIN.equals(nodeType)) {
+                return curCursor;
+            }
+
+            JSONObject params = cur.getJSONObject("params");
+            if (params == null) {
+                params = new JSONObject();
+            }
+
+            if (PARALLEL_FORK.equals(nodeType)) {
+                // 并行分叉：编译各分支后继续编译汇聚点之后的主线，主线即在此处结束
+                if (groupId != null) {
+                    ctx.errors.add("暂不支持并行分叉嵌套：节点「" + label + "」位于另一并行块内");
+                    return curCursor;
+                }
+                return compileFork(cur, ctx, curCursor, branchNo);
+            } else if (STEP_NODE_TYPES.contains(nodeType)) {
+                ctx.stepNo[0]++;
+                TaskStep step = buildStep(nodeType, params, ctx.graphParams, ctx.vars,
+                        ctx.taskNo, ctx.stepNo[0], ctx.ps, label, curCursor, ctx.errors);
+                if (step != null) {
+                    if (groupId != null) {
+                        step.setParallelGroup(groupId);
+                        step.setBranchNo(branchNo);
+                    }
+                    ctx.steps.add(step);
+                    if (step.getToPosition() != null) {
+                        curCursor = step.getToPosition();
+                    }
+                }
+            } else if ("GUARD".equals(nodeType)) {
+                JSONObject condition = params.getJSONObject("condition");
+                JSONArray rows = condition == null ? null : condition.getJSONArray("rows");
+                if (rows == null || rows.isEmpty()) {
+                    ctx.errors.add("守卫「" + label + "」未配置条件");
+                }
+                JSONObject guard = new JSONObject();
+                guard.set("nodeId", nodeId);
+                guard.set("label", label);
+                guard.set("condition", condition);
+                guard.set("onFail", "fail".equalsIgnoreCase(params.getStr("failAction")) ? "fail" : "yield");
+                ctx.guards.add(guard);
+            } else if ("TARGET_SEARCH".equals(nodeType)) {
+                resolveSearch(params, ctx.graphParams, ctx.vars, ctx.search, label, ctx.errors, ctx.warnings);
+            }
+
+            List<JSONObject> outs = ctx.outEdges.getOrDefault(nodeId, Collections.emptyList());
+            if ("GUARD".equals(nodeType)) {
+                JSONObject passEdge = null;
+                JSONObject failEdge = null;
+                for (JSONObject e : outs) {
+                    if ("pass".equals(e.getStr("on"))) {
+                        passEdge = e;
+                    } else if ("fail".equals(e.getStr("on"))) {
+                        failEdge = e;
+                    }
+                }
+                if (passEdge == null) {
+                    ctx.errors.add("守卫「" + label + "」缺少「条件满足」分支连线");
+                }
+                if (failEdge == null) {
+                    ctx.errors.add("守卫「" + label + "」缺少「条件不满足」分支连线");
+                }
+                cur = passEdge == null ? null : ctx.nodeById.get(passEdge.getStr("target"));
+            } else if (outs.isEmpty()) {
+                ctx.errors.add("节点「" + label + "」未连接到下一个节点");
+                cur = null;
+            } else {
+                if (outs.size() > 1) {
+                    warnOnce(ctx.warnings, "存在多出边节点，仅取第一条连线作为主线");
+                }
+                cur = ctx.nodeById.get(outs.get(0).getStr("target"));
+            }
+        }
+        return curCursor;
+    }
+
+    /**
+     * 编译并行分叉块：为每条出边编译一个分支（分支内步骤共享同一 groupId、按出边顺序编号 branchNo），
+     * 随后继续编译汇聚节点之后的串行主线。
+     *
+     * @return 汇聚点之后主线的最终 cursor
+     */
+    private static String compileFork(JSONObject forkNode, CompileCtx ctx, String cursor, int branchNo) {
+        String forkId = forkNode.getStr("nodeId");
+        String forkLabel = nodeLabel(forkNode);
+        List<JSONObject> outs = ctx.outEdges.getOrDefault(forkId, Collections.emptyList());
+        if (outs.size() < 2) {
+            ctx.errors.add("并行分叉「" + forkLabel + "」至少需要 2 条分支连线");
+            return cursor;
+        }
+        String joinId = resolveJoinId(forkId, outs, ctx, forkLabel);
+        if (joinId == null) {
+            return cursor;
+        }
+        String groupId = "PG" + (++ctx.groupSeq[0]);
+        // 汇聚节点本身不产出步骤，标记已访问避免"未在主线上"告警
+        ctx.visited.add(joinId);
+
+        String branchCursor = cursor;
+        for (int b = 0; b < outs.size(); b++) {
+            String target = outs.get(b).getStr("target");
+            if (target == null || !ctx.nodeById.containsKey(target)) {
+                ctx.errors.add("并行分叉「" + forkLabel + "」存在未连接的分支");
+                continue;
+            }
+            branchCursor = compileChain(target, ctx, cursor, b, groupId, joinId);
+        }
+
+        // 汇聚后继续主线（沿用当前分支标记：若 fork 本身处于某分支内，则后续仍属该分支）
+        List<JSONObject> joinOuts = ctx.outEdges.getOrDefault(joinId, Collections.emptyList());
+        if (joinOuts.isEmpty()) {
+            return branchCursor;
+        }
+        if (joinOuts.size() > 1) {
+            warnOnce(ctx.warnings, "并行汇聚节点存在多条出边，仅取第一条连线作为主线");
+        }
+        return compileChain(joinOuts.get(0).getStr("target"), ctx, branchCursor, branchNo, null, null);
+    }
+
+    /** 定位并行分叉各分支共同汇聚的 PARALLEL_JOIN 节点；不合法时返回 null 并记录错误 */
+    private static String resolveJoinId(String forkId, List<JSONObject> outs, CompileCtx ctx, String forkLabel) {
+        String joinId = null;
+        for (JSONObject e : outs) {
+            String target = e.getStr("target");
+            if (target == null) {
+                ctx.errors.add("并行分叉「" + forkLabel + "」存在未连接的分支");
+                continue;
+            }
+            String end = findJoinNode(target, ctx);
+            if (end == null) {
+                ctx.errors.add("并行分叉「" + forkLabel + "」的分支未汇聚到并行汇聚节点(PARALLEL_JOIN)");
+                continue;
+            }
+            if (joinId == null) {
+                joinId = end;
+            } else if (!joinId.equals(end)) {
+                ctx.errors.add("并行分叉「" + forkLabel + "」的各分支必须汇聚到同一个并行汇聚节点");
+            }
+        }
+        return joinId;
+    }
+
+    /** 沿分支主线前进，返回首个 PARALLEL_JOIN 节点ID；遇到 END / 断链 / 环 / 嵌套分叉时返回 null */
+    private static String findJoinNode(String startId, CompileCtx ctx) {
+        Set<String> seen = new HashSet<>();
+        JSONObject cur = ctx.nodeById.get(startId);
+        while (cur != null) {
+            String id = cur.getStr("nodeId");
+            if (!seen.add(id)) {
+                return null;
+            }
+            String type = cur.getStr("nodeType");
+            if (PARALLEL_JOIN.equals(type)) {
+                return id;
+            }
+            if ("END".equals(type) || PARALLEL_FORK.equals(type)) {
+                return null;
+            }
+            String next = nextNodeId(cur, ctx);
+            if (next == null) {
+                return null;
+            }
+            cur = ctx.nodeById.get(next);
+        }
+        return null;
+    }
+
+    /** 单步前进：GUARD 走 pass 边，其余走唯一（首条）出边；无后继返回 null */
+    private static String nextNodeId(JSONObject node, CompileCtx ctx) {
+        String nodeId = node.getStr("nodeId");
+        String type = node.getStr("nodeType");
+        List<JSONObject> outs = ctx.outEdges.getOrDefault(nodeId, Collections.emptyList());
+        if ("GUARD".equals(type)) {
+            for (JSONObject e : outs) {
+                if ("pass".equals(e.getStr("on"))) {
+                    return e.getStr("target");
+                }
+            }
+            return null;
+        }
+        if (outs.isEmpty()) {
+            return null;
+        }
+        return outs.get(0).getStr("target");
     }
 
     private static TaskStep buildStep(String nodeType, JSONObject p, JSONArray graphParams,

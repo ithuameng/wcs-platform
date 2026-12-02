@@ -80,6 +80,12 @@ public class TaskStepEntity extends BaseEntity {
     /** 取货是否已完成：0=未完成 1=已完成 */
     private Integer pickupCompleted;
 
+    /** 并行组ID（并行汇聚算子）；null 表示串行步骤 */
+    private String parallelGroup;
+
+    /** 分支序号（0 起）；仅并行组内有效 */
+    private Integer branchNo;
+
     // ========== Getter / Setter ==========
 
     public Long getId() { return id; }
@@ -153,4 +159,10 @@ public class TaskStepEntity extends BaseEntity {
 
     public String getStorageAisleCode() { return storageAisleCode; }
     public void setStorageAisleCode(String storageAisleCode) { this.storageAisleCode = storageAisleCode; }
+
+    public String getParallelGroup() { return parallelGroup; }
+    public void setParallelGroup(String parallelGroup) { this.parallelGroup = parallelGroup; }
+
+    public Integer getBranchNo() { return branchNo; }
+    public void setBranchNo(Integer branchNo) { this.branchNo = branchNo; }
 }

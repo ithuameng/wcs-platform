@@ -52,6 +52,13 @@ public class TaskStep {
     private volatile Integer maxHeight;             // 入库任务的最大堆高（仅最后一步写入，单位按 WMS 约定）
     private volatile boolean agvReleased;          // AGV 槽位/并发许可是否已释放（防止重复释放，重试时重置）
     private volatile int retryCount;               // 自动重试已执行次数（P1-3，内存态：重启后任务已 FAILED，由人工接管）
+    /**
+     * 并行组ID（并行汇聚算子）：同一 fork/join 内的步骤共享同一组ID，null 表示串行步骤。
+     * 组内成员在编译期被安排为连续步骤号，且按 branchNo 划分分支，分支内步骤仍严格串行。
+     */
+    private volatile String parallelGroup;
+    /** 分支序号（0 起）；仅并行组内有效，串行步骤恒为 0 */
+    private volatile int branchNo;
 
     /** 存量兼容构造器：vehicleClass = stepType.name()，kind = VEHICLE_MOVE */
     public TaskStep(String taskNo, int stepNo, StepType stepType,
@@ -178,6 +185,12 @@ public class TaskStep {
     public void setAgvReleased(boolean agvReleased) { this.agvReleased = agvReleased; }
     public int getRetryCount() { return retryCount; }
     public void setRetryCount(int retryCount) { this.retryCount = retryCount; }
+    public String getParallelGroup() { return parallelGroup; }
+    public void setParallelGroup(String parallelGroup) { this.parallelGroup = parallelGroup; }
+    public int getBranchNo() { return branchNo; }
+    public void setBranchNo(int branchNo) { this.branchNo = branchNo; }
+    /** 是否为并行汇聚组内的步骤 */
+    public boolean isParallel() { return parallelGroup != null && !parallelGroup.isEmpty(); }
 
     /** 自动重试计数自增，返回第几次重试（从 1 开始） */
     public int incrementRetry() {

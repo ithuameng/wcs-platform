@@ -196,6 +196,10 @@ export interface CompiledStep {
   afterToState: PositionState | null;
   storageAisleCode: string | null;
   stepConfig: Record<string, any> | null;
+  /** 并行组ID（并行汇聚算子）：同一 fork/join 内步骤共享；null 表示串行步骤 */
+  parallelGroup: string | null;
+  /** 分支序号（0 起）；仅并行组内有效，串行步骤恒为 0 */
+  branchNo: number;
 }
 
 /** 守卫声明：编译进计划后由策略在 build() 开头求值，不满足即让位/失败 */

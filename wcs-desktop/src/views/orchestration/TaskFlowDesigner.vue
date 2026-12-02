@@ -81,6 +81,9 @@ function onConnect(conn: Connection) {
   if (type === "GUARD") {
     const dup = edges.value.find((e) => e.source === conn.source && ((e.data as any)?.on ?? "always") === on);
     if (dup) { toast("error", on === "pass" ? "「满足」分支已连线" : "「不满足」分支已连线"); return; }
+  } else if (type === "PARALLEL_FORK") {
+    const dup = edges.value.find((e) => e.source === conn.source && e.target === conn.target);
+    if (dup) { toast("error", "该分支已连线"); return; }
   } else {
     const exist = edges.value.find((e) => e.source === conn.source);
     if (exist) { toast("error", "主线出边必须唯一，请先删除已有连线"); return; }

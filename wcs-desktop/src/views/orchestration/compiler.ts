@@ -88,10 +88,46 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
   let searchPreviewWarned = false;
 
   if (starts.length === 1) {
-    let cur: GraphNodeDef | undefined = starts[0];
     let stepNo = 0;
+    let groupSeq = 0;
+
+    const outEdgesOf = (id: string): GraphEdgeDef[] => outEdges.get(id) ?? [];
+    const nodeOf = (id: string | null | undefined): GraphNodeDef | undefined =>
+      id ? byId.get(id) : undefined;
+    /** 单步前进：GUARD 走 pass 边，其余走唯一（首条）出边；无后继返回 null */
+    const nextNodeId = (node: GraphNodeDef): string | null => {
+      const outs = outEdgesOf(node.nodeId);
+      if (node.nodeType === "GUARD") {
+        return outs.find((e) => e.on === "pass")?.target ?? null;
+      }
+      return outs.length > 0 ? outs[0].target : null;
+    };
+    /** 沿分支主线前进，返回首个 PARALLEL_JOIN 节点ID；遇 END / 断链 / 环 / 嵌套分叉返回 null */
+    const findJoinNode = (startId: string): string | null => {
+      const seen = new Set<string>();
+      let node = nodeOf(startId);
+      while (node) {
+        if (seen.has(node.nodeId)) return null;
+        seen.add(node.nodeId);
+        if (node.nodeType === "PARALLEL_JOIN") return node.nodeId;
+        if (node.nodeType === "END" || node.nodeType === "PARALLEL_FORK") return null;
+        const nxt = nextNodeId(node);
+        if (!nxt) return null;
+        node = nodeOf(nxt);
+      }
+      return null;
+    };
+
+    function compileChain(
+      startId: string,
+      branchNo: number,
+      groupId: string | null,
+      stopJoinId: string | null,
+    ): void {
+    let cur: GraphNodeDef | undefined = nodeOf(startId);
 
     while (cur) {
+      if (stopJoinId !== null && stopJoinId === cur.nodeId) break;
       if (visited.has(cur.nodeId)) {
         fail(`检测到环：节点「${cur.label || cur.nodeId}」被重复经过`, cur.nodeId);
         break;
@@ -102,14 +138,28 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
         fail(`未知节点类型 ${cur.nodeType}`, cur.nodeId);
         break;
       }
-      if (cur.nodeType === "END") break;
+      if (cur.nodeType === "END" || cur.nodeType === "PARALLEL_JOIN") break;
+
+      if (cur.nodeType === "PARALLEL_FORK") {
+        if (groupId !== null) {
+          fail(`暂不支持并行分叉嵌套：节点「${cur.label}」位于另一并行块内`, cur.nodeId);
+          break;
+        }
+        compileFork(cur, branchNo);
+        return;
+      }
 
       if (schema.emitsStep) {
         const built = buildStep(cur, graph, diagnostics, vars);
         if (built) {
           stepNo += 1;
-          steps.push({ ...built, stepNo });
-          warnUnresolvedVars(built, diagnostics);
+          const step: CompiledStep = { ...built, stepNo };
+          if (groupId !== null) {
+            step.parallelGroup = groupId;
+            step.branchNo = branchNo;
+          }
+          steps.push(step);
+          warnUnresolvedVars(step, diagnostics);
         }
       } else if (cur.nodeType === "GUARD") {
         const cond = cur.params?.condition;
@@ -168,7 +218,7 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
           fail(`节点「${cur.label}」未连接到下一个节点`, cur.nodeId);
         } else if (outs.length > 1) {
           fail(
-            `节点「${cur.label}」有 ${outs.length} 条出边，主线必须唯一（仅守卫节点允许分叉）`,
+            `节点「${cur.label}」有 ${outs.length} 条出边，主线必须唯一（仅守卫 / 并行分叉节点允许分叉）`,
             cur.nodeId,
           );
         }
@@ -176,6 +226,52 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
       }
       cur = next;
     }
+    }
+
+    /**
+     * 编译并行分叉块：各分支共享同一 groupId，按出边顺序编号 branchNo，
+     * 随后继续编译汇聚节点之后的串行主线（主线在此处结束）。
+     */
+    function compileFork(fork: GraphNodeDef, branchNo: number): void {
+      const outs = outEdgesOf(fork.nodeId);
+      if (outs.length < 2) {
+        fail(`并行分叉「${fork.label}」至少需要 2 条分支连线`, fork.nodeId);
+        return;
+      }
+      let joinId: string | null = null;
+      for (const e of outs) {
+        const end = findJoinNode(e.target);
+        if (!end) {
+          fail(`并行分叉「${fork.label}」的分支未汇聚到并行汇聚节点(PARALLEL_JOIN)`, fork.nodeId);
+          continue;
+        }
+        if (joinId === null) joinId = end;
+        else if (joinId !== end) {
+          fail(`并行分叉「${fork.label}」的各分支必须汇聚到同一个并行汇聚节点`, fork.nodeId);
+        }
+      }
+      if (!joinId) return;
+      const groupId = `PG${++groupSeq}`;
+      // 汇聚节点本身不产出步骤，标记已访问避免「不在主线路径上」告警
+      visited.add(joinId);
+
+      outs.forEach((e, b) => {
+        if (!byId.has(e.target)) {
+          fail(`并行分叉「${fork.label}」存在未连接的分支`, fork.nodeId);
+          return;
+        }
+        compileChain(e.target, b, groupId, joinId);
+      });
+
+      const joinOuts = outEdgesOf(joinId);
+      if (joinOuts.length === 0) return;
+      if (joinOuts.length > 1) {
+        warn("并行汇聚节点存在多条出边，仅取第一条连线作为主线", joinId);
+      }
+      compileChain(joinOuts[0].target, branchNo, null, null);
+    }
+
+    compileChain(starts[0].nodeId, 0, null, null);
   }
 
   for (const n of graph.nodes) {
@@ -244,6 +340,8 @@ function buildStep(
     afterToState: null,
     storageAisleCode: null,
     stepConfig: null,
+    parallelGroup: null,
+    branchNo: 0,
   };
 
   if (node.nodeType === "VEHICLE_MOVE") {
@@ -461,33 +559,89 @@ function warnUnresolvedVars(step: CompiledStep, diagnostics: Diagnostic[]): void
   }
 }
 
-/** 自动布局：主线竖向单列，游离节点排到右侧 */
+/** 自动布局：主线竖向单列，并行分支横向展开后在汇聚点合拢，游离节点排到右侧 */
 export function autoLayout(
   graph: PlanGraphDefinition,
 ): Record<string, { x: number; y: number }> {
   const pos: Record<string, { x: number; y: number }> = {};
   const byId = new Map(graph.nodes.map((n) => [n.nodeId, n]));
   const VGAP = 122;
-  const COL_X = 360;
+  const BRANCH_X = 300;
+  const ORPHAN_X = 660;
 
-  const seen = new Set<string>();
-  const main: string[] = [];
-  let cur = graph.nodes.find((n) => n.nodeType === "START");
-  while (cur && !seen.has(cur.nodeId)) {
-    seen.add(cur.nodeId);
-    main.push(cur.nodeId);
-    const outs = graph.edges.filter((e) => e.source === cur!.nodeId);
-    const next = outs.find((e) => e.on === "always") ?? outs.find((e) => e.on === "pass");
-    cur = next ? byId.get(next.target) : undefined;
-  }
-  main.forEach((id, i) => {
-    pos[id] = { x: 0, y: i * VGAP };
-  });
+  const outsOf = (id: string) => graph.edges.filter((e) => e.source === id);
+  const nextOf = (node: GraphNodeDef): string | null => {
+    const outs = outsOf(node.nodeId);
+    if (node.nodeType === "GUARD") return outs.find((e) => e.on === "pass")?.target ?? null;
+    return outs.length > 0 ? outs[0].target : null;
+  };
+  const findJoin = (startId: string): string | null => {
+    const seen = new Set<string>();
+    let node = byId.get(startId);
+    while (node) {
+      if (seen.has(node.nodeId)) return null;
+      seen.add(node.nodeId);
+      if (node.nodeType === "PARALLEL_JOIN") return node.nodeId;
+      if (node.nodeType === "END" || node.nodeType === "PARALLEL_FORK") return null;
+      const nxt = nextOf(node);
+      if (!nxt) return null;
+      node = byId.get(nxt);
+    }
+    return null;
+  };
+
+  const placed = new Set<string>();
+
+  /** 布局一段链条，返回末端之后应继续的 y 坐标 */
+  const layoutChain = (
+    startId: string | null | undefined,
+    x: number,
+    y0: number,
+    stopJoinId: string | null,
+  ): number => {
+    let cur = startId ? byId.get(startId) : undefined;
+    let y = y0;
+    while (cur && !placed.has(cur.nodeId)) {
+      if (stopJoinId !== null && stopJoinId === cur.nodeId) return y;
+      if (cur.nodeType === "PARALLEL_JOIN") return y;
+      placed.add(cur.nodeId);
+      pos[cur.nodeId] = { x, y };
+      y += VGAP;
+      if (cur.nodeType === "END") return y;
+
+      const outs = outsOf(cur.nodeId);
+      if (cur.nodeType === "PARALLEL_FORK" && outs.length > 0) {
+        let joinId: string | null = null;
+        for (const e of outs) {
+          if (joinId === null) joinId = findJoin(e.target);
+        }
+        const branchTop = y;
+        let maxY = y;
+        outs.forEach((e, i) => {
+          const bx = x + (i - (outs.length - 1) / 2) * BRANCH_X;
+          maxY = Math.max(maxY, layoutChain(e.target, bx, branchTop, joinId));
+        });
+        const join = joinId ? byId.get(joinId) : undefined;
+        if (!join) return maxY;
+        placed.add(join.nodeId);
+        pos[join.nodeId] = { x, y: maxY };
+        const afterJoin = nextOf(join);
+        return afterJoin ? layoutChain(afterJoin, x, maxY + VGAP, null) : maxY + VGAP;
+      }
+
+      const nxt = nextOf(cur);
+      cur = nxt ? byId.get(nxt) : undefined;
+    }
+    return y;
+  };
+
+  const start = graph.nodes.find((n) => n.nodeType === "START");
+  layoutChain(start?.nodeId, 0, 0, null);
 
   let row = 0;
   for (const n of graph.nodes) {
-    if (seen.has(n.nodeId)) continue;
-    pos[n.nodeId] = { x: COL_X, y: row * VGAP };
+    if (placed.has(n.nodeId)) continue;
+    pos[n.nodeId] = { x: ORPHAN_X, y: row * VGAP };
     row += 1;
   }
   return pos;

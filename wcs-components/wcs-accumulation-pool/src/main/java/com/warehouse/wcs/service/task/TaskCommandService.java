@@ -746,8 +746,10 @@ public class TaskCommandService {
 
     private void submitFirstStep(TaskPlan plan, String taskType, String taskNo) {
         try {
-            TaskStep firstStep = plan.getAllSteps().get(0);
-            agvTaskQueue.submit(firstStep.getVehicleClass(), firstStep);
+            // 并行汇聚感知：计划首步处于并行组时，需同时下发各分支头步；串行计划等价于仅下发首步
+            for (TaskStep step : plan.getReadySteps()) {
+                agvTaskQueue.submit(step.getVehicleClass(), step);
+            }
         } catch (Exception e) {
             log.error("[WMS-{}] 提交AGV队列失败，回滚任务: {}", taskType, taskNo, e);
             taskPlanStore.cancelPlan(taskNo);

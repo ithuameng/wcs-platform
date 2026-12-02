@@ -100,8 +100,35 @@ public final class ElGraphCodec {
         private String directionCode = "";
         private String description = "";
         private final JSONArray graphParams = new JSONArray();
-        private final List<JSONObject> nodeList = new ArrayList<>();
+        /** 语句序列（节点与并行块混合），由 assemble() 转成 nodes/edges */
+        private final List<Item> items = new ArrayList<>();
         private int nodeSeq = 0;
+        /** END 节点ID（守卫 fail 分支的落点），由 assemble() 填充 */
+        private String endId;
+
+        /** 语句项：单个节点 或 一个并行块 */
+        private interface Item {
+        }
+
+        private static final class NodeItem implements Item {
+            final JSONObject node;
+
+            NodeItem(JSONObject node) {
+                this.node = node;
+            }
+        }
+
+        private static final class ParallelItem implements Item {
+            final JSONObject fork;
+            final JSONObject join;
+            final List<List<Item>> branches;
+
+            ParallelItem(JSONObject fork, JSONObject join, List<List<Item>> branches) {
+                this.fork = fork;
+                this.join = join;
+                this.branches = branches;
+            }
+        }
 
         Parser(List<String> lines) {
             this.lines = lines;
@@ -109,17 +136,28 @@ public final class ElGraphCodec {
 
         JSONObject parse() {
             parseHeader(lines.get(0));
-            String mode = "root";
+            int[] idx = {1};
+            readSequence(idx, items);
+            return assemble();
+        }
+
+        /**
+         * 读取一段语句序列，直到遇到配对的 '}' 或行尾。
+         * <p>记录型块（search/wait/write 的多行子项）用 mode 就地消费；
+         * 并行块（when { branch { ... } ... }）递归读取为 {@link ParallelItem}。</p>
+         */
+        private void readSequence(int[] idx, List<Item> sink) {
+            String mode = null;
             JSONObject blockParams = null;
-            for (int k = 1; k < lines.size(); k++) {
-                String line = lines.get(k);
+            while (idx[0] < lines.size()) {
+                String line = lines.get(idx[0]++);
                 if ("}".equals(line)) {
-                    if ("root".equals(mode)) {
-                        break;
+                    if (mode != null) {
+                        mode = null;
+                        blockParams = null;
+                        continue;
                     }
-                    mode = "root";
-                    blockParams = null;
-                    continue;
+                    return;
                 }
                 boolean opens = line.endsWith("{");
                 String body = opens ? line.substring(0, line.length() - 1).trim() : line;
@@ -128,56 +166,88 @@ public final class ElGraphCodec {
                     continue;
                 }
                 String kw = tk.get(0);
-                if (!"root".equals(mode)) {
-                    handleBlockLine(mode, blockParams, tk, k + 1);
+                if (mode != null) {
+                    handleBlockLine(mode, blockParams, tk, idx[0]);
+                    continue;
+                }
+                if ("when".equals(kw)) {
+                    sink.add(readParallel(idx));
                     continue;
                 }
                 if ("search".equals(kw) || "wait".equals(kw) || "write".equals(kw)) {
                     JSONObject params = "search".equals(kw) ? searchParams(tk)
                             : ("wait".equals(kw) ? waitParams(tk) : writeParams(tk));
-                    addNode(nodeTypeOf(kw), labelOf(kw), params);
+                    sink.add(new NodeItem(newNamedNode(nodeTypeOf(kw), labelOf(kw), params)));
                     if (opens) {
                         mode = kw;
                         blockParams = params;
                     }
                 } else {
-                    handleRootLine(kw, tk, k + 1);
+                    JSONObject node = handleRootNode(kw, tk, idx[0]);
+                    if (node != null) {
+                        sink.add(new NodeItem(node));
+                    }
                 }
             }
-            return assemble();
         }
 
-        private void handleRootLine(String kw, List<String> tk, int lineNo) {
+        /** 读取 when { branch { ... } branch { ... } } 并行块（至少两个 branch） */
+        private ParallelItem readParallel(int[] idx) {
+            JSONObject fork = newNamedNode(PlanGraphCompiler.PARALLEL_FORK, "并行分叉", new JSONObject(true));
+            List<List<Item>> branches = new ArrayList<>();
+            while (idx[0] < lines.size()) {
+                String line = lines.get(idx[0]++);
+                if ("}".equals(line)) {
+                    break;
+                }
+                boolean opens = line.endsWith("{");
+                List<String> tk = tokenize(opens ? line.substring(0, line.length() - 1).trim() : line);
+                if (tk.isEmpty()) {
+                    continue;
+                }
+                if (!"branch".equals(tk.get(0))) {
+                    throw new IllegalArgumentException("第 " + idx[0] + " 行：when 块内只允许 branch 子块");
+                }
+                if (!opens) {
+                    throw new IllegalArgumentException("第 " + idx[0] + " 行：branch 必须以 { 开始");
+                }
+                List<Item> branch = new ArrayList<>();
+                readSequence(idx, branch);
+                branches.add(branch);
+            }
+            if (branches.size() < 2) {
+                throw new IllegalArgumentException("when 并行块至少需要 2 个 branch 子块");
+            }
+            JSONObject join = newNamedNode(PlanGraphCompiler.PARALLEL_JOIN, "并行汇聚", new JSONObject(true));
+            return new ParallelItem(fork, join, branches);
+        }
+
+        private JSONObject handleRootNode(String kw, List<String> tk, int lineNo) {
             switch (kw) {
                 case "code":
                     graphCode = arg(tk, 1);
-                    break;
+                    return null;
                 case "direction":
                     directionCode = arg(tk, 1);
-                    break;
+                    return null;
                 case "desc":
                 case "description":
                     description = join(tk, 1);
-                    break;
+                    return null;
                 case "param":
                     parseParam(tk);
-                    break;
+                    return null;
                 case "start":
-                    addNode("START", "任务触发", new JSONObject(true));
-                    break;
+                    return newNamedNode("START", "任务触发", new JSONObject(true));
                 case "end":
-                    addNode("END", "编排结束", new JSONObject(true));
-                    break;
+                    return newNamedNode("END", "编排结束", new JSONObject(true));
                 case "guard":
-                    addNode("GUARD", "条件守卫", guardParams(tk));
-                    break;
+                    return newNamedNode("GUARD", "条件守卫", guardParams(tk));
                 case "move":
-                    addNode("VEHICLE_MOVE", "车辆搬运", moveParams(tk));
-                    break;
+                    return newNamedNode("VEHICLE_MOVE", "车辆搬运", moveParams(tk));
                 case "sub":
                 case "call":
-                    addNode("SUB_CHAIN", "子流程", subParams(tk));
-                    break;
+                    return newNamedNode("SUB_CHAIN", "子流程", subParams(tk));
                 default:
                     throw new IllegalArgumentException("第 " + lineNo + " 行无法识别关键字：" + kw);
             }
@@ -568,7 +638,7 @@ public final class ElGraphCodec {
             return row;
         }
 
-        private JSONObject addNode(String type, String label, JSONObject params) {
+        private JSONObject newNamedNode(String type, String label, JSONObject params) {
             String id;
             if ("START".equals(type)) {
                 id = "start";
@@ -582,7 +652,6 @@ public final class ElGraphCodec {
             node.set("nodeType", type);
             node.set("label", label);
             node.set("params", params);
-            nodeList.add(node);
             return node;
         }
 
@@ -592,8 +661,13 @@ public final class ElGraphCodec {
             }
             JSONObject startNode = null;
             JSONObject endNode = null;
-            List<JSONObject> middle = new ArrayList<>();
-            for (JSONObject n : nodeList) {
+            List<Item> body = new ArrayList<>();
+            for (Item it : items) {
+                if (!(it instanceof NodeItem)) {
+                    body.add(it);
+                    continue;
+                }
+                JSONObject n = ((NodeItem) it).node;
                 String t = n.getStr("nodeType");
                 if ("START".equals(t)) {
                     if (startNode != null) {
@@ -606,7 +680,7 @@ public final class ElGraphCodec {
                     }
                     endNode = n;
                 } else {
-                    middle.add(n);
+                    body.add(it);
                 }
             }
             if (startNode == null) {
@@ -615,9 +689,13 @@ public final class ElGraphCodec {
             if (endNode == null) {
                 endNode = buildFixed("end", "END", "编排结束");
             }
+            endId = endNode.getStr("nodeId");
+
             List<JSONObject> ordered = new ArrayList<>();
             ordered.add(startNode);
-            ordered.addAll(middle);
+            for (Item it : body) {
+                collectNodes(it, ordered);
+            }
             ordered.add(endNode);
 
             for (JSONObject n : ordered) {
@@ -637,21 +715,8 @@ public final class ElGraphCodec {
             }
 
             JSONArray edges = new JSONArray();
-            int e = 0;
-            for (int j = 0; j < ordered.size(); j++) {
-                JSONObject cur = ordered.get(j);
-                String type = cur.getStr("nodeType");
-                if ("END".equals(type)) {
-                    break;
-                }
-                JSONObject next = ordered.get(j + 1);
-                if ("GUARD".equals(type)) {
-                    edges.add(edge("e" + (++e), cur.getStr("nodeId"), next.getStr("nodeId"), "pass"));
-                    edges.add(edge("e" + (++e), cur.getStr("nodeId"), endNode.getStr("nodeId"), "fail"));
-                } else {
-                    edges.add(edge("e" + (++e), cur.getStr("nodeId"), next.getStr("nodeId"), "always"));
-                }
-            }
+            int[] e = {0};
+            linkSequence(body, startNode.getStr("nodeId"), endNode.getStr("nodeId"), edges, e);
 
             JSONArray nodesArr = new JSONArray();
             for (JSONObject n : ordered) {
@@ -667,6 +732,67 @@ public final class ElGraphCodec {
             graph.set("nodes", nodesArr);
             graph.set("edges", edges);
             return graph;
+        }
+
+        /** 递归收集节点（并行块按 fork → 各分支 → join 的顺序）用于布局与 nodes 数组 */
+        private void collectNodes(Item it, List<JSONObject> sink) {
+            if (it instanceof NodeItem) {
+                sink.add(((NodeItem) it).node);
+                return;
+            }
+            ParallelItem pi = (ParallelItem) it;
+            sink.add(pi.fork);
+            for (List<Item> branch : pi.branches) {
+                for (Item bi : branch) {
+                    collectNodes(bi, sink);
+                }
+            }
+            sink.add(pi.join);
+        }
+
+        private String firstEntryId(Item it) {
+            return it instanceof NodeItem ? ((NodeItem) it).node.getStr("nodeId")
+                    : ((ParallelItem) it).fork.getStr("nodeId");
+        }
+
+        /**
+         * 把一串语句项首尾相连。守卫项产生 pass→后继、fail→END 两条出边；
+         * 并行块项由 fork 连向各分支首节点、各分支末节点连回 join。
+         *
+         * @param fromId  该串入口的上一节点ID
+         * @param afterId 该串末尾的成功后继节点ID（主线为 END，分支为汇聚节点）
+         * @return 该串的出口节点ID
+         */
+        private String linkSequence(List<Item> seq, String fromId, String afterId, JSONArray edges, int[] e) {
+            String prev = fromId;
+            for (int i = 0; i < seq.size(); i++) {
+                Item it = seq.get(i);
+                String nextId = (i + 1 < seq.size()) ? firstEntryId(seq.get(i + 1)) : afterId;
+                if (it instanceof NodeItem) {
+                    JSONObject n = ((NodeItem) it).node;
+                    String id = n.getStr("nodeId");
+                    edges.add(edge("e" + (++e[0]), prev, id, "always"));
+                    if ("GUARD".equals(n.getStr("nodeType"))) {
+                        edges.add(edge("e" + (++e[0]), id, nextId, "pass"));
+                        edges.add(edge("e" + (++e[0]), id, endId, "fail"));
+                    }
+                    prev = id;
+                } else {
+                    ParallelItem pi = (ParallelItem) it;
+                    String forkId = pi.fork.getStr("nodeId");
+                    String joinId = pi.join.getStr("nodeId");
+                    edges.add(edge("e" + (++e[0]), prev, forkId, "always"));
+                    for (List<Item> branch : pi.branches) {
+                        if (branch.isEmpty()) {
+                            edges.add(edge("e" + (++e[0]), forkId, joinId, "always"));
+                        } else {
+                            linkSequence(branch, forkId, joinId, edges, e);
+                        }
+                    }
+                    prev = joinId;
+                }
+            }
+            return prev;
         }
 
         private static JSONObject buildFixed(String id, String type, String label) {
@@ -776,19 +902,17 @@ public final class ElGraphCodec {
             }
         }
         sb.append('\n');
-        for (JSONObject node : mainPath(graph)) {
-            renderNode(node, sb);
-        }
+        renderMain(graph, sb);
         sb.append("}\n");
         return sb.toString();
     }
 
-    private static List<JSONObject> mainPath(JSONObject graph) {
-        List<JSONObject> ordered = new ArrayList<>();
+    /** 渲染主线（并行块感知）：沿 START 前进，遇到 PARALLEL_FORK 输出 when { branch { ... } } 块 */
+    private static void renderMain(JSONObject graph, StringBuilder sb) {
         JSONArray nodes = graph.getJSONArray("nodes");
         JSONArray edges = graph.getJSONArray("edges");
         if (nodes == null || nodes.isEmpty()) {
-            return ordered;
+            return;
         }
         Map<String, JSONObject> byId = new HashMap<>();
         for (int i = 0; i < nodes.size(); i++) {
@@ -817,20 +941,110 @@ public final class ElGraphCodec {
             JSONObject first = nodes.getJSONObject(0);
             curId = first == null ? null : first.getStr("nodeId");
         }
-        Set<String> seen = new HashSet<>();
-        while (curId != null && seen.add(curId)) {
+        renderChain(curId, byId, edgeList, sb, "", null, new HashSet<>());
+    }
+
+    /**
+     * 递归渲染一段链条。
+     *
+     * @param indent     当前缩进
+     * @param stopJoinId 分支渲染时需停靠的汇聚节点ID（主线为 null）
+     */
+    private static void renderChain(String startId, Map<String, JSONObject> byId,
+                                    List<JSONObject> edges, StringBuilder sb, String indent,
+                                    String stopJoinId, Set<String> seen) {
+        String curId = startId;
+        while (curId != null) {
+            if (stopJoinId != null && stopJoinId.equals(curId)) {
+                return;
+            }
+            if (!seen.add(curId)) {
+                return;
+            }
             JSONObject node = byId.get(curId);
             if (node == null) {
-                break;
+                return;
             }
-            ordered.add(node);
             String type = node.getStr("nodeType");
             if ("END".equals(type)) {
-                break;
+                sb.append(indent).append("end\n");
+                return;
             }
-            curId = "GUARD".equals(type) ? targetOf(edgeList, curId, "pass") : firstTargetOf(edgeList, curId);
+            if (PlanGraphCompiler.PARALLEL_JOIN.equals(type)) {
+                curId = firstTargetOf(edges, curId);
+                continue;
+            }
+            if (PlanGraphCompiler.PARALLEL_FORK.equals(type)) {
+                String joinId = findJoinId(byId, edges, curId);
+                if (joinId != null) {
+                    sb.append(indent).append("when {\n");
+                    for (JSONObject e : edges) {
+                        if (!curId.equals(e.getStr("source"))) {
+                            continue;
+                        }
+                        sb.append(indent).append("  branch {\n");
+                        renderChain(e.getStr("target"), byId, edges, sb, indent + "    ", joinId, seen);
+                        sb.append(indent).append("  }\n");
+                    }
+                    sb.append(indent).append("}\n");
+                    curId = firstTargetOf(edges, joinId);
+                    continue;
+                }
+                sb.append(indent).append("  # 并行分叉缺少汇聚节点：").append(curId).append('\n');
+            }
+            renderIndented(node, sb, indent);
+            curId = "GUARD".equals(type) ? targetOf(edges, curId, "pass") : firstTargetOf(edges, curId);
         }
-        return ordered;
+    }
+
+    /** 以固定 2 空格渲染单节点后整体追加额外缩进（复用既有 renderNode 的子块缩进约定） */
+    private static void renderIndented(JSONObject node, StringBuilder sb, String extraIndent) {
+        StringBuilder tmp = new StringBuilder();
+        renderNode(node, tmp);
+        // split 默认丢弃行尾空串，内部空行原样保留；extraIndent 为空时输出与旧版逐字节一致
+        for (String line : tmp.toString().split("\n")) {
+            sb.append(extraIndent).append(line).append('\n');
+        }
+    }
+
+    /** 定位并行分叉各分支共同汇聚的 PARALLEL_JOIN；不合法返回 null */
+    private static String findJoinId(Map<String, JSONObject> byId, List<JSONObject> edges, String forkId) {
+        String joinId = null;
+        for (JSONObject e : edges) {
+            if (!forkId.equals(e.getStr("source"))) {
+                continue;
+            }
+            String end = findJoinOnBranch(byId, edges, e.getStr("target"));
+            if (end == null) {
+                return null;
+            }
+            if (joinId == null) {
+                joinId = end;
+            } else if (!joinId.equals(end)) {
+                return null;
+            }
+        }
+        return joinId;
+    }
+
+    private static String findJoinOnBranch(Map<String, JSONObject> byId, List<JSONObject> edges, String startId) {
+        Set<String> seen = new HashSet<>();
+        String curId = startId;
+        while (curId != null && seen.add(curId)) {
+            JSONObject n = byId.get(curId);
+            if (n == null) {
+                return null;
+            }
+            String type = n.getStr("nodeType");
+            if (PlanGraphCompiler.PARALLEL_JOIN.equals(type)) {
+                return curId;
+            }
+            if ("END".equals(type) || PlanGraphCompiler.PARALLEL_FORK.equals(type)) {
+                return null;
+            }
+            curId = "GUARD".equals(type) ? targetOf(edges, curId, "pass") : firstTargetOf(edges, curId);
+        }
+        return null;
     }
 
     private static String targetOf(List<JSONObject> edges, String source, String on) {

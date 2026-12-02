@@ -791,47 +791,65 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             return;
         }
 
-        plan.advancePastStep(step.getStepNo());
+        // 并行汇聚感知推进：串行步骤等价于 advancePastStep(stepNo)；
+        // 并行成员则等整组落定后才跨过整个组，期间指针保持在组内。
+        plan.onStepCompleted(step);
         taskPlanStore.updatePlanCurrentStepIndex(plan.getTaskNo(), plan.getCurrentStepIndex());
 
-        if (plan.hasNextStep()) {
-            TaskStep nextStep = plan.getCurrentStep();
-            StepKindDescriptor nextDesc = stepKindRegistry.descriptor(nextStep.getKind());
-            if (runtimeEnabled && nextDesc != null && !nextDesc.requiresVehicle()) {
-                // S3：非车辆步骤（vehicleClass=null）不进 AGV 队列，直接进入执行器
-                // （runtime.start 同步注册等待，不占车辆槽位）
-                log.info("投递下一步: {} #{}/{} → 直接执行(非车辆步骤 {})",
-                        classLabel(nextStep), nextStep.getStepNo(),
-                        plan.getTotalSteps(), nextDesc.displayName());
-                executeStep(nextStep);
+        List<TaskStep> readySteps = plan.getReadySteps();
+        if (readySteps.isEmpty()) {
+            if (plan.isCompleted()) {
+                log.info("========== 任务单完成: {} ==========", plan.getTaskNo());
+                // RCS接收状态控制-恢复：任务整体完成，解除本任务所有车辆步骤的"暂停接收"，
+                // 让 RCS 重新接管该车的后台调度（充电等）；步骤级/任务级锁两种粒度都覆盖。
+                resumeReceiveForPlan(plan);
+                // 任务整体完成，释放任务失败时挂起的补偿锁（位置仍由本任务持有时才释放）
+                releaseCompensatedPositions(plan.getTaskNo());
+                printPlanSummary(plan);
             } else {
-                log.info("投递下一步: {} #{}/{} → AGV队列({})",
-                        classLabel(nextStep), nextStep.getStepNo(),
-                        plan.getTotalSteps(), typeDesc(nextStep));
-                // P3-1：段级指定车（多段混车型）必须走定向提交，否则会被空闲选车改派
-                String pinnedRobot = nextStep.getAssignedAgvId();
-                if (pinnedRobot == null || pinnedRobot.trim().isEmpty()
-                        || !agvTaskQueue.submitTo(pinnedRobot, nextStep)) {
-                    if (pinnedRobot != null && !pinnedRobot.trim().isEmpty()) {
-                        log.warn("定向提交失败，回落品类派发: task={}#{}, robot={}, class={}",
-                                nextStep.getTaskNo(), nextStep.getStepNo(), pinnedRobot,
-                                nextStep.getVehicleClass());
-                    }
-                    agvTaskQueue.submit(nextStep.getVehicleClass(), nextStep);
-                }
+                // 仍有步骤未落定（如某分支失败等待介入），不宣告完成
+                log.info("任务 {} 无就绪步骤但未全部落定，等待失败处理/人工介入", plan.getTaskNo());
             }
         } else {
-            log.info("========== 任务单完成: {} ==========", plan.getTaskNo());
-            // RCS接收状态控制-恢复：任务整体完成，解除本任务所有车辆步骤的"暂停接收"，
-            // 让 RCS 重新接管该车的后台调度（充电等）；步骤级/任务级锁两种粒度都覆盖。
-            resumeReceiveForPlan(plan);
-            // 任务整体完成，释放任务失败时挂起的补偿锁（位置仍由本任务持有时才释放）
-            releaseCompensatedPositions(plan.getTaskNo());
-            printPlanSummary(plan);
+            // 串行至多一个；并行汇聚组可能同时返回多个分支头，逐个投递（已派发的分支会自动跳过）
+            for (TaskStep nextStep : readySteps) {
+                if (!nextStep.getStatus().isPending()) {
+                    continue;
+                }
+                dispatchReadyStep(plan, nextStep);
+            }
         }
 
         // 步骤完成收口：步骤级锁直接释放；任务级锁按"是否还有同品类车辆步骤"决定保持或释放
         releaseAgvOnStepDone(step);
+    }
+
+    /** 将就绪步骤投递到执行路径（非车辆步骤直接执行，车辆步骤进 AGV 队列） */
+    private void dispatchReadyStep(TaskPlan plan, TaskStep nextStep) {
+        StepKindDescriptor nextDesc = stepKindRegistry.descriptor(nextStep.getKind());
+        if (runtimeEnabled && nextDesc != null && !nextDesc.requiresVehicle()) {
+            // S3：非车辆步骤（vehicleClass=null）不进 AGV 队列，直接进入执行器
+            // （runtime.start 同步注册等待，不占车辆槽位）
+            log.info("投递下一步: {} #{}/{} → 直接执行(非车辆步骤 {})",
+                    classLabel(nextStep), nextStep.getStepNo(),
+                    plan.getTotalSteps(), nextDesc.displayName());
+            executeStep(nextStep);
+        } else {
+            log.info("投递下一步: {} #{}/{} → AGV队列({})",
+                    classLabel(nextStep), nextStep.getStepNo(),
+                    plan.getTotalSteps(), typeDesc(nextStep));
+            // P3-1：段级指定车（多段混车型）必须走定向提交，否则会被空闲选车改派
+            String pinnedRobot = nextStep.getAssignedAgvId();
+            if (pinnedRobot == null || pinnedRobot.trim().isEmpty()
+                    || !agvTaskQueue.submitTo(pinnedRobot, nextStep)) {
+                if (pinnedRobot != null && !pinnedRobot.trim().isEmpty()) {
+                    log.warn("定向提交失败，回落品类派发: task={}#{}, robot={}, class={}",
+                            nextStep.getTaskNo(), nextStep.getStepNo(), pinnedRobot,
+                            nextStep.getVehicleClass());
+                }
+                agvTaskQueue.submit(nextStep.getVehicleClass(), nextStep);
+            }
+        }
     }
 
     // ==================== palletCode 转移 ====================

@@ -7,6 +7,8 @@ import {
   ShieldCheck,
   Search,
   Workflow,
+  GitFork,
+  GitMerge,
 } from "lucide-vue-next";
 import type {
   ConditionFieldOption,
@@ -384,6 +386,26 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
         hint: "命中后写入该变量；后续步骤用 $变量 引用，可用 $变量.aisle / $变量.rowNo",
       },
     ],
+  },
+  {
+    type: "PARALLEL_FORK",
+    displayName: "并行分叉",
+    category: "logic",
+    icon: GitFork,
+    desc: "开启多条并行分支，各分支同时执行，全部到达汇聚点后继续",
+    emitsStep: false,
+    tone: "var(--info)",
+    params: [],
+  },
+  {
+    type: "PARALLEL_JOIN",
+    displayName: "并行汇聚",
+    category: "logic",
+    icon: GitMerge,
+    desc: "等待所有并行分支到达后放行后续主线",
+    emitsStep: false,
+    tone: "var(--info)",
+    params: [],
   },
   {
     type: "SUB_CHAIN",

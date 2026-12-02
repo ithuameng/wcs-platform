@@ -214,8 +214,19 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
             plan.addStep(step);
         }
 
-        // 恢复到执行中断点（重试步骤将会是 getCurrentStep() 的返回值）
-        plan.advancePastStep(maxCompletedStepNo);
+        // 恢复到执行中断点：取"首个未妥善落定的步骤"作为待执行指针。
+        // 串行场景等价于 maxCompletedStepNo（完成步骤恒为前缀）；
+        // 并行汇聚场景下不会跳过尚未完成的分支（maxCompletedStepNo 会落在组内更深的位置）。
+        int nextIndex = 0;
+        List<TaskStep> allSteps = plan.getAllSteps();
+        for (int i = 0; i < allSteps.size(); i++) {
+            if (TaskPlan.isSettled(allSteps.get(i).getStatus())) {
+                nextIndex = i + 1;
+            } else {
+                break;
+            }
+        }
+        plan.advancePastStep(nextIndex);
         planMap.put(plan.getTaskNo(), plan);
 
         // FAILED 任务：保持 FAILED 状态，仅用于展示
@@ -307,47 +318,48 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         int resumedCount = 0;
         // 确定性：按 taskNo 排序，避免 ConcurrentHashMap 迭代序影响恢复优先级
         for (TaskPlan plan : sortedPlans()) {
-            TaskStep currentStep = plan.getCurrentStep();
-            if (currentStep == null) continue;
-            if (!currentStep.getStatus().isExecuting()) continue;
+            // 并行汇聚：一个计划可能有多个就绪步骤（各分支头），需逐个处理
+            for (TaskStep currentStep : plan.getReadySteps()) {
+                if (!currentStep.getStatus().isExecuting()) continue;
 
-            try {
-                if (isNonVehicleStep(currentStep)) {
-                    log.info("Phase 2a 恢复: 任务 {} 步骤 #{} 非车辆步骤({})，由 runtime rehydrate 恢复",
-                            plan.getTaskNo(), currentStep.getStepNo(), stepLabel(currentStep));
-                    continue;
+                try {
+                    if (isNonVehicleStep(currentStep)) {
+                        log.info("Phase 2a 恢复: 任务 {} 步骤 #{} 非车辆步骤({})，由 runtime rehydrate 恢复",
+                                plan.getTaskNo(), currentStep.getStepNo(), stepLabel(currentStep));
+                        continue;
+                    }
+                    agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
+                    resumedCount++;
+                    log.info("Phase 2a 恢复执行: 任务 {} 步骤 #{} → {} 队列 (已有AGV指令, cmdId={})",
+                            plan.getTaskNo(), currentStep.getStepNo(),
+                            stepLabel(currentStep), currentStep.getAgvCommandId());
+                } catch (Exception e) {
+                    log.error("恢复提交失败(EXECUTING): 任务 {} 步骤 #{}", plan.getTaskNo(), currentStep.getStepNo(), e);
                 }
-                agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
-                resumedCount++;
-                log.info("Phase 2a 恢复执行: 任务 {} 步骤 #{} → {} 队列 (已有AGV指令, cmdId={})",
-                        plan.getTaskNo(), currentStep.getStepNo(),
-                        stepLabel(currentStep), currentStep.getAgvCommandId());
-            } catch (Exception e) {
-                log.error("恢复提交失败(EXECUTING): 任务 {} 步骤 #{}", plan.getTaskNo(), currentStep.getStepNo(), e);
             }
         }
 
         // ===== Phase 2b: 再提交 PENDING 任务（入队等待，AGV 空闲后依次执行） =====
         int submittedCount = 0;
         for (TaskPlan plan : sortedPlans()) {
-            TaskStep currentStep = plan.getCurrentStep();
-            if (currentStep == null) continue;
-            if (!currentStep.getStatus().isPending()) continue;
+            for (TaskStep currentStep : plan.getReadySteps()) {
+                if (!currentStep.getStatus().isPending()) continue;
 
-            try {
-                if (isNonVehicleStep(currentStep)) {
-                    // S3：非车辆步骤不进 AGV 队列（vehicleClass=null 会被队列拒绝），直接进入执行器
-                    log.info("Phase 2b 恢复执行: 任务 {} 步骤 #{} → 直接执行(非车辆步骤 {})",
-                            plan.getTaskNo(), currentStep.getStepNo(), stepLabel(currentStep));
-                    stepExecutor.executeStep(currentStep);
-                } else {
-                    agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
-                    log.info("Phase 2b 恢复执行: 任务 {} 步骤 #{} → {} 队列",
-                            plan.getTaskNo(), currentStep.getStepNo(), stepLabel(currentStep));
+                try {
+                    if (isNonVehicleStep(currentStep)) {
+                        // S3：非车辆步骤不进 AGV 队列（vehicleClass=null 会被队列拒绝），直接进入执行器
+                        log.info("Phase 2b 恢复执行: 任务 {} 步骤 #{} → 直接执行(非车辆步骤 {})",
+                                plan.getTaskNo(), currentStep.getStepNo(), stepLabel(currentStep));
+                        stepExecutor.executeStep(currentStep);
+                    } else {
+                        agvTaskQueue.submit(currentStep.getVehicleClass(), currentStep);
+                        log.info("Phase 2b 恢复执行: 任务 {} 步骤 #{} → {} 队列",
+                                plan.getTaskNo(), currentStep.getStepNo(), stepLabel(currentStep));
+                    }
+                    submittedCount++;
+                } catch (Exception e) {
+                    log.error("恢复提交失败(PENDING): 任务 {} 步骤 #{}", plan.getTaskNo(), currentStep.getStepNo(), e);
                 }
-                submittedCount++;
-            } catch (Exception e) {
-                log.error("恢复提交失败(PENDING): 任务 {} 步骤 #{}", plan.getTaskNo(), currentStep.getStepNo(), e);
             }
         }
 
@@ -554,17 +566,18 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
      * 步骤完成时调用（Phase 5）
      * 由 StepExecutor 在设置 DONE 后调用
      *
-     * 注意：此时 plan.advancePastStep() 尚未被调用，currentStepIndex 仍指向
+     * 注意：此时 plan.advancePastStep() / onStepCompleted() 尚未被调用，currentStepIndex 仍指向
      *       当前步骤的索引（而非下一步），因此 hasNextStep() 会返回错误结果。
-     *       必须使用 step.getStepNo() >= plan.getTotalSteps() 来判断最后一步。
+     *       改为按"计划是否全部妥善落定"判断（兼容串行与并行汇聚两种图）。
      */
     public void onStepDone(TaskStep step) {
         try {
             updateStepInDb(step);
 
-            // 判断是否为最后一步（stepNo 是 1-based，等于 totalSteps 即为最后一步）
+            // 计划内所有步骤均妥善落定（DONE/CANCELLED/COMPENSATED）才算任务完成；
+            // 串行场景等价于旧的 stepNo >= totalSteps（完成步骤恒为前缀）。
             TaskPlan plan = planMap.get(step.getTaskNo());
-            if (plan != null && step.getStepNo() >= plan.getTotalSteps()) {
+            if (plan != null && plan.isCompleted()) {
                 updatePlanStatusInDb(step.getTaskNo(), "DONE");
                 // 通知任务状态 SPI：任务已完成
                 notifyStatus(plan, "DONE");
@@ -918,6 +931,11 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         step.setAssignedAgvId(se.getAssignedAgvId());
         step.setPalletCode(se.getPalletCode());
         step.setMaxHeight(se.getMaxHeight());
+        // 恢复并行汇聚元数据
+        if (se.getParallelGroup() != null && !se.getParallelGroup().isEmpty()) {
+            step.setParallelGroup(se.getParallelGroup());
+            step.setBranchNo(se.getBranchNo() != null ? se.getBranchNo() : 0);
+        }
         // 恢复取货完成标记
         if (se.getPickupCompleted() != null && se.getPickupCompleted() == 1) {
             step.setPickupCompleted(true);
@@ -983,6 +1001,8 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         entity.setPickupCompleted(step.isPickupCompleted() ? 1 : 0);
         entity.setStorageAisleCode(step.getStorageAisleCode());
         entity.setMaxHeight(step.getMaxHeight());
+        entity.setParallelGroup(step.getParallelGroup());
+        entity.setBranchNo(step.isParallel() ? step.getBranchNo() : null);
         return entity;
     }
 }
