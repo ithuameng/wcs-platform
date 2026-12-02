@@ -1538,8 +1538,8 @@ function progressPct(t: TaskPlan) {
   /* 上下各外延到 .step 内边距（8px/5px）里，使相邻行的竖线无缝相接 */
   top: -8px;
   bottom: -5px;
-  left: -12px;
-  width: 23px; /* 右端落到轨道中线（圆点中心），横线恰好接入圆点 */
+  left: -5px;
+  width: 22px; /* 右端落到轨道中线（圆点中心），横线恰好接入圆点 */
   border-left: 1.5px solid var(--info);
   opacity: 0.7;
   pointer-events: none;
