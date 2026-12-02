@@ -391,26 +391,6 @@ const libActive = ref(0);
 const libRootEl = ref<HTMLElement | null>(null);
 const libSearchEl = ref<HTMLInputElement | null>(null);
 
-/** 最近打开（localStorage 记录，最多 5 条），把高频策略顶到最前 */
-const RECENT_KEY = "wcs-flow-recent-graphs";
-function readRecentCodes(): string[] {
-  try {
-    const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
-    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-const recentCodes = ref<string[]>(readRecentCodes());
-function pushRecentCode(code: string) {
-  if (!code) return;
-  const next = [code, ...recentCodes.value.filter((c) => c !== code)].slice(0, 5);
-  recentCodes.value = next;
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-  } catch { /* 忽略 localStorage 异常 */ }
-}
-
 const libFiltered = computed(() => {
   const q = libQuery.value.trim().toLowerCase();
   if (!q) return library.value;
@@ -419,23 +399,12 @@ const libFiltered = computed(() => {
       .some((v) => String(v ?? "").toLowerCase().includes(q)),
   );
 });
-/** 最近打开区（搜索时不做分区） */
-const libRecent = computed(() => {
-  if (libQuery.value.trim()) return [] as GraphSummary[];
-  const byCode = new Map(library.value.map((g) => [g.graphCode, g]));
-  return recentCodes.value.map((c) => byCode.get(c)).filter(Boolean) as GraphSummary[];
-});
-/** 其余策略：默认按更新时间倒序，最近打开项不重复出现 */
-const libRest = computed(() => {
-  if (libQuery.value.trim()) return libFiltered.value;
-  const recent = new Set(libRecent.value.map((g) => g.graphCode));
-  return libFiltered.value
-    .filter((g) => !recent.has(g.graphCode))
+/** 图库列表：按更新时间倒序；键盘上下键导航顺序同此 */
+const libNav = computed(() =>
+  libFiltered.value
     .slice()
-    .sort((a, b) => String(b.updateTime ?? "").localeCompare(String(a.updateTime ?? "")));
-});
-/** 键盘上下键的导航顺序：最近打开 + 其余 */
-const libNav = computed(() => [...libRecent.value, ...libRest.value]);
+    .sort((a, b) => String(b.updateTime ?? "").localeCompare(String(a.updateTime ?? ""))),
+);
 function navIndexOf(code: string) {
   return libNav.value.findIndex((g) => g.graphCode === code);
 }
@@ -571,7 +540,6 @@ function applyFromLibrary(def: PlanGraphDefinition) {
   pauseDraftForTick();
   clearDraft();
   applyGraph(cloneGraph(def));
-  pushRecentCode(def.graphCode);
   libMenuOpen.value = false;
   toast("success", `已载入「${def.displayName || def.graphCode}」`);
 }
@@ -944,9 +912,7 @@ onUnmounted(() => {
                 <p v-else-if="!libNav.length" class="fd-lib-empty">
                   {{ libQuery ? "无匹配的策略图" : "暂无已保存的策略，先在画布中设计并保存" }}
                 </p>
-                <template v-for="(g, i) in libNav" :key="g.graphCode">
-                  <div v-if="!libQuery && i === 0 && libRecent.length" class="fd-lib-sec">最近打开</div>
-                  <div v-if="!libQuery && i === libRecent.length && libRest.length" class="fd-lib-sec">全部策略</div>
+                <template v-for="g in libNav" :key="g.graphCode">
                   <div
                     class="fd-lib-row"
                     :class="{ active: navIndexOf(g.graphCode) === libActive, current: g.graphCode === meta.graphCode }"
@@ -1724,10 +1690,6 @@ onUnmounted(() => {
   color: var(--text); font-size: 12.5px; font-family: inherit; outline: none;
 }
 .fd-lib-list { max-height: 340px; overflow-y: auto; padding: 5px; }
-.fd-lib-sec {
-  padding: 6px 8px 4px; font-size: 10.5px; letter-spacing: .06em;
-  text-transform: uppercase; color: var(--text-muted);
-}
 .fd-lib-row {
   display: flex; align-items: center; gap: 8px;
   padding: 7px 8px; border-radius: var(--radius-sm, 6px);
