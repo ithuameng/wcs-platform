@@ -1540,19 +1540,19 @@ function progressPct(t: TaskPlan) {
   bottom: -5px;
   left: -5px;
   width: 22px; /* 右端落到轨道中线（圆点中心），横线恰好接入圆点 */
-  border-left: 1.5px solid var(--info);
-  opacity: 0.7;
+  border-left: 1.5px solid var(--text-muted);
+  opacity: 0.85;
   pointer-events: none;
 }
 .par-bracket.first {
   top: 50%;
-  border-top: 1.5px solid var(--info);
-  border-top-left-radius: 6px;
+  border-top: 1.5px solid var(--text-muted);
+  border-top-left-radius: 9px;
 }
 .par-bracket.last {
   bottom: 50%;
-  border-bottom: 1.5px solid var(--info);
-  border-bottom-left-radius: 6px;
+  border-bottom: 1.5px solid var(--text-muted);
+  border-bottom-left-radius: 9px;
 }
 .s-dot {
   position: relative;
