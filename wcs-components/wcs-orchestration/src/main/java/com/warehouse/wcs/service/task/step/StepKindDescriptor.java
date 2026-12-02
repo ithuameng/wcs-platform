@@ -25,4 +25,14 @@ public interface StepKindDescriptor {
     default java.util.Set<StepOps> availableOps() {
         return StepOps.of(StepOps.CANCEL, StepOps.RETRY, StepOps.FORCE_COMPLETE);
     }
+
+    /**
+     * 声明式重试策略（失败后自动重试的次数/退避/可重试类型）。
+     *
+     * <p>默认 {@link StepRetrySpec#INHERIT} 完全继承全局 {@code wcs.retry.*} 配置，
+     * 存量种类零行为变化；需要差异化的种类覆写本方法即可，无需改动调度器。</p>
+     */
+    default StepRetrySpec retrySpec() {
+        return StepRetrySpec.INHERIT;
+    }
 }

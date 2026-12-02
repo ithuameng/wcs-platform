@@ -28,4 +28,11 @@ public class VehicleMoveDescriptor implements StepKindDescriptor {
         return StepOps.of(StepOps.PICKUP, StepOps.RETRY, StepOps.FORCE_COMPLETE,
                 StepOps.COMPENSATE, StepOps.CANCEL);
     }
+
+    @Override
+    public StepRetrySpec retrySpec() {
+        // 车辆移动是最典型的"物理未动、可原样重发"场景：退避缩短到 15s、允许 5 次，
+        // 尽量熬过 RCS 瞬时不可用；仍只对全局白名单内的失败类型（下发失败/超时/设备离线）生效。
+        return StepRetrySpec.of(5, 15000L);
+    }
 }

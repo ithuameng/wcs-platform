@@ -163,13 +163,18 @@ public class OrchestrationGraphService {
         entity.setEnabled(enabled == null || Boolean.TRUE.equals(graph.getBool("enabled")) ? 1 : 0);
         entity.setPayload(graph.toString());
 
+        // 版本快照：新建为第 1 版，覆盖保存自增 1；编排期读取到的版本随之锁定到追踪里
+        int nextVersion = creating || entity.getVersion() == null ? 1 : entity.getVersion() + 1;
+        entity.setVersion(nextVersion);
+
         if (creating) {
             mapper.insert(entity);
         } else {
             mapper.updateById(entity);
         }
         invalidateCache();
-        log.info("策略图已保存：graphCode={}, strategyName={}, 新增={}", graphCode, strategyName, creating);
+        log.info("策略图已保存：graphCode={}, strategyName={}, 版本=v{}, 新增={}",
+                graphCode, strategyName, nextVersion, creating);
         return mapper.selectByGraphCode(graphCode);
     }
 
@@ -229,7 +234,12 @@ public class OrchestrationGraphService {
             return null;
         }
         try {
-            return JSONUtil.parseObj(entity.getPayload());
+            JSONObject definition = JSONUtil.parseObj(entity.getPayload());
+            // 版本随定义回传，前端可展示"当前第几版"（payload 内未显式带版本时补上）
+            if (definition.get("version") == null) {
+                definition.set("version", entity.getVersion());
+            }
+            return definition;
         } catch (Exception e) {
             log.warn("策略图 payload 解析失败：graphCode={}, err={}", entity.getGraphCode(), e.getMessage());
             return null;
@@ -245,6 +255,7 @@ public class OrchestrationGraphService {
         map.put("directionCode", entity.getDirectionCode());
         map.put("description", entity.getDescription());
         map.put("enabled", entity.getEnabled() != null && entity.getEnabled() == 1);
+        map.put("version", entity.getVersion());
         map.put("nodeCount", nodeCount(entity.getPayload()));
         map.put("stepCount", stepCount(entity.getPayload()));
         map.put("updateTime", format(entity.getUpdateTime()));

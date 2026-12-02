@@ -1,13 +1,20 @@
 package com.warehouse.wcs.service.task.retry;
 
+import com.warehouse.wcs.model.ExceptionType;
+import com.warehouse.wcs.model.RetryPolicy;
 import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.task.step.StepKindDescriptor;
+import com.warehouse.wcs.service.task.step.StepKindRegistry;
+import com.warehouse.wcs.service.task.step.StepRetrySpec;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -42,7 +49,17 @@ public class StepRetryScheduler {
     private final AtomicInteger executedTotal = new AtomicInteger(0);
     private final AtomicInteger skippedTotal = new AtomicInteger(0);
 
+    /** 步骤种类注册表（声明式重试策略来源）；惰性获取避免启动期潜在环依赖 */
+    private final ObjectProvider<StepKindRegistry> registryProvider;
+    /** 全局重试策略：步骤种类未声明的字段以此兜底 */
+    private final RetryPolicy retryPolicy;
+
     private ScheduledExecutorService scheduler;
+
+    public StepRetryScheduler(ObjectProvider<StepKindRegistry> registryProvider, RetryPolicy retryPolicy) {
+        this.registryProvider = registryProvider;
+        this.retryPolicy = retryPolicy;
+    }
 
     @PostConstruct
     public void init() {
@@ -118,6 +135,72 @@ public class StepRetryScheduler {
             return true;
         }
         return false;
+    }
+
+    // ==================== 声明式重试策略（StepKindDescriptor.retrySpec） ====================
+
+    /** 取步骤所属种类的声明式重试策略；未注册/未声明时返回 {@link StepRetrySpec#INHERIT} */
+    public StepRetrySpec specOf(TaskStep step) {
+        if (step == null || step.getKind() == null) {
+            return StepRetrySpec.INHERIT;
+        }
+        StepKindRegistry registry = registryProvider.getIfAvailable();
+        if (registry == null) {
+            return StepRetrySpec.INHERIT;
+        }
+        StepKindDescriptor descriptor = registry.descriptor(step.getKind());
+        StepRetrySpec spec = descriptor == null ? null : descriptor.retrySpec();
+        return spec == null ? StepRetrySpec.INHERIT : spec;
+    }
+
+    /** 该步骤此次失败是否允许自动重试（全局总开关 + 种类声明 + 类型白名单） */
+    public boolean retryable(TaskStep step, ExceptionType type) {
+        if (!retryPolicy.isEnabled() || type == null) {
+            return false;
+        }
+        if (type.isManualOnly() || type.isCompensationRelated()) {
+            return false;
+        }
+        StepRetrySpec spec = specOf(step);
+        if (Boolean.FALSE.equals(spec.getEnabled())) {
+            return false;
+        }
+        Set<ExceptionType> allowed = spec.getRetryableTypes() != null
+                ? spec.getRetryableTypes() : retryPolicy.getRetryable();
+        return allowed.contains(type);
+    }
+
+    /** 该步骤允许的最大重试次数（种类声明优先，缺省继承全局） */
+    public int maxAttempts(TaskStep step) {
+        Integer declared = specOf(step).getMaxAttempts();
+        return declared != null ? Math.max(0, declared) : retryPolicy.getMaxAttempts();
+    }
+
+    /**
+     * 第 {@code attempt} 次重试（从 1 开始）的退避时长。
+     * 退避基准/倍数/上限逐项取"种类声明优先、全局兜底"。
+     */
+    public long delayMs(TaskStep step, int attempt) {
+        StepRetrySpec spec = specOf(step);
+        long base = spec.getBackoffBaseMs() != null
+                ? Math.max(0, spec.getBackoffBaseMs()) : retryPolicy.getBackoffBaseMs();
+        double multiplier = spec.getMultiplier() != null
+                ? Math.max(1.0, spec.getMultiplier()) : retryPolicy.getMultiplier();
+        long cap = spec.getMaxBackoffMs() != null ? spec.getMaxBackoffMs() : retryPolicy.getMaxBackoffMs();
+        cap = Math.max(base, cap);
+        if (attempt <= 1) {
+            return Math.min(base, cap);
+        }
+        long delay = (long) (base * Math.pow(multiplier, attempt - 1));
+        if (delay <= 0) {
+            delay = base;
+        }
+        return Math.min(delay, cap);
+    }
+
+    /** 声明式登记：延迟按步骤种类的重试策略计算后登记 */
+    public void schedule(TaskStep step, int attempt, Runnable action) {
+        schedule(step, delayMs(step, attempt), action);
     }
 
     /** 当前待触发的重试数（运维展示） */

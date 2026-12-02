@@ -1330,6 +1330,7 @@ CREATE TABLE `t_orchestration_graph`  (
   `description` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '策略说明',
   `enabled` tinyint(4) NOT NULL DEFAULT 1 COMMENT '是否启用：1 启用 / 0 停用',
   `payload` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL COMMENT '图定义 JSON（PlanGraphDefinition 原样序列化）',
+  `version` int(11) NOT NULL DEFAULT 1 COMMENT '编排版本号（每次保存自增，编排期锁定并写入追踪）',
   `create_time` datetime(0) NULL DEFAULT NULL COMMENT '创建时间',
   `update_time` datetime(0) NULL DEFAULT NULL COMMENT '更新时间',
   `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',

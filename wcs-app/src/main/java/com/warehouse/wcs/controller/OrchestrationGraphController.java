@@ -5,6 +5,7 @@ import com.warehouse.wcs.entity.OrchestrationGraphEntity;
 import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.orchestration.graph.CompileOutcome;
+import com.warehouse.wcs.service.orchestration.graph.ElGraphCodec;
 import com.warehouse.wcs.service.orchestration.graph.OrchestrationGraphService;
 import com.warehouse.wcs.service.orchestration.graph.PlanGraphCompiler;
 import com.warehouse.wcs.service.orchestration.graph.PositionSearch;
@@ -187,6 +188,61 @@ public class OrchestrationGraphController {
             result.put("success", false);
             result.put("message", "校验失败：" + e.getMessage());
         }
+        return result;
+    }
+
+    /** EL 文本 -> 策略图 JSON（文本视图「应用到画布」） */
+    @PostMapping("/el/parse")
+    public Map<String, Object> parseEl(@RequestBody JSONObject body) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        String text = body == null ? null : body.getStr("text", body.getStr("el", null));
+        try {
+            JSONObject graph = ElGraphCodec.toGraph(text);
+            result.put("success", true);
+            result.put("data", graph);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            result.put("success", false);
+            result.put("message", e.getMessage());
+        } catch (Exception e) {
+            log.error("EL 解析失败", e);
+            result.put("success", false);
+            result.put("message", "EL 解析失败：" + e.getMessage());
+        }
+        return result;
+    }
+
+    /** 策略图 JSON -> EL 文本（文本视图「从当前图生成」） */
+    @PostMapping("/el/render")
+    public Map<String, Object> renderEl(@RequestBody JSONObject body) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        JSONObject graph = body;
+        if (body != null && body.getJSONObject("graph") != null) {
+            graph = body.getJSONObject("graph");
+        }
+        try {
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("text", ElGraphCodec.toEl(graph));
+            result.put("success", true);
+            result.put("data", data);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            result.put("success", false);
+            result.put("message", e.getMessage());
+        } catch (Exception e) {
+            log.error("EL 渲染失败", e);
+            result.put("success", false);
+            result.put("message", "EL 渲染失败：" + e.getMessage());
+        }
+        return result;
+    }
+
+    /** EL 语法示例（文本视图占位/上手参考） */
+    @GetMapping("/el/sample")
+    public Map<String, Object> elSample() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("text", ElGraphCodec.sample());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("data", data);
         return result;
     }
 

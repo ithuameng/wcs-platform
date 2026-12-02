@@ -1,6 +1,5 @@
 package com.warehouse.wcs.service.orchestration.graph;
 
-import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.warehouse.wcs.entity.OrchestrationGraphEntity;
@@ -32,6 +31,10 @@ import java.util.Objects;
  * <p>执行流程：解析 payload → {@link PlanGraphCompiler} 编译为步骤链 → 守卫求值 →
  * 组装 {@link TaskPlan} → 记录追踪。任一环节失败均返回 null 并写入失败原因，
  * 由编排器决定是否尝试策略链中的下一条策略。</p>
+ *
+ * <p>守卫求值已下沉到 {@link GuardExpressionEngine}（SpEL）：
+ * 条件既可直接写 EL 文本（{@code condition.expression}），
+ * 也可由前端结构化条件行（{@code condition.rows}）编译而来，不再硬编码字段 switch。</p>
  */
 public class GraphBasedStrategy implements OrchestrationStrategy {
 
@@ -101,8 +104,10 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
         if (!guard.passed) {
             // 让位给策略链的下一条策略前，必须释放本次编排期占用的库位
             outcome.releaseSearchLocks();
-            return fail(ctx, "fail".equals(guard.onFail) ? "守卫不通过（配置为直接失败）" : "守卫不通过",
-                    "守卫「" + guard.label + "」条件不满足");
+            String detail = guard.expressionError != null
+                    ? "守卫「" + guard.label + "」表达式错误：" + guard.expressionError
+                    : "守卫「" + guard.label + "」条件不满足";
+            return fail(ctx, "fail".equals(guard.onFail) ? "守卫不通过（配置为直接失败）" : "守卫不通过", detail);
         }
 
         if (outcome.getSteps().isEmpty()) {
@@ -125,6 +130,9 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
             trace.setSearchScope("策略图「" + label() + "」(" + outcome.getSteps().size() + " 步"
                     + (outcome.getLockedCount() > 0 ? "，编排期预锁 " + outcome.getLockedCount() + " 个库位" : "")
                     + ")");
+            // 版本快照：记录本次编排锁定的图版本（编辑期 entity 已加载，全程使用该版本）
+            trace.setGraphCode(entity.getGraphCode());
+            trace.setGraphVersion(entity.getVersion());
         }
         ctx.traceSuccess(buildSummaries(outcome.getSteps()));
 
@@ -184,10 +192,28 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
         return summaries;
     }
 
+    /**
+     * 守卫求值 —— 交由 {@link GuardExpressionEngine}（SpEL）执行，
+     * 字段名直接作为 {@link GuardVars} 属性路径，不再枚举字段 switch。
+     */
     private GuardResult evaluateGuards(List<JSONObject> guards, OrchestrationContext ctx) {
         GuardResult result = new GuardResult();
+        if (guards == null || guards.isEmpty()) {
+            return result;
+        }
+        GuardVars vars = buildGuardVars(ctx);
         for (JSONObject guard : guards) {
-            if (evalCondition(guard.getJSONObject("condition"), ctx)) {
+            boolean matched;
+            try {
+                matched = GuardExpressionEngine.evaluate(guard.getJSONObject("condition"), vars);
+            } catch (IllegalArgumentException ex) {
+                result.passed = false;
+                result.label = guard.getStr("label", String.valueOf(guard.getStr("nodeId")));
+                result.onFail = guard.getStr("onFail", "yield");
+                result.expressionError = ex.getMessage();
+                return result;
+            }
+            if (matched) {
                 continue;
             }
             result.passed = false;
@@ -198,93 +224,21 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
         return result;
     }
 
-    private boolean evalCondition(JSONObject condition, OrchestrationContext ctx) {
-        if (condition == null) {
-            return true;
-        }
-        JSONArray rows = condition.getJSONArray("rows");
-        if (rows == null || rows.isEmpty()) {
-            return true;
-        }
-        boolean orLogic = "OR".equalsIgnoreCase(condition.getStr("logic", "AND"));
-        for (Object o : rows) {
-            if (!(o instanceof JSONObject)) {
-                continue;
-            }
-            boolean matched = evalRow((JSONObject) o, ctx);
-            if (orLogic && matched) {
-                return true;
-            }
-            if (!orLogic && !matched) {
-                return false;
-            }
-        }
-        return !orLogic;
-    }
-
-    private boolean evalRow(JSONObject row, OrchestrationContext ctx) {
-        String actual = resolveField(row.getStr("field"), ctx);
-        String expected = row.getStr("value");
-        String op = row.getStr("op", "eq");
-        switch (op) {
-            case "eq":
-                return Objects.equals(actual, expected);
-            case "ne":
-                return !Objects.equals(actual, expected);
-            case "in":
-                if (actual == null || expected == null) {
-                    return false;
-                }
-                for (String part : expected.split(",")) {
-                    if (actual.equals(part.trim())) {
-                        return true;
-                    }
-                }
-                return false;
-            case "notEmpty":
-                return actual != null && !actual.trim().isEmpty();
-            case "isEmpty":
-                return actual == null || actual.trim().isEmpty();
-            case "isTrue":
-                return "true".equalsIgnoreCase(actual);
-            case "isFalse":
-                return !"true".equalsIgnoreCase(actual);
-            default:
-                return false;
-        }
-    }
-
-    /** 解析守卫字段当前值（变量名与前端 nodeCatalog 的 conditionFields 一致） */
-    private String resolveField(String field, OrchestrationContext ctx) {
-        if (field == null) {
-            return null;
-        }
-        switch (field) {
-            case "direction":
-                return ctx.getTaskDirection();
-            case "source.zoneType":
-                return valueName(ctx.getSourceZoneType());
-            case "target.zoneType":
-                return valueName(ctx.getTargetZoneType());
-            case "source.state":
-                return valueName(ctx.getSourceExpectState());
-            case "target.state":
-                return valueName(ctx.getTargetExpectState());
-            case "source.hasRackGoods":
-                return String.valueOf("HAS_RACK_GOODS".equals(valueName(ctx.getSourceExpectState())));
-            case "target.hasRackGoods":
-                return String.valueOf("HAS_RACK_GOODS".equals(valueName(ctx.getTargetExpectState())));
-            case "target.isStorage":
-                return String.valueOf("STORAGE".equals(valueName(ctx.getTargetZoneType())));
-            case "hasTargetCode":
-                return String.valueOf(ctx.getTargetCode() != null && !ctx.getTargetCode().trim().isEmpty());
-            case "storageAisleCode":
-                return ctx.getStorageAisleCode();
-            case "taskType":
-                return ctx.getTaskTypeLabel();
-            default:
-                return null;
-        }
+    /** 把编排上下文装配为守卫变量空间（数据绑定职责，字段语义仍是白名单） */
+    private GuardVars buildGuardVars(OrchestrationContext ctx) {
+        GuardVars.PosRef source = new GuardVars.PosRef(
+                valueName(ctx.getSourceZoneType()),
+                valueName(ctx.getSourceExpectState()),
+                "HAS_RACK_GOODS".equals(valueName(ctx.getSourceExpectState())),
+                "STORAGE".equals(valueName(ctx.getSourceZoneType())));
+        GuardVars.PosRef target = new GuardVars.PosRef(
+                valueName(ctx.getTargetZoneType()),
+                valueName(ctx.getTargetExpectState()),
+                "HAS_RACK_GOODS".equals(valueName(ctx.getTargetExpectState())),
+                "STORAGE".equals(valueName(ctx.getTargetZoneType())));
+        boolean hasTargetCode = ctx.getTargetCode() != null && !ctx.getTargetCode().trim().isEmpty();
+        return new GuardVars(ctx.getTaskDirection(), ctx.getStorageAisleCode(),
+                ctx.getTaskTypeLabel(), hasTargetCode, source, target);
     }
 
     private static String valueName(Object value) {
@@ -307,5 +261,7 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
         private boolean passed = true;
         private String label;
         private String onFail = "yield";
+        /** 表达式语法/求值错误信息（非空时 detail 优先展示） */
+        private String expressionError;
     }
 }

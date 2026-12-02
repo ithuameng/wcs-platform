@@ -18,7 +18,7 @@ import type { NodeTypeSchema, SelectOption, ConditionGroup, ConditionRow, EdgeSe
 import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, SEARCH_ALGO_OPTIONS, SEARCH_ALGO_NEEDS_AISLE, SEARCH_ALGO_NEEDS_ROW, SEARCH_ALGO_ROLE, SEARCH_ROLE_OPTIONS, getConditionField, getNodeType, createDefaultParams, createSearchRule, createSignalCondition, createSignalWrite, mergeNodeTypes } from "./nodeCatalog";
 import { compileGraph, autoLayout } from "./compiler";
 import { createEmptyGraph, cloneGraph } from "./graphUtils";
-import { listGraphs, saveGraph, deleteGraph, setGraphEnabled, fetchNodeTypes, readDraft, writeDraft, clearDraft, type GraphSummary } from "@/api/orchestration";
+import { listGraphs, saveGraph, deleteGraph, setGraphEnabled, fetchNodeTypes, readDraft, writeDraft, clearDraft, parseElGraph, renderElText, fetchElSample, type GraphSummary } from "@/api/orchestration";
 import { getDevices, getVariables } from "@/api/plc";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
 import EmptyState from "@/components/EmptyState.vue";
@@ -285,6 +285,78 @@ function applyGraph(def: PlanGraphDefinition) {
   selectedEdgeId.value = null;
   if (ns.length) {
     nextTick(() => fitView({ padding: 0.22, duration: 320 }));
+  }
+}
+
+/* ============ EL 文本视图 ============ */
+const elOpen = ref(false);
+const elText = ref("");
+const elBusy = ref(false);
+const elError = ref("");
+
+/** 打开文本视图：优先渲染当前画布，画布为空时给示例 */
+async function openElView() {
+  elOpen.value = true;
+  elError.value = "";
+  if (elText.value.trim()) return;
+  try {
+    elText.value = await renderElText(graph.value);
+  } catch {
+    elText.value = "";
+  }
+  if (!elText.value.trim()) {
+    elText.value = await fetchElSample();
+  }
+}
+
+/** 从当前画布生成 EL 文本 */
+async function onElRender() {
+  elBusy.value = true;
+  elError.value = "";
+  try {
+    elText.value = await renderElText(graph.value);
+    toast("success", "已从当前画布生成 EL 文本");
+  } catch (e: any) {
+    elError.value = e?.message || "渲染失败";
+    toast("error", elError.value);
+  } finally {
+    elBusy.value = false;
+  }
+}
+
+/** 把 EL 文本应用到画布 */
+async function onElApply() {
+  elBusy.value = true;
+  elError.value = "";
+  try {
+    const def = await parseElGraph(elText.value);
+    applyGraph(def);
+    elOpen.value = false;
+    toast("success", "已应用到画布");
+  } catch (e: any) {
+    elError.value = e?.message || "解析失败";
+    toast("error", elError.value);
+  } finally {
+    elBusy.value = false;
+  }
+}
+
+/** 载入示例 EL */
+async function onElSample() {
+  const s = await fetchElSample();
+  if (s) {
+    elText.value = s;
+    elError.value = "";
+  }
+}
+
+/** 复制 EL 文本 */
+async function onElCopy() {
+  try {
+    await navigator.clipboard.writeText(elText.value);
+    toast("success", "已复制到剪贴板");
+  } catch {
+    toast("error", "复制失败");
   }
 }
 
@@ -700,6 +772,7 @@ onUnmounted(() => {
         <button class="fd-btn" @click="newGraph"><FilePlus2 :size="14" /> 新建</button>
         <button class="fd-btn" @click="refreshLibrary(); libraryOpen = true"><FolderOpen :size="14" /> 图库</button>
         <button class="fd-btn" @click="onResetLayout"><LayoutGrid :size="14" /> 重置布局</button>
+        <button class="fd-btn" @click="openElView"><FileCode2 :size="14" /> 文本视图</button>
         <button class="fd-btn" :class="errorCount ? 'warn' : 'ok'" @click="rightTab = 'check'">
           <AlertTriangle v-if="errorCount" :size="14" />
           <CheckCircle2 v-else :size="14" />
@@ -1069,6 +1142,31 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <div v-if="elOpen" class="fd-overlay" @click.self="elOpen = false">
+      <div class="fd-dialog fd-el-dialog">
+        <div class="fd-dialog-head">
+          <strong>EL 文本视图</strong>
+          <button class="fd-icon-btn" @click="elOpen = false"><X :size="14" /></button>
+        </div>
+        <div class="fd-dialog-body">
+          <p class="fd-tip">
+            <Info :size="13" />
+            可读文本描述编排主链，支持
+            <code>start / guard / search / move / wait / write / sub / end</code>，<code>#</code> 起始为注释。
+          </p>
+          <textarea v-model="elText" class="fd-el-text" spellcheck="false" placeholder='strategy X "名称" { start ... end }'></textarea>
+          <p v-if="elError" class="fd-el-error"><AlertTriangle :size="13" /> {{ elError }}</p>
+        </div>
+        <div class="fd-el-foot">
+          <button class="fd-btn" @click="onElSample">示例</button>
+          <button class="fd-btn" @click="onElCopy"><Copy :size="14" /> 复制</button>
+          <span class="fd-el-spacer" />
+          <button class="fd-btn" :disabled="elBusy" @click="onElRender">从当前图生成</button>
+          <button class="fd-btn primary" :disabled="elBusy" @click="onElApply"><CheckCircle2 :size="14" /> 应用到画布</button>
+        </div>
+      </div>
+    </div>
+
     <ConfirmModal
       :open="confirmOpen"
       :title="confirmTitle"
@@ -1387,6 +1485,27 @@ onUnmounted(() => {
 .fd-dialog-head { display: flex; align-items: center; padding: 11px 12px; border-bottom: 1px solid var(--border); }
 .fd-dialog-head strong { flex: 1; font-size: 13px; }
 .fd-dialog-body { padding: 12px; overflow-y: auto; }
+
+.fd-el-dialog { width: 780px; }
+.fd-el-dialog .fd-dialog-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.fd-el-text {
+  flex: 1; min-height: 320px; width: 100%; resize: vertical;
+  padding: 10px 12px; border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--border-strong, var(--border));
+  background: var(--surface-2, var(--surface));
+  color: var(--text); font-family: var(--mono, monospace);
+  font-size: 12px; line-height: 1.6; white-space: pre; overflow: auto; tab-size: 2;
+}
+.fd-el-text:focus { outline: none; border-color: var(--primary); }
+.fd-el-error {
+  display: flex; align-items: center; gap: 6px; margin: 8px 0 0;
+  font-size: 11.5px; color: var(--danger, #dc2626);
+}
+.fd-el-foot {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px; border-top: 1px solid var(--border);
+}
+.fd-el-spacer { flex: 1; }
 .fd-lib-item {
   display: flex; align-items: center; gap: 8px; padding: 9px 10px; margin-bottom: 7px;
   border: 1px solid var(--border); border-radius: var(--radius-sm, 6px);

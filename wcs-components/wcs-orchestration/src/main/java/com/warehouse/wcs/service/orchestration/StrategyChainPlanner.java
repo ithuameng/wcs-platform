@@ -757,6 +757,11 @@ public class StrategyChainPlanner {
                     trace.setPhaseTiming(timing);
                     trace.setSuccess(true);
                     trace.setFinalStrategy(strategyName);
+                    // 版本快照：把命中图策略锁定使用的图版本提升到追踪顶层，便于按版本追溯
+                    if (st != null && st.getGraphVersion() != null) {
+                        trace.setGraphCode(st.getGraphCode());
+                        trace.setGraphVersion(st.getGraphVersion());
+                    }
                     trace.convertTimingToMs();
                     traceStore.store(trace);
                     return OrchestrationResult.success(plan);

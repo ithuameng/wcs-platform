@@ -41,6 +41,15 @@ public class OrchestrationGraphEntity extends BaseEntity {
     /** 是否启用：1 启用 / 0 停用 */
     private Integer enabled;
 
+    /**
+     * 编排版本号（快照锁定用）。
+     *
+     * <p>每次保存（含覆盖）自增 1；编排期读取到的图连同该版本号一并锁定，
+     * 并写入编排追踪（{@link com.warehouse.wcs.model.StrategyDecisionTrace#getGraphVersion()}），
+     * 因此运行中修改图定义不会影响已开始编排的任务，且事后可追溯"该任务用的是第几版"。</p>
+     */
+    private Integer version;
+
     /** 图定义 JSON（PlanGraphDefinition 原样序列化） */
     private String payload;
 }

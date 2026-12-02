@@ -65,9 +65,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
     private final CompensationService compensationService;
     private final ExceptionService exceptionService;
     private final DispatchGate dispatchGate;
-    /** 自动重试策略（P1-3）：只对"物理状态未改变"的失败重试 */
-    private final RetryPolicy retryPolicy;
-    /** 延迟重试调度：退避在独立线程池里等，绝不阻塞回调线程 */
+    /** 延迟重试调度：退避在独立线程池里等，绝不阻塞回调线程；声明式重试策略由其统一消费 */
     private final StepRetryScheduler retryScheduler;
     /** RCS 路由器（多 RCS：按 step 品类解析实例，用于补偿/取消下发到正确实例；无实现时返回 null） */
     private final ObjectProvider<RcsRouter> rcsRouterProvider;
@@ -118,7 +116,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                         CompensationService compensationService,
                         ExceptionService exceptionService,
                         DispatchGate dispatchGate,
-                        RetryPolicy retryPolicy,
                         StepRetryScheduler retryScheduler,
                         ValidateHandler validateHandler,
                         LockHandler lockHandler,
@@ -133,7 +130,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         this.compensationService = compensationService;
         this.exceptionService = exceptionService;
         this.dispatchGate = dispatchGate;
-        this.retryPolicy = retryPolicy;
         this.retryScheduler = retryScheduler;
         this.rcsRouterProvider = rcsRouterProvider;
 
@@ -907,17 +903,19 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
      */
     private boolean tryAutoRetry(TaskStep step, String reason) {
         ExceptionType type = ExceptionType.fromReason(reason);
-        if (!retryPolicy.canRetry(type, step.getRetryCount())) {
+        // 重试决策与退避统一由 StepRetryScheduler 依"步骤种类声明式策略 + 全局兜底"计算
+        int maxAttempts = retryScheduler.maxAttempts(step);
+        if (!retryScheduler.retryable(step, type) || step.getRetryCount() >= maxAttempts) {
             if (step.getRetryCount() > 0) {
-                log.error("[自动重试] 已重试 {} 次仍失败，停止重试转人工: taskNo={}, stepNo=#{}, type={}, reason={}",
-                        step.getRetryCount(), step.getTaskNo(), step.getStepNo(), type, reason);
+                log.error("[自动重试] 已重试 {} 次仍失败，停止重试转人工: taskNo={}, stepNo=#{}, kind={}, type={}, reason={}",
+                        step.getRetryCount(), step.getTaskNo(), step.getStepNo(), step.getKind(), type, reason);
                 step.setFailReason(reason + String.format("（已自动重试 %d 次）", step.getRetryCount()));
             }
             return false;
         }
 
         int attempt = step.incrementRetry();
-        long delay = retryPolicy.backoffMs(attempt);
+        long delay = retryScheduler.delayMs(step, attempt);
 
         // 落库 FAILED 但不通知 WMS：重试成功后会重新走完成链路
         taskPlanStore.onStepFailed(step, false);
@@ -931,8 +929,8 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         }
         retryScheduler.schedule(step, delay, () -> retryFailedStep(step));
 
-        log.warn("[自动重试] 安排第 {}/{} 次重试: taskNo={}, stepNo=#{}, type={}, 退避={}ms, 原因={}",
-                attempt, retryPolicy.getMaxAttempts(), step.getTaskNo(), step.getStepNo(), type, delay, reason);
+        log.warn("[自动重试] 安排第 {}/{} 次重试: taskNo={}, stepNo=#{}, kind={}, type={}, 退避={}ms, 原因={}",
+                attempt, maxAttempts, step.getTaskNo(), step.getStepNo(), step.getKind(), type, delay, reason);
         return true;
     }
 

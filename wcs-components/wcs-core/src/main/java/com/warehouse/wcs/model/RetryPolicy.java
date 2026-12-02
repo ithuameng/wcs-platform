@@ -149,6 +149,11 @@ public class RetryPolicy {
         return maxBackoffMs;
     }
 
+    /** 退避倍数（声明式重试策略未覆盖时的兜底默认值） */
+    public double getMultiplier() {
+        return multiplier;
+    }
+
     /** 可重试类型（只读视图，便于运维接口展示） */
     public Set<ExceptionType> getRetryable() {
         return retryable;

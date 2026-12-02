@@ -153,3 +153,24 @@ export async function fetchNodeTypes(): Promise<NodeTypeDTO[] | null> {
   }
   return null;
 }
+
+/** EL 文本 -> 策略图 JSON（文本视图「应用到画布」） */
+export async function parseElGraph(text: string): Promise<PlanGraphDefinition> {
+  return unwrap<PlanGraphDefinition>(await http.post("/orchestration/graph/el/parse", { text }));
+}
+
+/** 策略图 JSON -> EL 文本（文本视图「从当前图生成」） */
+export async function renderElText(graph: PlanGraphDefinition): Promise<string> {
+  const data = unwrap<{ text: string }>(await http.post("/orchestration/graph/el/render", { graph }));
+  return data && typeof data.text === "string" ? data.text : "";
+}
+
+/** EL 语法示例文本（文本视图占位/上手参考） */
+export async function fetchElSample(): Promise<string> {
+  try {
+    const data = unwrap<{ text: string }>(await http.get("/orchestration/graph/el/sample"));
+    return data && typeof data.text === "string" ? data.text : "";
+  } catch {
+    return "";
+  }
+}

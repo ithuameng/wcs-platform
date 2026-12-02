@@ -38,6 +38,12 @@ public class StrategyDecisionTrace {
     /** 搜索范围描述（如"巷道A, 同排3"） */
     private String searchScope;
 
+    /** 图策略的图编码（非图策略为 null） */
+    private String graphCode;
+
+    /** 图策略编排期锁定的图版本号（非图策略为 null） */
+    private Integer graphVersion;
+
     public StrategyDecisionTrace() {
         this.candidates = new ArrayList<>();
         this.steps = new ArrayList<>();
@@ -77,6 +83,12 @@ public class StrategyDecisionTrace {
 
     public String getSearchScope() { return searchScope; }
     public void setSearchScope(String searchScope) { this.searchScope = searchScope; }
+
+    public String getGraphCode() { return graphCode; }
+    public void setGraphCode(String graphCode) { this.graphCode = graphCode; }
+
+    public Integer getGraphVersion() { return graphVersion; }
+    public void setGraphVersion(Integer graphVersion) { this.graphVersion = graphVersion; }
 
     public void addCandidate(CandidatePosition candidate) {
         this.candidates.add(candidate);

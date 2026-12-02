@@ -59,6 +59,12 @@ public class OrchestrationTraceRecord {
     /** 最终命中策略名称（成功时） */
     private String finalStrategy;
 
+    /** 最终命中图策略的图编码（非图策略或未命中时为 null） */
+    private String graphCode;
+
+    /** 编排期锁定的策略图版本号（非图策略或未命中时为 null） */
+    private Integer graphVersion;
+
     /** 所有失败原因汇总（失败时） */
     private List<String> failureReasons;
 
@@ -139,6 +145,12 @@ public class OrchestrationTraceRecord {
 
     public String getFinalStrategy() { return finalStrategy; }
     public void setFinalStrategy(String finalStrategy) { this.finalStrategy = finalStrategy; }
+
+    public String getGraphCode() { return graphCode; }
+    public void setGraphCode(String graphCode) { this.graphCode = graphCode; }
+
+    public Integer getGraphVersion() { return graphVersion; }
+    public void setGraphVersion(Integer graphVersion) { this.graphVersion = graphVersion; }
 
     public List<String> getFailureReasons() { return failureReasons; }
     public void setFailureReasons(List<String> failureReasons) { this.failureReasons = failureReasons; }
