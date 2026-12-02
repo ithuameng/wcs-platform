@@ -256,6 +256,41 @@ public final class PositionSearch {
     }
 
     /**
+     * 编排期预锁「步骤链上的固定编码位置」（from/to 直接写死的中间交接位，如接驳位）。
+     *
+     * <p>并行分叉（{@code PARALLEL_FORK}）接力场景下，生产侧步骤（如潜伏车送空架到接驳位）
+     * 与消费侧步骤（如叉车从接驳位取货）会同批下发。若交接位未在编排期预锁，消费侧步骤
+     * 执行期的期望状态校验会因交接位仍是 FREE 而直接判 FAILED（而非等待）。</p>
+     *
+     * <p>预锁后位置为 LOCKED + lockedByTask=taskNo，执行期校验走「本任务可重入」放行；
+     * 真正的「货是否到位」由 RCS 权限申请接口按 preLockState 把关，实现两种车的接力同步。</p>
+     *
+     * <p>已由本任务锁定的位置（首尾位、资源搜索位）幂等跳过。</p>
+     *
+     * @param code        位置编码
+     * @param expectState 期望的锁前状态；为 null 表示该位无需 CAS 锁定（如存储区），直接跳过
+     * @return true=已锁定 / 本任务已持有 / 无需锁定；false=被其他任务占用或状态不符
+     */
+    public boolean lockFixed(String code, PositionState expectState) {
+        if (!execute || code == null || code.trim().isEmpty() || expectState == null) {
+            return true;
+        }
+        if (lockedCodes.contains(code)) {
+            return true;
+        }
+        if (!ps.lockPosition(code, expectState, taskNo)) {
+            return false;
+        }
+        Position p = ps.getPosition(code);
+        PositionState pre = (p != null && p.getPreLockState() != null) ? p.getPreLockState() : expectState;
+        lockedCodes.add(code);
+        lockedPreStates.add(pre);
+        log.info("并行分支交接位预锁: task={} {} → {} (期望分量 {})",
+                taskNo, code, pre.name(), expectState.name());
+        return true;
+    }
+
+    /**
      * 释放本次编排已锁定的全部位置（逆序回滚到加锁前状态）。
      *
      * <p>用于「编译失败」与「守卫不通过让位」两条路径，避免编排未产出计划却长期占位。</p>

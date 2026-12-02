@@ -394,7 +394,12 @@ public final class PlanGraphCompiler {
                 ctx.errors.add("并行分叉「" + forkLabel + "」存在未连接的分支");
                 continue;
             }
+            int stepMark = ctx.steps.size();
             branchCursor = compileChain(target, ctx, cursor, b, groupId, joinId);
+            // 接力语义：分支步骤链上的交接位（from/to）需在编排期预锁，否则两分支同批下发时
+            // 消费侧步骤会因交接位尚未被生产侧置位而被期望状态校验直接判 FAILED。
+            // 真正的「货是否到位」同步交由 RCS 权限申请接口按 preLockState 把关。
+            preLockBranchPositions(ctx, stepMark);
         }
 
         // 汇聚后继续主线（沿用当前分支标记：若 fork 本身处于某分支内，则后续仍属该分支）
@@ -406,6 +411,37 @@ public final class PlanGraphCompiler {
             warnOnce(ctx.warnings, "并行汇聚节点存在多条出边，仅取第一条连线作为主线");
         }
         return compileChain(joinOuts.get(0).getStr("target"), ctx, branchCursor, branchNo, null, null);
+    }
+
+    /**
+     * 并行分支编排期预锁：把分支新增步骤链上的交接位（from/to）锁住。
+     *
+     * <p>与 {@link PositionSearch} 的资源搜索锁共用同一会话，编译失败时由
+     * {@code compile()} 统一 {@code releaseAll()} 回滚。已由本任务持有（首尾位、资源搜索位）
+     * 的位置幂等跳过；存储区等无需 CAS 锁定的位置（期望状态为 null）自动忽略。</p>
+     *
+     * @param fromIdx 本次分支编译开始前 {@code ctx.steps} 的大小（只处理本分支新增的步骤）
+     */
+    private static void preLockBranchPositions(CompileCtx ctx, int fromIdx) {
+        if (ctx.search == null || !ctx.search.isExecute()) {
+            return;
+        }
+        for (int i = fromIdx; i < ctx.steps.size(); i++) {
+            TaskStep step = ctx.steps.get(i);
+            lockBranchPosition(ctx, step.getFromPosition(), step.getExpectFromState(), "起始位");
+            lockBranchPosition(ctx, step.getToPosition(), step.getExpectToState(), "目标位");
+        }
+    }
+
+    /** 预锁单个交接位；期望状态为 null（如存储区）时跳过，被占用时记为编译错误 */
+    private static void lockBranchPosition(CompileCtx ctx, String code, PositionState expect, String what) {
+        if (code == null || expect == null) {
+            return;
+        }
+        if (!ctx.search.lockFixed(code, expect)) {
+            ctx.errors.add("并行分支「" + what + "」预锁失败：「" + code + "」期望 "
+                    + expect.name() + "，当前被其他任务占用或状态不符");
+        }
     }
 
     /** 定位并行分叉各分支共同汇聚的 PARALLEL_JOIN 节点；不合法时返回 null 并记录错误 */
