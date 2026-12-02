@@ -792,6 +792,18 @@ public final class ElGraphCodec {
                     prev = joinId;
                 }
             }
+            // 收尾补边：末项不是 GUARD 时（GUARD 已自行产出 pass→afterId），
+            // 需补一条 prev→afterId 的 always 边，否则末节点悬空。
+            // 主链末节点悬空无碍（编译器到断链即止），但并行分支末节点若接不到
+            // PARALLEL_JOIN，编译会报「分支未汇聚到并行汇聚节点」。
+            if (!seq.isEmpty()) {
+                Item last = seq.get(seq.size() - 1);
+                boolean guardLast = last instanceof NodeItem
+                        && "GUARD".equals(((NodeItem) last).node.getStr("nodeType"));
+                if (!guardLast) {
+                    edges.add(edge("e" + (++e[0]), prev, afterId, "always"));
+                }
+            }
             return prev;
         }
 
