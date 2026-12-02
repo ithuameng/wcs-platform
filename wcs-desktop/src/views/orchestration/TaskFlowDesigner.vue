@@ -5,7 +5,7 @@ import type { Node, Edge, Connection } from "@vue-flow/core";
 import { Background } from "@vue-flow/background";
 import { Controls } from "@vue-flow/controls";
 import { MiniMap } from "@vue-flow/minimap";
-import { Plus, Save, FolderOpen, FilePlus2, LayoutGrid, CheckCircle2, AlertTriangle, SlidersHorizontal, ShieldCheck, FileCode2, Copy, Trash2, Layers, X, Info, Workflow } from "lucide-vue-next";
+import { Plus, Save, FolderOpen, FilePlus2, LayoutGrid, CheckCircle2, AlertTriangle, SlidersHorizontal, ShieldCheck, FileCode2, Copy, Trash2, Layers, X, Info, Workflow, Search, ChevronDown } from "lucide-vue-next";
 
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
@@ -180,6 +180,17 @@ function removeSelectedEdge() {
   selectedEdgeId.value = null;
 }
 function onKeydown(ev: KeyboardEvent) {
+  // Ctrl/Cmd + O：快速打开图库切换（输入框内也生效）
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "o") {
+    ev.preventDefault();
+    openLibMenu();
+    return;
+  }
+  // Esc：关闭图库下拉（焦点不在搜索框时也能关）
+  if (ev.key === "Escape" && libMenuOpen.value) {
+    closeLibMenu();
+    return;
+  }
   const el = ev.target as HTMLElement | null;
   if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
   if (ev.key !== "Delete" && ev.key !== "Backspace") return;
@@ -230,12 +241,15 @@ watch(
 
 /* ============ 草稿：编辑中自动暂存，避免刷新丢内容 ============ */
 const draftPaused = ref(true); // 挂载/恢复决策期间暂停，避免覆盖待恢复的草稿
+/** 当前画布是否有未保存改动：切换策略图前据此提示，避免误丢编辑 */
+const dirty = ref(false);
 let draftTimer: number | undefined;
 function hasDraftContent(g: PlanGraphDefinition): boolean {
   return !!(g.graphCode || g.strategyName || g.displayName || g.nodes.length || g.edges.length);
 }
 watch(graph, (g) => {
   if (draftPaused.value) return;
+  dirty.value = true;
   if (draftTimer !== undefined) window.clearTimeout(draftTimer);
   draftTimer = window.setTimeout(() => {
     draftTimer = undefined;
@@ -246,6 +260,7 @@ watch(graph, (g) => {
 /** 保存成功/载入已存图时暂停一轮，防止 watch 把刚清掉的草稿又写回来 */
 function pauseDraftForTick() {
   draftPaused.value = true;
+  dirty.value = false;
   if (draftTimer !== undefined) {
     window.clearTimeout(draftTimer);
     draftTimer = undefined;
@@ -365,9 +380,69 @@ async function onElCopy() {
 
 /* ============ 工具栏动作 ============ */
 const saving = ref(false);
-const libraryOpen = ref(false);
 const library = ref<GraphSummary[]>([]);
 const togglingCode = ref("");
+
+/* ---------- 图库下拉快速切换 ---------- */
+const libMenuOpen = ref(false);
+const libLoading = ref(false);
+const libQuery = ref("");
+const libActive = ref(0);
+const libRootEl = ref<HTMLElement | null>(null);
+const libSearchEl = ref<HTMLInputElement | null>(null);
+
+/** 最近打开（localStorage 记录，最多 5 条），把高频策略顶到最前 */
+const RECENT_KEY = "wcs-flow-recent-graphs";
+function readRecentCodes(): string[] {
+  try {
+    const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+const recentCodes = ref<string[]>(readRecentCodes());
+function pushRecentCode(code: string) {
+  if (!code) return;
+  const next = [code, ...recentCodes.value.filter((c) => c !== code)].slice(0, 5);
+  recentCodes.value = next;
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch { /* 忽略 localStorage 异常 */ }
+}
+
+const libFiltered = computed(() => {
+  const q = libQuery.value.trim().toLowerCase();
+  if (!q) return library.value;
+  return library.value.filter((g) =>
+    [g.displayName, g.strategyName, g.graphCode, g.directionCode]
+      .some((v) => String(v ?? "").toLowerCase().includes(q)),
+  );
+});
+/** 最近打开区（搜索时不做分区） */
+const libRecent = computed(() => {
+  if (libQuery.value.trim()) return [] as GraphSummary[];
+  const byCode = new Map(library.value.map((g) => [g.graphCode, g]));
+  return recentCodes.value.map((c) => byCode.get(c)).filter(Boolean) as GraphSummary[];
+});
+/** 其余策略：默认按更新时间倒序，最近打开项不重复出现 */
+const libRest = computed(() => {
+  if (libQuery.value.trim()) return libFiltered.value;
+  const recent = new Set(libRecent.value.map((g) => g.graphCode));
+  return libFiltered.value
+    .filter((g) => !recent.has(g.graphCode))
+    .slice()
+    .sort((a, b) => String(b.updateTime ?? "").localeCompare(String(a.updateTime ?? "")));
+});
+/** 键盘上下键的导航顺序：最近打开 + 其余 */
+const libNav = computed(() => [...libRecent.value, ...libRest.value]);
+function navIndexOf(code: string) {
+  return libNav.value.findIndex((g) => g.graphCode === code);
+}
+watch(libQuery, () => { libActive.value = 0; });
+watch(libNav, (list) => {
+  if (libActive.value >= list.length) libActive.value = Math.max(0, list.length - 1);
+});
 
 /* 图库删除二次确认 */
 const {
@@ -385,6 +460,65 @@ const {
 async function refreshLibrary() {
   library.value = await listGraphs();
 }
+/** 展开/收起图库下拉；展开时刷新列表并聚焦搜索框 */
+async function openLibMenu() {
+  libMenuOpen.value = !libMenuOpen.value;
+  if (!libMenuOpen.value) return;
+  libQuery.value = "";
+  libActive.value = 0;
+  libLoading.value = true;
+  try {
+    await refreshLibrary();
+  } finally {
+    libLoading.value = false;
+  }
+  await nextTick();
+  libSearchEl.value?.focus();
+}
+function closeLibMenu() {
+  libMenuOpen.value = false;
+}
+function scrollLibActiveIntoView() {
+  libRootEl.value?.querySelector(".fd-lib-row.active")?.scrollIntoView({ block: "nearest" });
+}
+function onLibKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape") { e.preventDefault(); closeLibMenu(); return; }
+  if (!libNav.value.length) return;
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    libActive.value = Math.min(libActive.value + 1, libNav.value.length - 1);
+    nextTick(scrollLibActiveIntoView);
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    libActive.value = Math.max(libActive.value - 1, 0);
+    nextTick(scrollLibActiveIntoView);
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    const g = libNav.value[libActive.value];
+    if (g) onLibPick(g);
+  }
+}
+/** 下拉中点击某条策略：带未保存改动时先确认，再载入 */
+async function onLibPick(def: GraphSummary) {
+  if (def.graphCode === meta.graphCode && !dirty.value) { closeLibMenu(); return; }
+  if (dirty.value) {
+    const ok = await confirm({
+      title: "有未保存的改动",
+      message: `当前流程「${meta.displayName || meta.graphCode || "未命名"}」有未保存的改动，载入「${def.displayName || def.graphCode}」将丢弃这些改动。`,
+      danger: true,
+      confirmText: "丢弃并载入",
+      cancelText: "取消",
+    });
+    if (!ok) return;
+  }
+  applyFromLibrary(def);
+}
+function onDocClick(e: MouseEvent) {
+  if (!libMenuOpen.value) return;
+  // 注意：本文件的 Node 被 @vue-flow/core 同名类型遮蔽，这里用 HTMLElement 做元素判断
+  const target = e.target as HTMLElement | null;
+  if (libRootEl.value && target && !libRootEl.value.contains(target)) closeLibMenu();
+}
 async function loadDirections() {
   try {
     const r = await listActiveDirections();
@@ -395,6 +529,8 @@ async function loadDirections() {
 }
 function newGraph() {
   clearDraft();
+  // 空白画布不算「编辑」，避免刚新建就被判为有未保存改动
+  pauseDraftForTick();
   applyGraph(createEmptyGraph(meta.directionCode));
   toast("success", "已新建空白流程");
 }
@@ -435,7 +571,8 @@ function applyFromLibrary(def: PlanGraphDefinition) {
   pauseDraftForTick();
   clearDraft();
   applyGraph(cloneGraph(def));
-  libraryOpen.value = false;
+  pushRecentCode(def.graphCode);
+  libMenuOpen.value = false;
   toast("success", `已载入「${def.displayName || def.graphCode}」`);
 }
 async function removeFromLibrary(def: PlanGraphDefinition) {
@@ -713,6 +850,7 @@ const flowNav = useFlowNav();
 onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("beforeunload", onBeforeUnload);
+  document.addEventListener("click", onDocClick);
   await Promise.all([refreshLibrary(), loadDirections(), loadPlcOptions()]);
   try {
     const dtos = await fetchNodeTypes();
@@ -752,6 +890,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("beforeunload", onBeforeUnload);
+  document.removeEventListener("click", onDocClick);
   if (draftTimer !== undefined) window.clearTimeout(draftTimer);
   // confirm 为模块级单例，离开页面时关闭残留的确认框，避免下次进入误弹
   if (confirmOpen.value) onConfirmCancel();
@@ -773,7 +912,78 @@ onUnmounted(() => {
       </div>
       <div class="fd-actions">
         <button class="fd-btn" @click="newGraph"><FilePlus2 :size="14" /> 新建</button>
-        <button class="fd-btn" @click="refreshLibrary(); libraryOpen = true"><FolderOpen :size="14" /> 图库</button>
+        <div ref="libRootEl" class="fd-lib-wrap">
+          <button
+            class="fd-btn"
+            :class="{ 'fd-lib-on': libMenuOpen }"
+            title="快速切换策略图（Ctrl+O）"
+            @click="openLibMenu"
+          >
+            <FolderOpen :size="14" /> 图库
+            <ChevronDown :size="13" class="fd-lib-caret" />
+          </button>
+          <Transition name="fd-lib">
+            <div v-if="libMenuOpen" class="fd-lib-menu">
+              <div class="fd-lib-search">
+                <Search :size="13" class="fd-lib-search-ic" />
+                <input
+                  ref="libSearchEl"
+                  v-model="libQuery"
+                  class="fd-lib-input"
+                  placeholder="搜索名称 / 标识 / 方向"
+                  spellcheck="false"
+                  @keydown="onLibKeydown"
+                />
+                <button v-if="libQuery" class="fd-icon-btn" title="清空" @click="libQuery = ''">
+                  <X :size="12" />
+                </button>
+              </div>
+
+              <div class="fd-lib-list">
+                <p v-if="libLoading" class="fd-lib-empty">加载中…</p>
+                <p v-else-if="!libNav.length" class="fd-lib-empty">
+                  {{ libQuery ? "无匹配的策略图" : "暂无已保存的策略，先在画布中设计并保存" }}
+                </p>
+                <template v-for="(g, i) in libNav" :key="g.graphCode">
+                  <div v-if="!libQuery && i === 0 && libRecent.length" class="fd-lib-sec">最近打开</div>
+                  <div v-if="!libQuery && i === libRecent.length && libRest.length" class="fd-lib-sec">全部策略</div>
+                  <div
+                    class="fd-lib-row"
+                    :class="{ active: navIndexOf(g.graphCode) === libActive, current: g.graphCode === meta.graphCode }"
+                    @click="onLibPick(g)"
+                    @mouseenter="libActive = navIndexOf(g.graphCode)"
+                  >
+                    <div class="fd-lib-txt">
+                      <strong>
+                        <span class="fd-lib-name">{{ g.displayName || g.graphCode }}</span>
+                        <span v-if="g.graphCode === meta.graphCode" class="fd-lib-cur">当前</span>
+                      </strong>
+                      <small>
+                        <code>{{ g.strategyName }}</code>
+                        <em v-if="g.directionCode"> · {{ g.directionCode }}</em>
+                        · {{ g.nodes?.length ?? 0 }} 节点 / {{ g.stepCount ?? "—" }} 步
+                      </small>
+                    </div>
+                    <div class="fd-lib-ops">
+                      <button
+                        class="fd-lib-badge"
+                        :class="g.enabled === false ? 'off' : 'on'"
+                        :disabled="togglingCode === g.graphCode"
+                        :title="g.enabled === false ? '点击启用' : '点击停用'"
+                        @click.stop="toggleLibraryEnabled(g)"
+                      >
+                        {{ g.enabled === false ? "停用" : "启用" }}
+                      </button>
+                      <button class="fd-icon-btn danger" title="删除" @click.stop="removeFromLibrary(g)">
+                        <Trash2 :size="13" />
+                      </button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </Transition>
+        </div>
         <button class="fd-btn" @click="onResetLayout"><LayoutGrid :size="14" /> 重置布局</button>
         <button class="fd-btn" @click="openElView"><FileCode2 :size="14" /> 文本视图</button>
         <button class="fd-btn" :class="errorCount ? 'warn' : 'ok'" @click="rightTab = 'check'">
@@ -1112,37 +1322,6 @@ onUnmounted(() => {
           </template>
         </div>
       </aside>
-    </div>
-
-    <div v-if="libraryOpen" class="fd-overlay" @click.self="libraryOpen = false">
-      <div class="fd-dialog">
-        <div class="fd-dialog-head">
-          <strong>策略图库</strong>
-          <button class="fd-icon-btn" @click="libraryOpen = false"><X :size="14" /></button>
-        </div>
-        <div class="fd-dialog-body">
-          <p v-if="!library.length" class="fd-tip"><Info :size="13" /> 暂无已保存的策略，先在画布中设计并保存</p>
-          <div v-for="g in library" :key="g.graphCode" class="fd-lib-item">
-            <div class="fd-lib-txt">
-              <strong>
-                <span class="fd-lib-badge" :class="g.enabled === false ? 'off' : 'on'">{{ g.enabled === false ? "停用" : "启用" }}</span>
-                {{ g.displayName || g.graphCode }}
-              </strong>
-              <small>
-                <code>{{ g.strategyName }}</code>
-                <em v-if="g.directionCode"> · {{ g.directionCode }}</em>
-                · {{ g.nodes?.length ?? 0 }} 节点 / {{ g.stepCount ?? "—" }} 步
-                <span v-if="g.updateTime"> · {{ g.updateTime }}</span>
-              </small>
-            </div>
-            <button class="fd-btn" :disabled="togglingCode === g.graphCode" @click="toggleLibraryEnabled(g)">
-              {{ g.enabled === false ? "启用" : "停用" }}
-            </button>
-            <button class="fd-btn" @click="applyFromLibrary(g)">载入</button>
-            <button class="fd-icon-btn danger" @click="removeFromLibrary(g)"><Trash2 :size="13" /></button>
-          </div>
-        </div>
-      </div>
     </div>
 
     <div v-if="elOpen" class="fd-overlay" @click.self="elOpen = false">
@@ -1509,11 +1688,6 @@ onUnmounted(() => {
   padding: 10px 12px; border-top: 1px solid var(--border);
 }
 .fd-el-spacer { flex: 1; }
-.fd-lib-item {
-  display: flex; align-items: center; gap: 8px; padding: 9px 10px; margin-bottom: 7px;
-  border: 1px solid var(--border); border-radius: var(--radius-sm, 6px);
-  background: var(--surface-2, var(--surface));
-}
 .fd-lib-txt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .fd-lib-txt strong { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .fd-lib-txt small { color: var(--text-muted); font-size: 11px; }
@@ -1522,6 +1696,60 @@ onUnmounted(() => {
 .fd-lib-badge { flex: none; font-size: 10px; line-height: 1.6; padding: 0 6px; border-radius: 999px; font-weight: 500; }
 .fd-lib-badge.on { color: #16a34a; background: rgba(22, 163, 74, .14); }
 .fd-lib-badge.off { color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); }
+
+/* ---------- 图库下拉快速切换 ---------- */
+.fd-lib-wrap { position: relative; display: inline-flex; }
+.fd-lib-caret { opacity: .65; transition: transform .18s ease; }
+.fd-lib-on .fd-lib-caret { transform: rotate(180deg); }
+.fd-lib-on { border-color: var(--primary) !important; background: var(--primary-soft, rgba(59,130,246,.12)) !important; color: var(--primary); }
+
+.fd-lib-menu {
+  position: absolute; top: calc(100% + 6px); right: 0;
+  width: 492px; max-width: calc(100vw - 32px);
+  display: flex; flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius, 8px);
+  box-shadow: 0 16px 40px rgba(0,0,0,.28);
+  z-index: 55; overflow: hidden;
+}
+.fd-lib-search {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 10px; border-bottom: 1px solid var(--border);
+  background: var(--surface-2, var(--surface));
+}
+.fd-lib-search-ic { color: var(--text-muted); flex: none; }
+.fd-lib-input {
+  flex: 1; min-width: 0; border: none; background: transparent;
+  color: var(--text); font-size: 12.5px; font-family: inherit; outline: none;
+}
+.fd-lib-list { max-height: 340px; overflow-y: auto; padding: 5px; }
+.fd-lib-sec {
+  padding: 6px 8px 4px; font-size: 10.5px; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-muted);
+}
+.fd-lib-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px; border-radius: var(--radius-sm, 6px);
+  cursor: pointer; border: 1px solid transparent;
+}
+.fd-lib-row.active { background: var(--surface-2, var(--surface)); border-color: var(--border); }
+.fd-lib-row.current { border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+.fd-lib-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-lib-cur {
+  flex: none; font-size: 10px; font-weight: 500; color: var(--primary);
+  background: var(--primary-soft, rgba(59,130,246,.12));
+  padding: 0 6px; border-radius: 999px;
+}
+.fd-lib-ops { display: flex; align-items: center; gap: 2px; flex: none; opacity: .3; transition: opacity .15s; }
+.fd-lib-row:hover .fd-lib-ops,
+.fd-lib-row.active .fd-lib-ops { opacity: 1; }
+.fd-lib-ops .fd-lib-badge { border: none; font-family: inherit; cursor: pointer; }
+.fd-lib-ops .fd-lib-badge:disabled { opacity: .5; cursor: not-allowed; }
+.fd-lib-empty { padding: 16px 10px; margin: 0; text-align: center; color: var(--text-muted); font-size: 12px; }
+
+.fd-lib-enter-active, .fd-lib-leave-active { transition: opacity .14s ease, transform .14s ease; }
+.fd-lib-enter-from, .fd-lib-leave-to { opacity: 0; transform: translateY(-5px) scale(.98); }
 
 /* Vue Flow 局部微调 */
 .fd-canvas :deep(.vue-flow__minimap) { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm, 6px); }
