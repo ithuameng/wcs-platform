@@ -181,6 +181,10 @@ export interface TaskStep {
   failReason?: string | null;
   requestData?: string | null;
   responseData?: string | null;
+  /** 并行组ID（并行汇聚算子）；null/缺省=串行步骤 */
+  parallelGroup?: string | null;
+  /** 分支序号（0 起）；仅并行组内有效 */
+  branchNo?: number;
   /** 补偿运行视图：该步骤正在执行反向搬运时非 null（补偿步骤不落库，仅经此暴露） */
   compensation?: {
     compStepId: string;

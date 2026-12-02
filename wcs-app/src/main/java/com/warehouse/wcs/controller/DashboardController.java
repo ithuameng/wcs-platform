@@ -172,6 +172,9 @@ public class DashboardController {
                 sm.put("assignedAgvId", s.getAssignedAgvId());
                 sm.put("storageAisleCode", s.getStorageAisleCode());
                 sm.put("palletCode", s.getPalletCode());
+                // 并行汇聚视图：同组步骤共享 parallelGroup 并按 branchNo 划分分支；串行步骤 group 为 null
+                sm.put("parallelGroup", s.getParallelGroup());
+                sm.put("branchNo", s.getBranchNo());
                 sm.put("failReason", s.getFailReason());
                 sm.put("requestData", s.getRequestData());
                 sm.put("responseData", s.getResponseData());

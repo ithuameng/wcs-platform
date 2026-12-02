@@ -101,6 +101,40 @@ function hasExecuting(t: TaskPlan) {
   return t.steps.some((s) => s.status === "EXECUTING");
 }
 
+
+interface ParLineInfo {
+  /** 组内首行：fork 起笔（上横线接回主时间线） */
+  first: boolean;
+  /** 组内末行：join 收笔（下横线接回主时间线） */
+  last: boolean;
+}
+
+/**
+ * 并行组 fork/join 括号连线信息（taskNo → 逐行）。
+ * 组内仅 1 行时不成组（无并行），不画括号。
+ */
+const parLineInfo = computed(() => {
+  const map = new Map<string, (ParLineInfo | null)[]>();
+  for (const t of tasks.value) {
+    map.set(
+      t.taskNo,
+      t.steps.map((s, i) => {
+        if (!s.parallelGroup) return null;
+        const rows = t.steps
+          .map((x, j) => (x.parallelGroup === s.parallelGroup ? j : -1))
+          .filter((j) => j >= 0);
+        if (rows.length < 2) return null;
+        return { first: rows[0] === i, last: rows[rows.length - 1] === i };
+      })
+    );
+  }
+  return map;
+});
+
+function parLine(t: TaskPlan, i: number): ParLineInfo | null {
+  return parLineInfo.value.get(t.taskNo)?.[i] ?? null;
+}
+
 // 跨页面联动：点击任务 → 高亮 PositionGrid 关联库位，并分屏显示（左监控 / 右网格）
 const crossHL = useCrossHighlight();
 const splitNav = useSplitNav();
@@ -776,12 +810,18 @@ function progressPct(t: TaskPlan) {
 
           <div v-if="!collapsed.has(t.taskNo)" class="steps">
             <div
-              v-for="s in t.steps"
+              v-for="(s, si) in t.steps"
               :key="s.stepId"
               class="step"
               :class="[s.status, { current: s.stepNo === t.currentStepNo }]"
             >
               <div class="s-rail">
+                <!-- 并行组 fork/join 括号：首行上横线（fork）、末行下横线（join）接回主时间线 -->
+                <span
+                  v-if="parLine(t, si)"
+                  class="par-bracket"
+                  :class="{ first: parLine(t, si)?.first, last: parLine(t, si)?.last }"
+                />
                 <span class="s-dot" :class="s.status">
                   <CircleDot v-if="s.status === 'EXECUTING'" :size="9" />
                 </span>
@@ -1491,6 +1531,28 @@ function progressPct(t: TaskPlan) {
 }
 .step:last-child .s-rail::before {
   bottom: 50%;
+}
+/* 并行组 fork/join 括号：竖线贯穿组区间，首/末行横线接回主时间线圆点 */
+.par-bracket {
+  position: absolute;
+  /* 上下各外延到 .step 内边距（8px/5px）里，使相邻行的竖线无缝相接 */
+  top: -8px;
+  bottom: -5px;
+  left: -12px;
+  width: 23px; /* 右端落到轨道中线（圆点中心），横线恰好接入圆点 */
+  border-left: 1.5px solid var(--info);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.par-bracket.first {
+  top: 50%;
+  border-top: 1.5px solid var(--info);
+  border-top-left-radius: 6px;
+}
+.par-bracket.last {
+  bottom: 50%;
+  border-bottom: 1.5px solid var(--info);
+  border-bottom-left-radius: 6px;
 }
 .s-dot {
   position: relative;
