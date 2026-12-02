@@ -6,6 +6,7 @@ import com.warehouse.wcs.model.SceneConfig;
 import com.warehouse.wcs.service.config.spi.AisleDockProvider;
 import com.warehouse.wcs.service.orchestration.graph.GraphBasedStrategy;
 import com.warehouse.wcs.service.orchestration.graph.OrchestrationGraphService;
+import com.warehouse.wcs.service.orchestration.graph.SubChainResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -127,7 +128,7 @@ public class StrategyChainFactory {
                 log.warn("策略 '{}' 同时存在 Java 实现与启用中的策略图，按图优先执行（graphCode={}）",
                         name, graph.getGraphCode());
             }
-            return new GraphBasedStrategy(graph, aisleDockProvider());
+            return new GraphBasedStrategy(graph, aisleDockProvider(), subChainResolver());
         }
         return strategyRegistry.get(name);
     }
@@ -135,6 +136,18 @@ public class StrategyChainFactory {
     /** 接驳位配置提供者（无宿主实现时为 null，图策略的接驳位配置搜索会自然搜不到） */
     private AisleDockProvider aisleDockProvider() {
         return aisleDockProvider == null ? null : aisleDockProvider.getIfAvailable();
+    }
+
+    /**
+     * 子流程解析器：按策略名优先、图编码兜底解析<b>启用中</b>的策略图定义，
+     * 供图策略编译期把 {@code SUB_CHAIN} 节点内联展开。
+     *
+     * <p>无数据库宿主（graphService 不可用）时返回 null，此时含子流程节点的图会编译失败，
+     * 由调用方让位给策略链中的下一条策略。</p>
+     */
+    private SubChainResolver subChainResolver() {
+        OrchestrationGraphService graphService = graphService();
+        return graphService == null ? null : graphService::resolveEnabledDefinition;
     }
 
     /**
@@ -245,12 +258,13 @@ public class StrategyChainFactory {
         return null;
     }
 
-    /** 从策略图推断能力：所需品类取自 VEHICLE_MOVE 节点的车辆类型，步数取自可产出步骤的节点数 */
+    /** 从策略图推断能力：所需品类取自 VEHICLE_MOVE 节点的车辆类型，步数取自可产出步骤的节点数（均子流程感知） */
     private StrategyCapability graphCapability(OrchestrationGraphEntity graph) {
         OrchestrationGraphService graphService = graphService();
+        SubChainResolver resolver = subChainResolver();
         Set<String> classes = graphService == null ? Collections.emptySet()
-                : graphService.requiredVehicleClasses(graph.getPayload());
-        int stepCount = graphService == null ? 0 : graphService.stepCount(graph.getPayload());
+                : graphService.requiredVehicleClasses(graph.getPayload(), resolver);
+        int stepCount = graphService == null ? 0 : graphService.stepCount(graph.getPayload(), resolver);
         String taskType = graph.getDirectionCode() != null ? graph.getDirectionCode() : "UNIVERSAL";
         return new StrategyCapability(graph.getStrategyName(), classes, false, stepCount, taskType);
     }

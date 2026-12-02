@@ -6,6 +6,7 @@ import {
   Zap,
   ShieldCheck,
   Search,
+  Workflow,
 } from "lucide-vue-next";
 import type {
   ConditionFieldOption,
@@ -381,6 +382,25 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
         defaultValue: "$target",
         required: true,
         hint: "命中后写入该变量；后续步骤用 $变量 引用，可用 $变量.aisle / $变量.rowNo",
+      },
+    ],
+  },
+  {
+    type: "SUB_CHAIN",
+    displayName: "子流程",
+    category: "logic",
+    icon: Workflow,
+    desc: "内联展开另一张启用中的策略图，复用已有编排（可多层嵌套）",
+    emitsStep: false,
+    tone: "var(--info)",
+    params: [
+      {
+        key: "strategyName",
+        label: "被引用策略",
+        type: "select",
+        dynamicOptions: "strategies",
+        required: true,
+        hint: "引用另一张启用中的策略图，编译期在本节点位置内联展开；支持多层嵌套（最深 10 层），禁止循环引用",
       },
     ],
   },

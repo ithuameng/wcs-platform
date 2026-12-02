@@ -7,6 +7,7 @@ import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.orchestration.graph.CompileOutcome;
 import com.warehouse.wcs.service.orchestration.graph.OrchestrationGraphService;
 import com.warehouse.wcs.service.orchestration.graph.PlanGraphCompiler;
+import com.warehouse.wcs.service.orchestration.graph.PositionSearch;
 import com.warehouse.wcs.service.task.step.StepKindDescriptor;
 import com.warehouse.wcs.service.task.step.StepKindRegistry;
 import com.warehouse.wcs.service.task.step.StepOps;
@@ -161,7 +162,9 @@ public class OrchestrationGraphController {
     public Map<String, Object> validate(@RequestBody JSONObject graph) {
         Map<String, Object> result = new LinkedHashMap<>();
         try {
-            CompileOutcome outcome = PlanGraphCompiler.compile(graph, "PREVIEW", null, Collections.emptyMap());
+            // 编译校验会内联展开 SUB_CHAIN 子流程：按策略名/图编码解析启用中的图，与运行期同一解析口径
+            CompileOutcome outcome = PlanGraphCompiler.compile(graph, "PREVIEW", null,
+                    Collections.emptyMap(), PositionSearch.preview(), graphService::resolveEnabledDefinition);
 
             List<Map<String, Object>> diagnostics = new ArrayList<>();
             for (String error : outcome.getErrors()) {

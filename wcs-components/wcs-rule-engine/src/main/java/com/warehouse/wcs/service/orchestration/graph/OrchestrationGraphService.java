@@ -201,6 +201,28 @@ public class OrchestrationGraphService {
         return ok;
     }
 
+    /**
+     * 解析启用中的策略图定义：按策略名优先、图编码兜底（仅接受启用中的图），返回图定义 JSON。
+     *
+     * <p>供 {@code SUB_CHAIN} 子流程内联展开（{@code StrategyChainFactory} 注入的
+     * {@code SubChainResolver}）与设计器编译校验复用；未命中返回 null。</p>
+     */
+    public JSONObject resolveEnabledDefinition(String strategyNameOrGraphCode) {
+        if (isBlank(strategyNameOrGraphCode)) {
+            return null;
+        }
+        String key = strategyNameOrGraphCode.trim();
+        OrchestrationGraphEntity byName = findEnabledByStrategyName(key);
+        if (byName != null) {
+            return toDefinition(byName);
+        }
+        OrchestrationGraphEntity byCode = findByGraphCode(key);
+        if (byCode != null && byCode.getEnabled() != null && byCode.getEnabled() == 1) {
+            return toDefinition(byCode);
+        }
+        return null;
+    }
+
     /** 解析 payload 为图定义（供设计器编辑） */
     public JSONObject toDefinition(OrchestrationGraphEntity entity) {
         if (entity == null || isBlank(entity.getPayload())) {
@@ -246,7 +268,22 @@ public class OrchestrationGraphService {
 
     /** 主线步骤数粗估：可产出步骤的节点数量 */
     public int stepCount(String payload) {
-        JSONArray nodes = nodesOf(payload);
+        return stepCount(payload, null);
+    }
+
+    /**
+     * 步骤数粗估（子流程感知）：先把 {@code SUB_CHAIN} 节点按 {@code resolver} 内联展开，
+     * 再统计可产出步骤的节点数量，避免引用子流程时能力推断漏算。
+     *
+     * @param resolver 子流程解析器；为 null 时按不展开统计
+     */
+    public int stepCount(String payload, SubChainResolver resolver) {
+        JSONObject graph = parse(payload);
+        if (graph == null) {
+            return 0;
+        }
+        graph = expand(graph, resolver);
+        JSONArray nodes = graph.getJSONArray("nodes");
         if (nodes == null) {
             return 0;
         }
@@ -270,8 +307,23 @@ public class OrchestrationGraphService {
      * {@code StrategyCapability}，让图策略也能参与场景车辆品类兼容性校验。</p>
      */
     public Set<String> requiredVehicleClasses(String payload) {
-        JSONArray nodes = nodesOf(payload);
+        return requiredVehicleClasses(payload, null);
+    }
+
+    /**
+     * 所需车辆品类（子流程感知）：先内联展开 {@code SUB_CHAIN} 节点再统计，
+     * 避免子流程里的 VEHICLE_MOVE 品类被漏算。
+     *
+     * @param resolver 子流程解析器；为 null 时按不展开统计
+     */
+    public Set<String> requiredVehicleClasses(String payload, SubChainResolver resolver) {
         Set<String> classes = new LinkedHashSet<>();
+        JSONObject graph = parse(payload);
+        if (graph == null) {
+            return classes;
+        }
+        graph = expand(graph, resolver);
+        JSONArray nodes = graph.getJSONArray("nodes");
         if (nodes == null) {
             return classes;
         }
@@ -292,15 +344,28 @@ public class OrchestrationGraphService {
         return classes;
     }
 
-    private JSONArray nodesOf(String payload) {
+    /** 子流程内联展开（不能解析或无子流程时原样返回）；展开失败仅告警，不影响能力粗估 */
+    private JSONObject expand(JSONObject graph, SubChainResolver resolver) {
+        if (graph == null || resolver == null) {
+            return graph;
+        }
+        return PlanGraphCompiler.expandSubChains(graph, resolver, new ArrayList<>(), new ArrayList<>());
+    }
+
+    private JSONObject parse(String payload) {
         if (isBlank(payload)) {
             return null;
         }
         try {
-            return JSONUtil.parseObj(payload).getJSONArray("nodes");
+            return JSONUtil.parseObj(payload);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private JSONArray nodesOf(String payload) {
+        JSONObject graph = parse(payload);
+        return graph == null ? null : graph.getJSONArray("nodes");
     }
 
     private OrchestrationGraphMapper requireMapper() {

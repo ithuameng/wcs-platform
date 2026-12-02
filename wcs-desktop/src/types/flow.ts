@@ -89,7 +89,7 @@ export interface ParamFieldSchema {
   /** number 类型的单位后缀 */
   unit?: string;
   /** 动态下拉数据源（由设计器从数据库加载；保留当前值作为兜底选项） */
-  dynamicOptions?: "plcDevices" | "plcVariables";
+  dynamicOptions?: "plcDevices" | "plcVariables" | "strategies";
 }
 
 /** 节点类型声明（画布节点面板的唯一事实源） */

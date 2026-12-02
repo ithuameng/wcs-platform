@@ -43,6 +43,18 @@ public final class PlanGraphCompiler {
     private static final Set<String> STEP_NODE_TYPES =
             new HashSet<>(Arrays.asList("VEHICLE_MOVE", "SIGNAL_WAIT", "SIGNAL_WRITE"));
 
+    /** 子流程节点类型：把另一张启用中的策略图内联到当前位置 */
+    public static final String SUB_CHAIN = "SUB_CHAIN";
+
+    /** 内联展开时挂在节点上的引用链（用于循环引用检测，仅存在于编译期副本，不会落库） */
+    private static final String CHAIN_TRACE_KEY = "__chainTrace";
+
+    /** 子流程最大嵌套层级 */
+    private static final int MAX_SUB_CHAIN_DEPTH = 10;
+
+    /** 内联展开的最大轮次（防止异常配置导致死循环） */
+    private static final int MAX_EXPAND_ROUNDS = 200;
+
     private PlanGraphCompiler() {
     }
 
@@ -70,6 +82,20 @@ public final class PlanGraphCompiler {
      */
     public static CompileOutcome compile(JSONObject graph, String taskNo, PositionService ps,
                                          Map<String, String> runtimeVars, PositionSearch search) {
+        return compile(graph, taskNo, ps, runtimeVars, search, null);
+    }
+
+    /**
+     * 编译图定义（支持子流程 {@code SUB_CHAIN} 内联展开）。
+     *
+     * <p>遇到 {@code SUB_CHAIN} 节点时，会用 {@code subChainResolver} 取出被引用策略的图定义，
+     * 把其节点/连线内联到当前位置后再走正常的主线编译（守卫、资源搜索、步骤产出完全复用）。</p>
+     *
+     * @param subChainResolver 子流程解析器；为 null 时遇到子流程节点会直接报编译错误
+     */
+    public static CompileOutcome compile(JSONObject graph, String taskNo, PositionService ps,
+                                         Map<String, String> runtimeVars, PositionSearch search,
+                                         SubChainResolver subChainResolver) {
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         List<TaskStep> steps = new ArrayList<>();
@@ -82,6 +108,9 @@ public final class PlanGraphCompiler {
             errors.add("图定义为空");
             return new CompileOutcome(false, steps, guards, errors, warnings, search);
         }
+
+        // 先把 SUB_CHAIN 子流程内联展开成普通图，后续主线编译逻辑无需感知子流程
+        graph = expandSubChains(graph, subChainResolver, errors, warnings);
 
         if (isBlank(graph.getStr("strategyName"))) {
             errors.add("未填写「策略标识」");
@@ -737,6 +766,320 @@ public final class PlanGraphCompiler {
             return Integer.valueOf(t);
         } catch (NumberFormatException e) {
             return null;
+        }
+    }
+
+    // ==================== 子流程（SUB_CHAIN）内联展开 ====================
+
+    /**
+     * 把图中的 {@code SUB_CHAIN} 节点递归内联展开为被引用策略图的节点，返回新的图定义副本。
+     *
+     * <p>展开后图中不再有 SUB_CHAIN 节点，被引用图的图级参数会合并进父图（父图同名参数优先），
+     * 因此后续主线编译、{@code $变量} 替换、资源搜索均无需区分「本图参数」与「子图参数」。</p>
+     */
+    static JSONObject expandSubChains(JSONObject graph, SubChainResolver resolver,
+                                      List<String> errors, List<String> warnings) {
+        JSONObject root = new JSONObject(graph.toString());
+        int[] counter = {0};
+        List<JSONObject> extraParams = new ArrayList<>();
+        for (int round = 0; round < MAX_EXPAND_ROUNDS; round++) {
+            JSONObject sc = firstSubChain(root);
+            if (sc == null) {
+                break;
+            }
+            inlineSubChain(root, sc, resolver, extraParams, counter, errors, warnings);
+        }
+        if (firstSubChain(root) != null) {
+            errors.add("子流程展开层级过深或存在循环引用，已停止展开");
+        }
+        if (!extraParams.isEmpty()) {
+            JSONArray params = root.getJSONArray("graphParams");
+            if (params == null) {
+                params = new JSONArray();
+                root.set("graphParams", params);
+            }
+            for (JSONObject p : extraParams) {
+                params.add(p);
+            }
+        }
+        return root;
+    }
+
+    /** 取第一个未被展开的 SUB_CHAIN 节点 */
+    private static JSONObject firstSubChain(JSONObject root) {
+        JSONArray nodes = root.getJSONArray("nodes");
+        if (nodes == null) {
+            return null;
+        }
+        for (Object o : nodes) {
+            JSONObject n = asObj(o);
+            if (n != null && SUB_CHAIN.equals(n.getStr("nodeType"))) {
+                return n;
+            }
+        }
+        return null;
+    }
+
+    /** 把单个 SUB_CHAIN 节点替换为其引用策略图的节点与连线 */
+    private static void inlineSubChain(JSONObject root, JSONObject sc, SubChainResolver resolver,
+                                       List<JSONObject> extraParams, int[] counter,
+                                       List<String> errors, List<String> warnings) {
+        JSONArray nodes = root.getJSONArray("nodes");
+        JSONArray edges = root.getJSONArray("edges");
+        if (nodes == null) {
+            return;
+        }
+        if (edges == null) {
+            edges = new JSONArray();
+            root.set("edges", edges);
+        }
+        String scId = sc.getStr("nodeId");
+        String label = nodeLabel(sc);
+        JSONObject params = sc.getJSONObject("params");
+        String ref = params == null ? null : trimToNull(params.getStr("strategyName"));
+        if (ref == null && params != null) {
+            ref = trimToNull(params.getStr("graphCode"));
+        }
+
+        // 先摘除 SUB_CHAIN 节点本身，无论后续成败都保证不会死循环
+        List<JSONObject> inEdges = edgesWithTarget(edges, scId);
+        List<JSONObject> outEdges = edgesWithSource(edges, scId);
+        removeNode(nodes, scId);
+        removeEdgesTouching(edges, scId);
+
+        if (ref == null) {
+            errors.add("子流程「" + label + "」未选择被引用的策略");
+            return;
+        }
+        if (resolver == null) {
+            errors.add("子流程「" + label + "」无法解析：当前环境不支持子流程展开");
+            return;
+        }
+        JSONObject subDef = resolver.resolve(ref);
+        if (subDef == null) {
+            errors.add("子流程「" + label + "」引用的策略「" + ref + "」不存在或未启用");
+            return;
+        }
+
+        // 引用链循环检测（引用链随节点传递）
+        JSONArray trace = sc.getJSONArray(CHAIN_TRACE_KEY);
+        if (trace != null && trace.contains(ref)) {
+            errors.add("子流程「" + label + "」存在循环引用（引用链：" + trace.join(" -> ") + " -> " + ref + "）");
+            return;
+        }
+        JSONArray newTrace = trace == null ? new JSONArray() : new JSONArray(trace.toString());
+        newTrace.add(ref);
+        if (newTrace.size() > MAX_SUB_CHAIN_DEPTH) {
+            errors.add("子流程「" + label + "」嵌套层级超过上限 " + MAX_SUB_CHAIN_DEPTH);
+            return;
+        }
+
+        JSONObject sub = new JSONObject(subDef.toString());
+        JSONArray subNodesArr = sub.getJSONArray("nodes");
+        JSONArray subEdgesArr = sub.getJSONArray("edges");
+        String startId = null;
+        String endId = null;
+        for (Object o : safeIter(subNodesArr)) {
+            JSONObject n = asObj(o);
+            if (n == null) {
+                continue;
+            }
+            String t = n.getStr("nodeType");
+            if ("START".equals(t)) {
+                startId = n.getStr("nodeId");
+            } else if ("END".equals(t)) {
+                endId = n.getStr("nodeId");
+            }
+        }
+        if (startId == null || endId == null) {
+            errors.add("子流程「" + label + "」引用的策略「" + ref + "」缺少触发/结束节点，无法内联");
+            return;
+        }
+
+        // START 的出边目标（子图原始 id），以及所有指向 END 的入边（保留其分支标签，供守卫分支重挂）
+        String subStartTarget = null;
+        List<JSONObject> subEndEdges = new ArrayList<>();
+        for (Object o : safeIter(subEdgesArr)) {
+            JSONObject e = asObj(o);
+            if (e == null) {
+                continue;
+            }
+            String s = e.getStr("source");
+            String t = e.getStr("target");
+            if (startId.equals(s)) {
+                subStartTarget = t;
+            }
+            if (endId.equals(t)) {
+                subEndEdges.add(e);
+            }
+        }
+
+        String prefix = "sc" + (++counter[0]) + "_";
+        Map<String, String> idMap = new LinkedHashMap<>();
+        List<String> realIds = new ArrayList<>();
+        for (Object o : safeIter(subNodesArr)) {
+            JSONObject n = asObj(o);
+            if (n == null) {
+                continue;
+            }
+            String t = n.getStr("nodeType");
+            if ("START".equals(t) || "END".equals(t)) {
+                continue;
+            }
+            String oldId = n.getStr("nodeId");
+            if (oldId == null) {
+                continue;
+            }
+            String newId = prefix + oldId;
+            idMap.put(oldId, newId);
+            JSONObject clone = new JSONObject(n.toString());
+            clone.set("nodeId", newId);
+            clone.set(CHAIN_TRACE_KEY, newTrace);
+            nodes.add(clone);
+            realIds.add(newId);
+        }
+        // 子图内部连线（两端都是真实节点才保留；触及 START/END 的连线由下面的拼接替代）
+        for (Object o : safeIter(subEdgesArr)) {
+            JSONObject e = asObj(o);
+            if (e == null) {
+                continue;
+            }
+            String s = e.getStr("source");
+            String t = e.getStr("target");
+            if (!idMap.containsKey(s) || !idMap.containsKey(t)) {
+                continue;
+            }
+            addEdge(edges, idMap.get(s), idMap.get(t), e.getStr("on"));
+        }
+        // 合并子图的图级参数（父图参数在前，命中优先）
+        JSONArray subParams = sub.getJSONArray("graphParams");
+        for (Object o : safeIter(subParams)) {
+            JSONObject p = asObj(o);
+            if (p != null) {
+                extraParams.add(new JSONObject(p.toString()));
+            }
+        }
+
+        String subStartTargetId = subStartTarget == null ? null : idMap.get(subStartTarget);
+
+        if (realIds.isEmpty() || subStartTargetId == null) {
+            // 空子流程（触发→结束直连）或起点未连线：透传（父入边直接连到父出边目标）
+            if (realIds.isEmpty()) {
+                warnOnce(warnings, "子流程「" + label + "」内联后不产出任何步骤");
+            } else {
+                errors.add("子流程「" + label + "」引用的策略「" + ref + "」触发节点未连线");
+            }
+            for (JSONObject in : inEdges) {
+                for (JSONObject out : outEdges) {
+                    addEdge(edges, in.getStr("source"), out.getStr("target"), out.getStr("on"));
+                }
+            }
+            return;
+        }
+
+        // 父图指向 SUB_CHAIN 的入边 → 子图起点
+        for (JSONObject in : inEdges) {
+            addEdge(edges, in.getStr("source"), subStartTargetId, in.getStr("on"));
+        }
+        // 子图结尾 → SUB_CHAIN 的出边目标。守卫的 pass/fail 分支标签必须原样保留，
+        // 否则父图会误报「守卫缺少条件满足/不满足分支连线」（守卫分支目标本身不参与主线推进）。
+        boolean linkedEnd = false;
+        for (JSONObject e : subEndEdges) {
+            String mapped = idMap.get(e.getStr("source"));
+            if (mapped == null) {
+                continue;
+            }
+            linkedEnd = true;
+            String on = branchLabel(e.getStr("on"));
+            for (JSONObject out : outEdges) {
+                addEdge(edges, mapped, out.getStr("target"), on != null ? on : out.getStr("on"));
+            }
+        }
+        // 结尾缺失（子图未连到 END）：按节点顺序收到最后一个节点，避免断链并告警
+        if (!linkedEnd) {
+            String fallback = realIds.get(realIds.size() - 1);
+            for (JSONObject out : outEdges) {
+                addEdge(edges, fallback, out.getStr("target"), out.getStr("on"));
+            }
+            warnOnce(warnings, "子流程「" + label + "」内联后未连接到结束节点，已按节点顺序收尾");
+        }
+    }
+
+    /** 守卫分支标签：仅 pass/fail 需要原样保留，其余返回 null 由调用方回退 */
+    private static String branchLabel(String on) {
+        if (on == null) {
+            return null;
+        }
+        String v = on.trim();
+        return ("pass".equals(v) || "fail".equals(v)) ? v : null;
+    }
+
+    private static List<Object> safeIter(JSONArray arr) {
+        List<Object> list = new ArrayList<>();
+        if (arr != null) {
+            for (Object o : arr) {
+                list.add(o);
+            }
+        }
+        return list;
+    }
+
+    private static void addEdge(JSONArray edges, String source, String target, String on) {
+        if (source == null || target == null) {
+            return;
+        }
+        JSONObject e = new JSONObject();
+        e.set("source", source);
+        e.set("target", target);
+        if (!isBlank(on)) {
+            e.set("on", on.trim());
+        }
+        edges.add(e);
+    }
+
+    private static List<JSONObject> edgesWithTarget(JSONArray edges, String nodeId) {
+        List<JSONObject> out = new ArrayList<>();
+        for (Object o : safeIter(edges)) {
+            JSONObject e = asObj(o);
+            if (e != null && nodeId != null && nodeId.equals(e.getStr("target"))) {
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    private static List<JSONObject> edgesWithSource(JSONArray edges, String nodeId) {
+        List<JSONObject> out = new ArrayList<>();
+        for (Object o : safeIter(edges)) {
+            JSONObject e = asObj(o);
+            if (e != null && nodeId != null && nodeId.equals(e.getStr("source"))) {
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    private static void removeNode(JSONArray nodes, String nodeId) {
+        if (nodes == null || nodeId == null) {
+            return;
+        }
+        for (int i = nodes.size() - 1; i >= 0; i--) {
+            JSONObject n = asObj(nodes.get(i));
+            if (n != null && nodeId.equals(n.getStr("nodeId"))) {
+                nodes.remove(i);
+            }
+        }
+    }
+
+    private static void removeEdgesTouching(JSONArray edges, String nodeId) {
+        if (edges == null || nodeId == null) {
+            return;
+        }
+        for (int i = edges.size() - 1; i >= 0; i--) {
+            JSONObject e = asObj(edges.get(i));
+            if (e != null && (nodeId.equals(e.getStr("source")) || nodeId.equals(e.getStr("target")))) {
+                edges.remove(i);
+            }
         }
     }
 

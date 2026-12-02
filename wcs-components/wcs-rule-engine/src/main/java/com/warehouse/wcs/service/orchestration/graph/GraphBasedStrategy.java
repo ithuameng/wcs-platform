@@ -42,13 +42,22 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
     /** 接驳位配置提供者（「接驳位配置」搜索规则使用，可为 null） */
     private final AisleDockProvider aisleDockProvider;
 
+    /** 子流程解析器（SUB_CHAIN 节点内联展开使用，可为 null） */
+    private final SubChainResolver subChainResolver;
+
     public GraphBasedStrategy(OrchestrationGraphEntity entity) {
-        this(entity, null);
+        this(entity, null, null);
     }
 
     public GraphBasedStrategy(OrchestrationGraphEntity entity, AisleDockProvider aisleDockProvider) {
+        this(entity, aisleDockProvider, null);
+    }
+
+    public GraphBasedStrategy(OrchestrationGraphEntity entity, AisleDockProvider aisleDockProvider,
+                              SubChainResolver subChainResolver) {
         this.entity = Objects.requireNonNull(entity, "策略图实体不能为空");
         this.aisleDockProvider = aisleDockProvider;
+        this.subChainResolver = subChainResolver;
     }
 
     public String getStrategyName() {
@@ -74,7 +83,7 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
         CompileOutcome outcome;
         try {
             outcome = PlanGraphCompiler.compile(graph, ctx.getTaskNo(),
-                    ctx.getPositionService(), runtimeVars(ctx), search);
+                    ctx.getPositionService(), runtimeVars(ctx), search, subChainResolver);
         } catch (RuntimeException e) {
             search.releaseAll();
             return fail(ctx, "策略图编译异常", e.getMessage());

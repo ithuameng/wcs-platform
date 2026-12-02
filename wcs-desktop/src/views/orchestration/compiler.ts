@@ -133,6 +133,16 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
           searchPreviewWarned = true;
           warn(SEARCH_PREVIEW_MSG, cur.nodeId);
         }
+      } else if (cur.nodeType === "SUB_CHAIN") {
+        const ref = str(cur.params?.strategyName);
+        if (!ref) {
+          fail(`子流程节点「${cur.label}」未选择被引用的策略`, cur.nodeId);
+        } else {
+          warn(
+            `子流程「${cur.label}」引用的「${ref}」将在实际编排时由后端内联展开，此处预览不展开其步骤`,
+            cur.nodeId,
+          );
+        }
       }
 
       const outs: GraphEdgeDef[] = outEdges.get(cur.nodeId) ?? [];

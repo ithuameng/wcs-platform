@@ -452,6 +452,17 @@ function onPlcDeviceChange(f: any, row: Record<string, any>) {
   if (f?.dynamicOptions === "plcDevices") row.tag = "";
 }
 
+/* ============ 子流程可引用策略选项（来自启用中的策略图） ============ */
+function strategyOptions(current?: any): SelectOption[] {
+  const opts = library.value
+    .filter((g) => g.enabled !== false && g.graphCode !== meta.graphCode)
+    .map((g) => ({
+      label: g.displayName ? `${g.strategyName} · ${g.displayName}` : g.strategyName,
+      value: g.strategyName,
+    }));
+  return withCurrentValue(opts, current);
+}
+
 /* ============ 参数表单纯函数 ============ */
 function fieldVisible(f: any, p: Record<string, any>) {
   if (!f?.showWhen) return true;
@@ -460,6 +471,7 @@ function fieldVisible(f: any, p: Record<string, any>) {
 function paramOptions(f: any, p: Record<string, any>): SelectOption[] {
   if (f?.dynamicOptions === "plcDevices") return plcDeviceOptions(p?.device);
   if (f?.dynamicOptions === "plcVariables") return plcVariableOptions(p?.device, p?.tag);
+  if (f?.dynamicOptions === "strategies") return strategyOptions(p?.strategyName);
   return typeof f.options === "function" ? f.options(p) : f.options ?? [];
 }
 function addGraphParam() {
