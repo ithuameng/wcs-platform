@@ -2,15 +2,20 @@
  * 可视化任务流程设计器 —— 数据模型
  *
  * 契约对齐（逐字段可追溯到后端，前端不臆造）：
- * - StepKind      ← wcs-core  model/StepKind.java        （VEHICLE_MOVE / SIGNAL_WAIT / SIGNAL_WRITE / CONVEYOR_MOVE）
+ * - StepKind      ← wcs-core  model/StepKind.java        （VEHICLE_MOVE / SIGNAL_WAIT / SIGNAL_WRITE / CONVEYOR_MOVE / DEVICE_MOVE）
  * - VehicleClass  ← wcs-core  model/StepType.java        （LATENT 潜伏AGV / CARRY 搬运AGV）
  * - PositionState ← wcs-core  model/PositionState.java   （FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED）
- * - stepConfig    ← wcs-rule-engine SignalWaitSpec.java / SignalWriteSpec.java / ConveyorMoveSpec.java
+ * - stepConfig    ← wcs-rule-engine SignalWaitSpec.java / SignalWriteSpec.java / ConveyorMoveSpec.java / DeviceMoveSpec.java
  * - 编译产物       ← wcs-core  model/TaskStep.java        （kind × vehicleClass × stepConfig 正交）
  */
 
 /** 步骤种类：与后端 StepKind 枚举名严格一致 */
-export type StepKind = "VEHICLE_MOVE" | "SIGNAL_WAIT" | "SIGNAL_WRITE" | "CONVEYOR_MOVE";
+export type StepKind =
+  | "VEHICLE_MOVE"
+  | "SIGNAL_WAIT"
+  | "SIGNAL_WRITE"
+  | "CONVEYOR_MOVE"
+  | "DEVICE_MOVE";
 
 /** 车辆品类：与后端 StepType 枚举名严格一致 */
 export type VehicleClass = "LATENT" | "CARRY";
@@ -19,7 +24,7 @@ export type VehicleClass = "LATENT" | "CARRY";
 export type PositionState = "FREE" | "HAS_RACK" | "HAS_RACK_GOODS" | "LOCKED";
 
 /** 节点分类（面板分组 + 配色） */
-export type NodeCategory = "trigger" | "vehicle" | "signal" | "conveyor" | "logic" | "end";
+export type NodeCategory = "trigger" | "vehicle" | "signal" | "conveyor" | "device" | "logic" | "end";
 
 export interface SelectOption {
   label: string;

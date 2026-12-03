@@ -47,6 +47,11 @@ const subtitle = computed(() => {
     const done = props.data.params?.doneTag || "?";
     return `${d}：启动 ${start} → 到位 ${done}`;
   }
+  if (t === "DEVICE_MOVE") {
+    const d = props.data.params?.device || "?";
+    const cmd = props.data.params?.command || "?";
+    return `${d}：${cmd} → 等回调`;
+  }
   if (t === "TARGET_SEARCH") {
     const zone = props.data.params?.zoneType || "?";
     return `搜索 ${zone} · ${props.data.params?.expectState || "?"}`;

@@ -163,13 +163,14 @@ function effectiveStepKind(st: HistoryStep): string | null {
   return stepKind(st) || (st.stepType ? "VEHICLE_MOVE" : null);
 }
 
-/** 步骤种类文案：四种 kind 均显示中文（对齐后端 StepKind.desc）；完全无信息时才为空 */
+/** 步骤种类文案：五种 kind 均显示中文（对齐后端 StepKind.desc）；完全无信息时才为空 */
 function stepKindText(st: HistoryStep) {
   const kind = effectiveStepKind(st);
   if (kind === "VEHICLE_MOVE") return "车辆搬运";
   if (kind === "SIGNAL_WAIT") return "信号等待";
   if (kind === "SIGNAL_WRITE") return "信号写入";
   if (kind === "CONVEYOR_MOVE") return "输送线搬运";
+  if (kind === "DEVICE_MOVE") return "设备搬运";
   return kind || "";
 }
 
@@ -180,6 +181,7 @@ function stepKindClass(st: HistoryStep) {
   if (kind === "SIGNAL_WAIT") return "st-signal";
   if (kind === "SIGNAL_WRITE") return "st-plc";
   if (kind === "CONVEYOR_MOVE") return "st-conveyor";
+  if (kind === "DEVICE_MOVE") return "st-device";
   return "";
 }
 
@@ -704,6 +706,11 @@ onMounted(refresh);
   background: color-mix(in srgb, var(--primary) 14%, transparent);
   border-color: color-mix(in srgb, var(--primary) 30%, transparent);
   color: var(--primary);
+}
+.step-type.st-device {
+  background: color-mix(in srgb, var(--info) 14%, transparent);
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
+  color: var(--info);
 }
 
 .btn-mini {

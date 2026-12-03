@@ -14,7 +14,9 @@ public enum StepKind {
     /** PLC 写入：向 PLC 点位写入指令值（可选写后回读校验），写成功即完成，不占车辆 */
     SIGNAL_WRITE("信号写入"),
     /** 输送线搬运：向输送线 PLC 下发启动指令并等待"到位"信号满足，不占车辆（S3） */
-    CONVEYOR_MOVE("输送线搬运");
+    CONVEYOR_MOVE("输送线搬运"),
+    /** 设备搬运：向固定式设备（堆垛机/穿梭车/提升机）驱动下发搬运任务并等待回调完成，不占车辆（S4） */
+    DEVICE_MOVE("设备搬运");
 
     private final String desc;
 

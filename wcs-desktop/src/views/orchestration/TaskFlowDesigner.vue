@@ -39,7 +39,7 @@ const meta = reactive({ graphCode: "", strategyName: "", displayName: "", direct
 const graphParams = ref<GraphParamDef[]>([]);
 const directions = ref<{ code: string; displayName: string }[]>([]);
 const catalog = ref<NodeTypeSchema[]>(NODE_CATALOG);
-const categories = ["trigger", "vehicle", "signal", "conveyor", "logic", "end"] as const;
+const categories = ["trigger", "vehicle", "signal", "conveyor", "device", "logic", "end"] as const;
 
 function nodesOf(cat: string) {
   return catalog.value.filter((s) => s.category === cat);
@@ -790,12 +790,13 @@ function migRows(s: CompiledStep) {
 const CFG_LABEL: Record<string, string> = {
   device: "设备", tag: "点位", expect: "期望值", mode: "判定", timeout: "超时",
   onTimeout: "超时处理", fanout: "完成后广播", value: "写入值", pulseMs: "脉冲", verify: "回读校验",
+  command: "动作",
 };
 const CFG_VALUE_CN: Record<string, string> = {
   LEVEL: "电平保持", EDGE: "边沿触发", SUSPEND: "挂起待人工", FAIL: "直接失败",
 };
 
-/** 信号类步骤的参数摘要（空值直接略过） */
+/** 非车辆步骤的 stepConfig 参数摘要（信号类 / 设备搬运；空值直接略过） */
 function cfgRows(s: CompiledStep) {
   const c = s.stepConfig;
   if (!c) return [];
@@ -1573,6 +1574,7 @@ onUnmounted(() => {
   border-radius: var(--radius-sm, 6px);
 }
 .fd-step.k-signal_wait, .fd-step.k-signal_write { border-left-color: var(--warning, #d97706); }
+.fd-step.k-device_move { border-left-color: var(--info, #0284c7); }
 .fd-step-head { display: flex; align-items: baseline; gap: 7px; }
 .fd-step-no {
   flex: none; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px;

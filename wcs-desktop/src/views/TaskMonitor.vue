@@ -622,11 +622,12 @@ function fmtJson(raw: string): string {
 }
 
 /**
- * 非车辆步骤（SIGNAL_WAIT / SIGNAL_WRITE / CONVEYOR_MOVE）的"读写地址"摘要。
+ * 非车辆步骤（SIGNAL_WAIT / SIGNAL_WRITE / CONVEYOR_MOVE / DEVICE_MOVE）的"读写地址"摘要。
  * 车辆步骤的参数在 requestData/responseData，非车辆步骤全部放在 stepConfig，
  * 解析后给出人可读的 设备.点位 = 期望值 / ← 写入值，供步骤行直接展示。
  * 兼容单条件与批量格式（conditions[] / writes[]，见 SignalWaitSpec / SignalWriteSpec）；
- * CONVEYOR_MOVE 为单设备启动+到位两信号（见 ConveyorMoveSpec）。
+ * CONVEYOR_MOVE 为单设备启动+到位两信号（见 ConveyorMoveSpec）；
+ * DEVICE_MOVE 为设备实例 + 动作编码，下发报文在 requestData（见 DeviceMoveSpec）。
  */
 function stepConfigAddr(s: TaskStep): string {
   if (!s.stepConfig) return "";
@@ -658,6 +659,10 @@ function stepConfigAddr(s: TaskStep): string {
     const done = addr({ device: cfg.device, tag: cfg.doneTag });
     const pulse = Number(cfg.startPulseMs) > 0 ? `（脉冲 ${cfg.startPulseMs}ms）` : "";
     return `启动 ${start} ← ${cfg.startValue ?? "1"}${pulse}，等 ${done} = ${cfg.doneExpect ?? "1"}`;
+  }
+  if (s.kind === "DEVICE_MOVE") {
+    // 设备实例 + 动作编码；位置/回调参数在 requestData（DeviceMoveSpec）
+    return `${cfg.device || "?"}：${cfg.command || "?"} → 等回调`;
   }
   // 未来新增的非车辆 kind：兜底展示原始配置文本
   return typeof s.stepConfig === "string" ? s.stepConfig : "";
@@ -983,7 +988,9 @@ function progressPct(t: TaskPlan) {
                           ? "写入配置（设备 / 点位 / 值）"
                           : s.kind === "SIGNAL_WAIT"
                             ? "等待配置（设备 / 点位 / 期望值）"
-                            : "步骤参数"
+                            : s.kind === "DEVICE_MOVE"
+                              ? "设备配置（实例 / 动作）"
+                              : "步骤参数"
                       }}
                     </div>
                     <pre class="s-raw-json">{{ fmtJson(s.stepConfig) }}</pre>

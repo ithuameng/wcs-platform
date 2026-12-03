@@ -185,6 +185,34 @@ public final class StepBuilder {
     }
 
     /**
+     * 构建固定式设备搬运（DEVICE_MOVE）的下发请求体（JSON）。
+     *
+     * <p>与 AGV 运输任务同构：{@code batchNumber=stepId} 作为异步回调的关联键
+     * （驱动侧 {@code buildDispatchRequest} 负责映射到厂商字段，{@code parseCallback} 反向映射回来），
+     * {@code type} 为动作编码（MOVE/PICK/PUT 等，协议无关），
+     * {@code sourceCode}/{@code targetCode} 为内部库位码经 RCS 编码映射后的点位码。</p>
+     *
+     * <p>不含 robotId / robotTags —— 设备搬运无需选车，交给固定式设备执行。</p>
+     *
+     * @param stepId  步骤 ID（= batchNumber，回调关联键）
+     * @param command 动作编码（写入 type 字段）
+     * @param from    起点库位码（可空）
+     * @param to      目标库位码（可空）
+     */
+    public static String buildDeviceRequestData(String stepId, String command, String from, String to) {
+        RcsTaskDto rcsTaskDto = new RcsTaskDto();
+        rcsTaskDto.setBatchNumber(stepId);
+        rcsTaskDto.setType(command);
+        if (from != null && !from.isEmpty()) {
+            rcsTaskDto.setSourceCode(toRcsCode(from));
+        }
+        if (to != null && !to.isEmpty()) {
+            rcsTaskDto.setTargetCode(toRcsCode(to));
+        }
+        return JSONUtil.toJsonStr(rcsTaskDto);
+    }
+
+    /**
      * 校验位置的目标状态是否允许在当前位置的区域内
      */
     public static void validateZone(PositionService ps, String code, PositionState state,

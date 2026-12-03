@@ -30,7 +30,8 @@ import java.util.regex.Pattern;
  * <p>语义与前端 {@code views/orchestration/compiler.ts} 保持一致：从唯一 START 出发沿主线
  * 推进（守卫走 pass 分支）并检测环路；VEHICLE_MOVE 产出车辆搬运步骤，
  * SIGNAL_WAIT / SIGNAL_WRITE 产出不占车辆的信号步骤，CONVEYOR_MOVE 产出不占车辆的
- * 输送线搬运步骤（启动输送线 + 等待"到位"信号）。</p>
+ * 输送线搬运步骤（启动输送线 + 等待"到位"信号），DEVICE_MOVE 产出不占车辆的
+ * 固定式设备搬运步骤（向设备驱动下发任务 + 等待异步回调）。</p>
  *
  * <p>参数中的 {@code $key} 先按图级参数展开，未命中的再按运行期变量
  * （source / target / aisle / taskNo / direction）替换，仍未命中的原样保留。</p>
@@ -42,7 +43,7 @@ public final class PlanGraphCompiler {
 
     /** 会产出步骤的节点类型 */
     private static final Set<String> STEP_NODE_TYPES =
-            new HashSet<>(Arrays.asList("VEHICLE_MOVE", "SIGNAL_WAIT", "SIGNAL_WRITE", "CONVEYOR_MOVE"));
+            new HashSet<>(Arrays.asList("VEHICLE_MOVE", "SIGNAL_WAIT", "SIGNAL_WRITE", "CONVEYOR_MOVE", "DEVICE_MOVE"));
 
     /** 子流程节点类型：把另一张启用中的策略图内联到当前位置 */
     public static final String SUB_CHAIN = "SUB_CHAIN";
@@ -689,6 +690,52 @@ public final class PlanGraphCompiler {
 
             return new TaskStep(stepId, taskNo, stepNo, StepKind.CONVEYOR_MOVE, null, cfg.toString(),
                     currentPos, currentPos, null, null, null, null, null, null, null, null);
+        }
+
+        if ("DEVICE_MOVE".equals(nodeType)) {
+            String device = trimToNull(sub(p.getStr("device"), graphParams, runtimeVars));
+            String command = trimToNull(sub(p.getStr("command"), graphParams, runtimeVars));
+            boolean missing = false;
+            if (device == null) {
+                errors.add("设备搬运「" + label + "」未选择设备");
+                missing = true;
+            }
+            if (command == null) {
+                errors.add("设备搬运「" + label + "」未填写动作编码");
+                missing = true;
+            }
+            if (missing) {
+                return null;
+            }
+
+            // 起止位可选：留空回落到当前核心位（与 CONVEYOR_MOVE / SIGNAL_WAIT 口径一致），
+            // 供设备商按 command 自解析；四态字段可选，用于完成后库位状态迁移。
+            String from = trimToNull(sub(p.getStr("fromPosition"), graphParams, runtimeVars));
+            String to = trimToNull(sub(p.getStr("toPosition"), graphParams, runtimeVars));
+            String fromPos = from != null ? from : currentPos;
+            String toPos = to != null ? to : currentPos;
+
+            PositionState expectFrom = stateOf(sub(p.getStr("expectFromState"), graphParams, runtimeVars));
+            PositionState expectTo = stateOf(sub(p.getStr("expectToState"), graphParams, runtimeVars));
+            PositionState afterFrom = stateOf(sub(p.getStr("afterFromState"), graphParams, runtimeVars));
+            PositionState afterTo = stateOf(sub(p.getStr("afterToState"), graphParams, runtimeVars));
+            String aisle = trimToNull(sub(p.getStr("storageAisleCode"), graphParams, runtimeVars));
+
+            if (ps != null) {
+                StepBuilder.validateZone(ps, fromPos, afterFrom, stepNo, "afterFrom");
+                StepBuilder.validateZone(ps, toPos, afterTo, stepNo, "afterTo");
+            }
+
+            JSONObject cfg = new JSONObject();
+            cfg.set("device", device);
+            cfg.set("command", command);
+
+            // 规范下发报文：batchNumber(=stepId) 为异步回调关联键，协议差异由驱动覆写
+            String requestData = StepBuilder.buildDeviceRequestData(stepId, command, fromPos, toPos);
+
+            return new TaskStep(stepId, taskNo, stepNo, StepKind.DEVICE_MOVE, null, cfg.toString(),
+                    fromPos, toPos, expectFrom, expectTo, afterFrom, afterTo,
+                    requestData, null, null, aisle);
         }
 
         return null;

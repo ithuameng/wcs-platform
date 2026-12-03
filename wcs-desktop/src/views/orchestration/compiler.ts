@@ -456,6 +456,28 @@ function buildStep(
     return ok ? base : base;
   }
 
+  if (node.nodeType === "DEVICE_MOVE") {
+    // 与后端 PlanGraphCompiler 的 DEVICE_MOVE 分支同口径：
+    // device/command 必填；from/to 可选（留空取后端当前核心位）；
+    // 规范下发报文（batchNumber/type/sourceCode/targetCode）由后端
+    // StepBuilder.buildDeviceRequestData 派生，厂商字段映射由驱动适配。
+    const ok = need("device", "设备实例编码") && need("command", "动作编码");
+    Object.assign(base, {
+      fromPosition: sub("fromPosition"),
+      toPosition: sub("toPosition"),
+      expectFromState: stateOf(sub("expectFromState")),
+      expectToState: stateOf(sub("expectToState")),
+      afterFromState: stateOf(sub("afterFromState")),
+      afterToState: stateOf(sub("afterToState")),
+      storageAisleCode: sub("storageAisleCode"),
+      stepConfig: {
+        device: sub("device"),
+        command: sub("command"),
+      },
+    });
+    return ok ? base : base;
+  }
+
   return null;
 }
 
