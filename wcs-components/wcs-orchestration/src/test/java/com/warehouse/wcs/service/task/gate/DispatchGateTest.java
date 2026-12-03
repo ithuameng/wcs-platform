@@ -11,6 +11,7 @@ import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.position.LocationLockService;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.spi.DeviceOnlineProvider;
+import com.warehouse.wcs.spi.DispatchGuardProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,11 +53,15 @@ class DispatchGateTest {
     @Mock
     private ObjectProvider<DeviceOnlineProvider> deviceOnlineProvider;
 
+    @Mock
+    private ObjectProvider<DispatchGuardProvider> guardProvider;
+
     private DispatchGate gate;
 
     @BeforeEach
     void setUp() {
-        gate = new DispatchGate(positionService, exceptionService, locationLockService, deviceOnlineProvider);
+        gate = new DispatchGate(positionService, exceptionService, locationLockService,
+                deviceOnlineProvider, guardProvider);
         ReflectionTestUtils.setField(gate, "enabled", true);
         stubPosition(FROM, PositionState.FREE);
         stubPosition(TO, PositionState.FREE);
@@ -157,5 +162,22 @@ class DispatchGateTest {
         step.setStatus(StepStatus.DONE);
 
         assertThat(gate.check(step)).isNull();
+    }
+
+    @Test
+    @DisplayName("就绪守卫无实现 → 跳过该证，放行（缺 Bean 不阻断派单）")
+    void guardAbsentSkipsCheck() {
+        assertThat(gate.check(step(null, null))).isNull();
+    }
+
+    @Test
+    @DisplayName("就绪守卫返回原因 → 阻塞并原样展示（输送线运行中等运行期条件）")
+    void guardBlocksWithReason() {
+        DispatchGuardProvider guard = ctx -> "输送线正在运行，暂不可取货";
+        when(guardProvider.getIfAvailable()).thenReturn(guard);
+
+        String reason = gate.check(step(null, null));
+
+        assertThat(reason).isEqualTo("输送线正在运行，暂不可取货");
     }
 }

@@ -8,6 +8,8 @@ import com.warehouse.wcs.service.exception.ExceptionService;
 import com.warehouse.wcs.service.position.LocationLockService;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.spi.DeviceOnlineProvider;
+import com.warehouse.wcs.spi.DispatchGuardContext;
+import com.warehouse.wcs.spi.DispatchGuardProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -17,7 +19,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 派单门禁（P4-2/P4-3）：下发 AGV 前做五证校验，不通过则阻塞而非失败。
+ * 派单门禁（P4-2/P4-3）：下发 AGV 前做六证校验，不通过则阻塞而非失败。
  *
  * <p>为什么独立于 {@code ValidateHandler}：ValidateHandler 管的是"这一步配得对不对"
  * （位置不存在、zone 非法 → 该 FAILED，人工改配置），门禁管的是"现在能不能发"
@@ -25,13 +27,15 @@ import java.util.List;
  * 两者判错方向的代价完全不同：把可自愈的情况判成 FAILED 会白烧一次重试并落异常单，
  * 把配置错误判成 BLOCKED 会让任务永远挂着。</p>
  *
- * <p>五证：</p>
+ * <p>六证：</p>
  * <ol>
  *   <li>设备在线 —— 依赖 {@link DeviceOnlineProvider}，无实现则视为在线；</li>
  *   <li>库位无他人占用 —— 源位/目标位不得被其他任务锁住；</li>
  *   <li>库位无业务锁 —— 质检扣留/人工挂起/隔离中的库位一律不派（P4-3）；</li>
  *   <li>前置条件满足 —— 期望状态暂时不符（上游任务还没做完）也算阻塞；</li>
- *   <li>无未关闭异常单 —— 该位置还有账没平，先处置再派。</li>
+ *   <li>无未关闭异常单 —— 该位置还有账没平，先处置再派；</li>
+ *   <li>就绪守卫 —— 依赖 {@link DispatchGuardProvider}（可选 SPI），
+ *       判“现场设备现在能不能接活”（输送线运行中/接驳位有货/端部无货等），无实现则跳过。</li>
  * </ol>
  */
 @Component
@@ -43,6 +47,7 @@ public class DispatchGate {
     private final ExceptionService exceptionService;
     private final LocationLockService locationLockService;
     private final ObjectProvider<DeviceOnlineProvider> deviceOnlineProvider;
+    private final ObjectProvider<DispatchGuardProvider> guardProvider;
 
     /** 总开关：现场联调时可一键关掉门禁，回到"只按 ValidateHandler 校验"的老行为 */
     @Value("${wcs.gate.enabled:true}")
@@ -51,11 +56,13 @@ public class DispatchGate {
     public DispatchGate(PositionService positionService,
                         ExceptionService exceptionService,
                         LocationLockService locationLockService,
-                        ObjectProvider<DeviceOnlineProvider> deviceOnlineProvider) {
+                        ObjectProvider<DeviceOnlineProvider> deviceOnlineProvider,
+                        ObjectProvider<DispatchGuardProvider> guardProvider) {
         this.positionService = positionService;
         this.exceptionService = exceptionService;
         this.locationLockService = locationLockService;
         this.deviceOnlineProvider = deviceOnlineProvider;
+        this.guardProvider = guardProvider;
     }
 
     /**
@@ -119,6 +126,18 @@ public class DispatchGate {
         }
         if (exceptionService.hasOpenByPosition(to)) {
             return "目标位存在未关闭异常单: " + to;
+        }
+
+        // 证 6：项目自定义就绪守卫（可选 SPI，无实现则跳过）
+        // 承载“库位状态表达不了”的运行期条件：输送线运行中、接驳位有货、端部无货等
+        DispatchGuardProvider guard = guardProvider.getIfAvailable();
+        if (guard != null) {
+            Position fromPos = (from == null || from.isEmpty()) ? null : positionService.getPosition(from);
+            Position toPos = (to == null || to.isEmpty()) ? null : positionService.getPosition(to);
+            String guardReason = guard.check(new DispatchGuardContext(step, fromPos, toPos));
+            if (guardReason != null && !guardReason.trim().isEmpty()) {
+                return guardReason;
+            }
         }
 
         return null;
