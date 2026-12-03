@@ -1039,7 +1039,7 @@ onUnmounted(() => {
                   <span class="fd-field-label">显示名称</span>
                   <input v-model="(selectedNode.data as any).label" type="text" />
                 </div>
-                <div v-for="f in selectedSchema?.params || []" v-show="fieldVisible(f, editParams)" :key="f.key" class="fd-field">
+                <div v-for="f in selectedSchema?.params || []" v-show="f.type !== 'condition' && fieldVisible(f, editParams)" :key="f.key" class="fd-field">
                   <span class="fd-field-label">{{ f.label }}<em v-if="f.required">*</em></span>
                   <select v-if="f.type === 'select' && !plcOptionsFailed" v-model="editParams[f.key]" @change="onPlcDeviceChange(f, editParams)">
                     <option v-for="o in paramOptions(f, editParams)" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -1120,7 +1120,7 @@ onUnmounted(() => {
                   <small v-if="f.hint" class="fd-hint">{{ f.hint }}</small>
                 </div>
 
-                <div v-if="selectedSchema?.type === 'GUARD'" class="fd-cond">
+                <div v-if="selectedSchema?.type === 'GUARD' || selectedSchema?.type === 'RUNTIME_GUARD'" class="fd-cond">
                   <div class="fd-cond-head">
                     <span>满足条件</span>
                     <div class="fd-logic">
