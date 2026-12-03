@@ -117,6 +117,38 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
       }
       return null;
     };
+    /** 运行期分支专用：穿过内层并行块，找到最外层汇聚 JOIN（与后端 findOuterJoinNode 同口径） */
+    const findOuterJoinNode = (startId: string): string | null => {
+      const seen = new Set<string>();
+      let node = nodeOf(startId);
+      let lastJoin: string | null = null;
+      while (node) {
+        if (seen.has(node.nodeId)) return lastJoin;
+        seen.add(node.nodeId);
+        if (node.nodeType === "END") return lastJoin;
+        if (node.nodeType === "PARALLEL_JOIN") {
+          lastJoin = node.nodeId;
+          const outs = outEdgesOf(node.nodeId);
+          if (outs.length === 0) return lastJoin;
+          node = byId.get(outs[0].target);
+          continue;
+        }
+        if (node.nodeType === "PARALLEL_FORK") {
+          let inner: string | null = null;
+          for (const e of outEdgesOf(node.nodeId)) {
+            inner = findJoinNode(e.target);
+            if (inner) break;
+          }
+          if (!inner) return lastJoin;
+          const joinOuts = outEdgesOf(inner);
+          node = joinOuts.length ? byId.get(joinOuts[0].target) : undefined;
+          continue;
+        }
+        const nxt = nextNodeId(node);
+        node = nxt ? byId.get(nxt) : undefined;
+      }
+      return lastJoin;
+    };
 
     function compileChain(
       startId: string,
@@ -145,7 +177,7 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
           fail(`暂不支持并行分叉嵌套：节点「${cur.label}」位于另一并行块内`, cur.nodeId);
           break;
         }
-        compileFork(cur, branchNo);
+        compileFork(cur, branchNo, stopJoinId);
         return;
       }
       if (cur.nodeType === "RUNTIME_GUARD") {
@@ -255,7 +287,7 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
 
       let joinId: string | null = null;
       for (const e of [pass, failEdge]) {
-        const end = findJoinNode(e.target);
+        const end = findOuterJoinNode(e.target);
         if (!end) {
           fail(`运行期分支「${guard.label}」的分支未汇聚到并行汇聚节点(PARALLEL_JOIN)`, guard.nodeId);
           continue;
@@ -289,20 +321,24 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
       };
 
       compileChain(pass.target, branchNo, null, joinId);
-      const passEnd = steps.length;
+      const passSize = steps.length - guardMark;
       compileChain(failEdge.target, branchNo, null, joinId);
-      const branchEnd = steps.length;
+      const failSize = steps.length - guardMark - passSize;
 
-      const passStart = guardMark + 1;
-      const failStart = passEnd + 1;
+      // stepNo = 数组下标+1；守卫占 guardMark+1，pass 从 guardMark+2 起
+      const guardStepNo = guardMark + 1;
+      const passFirst = passSize > 0 ? guardStepNo + 1 : 0;
+      const passLast = passSize > 0 ? guardStepNo + passSize : -1;
+      const failFirst = failSize > 0 ? guardStepNo + passSize + 1 : 0;
+      const failLast = failSize > 0 ? guardStepNo + passSize + failSize : -1;
       guardStep.stepConfig = {
         condition: cond,
         onEvalError: str(guard.params?.onEvalError) || "FAIL",
-        trueFirstStepNo: passStart,
-        trueLastStepNo: passEnd,
-        falseFirstStepNo: failStart,
-        falseLastStepNo: branchEnd,
-        joinStepNo: branchEnd + 1,
+        trueFirstStepNo: passFirst,
+        trueLastStepNo: passLast,
+        falseFirstStepNo: failFirst,
+        falseLastStepNo: failLast,
+        joinStepNo: Math.max(passLast, failLast) + 1,
       };
       steps.splice(guardMark, 0, guardStep);
       // 插入守卫后所有步骤 stepNo 顺延 1，并回填
@@ -318,7 +354,7 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
      * 编译并行分叉块：各分支共享同一 groupId，按出边顺序编号 branchNo，
      * 随后继续编译汇聚节点之后的串行主线（主线在此处结束）。
      */
-    function compileFork(fork: GraphNodeDef, branchNo: number): void {
+    function compileFork(fork: GraphNodeDef, branchNo: number, stopJoinId: string | null): void {
       const outs = outEdgesOf(fork.nodeId);
       if (outs.length < 2) {
         fail(`并行分叉「${fork.label}」至少需要 2 条分支连线`, fork.nodeId);
@@ -354,7 +390,7 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
       if (joinOuts.length > 1) {
         warn("并行汇聚节点存在多条出边，仅取第一条连线作为主线", joinId);
       }
-      compileChain(joinOuts[0].target, branchNo, null, null);
+      compileChain(joinOuts[0].target, branchNo, null, stopJoinId);
     }
 
     compileChain(starts[0].nodeId, 0, null, null);

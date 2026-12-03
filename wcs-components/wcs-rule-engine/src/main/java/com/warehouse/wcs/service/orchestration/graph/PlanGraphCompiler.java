@@ -309,7 +309,7 @@ public final class PlanGraphCompiler {
                     ctx.errors.add("暂不支持并行分叉嵌套：节点「" + label + "」位于另一并行块内");
                     return curCursor;
                 }
-                return compileFork(cur, ctx, curCursor, branchNo);
+                return compileFork(cur, ctx, curCursor, branchNo, stopJoinId);
             } else if (RUNTIME_GUARD.equals(nodeType)) {
                 // 运行期条件分支：产出守卫步骤 + 编译两条互斥分支（不设 parallelGroup，非并行）
                 if (groupId != null) {
@@ -422,10 +422,20 @@ public final class PlanGraphCompiler {
             return cursor;
         }
 
-        String joinId = resolveJoinId(guardId, Arrays.asList(passEdge, failEdge), ctx, label);
-        if (joinId == null) {
+        // 分支内可能嵌 PARALLEL_FORK（如"信号联动出库（并行）"），其内层 JOIN 不能被误认为
+        // 运行期分支的汇聚点——沿主线穿过内层并行块，找到真正的外层汇聚 JOIN。
+        String passJoin = findOuterJoinNode(passEdge.getStr("target"), ctx);
+        String failJoin = findOuterJoinNode(failEdge.getStr("target"), ctx);
+        String joinId;
+        if (passJoin == null || failJoin == null) {
+            ctx.errors.add("运行期分支「" + label + "」的分支未汇聚到 PARALLEL_JOIN");
             return cursor;
         }
+        if (!passJoin.equals(failJoin)) {
+            ctx.errors.add("运行期分支「" + label + "」的两分支必须汇聚到同一个 PARALLEL_JOIN");
+            return cursor;
+        }
+        joinId = passJoin;
         ctx.visited.add(joinId);
 
         // 1) 守卫步骤本身（先占位，编译两分支后回填首步 stepNo）
@@ -438,16 +448,17 @@ public final class PlanGraphCompiler {
         // 2) 分别编译两条互斥分支（不设 groupId：运行期只走其一）
         int passMark = ctx.steps.size();
         String passCursor = compileChain(passEdge.getStr("target"), ctx, cursor, branchNo, null, joinId);
-        int passFirstStepNo = passMark < ctx.steps.size() ? ctx.steps.get(passMark).getStepNo() : guardStepNo + 1;
+        int passSize = ctx.steps.size() - passMark;
+        int passFirstStepNo = passSize > 0 ? ctx.steps.get(passMark).getStepNo() : 0;
+        int passLastStepNo = passSize > 0 ? ctx.steps.get(passMark + passSize - 1).getStepNo() : -1;
 
         int failMark = ctx.steps.size();
-        String failCursor = compileChain(failEdge.getStr("target"), ctx, cursor, branchNo, null, joinId);
-        int failFirstStepNo = failMark < ctx.steps.size() ? ctx.steps.get(failMark).getStepNo() : guardStepNo + 1;
+        compileChain(failEdge.getStr("target"), ctx, cursor, branchNo, null, joinId);
+        int failSize = ctx.steps.size() - failMark;
+        int failFirstStepNo = failSize > 0 ? ctx.steps.get(failMark).getStepNo() : 0;
+        int failLastStepNo = failSize > 0 ? ctx.steps.get(failMark + failSize - 1).getStepNo() : -1;
 
-        int passLastStepNo = Math.max(passFirstStepNo,
-                passMark < ctx.steps.size() ? ctx.steps.get(failMark - 1).getStepNo() : passFirstStepNo);
-        int failLastStepNo = failMark < ctx.steps.size()
-                ? ctx.steps.get(ctx.steps.size() - 1).getStepNo() : failFirstStepNo;
+        // 空分支用 first=0/last=-1 表示"空区间"，markSkipped 自然不匹配任何步骤
         cfg.set("trueFirstStepNo", passFirstStepNo);
         cfg.set("trueLastStepNo", passLastStepNo);
         cfg.set("falseFirstStepNo", failFirstStepNo);
@@ -474,7 +485,8 @@ public final class PlanGraphCompiler {
      *
      * @return 汇聚点之后主线的最终 cursor
      */
-    private static String compileFork(JSONObject forkNode, CompileCtx ctx, String cursor, int branchNo) {
+    private static String compileFork(JSONObject forkNode, CompileCtx ctx, String cursor, int branchNo,
+                                      String stopJoinId) {
         String forkId = forkNode.getStr("nodeId");
         String forkLabel = nodeLabel(forkNode);
         List<JSONObject> outs = ctx.outEdges.getOrDefault(forkId, Collections.emptyList());
@@ -513,7 +525,7 @@ public final class PlanGraphCompiler {
         if (joinOuts.size() > 1) {
             warnOnce(ctx.warnings, "并行汇聚节点存在多条出边，仅取第一条连线作为主线");
         }
-        return compileChain(joinOuts.get(0).getStr("target"), ctx, branchCursor, branchNo, null, null);
+        return compileChain(joinOuts.get(0).getStr("target"), ctx, branchCursor, branchNo, null, stopJoinId);
     }
 
     /**
@@ -568,6 +580,59 @@ public final class PlanGraphCompiler {
             }
         }
         return joinId;
+    }
+
+    /**
+     * 运行期分支专用：沿主线穿过内层并行块，找到最外层汇聚 PARALLEL_JOIN。
+     *
+     * <p>内层并行块的 JOIN 后面仍接着主线（可能再到一个外层 JOIN），因此遇 JOIN 时先看
+     * 其后继：若后继还是 JOIN 则继续前进，否则当前即目标；遇 FORK 时找到它的内层 JOIN
+     * 并从该 JOIN 之后继续。无 JOIN / 断链 / 环返回 null。</p>
+     */
+    private static String findOuterJoinNode(String startId, CompileCtx ctx) {
+        Set<String> seen = new HashSet<>();
+        JSONObject cur = ctx.nodeById.get(startId);
+        String lastJoin = null;
+        while (cur != null) {
+            String id = cur.getStr("nodeId");
+            if (!seen.add(id)) {
+                return lastJoin;
+            }
+            String type = cur.getStr("nodeType");
+            if ("END".equals(type)) {
+                return lastJoin;
+            }
+            if (PARALLEL_JOIN.equals(type)) {
+                lastJoin = id;
+                List<JSONObject> outs = ctx.outEdges.getOrDefault(id, Collections.emptyList());
+                if (outs.isEmpty()) {
+                    return lastJoin;
+                }
+                cur = ctx.nodeById.get(outs.get(0).getStr("target"));
+                continue;
+            }
+            if (PARALLEL_FORK.equals(type)) {
+                // 跳过内层并行块：找到它的 JOIN，从 JOIN 后继继续
+                List<JSONObject> forkOuts = ctx.outEdges.getOrDefault(id, Collections.emptyList());
+                String innerJoin = null;
+                for (JSONObject e : forkOuts) {
+                    String end = findJoinNode(e.getStr("target"), ctx);
+                    if (end != null) {
+                        innerJoin = end;
+                        break;
+                    }
+                }
+                if (innerJoin == null) {
+                    return lastJoin;
+                }
+                List<JSONObject> joinOuts = ctx.outEdges.getOrDefault(innerJoin, Collections.emptyList());
+                cur = joinOuts.isEmpty() ? null : ctx.nodeById.get(joinOuts.get(0).getStr("target"));
+                continue;
+            }
+            String next = nextNodeId(cur, ctx);
+            cur = next == null ? null : ctx.nodeById.get(next);
+        }
+        return lastJoin;
     }
 
     /** 沿分支主线前进，返回首个 PARALLEL_JOIN 节点ID；遇到 END / 断链 / 环 / 嵌套分叉时返回 null */
