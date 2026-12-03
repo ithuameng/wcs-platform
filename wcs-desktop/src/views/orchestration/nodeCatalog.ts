@@ -480,7 +480,7 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
     displayName: "运行期分支",
     category: "logic",
     icon: GitFork,
-    desc: "任务执行时按实时条件择一分支继续（检测 NG 走异常处置、OK 走主线），需汇聚到并行汇聚节点",
+    desc: "任务执行时按实时条件择一分支继续（检测 NG 走异常处置、OK 走主线），条件可读 PLC 信号点位，需汇聚到并行汇聚节点",
     emitsStep: true,
     stepKind: "RUNTIME_GUARD",
     tone: "var(--info)",
@@ -649,6 +649,54 @@ const OPS_WITH_VALUE = ["eq", "ne", "in"];
 const OPS_FLAG = ["isTrue", "isFalse"];
 const OPS_TEXT = ["eq", "ne", "in", "notEmpty", "isEmpty"];
 
+// ===== 运行期信号条件字段（RUNTIME_GUARD 专用） =====
+// 字段值形如 signals['设备码.tag']，由后端 GuardVars.signals 承载点位快照；
+// 仅执行到该步时读取一次（快照判定，不等待），需"等信号到位"时前置 SIGNAL_WAIT。
+// 比较口径与 SIGNAL_WAIT 一致：PLC 布尔 true/false 归一为 1/0。
+
+/** 信号字段前缀 */
+export const SIGNAL_FIELD_PREFIX = "signals['";
+/** 信号字段后缀 */
+export const SIGNAL_FIELD_SUFFIX = "']";
+/** 条件字段下拉中的信号哨兵值（选中后转为 signals['设备码.tag']） */
+export const SIGNAL_FIELD_SENTINEL = "__signal__";
+/** 信号字段支持的运算符（信号值为字符串，故不含 isTrue/isFalse） */
+export const SIGNAL_FIELD_OPS = OPS_TEXT;
+
+export function isSignalField(field: string | undefined): boolean {
+  return (
+    !!field &&
+    field.startsWith(SIGNAL_FIELD_PREFIX) &&
+    field.endsWith(SIGNAL_FIELD_SUFFIX)
+  );
+}
+
+/** 拆分 signals['设备码.tag'] → { device, tag }（按首个 . 切分，与后端解析一致） */
+export function splitSignalField(field: string): { device: string; tag: string } {
+  if (!isSignalField(field)) return { device: "", tag: "" };
+  const key = field.slice(
+    SIGNAL_FIELD_PREFIX.length,
+    field.length - SIGNAL_FIELD_SUFFIX.length,
+  );
+  const dot = key.indexOf(".");
+  if (dot <= 0) return { device: key, tag: "" };
+  return { device: key.slice(0, dot), tag: key.slice(dot + 1) };
+}
+
+/** 拼装 signals['设备码.tag']；编辑中的半成品（缺设备/点位）亦可生成 */
+export function buildSignalField(device: string, tag: string): string {
+  const d = (device ?? "").trim();
+  const t = (tag ?? "").trim();
+  return `${SIGNAL_FIELD_PREFIX}${d}${t ? "." + t : ""}${SIGNAL_FIELD_SUFFIX}`;
+}
+
+/** signals['设备码.tag'] → 人话（画布副标题 / 条件摘要共用） */
+export function describeSignalField(field: string): string {
+  const { device, tag } = splitSignalField(field);
+  if (!device && !tag) return "信号点位";
+  return `信号 ${device}${tag ? "." + tag : ""}`;
+}
+
 export const CONDITION_FIELDS: ConditionFieldOption[] = [
   {
     value: "direction",
@@ -691,6 +739,12 @@ export const CONDITION_FIELDS: ConditionFieldOption[] = [
   { value: "hasTargetCode", label: "任务已指定目标位", ops: OPS_FLAG },
   { value: "storageAisleCode", label: "仓储位巷道编码", ops: OPS_TEXT },
   { value: "taskType", label: "任务类型", ops: OPS_TEXT, hint: "如 MOVE / CARRY_RACK" },
+  {
+    value: SIGNAL_FIELD_SENTINEL,
+    label: "PLC 信号点位（运行期读取）",
+    ops: SIGNAL_FIELD_OPS,
+    hint: "选中后填写设备编码 + 点位 tag，运行时读取其当前值；布尔 true 等同 1",
+  },
 ];
 
 export function getConditionField(field: string): ConditionFieldOption | undefined {
@@ -706,7 +760,9 @@ export function describeCondition(cond: ConditionGroup | undefined): string {
   if (!cond || !cond.rows || cond.rows.length === 0) return "未配置条件";
   return cond.rows
     .map((r) => {
-      const f = getConditionField(r.field)?.label ?? r.field;
+      const f = isSignalField(r.field)
+        ? describeSignalField(r.field)
+        : getConditionField(r.field)?.label ?? r.field;
       const op = getOpLabel(r.op);
       if (VALUELESS_OPS.includes(r.op)) return `${f} ${op}`;
       return `${f} ${op} ${r.value || "?"}`;

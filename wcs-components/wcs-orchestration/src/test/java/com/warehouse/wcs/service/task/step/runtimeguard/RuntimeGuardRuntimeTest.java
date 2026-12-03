@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.task.step.runtimeguard;
 
+import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.warehouse.wcs.model.StepKind;
@@ -10,6 +11,7 @@ import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.task.TaskPlanStore;
 import com.warehouse.wcs.service.task.step.StepCompletionGateway;
 import com.warehouse.wcs.service.task.step.StepContext;
+import com.warehouse.wcs.service.task.step.signal.PlcSignalBridge;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.beans.factory.ObjectProvider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,17 +41,23 @@ class RuntimeGuardRuntimeTest {
     private PositionService positionService;
     @Mock
     private StepCompletionGateway gateway;
+    @Mock
+    private PlcSignalBridge signalBridge;
+    @Mock
+    private ObjectProvider<PlcSignalBridge> signalBridgeProvider;
 
     private RuntimeGuardRuntime runtime;
     private TaskPlan plan;
 
     @BeforeEach
     void setUp() {
-        runtime = new RuntimeGuardRuntime(taskPlanStore, positionService);
+        runtime = new RuntimeGuardRuntime(taskPlanStore, positionService, signalBridgeProvider);
         plan = new TaskPlan("T-RG");
         plan.setTaskType("入库");
         plan.setToCode("RACK-01");
         when(taskPlanStore.getPlan("T-RG")).thenReturn(plan);
+        when(signalBridgeProvider.getIfAvailable()).thenReturn(signalBridge);
+        when(signalBridge.isAvailable()).thenReturn(true);
     }
 
     private TaskStep guardStep(String conditionExpression, String onEvalError) {
@@ -56,6 +65,11 @@ class RuntimeGuardRuntimeTest {
         if (conditionExpression != null) {
             condition.set("expression", conditionExpression);
         }
+        return guardStep(condition, onEvalError);
+    }
+
+    /** 结构化 rows 条件的守卫步骤 */
+    private TaskStep guardStep(JSONObject condition, String onEvalError) {
         JSONObject cfg = new JSONObject();
         cfg.set("condition", condition);
         cfg.set("onEvalError", onEvalError);
@@ -69,12 +83,29 @@ class RuntimeGuardRuntimeTest {
     }
 
     private void fillPlan() {
+        fillPlan(guardStep("hasTargetCode == true", "FAIL"));
+    }
+
+    private void fillPlan(TaskStep guard) {
         // stepNo 1=守卫, 2~3=pass 分支, 4~5=fail 分支, 6=汇聚后
-        plan.addStep(guardStep("hasTargetCode == true", "FAIL"));
+        plan.addStep(guard);
         for (int i = 2; i <= 6; i++) {
             plan.addStep(new TaskStep("STEP_" + i, "T-RG", i, StepKind.SIGNAL_WRITE, null, "{}",
                     null, null, null, null, null, null, null, null, null, null));
         }
+    }
+
+    private static JSONObject signalRowsCond() {
+        JSONObject row = new JSONObject();
+        row.set("field", "signals['gate.ng']");
+        row.set("op", "eq");
+        row.set("value", "1");
+        JSONArray rows = new JSONArray();
+        rows.add(row);
+        JSONObject cond = new JSONObject();
+        cond.set("logic", "AND");
+        cond.set("rows", rows);
+        return cond;
     }
 
     @Test
@@ -136,6 +167,54 @@ class RuntimeGuardRuntimeTest {
         assertThat(step(2).getStatus()).isEqualTo(StepStatus.SKIPPED);
         assertThat(step(4).getStatus()).isEqualTo(StepStatus.PENDING);
         verify(gateway).complete(any(TaskStep.class));
+    }
+
+    @Test
+    @DisplayName("信号条件（表达式）：PLC 布尔 true 归一为 1 → 命中 pass 分支")
+    void matchedBySignalExpression() {
+        fillPlan();
+        when(signalBridge.readSignal("gate", "ng")).thenReturn("true");
+        runtime.start(new StepContext(guardStep("signals['gate.ng'] == '1'", "FAIL"), gateway));
+
+        verify(signalBridge).readSignal("gate", "ng");
+        assertThat(step(2).getStatus()).isEqualTo(StepStatus.PENDING);
+        assertThat(step(4).getStatus()).isEqualTo(StepStatus.SKIPPED);
+    }
+
+    @Test
+    @DisplayName("信号条件（结构化 rows）：读取点位值并分流")
+    void matchedBySignalRows() {
+        fillPlan(guardStep(signalRowsCond(), "FAIL"));
+        when(signalBridge.readSignal("gate", "ng")).thenReturn("1");
+        runtime.start(new StepContext(guardStep(signalRowsCond(), "FAIL"), gateway));
+
+        verify(signalBridge).readSignal("gate", "ng");
+        assertThat(step(4).getStatus()).isEqualTo(StepStatus.SKIPPED);
+        assertThat(step(2).getStatus()).isEqualTo(StepStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("信号条件：点位值为 0 → 走 fail 分支")
+    void unmatchedBySignal() {
+        fillPlan();
+        when(signalBridge.readSignal("gate", "ng")).thenReturn("0");
+        runtime.start(new StepContext(guardStep("signals['gate.ng'] == '1'", "FAIL"), gateway));
+
+        assertThat(step(2).getStatus()).isEqualTo(StepStatus.SKIPPED);
+        assertThat(step(4).getStatus()).isEqualTo(StepStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("PLC 桥接不可用：信号取值为 null，按不满足走 fail 分支且不报错")
+    void signalBridgeUnavailable() {
+        fillPlan();
+        when(signalBridgeProvider.getIfAvailable()).thenReturn(null);
+        runtime.start(new StepContext(guardStep("signals['gate.ng'] == '1'", "FAIL"), gateway));
+
+        assertThat(step(2).getStatus()).isEqualTo(StepStatus.SKIPPED);
+        assertThat(step(4).getStatus()).isEqualTo(StepStatus.PENDING);
+        verify(gateway).complete(any(TaskStep.class));
+        verify(gateway, never()).failStep(any(), anyString());
     }
 
     @Test

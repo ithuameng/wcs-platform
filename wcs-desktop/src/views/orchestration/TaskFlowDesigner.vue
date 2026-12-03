@@ -15,7 +15,7 @@ import "@vue-flow/minimap/dist/style.css";
 import FlowNodeCard from "./FlowNodeCard.vue";
 import { toast } from "@/composables/useToast";
 import type { NodeTypeSchema, SelectOption, ConditionGroup, ConditionRow, EdgeSemantic, GraphParamDef, PlanGraphDefinition, CompiledStep, SearchRule, SignalConditionRow, SignalWriteRow } from "@/types/flow";
-import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, SEARCH_ALGO_OPTIONS, SEARCH_ALGO_NEEDS_AISLE, SEARCH_ALGO_NEEDS_ROW, SEARCH_ALGO_ROLE, SEARCH_ROLE_OPTIONS, getConditionField, getNodeType, createDefaultParams, createSearchRule, createSignalCondition, createSignalWrite, mergeNodeTypes } from "./nodeCatalog";
+import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, SEARCH_ALGO_OPTIONS, SEARCH_ALGO_NEEDS_AISLE, SEARCH_ALGO_NEEDS_ROW, SEARCH_ALGO_ROLE, SEARCH_ROLE_OPTIONS, getConditionField, getNodeType, createDefaultParams, createSearchRule, createSignalCondition, createSignalWrite, mergeNodeTypes, SIGNAL_FIELD_SENTINEL, SIGNAL_FIELD_OPS, isSignalField, splitSignalField, buildSignalField, describeSignalField } from "./nodeCatalog";
 import { compileGraph, autoLayout } from "./compiler";
 import { createEmptyGraph, cloneGraph } from "./graphUtils";
 import { listGraphs, saveGraph, deleteGraph, setGraphEnabled, fetchNodeTypes, readDraft, writeDraft, clearDraft, parseElGraph, renderElText, fetchElSample, type GraphSummary } from "@/api/orchestration";
@@ -674,6 +674,8 @@ const condRows = computed<ConditionRow[]>(() => {
 const condLogic = computed(() => (editParams.value.condition?.logic as "AND" | "OR") ?? "AND");
 function setCondLogic(v: "AND" | "OR") { ensureCond().logic = v; }
 function addCondRow() { ensureCond().rows.push({ field: "direction", op: "eq", value: "" }); }
+/** 追加一条 PLC 信号条件（运行期读取点位当前值分流） */
+function addSignalCondRow() { ensureCond().rows.push({ field: buildSignalField("", ""), op: "eq", value: "1" }); }
 function removeCondRow(i: number) { ensureCond().rows.splice(i, 1); }
 function onCondFieldChange(row: ConditionRow) {
   const f = getConditionField(row.field);
@@ -681,22 +683,48 @@ function onCondFieldChange(row: ConditionRow) {
   row.value = "";
 }
 function onFieldChangeEvent(row: ConditionRow, ev: Event) {
-  row.field = (ev.target as HTMLSelectElement).value;
+  const value = (ev.target as HTMLSelectElement).value;
+  if (value === SIGNAL_FIELD_SENTINEL) {
+    row.field = buildSignalField("", "");
+    row.op = "eq";
+    row.value = "1";
+    return;
+  }
+  row.field = value;
   onCondFieldChange(row);
 }
+/** 信号行：设备变更（下拉 change / 文本 input 共用） */
+function onSignalDeviceChange(row: ConditionRow, ev: Event) {
+  const device = (ev.target as HTMLInputElement | HTMLSelectElement).value;
+  row.field = buildSignalField(device, splitSignalField(row.field).tag);
+}
+/** 信号行：点位变更（下拉 change / 文本 input 共用） */
+function onSignalTagChange(row: ConditionRow, ev: Event) {
+  const tag = (ev.target as HTMLInputElement | HTMLSelectElement).value;
+  row.field = buildSignalField(splitSignalField(row.field).device, tag);
+}
 function condOps(row: ConditionRow): SelectOption[] {
-  const f = getConditionField(row.field) as any;
+  const f: any = isSignalField(row.field) ? { ops: SIGNAL_FIELD_OPS } : getConditionField(row.field);
   return CONDITION_OPS.filter((o) => !f || f.ops.includes(o.value));
 }
 function condValueOptions(row: ConditionRow): SelectOption[] | undefined {
   return (getConditionField(row.field) as any)?.options;
 }
+/** 条件字段下拉：PLC 信号点位仅运行期分支可用（编排期守卫无信号变量） */
+const condFieldOptions = computed<SelectOption[]>(() =>
+  selectedSchema.value?.type === "RUNTIME_GUARD"
+    ? CONDITION_FIELDS
+    : CONDITION_FIELDS.filter((f) => f.value !== SIGNAL_FIELD_SENTINEL),
+);
 function isValueless(op: string) { return VALUELESS_OPS.includes(op); }
+const hasSignalCond = computed(() => condRows.value.some((r) => isSignalField(r.field)));
 function condText(row: ConditionRow) {
-  const f = getConditionField(row.field);
+  const label = isSignalField(row.field)
+    ? describeSignalField(row.field)
+    : getConditionField(row.field)?.label ?? row.field;
   const op = CONDITION_OPS.find((o) => o.value === row.op)?.label ?? row.op;
   const val = isValueless(row.op) ? "" : `「${row.value ?? ""}」`;
-  return `${f?.label ?? row.field} ${op}${val}`;
+  return `${label} ${op}${val}`;
 }
 
 /* ---- 资源搜索：规则链编辑 ---- */
@@ -1128,9 +1156,19 @@ onUnmounted(() => {
                       <button :class="{ on: condLogic === 'OR' }" @click="setCondLogic('OR')">任一满足</button>
                     </div>
                   </div>
-                  <div v-for="(row, i) in condRows" :key="i" class="fd-cond-row">
-                    <select :value="row.field" @change="onFieldChangeEvent(row, $event)">
-                      <option v-for="c in CONDITION_FIELDS" :key="c.value" :value="c.value">{{ c.label }}</option>
+                  <div v-for="(row, i) in condRows" :key="i" class="fd-cond-row" :class="{ 'fd-cond-signal': isSignalField(row.field) }">
+                    <template v-if="isSignalField(row.field)">
+                      <select v-if="!plcOptionsFailed" :value="splitSignalField(row.field).device" @change="onSignalDeviceChange(row, $event)">
+                        <option v-for="o in plcDeviceOptions(splitSignalField(row.field).device)" :key="o.value" :value="o.value">{{ o.label }}</option>
+                      </select>
+                      <input v-else :value="splitSignalField(row.field).device" type="text" placeholder="PLC 设备编码" @input="onSignalDeviceChange(row, $event)" />
+                      <select v-if="!plcOptionsFailed" :value="splitSignalField(row.field).tag" @change="onSignalTagChange(row, $event)">
+                        <option v-for="o in plcVariableOptions(splitSignalField(row.field).device, splitSignalField(row.field).tag)" :key="o.value" :value="o.value">{{ o.label }}</option>
+                      </select>
+                      <input v-else :value="splitSignalField(row.field).tag" type="text" placeholder="点位 tag" @input="onSignalTagChange(row, $event)" />
+                    </template>
+                    <select v-else :value="row.field" @change="onFieldChangeEvent(row, $event)">
+                      <option v-for="c in condFieldOptions" :key="c.value" :value="c.value">{{ c.label }}</option>
                     </select>
                     <select v-model="row.op">
                       <option v-for="o in condOps(row)" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -1142,7 +1180,13 @@ onUnmounted(() => {
                     <input v-else-if="!isValueless(row.op)" v-model="row.value" type="text" placeholder="值" />
                     <button class="fd-icon-btn" @click="removeCondRow(i)"><Trash2 :size="13" /></button>
                   </div>
-                  <button class="fd-add" @click="addCondRow"><Plus :size="13" /> 添加条件</button>
+                  <div class="fd-cond-actions">
+                    <button class="fd-add" @click="addCondRow"><Plus :size="13" /> 添加条件</button>
+                    <button v-if="selectedSchema?.type === 'RUNTIME_GUARD'" class="fd-add" @click="addSignalCondRow"><Plus :size="13" /> 添加信号条件</button>
+                  </div>
+                  <small v-if="selectedSchema?.type === 'RUNTIME_GUARD' && hasSignalCond" class="fd-hint">
+                    信号为运行到该步时的瞬时快照；需等待信号到位请在前一节点用 SIGNAL_WAIT 先等待。
+                  </small>
                   <p class="fd-expr">
                     <code>
                       if ({{
@@ -1511,6 +1555,9 @@ onUnmounted(() => {
 .fd-logic button.on { border-color: var(--primary); color: var(--primary); background: var(--primary-soft, rgba(59,130,246,.1)); }
 .fd-cond-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 5px; margin-bottom: 6px; align-items: center; }
 .fd-cond-row select, .fd-cond-row input { padding: 5px 6px; font-size: 11.5px; }
+/* 信号条件行多一列（设备 + 点位） */
+.fd-cond-row.fd-cond-signal { grid-template-columns: 1.1fr 1.1fr 1fr 1fr auto; }
+.fd-cond-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .fd-add {
   display: inline-flex; align-items: center; gap: 5px; align-self: flex-start;
   padding: 5px 9px; font-size: 11.5px; cursor: pointer;
