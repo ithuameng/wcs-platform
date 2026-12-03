@@ -21,7 +21,9 @@ public enum StepStatus {
     FAILED("执行失败"),
     /** 已补偿：失败后货物已通过反向搬运营救到落点（原货位/异常区），事务已闭环 */
     COMPENSATED("已补偿"),
-    CANCELLED("已取消");
+    CANCELLED("已取消"),
+    /** 已跳过：运行期分支未选中该步骤，未产生任何物理动作，不参与推进等待（S5） */
+    SKIPPED("已跳过");
 
     private final String desc;
 
@@ -90,7 +92,7 @@ public enum StepStatus {
      * 因此它不会自行流转回 PENDING/EXECUTING。</p>
      */
     public boolean isTerminal() {
-        return this == DONE || this == FAILED || this == COMPENSATED || this == CANCELLED;
+        return this == DONE || this == FAILED || this == COMPENSATED || this == CANCELLED || this == SKIPPED;
     }
 
     /**

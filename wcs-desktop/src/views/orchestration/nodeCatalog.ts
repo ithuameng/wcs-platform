@@ -476,6 +476,30 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
     ],
   },
   {
+    type: "RUNTIME_GUARD",
+    displayName: "运行期分支",
+    category: "logic",
+    icon: GitFork,
+    desc: "任务执行时按实时条件择一分支继续（检测 NG 走异常处置、OK 走主线），需汇聚到并行汇聚节点",
+    emitsStep: true,
+    stepKind: "RUNTIME_GUARD",
+    tone: "var(--info)",
+    params: [
+      { key: "condition", label: "条件表达式", type: "condition" },
+      {
+        key: "onEvalError",
+        label: "求值异常时",
+        type: "select",
+        defaultValue: "FAIL",
+        options: [
+          { label: "FAIL · 判定步骤失败", value: "FAIL" },
+          { label: "FALSE · 按不满足分支继续", value: "FALSE" },
+        ],
+        hint: "表达式语法/求值出错时的兜底策略",
+      },
+    ],
+  },
+  {
     type: "TARGET_SEARCH",
     displayName: "资源搜索",
     category: "logic",

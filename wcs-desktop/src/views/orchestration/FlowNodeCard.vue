@@ -21,11 +21,11 @@ const schema = computed(() => getNodeType(props.data.nodeType));
 const tone = computed(() => schema.value?.tone ?? "var(--text-muted)");
 const hasTarget = computed(() => props.data.nodeType !== "START");
 const hasSource = computed(() => props.data.nodeType !== "END");
-const isGuard = computed(() => props.data.nodeType === "GUARD");
+const isGuard = computed(() => props.data.nodeType === "GUARD" || props.data.nodeType === "RUNTIME_GUARD");
 
 const subtitle = computed(() => {
   const t = props.data.nodeType;
-  if (t === "GUARD") return describeCondition(props.data.params?.condition);
+  if (t === "GUARD" || t === "RUNTIME_GUARD") return describeCondition(props.data.params?.condition);
   if (t === "VEHICLE_MOVE") {
     const from = props.data.params?.fromPosition || "?";
     const to = props.data.params?.toPosition || "?";

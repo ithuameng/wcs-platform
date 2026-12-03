@@ -699,6 +699,20 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
     }
 
     /**
+     * 步骤被运行期分支跳过时调用（S5：仅持久化，不通知 WMS、不改计划状态）。
+     * 跳过步骤未产生任何物理动作，对外不应出现失败/完成状态。
+     */
+    public void onStepSkipped(TaskStep step) {
+        try {
+            updateStepInDb(step);
+            log.info("步骤持久化(SKIPPED): stepId={}, taskNo={} #{}",
+                    step.getStepId(), step.getTaskNo(), step.getStepNo());
+        } catch (Exception e) {
+            log.error("步骤持久化失败(SKIPPED): stepId={}, taskNo={}", step.getStepId(), step.getTaskNo(), e);
+        }
+    }
+
+    /**
      * 步骤挂起时调用（status=SUSPENDED）。
      *
      * <p>与看门狗的超时挂起同一语义：不失败、不取消、不回传 WMS——

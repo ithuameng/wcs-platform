@@ -171,6 +171,7 @@ function stepKindText(st: HistoryStep) {
   if (kind === "SIGNAL_WRITE") return "信号写入";
   if (kind === "CONVEYOR_MOVE") return "输送线搬运";
   if (kind === "DEVICE_MOVE") return "设备搬运";
+  if (kind === "RUNTIME_GUARD") return "运行期分支";
   return kind || "";
 }
 
@@ -182,6 +183,7 @@ function stepKindClass(st: HistoryStep) {
   if (kind === "SIGNAL_WRITE") return "st-plc";
   if (kind === "CONVEYOR_MOVE") return "st-conveyor";
   if (kind === "DEVICE_MOVE") return "st-device";
+  if (kind === "RUNTIME_GUARD") return "st-device";
   return "";
 }
 

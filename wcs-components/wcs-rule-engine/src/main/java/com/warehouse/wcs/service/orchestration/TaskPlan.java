@@ -71,6 +71,29 @@ public class TaskPlan {
         return currentStepIndex.get() < steps.size();
     }
 
+    // ==================== 运行期分支跳过（S5） ====================
+
+    /**
+     * 把一段 stepNo 区间内的步骤标记为跳过（调用方负责持久化）。
+     *
+     * @return 实际标记的步骤数
+     */
+    public int markSkipped(int fromStepNo, int toStepNo) {
+        int count = 0;
+        for (TaskStep s : steps) {
+            if (s.getStepNo() < fromStepNo || s.getStepNo() > toStepNo) {
+                continue;
+            }
+            if (s.getStatus() != StepStatus.PENDING) {
+                continue;
+            }
+            s.setStatus(StepStatus.SKIPPED);
+            s.setFailReason("运行期分支未选中，已跳过");
+            count++;
+        }
+        return count;
+    }
+
     // ==================== 并行汇聚支持 ====================
 
     /** 步骤状态是否已达终态（DONE/FAILED/CANCELLED/COMPENSATED，均不再自行流转） */
@@ -86,7 +109,8 @@ public class TaskPlan {
     public static boolean isSettled(StepStatus status) {
         return status == StepStatus.DONE
                 || status == StepStatus.CANCELLED
-                || status == StepStatus.COMPENSATED;
+                || status == StepStatus.COMPENSATED
+                || status == StepStatus.SKIPPED; // 运行期分支跳过的步骤同样视为妥善落定（S5）
     }
 
     /** 并行组内是否全部成员已妥善落定（组不存在时返回 true） */
@@ -121,6 +145,13 @@ public class TaskPlan {
      */
     public List<TaskStep> getReadySteps() {
         int idx = currentStepIndex.get();
+        // 运行期分支跳过的步骤不再投递；指针连续跨过 SKIPPED 段（S5）
+        while (idx < steps.size() && steps.get(idx).getStatus() == StepStatus.SKIPPED) {
+            idx++;
+        }
+        if (idx < steps.size()) {
+            currentStepIndex.set(idx);
+        }
         if (idx >= steps.size()) {
             return Collections.emptyList();
         }

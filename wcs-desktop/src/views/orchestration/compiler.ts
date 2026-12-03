@@ -148,11 +148,20 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
         compileFork(cur, branchNo);
         return;
       }
+      if (cur.nodeType === "RUNTIME_GUARD") {
+        if (groupId !== null) {
+          fail(`运行期分支「${cur.label}」暂不支持位于并行块内`, cur.nodeId);
+          break;
+        }
+        compileRuntimeGuard(cur, branchNo);
+        return;
+      }
 
       if (schema.emitsStep) {
         const built = buildStep(cur, graph, diagnostics, vars);
         if (built) {
-          stepNo += 1;
+          // 以 steps.length 为权威：运行期分支会在插入守卫后整体重排 stepNo
+          stepNo = steps.length + 1;
           const step: CompiledStep = { ...built, stepNo };
           if (groupId !== null) {
             step.parallelGroup = groupId;
@@ -226,6 +235,83 @@ export function compileGraph(graph: PlanGraphDefinition): CompileResult {
       }
       cur = next;
     }
+    }
+
+    /**
+     * 编译运行期条件分支块（S5）：守卫产出真实步骤，pass/fail 两分支互斥编译，
+     * 必须汇聚到同一 PARALLEL_JOIN；守卫步骤的 stepConfig 记录两分支入口 stepNo。
+     */
+    function compileRuntimeGuard(guard: GraphNodeDef, branchNo: number): void {
+      const cond = guard.params?.condition;
+      if (!cond || (!Array.isArray(cond.rows) && !cond.expression)) {
+        fail(`运行期分支「${guard.label}」未配置条件`, guard.nodeId);
+      }
+      const outs = outEdgesOf(guard.nodeId);
+      const pass = outs.find((e: GraphEdgeDef) => e.on === "pass");
+      const failEdge = outs.find((e: GraphEdgeDef) => e.on === "fail");
+      if (!pass) fail(`运行期分支「${guard.label}」缺少「条件满足」分支连线`, guard.nodeId);
+      if (!failEdge) fail(`运行期分支「${guard.label}」缺少「条件不满足」分支连线`, guard.nodeId);
+      if (!pass || !failEdge) return;
+
+      let joinId: string | null = null;
+      for (const e of [pass, failEdge]) {
+        const end = findJoinNode(e.target);
+        if (!end) {
+          fail(`运行期分支「${guard.label}」的分支未汇聚到并行汇聚节点(PARALLEL_JOIN)`, guard.nodeId);
+          continue;
+        }
+        if (joinId === null) joinId = end;
+        else if (joinId !== end) {
+          fail(`运行期分支「${guard.label}」的两分支必须汇聚到同一个并行汇聚节点`, guard.nodeId);
+        }
+      }
+      if (!joinId) return;
+      visited.add(joinId);
+
+      // 守卫步骤占位（stepNo 在分支编译后回填，插入 steps 头部保持顺序）
+      const guardMark = steps.length;
+      const guardStep: CompiledStep = {
+        stepNo: 0,
+        nodeId: guard.nodeId,
+        label: guard.label,
+        kind: "RUNTIME_GUARD",
+        vehicleClass: null,
+        fromPosition: null,
+        toPosition: null,
+        expectFromState: null,
+        expectToState: null,
+        afterFromState: null,
+        afterToState: null,
+        storageAisleCode: null,
+        stepConfig: { condition: cond, onEvalError: str(guard.params?.onEvalError) || "FAIL" },
+        parallelGroup: null,
+        branchNo: 0,
+      };
+
+      compileChain(pass.target, branchNo, null, joinId);
+      const passEnd = steps.length;
+      compileChain(failEdge.target, branchNo, null, joinId);
+      const branchEnd = steps.length;
+
+      const passStart = guardMark + 1;
+      const failStart = passEnd + 1;
+      guardStep.stepConfig = {
+        condition: cond,
+        onEvalError: str(guard.params?.onEvalError) || "FAIL",
+        trueFirstStepNo: passStart,
+        trueLastStepNo: passEnd,
+        falseFirstStepNo: failStart,
+        falseLastStepNo: branchEnd,
+        joinStepNo: branchEnd + 1,
+      };
+      steps.splice(guardMark, 0, guardStep);
+      // 插入守卫后所有步骤 stepNo 顺延 1，并回填
+      steps.forEach((s, i) => { s.stepNo = i + 1; });
+      visited.add(guard.nodeId);
+
+      const joinOuts = outEdgesOf(joinId);
+      if (joinOuts.length === 0) return;
+      compileChain(joinOuts[0].target, branchNo, null, null);
     }
 
     /**
@@ -452,6 +538,15 @@ function buildStep(
       timeout: sub("timeout"),
       onTimeout: str(p.onTimeout) || "SUSPEND",
       fanout: p.fanout === true,
+    };
+    return ok ? base : base;
+  }
+
+  if (node.nodeType === "RUNTIME_GUARD") {
+    const ok = !!p.condition && (Array.isArray(p.condition.rows) || !!p.condition.expression);
+    base.stepConfig = {
+      condition: p.condition ?? { logic: "AND", rows: [] },
+      onEvalError: str(p.onEvalError) || "FAIL",
     };
     return ok ? base : base;
   }

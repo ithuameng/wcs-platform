@@ -15,7 +15,8 @@ export type StepKind =
   | "SIGNAL_WAIT"
   | "SIGNAL_WRITE"
   | "CONVEYOR_MOVE"
-  | "DEVICE_MOVE";
+  | "DEVICE_MOVE"
+  | "RUNTIME_GUARD";
 
 /** 车辆品类：与后端 StepType 枚举名严格一致 */
 export type VehicleClass = "LATENT" | "CARRY";

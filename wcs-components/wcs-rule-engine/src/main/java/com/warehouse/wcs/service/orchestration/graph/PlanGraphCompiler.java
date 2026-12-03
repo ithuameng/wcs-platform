@@ -43,7 +43,11 @@ public final class PlanGraphCompiler {
 
     /** 会产出步骤的节点类型 */
     private static final Set<String> STEP_NODE_TYPES =
-            new HashSet<>(Arrays.asList("VEHICLE_MOVE", "SIGNAL_WAIT", "SIGNAL_WRITE", "CONVEYOR_MOVE", "DEVICE_MOVE"));
+            new HashSet<>(Arrays.asList("VEHICLE_MOVE", "SIGNAL_WAIT", "SIGNAL_WRITE", "CONVEYOR_MOVE",
+                    "DEVICE_MOVE", "RUNTIME_GUARD"));
+
+    /** 运行期条件分支节点类型：执行时按实时上下文求值，两分支互斥、汇聚到 PARALLEL_JOIN */
+    public static final String RUNTIME_GUARD = "RUNTIME_GUARD";
 
     /** 子流程节点类型：把另一张启用中的策略图内联到当前位置 */
     public static final String SUB_CHAIN = "SUB_CHAIN";
@@ -306,6 +310,13 @@ public final class PlanGraphCompiler {
                     return curCursor;
                 }
                 return compileFork(cur, ctx, curCursor, branchNo);
+            } else if (RUNTIME_GUARD.equals(nodeType)) {
+                // 运行期条件分支：产出守卫步骤 + 编译两条互斥分支（不设 parallelGroup，非并行）
+                if (groupId != null) {
+                    ctx.errors.add("运行期分支「" + label + "」暂不支持位于并行块内");
+                    return curCursor;
+                }
+                return compileRuntimeGuard(cur, ctx, curCursor, branchNo);
             } else if (STEP_NODE_TYPES.contains(nodeType)) {
                 ctx.stepNo[0]++;
                 TaskStep step = buildStep(nodeType, params, ctx.graphParams, ctx.vars,
@@ -365,6 +376,96 @@ public final class PlanGraphCompiler {
             }
         }
         return curCursor;
+    }
+
+    /**
+     * 编译运行期条件分支块（S5）：产出 RUNTIME_GUARD 守卫步骤，随后把 pass / fail 两条分支
+     * 各自编译为互斥步骤链（<b>不设 parallelGroup</b>——它们不会同时执行），
+     * 最后接回汇聚节点之后的串行主线。
+     *
+     * <p>与并行分叉共用 {@link #resolveJoinId} 的汇聚校验：两分支必须汇聚到同一个 PARALLEL_JOIN。
+     * 守卫步骤的 stepConfig 记录两条分支的首步 stepNo 与汇聚步 stepNo，运行期据此跳过未选中分支。</p>
+     *
+     * @return 汇聚点之后主线的最终 cursor
+     */
+    private static String compileRuntimeGuard(JSONObject guardNode, CompileCtx ctx, String cursor, int branchNo) {
+        String guardId = guardNode.getStr("nodeId");
+        String label = nodeLabel(guardNode);
+        JSONObject params = guardNode.getJSONObject("params");
+        if (params == null) {
+            params = new JSONObject();
+        }
+        JSONObject condition = params.getJSONObject("condition");
+        JSONArray rows = condition == null ? null : condition.getJSONArray("rows");
+        String expression = condition == null ? null : condition.getStr("expression");
+        if ((rows == null || rows.isEmpty()) && (expression == null || expression.trim().isEmpty())) {
+            ctx.errors.add("运行期分支「" + label + "」未配置条件");
+        }
+
+        List<JSONObject> outs = ctx.outEdges.getOrDefault(guardId, Collections.emptyList());
+        JSONObject passEdge = null;
+        JSONObject failEdge = null;
+        for (JSONObject e : outs) {
+            if ("pass".equals(e.getStr("on"))) {
+                passEdge = e;
+            } else if ("fail".equals(e.getStr("on"))) {
+                failEdge = e;
+            }
+        }
+        if (passEdge == null) {
+            ctx.errors.add("运行期分支「" + label + "」缺少「条件满足」分支连线");
+        }
+        if (failEdge == null) {
+            ctx.errors.add("运行期分支「" + label + "」缺少「条件不满足」分支连线");
+        }
+        if (passEdge == null || failEdge == null) {
+            return cursor;
+        }
+
+        String joinId = resolveJoinId(guardId, Arrays.asList(passEdge, failEdge), ctx, label);
+        if (joinId == null) {
+            return cursor;
+        }
+        ctx.visited.add(joinId);
+
+        // 1) 守卫步骤本身（先占位，编译两分支后回填首步 stepNo）
+        ctx.stepNo[0]++;
+        int guardStepNo = ctx.stepNo[0];
+        JSONObject cfg = new JSONObject();
+        cfg.set("condition", condition == null ? new JSONObject() : condition);
+        cfg.set("onEvalError", defaultIfBlank(params.getStr("onEvalError"), "FAIL"));
+
+        // 2) 分别编译两条互斥分支（不设 groupId：运行期只走其一）
+        int passMark = ctx.steps.size();
+        String passCursor = compileChain(passEdge.getStr("target"), ctx, cursor, branchNo, null, joinId);
+        int passFirstStepNo = passMark < ctx.steps.size() ? ctx.steps.get(passMark).getStepNo() : guardStepNo + 1;
+
+        int failMark = ctx.steps.size();
+        String failCursor = compileChain(failEdge.getStr("target"), ctx, cursor, branchNo, null, joinId);
+        int failFirstStepNo = failMark < ctx.steps.size() ? ctx.steps.get(failMark).getStepNo() : guardStepNo + 1;
+
+        int passLastStepNo = Math.max(passFirstStepNo,
+                passMark < ctx.steps.size() ? ctx.steps.get(failMark - 1).getStepNo() : passFirstStepNo);
+        int failLastStepNo = failMark < ctx.steps.size()
+                ? ctx.steps.get(ctx.steps.size() - 1).getStepNo() : failFirstStepNo;
+        cfg.set("trueFirstStepNo", passFirstStepNo);
+        cfg.set("trueLastStepNo", passLastStepNo);
+        cfg.set("falseFirstStepNo", failFirstStepNo);
+        cfg.set("falseLastStepNo", failLastStepNo);
+        cfg.set("joinStepNo", Math.max(passLastStepNo, failLastStepNo) + 1);
+
+        TaskStep guardStep = new TaskStep(StepBuilder.generateStepId(), ctx.taskNo, guardStepNo,
+                StepKind.RUNTIME_GUARD, null, cfg.toString(),
+                cursor, cursor, null, null, null, null, null, null, null, null);
+        ctx.steps.add(passMark, guardStep); // 插到两分支之前，保持 stepNo 升序
+        ctx.visited.add(guardId);
+
+        // 3) 接回汇聚后的主线
+        List<JSONObject> joinOuts = ctx.outEdges.getOrDefault(joinId, Collections.emptyList());
+        if (joinOuts.isEmpty()) {
+            return passCursor;
+        }
+        return compileChain(joinOuts.get(0).getStr("target"), ctx, passCursor, branchNo, null, null);
     }
 
     /**

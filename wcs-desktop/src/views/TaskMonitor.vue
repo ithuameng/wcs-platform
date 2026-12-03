@@ -297,7 +297,8 @@ function isTaskActive(t: TaskPlan): boolean {
   if (t.steps.length === 0) return true;
   const anyCancelled = t.steps.some((s) => s.status === "CANCELLED");
   if (anyCancelled) return false;
-  const allDone = t.steps.every((s) => s.status === "DONE");
+  // SKIPPED（运行期分支未选中）不产生物理动作，与 DONE 一样视为已收尾
+  const allDone = t.steps.every((s) => s.status === "DONE" || s.status === "SKIPPED");
   if (allDone) return false;
   // 有已补偿步骤且不再存在需要人工/系统处理的环节（无 FAILED/EXECUTING/SUSPENDED/PENDING/BLOCKED）
   // → 视为已收尾（补偿是终态，任务不会再推进）
@@ -598,6 +599,8 @@ function statusBadge(s: string) {
     case "COMPENSATED":
       return "badge-warning";
     case "CANCELLED":
+      return "badge-muted";
+    case "SKIPPED":
       return "badge-muted";
     default:
       return "badge-muted";
