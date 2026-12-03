@@ -167,6 +167,7 @@ public class ZoneTypeController {
         // 补充所有已知大类
         categories.add("BUFFER");
         categories.add("DOCK");
+        categories.add("CONVEYOR");
         categories.add("STORAGE");
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);

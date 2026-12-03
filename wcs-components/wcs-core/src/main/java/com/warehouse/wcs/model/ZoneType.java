@@ -10,7 +10,7 @@ import java.util.Set;
  * 替代原先散落在各处的硬编码 String（"BUFFER"/"DOCK"/"STORAGE"），
  * 并将"该区域允许哪些位置状态"作为枚举属性内聚，实现 zone-aware 校验。
  *
- * 五区域语义差异：
+ * 区域语义差异：
  * ┌───────────────────────┬───────────────────────────────────────────┐
  * │ 区域                   │ 允许状态                                   │
  * ├───────────────────────┼───────────────────────────────────────────┤
@@ -18,8 +18,10 @@ import java.util.Set;
  * │ OUTBOUND_BUFFER        │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ OUTBOUND_RACK_BUFFER   │ HAS_RACK / HAS_RACK_GOODS / LOCKED          │
  * │ DOCK                   │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
+ * │ CONVEYOR               │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ STORAGE                │ FREE / HAS_RACK_GOODS / LOCKED            │
  * │                        │ （HAS_RACK 永久禁止 — 存储区无纯空架概念）   │
+ * │ ABNORMAL_AREA          │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * └───────────────────────┴───────────────────────────────────────────┘
  */
 public enum ZoneType {
@@ -56,6 +58,22 @@ public enum ZoneType {
      * 也可能落带托盘货物（HAS_RACK_GOODS），因此四种状态全部允许。</p>
      */
     ABNORMAL_AREA("ABNORMAL_AREA", "异常区",
+            EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
+                       PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
+
+    /**
+     * 输送线区 — 输送线/提升机等非车辆搬运段上的库位点。
+     *
+     * <p>与缓存区/接驳位同属"非存储"区域：不参与上架选位，只作为搬运路径上的中继落点
+     * （入：车辆→输送线→外形检测→末端接驳位；出：堆垛机→输送线→车辆接驳位）。</p>
+     *
+     * <p>输送线"此刻能不能收/能不能取"属于运行期设备条件，由设备就绪证
+     * （{@code DispatchGuardProvider}）判断，不在本枚举内表达——枚举只管库位状态合法性。</p>
+     *
+     * <p>四种状态全部允许：输送线上的点位在装卸/检测过程中会短暂经历各种状态，
+     * 口径过严只会让状态更新被静默拒绝，现场难以排查。</p>
+     */
+    CONVEYOR("CONVEYOR", "输送线区",
             EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
                        PositionState.HAS_RACK_GOODS, PositionState.LOCKED));
 

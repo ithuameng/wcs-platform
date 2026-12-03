@@ -2277,7 +2277,7 @@ CREATE TABLE `t_zone_type`  (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `zone_code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '区域编码，如 INBOUND_BUFFER / LINE_SIDE_BUFFER',
   `zone_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '区域显示名称',
-  `zone_category` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '区域大类: BUFFER(缓存区) / DOCK(接驳位) / STORAGE(存储区)',
+  `zone_category` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '区域大类: BUFFER(缓存区) / DOCK(接驳位) / CONVEYOR(输送线) / STORAGE(存储区)',
   `allowed_states` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'FREE,HAS_RACK,HAS_RACK_GOODS,LOCKED' COMMENT '允许的状态列表(逗号分隔)',
   `sort_order` int(11) NULL DEFAULT 0 COMMENT '排序权重',
   `enabled` tinyint(1) NULL DEFAULT 1 COMMENT '是否启用',
@@ -2287,7 +2287,7 @@ CREATE TABLE `t_zone_type`  (
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_zone_code`(`zone_code`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 7 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '库位区域类型配置表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 8 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '库位区域类型配置表' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_zone_type
@@ -2298,6 +2298,7 @@ INSERT INTO `t_zone_type` VALUES (3, 'DOCK', '接驳位', 'DOCK', 'FREE,HAS_RACK
 INSERT INTO `t_zone_type` VALUES (4, 'STORAGE', '存储区', 'STORAGE', 'FREE,HAS_RACK_GOODS,LOCKED', 5, 1, '2026-06-21 13:23:49', '2026-07-05 12:32:40', NULL, NULL);
 INSERT INTO `t_zone_type` VALUES (5, 'OUTBOUND_RACK_BUFFER', '出库空架缓存区', 'BUFFER', 'HAS_RACK,HAS_RACK_GOODS,LOCKED', 3, 1, '2026-07-05 12:32:40', '2026-07-05 12:32:40', NULL, NULL);
 INSERT INTO `t_zone_type` VALUES (6, 'ABNORMAL_AREA', '异常区', 'BUFFER', 'FREE,HAS_RACK,HAS_RACK_GOODS,LOCKED', 9, 1, '2026-11-16 10:00:00', '2026-11-16 10:00:00', NULL, NULL);
+INSERT INTO `t_zone_type` VALUES (7, 'CONVEYOR', '输送线区', 'CONVEYOR', 'FREE,HAS_RACK,HAS_RACK_GOODS,LOCKED', 6, 1, '2026-12-03 10:00:00', '2026-12-03 10:00:00', NULL, NULL);
 
 -- ----------------------------
 -- Function structure for currval

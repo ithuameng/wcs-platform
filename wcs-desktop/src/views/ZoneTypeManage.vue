@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from "vue";
-import { Plus, Edit, Trash2, PackageSearch, Layers, ArrowUpDown, CheckCircle2, XCircle, RotateCcw, RefreshCw, Search } from "lucide-vue-next";
+import { Plus, Edit, Trash2, PackageSearch, Layers, ArrowUpDown, ArrowRightLeft, CheckCircle2, XCircle, RotateCcw, RefreshCw, Search } from "lucide-vue-next";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Drawer from "@/components/Drawer.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -37,14 +37,16 @@ const stats = computed(() => {
   const buf = list.value.filter((z) => z.zoneCategory === "BUFFER").length;
   const dock = list.value.filter((z) => z.zoneCategory === "DOCK").length;
   const sto = list.value.filter((z) => z.zoneCategory === "STORAGE").length;
+  const conv = list.value.filter((z) => z.zoneCategory === "CONVEYOR").length;
   const on = list.value.filter((z) => z.enabled !== false).length;
   const off = total - on;
-  return { total, buf, dock, sto, on, off };
+  return { total, buf, dock, sto, conv, on, off };
 });
 
 const categoryIcon = (cat: string) => ({
   BUFFER: Layers,
   DOCK: ArrowUpDown,
+  CONVEYOR: ArrowRightLeft,
   STORAGE: PackageSearch,
 }[cat] || Layers);
 
@@ -157,7 +159,7 @@ function stTagClass(st: string) {
   return { FREE: "st-free", HAS_RACK: "st-rack", HAS_RACK_GOODS: "st-goods", LOCKED: "st-locked" }[st] || "";
 }
 function catLabel(c: string) {
-  return { BUFFER: "缓存区", DOCK: "接驳位", STORAGE: "存储区" }[c] || c;
+  return { BUFFER: "缓存区", DOCK: "接驳位", CONVEYOR: "输送线", STORAGE: "存储区" }[c] || c;
 }
 
 onMounted(fetchList);
@@ -199,6 +201,14 @@ onMounted(fetchList);
         >
           <span class="num">{{ stats.sto }}</span>
           <span class="lbl">存储区</span>
+        </button>
+        <button
+          class="stat s-conveyor"
+          :class="{ on: categoryFilter === 'CONVEYOR' }"
+          @click="toggleCategory('CONVEYOR')"
+        >
+          <span class="num">{{ stats.conv }}</span>
+          <span class="lbl">输送线</span>
         </button>
         <div class="stat plain">
           <span class="num">{{ stats.on }}</span>
@@ -457,6 +467,7 @@ onMounted(fetchList);
 }
 .stat.s-buffer .num { color: var(--warning); }
 .stat.s-dock .num { color: #6366f1; }
+.stat.s-conveyor .num { color: #0ea5e9; }
 .stat.s-storage .num { color: #8b5cf6; }
 
 .filters {
@@ -602,6 +613,12 @@ onMounted(fetchList);
   border-color: color-mix(in srgb, var(--success) 30%, transparent);
   color: var(--success);
 }
+.cat-conveyor {
+  background: color-mix(in srgb, #0ea5e9 12%, transparent);
+  border-color: color-mix(in srgb, #0ea5e9 30%, transparent);
+  color: #0284c7;
+}
+[data-theme="dark"] .cat-conveyor { color: #38bdf8; }
 
 /* 允许状态标签 — 同一套 Linear 语义色，随主题自动变化 */
 .st-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }

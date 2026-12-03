@@ -87,6 +87,7 @@ export const ZONE_OPTIONS: { code: string; label: string }[] = [
   { code: "INBOUND_BUFFER", label: "入库缓存区" },
   { code: "OUTBOUND_BUFFER", label: "出库缓存区" },
   { code: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
+  { code: "CONVEYOR", label: "输送线区" },
   { code: "DOCK", label: "接驳区" },
   { code: "ABNORMAL_AREA", label: "异常区" },
   { code: "STORAGE", label: "存储区" },
@@ -107,7 +108,7 @@ export interface ZoneTypeRecord {
 
 export const POSITION_STATE_OPTIONS: PositionState[] = ["FREE", "HAS_RACK", "HAS_RACK_GOODS", "LOCKED"];
 
-export const ZONE_CATEGORY_OPTIONS = ["BUFFER", "DOCK", "STORAGE"];
+export const ZONE_CATEGORY_OPTIONS = ["BUFFER", "DOCK", "CONVEYOR", "STORAGE"];
 
 /** 新增/编辑库位表单（提交时映射到后端字段名） */
 export interface LocationForm {

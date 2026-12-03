@@ -295,6 +295,7 @@ const ZONES = computed(() => {
         { code: "INBOUND_BUFFER", label: "入库缓存区" },
         { code: "OUTBOUND_BUFFER", label: "出库缓存区" },
         { code: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
+        { code: "CONVEYOR", label: "输送线区" },
         { code: "DOCK", label: "接驳区" },
         { code: "STORAGE", label: "存储区" },
       ];
@@ -1143,6 +1144,7 @@ const ZONE_BORDER: Record<string, string> = {
   OUTBOUND_RACK_BUFFER: "var(--info)",
   DOCK: "var(--accent)",
   ABNORMAL_AREA: "var(--danger)", // 异常区：danger 红，警示语义与其他库区区分
+  CONVEYOR: "#0ea5e9", // 输送线区：天蓝，与缓存/接驳/异常区的绿-琥珀-紫-靛-红都能一眼分开
 };
 const ZONE_BORDER_COLORS = ["var(--success)", "var(--warning)", "var(--info)", "var(--accent)", "#ec4899", "#14b8a6"];
 function zoneBorder(p: Position): string | undefined {
@@ -1548,6 +1550,10 @@ onBeforeUnmount(() => {
               <span class="lg">
                 <i class="sw zone-bd-sample orb" />
                 出库空架缓存区
+              </span>
+              <span class="lg">
+                <i class="sw zone-bd-sample conveyor" />
+                输送线区
               </span>
               <span class="lg">
                 <i class="sw zone-bd-sample dock" />
@@ -3488,6 +3494,7 @@ onBeforeUnmount(() => {
 .zone-bd-sample.inbound { border-color: var(--success); }
 .zone-bd-sample.outbound { border-color: var(--warning); }
 .zone-bd-sample.orb { border-color: var(--info); }
+.zone-bd-sample.conveyor { border-color: #0ea5e9; }
 .zone-bd-sample.dock { border-color: var(--accent); }
 .zone-bd-sample.abnormal { border-color: var(--danger); }
 .grid-empty {
