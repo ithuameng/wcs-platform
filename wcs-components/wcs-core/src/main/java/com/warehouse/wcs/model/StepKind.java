@@ -12,7 +12,9 @@ public enum StepKind {
     /** 信号等待：等待外部信号（PLC 点位等）满足期望值后完成，不占车辆（S3） */
     SIGNAL_WAIT("信号等待"),
     /** PLC 写入：向 PLC 点位写入指令值（可选写后回读校验），写成功即完成，不占车辆 */
-    SIGNAL_WRITE("信号写入");
+    SIGNAL_WRITE("信号写入"),
+    /** 输送线搬运：向输送线 PLC 下发启动指令并等待"到位"信号满足，不占车辆（S3） */
+    CONVEYOR_MOVE("输送线搬运");
 
     private final String desc;
 

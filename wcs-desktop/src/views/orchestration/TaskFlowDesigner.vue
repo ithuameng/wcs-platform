@@ -39,7 +39,7 @@ const meta = reactive({ graphCode: "", strategyName: "", displayName: "", direct
 const graphParams = ref<GraphParamDef[]>([]);
 const directions = ref<{ code: string; displayName: string }[]>([]);
 const catalog = ref<NodeTypeSchema[]>(NODE_CATALOG);
-const categories = ["trigger", "vehicle", "signal", "logic", "end"] as const;
+const categories = ["trigger", "vehicle", "signal", "conveyor", "logic", "end"] as const;
 
 function nodesOf(cat: string) {
   return catalog.value.filter((s) => s.category === cat);

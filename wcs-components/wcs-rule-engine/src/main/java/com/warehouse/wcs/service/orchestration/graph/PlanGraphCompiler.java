@@ -29,7 +29,8 @@ import java.util.regex.Pattern;
  *
  * <p>语义与前端 {@code views/orchestration/compiler.ts} 保持一致：从唯一 START 出发沿主线
  * 推进（守卫走 pass 分支）并检测环路；VEHICLE_MOVE 产出车辆搬运步骤，
- * SIGNAL_WAIT / SIGNAL_WRITE 产出不占车辆的信号步骤。</p>
+ * SIGNAL_WAIT / SIGNAL_WRITE 产出不占车辆的信号步骤，CONVEYOR_MOVE 产出不占车辆的
+ * 输送线搬运步骤（启动输送线 + 等待"到位"信号）。</p>
  *
  * <p>参数中的 {@code $key} 先按图级参数展开，未命中的再按运行期变量
  * （source / target / aisle / taskNo / direction）替换，仍未命中的原样保留。</p>
@@ -41,7 +42,7 @@ public final class PlanGraphCompiler {
 
     /** 会产出步骤的节点类型 */
     private static final Set<String> STEP_NODE_TYPES =
-            new HashSet<>(Arrays.asList("VEHICLE_MOVE", "SIGNAL_WAIT", "SIGNAL_WRITE"));
+            new HashSet<>(Arrays.asList("VEHICLE_MOVE", "SIGNAL_WAIT", "SIGNAL_WRITE", "CONVEYOR_MOVE"));
 
     /** 子流程节点类型：把另一张启用中的策略图内联到当前位置 */
     public static final String SUB_CHAIN = "SUB_CHAIN";
@@ -644,6 +645,49 @@ public final class PlanGraphCompiler {
             cfg.set("verify", Boolean.TRUE.equals(p.getBool("verify")));
 
             return new TaskStep(stepId, taskNo, stepNo, StepKind.SIGNAL_WRITE, null, cfg.toString(),
+                    currentPos, currentPos, null, null, null, null, null, null, null, null);
+        }
+
+        if ("CONVEYOR_MOVE".equals(nodeType)) {
+            String device = trimToNull(sub(p.getStr("device"), graphParams, runtimeVars));
+            String startTag = trimToNull(sub(p.getStr("startTag"), graphParams, runtimeVars));
+            String doneTag = trimToNull(sub(p.getStr("doneTag"), graphParams, runtimeVars));
+            String timeout = trimToNull(sub(p.getStr("timeout"), graphParams, runtimeVars));
+            boolean missing = false;
+            if (device == null) {
+                errors.add("输送线搬运「" + label + "」未选择输送线 PLC 设备");
+                missing = true;
+            }
+            if (startTag == null) {
+                errors.add("输送线搬运「" + label + "」未填写启动点位");
+                missing = true;
+            }
+            if (doneTag == null) {
+                errors.add("输送线搬运「" + label + "」未填写到位点位");
+                missing = true;
+            }
+            if (timeout == null) {
+                errors.add("输送线搬运「" + label + "」未填写超时时长");
+                missing = true;
+            }
+            if (missing) {
+                return null;
+            }
+
+            JSONObject cfg = new JSONObject();
+            cfg.set("device", device);
+            cfg.set("startTag", startTag);
+            cfg.set("startValue", defaultIfBlank(
+                    trimToNull(sub(p.getStr("startValue"), graphParams, runtimeVars)), "1"));
+            cfg.set("startPulseMs", intOf(p.get("startPulseMs")));
+            cfg.set("doneTag", doneTag);
+            cfg.set("doneExpect", defaultIfBlank(
+                    trimToNull(sub(p.getStr("doneExpect"), graphParams, runtimeVars)), "1"));
+            cfg.set("timeout", timeout);
+            cfg.set("onTimeout", defaultIfBlank(p.getStr("onTimeout"), "SUSPEND"));
+            cfg.set("fanout", Boolean.TRUE.equals(p.getBool("fanout")));
+
+            return new TaskStep(stepId, taskNo, stepNo, StepKind.CONVEYOR_MOVE, null, cfg.toString(),
                     currentPos, currentPos, null, null, null, null, null, null, null, null);
         }
 

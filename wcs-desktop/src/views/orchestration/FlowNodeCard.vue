@@ -41,6 +41,12 @@ const subtitle = computed(() => {
     const tag = props.data.params?.tag || "?";
     return `${d}.${tag} ← ${props.data.params?.value ?? "?"}`;
   }
+  if (t === "CONVEYOR_MOVE") {
+    const d = props.data.params?.device || "?";
+    const start = props.data.params?.startTag || "?";
+    const done = props.data.params?.doneTag || "?";
+    return `${d}：启动 ${start} → 到位 ${done}`;
+  }
   if (t === "TARGET_SEARCH") {
     const zone = props.data.params?.zoneType || "?";
     return `搜索 ${zone} · ${props.data.params?.expectState || "?"}`;

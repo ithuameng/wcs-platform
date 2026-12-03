@@ -432,6 +432,30 @@ function buildStep(
     return base;
   }
 
+  if (node.nodeType === "CONVEYOR_MOVE") {
+    // 与后端 PlanGraphCompiler 的 CONVEYOR_MOVE 分支同口径：
+    // device/startTag/doneTag/timeout 必填，startValue/doneExpect 缺省 "1"，
+    // 到位等待由后端委托 SignalWaitManager（单信号 LEVEL，重启安全）。
+    const ok =
+      need("device", "输送线 PLC 设备") &&
+      need("startTag", "启动点位") &&
+      need("doneTag", "到位点位") &&
+      need("timeout", "到位超时时长");
+    const pulse = Number(p.startPulseMs);
+    base.stepConfig = {
+      device: sub("device"),
+      startTag: sub("startTag"),
+      startValue: str(sub("startValue")) || "1",
+      startPulseMs: Number.isFinite(pulse) && pulse > 0 ? pulse : null,
+      doneTag: sub("doneTag"),
+      doneExpect: str(sub("doneExpect")) || "1",
+      timeout: sub("timeout"),
+      onTimeout: str(p.onTimeout) || "SUSPEND",
+      fanout: p.fanout === true,
+    };
+    return ok ? base : base;
+  }
+
   return null;
 }
 

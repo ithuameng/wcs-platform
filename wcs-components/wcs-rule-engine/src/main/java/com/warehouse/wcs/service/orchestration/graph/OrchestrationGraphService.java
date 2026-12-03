@@ -304,7 +304,8 @@ public class OrchestrationGraphService {
                 continue;
             }
             String type = ((JSONObject) o).getStr("nodeType");
-            if ("VEHICLE_MOVE".equals(type) || "SIGNAL_WAIT".equals(type) || "SIGNAL_WRITE".equals(type)) {
+            if ("VEHICLE_MOVE".equals(type) || "SIGNAL_WAIT".equals(type) || "SIGNAL_WRITE".equals(type)
+                    || "CONVEYOR_MOVE".equals(type)) {
                 count++;
             }
         }
