@@ -139,6 +139,19 @@ class RuntimeGuardRuntimeTest {
     }
 
     @Test
+    @DisplayName("forceComplete（异常中心人工放行）：重新求值择一分支，不会双分支都执行")
+    void forceCompleteReevaluatesBranch() {
+        fillPlan();
+        runtime.forceComplete(new StepContext(guardStep("hasTargetCode == true", "FAIL"), gateway));
+
+        assertThat(step(2).getStatus()).isEqualTo(StepStatus.PENDING);
+        assertThat(step(3).getStatus()).isEqualTo(StepStatus.PENDING);
+        assertThat(step(4).getStatus()).isEqualTo(StepStatus.SKIPPED);
+        assertThat(step(5).getStatus()).isEqualTo(StepStatus.SKIPPED);
+        verify(gateway).complete(any(TaskStep.class));
+    }
+
+    @Test
     @DisplayName("无任务计划 → failStep")
     void noPlan() {
         when(taskPlanStore.getPlan("T-RG")).thenReturn(null);

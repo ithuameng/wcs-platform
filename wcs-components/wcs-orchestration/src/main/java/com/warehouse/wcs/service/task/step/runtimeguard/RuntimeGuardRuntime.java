@@ -52,6 +52,20 @@ public class RuntimeGuardRuntime implements StepRuntime {
 
     @Override
     public void start(StepContext ctx) {
+        decideAndComplete(ctx);
+    }
+
+    /**
+     * 人工强制完成 / 异常处置入口：运行期分支必须重新求值并跳过未选中分支，
+     * 否则默认 forceComplete 会把两条互斥分支都当 PENDING 执行，造成重复动作。
+     */
+    @Override
+    public void forceComplete(StepContext ctx) {
+        log.warn("RUNTIME_GUARD 人工放行，按当前实时条件重新择一分支: stepId={}", ctx.step().getStepId());
+        decideAndComplete(ctx);
+    }
+
+    private void decideAndComplete(StepContext ctx) {
         TaskStep step = ctx.step();
         RuntimeGuardSpec spec;
         try {
