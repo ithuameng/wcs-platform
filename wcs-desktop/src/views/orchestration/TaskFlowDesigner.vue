@@ -1752,9 +1752,7 @@ onUnmounted(() => {
   background: var(--primary-soft, rgba(59,130,246,.12));
   padding: 0 6px; border-radius: 999px;
 }
-.fd-lib-ops { display: flex; align-items: center; gap: 2px; flex: none; opacity: .3; transition: opacity .15s; }
-.fd-lib-row:hover .fd-lib-ops,
-.fd-lib-row.active .fd-lib-ops { opacity: 1; }
+.fd-lib-ops { display: flex; align-items: center; gap: 2px; flex: none; }
 .fd-lib-ops .fd-lib-badge { border: none; font-family: inherit; cursor: pointer; }
 .fd-lib-ops .fd-lib-badge:disabled { opacity: .5; cursor: not-allowed; }
 .fd-lib-empty { padding: 16px 10px; margin: 0; text-align: center; color: var(--text-muted); font-size: 12px; }
