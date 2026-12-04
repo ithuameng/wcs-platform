@@ -564,14 +564,27 @@ async function removeFromLibrary(def: PlanGraphDefinition) {
 }
 async function toggleLibraryEnabled(def: GraphSummary) {
   if (togglingCode.value) return;
+  const enabling = def.enabled === false;
+  const name = def.displayName || def.graphCode;
+  const ok = await confirm({
+    title: enabling ? "确认启用" : "确认停用",
+    message: enabling
+      ? `确定要启用策略图「${name}」吗？启用后将参与任务编排。`
+      : `确定要停用策略图「${name}」吗？停用后该策略图将不再参与任务编排。`,
+    danger: !enabling,
+    confirmText: enabling ? "启用" : "停用",
+  });
+  if (!ok) return;
   togglingCode.value = def.graphCode;
+  confirmBusy.value = true;
   try {
-    await setGraphEnabled(def.graphCode, def.enabled === false);
+    await setGraphEnabled(def.graphCode, enabling);
     await refreshLibrary();
-    toast("success", def.enabled === false ? "已启用" : "已停用");
+    toast("success", enabling ? "已启用" : "已停用");
   } catch (e: any) {
     toast("error", e?.message || "操作失败");
   } finally {
+    confirmBusy.value = false;
     togglingCode.value = "";
   }
 }
@@ -1708,9 +1721,19 @@ onUnmounted(() => {
 .fd-lib-txt small { color: var(--text-muted); font-size: 11px; }
 .fd-lib-txt small em { font-style: normal; }
 .fd-lib-txt code { font-family: var(--mono, monospace); }
-.fd-lib-badge { flex: none; font-size: 10px; line-height: 1.6; padding: 0 6px; border-radius: 999px; font-weight: 500; }
-.fd-lib-badge.on { color: #16a34a; background: rgba(22, 163, 74, .14); }
-.fd-lib-badge.off { color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); }
+/* 启用 / 停用：Linear 风格纯文字状态标签（主题色，不用硬编码色值） */
+.fd-lib-badge {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  height: 22px; padding: 0 9px;
+  border: 1px solid transparent; border-radius: 999px;
+  font-family: inherit; font-size: 11px; font-weight: 500; line-height: 1;
+  white-space: nowrap; cursor: pointer;
+  transition: background .14s ease, color .14s ease;
+}
+.fd-lib-badge.on { color: var(--success); background: var(--success-soft); }
+.fd-lib-badge.on:hover { background: color-mix(in srgb, var(--success) 20%, transparent); }
+.fd-lib-badge.off { color: var(--text-muted); background: var(--surface-3, var(--surface-2)); }
+.fd-lib-badge.off:hover { color: var(--text); background: color-mix(in srgb, var(--text-muted) 18%, transparent); }
 
 /* ---------- 图库下拉快速切换 ---------- */
 .fd-lib-wrap { position: relative; display: inline-flex; }
@@ -1752,9 +1775,13 @@ onUnmounted(() => {
   background: var(--primary-soft, rgba(59,130,246,.12));
   padding: 0 6px; border-radius: 999px;
 }
-.fd-lib-ops { display: flex; align-items: center; gap: 2px; flex: none; }
-.fd-lib-ops .fd-lib-badge { border: none; font-family: inherit; cursor: pointer; }
-.fd-lib-ops .fd-lib-badge:disabled { opacity: .5; cursor: not-allowed; }
+.fd-lib-ops { display: flex; align-items: center; gap: 6px; flex: none; }
+.fd-lib-ops .fd-lib-badge:disabled { opacity: .55; cursor: progress; }
+/* 删除：幽灵图标按钮，hover 才浮出淡红底 */
+.fd-lib-ops .fd-icon-btn { width: 22px; height: 22px; border-radius: 6px; transition: background .14s ease, color .14s ease; }
+.fd-lib-ops .fd-icon-btn.danger:hover { color: var(--danger); background: var(--danger-soft); }
+.fd-lib-ops .fd-lib-badge:focus-visible,
+.fd-lib-ops .fd-icon-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .fd-lib-empty { padding: 16px 10px; margin: 0; text-align: center; color: var(--text-muted); font-size: 12px; }
 
 .fd-lib-enter-active, .fd-lib-leave-active { transition: opacity .14s ease, transform .14s ease; }
