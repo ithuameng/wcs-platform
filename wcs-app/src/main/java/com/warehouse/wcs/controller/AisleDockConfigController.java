@@ -65,7 +65,8 @@ public class AisleDockConfigController {
         Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
         for (Position pos : all.values()) {
             if (pos.getZoneType() != ZoneType.DOCK) continue;
-            String aisle = pos.getAisleCode();
+            // 无巷道的接驳位归一为空串分组键：TreeMap 不接受 null key，且前端以 "" 显示"无巷道"
+            String aisle = pos.getAisleCode() == null ? "" : pos.getAisleCode();
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("code", pos.getPositionCode());
             item.put("state", pos.getState().name());

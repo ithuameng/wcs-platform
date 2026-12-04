@@ -12,7 +12,7 @@ export interface PositionRaw {
   code: string;
   zone?: string;
   zoneDesc?: string;
-  aisle?: string;
+  aisle?: string | null;
   row?: number | null;
   column?: number | null;
   layer?: number | null;

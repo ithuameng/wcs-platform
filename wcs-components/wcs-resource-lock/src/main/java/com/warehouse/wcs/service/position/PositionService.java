@@ -1,6 +1,7 @@
 package com.warehouse.wcs.service.position;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.warehouse.wcs.entity.LocationEntity;
 import com.warehouse.wcs.entity.TaskStepEntity;
 import com.warehouse.wcs.mapper.LocationMapper;
@@ -195,9 +196,15 @@ public class PositionService implements PositionRollback {
         // preLockState 字段为 FieldStrategy.ALWAYS，写 null 同样生效（用于清除旧值）。
         entity.setPreLockState(newPos.getPreLockState() != null ? newPos.getPreLockState().name() : null);
         entity.setLockedAt(newPos.getLockedAt());
-        locationMapper.update(entity,
-                new LambdaQueryWrapper<LocationEntity>()
-                        .eq(LocationEntity::getLocationCode, code));
+        // aisleCode 为 FieldStrategy.NOT_NULL：实体置 null 时 MyBatis-Plus 会跳过该列，
+        // 导致「清空巷道（改回无巷道/地堆区）」写不进去、库里残留旧巷道。
+        // 故当新值无巷道时，用 wrapper.set 显式写 NULL。
+        LambdaUpdateWrapper<LocationEntity> uw = new LambdaUpdateWrapper<LocationEntity>()
+                .eq(LocationEntity::getLocationCode, code);
+        if (newPos.getAisleCode() == null) {
+            uw.set(LocationEntity::getAisleCode, null);
+        }
+        locationMapper.update(entity, uw);
     }
 
     public Position findFirstByZoneAndState(ZoneType zone, PositionState state) {

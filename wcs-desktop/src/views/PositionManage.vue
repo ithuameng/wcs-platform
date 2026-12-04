@@ -215,6 +215,14 @@ async function submitForm() {
 const genOpen = ref(false);
 const genPreview = ref("");
 const genCount = ref(0);
+const genAisleEnabled = ref(true);
+const genAisle = ref<string | null>(null);
+
+/** 预览里的巷道说明：按序号生成 / 固定巷道 / 无巷道（地堆区） */
+const genAisleInfo = computed(() => {
+  if (genAisleEnabled.value) return "巷道按序号自动生成";
+  return genAisle.value ? `巷道 ${genAisle.value}` : "无巷道（地堆区）";
+});
 const genForm = reactive<BatchGenerateForm>(blankGen());
 
 function blankGen(): BatchGenerateForm {
@@ -250,6 +258,8 @@ async function refreshPreview() {
   if (res.success) {
     genPreview.value = res.preview || "";
     genCount.value = res.count || 0;
+    genAisleEnabled.value = res.aisleEnabled !== false;
+    genAisle.value = res.aisle ?? null;
   }
 }
 
@@ -449,7 +459,9 @@ function openImport() {
 function downloadTemplate() {
   const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "状态", "锁定任务", "锁前状态", "托盘码"];
   const example = ["B01-01-01-01", "存储区", "01", "1", "1", "1", "空闲", "", "", ""];
-  const csv = "\uFEFF" + [headers, example].map((r) => r.join(",")).join("\n");
+  // 示例 2：巷道列留空 = 无巷道（地堆区）
+  const exampleNoAisle = ["DH-01-01-01", "存储区", "", "1", "1", "1", "空闲", "", "", ""];
+  const csv = "\uFEFF" + [headers, example, exampleNoAisle].map((r) => r.join(",")).join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -629,7 +641,7 @@ onMounted(() => {
           <tr v-for="p in paged" :key="p.code" :class="{ 'row-locked': p.locked }">
             <td class="mono">{{ p.code }}</td>
             <td>{{ p.zoneDesc }}</td>
-            <td>{{ p.aisle || "—" }}</td>
+            <td>{{ p.aisle || "无巷道" }}</td>
             <td class="num">{{ p.row ?? "—" }}</td>
             <td class="num">{{ p.col ?? "—" }}</td>
             <td class="num">{{ p.level ?? "—" }}</td>
@@ -746,7 +758,7 @@ onMounted(() => {
         <div class="row2">
           <label class="fld">
             <span>巷道编码</span>
-            <input v-model="form.aisle" class="inp" placeholder="如 A" />
+            <input v-model="form.aisle" class="inp" placeholder="如 A（留空 = 无巷道/地堆区）" />
           </label>
           <label class="fld">
             <span>状态</span>
@@ -795,7 +807,7 @@ onMounted(() => {
                 <input type="checkbox" v-model="genForm.segments.aisle.enabled" @change="refreshPreview" />
                 <span>巷道</span>
               </label>
-              <input v-model="genForm.aisleCode" class="inp" placeholder="巷道编码（如 A01）" @blur="refreshPreview" />
+              <input v-model="genForm.aisleCode" class="inp" placeholder="巷道编码（留空 = 无巷道/地堆区）" @blur="refreshPreview" />
             </div>
             <!-- 正常分段行（巷道已勾选 或 非巷道） -->
             <div v-else class="seg-row">
@@ -827,7 +839,7 @@ onMounted(() => {
         <div class="preview-box" v-if="genPreview">
           <div class="preview-label">实时预览</div>
           <code class="preview-code">{{ genPreview }}</code>
-          <div class="preview-meta">预计生成 {{ genCount }} 条</div>
+          <div class="preview-meta">预计生成 {{ genCount }} 条 · {{ genAisleInfo }}</div>
         </div>
         <div class="preview-box" v-else>
           <div class="preview-hint">点击「刷新预览」查看首条编码</div>

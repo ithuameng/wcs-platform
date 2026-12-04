@@ -81,7 +81,10 @@ public class LocationManageService {
 
         int generated = 0, skipped = 0;
         for (int a = aStart; a <= aEnd; a++) {
-            String aisleCode = gp.aisleSeg.prefix + pad(a, gp.aisleSeg.pad);
+            // 启用巷道分段：按序号生成；未启用：用固定巷道编码（可为 null = 无巷道/地堆区）
+            String aisleCode = gp.aisleSeg.enabled
+                    ? gp.aisleSeg.prefix + pad(a, gp.aisleSeg.pad)
+                    : gp.aisleCode;
             for (int r = rStart; r <= rEnd; r++) {
                 for (int c = cStart; c <= cEnd; c++) {
                     for (int l = lStart; l <= lEnd; l++) {
@@ -115,6 +118,11 @@ public class LocationManageService {
         Map<String, Object> res = ok();
         res.put("preview", preview);
         res.put("count", gp.count);
+        // aisleEnabled=false 时前端据此提示"无巷道（地堆区）"；aisle 为 null 表示无巷道
+        res.put("aisleEnabled", gp.aisleSeg.enabled);
+        res.put("aisle", gp.aisleSeg.enabled
+                ? gp.aisleSeg.prefix + pad(gp.aisleMin, gp.aisleSeg.pad)
+                : gp.aisleCode);
         res.put("message", "预计生成 " + gp.count + " 条");
         return res;
     }
@@ -134,6 +142,8 @@ public class LocationManageService {
         String separator = "";
         String globalSuffix = "";
         GenSegment aisleSeg = new GenSegment();
+        /** 巷道分段未启用时的固定巷道编码；null = 无巷道（地堆区） */
+        String aisleCode = null;
         GenSegment rowSeg = new GenSegment();
         GenSegment colSeg = new GenSegment();
         GenSegment layerSeg = new GenSegment();
@@ -150,6 +160,12 @@ public class LocationManageService {
         gp.globalPrefix = str(body.get("globalPrefix"), "");
         gp.separator = str(body.get("separator"), "");
         gp.globalSuffix = str(body.get("globalSuffix"), "");
+        // 巷道分段未启用时的固定巷道编码：显式空串/null 归一为 null（无巷道），绝不编造假巷道
+        if (body.containsKey("aisleCode")) {
+            Object ac = body.get("aisleCode");
+            String s = ac == null ? "" : ac.toString().trim();
+            gp.aisleCode = s.isEmpty() ? null : s;
+        }
 
         Map<String, Object> segments = (Map<String, Object>) body.get("segments");
         if (segments != null) {
@@ -240,7 +256,8 @@ public class LocationManageService {
         int row = intOf(body.get("rowNo"), 1);
         int col = intOf(body.get("columnNo"), 1);
         int layer = intOf(body.get("layerNo"), 1);
-        if (aisleCode.isEmpty()) aisleCode = "A" + pad(row, 2);
+        // 未填巷道即为无巷道（地堆区），不再按排号编造 "A01" 之类的假巷道
+        if (aisleCode.isEmpty()) aisleCode = null;
 
         if (positionService.getPosition(code) != null) {
             return fail("库位编码已存在: " + code);
@@ -281,8 +298,14 @@ public class LocationManageService {
         if (state == PositionState.LOCKED) {
             return fail("禁止人工把库位改为锁定状态，请使用业务锁（质检扣留 / 人工挂起 / 隔离）");
         }
-        String aisleCode = body.containsKey("aisleCode")
-                ? str(body.get("aisleCode"), existing.getAisleCode()) : existing.getAisleCode();
+        // 显式传了 aisleCode 才更新：空串统一归一为 null（清空巷道 = 无巷道/地堆区）。
+        // 注意不能用 str() 的默认值回退——它对空串会返回 existing，导致"清空巷道"落不了地
+        String aisleCode = existing.getAisleCode();
+        if (body.containsKey("aisleCode")) {
+            Object ac = body.get("aisleCode");
+            String s = ac == null ? "" : ac.toString().trim();
+            aisleCode = s.isEmpty() ? null : s;
+        }
         int row = body.containsKey("rowNo") ? intOf(body.get("rowNo"), existing.getRowNo()) : existing.getRowNo();
         int col = body.containsKey("columnNo") ? intOf(body.get("columnNo"), existing.getColumnNo()) : existing.getColumnNo();
         int layer = body.containsKey("layerNo") ? intOf(body.get("layerNo"), existing.getLayerNo()) : existing.getLayerNo();
@@ -429,6 +452,8 @@ public class LocationManageService {
             String code = cols[0].trim();
             String zoneText = cols[1].trim();
             String aisle = cols[2].trim();
+            // 巷道列留空 = 无巷道（地堆区）
+            if (aisle.isEmpty()) aisle = null;
             int row = parseInt(cols[3], 0);
             int col = parseInt(cols[4], 0);
             int layer = parseInt(cols[5], 0);

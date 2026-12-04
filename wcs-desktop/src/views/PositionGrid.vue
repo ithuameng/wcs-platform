@@ -1311,11 +1311,26 @@ const stats = computed(() => {
   return c;
 });
 
+const NO_AISLE = ""; // 无巷道的统一分组键（地堆区）
+
+/** 取库位的巷道分组键：空巷道归一为空串，让无巷道库位也能聚成一组 */
+function aisleKeyOf(p: Position): string {
+  return p.aisle || NO_AISLE;
+}
+
+/** 分组标题：真实巷道 "XX · 巷道"；无巷道固定为 "无巷道（地堆区）" */
+function aisleTitle(a: string): string {
+  return a === NO_AISLE ? "无巷道（地堆区）" : `${a} · 巷道`;
+}
+
 const aisles = computed(() => {
-  const s = new Set(
-    layerFilteredPositions.value.map((p) => p.aisle).filter(Boolean) as string[]
-  );
-  return [...s].sort();
+  const s = new Set(layerFilteredPositions.value.map(aisleKeyOf));
+  // 真实巷道按编码升序，无巷道组固定排最后
+  return [...s].sort((x, y) => {
+    if (x === NO_AISLE) return 1;
+    if (y === NO_AISLE) return -1;
+    return x.localeCompare(y);
+  });
 });
 
 // 每个巷道的渲染矩阵：有坐标的按排/列；无坐标的按编码顺序平铺
@@ -1330,7 +1345,7 @@ const aisleLayouts = computed(() => {
     }
   > = {};
   for (const a of aisles.value) {
-    const list = layerFilteredPositions.value.filter((p) => p.aisle === a);
+    const list = layerFilteredPositions.value.filter((p) => aisleKeyOf(p) === a);
     const withCoord = list.filter(
       (p) => p.row != null && p.col != null && p.row > 0 && p.col > 0
     );
@@ -1729,14 +1744,14 @@ onBeforeUnmount(() => {
           <template v-if="gr.type === 'sep'">
             <div class="aisle-sep">
               <span class="aisle-sep-line"></span>
-              <span class="aisle-sep-text">{{ gr.aisle }} · 巷道</span>
+              <span class="aisle-sep-text">{{ aisleTitle(gr.aisle) }}</span>
               <span class="aisle-sep-line"></span>
             </div>
           </template>
           <template v-else>
             <div class="row-h">
               <span class="row-num">排{{ gr.row }}</span>
-              <span class="row-aisle-tag">{{ gr.aisle }}</span>
+              <span class="row-aisle-tag">{{ gr.aisle || "无巷道" }}</span>
             </div>
             <div
               v-for="(cell, ci) in gr.cells!"
@@ -1806,7 +1821,7 @@ onBeforeUnmount(() => {
         >
           <div class="flat-card-head">
             <Boxes :size="13" />
-            <span class="flat-aisle-code">{{ a }}</span>
+            <span class="flat-aisle-code">{{ a || "无巷道" }}</span>
             <span class="flat-aisle-label">{{ zoneText(aisleLayouts[a]?.cells[0]?.zone) }}</span>
           </div>
           <div class="matrix flat">
@@ -1878,7 +1893,7 @@ onBeforeUnmount(() => {
         </label>
         <label class="fld">
           <span>巷道</span>
-          <input v-model="form.aisle" class="inp" placeholder="如 A01" />
+          <input v-model="form.aisle" class="inp" placeholder="如 A01（留空 = 无巷道/地堆区）" />
         </label>
         <div class="row3">
           <label class="fld"><span>排</span><input v-model.number="form.row" class="inp" type="number" min="1" /></label>
@@ -1910,7 +1925,7 @@ onBeforeUnmount(() => {
         </div>
         <div>
           <label>巷道</label>
-          <b>{{ selected?.aisle || "—" }}</b>
+          <b>{{ selected?.aisle || "无巷道" }}</b>
         </div>
         <div>
           <label>排 / 列 / 层</label>

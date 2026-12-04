@@ -49,7 +49,9 @@ function normalizePosition(p: PositionRaw): Position {
     code: p.code,
     zone: p.zone ?? '',
     zoneDesc: p.zoneDesc ?? p.zone ?? '',
-    aisle: p.aisle ?? (p.code?.split('-')[2] ?? ''),
+    // 后端显式返回的 aisle（含 null）一律以它为准：null/空 = 无巷道（地堆区）。
+    // 仅当后端根本没返回该字段（undefined）时，才回退按编码猜测，避免把「列」误当巷道
+    aisle: p.aisle === undefined ? (p.code?.split('-')[2] ?? '') : (p.aisle ?? ''),
     row: p.row ?? undefined,
     col: p.column ?? undefined,
     level: p.layer ?? undefined,
@@ -166,7 +168,9 @@ export function batchGenerateLocations(form: BatchGenerateForm): Promise<OpResul
 }
 
 /** 批量生成库位（实时预览） */
-export function previewGenerateLocations(form: BatchGenerateForm): Promise<OpResult & { preview?: string; count?: number }> {
+export function previewGenerateLocations(form: BatchGenerateForm): Promise<
+  OpResult & { preview?: string; count?: number; aisleEnabled?: boolean; aisle?: string | null }
+> {
   return http.post("/ops/locations/batch-generate-preview", { ...form }).then((r) => r.data);
 }
 
