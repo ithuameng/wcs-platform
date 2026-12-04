@@ -1333,6 +1333,13 @@ const aisles = computed(() => {
   });
 });
 
+/**
+ * 当前层是否存在真实巷道。
+ * 只有"无巷道/地堆区"一组时：巷道分隔带与行内巷道标签都是噪声，一律不渲染；
+ * 真实巷道与地堆区混排时才显示，用于区分两者。
+ */
+const hasRealAisle = computed(() => aisles.value.some((a) => a !== NO_AISLE));
+
 // 每个巷道的渲染矩阵：有坐标的按排/列；无坐标的按编码顺序平铺
 const aisleLayouts = computed(() => {
   const out: Record<
@@ -1410,7 +1417,8 @@ const gridRows = computed((): GridRow[] => {
       rows.push({ type: "row", aisle: a, row: r, cells });
       // 巷道分隔标记固定显示在每个巷道第 1 排之后：
       // 即使该巷道只有 1 排（如 04 巷道仅有排 1），也要显示"XX · 巷道"，避免巷道标识消失
-      if (r === 1) {
+      // 例外：整层只有"无巷道/地堆区"一组时（无真实巷道），该分隔带纯属噪声，不插
+      if (r === 1 && (a !== NO_AISLE || hasRealAisle.value)) {
         rows.push({ type: "sep", aisle: a });
         // 单排巷道在巷道标记下方补一个空"排 2"：
         // 与多排巷道"排 1(空) → 巷道标记 → 排 2"的展示形态对称，排号仍然连续可见
@@ -1751,7 +1759,7 @@ onBeforeUnmount(() => {
           <template v-else>
             <div class="row-h">
               <span class="row-num">排{{ gr.row }}</span>
-              <span class="row-aisle-tag">{{ gr.aisle || "无巷道" }}</span>
+              <span v-if="hasRealAisle" class="row-aisle-tag">{{ gr.aisle || "无巷道" }}</span>
             </div>
             <div
               v-for="(cell, ci) in gr.cells!"
@@ -1821,7 +1829,7 @@ onBeforeUnmount(() => {
         >
           <div class="flat-card-head">
             <Boxes :size="13" />
-            <span class="flat-aisle-code">{{ a || "无巷道" }}</span>
+            <span v-if="a || hasRealAisle" class="flat-aisle-code">{{ a || "无巷道" }}</span>
             <span class="flat-aisle-label">{{ zoneText(aisleLayouts[a]?.cells[0]?.zone) }}</span>
           </div>
           <div class="matrix flat">
