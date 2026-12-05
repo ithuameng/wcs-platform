@@ -1026,6 +1026,17 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         }
     }
 
+    /**
+     * 外部补偿下发入口（P3-2 链式取消补偿）：供 {@code CompensationService} 的链取消补偿
+     * 复用内部独立补偿队列与回调收口机制。
+     *
+     * <p>{@code compStep} 为独立构造的补偿步骤（不进 plan 推进链），
+     * {@code originStep} 用于补偿收口记账（送达后置 COMPENSATED 并落库）。</p>
+     */
+    public void dispatchExternalCompensation(TaskStep compStep, TaskStep originStep) {
+        dispatchCompensation(compStep, originStep);
+    }
+
     /** 补偿结果收口（status 语义与 RCS 一致：4=完成，5/6=失败） */
     private void onCompensationCallback(TaskStep compStep, TaskStep originStep,
                                         Integer status, String failMsg) {

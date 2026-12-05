@@ -222,6 +222,12 @@ export interface TaskStep {
   parallelGroup?: string | null;
   /** 分支序号（0 起）；仅并行组内有效 */
   branchNo?: number;
+  /** 任务链编号（LIFO 倒库链）；普通任务为 null */
+  chainNo?: string | null;
+  /** 链内步骤序号（1 起）；普通任务为 null */
+  seqNo?: number | null;
+  /** 步骤业务角色：REHANDLE_OUT / TARGET_MOVE / REHANDLE_BACK / INBOUND / MOVE；普通任务为 null */
+  stepRole?: string | null;
   /** 补偿运行视图：该步骤正在执行反向搬运时非 null（补偿步骤不落库，仅经此暴露） */
   compensation?: {
     compStepId: string;
@@ -236,6 +242,8 @@ export interface TaskPlan {
   taskNo: string;
   taskType: string;
   source: string | null;
+  /** 任务链编号（LIFO 倒库链）；普通任务为 null */
+  chainNo?: string | null;
   fromCode?: string | null;
   toCode?: string | null;
   totalSteps: number;

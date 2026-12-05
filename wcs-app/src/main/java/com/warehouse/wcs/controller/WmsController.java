@@ -172,6 +172,55 @@ public class WmsController {
                 parseMaxHeight(body.get("maxHeight")), DEFAULT_PRIORITY, TaskSource.WMS));
     }
 
+    // ==================== LIFO 倒库链任务接口（P2） ====================
+
+    /**
+     * LIFO 出库：WMS 只传最终动作，WCS 自动拆解倒库链。
+     *
+     * <pre>
+     * { "taskNo": "...", "fromCode": "地堆栈位", "toCode": "发货位" }
+     * </pre>
+     *
+     * 响应额外携带 chainNo / totalSteps（倒库链步骤总数）。
+     */
+    @PostMapping("/tasks/lifo/outbound")
+    public Map<String, Object> lifoOutboundTask(@RequestBody Map<String, String> body) {
+        String taskNo   = require(body, "taskNo");
+        String fromCode = toInternal(require(body, "fromCode"));
+        String toCode   = toInternal(require(body, "toCode"));
+        return externalize(wmsTaskService.processLifoTask("LIFO_OUTBOUND", taskNo, fromCode, toCode));
+    }
+
+    /**
+     * LIFO 移库：源端解阻 → 目标栈最外空位。
+     *
+     * <pre>
+     * { "taskNo": "...", "fromCode": "源栈位", "toStackCode": "目标栈编码" }
+     * </pre>
+     */
+    @PostMapping("/tasks/lifo/move")
+    public Map<String, Object> lifoMoveTask(@RequestBody Map<String, String> body) {
+        String taskNo      = require(body, "taskNo");
+        String fromCode    = toInternal(require(body, "fromCode"));
+        String toStackCode = toInternal(require(body, "toStackCode"));
+        return externalize(wmsTaskService.processLifoTask("LIFO_MOVE", taskNo, fromCode, toStackCode));
+    }
+
+    /**
+     * LIFO 入库：目标栈最外 FREE 空位（不允许插入已有支架内侧）。
+     *
+     * <pre>
+     * { "taskNo": "...", "fromCode": "来源位", "toStackCode": "目标栈编码" }
+     * </pre>
+     */
+    @PostMapping("/tasks/lifo/inbound")
+    public Map<String, Object> lifoInboundTask(@RequestBody Map<String, String> body) {
+        String taskNo      = require(body, "taskNo");
+        String fromCode    = toInternal(require(body, "fromCode"));
+        String toStackCode = toInternal(require(body, "toStackCode"));
+        return externalize(wmsTaskService.processLifoTask("LIFO_INBOUND", taskNo, fromCode, toStackCode));
+    }
+
     /**
      * 点对点指定车任务：指定某台 AGV 从 A 搬运到 B（任意区域，单步直达）。
      *

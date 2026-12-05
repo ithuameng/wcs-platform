@@ -211,6 +211,20 @@ public class WmsTaskService {
                 defaultRobotId, taskType, TaskSource.SYSTEM);
     }
 
+    // ================= LIFO 倒库链任务（P2） =================
+
+    /**
+     * LIFO 倒库链任务：WMS 只传最终动作，WCS 自动拆解倒库链（遮挡支架倒出 → 目标搬运 → 回迁）。
+     *
+     * @param directionCode LIFO_OUTBOUND / LIFO_MOVE / LIFO_INBOUND
+     * @param fromCode      源位置（出库=目标库位，移库=源库位，入库=来源位）
+     * @param toCode        出库=发货位/目标位；移库/入库=目标栈编码
+     */
+    public Map<String, Object> processLifoTask(String directionCode, String taskNo,
+                                               String fromCode, String toCode) {
+        return taskCommandService.processLifoChain(directionCode, taskNo, fromCode, toCode, TaskSource.WMS);
+    }
+
     // ================= 任务取消 =================
 
     public Map<String, Object> cancelTask(String taskNo) {

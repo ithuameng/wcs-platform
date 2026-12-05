@@ -25,6 +25,10 @@ public final class DirectionRegistry {
     public static final String OUTBOUND = "OUTBOUND";
     public static final String REPLENISH = "REPLENISH";
     public static final String MOVE = "MOVE";
+    /** LIFO 倒库链方向（P2）：WMS 只传最终动作，WCS 拆解倒库链 */
+    public static final String LIFO_OUTBOUND = "LIFO_OUTBOUND";
+    public static final String LIFO_MOVE = "LIFO_MOVE";
+    public static final String LIFO_INBOUND = "LIFO_INBOUND";
 
     private static final Map<String, TaskDirection> DIRECTIONS = new ConcurrentHashMap<>();
 
@@ -33,6 +37,11 @@ public final class DirectionRegistry {
         register(new TaskDirection(OUTBOUND, "出库",     true,  true,  false, true,  20));
         register(new TaskDirection(REPLENISH,"补空架",   false, false, false, false, 30));
         register(new TaskDirection(MOVE,     "移库",     true,  true,  true,  false, 40));
+        // LIFO 倒库链方向：仅开放接口建单（WMS 显式指定），不参与区域自动判定，
+        // 建单不走通用编排器（TaskCommandService.processLifoChain 直连 LifoChainPlanner）
+        register(new TaskDirection(LIFO_OUTBOUND, "地堆出库", false, true,  false, false, 50));
+        register(new TaskDirection(LIFO_MOVE,     "地堆移库", false, true,  false, true,  60));
+        register(new TaskDirection(LIFO_INBOUND,  "地堆入库", false, true,  false, true,  70));
     }
 
     private DirectionRegistry() {

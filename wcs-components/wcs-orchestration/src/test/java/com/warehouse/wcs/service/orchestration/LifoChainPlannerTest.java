@@ -116,4 +116,64 @@ class LifoChainPlannerTest {
         assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("S2-D02-F02");
         assertThat(plan.getAllSteps().get(0).getStepRole()).isEqualTo("INBOUND");
     }
+
+    @Test
+    @DisplayName("移库跨栈：源端解阻 + 目标栈最外空位")
+    void moveCrossStack() {
+        // 源栈：目标 depth1，外侧 depth2/3 遮挡
+        addStackPosition("SA-D1", "L01", "L01-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("SA-D2", "L01", "L01-S01", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("SA-D3", "L01", "L01-S01", 3, PositionState.HAS_RACK_GOODS);
+        // 目标栈：depth1 占用，depth2 FREE
+        addStackPosition("SB-D1", "L01", "L02-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("SB-D2", "L01", "L02-S01", 2, PositionState.FREE);
+        addDock("TP-1", "L01", 2);
+        addDock("TP-2", "L01", 2);
+
+        TaskPlan plan = planner.planMove("T5", "SA-D1", "L02-S01");
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        // 2 个遮挡倒出 + 1 个移库 + 2 个回迁
+        assertThat(steps).hasSize(5);
+        assertThat(steps).extracting(TaskStep::getStepRole)
+                .containsExactly("REHANDLE_OUT", "REHANDLE_OUT", "MOVE", "REHANDLE_BACK", "REHANDLE_BACK");
+        assertThat(steps.get(2).getFromPosition()).isEqualTo("SA-D1");
+        assertThat(steps.get(2).getToPosition()).isEqualTo("SB-D2");
+        // 回迁落点在源栈内
+        assertThat(steps.get(3).getToPosition()).isEqualTo("SA-D3");
+        assertThat(steps.get(4).getToPosition()).isEqualTo("SA-D2");
+    }
+
+    @Test
+    @DisplayName("同 depth 唯一性校验：栈内深度重复时规划失败")
+    void duplicateDepthFailsPlanning() {
+        addStackPosition("S3-A", "L01", "L03-S01", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S3-B", "L01", "L03-S01", 2, PositionState.FREE);  // 深度冲突
+        addDock("TP-1", "L01", 2);
+
+        TaskPlan plan = planner.planOutbound("T6", "S3-A", "SHIP-1");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("深度重复");
+    }
+
+    @Test
+    @DisplayName("planByDirection：按方向码分发到对应规划方法")
+    void planByDirectionRoutes() {
+        addStackPosition("S4-D1", "L01", "L04-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S4-D2", "L01", "L04-S01", 2, PositionState.FREE);
+        addDock("TP-1", "L01", 2);
+
+        TaskPlan out = planner.planByDirection("LIFO_OUTBOUND", "T7", "S4-D1", "SHIP-1");
+        assertThat(out).isNotNull();
+        assertThat(out.getAllSteps().get(0).getStepRole()).isEqualTo("TARGET_MOVE");
+
+        TaskPlan in = planner.planByDirection("LIFO_INBOUND", "T8", "TP-1", "L04-S01");
+        assertThat(in).isNotNull();
+        assertThat(in.getAllSteps().get(0).getStepRole()).isEqualTo("INBOUND");
+
+        assertThat(planner.planByDirection("UNKNOWN_DIR", "T9", "S4-D1", "SHIP-1")).isNull();
+        assertThat(planner.getLastFailureSummary()).contains("未知 LIFO 方向");
+    }
 }

@@ -584,6 +584,18 @@ function typeColor(taskType: string): string {
 function statusText(s: string) {
   return (STEP_STATUS_TEXT as any)[s] ?? s;
 }
+
+/** LIFO 链式步骤角色文案（与后端 stepRole 取值对应） */
+const STEP_ROLE_TEXT: Record<string, string> = {
+  REHANDLE_OUT: "倒出接驳位",
+  TARGET_MOVE: "目标搬运",
+  REHANDLE_BACK: "回迁栈内",
+  INBOUND: "入库",
+  MOVE: "移库",
+};
+function stepRoleText(role: string) {
+  return STEP_ROLE_TEXT[role] ?? role;
+}
 function statusBadge(s: string) {
   switch (s) {
     case "DONE":
@@ -782,6 +794,10 @@ function progressPct(t: TaskPlan) {
                 >{{ t.taskType }}</span
               >
               <span class="badge badge-muted">{{ t.source ?? "-" }}</span>
+              <!-- LIFO 倒库链编号：链式任务展示，普通任务隐藏 -->
+              <span v-if="t.chainNo" class="badge badge-muted mono" title="LIFO 倒库链编号">
+                链 {{ t.chainNo }}
+              </span>
               <span v-if="hasFailed(t)" class="badge badge-danger">
                 <AlertTriangle :size="12" /> 有失败
               </span>
@@ -844,7 +860,13 @@ function progressPct(t: TaskPlan) {
               </div>
               <div class="s-main">
                 <div class="s-line1">
-                  <span class="s-no">步骤 {{ s.stepNo }}</span>
+                  <span class="s-no">
+                    <!-- 链式任务按角色展示（seqNo·角色），普通任务保持"步骤 N" -->
+                    <template v-if="s.stepRole"
+                      >{{ s.seqNo ?? s.stepNo }} · {{ stepRoleText(s.stepRole) }}</template
+                    >
+                    <template v-else>步骤 {{ s.stepNo }}</template>
+                  </span>
                   <span
                     class="badge"
                     :class="!isNonVehicle(s) && s.stepType === 'LATENT' ? 'badge-info' : 'badge-primary'"

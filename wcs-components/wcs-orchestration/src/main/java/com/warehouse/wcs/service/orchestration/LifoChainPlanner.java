@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
+import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
@@ -48,6 +49,32 @@ public class LifoChainPlanner {
     }
 
     // ==================== 对外入口 ====================
+
+    /**
+     * 按方向编码分发规划（P2 建单接入入口）：
+     * LIFO_OUTBOUND → planOutbound，LIFO_MOVE → planMove（toCode=目标栈编码），
+     * LIFO_INBOUND → planInbound（toCode=目标栈编码）。
+     *
+     * @return 任务链计划；规划失败返回 null，原因见 {@link #getLastFailureSummary()}
+     */
+    public TaskPlan planByDirection(String directionCode, String taskNo, String fromCode, String toCode) {
+        String code = directionCode == null ? "" : directionCode.trim().toUpperCase();
+        switch (code) {
+            case DirectionRegistry.LIFO_OUTBOUND:
+                return planOutbound(taskNo, fromCode, toCode);
+            case DirectionRegistry.LIFO_MOVE:
+                return planMove(taskNo, fromCode, toCode);
+            case DirectionRegistry.LIFO_INBOUND:
+                return planInbound(taskNo, fromCode, toCode);
+            default:
+                return fail("未知 LIFO 方向: " + directionCode);
+        }
+    }
+
+    /** 最近一次规划失败的汇总原因（供上层响应报文 / 日志使用） */
+    public String getLastFailureSummary() {
+        return failureContext.getLastFailureSummary();
+    }
 
     /**
      * 出库：源栈位 → 发货位 / 目标位。
@@ -307,6 +334,15 @@ public class LifoChainPlanner {
         if (pos.getStackCode() == null || pos.getDepthIndex() == null) {
             fail(label + "不是 LIFO 栈位: " + code);
             return null;
+        }
+        // 栈完整性：同一栈内 depthIndex 必须唯一（遮挡/回迁排序依赖深度严格可比较）
+        Set<Integer> seen = new java.util.HashSet<>();
+        for (Position p : positionsInStack(pos.getStackCode())) {
+            if (!seen.add(p.getDepthIndex())) {
+                fail("栈内深度重复，库位数据异常: stack=" + pos.getStackCode()
+                        + ", depth=" + p.getDepthIndex());
+                return null;
+            }
         }
         return pos;
     }

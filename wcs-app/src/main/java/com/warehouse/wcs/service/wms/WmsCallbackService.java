@@ -51,6 +51,10 @@ public class WmsCallbackService {
         req.setTaskType(plan.getTaskType());
         req.setFromCode(toExternalCode(plan.getFromCode()));
         req.setToCode(toExternalCode(plan.getToCode()));
+        // 链号透传（P3-3）：LIFO 倒库链任务携带，普通任务该字段为 null 不下发，老上游忽略即可
+        if (plan.getChainNo() != null) {
+            req.addPayload("chainNo", plan.getChainNo());
+        }
         attachProgress(req, plan, externalStatus);
         reliableCallbackService.notifyStatus(req);
     }

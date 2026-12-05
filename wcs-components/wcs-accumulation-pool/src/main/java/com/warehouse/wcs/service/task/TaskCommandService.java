@@ -14,6 +14,7 @@ import com.warehouse.wcs.model.TaskFlowRules;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
+import com.warehouse.wcs.service.orchestration.LifoChainPlanner;
 import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
 import com.warehouse.wcs.service.orchestration.SegmentSpec;
 import com.warehouse.wcs.service.orchestration.TaskOrchestrator;
@@ -105,6 +106,10 @@ public class TaskCommandService {
     public void setOrderPoolOrchestrator(OrderPoolOrchestrator orderPoolOrchestrator) {
         this.orderPoolOrchestrator = orderPoolOrchestrator;
     }
+
+    /** LIFO 倒库链规划器（可选依赖：无地堆库位的部署可不装配，LIFO 方向不可用） */
+    @Autowired(required = false)
+    private LifoChainPlanner lifoChainPlanner;
 
     public TaskCommandService(PositionService positionService,
                               TaskOrchestrator taskOrchestrator,
@@ -326,6 +331,56 @@ public class TaskCommandService {
         result.put("message", direction.getDisplayName() + "任务已下发: " + taskNo);
         result.put("taskNo", taskNo);
         result.put("directionCode", code);
+        result.put("taskType", plan.getTaskType());
+        result.put("totalSteps", plan.getTotalSteps());
+        if (!plan.getAllSteps().isEmpty()) {
+            result.put("toCode", plan.getAllSteps().get(plan.getTotalSteps() - 1).getToPosition());
+        }
+        return result;
+    }
+
+    // ================= LIFO 倒库链任务（P2） =================
+
+    /**
+     * LIFO 倒库链任务建单：WMS 只传最终动作（出库/移库/入库），
+     * WCS 调 LifoChainPlanner 自动拆解 REHANDLE_OUT → TARGET_MOVE → REHANDLE_BACK 链。
+     *
+     * <p>与 {@link #directionDirect} 的区别：不走通用编排器/蓄单池，规划成功即保存并投递 AGV；
+     * plan.taskType 固化为方向码（LIFO_OUTBOUND / LIFO_MOVE / LIFO_INBOUND），
+     * chainNo = taskNo（单任务单链）。</p>
+     *
+     * @param directionCode LIFO_OUTBOUND / LIFO_MOVE / LIFO_INBOUND
+     * @param fromCode      源位置（出库=目标库位，移库=源库位，入库=来源位）
+     * @param toCode        出库=发货位/目标位；移库/入库=目标栈编码
+     */
+    public Map<String, Object> processLifoChain(String directionCode, String taskNo,
+                                                String fromCode, String toCode, TaskSource source) {
+        if (lifoChainPlanner == null) {
+            throw new RuntimeException("LIFO 规划器未装配（当前部署未启用地堆库区能力）: " + directionCode);
+        }
+        if (taskPlanStore.exists(taskNo)) {
+            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
+        }
+        TaskPlan plan = lifoChainPlanner.planByDirection(directionCode, taskNo, fromCode, toCode);
+        if (plan == null) {
+            throw new RuntimeException("LIFO任务编排失败: " + lifoChainPlanner.getLastFailureSummary());
+        }
+        plan.setSource(source);
+        plan.setTaskType(directionCode);
+
+        if (!taskPlanStore.savePlan(plan)) {
+            // 持久化失败：任务单整体回滚，同步释放编排期预锁，避免孤儿锁
+            positionService.rollbackPositionsByTaskNo(taskNo);
+            throw new RuntimeException("LIFO任务持久化失败: " + taskNo);
+        }
+        submitFirstStep(plan, "LIFO", taskNo);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("message", "LIFO任务已下发: " + taskNo);
+        result.put("taskNo", taskNo);
+        result.put("directionCode", directionCode);
+        result.put("chainNo", plan.getChainNo());
         result.put("taskType", plan.getTaskType());
         result.put("totalSteps", plan.getTotalSteps());
         if (!plan.getAllSteps().isEmpty()) {

@@ -58,6 +58,11 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
     @Lazy
     private com.warehouse.wcs.service.task.step.StepKindRegistry stepKindRegistry;
 
+    /** 补偿服务（@Lazy 打断循环依赖）：链式取消时接驳位遗留支架自动回迁，无 LIFO 链的取消为空操作 */
+    @Autowired(required = false)
+    @Lazy
+    private CompensationService compensationService;
+
     /** 步骤执行器（非车辆步骤恢复直发；StepExecutor 与本类相互依赖，延迟注入） */
     @Autowired
     @Lazy
@@ -519,6 +524,19 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
             }
             log.info("任务计划已取消: taskNo={}, 类型={}, 总步骤={}",
                     taskNo, plan.getTaskType(), plan.getTotalSteps());
+
+            // LIFO 链式取消补偿（P3-2）：接驳位上遗留的支架自动生成回迁补偿。
+            // 非 LIFO 计划推导结果为空，天然空操作；发起失败只告警，不阻断取消流程。
+            if (compensationService != null) {
+                try {
+                    int compensated = compensationService.compensateChainCancellation(plan);
+                    if (compensated > 0) {
+                        log.warn("链式取消补偿已发起: taskNo={}, 接驳位回迁补偿={} 个", taskNo, compensated);
+                    }
+                } catch (Exception e) {
+                    log.warn("链式取消补偿发起失败（需人工处理接驳位遗留支架）: taskNo={}", taskNo, e);
+                }
+            }
 
             // 通知任务状态 SPI：任务已取消
             notifyStatus(plan, "CANCELLED");
