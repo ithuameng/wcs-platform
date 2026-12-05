@@ -51,6 +51,20 @@ class LifoChainPlannerTest {
                 null, null, null, 1, lane, null, null));
     }
 
+    /** 给库位打 QC 业务锁（模拟质检扣留/人工挂起，库位状态仍是 FREE） */
+    private void addBusinessLock(String code) {
+        positions.get(code).setBusinessLocks(java.util.List.of(new com.warehouse.wcs.model.LocationLock(
+                "LK-" + code, code, com.warehouse.wcs.model.LocationLockType.QC,
+                "质检扣留", com.warehouse.wcs.model.LockReleaseMode.MANUAL,
+                null, null, "tester", System.currentTimeMillis())));
+    }
+
+    /** 模拟库位被其他任务占用中（编排期预锁/执行中） */
+    private void lockByOtherTask(String code) {
+        positions.get(code).restoreLock("OTHER-TASK", positions.get(code).getState(),
+                System.currentTimeMillis());
+    }
+
     @Test
     @DisplayName("无遮挡出库：只生成 TARGET_MOVE")
     void outboundWithoutBlockers() {
@@ -242,5 +256,283 @@ class LifoChainPlannerTest {
 
         assertThat(planner.planByDirection("UNKNOWN_DIR", "T9", "S4-D1", "SHIP-1")).isNull();
         assertThat(planner.getLastFailureSummary()).contains("未知 LIFO 方向");
+    }
+
+    // ==================== 边界找茬：出库 ====================
+
+    @Test
+    @DisplayName("出库源位为空（FREE）：拒绝——无货无架无内容可出")
+    void outboundSourceFreeRejected() {
+        addStackPosition("S8-A", "L01", "L08-S01", 1, PositionState.FREE);
+        addShip("SHIP-8", "L01");
+
+        TaskPlan plan = planner.planOutbound("T14", "S8-A", "SHIP-8");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("源位为空");
+    }
+
+    @Test
+    @DisplayName("出库源位被其他任务锁定（LOCKED）：拒绝——防止两个任务同时动同一支架")
+    void outboundSourceLockedRejected() {
+        addStackPosition("S8b-A", "L01", "L08b-S01", 1, PositionState.HAS_RACK_GOODS);
+        lockByOtherTask("S8b-A");
+
+        TaskPlan plan = planner.planOutbound("T14b", "S8b-A", "SHIP-8");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("源位被其他任务锁定");
+    }
+
+    @Test
+    @DisplayName("出库源位不是栈位：拒绝")
+    void outboundSourceNotStackPositionRejected() {
+        addDock("TP-9", "L01", 2);
+
+        TaskPlan plan = planner.planOutbound("T15", "TP-9", "SHIP-8");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("不是 LIFO 栈位");
+    }
+
+    @Test
+    @DisplayName("出库源位不存在：拒绝")
+    void outboundSourceNotExistRejected() {
+        TaskPlan plan = planner.planOutbound("T16", "NOPE-X", "SHIP-8");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("出库源位不存在");
+    }
+
+    @Test
+    @DisplayName("出库精确目标位已被占用：拒绝——防止 AGV 把货放到有货的位上")
+    void outboundExactTargetOccupiedRejected() {
+        addStackPosition("S9-A", "L01", "L09-S01", 1, PositionState.HAS_RACK_GOODS);
+        positions.put("SHIP-9", new Position("SHIP-9", "OUTBOUND_BUFFER",
+                PositionState.HAS_RACK_GOODS, null, null, null, 1, "L01", null, null));
+
+        TaskPlan plan = planner.planOutbound("T17", "S9-A", "SHIP-9");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("目标位不可用");
+    }
+
+    @Test
+    @DisplayName("出库精确目标位被其他任务锁定：拒绝")
+    void outboundExactTargetLockedRejected() {
+        addStackPosition("S9b-A", "L01", "L09b-S01", 1, PositionState.HAS_RACK_GOODS);
+        addShip("SHIP-9b", "L01");
+        lockByOtherTask("SHIP-9b");
+
+        TaskPlan plan = planner.planOutbound("T17b", "S9b-A", "SHIP-9b");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("目标位不可用");
+    }
+
+    @Test
+    @DisplayName("出库目标位有业务锁（QC 扣留）：拒绝")
+    void outboundExactTargetBusinessLockRejected() {
+        addStackPosition("S9c-A", "L01", "L09c-S01", 1, PositionState.HAS_RACK_GOODS);
+        addShip("SHIP-9c", "L01");
+        addBusinessLock("SHIP-9c");
+
+        TaskPlan plan = planner.planOutbound("T17c", "S9c-A", "SHIP-9c");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("业务锁");
+    }
+
+    @Test
+    @DisplayName("出库精确目标与源同栈：拒绝（同栈移动是移库语义）")
+    void outboundExactTargetSameStackRejected() {
+        addStackPosition("S10-A", "L01", "L10-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S10-B", "L01", "L10-S01", 2, PositionState.FREE);
+
+        TaskPlan plan = planner.planOutbound("T20", "S10-A", "S10-B");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("同栈");
+    }
+
+    @Test
+    @DisplayName("目标是接驳位时，倒出支架不得占用目标接驳位（排除目标位选接驳位）")
+    void outboundDockExcludesTargetDock() {
+        addStackPosition("S11-A", "L01", "L11-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S11-B", "L01", "L11-S01", 2, PositionState.HAS_RACK_GOODS);
+        // 目标接驳位编码字母序在前：不排除时倒出支架会被错误地放到目标位上
+        positions.put("A-DOCK", new Position("A-DOCK", "DOCK", PositionState.FREE,
+                null, null, null, 2, "L01", null, null));
+        positions.put("B-DOCK", new Position("B-DOCK", "DOCK", PositionState.FREE,
+                null, null, null, 2, "L01", null, null));
+
+        TaskPlan plan = planner.planOutbound("T19", "S11-A", "A-DOCK");
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        assertThat(steps).hasSize(3);
+        // 倒出支架去备用接驳位，目标位留给目标货物
+        assertThat(steps.get(0).getToPosition()).isEqualTo("B-DOCK");
+        assertThat(steps.get(1).getToPosition()).isEqualTo("A-DOCK");
+    }
+
+    @Test
+    @DisplayName("倒出接驳位有业务锁：跳过，选下一个可用接驳位")
+    void outboundSkipsBusinessLockedDock() {
+        addStackPosition("S16c-A", "L01", "L16c-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S16c-B", "L01", "L16c-S01", 2, PositionState.HAS_RACK_GOODS);
+        addDock("A-DOCK", "L01", 2);
+        addDock("B-DOCK", "L01", 2);
+        addShip("SHIP-1", "L01");
+        addBusinessLock("A-DOCK");
+
+        TaskPlan plan = planner.planOutbound("T26", "S16c-A", "SHIP-1");
+
+        assertThat(plan).isNotNull();
+        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("B-DOCK");
+    }
+
+    // ==================== 边界找茬：移库 ====================
+
+    @Test
+    @DisplayName("移库同栈：拒绝")
+    void moveSameStackRejected() {
+        addStackPosition("S12-A", "L01", "L12-S01", 1, PositionState.HAS_RACK_GOODS);
+
+        TaskPlan plan = planner.planMove("T21", "S12-A", "L12-S01");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("同栈移库");
+    }
+
+    @Test
+    @DisplayName("移库源位为空（FREE）：拒绝")
+    void moveSourceFreeRejected() {
+        addStackPosition("S12b-A", "L01", "L12b-S01", 1, PositionState.FREE);
+
+        TaskPlan plan = planner.planMove("T21b", "S12b-A", "L12b-S02");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("源位为空");
+    }
+
+    @Test
+    @DisplayName("移库源位被其他任务锁定：拒绝")
+    void moveSourceLockedRejected() {
+        addStackPosition("S12c-A", "L01", "L12c-S01", 1, PositionState.HAS_RACK_GOODS);
+        lockByOtherTask("S12c-A");
+
+        TaskPlan plan = planner.planMove("T21c", "S12c-A", "L12c-S02");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("移库源位被其他任务锁定");
+    }
+
+    @Test
+    @DisplayName("移库目标栈已满：拒绝")
+    void moveTargetStackFullRejected() {
+        addStackPosition("S13-A", "L01", "L13-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S13-T1", "L01", "L13-S02", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S13-T2", "L01", "L13-S02", 2, PositionState.HAS_RACK_GOODS);
+
+        TaskPlan plan = planner.planMove("T22", "S13-A", "L13-S02");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("目标栈无可入库位");
+    }
+
+    @Test
+    @DisplayName("移库目标栈不存在（无任何库位）：拒绝")
+    void moveTargetStackNonexistentRejected() {
+        addStackPosition("S13b-A", "L01", "L13b-S01", 1, PositionState.HAS_RACK_GOODS);
+
+        TaskPlan plan = planner.planMove("T22b", "S13b-A", "L13b-NOPE");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("目标栈无可入库位");
+    }
+
+    @Test
+    @DisplayName("移库目标栈空位有业务锁：跳过，选下一个空位")
+    void moveSkipsBusinessLockedTargetSlot() {
+        addStackPosition("S14-A", "L01", "L14-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S14-T1", "L01", "L14-S02", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S14-T2", "L01", "L14-S02", 2, PositionState.FREE);
+        addStackPosition("S14-T3", "L01", "L14-S02", 3, PositionState.FREE);
+        addBusinessLock("S14-T2");
+
+        TaskPlan plan = planner.planMove("T23", "S14-A", "L14-S02");
+
+        assertThat(plan).isNotNull();
+        assertThat(plan.getAllSteps()).hasSize(1);
+        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("S14-T3");
+    }
+
+    // ==================== 边界找茬：入库 ====================
+
+    @Test
+    @DisplayName("入库来源位被其他任务锁定：拒绝")
+    void inboundSourceLockedRejected() {
+        addDock("TP-20", "L01", 2);
+        addStackPosition("S15-T1", "L01", "L15-S02", 1, PositionState.FREE);
+        lockByOtherTask("TP-20");
+
+        TaskPlan plan = planner.planInbound("T24", "TP-20", "L15-S02");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("入库来源位被其他任务锁定");
+    }
+
+    @Test
+    @DisplayName("入库来源位是栈位且有遮挡：拒绝并引导用地堆移库（入库不处理遮挡）")
+    void inboundFromStackWithBlockersRejected() {
+        addStackPosition("S15-A", "L01", "L15-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S15-B", "L01", "L15-S01", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S15-T1", "L01", "L15-S02", 1, PositionState.FREE);
+
+        TaskPlan plan = planner.planInbound("T25", "S15-A", "L15-S02");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("地堆移库");
+    }
+
+    @Test
+    @DisplayName("入库目标栈已满：拒绝")
+    void inboundTargetStackFullRejected() {
+        addDock("TP-21", "L01", 2);
+        addStackPosition("S15c-T1", "L01", "L15c-S02", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S15c-T2", "L01", "L15c-S02", 2, PositionState.HAS_RACK_GOODS);
+
+        TaskPlan plan = planner.planInbound("T25b", "TP-21", "L15c-S02");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("目标栈无可入库位");
+    }
+
+    @Test
+    @DisplayName("入库目标栈与来源位同栈：拒绝（等于同栈移动）")
+    void inboundSameStackRejected() {
+        addStackPosition("S16-A", "L01", "L16-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S16-B", "L01", "L16-S01", 2, PositionState.FREE);
+
+        TaskPlan plan = planner.planInbound("T25c", "S16-A", "L16-S01");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("同栈");
+    }
+
+    @Test
+    @DisplayName("入库目标栈空位有业务锁：跳过，选下一个空位")
+    void inboundSkipsBusinessLockedTargetSlot() {
+        addDock("TP-22", "L01", 2);
+        addStackPosition("S17-T1", "L01", "L17-S02", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S17-T2", "L01", "L17-S02", 2, PositionState.FREE);
+        addStackPosition("S17-T3", "L01", "L17-S02", 3, PositionState.FREE);
+        addBusinessLock("S17-T2");
+
+        TaskPlan plan = planner.planInbound("T27", "TP-22", "L17-S02");
+
+        assertThat(plan).isNotNull();
+        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("S17-T3");
     }
 }

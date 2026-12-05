@@ -83,6 +83,13 @@ public class LifoChainPlanner {
     public TaskPlan planOutbound(String taskNo, String fromCode, String toCode) {
         Position from = requireLifoPosition(fromCode, "出库源位");
         if (from == null) return null;
+        // 源位状态校验：FREE=无货无架无内容可出；LOCKED=被其他任务占用中
+        if (from.getState() == PositionState.FREE) {
+            return fail("出库源位为空（无货无架），无可出库内容: " + fromCode);
+        }
+        if (from.getState() == PositionState.LOCKED) {
+            return fail("出库源位被其他任务锁定: " + fromCode);
+        }
         if (toCode == null || toCode.isBlank()) {
             return fail("出库目标不能为空（发货位库位码或目标栈编码）");
         }
@@ -90,6 +97,21 @@ public class LifoChainPlanner {
         // 目标解析：具体库位码 → 精确落点；栈编码 → 目标栈最外 FREE 空位（发货位同为地堆堆放时）
         String targetCode = resolveOutboundTarget(toCode, from.getStackCode());
         if (targetCode == null) return null;
+
+        // 精确落点校验（栈编码路径在 resolveOutboundTarget 内已保证 FREE 且未锁）：
+        // 占用位/锁定位不可作为落点，业务锁位不可占用
+        Position resolvedTarget = positionService.getPosition(targetCode);
+        if (resolvedTarget != null && resolvedTarget.getState() != PositionState.FREE) {
+            return fail("出库目标位不可用（非空闲，当前 " + resolvedTarget.getState() + "）: " + targetCode);
+        }
+        if (resolvedTarget != null && resolvedTarget.hasBusinessLock()) {
+            return fail("出库目标位存在业务锁: " + targetCode);
+        }
+        // 精确落点同样不允许与源同栈（同栈移动是移库语义）
+        if (resolvedTarget != null && resolvedTarget.getStackCode() != null
+                && resolvedTarget.getStackCode().equals(from.getStackCode())) {
+            return fail("出库目标不能与源位同栈（同栈移动请用地堆移库）: " + targetCode);
+        }
 
         List<Position> blockers = findBlockers(from);
         if (blockers.isEmpty()) {
@@ -104,7 +126,8 @@ public class LifoChainPlanner {
             return plan;
         }
 
-        List<Position> docks = pickTransferPoints(from, blockers.size());
+        // 接驳位选取排除目标位：目标是接驳位时，倒出支架绝不能占用即将接收目标货的位
+        List<Position> docks = pickTransferPoints(from, blockers.size(), targetCode);
         if (docks.size() < blockers.size()) {
             return fail("接驳位不足：需要 " + blockers.size() + " 个，实际 " + docks.size() + " 个");
         }
@@ -157,6 +180,13 @@ public class LifoChainPlanner {
     public TaskPlan planMove(String taskNo, String fromCode, String toStackCode) {
         Position from = requireLifoPosition(fromCode, "移库源位");
         if (from == null) return null;
+        // 源位状态校验：FREE=无货无架；LOCKED=被其他任务占用中
+        if (from.getState() == PositionState.FREE) {
+            return fail("移库源位为空（无货无架），无可移内容: " + fromCode);
+        }
+        if (from.getState() == PositionState.LOCKED) {
+            return fail("移库源位被其他任务锁定: " + fromCode);
+        }
         if (toStackCode == null || toStackCode.isBlank()) {
             return fail("移库目标栈不能为空");
         }
@@ -231,13 +261,25 @@ public class LifoChainPlanner {
         if (from == null) {
             return fail("入库来源位不存在: " + fromCode);
         }
+        // 来源位被其他任务锁定：不可再从它取货（FREE 允许——支持"提前建单"，货物稍后到场）
+        if (from.getState() == PositionState.LOCKED) {
+            return fail("入库来源位被其他任务锁定: " + fromCode);
+        }
         if (toStackCode == null || toStackCode.isBlank()) {
             return fail("入库目标栈不能为空");
+        }
+        // 来源位是 LIFO 栈位且外侧有遮挡：入库不处理遮挡，引导用地堆移库
+        if (from.getStackCode() != null && !findBlockers(from).isEmpty()) {
+            return fail("入库来源位存在遮挡支架，请使用地堆移库: " + fromCode);
         }
 
         Position target = pickNextFreeDepth(toStackCode, fromCode);
         if (target == null) {
             return fail("目标栈无可入库位: " + toStackCode);
+        }
+        // 来源位属于目标栈 = 同栈移动，入库语义不覆盖
+        if (from.getStackCode() != null && from.getStackCode().equals(toStackCode)) {
+            return fail("入库目标栈与来源位同栈（同栈移动请用地堆移库）: " + toStackCode);
         }
 
         TaskPlan plan = newPlan(taskNo, "LIFO入库", fromCode, target.getPositionCode());
@@ -265,12 +307,24 @@ public class LifoChainPlanner {
                 .collect(Collectors.toList());
     }
 
-    /** 选择接驳位：优先同 lane，其次同 layer，再按编码稳定排序。 */
+    /** 选择接驳位：优先同 lane，其次同 layer，再按编码稳定排序（不排除任何位）。 */
     public List<Position> pickTransferPoints(Position from, int count) {
+        return pickTransferPoints(from, count, null);
+    }
+
+    /**
+     * 选择接驳位（可排除指定位）：优先同 lane，其次同 layer，再按编码稳定排序。
+     *
+     * <p>过滤规则：DOCK 区 + FREE + 无业务锁；{@code excludeCode} 用于出库场景
+     * 排除目标位——目标是接驳位时，倒出支架不能占用即将接收目标货的位。</p>
+     */
+    public List<Position> pickTransferPoints(Position from, int count, String excludeCode) {
         if (from == null || count <= 0) return List.of();
         return positionService.getAllPositions().values().stream()
                 .filter(p -> p.getZoneType() == ZoneType.DOCK)
                 .filter(p -> p.getState() == PositionState.FREE)
+                .filter(p -> !p.hasBusinessLock())
+                .filter(p -> excludeCode == null || !p.getPositionCode().equals(excludeCode))
                 .sorted(Comparator
                         .comparing((Position p) -> !Objects.equals(p.getLaneCode(), from.getLaneCode()))
                         .thenComparing(p -> p.getLayerNo() == null
@@ -295,7 +349,8 @@ public class LifoChainPlanner {
 
         return positionsInStack(from.getStackCode()).stream()
                 .filter(p -> !p.getPositionCode().equals(from.getPositionCode()))
-                .filter(p -> p.getState() == PositionState.FREE || blockerCodes.contains(p.getPositionCode()))
+                .filter(p -> (p.getState() == PositionState.FREE && !p.hasBusinessLock())
+                        || blockerCodes.contains(p.getPositionCode()))
                 .sorted(Comparator.comparing(Position::getDepthIndex).reversed())
                 .limit(blockers.size())
                 .collect(Collectors.toList());
@@ -316,6 +371,7 @@ public class LifoChainPlanner {
 
         return positions.stream()
                 .filter(p -> p.getState() == PositionState.FREE)
+                .filter(p -> !p.hasBusinessLock())
                 .filter(p -> !p.getPositionCode().equals(excludeCode))
                 .filter(p -> p.getDepthIndex() > maxOccupied)
                 .min(Comparator.comparing(Position::getDepthIndex))
@@ -347,6 +403,7 @@ public class LifoChainPlanner {
         Position slot = positionsInStack(toCode).stream()
                 .filter(p -> p.getState() == PositionState.FREE)
                 .filter(p -> p.getLockedByTask() == null)
+                .filter(p -> !p.hasBusinessLock())
                 .max(Comparator.comparing(Position::getDepthIndex))
                 .orElse(null);
         if (slot == null) {
