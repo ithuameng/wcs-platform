@@ -1,0 +1,372 @@
+package com.warehouse.wcs.service.orchestration;
+
+import com.warehouse.wcs.constant.TaskSource;
+import com.warehouse.wcs.model.Position;
+import com.warehouse.wcs.model.PositionState;
+import com.warehouse.wcs.model.StepType;
+import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.model.ZoneType;
+import com.warehouse.wcs.service.position.PositionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * LIFO 倒库链规划器（P1）
+ *
+ * <p>输入“最终动作”（出库 / 移库 / 入库），输出带 chainNo / seqNo / stepRole 的步骤链。</p>
+ *
+ * <p>当前实现约定：</p>
+ * <ul>
+ *   <li>存储栈以 stackCode + depthIndex 识别，depthIndex 越大越靠外；</li>
+ *   <li>接驳位只使用 ZoneType.DOCK 且 FREE 的库位，优先同 lane、同 layer；</li>
+ *   <li>一层未显式配置 INBOUND_BUFFER / OUTBOUND_BUFFER 时按混合区处理：
+ *       同一时间只允许一个方向的业务任务，规划器不做并发占用，交给上层编排控制；</li>
+ *   <li>二层统一按存储区处理。</li>
+ * </ul>
+ *
+ * <p>本类只负责“规划”，不负责任务下发与 AGV 执行。</p>
+ */
+@Component
+public class LifoChainPlanner {
+
+    private static final Logger log = LoggerFactory.getLogger(LifoChainPlanner.class);
+
+    private final PositionService positionService;
+    private final OrchestrationFailureContext failureContext;
+
+    public LifoChainPlanner(PositionService positionService,
+                            OrchestrationFailureContext failureContext) {
+        this.positionService = positionService;
+        this.failureContext = failureContext;
+    }
+
+    // ==================== 对外入口 ====================
+
+    /**
+     * 出库：源栈位 → 发货位 / 目标位。
+     * 若源位外侧存在遮挡，则生成 REHANDLE_OUT → TARGET_MOVE → REHANDLE_BACK。
+     */
+    public TaskPlan planOutbound(String taskNo, String fromCode, String toCode) {
+        Position from = requireLifoPosition(fromCode, "出库源位");
+        if (from == null) return null;
+        if (toCode == null || toCode.isBlank()) {
+            return fail("出库目标位不能为空");
+        }
+
+        List<Position> blockers = findBlockers(from);
+        if (blockers.isEmpty()) {
+            TaskPlan plan = newPlan(taskNo, "LIFO出库", fromCode, toCode);
+            TaskStep step = buildStep(taskNo, 1, taskNo, "TARGET_MOVE", StepType.CARRY,
+                    fromCode, toCode,
+                    from.getState(), PositionState.FREE,
+                    PositionState.FREE,
+                    targetAfterState(positionService.getPosition(toCode), from.getState()),
+                    from.getAisleCode());
+            plan.addStep(step);
+            return plan;
+        }
+
+        List<Position> docks = pickTransferPoints(from, blockers.size());
+        if (docks.size() < blockers.size()) {
+            return fail("接驳位不足：需要 " + blockers.size() + " 个，实际 " + docks.size() + " 个");
+        }
+
+        List<Position> rehandleTargets = pickRehandleTargets(from, blockers);
+        if (rehandleTargets.size() < blockers.size()) {
+            return fail("回迁目标不足：栈内可用空位不足");
+        }
+
+        TaskPlan plan = newPlan(taskNo, "LIFO出库", fromCode, toCode);
+        int stepNo = 1;
+
+        for (int i = 0; i < blockers.size(); i++) {
+            Position blocker = blockers.get(i);
+            Position dock = docks.get(i);
+            plan.addStep(buildStep(taskNo, stepNo++, taskNo, "REHANDLE_OUT", StepType.CARRY,
+                    blocker.getPositionCode(), dock.getPositionCode(),
+                    blocker.getState(), PositionState.FREE,
+                    PositionState.FREE,
+                    blocker.getState(),
+                    from.getAisleCode()));
+        }
+
+        Position targetPos = positionService.getPosition(toCode);
+        plan.addStep(buildStep(taskNo, stepNo++, taskNo, "TARGET_MOVE", StepType.CARRY,
+                fromCode, toCode,
+                from.getState(), targetPos != null ? targetPos.getState() : null,
+                PositionState.FREE,
+                targetAfterState(targetPos, from.getState()),
+                from.getAisleCode()));
+
+        for (int i = 0; i < blockers.size(); i++) {
+            Position dock = docks.get(i);
+            Position rehandleTarget = rehandleTargets.get(i);
+            plan.addStep(buildStep(taskNo, stepNo++, taskNo, "REHANDLE_BACK", StepType.CARRY,
+                    dock.getPositionCode(), rehandleTarget.getPositionCode(),
+                    blockerStateAfterMove(blockers.get(i)), PositionState.FREE,
+                    PositionState.FREE,
+                    storageAfterState(blockers.get(i).getState()),
+                    from.getAisleCode()));
+        }
+
+        return plan;
+    }
+
+    /**
+     * 移库：源栈位 → 目标栈位。
+     * 源端按出库规则解阻；目标端选择目标栈下一个可用空位。
+     */
+    public TaskPlan planMove(String taskNo, String fromCode, String toStackCode) {
+        Position from = requireLifoPosition(fromCode, "移库源位");
+        if (from == null) return null;
+        if (toStackCode == null || toStackCode.isBlank()) {
+            return fail("移库目标栈不能为空");
+        }
+        if (toStackCode.equals(from.getStackCode())) {
+            return fail("同栈移库暂不支持");
+        }
+
+        Position target = pickNextFreeDepth(toStackCode, fromCode);
+        if (target == null) {
+            return fail("目标栈无可入库位: " + toStackCode);
+        }
+
+        List<Position> blockers = findBlockers(from);
+        if (blockers.isEmpty()) {
+            TaskPlan plan = newPlan(taskNo, "LIFO移库", fromCode, target.getPositionCode());
+            plan.addStep(buildStep(taskNo, 1, taskNo, "MOVE", StepType.CARRY,
+                    fromCode, target.getPositionCode(),
+                    from.getState(), PositionState.FREE,
+                    PositionState.FREE,
+                    storageAfterState(from.getState()),
+                    from.getAisleCode()));
+            return plan;
+        }
+
+        List<Position> docks = pickTransferPoints(from, blockers.size());
+        if (docks.size() < blockers.size()) {
+            return fail("接驳位不足：需要 " + blockers.size() + " 个，实际 " + docks.size() + " 个");
+        }
+        List<Position> rehandleTargets = pickRehandleTargets(from, blockers);
+        if (rehandleTargets.size() < blockers.size()) {
+            return fail("回迁目标不足：栈内可用空位不足");
+        }
+
+        TaskPlan plan = newPlan(taskNo, "LIFO移库", fromCode, target.getPositionCode());
+        int stepNo = 1;
+        for (int i = 0; i < blockers.size(); i++) {
+            Position blocker = blockers.get(i);
+            Position dock = docks.get(i);
+            plan.addStep(buildStep(taskNo, stepNo++, taskNo, "REHANDLE_OUT", StepType.CARRY,
+                    blocker.getPositionCode(), dock.getPositionCode(),
+                    blocker.getState(), PositionState.FREE,
+                    PositionState.FREE,
+                    blocker.getState(),
+                    from.getAisleCode()));
+        }
+
+        plan.addStep(buildStep(taskNo, stepNo++, taskNo, "MOVE", StepType.CARRY,
+                fromCode, target.getPositionCode(),
+                from.getState(), PositionState.FREE,
+                PositionState.FREE,
+                storageAfterState(from.getState()),
+                from.getAisleCode()));
+
+        for (int i = 0; i < blockers.size(); i++) {
+            Position dock = docks.get(i);
+            Position rehandleTarget = rehandleTargets.get(i);
+            plan.addStep(buildStep(taskNo, stepNo++, taskNo, "REHANDLE_BACK", StepType.CARRY,
+                    dock.getPositionCode(), rehandleTarget.getPositionCode(),
+                    blockerStateAfterMove(blockers.get(i)), PositionState.FREE,
+                    PositionState.FREE,
+                    storageAfterState(blockers.get(i).getState()),
+                    from.getAisleCode()));
+        }
+        return plan;
+    }
+
+    /**
+     * 入库：来源位 → 目标栈下一个可用空位。
+     */
+    public TaskPlan planInbound(String taskNo, String fromCode, String toStackCode) {
+        Position from = positionService.getPosition(fromCode);
+        if (from == null) {
+            return fail("入库来源位不存在: " + fromCode);
+        }
+        if (toStackCode == null || toStackCode.isBlank()) {
+            return fail("入库目标栈不能为空");
+        }
+
+        Position target = pickNextFreeDepth(toStackCode, fromCode);
+        if (target == null) {
+            return fail("目标栈无可入库位: " + toStackCode);
+        }
+
+        TaskPlan plan = newPlan(taskNo, "LIFO入库", fromCode, target.getPositionCode());
+        plan.addStep(buildStep(taskNo, 1, taskNo, "INBOUND", StepType.CARRY,
+                fromCode, target.getPositionCode(),
+                from.getState(), PositionState.FREE,
+                PositionState.FREE,
+                storageAfterState(from.getState()),
+                from.getAisleCode()));
+        return plan;
+    }
+
+    // ==================== 规划辅助 ====================
+
+    /** 同栈内目标位外侧的非空库位（depthIndex 更大），按 depth DESC 排序。 */
+    public List<Position> findBlockers(Position from) {
+        if (from == null || from.getStackCode() == null || from.getDepthIndex() == null) {
+            return List.of();
+        }
+        return positionsInStack(from.getStackCode()).stream()
+                .filter(p -> p.getDepthIndex() != null)
+                .filter(p -> p.getDepthIndex() > from.getDepthIndex())
+                .filter(p -> p.getState() != PositionState.FREE)
+                .sorted(Comparator.comparing(Position::getDepthIndex).reversed())
+                .collect(Collectors.toList());
+    }
+
+    /** 选择接驳位：优先同 lane，其次同 layer，再按编码稳定排序。 */
+    public List<Position> pickTransferPoints(Position from, int count) {
+        if (from == null || count <= 0) return List.of();
+        return positionService.getAllPositions().values().stream()
+                .filter(p -> p.getZoneType() == ZoneType.DOCK)
+                .filter(p -> p.getState() == PositionState.FREE)
+                .sorted(Comparator
+                        .comparing((Position p) -> !Objects.equals(p.getLaneCode(), from.getLaneCode()))
+                        .thenComparing(p -> p.getLayerNo() == null
+                                || from.getLayerNo() == null
+                                || !p.getLayerNo().equals(from.getLayerNo()))
+                        .thenComparing(Position::getPositionCode))
+                .limit(count)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 选择回迁目标：目标栈内当前 FREE 或本次解阻后会空出的位置，
+     * 按 depthIndex DESC 取最外空位。
+     */
+    public List<Position> pickRehandleTargets(Position from, List<Position> blockers) {
+        if (from == null || from.getStackCode() == null || blockers.isEmpty()) {
+            return List.of();
+        }
+        Set<String> blockerCodes = blockers.stream()
+                .map(Position::getPositionCode)
+                .collect(Collectors.toSet());
+
+        return positionsInStack(from.getStackCode()).stream()
+                .filter(p -> !p.getPositionCode().equals(from.getPositionCode()))
+                .filter(p -> p.getState() == PositionState.FREE || blockerCodes.contains(p.getPositionCode()))
+                .sorted(Comparator.comparing(Position::getDepthIndex).reversed())
+                .limit(blockers.size())
+                .collect(Collectors.toList());
+    }
+
+    /** 目标栈“下一个可用空位”：从最深占用位向外找第一个 FREE。 */
+    public Position pickNextFreeDepth(String stackCode, String excludeCode) {
+        if (stackCode == null || stackCode.isBlank()) return null;
+        List<Position> positions = positionsInStack(stackCode);
+        if (positions.isEmpty()) return null;
+
+        int maxOccupied = positions.stream()
+                .filter(p -> p.getState() != PositionState.FREE)
+                .filter(p -> !p.getPositionCode().equals(excludeCode))
+                .mapToInt(Position::getDepthIndex)
+                .max()
+                .orElse(0);
+
+        return positions.stream()
+                .filter(p -> p.getState() == PositionState.FREE)
+                .filter(p -> !p.getPositionCode().equals(excludeCode))
+                .filter(p -> p.getDepthIndex() > maxOccupied)
+                .min(Comparator.comparing(Position::getDepthIndex))
+                .orElse(null);
+    }
+
+    private List<Position> positionsInStack(String stackCode) {
+        return positionService.getAllPositions().values().stream()
+                .filter(p -> stackCode.equals(p.getStackCode()))
+                .filter(p -> p.getDepthIndex() != null)
+                .collect(Collectors.toList());
+    }
+
+    private Position requireLifoPosition(String code, String label) {
+        Position pos = positionService.getPosition(code);
+        if (pos == null) {
+            fail(label + "不存在: " + code);
+            return null;
+        }
+        if (pos.getStackCode() == null || pos.getDepthIndex() == null) {
+            fail(label + "不是 LIFO 栈位: " + code);
+            return null;
+        }
+        return pos;
+    }
+
+    private TaskPlan newPlan(String taskNo, String taskType, String fromCode, String toCode) {
+        TaskPlan plan = new TaskPlan(taskNo);
+        plan.setChainNo(taskNo);
+        plan.setTaskType(taskType);
+        plan.setSource(TaskSource.SYSTEM);
+        plan.setFromCode(fromCode);
+        plan.setToCode(toCode);
+        return plan;
+    }
+
+    private TaskStep buildStep(String taskNo, int stepNo, String chainNo, String stepRole,
+                               StepType vehicleClass,
+                               String from, String to,
+                               PositionState expectFrom, PositionState expectTo,
+                               PositionState afterFrom, PositionState afterTo,
+                               String storageAisle) {
+        String stepId = StepBuilder.generateStepId();
+        TaskStep step = StepBuilder.buildStep(positionService, stepId, taskNo, stepNo,
+                vehicleClass, from, to,
+                expectFrom, expectTo,
+                afterFrom, afterTo,
+                StepBuilder.buildRequestData(stepId, vehicleClass.name(), from, to),
+                storageAisle);
+        step.setChainNo(chainNo);
+        step.setSeqNo(stepNo);
+        step.setStepRole(stepRole);
+        return step;
+    }
+
+    /**
+     * 存储区只按“有货”建模；若源位是空架，也统一落到 HAS_RACK_GOODS，
+     * 避免 STORAGE 区出现被禁止的 HAS_RACK 状态。
+     */
+    private PositionState storageAfterState(PositionState sourceState) {
+        if (sourceState == null || sourceState == PositionState.FREE) {
+            return PositionState.FREE;
+        }
+        return PositionState.HAS_RACK_GOODS;
+    }
+
+    private PositionState blockerStateAfterMove(Position blocker) {
+        if (blocker == null || blocker.getState() == null) return PositionState.FREE;
+        return blocker.getState();
+    }
+
+    private PositionState targetAfterState(Position targetPos, PositionState sourceState) {
+        if (targetPos != null && targetPos.getZoneType() == ZoneType.STORAGE) {
+            return storageAfterState(sourceState);
+        }
+        if (sourceState == null) return PositionState.FREE;
+        return sourceState;
+    }
+
+    private TaskPlan fail(String reason) {
+        log.warn("[LIFO规划] {}", reason);
+        failureContext.setSingleFailureReason(reason);
+        return null;
+    }
+}
