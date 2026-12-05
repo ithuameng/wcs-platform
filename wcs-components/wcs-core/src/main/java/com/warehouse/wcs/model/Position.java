@@ -35,6 +35,12 @@ public class Position {
     private final Integer rowNo;          // 排号（沿巷道纵深序号，1-based；缓存区等无排概念的为 null）
     private final Integer columnNo;       // 列号（1=左侧, 2=右侧；缓存区等为 null）
     private final Integer layerNo;        // 层号（1=底层, 2=高层；缓存区等为 null）
+    /** 物理通道/列号（地堆 LIFO 场景使用） */
+    private volatile String laneCode;
+    /** LIFO栈编码；缺省可等于 laneCode */
+    private volatile String stackCode;
+    /** 栈内深度：1=最里，数字越大越外 */
+    private volatile Integer depthIndex;
     // state / lockedByTask 声明为 volatile：巡检线程会并发读取这两个字段，
     // 普通字段不保证跨线程可见，可能导致巡检读到过期的状态快照。
     private volatile PositionState state; // 当前状态
@@ -85,6 +91,9 @@ public class Position {
         this.rowNo = rowNo;
         this.columnNo = columnNo;
         this.layerNo = layerNo;
+        this.laneCode = null;
+        this.stackCode = null;
+        this.depthIndex = null;
         this.lockedByTask = null;
         this.preLockState = null;
     }
@@ -103,8 +112,21 @@ public class Position {
         this.rowNo = rowNo;
         this.columnNo = columnNo;
         this.layerNo = layerNo;
+        this.laneCode = null;
+        this.stackCode = null;
+        this.depthIndex = null;
         this.lockedByTask = null;
         this.preLockState = null;
+    }
+
+    /** 创建地堆 LIFO 库位（带 lane/stack/depth） */
+    public Position(String positionCode, String zoneCode, PositionState state,
+                    String aisleCode, Integer rowNo, Integer columnNo, Integer layerNo,
+                    String laneCode, String stackCode, Integer depthIndex) {
+        this(positionCode, zoneCode, state, aisleCode, rowNo, columnNo, layerNo);
+        this.laneCode = laneCode;
+        this.stackCode = stackCode;
+        this.depthIndex = depthIndex;
     }
 
     // ==================== CAS 原子操作 ====================
@@ -325,6 +347,12 @@ public class Position {
     public Integer getRowNo() { return rowNo; }
     public Integer getColumnNo() { return columnNo; }
     public Integer getLayerNo() { return layerNo; }
+    public String getLaneCode() { return laneCode; }
+    public void setLaneCode(String laneCode) { this.laneCode = laneCode; }
+    public String getStackCode() { return stackCode; }
+    public void setStackCode(String stackCode) { this.stackCode = stackCode; }
+    public Integer getDepthIndex() { return depthIndex; }
+    public void setDepthIndex(Integer depthIndex) { this.depthIndex = depthIndex; }
     public String getLockedByTask() { return lockedByTask; }
     public long getLockedAt() { return lockedAt; }
     /** 获取锁前状态（供人工强制完成/取消时回滚使用） */

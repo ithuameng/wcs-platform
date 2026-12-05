@@ -114,7 +114,8 @@ public class PositionService implements PositionRollback {
                     }
                 }
 
-                Position pos = new Position(e.getLocationCode(), zoneCode, state, e.getAisleCode(), e.getRowNo(), e.getColumnNo(), e.getLayerNo());
+                Position pos = new Position(e.getLocationCode(), zoneCode, state, e.getAisleCode(), e.getRowNo(), e.getColumnNo(), e.getLayerNo(),
+                        e.getLaneCode(), e.getStackCode(), e.getDepthIndex());
 
                 // 加载托盘编码
                 if (e.getPalletCode() != null) {
@@ -160,6 +161,9 @@ public class PositionService implements PositionRollback {
         entity.setRowNo(pos.getRowNo());
         entity.setColumnNo(pos.getColumnNo());
         entity.setLayerNo(pos.getLayerNo());
+        entity.setLaneCode(pos.getLaneCode());
+        entity.setStackCode(pos.getStackCode());
+        entity.setDepthIndex(pos.getDepthIndex());
         entity.setState(pos.getState().name());
         locationMapper.insert(entity);
     }
@@ -190,6 +194,9 @@ public class PositionService implements PositionRollback {
         entity.setRowNo(newPos.getRowNo());
         entity.setColumnNo(newPos.getColumnNo());
         entity.setLayerNo(newPos.getLayerNo());
+        entity.setLaneCode(newPos.getLaneCode());
+        entity.setStackCode(newPos.getStackCode());
+        entity.setDepthIndex(newPos.getDepthIndex());
         entity.setState(newPos.getState().name());
         // 同步锁前状态与锁定时间戳，保证内存对象与数据库一致，
         // 否则重启后 preLockState 丢失，强制解锁会降级为 FREE 而丢货。
@@ -203,6 +210,15 @@ public class PositionService implements PositionRollback {
                 .eq(LocationEntity::getLocationCode, code);
         if (newPos.getAisleCode() == null) {
             uw.set(LocationEntity::getAisleCode, null);
+        }
+        if (newPos.getLaneCode() == null) {
+            uw.set(LocationEntity::getLaneCode, null);
+        }
+        if (newPos.getStackCode() == null) {
+            uw.set(LocationEntity::getStackCode, null);
+        }
+        if (newPos.getDepthIndex() == null) {
+            uw.set(LocationEntity::getDepthIndex, null);
         }
         locationMapper.update(entity, uw);
     }

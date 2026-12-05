@@ -16,6 +16,9 @@ export interface PositionRaw {
   row?: number | null;
   column?: number | null;
   layer?: number | null;
+  laneCode?: string | null;
+  stackCode?: string | null;
+  depthIndex?: number | null;
   state?: string | null; // FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED
   lockedByTask?: string | null;
   preLockState?: string | null;
@@ -33,6 +36,9 @@ export interface Position {
   row?: number;
   col?: number;
   level?: number;
+  laneCode?: string | null;
+  stackCode?: string | null;
+  depthIndex?: number | null;
   state: PositionState;
   status: PositionState;
   statusText: string;
@@ -118,6 +124,9 @@ export interface LocationForm {
   row: number | null;
   col: number | null;
   layer: number | null;
+  laneCode: string;
+  stackCode: string;
+  depthIndex: number | null;
   state: PositionState | string; // 状态 code
   pallet: string; // 托盘码（编辑用 palletCode）
 }
@@ -136,6 +145,33 @@ export interface BatchGenerateForm {
   aisleCode: string;
   segments: Record<string, BatchGenSegment>;
   range: Record<string, number>;
+}
+
+/** 地堆 LIFO 批量生成：lane × stack × depth */
+export interface LifoGenerateForm {
+  zoneType: string;
+  state: PositionState;
+  globalPrefix: string;
+  separator: string;
+  globalSuffix: string;
+  lane: { prefix: string; pad: number; min: number; max: number };
+  /** SAME_AS_LANE=栈同通道；FIXED_SUFFIX=通道+固定后缀；RANGE=通道+序号多栈 */
+  stackMode: 'SAME_AS_LANE' | 'FIXED_SUFFIX' | 'RANGE';
+  stack: { fixedCode: string; prefix: string; pad: number; min: number; max: number };
+  depth: { prefix: string; pad: number; min: number; max: number };
+  /** 层维度：真实 layer_no；排=depth，列=stack 序号 */
+  grid: { layerPrefix: string; pad: number; min: number; max: number };
+  /** 网格显示分组：无巷道 / 每个通道一组 / 固定巷道 */
+  display: {
+    aisleMode: 'NONE' | 'LANE' | 'FIXED';
+    aisleCode: string;
+    /** 深度显示方向：同向 / 通道交替反向 / 全部反向 */
+    directionMode: 'SAME' | 'ALTERNATE' | 'REVERSE_ALL';
+    /** 整块在网格中向右偏移的列数，用于上下块错位布局 */
+    columnOffset: number;
+    /** 每 N 列空 1 列；0 表示不启用间隔列 */
+    columnGapEvery: number;
+  };
 }
 
 // ===== 任务 =====

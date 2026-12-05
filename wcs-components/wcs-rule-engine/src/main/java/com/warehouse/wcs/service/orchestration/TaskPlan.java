@@ -28,6 +28,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class TaskPlan {
     private final String taskNo;
+    /** 任务链编号；LIFO 倒库链使用 */
+    private String chainNo;
     private String taskType;                   // 入库 / 出库 / 入库(含腾位) / 出库(含补空架) / 跨区补空架
     private TaskSource source;                 // 任务来源：WMS（WMS下发）/ SYSTEM（系统内部）
     private LocalDateTime createTime;          // 任务创建时间（用于排序展示）
@@ -201,6 +203,8 @@ public class TaskPlan {
     // ---------- Getter / Setter ----------
 
     public String getTaskNo() { return taskNo; }
+    public String getChainNo() { return chainNo; }
+    public void setChainNo(String chainNo) { this.chainNo = chainNo; }
     public String getTaskType() { return taskType; }
     public void setTaskType(String taskType) { this.taskType = taskType; }
     public TaskSource getSource() { return source; }

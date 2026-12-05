@@ -139,6 +139,7 @@ public class DashboardController {
         for (TaskPlan plan : taskPlanStore.getAllPlans()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("taskNo", plan.getTaskNo());
+            m.put("chainNo", plan.getChainNo());
             m.put("taskType", plan.getTaskType());
             m.put("source", plan.getSource() != null ? plan.getSource().name() : null);
             m.put("fromCode", plan.getFromCode());
@@ -156,6 +157,9 @@ public class DashboardController {
                 Map<String, Object> sm = new LinkedHashMap<>();
                 sm.put("stepNo", s.getStepNo());
                 sm.put("stepId", s.getStepId());
+                sm.put("chainNo", s.getChainNo());
+                sm.put("seqNo", s.getSeqNo());
+                sm.put("stepRole", s.getStepRole());
                 sm.put("pickupCompleted", stepExecutor.isPickupCompleted(s.getStepId()));
                 // S3：kind/vehicleClass 正交字段；stepType 为存量枚举视图（动态品类/非车步骤为 null）
                 sm.put("kind", s.getKind().name());
@@ -284,6 +288,9 @@ public class DashboardController {
             m.put("row", p.getRowNo());
             m.put("column", p.getColumnNo());
             m.put("layer", p.getLayerNo());
+            m.put("laneCode", p.getLaneCode());
+            m.put("stackCode", p.getStackCode());
+            m.put("depthIndex", p.getDepthIndex());
             m.put("state", p.getState().name());
             m.put("lockedByTask", p.getLockedByTask());
             PositionState preLockState = p.getPreLockState();
@@ -320,6 +327,33 @@ public class DashboardController {
             return locationManageService.previewGenerate(body);
         } catch (Exception e) {
             return err("预览失败: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/locations/lifo-batch-generate")
+    public Map<String, Object> batchGenerateLifoLocations(@RequestBody Map<String, Object> body) {
+        try {
+            return locationManageService.batchGenerateLifo(body);
+        } catch (Exception e) {
+            return err("LIFO 批量生成失败: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/locations/lifo-batch-generate-preview")
+    public Map<String, Object> previewGenerateLifoLocations(@RequestBody Map<String, Object> body) {
+        try {
+            return locationManageService.previewGenerateLifo(body);
+        } catch (Exception e) {
+            return err("LIFO 预览失败: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/locations/lifo-repair-grid")
+    public Map<String, Object> repairLifoGrid(@RequestBody Map<String, Object> body) {
+        try {
+            return locationManageService.repairLifoGridCoords(body);
+        } catch (Exception e) {
+            return err("LIFO 坐标修复失败: " + e.getMessage());
         }
     }
 

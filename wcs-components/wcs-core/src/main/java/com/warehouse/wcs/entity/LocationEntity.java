@@ -29,6 +29,15 @@ public class LocationEntity extends BaseEntity {
     /** 层: 1=底层, 2=高层 */
     private Integer layerNo;
 
+    /** 物理通道/列号（地堆 LIFO 场景使用） */
+    private String laneCode;
+
+    /** LIFO栈编码；一个物理列可拆多个独立栈，缺省可等于 laneCode */
+    private String stackCode;
+
+    /** 栈内深度：1=最里，数字越大越外 */
+    private Integer depthIndex;
+
     /** 当前状态: FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED */
     private String state;
 
@@ -69,6 +78,15 @@ public class LocationEntity extends BaseEntity {
 
     public Integer getLayerNo() { return layerNo; }
     public void setLayerNo(Integer layerNo) { this.layerNo = layerNo; }
+
+    public String getLaneCode() { return laneCode; }
+    public void setLaneCode(String laneCode) { this.laneCode = laneCode; }
+
+    public String getStackCode() { return stackCode; }
+    public void setStackCode(String stackCode) { this.stackCode = stackCode; }
+
+    public Integer getDepthIndex() { return depthIndex; }
+    public void setDepthIndex(Integer depthIndex) { this.depthIndex = depthIndex; }
 
     public String getState() { return state; }
     public void setState(String state) { this.state = state; }

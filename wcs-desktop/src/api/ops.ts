@@ -10,6 +10,7 @@ import type {
   OrderPoolSnapshot,
   LocationForm,
   BatchGenerateForm,
+  LifoGenerateForm,
   HistoryResponse,
   ApiLogResponse,
   CallbackResponse,
@@ -55,6 +56,9 @@ function normalizePosition(p: PositionRaw): Position {
     row: p.row ?? undefined,
     col: p.column ?? undefined,
     level: p.layer ?? undefined,
+    laneCode: p.laneCode ?? null,
+    stackCode: p.stackCode ?? null,
+    depthIndex: p.depthIndex ?? null,
     state: safeState,
     status: safeState,
     statusText: POSITION_STATE_TEXT[safeState],
@@ -77,6 +81,9 @@ export function createLocation(form: LocationForm): Promise<OpResult> {
     rowNo: form.row,
     columnNo: form.col,
     layerNo: form.layer,
+    laneCode: form.laneCode,
+    stackCode: form.stackCode,
+    depthIndex: form.depthIndex,
   };
   if (form.pallet !== undefined && form.pallet !== null && form.pallet !== "") {
     body.palletCode = form.pallet;
@@ -93,6 +100,9 @@ export function updateLocation(code: string, form: LocationForm): Promise<OpResu
     rowNo: form.row,
     columnNo: form.col,
     layerNo: form.layer,
+    laneCode: form.laneCode,
+    stackCode: form.stackCode,
+    depthIndex: form.depthIndex,
   };
   if (form.pallet !== undefined && form.pallet !== null) {
     body.palletCode = form.pallet;
@@ -172,6 +182,31 @@ export function previewGenerateLocations(form: BatchGenerateForm): Promise<
   OpResult & { preview?: string; count?: number; aisleEnabled?: boolean; aisle?: string | null }
 > {
   return http.post("/ops/locations/batch-generate-preview", { ...form }).then((r) => r.data);
+}
+
+/** 地堆 LIFO 批量生成 */
+export function batchGenerateLifoLocations(form: LifoGenerateForm): Promise<OpResult & {
+  generated?: number;
+  skipped?: number;
+  total?: number;
+}> {
+  return http.post("/ops/locations/lifo-batch-generate", { ...form }).then((r) => r.data);
+}
+
+/** 地堆 LIFO 批量生成预览 */
+export function previewGenerateLifoLocations(form: LifoGenerateForm): Promise<
+  OpResult & { preview?: string; count?: number; zoneCode?: string; state?: string; layerMin?: number; layerMax?: number }
+> {
+  return http.post("/ops/locations/lifo-batch-generate-preview", { ...form }).then((r) => r.data);
+}
+
+/** 修复已生成 LIFO 库位的网格坐标（排=深度，列=栈序号） */
+export function repairLifoGridCoords(layer = 1): Promise<OpResult & {
+  repaired?: number;
+  skippedLocked?: number;
+  total?: number;
+}> {
+  return http.post("/ops/locations/lifo-repair-grid", { grid: { layer } }).then((r) => r.data);
 }
 
 /** 批量导入 CSV 库位数据（新建或更新，LOCKED 跳过保护） */

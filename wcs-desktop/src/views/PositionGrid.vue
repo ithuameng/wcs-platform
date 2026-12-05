@@ -306,7 +306,9 @@ const ZONES = computed(() => {
 const editingMode = ref(false);
 const eSubmitting = ref(false);
 const form = reactive<LocationForm>({
-  code: "", zone: "", aisle: "", row: null, col: null, layer: null, state: "FREE", pallet: "",
+  code: "", zone: "", aisle: "", row: null, col: null, layer: null,
+  laneCode: "", stackCode: "", depthIndex: null,
+  state: "FREE", pallet: "",
 });
 const eMsg = ref({ text: "", ok: false });
 
@@ -487,6 +489,9 @@ async function ctxUpdateState(state: Position["state"]) {
       row: p.row ?? null,
       col: p.col ?? null,
       layer: p.level ?? null,
+      laneCode: p.laneCode || "",
+      stackCode: p.stackCode || "",
+      depthIndex: p.depthIndex ?? null,
       state,
       pallet: p.trayCode || "",
     });
@@ -1313,8 +1318,21 @@ const stats = computed(() => {
 
 const NO_AISLE = ""; // 无巷道的统一分组键（地堆区）
 
-/** 取库位的巷道分组键：空巷道归一为空串，让无巷道库位也能聚成一组 */
+/**
+ * 当前层是否为 LIFO 地堆布局。
+ * 全部库位都带 LIFO 控制字段和坐标时，按 lane_code 分块渲染；
+ * 块与块之间只显示一条"巷道"分隔，不再把 lane_code 当真实巷道编号显示。
+ */
+const lifoLayout = computed(() => {
+  const list = layerFilteredPositions.value;
+  return list.length > 0 && list.every(
+    (p) => !!p.laneCode && !!p.stackCode && p.depthIndex != null && p.row != null && p.col != null
+  );
+});
+
+/** 取库位的分组键：LIFO 按 lane_code；普通库位按 aisle_code */
 function aisleKeyOf(p: Position): string {
+  if (lifoLayout.value) return p.laneCode || NO_AISLE;
   return p.aisle || NO_AISLE;
 }
 
@@ -1335,10 +1353,11 @@ const aisles = computed(() => {
 
 /**
  * 当前层是否存在真实巷道。
- * 只有"无巷道/地堆区"一组时：巷道分隔带与行内巷道标签都是噪声，一律不渲染；
- * 真实巷道与地堆区混排时才显示，用于区分两者。
+ * LIFO 布局下 lane_code 只是分块键，不作为真实巷道编号渲染。
  */
-const hasRealAisle = computed(() => aisles.value.some((a) => a !== NO_AISLE));
+const hasRealAisle = computed(() =>
+  !lifoLayout.value && aisles.value.some((a) => a !== NO_AISLE)
+);
 
 // 每个巷道的渲染矩阵：有坐标的按排/列；无坐标的按编码顺序平铺
 const aisleLayouts = computed(() => {
@@ -1397,11 +1416,15 @@ interface GridRow {
   aisle: string;
   row?: number;
   cells?: Position[];
+  /** LIFO 分块之间的巷道分隔文本；不填时沿用普通巷道标题 */
+  sepLabel?: string;
 }
 
 const gridRows = computed((): GridRow[] => {
   const rows: GridRow[] = [];
-  for (const a of aisles.value) {
+  const keys = aisles.value;
+  for (let gi = 0; gi < keys.length; gi++) {
+    const a = keys[gi];
     const layout = aisleLayouts.value[a];
     if (!layout?.hasCoords) continue;
     for (let r = 1; r <= layout.maxRow; r++) {
@@ -1415,10 +1438,9 @@ const gridRows = computed((): GridRow[] => {
         }
       }
       rows.push({ type: "row", aisle: a, row: r, cells });
-      // 巷道分隔标记固定显示在每个巷道第 1 排之后：
-      // 即使该巷道只有 1 排（如 04 巷道仅有排 1），也要显示"XX · 巷道"，避免巷道标识消失
-      // 例外：整层只有"无巷道/地堆区"一组时（无真实巷道），该分隔带纯属噪声，不插
-      if (r === 1 && (a !== NO_AISLE || hasRealAisle.value)) {
+
+      // 普通巷道布局保持原逻辑：第 1 排之后显示"XX · 巷道"
+      if (!lifoLayout.value && r === 1 && (a !== NO_AISLE || hasRealAisle.value)) {
         rows.push({ type: "sep", aisle: a });
         // 单排巷道在巷道标记下方补一个空"排 2"：
         // 与多排巷道"排 1(空) → 巷道标记 → 排 2"的展示形态对称，排号仍然连续可见
@@ -1430,6 +1452,11 @@ const gridRows = computed((): GridRow[] => {
           rows.push({ type: "row", aisle: a, row: 2, cells: blank });
         }
       }
+    }
+
+    // LIFO 布局：只在相邻分块之间插入一条巷道，不再每个块内部第 1 排后插标签
+    if (lifoLayout.value && gi < keys.length - 1) {
+      rows.push({ type: "sep", aisle: a, sepLabel: "巷道" });
     }
   }
   return rows;
@@ -1752,7 +1779,7 @@ onBeforeUnmount(() => {
           <template v-if="gr.type === 'sep'">
             <div class="aisle-sep">
               <span class="aisle-sep-line"></span>
-              <span class="aisle-sep-text">{{ aisleTitle(gr.aisle) }}</span>
+              <span class="aisle-sep-text">{{ gr.sepLabel ?? aisleTitle(gr.aisle) }}</span>
               <span class="aisle-sep-line"></span>
             </div>
           </template>
@@ -2882,13 +2909,13 @@ onBeforeUnmount(() => {
   border-radius: 0;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Crect x='0' y='8' width='14' height='2.5' rx='0.6' fill='%233b82f6'/%3E%3Crect x='2' y='10' width='1.8' height='3.5' rx='0.3' fill='%233b82f6'/%3E%3Crect x='10.2' y='10' width='1.8' height='3.5' rx='0.3' fill='%233b82f6'/%3E%3C/svg%3E");
 }
-/* 有货：纸箱图标（与网格存储区一致） */
+/* 有货：空架 + 货箱图标（与网格存储区一致） */
 .sw.HAS_RACK_GOODS {
   width: 17px;
   height: 17px;
   border: none;
   border-radius: 0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cdefs%3E%3ClinearGradient id='pgb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23e5ad66'/%3E%3Cstop offset='55%25' stop-color='%23bd7a2e'/%3E%3Cstop offset='100%25' stop-color='%23935414'/%3E%3C/linearGradient%3E%3ClinearGradient id='pgl' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f9e0b8'/%3E%3Cstop offset='100%25' stop-color='%23e0b273'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='4.8' width='16' height='13.6' rx='1.7' fill='url(%23pgb)'/%3E%3Crect x='2' y='4.8' width='16' height='2.4' rx='1.2' fill='url(%23pgl)'/%3E%3Crect x='9.25' y='4.8' width='1.5' height='13.6' fill='%23fdf1d9' opacity='0.9'/%3E%3Crect x='12.3' y='9.6' width='4.5' height='3.7' rx='0.6' fill='%23fbf6ea'/%3E%3Crect x='13' y='10.5' width='3.1' height='0.6' rx='0.3' fill='%23a89e88'/%3E%3Crect x='13' y='11.6' width='2.2' height='0.6' rx='0.3' fill='%23a89e88'/%3E%3Crect x='2.9' y='8.2' width='1.1' height='9.2' rx='0.55' fill='white' opacity='0.18'/%3E%3Crect x='2' y='17.4' width='16' height='1.2' rx='0.6' fill='%236b3c10' opacity='0.25'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cdefs%3E%3ClinearGradient id='sgb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23e5ad66'/%3E%3Cstop offset='55%25' stop-color='%23bd7a2e'/%3E%3Cstop offset='100%25' stop-color='%23935414'/%3E%3C/linearGradient%3E%3ClinearGradient id='sgl' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f9e0b8'/%3E%3Cstop offset='100%25' stop-color='%23e0b273'/%3E%3C/linearGradient%3E%3ClinearGradient id='sgr' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%233b82f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4.3' y='1.5' width='11.4' height='8.6' rx='1.3' fill='url(%23sgb)'/%3E%3Crect x='4.3' y='1.5' width='11.4' height='1.7' rx='0.9' fill='url(%23sgl)'/%3E%3Crect x='9.4' y='1.5' width='1.2' height='8.6' fill='%23fdf1d9' opacity='0.9'/%3E%3Crect x='11.6' y='4.6' width='3.2' height='2.6' rx='0.5' fill='%23fbf6ea'/%3E%3Crect x='1.3' y='10.4' width='17.4' height='2.3' rx='0.7' fill='url(%23sgr)'/%3E%3Crect x='1.3' y='10.4' width='17.4' height='0.7' rx='0.35' fill='white' opacity='0.22'/%3E%3Crect x='3.1' y='12.5' width='1.8' height='4.8' rx='0.4' fill='%233b82f6'/%3E%3Crect x='15.1' y='12.5' width='1.8' height='4.8' rx='0.4' fill='%233b82f6'/%3E%3C/svg%3E");
 }
 /* 锁定：铜锁图标（与网格一致） */
 .sw.LOCKED {
@@ -3398,10 +3425,9 @@ onBeforeUnmount(() => {
   content: "";
   position: absolute;
   inset: 0;
-  /* 存储区：仅显示货箱（渐变纸箱 + 折盖 + 封箱胶带 + 面单） */
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cdefs%3E%3ClinearGradient id='pgb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23e5ad66'/%3E%3Cstop offset='55%25' stop-color='%23bd7a2e'/%3E%3Cstop offset='100%25' stop-color='%23935414'/%3E%3C/linearGradient%3E%3ClinearGradient id='pgl' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f9e0b8'/%3E%3Cstop offset='100%25' stop-color='%23e0b273'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='4.8' width='16' height='13.6' rx='1.7' fill='url(%23pgb)'/%3E%3Crect x='2' y='4.8' width='16' height='2.4' rx='1.2' fill='url(%23pgl)'/%3E%3Crect x='9.25' y='4.8' width='1.5' height='13.6' fill='%23fdf1d9' opacity='0.9'/%3E%3Crect x='12.3' y='9.6' width='4.5' height='3.7' rx='0.6' fill='%23fbf6ea'/%3E%3Crect x='13' y='10.5' width='3.1' height='0.6' rx='0.3' fill='%23a89e88'/%3E%3Crect x='13' y='11.6' width='2.2' height='0.6' rx='0.3' fill='%23a89e88'/%3E%3Crect x='2.9' y='8.2' width='1.1' height='9.2' rx='0.55' fill='white' opacity='0.18'/%3E%3Crect x='2' y='17.4' width='16' height='1.2' rx='0.6' fill='%236b3c10' opacity='0.25'/%3E%3C/svg%3E") center / calc(var(--cell-size) * 0.82) no-repeat;
-  /* 图标整体上移，抵消底部投影的视觉下坠，使其在格内视觉居中 */
-  background-position: center calc(50% - 1.6px);
+  /* 存储区：空架 + 货物（蓝色货架横梁 + 同款纸箱） */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cdefs%3E%3ClinearGradient id='sgb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23e5ad66'/%3E%3Cstop offset='55%25' stop-color='%23bd7a2e'/%3E%3Cstop offset='100%25' stop-color='%23935414'/%3E%3C/linearGradient%3E%3ClinearGradient id='sgl' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f9e0b8'/%3E%3Cstop offset='100%25' stop-color='%23e0b273'/%3E%3C/linearGradient%3E%3ClinearGradient id='sgr' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%233b82f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4.3' y='1.5' width='11.4' height='8.6' rx='1.3' fill='url(%23sgb)'/%3E%3Crect x='4.3' y='1.5' width='11.4' height='1.7' rx='0.9' fill='url(%23sgl)'/%3E%3Crect x='9.4' y='1.5' width='1.2' height='8.6' fill='%23fdf1d9' opacity='0.9'/%3E%3Crect x='11.6' y='4.6' width='3.2' height='2.6' rx='0.5' fill='%23fbf6ea'/%3E%3Crect x='1.3' y='10.4' width='17.4' height='2.3' rx='0.7' fill='url(%23sgr)'/%3E%3Crect x='1.3' y='10.4' width='17.4' height='0.7' rx='0.35' fill='white' opacity='0.22'/%3E%3Crect x='3.1' y='12.5' width='1.8' height='4.8' rx='0.4' fill='%233b82f6'/%3E%3Crect x='15.1' y='12.5' width='1.8' height='4.8' rx='0.4' fill='%233b82f6'/%3E%3C/svg%3E") center / calc(var(--cell-size) * 0.82) no-repeat;
+  background-position: center calc(50% + 0.6px);
   pointer-events: none;
   opacity: 1;
   filter: drop-shadow(0 1px 1px rgba(60, 30, 0, 0.3));

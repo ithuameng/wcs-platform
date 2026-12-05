@@ -59,6 +59,12 @@ public class TaskStep {
     private volatile String parallelGroup;
     /** 分支序号（0 起）；仅并行组内有效，串行步骤恒为 0 */
     private volatile int branchNo;
+    /** 任务链编号；LIFO 倒库链使用 */
+    private volatile String chainNo;
+    /** 链内步骤序号；LIFO 倒库链使用 */
+    private volatile Integer seqNo;
+    /** 步骤业务角色：REHANDLE_OUT / TARGET_MOVE / REHANDLE_BACK / INBOUND / MOVE */
+    private volatile String stepRole;
 
     /** 存量兼容构造器：vehicleClass = stepType.name()，kind = VEHICLE_MOVE */
     public TaskStep(String taskNo, int stepNo, StepType stepType,
@@ -189,6 +195,12 @@ public class TaskStep {
     public void setParallelGroup(String parallelGroup) { this.parallelGroup = parallelGroup; }
     public int getBranchNo() { return branchNo; }
     public void setBranchNo(int branchNo) { this.branchNo = branchNo; }
+    public String getChainNo() { return chainNo; }
+    public void setChainNo(String chainNo) { this.chainNo = chainNo; }
+    public Integer getSeqNo() { return seqNo; }
+    public void setSeqNo(Integer seqNo) { this.seqNo = seqNo; }
+    public String getStepRole() { return stepRole; }
+    public void setStepRole(String stepRole) { this.stepRole = stepRole; }
     /** 是否为并行汇聚组内的步骤 */
     public boolean isParallel() { return parallelGroup != null && !parallelGroup.isEmpty(); }
 

@@ -170,6 +170,7 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
                         .orderByAsc(TaskStepEntity::getStepNo));
 
         TaskPlan plan = new TaskPlan(planEntity.getTaskNo());
+        plan.setChainNo(planEntity.getChainNo());
         plan.setTaskType(planEntity.getTaskType());
         plan.setFromCode(planEntity.getFromCode());
         plan.setToCode(planEntity.getToCode());
@@ -945,6 +946,10 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         step.setAssignedAgvId(se.getAssignedAgvId());
         step.setPalletCode(se.getPalletCode());
         step.setMaxHeight(se.getMaxHeight());
+        // 恢复 LIFO 链字段
+        step.setChainNo(se.getChainNo());
+        step.setSeqNo(se.getSeqNo());
+        step.setStepRole(se.getStepRole());
         // 恢复并行汇聚元数据
         if (se.getParallelGroup() != null && !se.getParallelGroup().isEmpty()) {
             step.setParallelGroup(se.getParallelGroup());
@@ -978,6 +983,7 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
     private TaskPlanEntity toPlanEntity(TaskPlan plan) {
         TaskPlanEntity entity = new TaskPlanEntity();
         entity.setTaskNo(plan.getTaskNo());
+        entity.setChainNo(plan.getChainNo());
         entity.setTaskType(plan.getTaskType());
         entity.setCurrentStepIndex(plan.getCurrentStepIndex());
         entity.setTotalSteps(plan.getTotalSteps());
@@ -1017,6 +1023,9 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         entity.setMaxHeight(step.getMaxHeight());
         entity.setParallelGroup(step.getParallelGroup());
         entity.setBranchNo(step.isParallel() ? step.getBranchNo() : null);
+        entity.setChainNo(step.getChainNo());
+        entity.setSeqNo(step.getSeqNo());
+        entity.setStepRole(step.getStepRole());
         return entity;
     }
 }

@@ -34,6 +34,7 @@ import Pagination from "@/components/Pagination.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import FilterBar from "@/components/FilterBar.vue";
 import SearchInput from "@/components/SearchInput.vue";
+import LifoGenerateDrawer from "@/components/LifoGenerateDrawer.vue";
 import { toast as toastGlobal } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
@@ -166,6 +167,9 @@ function blankForm(): LocationForm {
     row: null,
     col: null,
     layer: null,
+    laneCode: "",
+    stackCode: "",
+    depthIndex: null,
     state: "FREE",
     pallet: "",
   };
@@ -187,6 +191,9 @@ function openEdit(p: Position) {
   form.row = p.row ?? null;
   form.col = p.col ?? null;
   form.layer = p.level ?? null;
+  form.laneCode = p.laneCode || "";
+  form.stackCode = p.stackCode || "";
+  form.depthIndex = p.depthIndex ?? null;
   form.state = p.state;
   form.pallet = p.trayCode || "";
   drawerOpen.value = true;
@@ -209,6 +216,13 @@ async function submitForm() {
     drawerOpen.value = false;
     refresh();
   } else toast(res.message || "保存失败", "err");
+}
+
+// ============ LIFO 批量生成 ============
+const lifoGenOpen = ref(false);
+function onLifoGenerated(res: { message?: string; generated?: number }) {
+  toast(res.message || `生成成功 ${res.generated ?? 0} 条`, "ok");
+  refresh();
 }
 
 // ============ 批量生成 ============
@@ -457,10 +471,10 @@ function openImport() {
 
 /** 下载导入模板（仅表头 + 一行示例，格式与导出一致） */
 function downloadTemplate() {
-  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "状态", "锁定任务", "锁前状态", "托盘码"];
-  const example = ["B01-01-01-01", "存储区", "01", "1", "1", "1", "空闲", "", "", ""];
-  // 示例 2：巷道列留空 = 无巷道（地堆区）
-  const exampleNoAisle = ["DH-01-01-01", "存储区", "", "1", "1", "1", "空闲", "", "", ""];
+  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "通道", "栈", "深度", "状态", "锁定任务", "锁前状态", "托盘码"];
+  const example = ["B01-01-01-01", "存储区", "01", "1", "1", "1", "", "", "", "空闲", "", "", ""];
+  // 示例 2：巷道列留空 = 无巷道（地堆区），后 3 列用于 LIFO
+  const exampleNoAisle = ["DH-L01-D01", "存储区", "", "", "", "", "L01", "L01", "1", "空闲", "", "", ""];
   const csv = "\uFEFF" + [headers, example, exampleNoAisle].map((r) => r.join(",")).join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -542,7 +556,7 @@ function escapeCsv(val: string | number | null | undefined): string {
 }
 
 function downloadCSV() {
-  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "状态", "锁定任务", "锁前状态", "托盘码"];
+  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "通道", "栈", "深度", "状态", "锁定任务", "锁前状态", "托盘码"];
   const rows = filtered.value.map((p) => [
     p.code,
     p.zoneDesc || "",
@@ -550,6 +564,9 @@ function downloadCSV() {
     p.row ?? "",
     p.col ?? "",
     p.level ?? "",
+    p.laneCode || "",
+    p.stackCode || "",
+    p.depthIndex ?? "",
     p.statusText || "",
     p.lockTask || "",
     p.preLockState ? (POSITION_STATE_TEXT[p.preLockState as PositionState] ?? p.preLockState) : "",
@@ -610,6 +627,7 @@ onMounted(() => {
       <template #actions>
         <button class="btn-mini primary" @click="openCreate()">+ 新增库位</button>
         <button class="btn-mini" @click="openGen()">批量生成</button>
+        <button class="btn-mini" @click="lifoGenOpen = true">LIFO批量生成</button>
         <button class="btn-mini danger" @click="askInit()">初始化</button>
         <span class="sep" />
         <button class="btn-mini" @click="openImport()">导入</button>
@@ -630,6 +648,9 @@ onMounted(() => {
             <th class="num">排</th>
             <th class="num">列</th>
             <th class="num">层</th>
+            <th>通道</th>
+            <th>栈</th>
+            <th class="num">深度</th>
             <th>状态</th>
             <th>锁定任务</th>
             <th>锁前状态</th>
@@ -645,6 +666,9 @@ onMounted(() => {
             <td class="num">{{ p.row ?? "—" }}</td>
             <td class="num">{{ p.col ?? "—" }}</td>
             <td class="num">{{ p.level ?? "—" }}</td>
+            <td class="mono small">{{ p.laneCode || "—" }}</td>
+            <td class="mono small">{{ p.stackCode || "—" }}</td>
+            <td class="num">{{ p.depthIndex ?? "—" }}</td>
             <td>
               <span class="badge" :class="'s-' + p.state.toLowerCase()">{{ p.statusText }}</span>
               <span v-if="p.businessLock" class="badge biz" :title="'业务锁：' + p.businessLock">
@@ -771,6 +795,11 @@ onMounted(() => {
           <label class="fld"><span>排</span><input v-model.number="form.row" class="inp" type="number" /></label>
           <label class="fld"><span>列</span><input v-model.number="form.col" class="inp" type="number" /></label>
           <label class="fld"><span>层</span><input v-model.number="form.layer" class="inp" type="number" /></label>
+        </div>
+        <div class="row3">
+          <label class="fld"><span>通道</span><input v-model="form.laneCode" class="inp" placeholder="如 L01" /></label>
+          <label class="fld"><span>栈</span><input v-model="form.stackCode" class="inp" placeholder="如 L01-A" /></label>
+          <label class="fld"><span>深度</span><input v-model.number="form.depthIndex" class="inp" type="number" min="1" /></label>
         </div>
         <label class="fld">
           <span>托盘码（可空）</span>
@@ -906,6 +935,13 @@ onMounted(() => {
         <button class="btn-mini primary" @click="importResult = null; importResultDrawer = false">关闭</button>
       </template>
     </Drawer>
+
+    <!-- LIFO 批量生成 -->
+    <LifoGenerateDrawer
+      v-model:open="lifoGenOpen"
+      :zone-options="zoneTypeOptions"
+      @generated="onLifoGenerated"
+    />
 
     <!-- Confirm 模态 -->
     <ConfirmModal
