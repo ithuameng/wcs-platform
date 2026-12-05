@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted } from "vue";
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import {
   getPositions,
   createLocation,
@@ -34,6 +34,7 @@ import Pagination from "@/components/Pagination.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import FilterBar from "@/components/FilterBar.vue";
 import SearchInput from "@/components/SearchInput.vue";
+import { ChevronDown } from "lucide-vue-next";
 import LifoGenerateDrawer from "@/components/LifoGenerateDrawer.vue";
 import { toast as toastGlobal } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
@@ -216,6 +217,20 @@ async function submitForm() {
     drawerOpen.value = false;
     refresh();
   } else toast(res.message || "保存失败", "err");
+}
+
+// ============ 批量生成入口（下拉菜单） ============
+const genMenuRef = ref<HTMLElement | null>(null);
+const genMenuOpen = ref(false);
+
+function toggleGenMenu() {
+  genMenuOpen.value = !genMenuOpen.value;
+}
+
+function closeGenMenu(e: MouseEvent) {
+  if (genMenuRef.value && !genMenuRef.value.contains(e.target as Node)) {
+    genMenuOpen.value = false;
+  }
 }
 
 // ============ LIFO 批量生成 ============
@@ -594,6 +609,10 @@ function downloadCSV() {
 onMounted(() => {
   loadZoneTypes();
   refresh();
+  document.addEventListener("click", closeGenMenu);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("click", closeGenMenu);
 });
 </script>
 
@@ -626,8 +645,16 @@ onMounted(() => {
       ">重置</button>
       <template #actions>
         <button class="btn-mini primary" @click="openCreate()">+ 新增库位</button>
-        <button class="btn-mini" @click="openGen()">批量生成</button>
-        <button class="btn-mini" @click="lifoGenOpen = true">LIFO批量生成</button>
+        <div ref="genMenuRef" class="gen-menu-wrap">
+          <button class="btn-mini" @click="toggleGenMenu()">
+            批量生成
+            <ChevronDown :size="14" class="caret" :class="{ open: genMenuOpen }" />
+          </button>
+          <div v-if="genMenuOpen" class="gen-menu">
+            <button class="menu-item" @click="openGen()">普通批量生成</button>
+            <button class="menu-item" @click="lifoGenOpen = true">LIFO 批量生成</button>
+          </div>
+        </div>
         <button class="btn-mini danger" @click="askInit()">初始化</button>
         <span class="sep" />
         <button class="btn-mini" @click="openImport()">导入</button>
@@ -1064,6 +1091,51 @@ onMounted(() => {
   border-color: var(--border);
   color: var(--text-muted);
   cursor: not-allowed;
+}
+.gen-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.caret {
+  display: block;
+  transition: transform 0.15s ease;
+}
+.caret.open {
+  transform: rotate(180deg);
+}
+.gen-menu {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  z-index: 30;
+  min-width: 150px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+}
+.menu-item {
+  height: 30px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  font-size: 12.5px;
+  font-family: inherit;
+  color: var(--text-2);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.menu-item:hover {
+  background: var(--surface-3);
+  color: var(--text);
 }
 .offline-bar {
   background: var(--warning-soft);
