@@ -342,6 +342,11 @@ function openEdit() {
   form.row = p.row ?? null;
   form.col = p.col ?? null;
   form.layer = p.level ?? null;
+  // LIFO 控制字段在编辑抽屉里不展示，但必须原样回传，
+  // 否则后端会按显式清空处理，导致整层 LIFO 布局失效、网格重叠。
+  form.laneCode = p.laneCode || "";
+  form.stackCode = p.stackCode || "";
+  form.depthIndex = p.depthIndex ?? null;
   form.state = p.state;
   form.pallet = p.trayCode || "";
   eMsg.value = { text: "", ok: false };
@@ -1325,7 +1330,7 @@ const NO_AISLE = ""; // 无巷道的统一分组键（地堆区）
  */
 const lifoLayout = computed(() => {
   const list = layerFilteredPositions.value;
-  return list.length > 0 && list.every(
+  return list.length > 0 && list.some(
     (p) => !!p.laneCode && !!p.stackCode && p.depthIndex != null && p.row != null && p.col != null
   );
 });
