@@ -86,6 +86,11 @@ public class WmsTaskService {
 
     public Map<String, Object> processDirectionTask(String directionCode, String taskNo, String fromCode,
                                                     String toCode, Integer maxHeight, int priority, TaskSource source) {
+        // LIFO 倒库链方向：不走通用编排器/蓄单池，直连 LifoChainPlanner（toCode 语义见 processLifoTask）
+        if (directionCode != null && directionCode.trim().toUpperCase(java.util.Locale.ROOT)
+                .startsWith("LIFO_")) {
+            return processLifoTask(directionCode, taskNo, fromCode, toCode);
+        }
         return taskCreateService.create(directionCode, taskNo, fromCode, toCode,
                 maxHeight, priority, source, false);
     }

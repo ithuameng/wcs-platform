@@ -178,16 +178,21 @@ public class WmsController {
      * LIFO 出库：WMS 只传最终动作，WCS 自动拆解倒库链。
      *
      * <pre>
-     * { "taskNo": "...", "fromCode": "地堆栈位", "toCode": "发货位" }
+     * { "taskNo": "...", "fromCode": "地堆栈位", "toCode": "发货位库位码" }
+     * { "taskNo": "...", "fromCode": "地堆栈位", "toStackCode": "发货位栈编码" }
      * </pre>
      *
-     * 响应额外携带 chainNo / totalSteps（倒库链步骤总数）。
+     * 目标二选一：toCode 为精确发货位；toStackCode 时由 WCS 在目标栈内选最外空位
+     * （发货位同为地堆堆放时使用）。响应额外携带 chainNo / totalSteps。
      */
     @PostMapping("/tasks/lifo/outbound")
     public Map<String, Object> lifoOutboundTask(@RequestBody Map<String, String> body) {
         String taskNo   = require(body, "taskNo");
         String fromCode = toInternal(require(body, "fromCode"));
-        String toCode   = toInternal(require(body, "toCode"));
+        String toCode   = optionalCode(body.get("toCode"));
+        if (toCode == null) {
+            toCode = toInternal(require(body, "toStackCode"));
+        }
         return externalize(wmsTaskService.processLifoTask("LIFO_OUTBOUND", taskNo, fromCode, toCode));
     }
 

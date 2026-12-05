@@ -361,6 +361,14 @@ public class TaskCommandService {
         if (taskPlanStore.exists(taskNo)) {
             throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
         }
+        // 移库/入库的目标参数按栈编码解释：调用方（网格视图点选）传库位码时自动换算为其所属栈；
+        // 直接传栈编码时 getPosition 查不到，原样使用
+        if (!DirectionRegistry.LIFO_OUTBOUND.equals(directionCode) && toCode != null) {
+            Position toPos = positionService.getPosition(toCode);
+            if (toPos != null && toPos.getStackCode() != null) {
+                toCode = toPos.getStackCode();
+            }
+        }
         TaskPlan plan = lifoChainPlanner.planByDirection(directionCode, taskNo, fromCode, toCode);
         if (plan == null) {
             throw new RuntimeException("LIFO任务编排失败: " + lifoChainPlanner.getLastFailureSummary());

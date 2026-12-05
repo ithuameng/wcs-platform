@@ -668,11 +668,17 @@ const DIRECTION_ICONS: Record<string, any> = {
   OUTBOUND: ArrowUpRight,
   INBOUND: ArrowDownLeft,
   MOVE: ArrowRightLeft,
+  LIFO_OUTBOUND: ArrowUpRight,
+  LIFO_MOVE: ArrowRightLeft,
+  LIFO_INBOUND: ArrowDownLeft,
 };
 const DIRECTION_CLS: Record<string, string> = {
   OUTBOUND: "out",
   INBOUND: "in",
   MOVE: "move",
+  LIFO_OUTBOUND: "out",
+  LIFO_MOVE: "move",
+  LIFO_INBOUND: "in",
 };
 const ctxTaskItems = computed<CtxTaskItem[]>(() => [
   ...directions.value

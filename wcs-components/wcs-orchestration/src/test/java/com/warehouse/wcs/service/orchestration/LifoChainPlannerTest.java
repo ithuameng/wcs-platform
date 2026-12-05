@@ -45,10 +45,17 @@ class LifoChainPlannerTest {
                 null, null, null, layer, lane, null, null));
     }
 
+    /** 发货位/出库缓存位（非 DOCK 区，不参与接驳位选取；非 STORAGE 区不触发存储区状态收敛） */
+    private void addShip(String code, String lane) {
+        positions.put(code, new Position(code, "OUTBOUND_BUFFER", PositionState.FREE,
+                null, null, null, 1, lane, null, null));
+    }
+
     @Test
     @DisplayName("无遮挡出库：只生成 TARGET_MOVE")
     void outboundWithoutBlockers() {
         addStackPosition("S1-D03-F02", "L01", "L01-S01", 3, PositionState.HAS_RACK_GOODS);
+        addShip("SHIP-1", "L01");
 
         TaskPlan plan = planner.planOutbound("T1", "S1-D03-F02", "SHIP-1");
 
@@ -67,6 +74,7 @@ class LifoChainPlannerTest {
         addStackPosition("S1-D05-F02", "L01", "L01-S01", 5, PositionState.HAS_RACK_GOODS);
         addDock("TP-1", "L01", 2);
         addDock("TP-2", "L01", 2);
+        addShip("SHIP-1", "L01");
 
         TaskPlan plan = planner.planOutbound("T2", "S1-D03-F02", "SHIP-1");
 
@@ -94,6 +102,7 @@ class LifoChainPlannerTest {
         addStackPosition("S1-D04-F02", "L01", "L01-S01", 4, PositionState.HAS_RACK_GOODS);
         addStackPosition("S1-D05-F02", "L01", "L01-S01", 5, PositionState.HAS_RACK_GOODS);
         addDock("TP-1", "L01", 2);
+        addShip("SHIP-1", "L01");
 
         TaskPlan plan = planner.planOutbound("T3", "S1-D03-F02", "SHIP-1");
 
@@ -159,11 +168,69 @@ class LifoChainPlannerTest {
     }
 
     @Test
+    @DisplayName("出库目标传栈编码：选目标栈最外 FREE 空位")
+    void outboundToStackPicksOutermostFree() {
+        addStackPosition("S5-A", "L01", "L05-S01", 1, PositionState.HAS_RACK_GOODS);
+        addDock("TP-1", "L01", 2);
+        // 目标发货栈：depth1~3 已堆放，4~5 空
+        addStackPosition("SHIP-A", "L01", "L05-SHIP", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("SHIP-B", "L01", "L05-SHIP", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("SHIP-C", "L01", "L05-SHIP", 3, PositionState.HAS_RACK_GOODS);
+        addStackPosition("SHIP-D", "L01", "L05-SHIP", 4, PositionState.FREE);
+        addStackPosition("SHIP-E", "L01", "L05-SHIP", 5, PositionState.FREE);
+
+        TaskPlan plan = planner.planOutbound("T11", "S5-A", "L05-SHIP");
+
+        assertThat(plan).isNotNull();
+        assertThat(plan.getAllSteps()).hasSize(1);
+        assertThat(plan.getAllSteps().get(0).getStepRole()).isEqualTo("TARGET_MOVE");
+        // 最外 FREE 空位（depth5），不遮挡已有支架、不被后续堆放埋住
+        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("SHIP-E");
+    }
+
+    @Test
+    @DisplayName("出库目标传具体库位：保持精确落点语义")
+    void outboundToExactPositionUnchanged() {
+        addStackPosition("S5b-A", "L01", "L05b-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("SHIP-1", "L01", "L05b-SHIP", 1, PositionState.FREE);
+
+        TaskPlan plan = planner.planOutbound("T11b", "S5b-A", "SHIP-1");
+
+        assertThat(plan).isNotNull();
+        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("SHIP-1");
+    }
+
+    @Test
+    @DisplayName("出库目标栈已满：规划失败")
+    void outboundToFullStackFails() {
+        addStackPosition("S6-A", "L01", "L06-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("SHIP-F", "L01", "L06-SHIP", 1, PositionState.HAS_RACK_GOODS);
+
+        TaskPlan plan = planner.planOutbound("T12", "S6-A", "L06-SHIP");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("无可用空位");
+    }
+
+    @Test
+    @DisplayName("出库目标与源同栈：拒绝（同栈移动是移库语义）")
+    void outboundToSameStackRejected() {
+        addStackPosition("S7-A", "L01", "L07-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S7-B", "L01", "L07-S01", 2, PositionState.FREE);
+
+        TaskPlan plan = planner.planOutbound("T13", "S7-A", "L07-S01");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("同栈");
+    }
+
+    @Test
     @DisplayName("planByDirection：按方向码分发到对应规划方法")
     void planByDirectionRoutes() {
         addStackPosition("S4-D1", "L01", "L04-S01", 1, PositionState.HAS_RACK_GOODS);
         addStackPosition("S4-D2", "L01", "L04-S01", 2, PositionState.FREE);
         addDock("TP-1", "L01", 2);
+        addShip("SHIP-1", "L01");
 
         TaskPlan out = planner.planByDirection("LIFO_OUTBOUND", "T7", "S4-D1", "SHIP-1");
         assertThat(out).isNotNull();

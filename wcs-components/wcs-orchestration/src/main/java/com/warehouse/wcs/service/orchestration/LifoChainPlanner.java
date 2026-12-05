@@ -84,17 +84,21 @@ public class LifoChainPlanner {
         Position from = requireLifoPosition(fromCode, "出库源位");
         if (from == null) return null;
         if (toCode == null || toCode.isBlank()) {
-            return fail("出库目标位不能为空");
+            return fail("出库目标不能为空（发货位库位码或目标栈编码）");
         }
+
+        // 目标解析：具体库位码 → 精确落点；栈编码 → 目标栈最外 FREE 空位（发货位同为地堆堆放时）
+        String targetCode = resolveOutboundTarget(toCode, from.getStackCode());
+        if (targetCode == null) return null;
 
         List<Position> blockers = findBlockers(from);
         if (blockers.isEmpty()) {
-            TaskPlan plan = newPlan(taskNo, "LIFO出库", fromCode, toCode);
+            TaskPlan plan = newPlan(taskNo, "LIFO出库", fromCode, targetCode);
             TaskStep step = buildStep(taskNo, 1, taskNo, "TARGET_MOVE", StepType.CARRY,
-                    fromCode, toCode,
+                    fromCode, targetCode,
                     from.getState(), PositionState.FREE,
                     PositionState.FREE,
-                    targetAfterState(positionService.getPosition(toCode), from.getState()),
+                    targetAfterState(positionService.getPosition(targetCode), from.getState()),
                     from.getAisleCode());
             plan.addStep(step);
             return plan;
@@ -110,7 +114,7 @@ public class LifoChainPlanner {
             return fail("回迁目标不足：栈内可用空位不足");
         }
 
-        TaskPlan plan = newPlan(taskNo, "LIFO出库", fromCode, toCode);
+        TaskPlan plan = newPlan(taskNo, "LIFO出库", fromCode, targetCode);
         int stepNo = 1;
 
         for (int i = 0; i < blockers.size(); i++) {
@@ -124,9 +128,9 @@ public class LifoChainPlanner {
                     from.getAisleCode()));
         }
 
-        Position targetPos = positionService.getPosition(toCode);
+        Position targetPos = positionService.getPosition(targetCode);
         plan.addStep(buildStep(taskNo, stepNo++, taskNo, "TARGET_MOVE", StepType.CARRY,
-                fromCode, toCode,
+                fromCode, targetCode,
                 from.getState(), targetPos != null ? targetPos.getState() : null,
                 PositionState.FREE,
                 targetAfterState(targetPos, from.getState()),
@@ -323,6 +327,39 @@ public class LifoChainPlanner {
                 .filter(p -> stackCode.equals(p.getStackCode()))
                 .filter(p -> p.getDepthIndex() != null)
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * 出库目标解析（发货位同为地堆堆放时支持栈编码）：
+     * <ul>
+     *   <li>{@code toCode} 是已存在的库位码 → 精确落点原样使用（保持既有语义）；</li>
+     *   <li>否则视为目标栈编码 → 选栈内最外 FREE 且未锁定的空位。
+     *       最外空位永远可达，不遮挡栈内已有支架，也不会被后续堆放埋住。</li>
+     * </ul>
+     *
+     * @param fromStackCode 源位所属栈（目标不允许与源同栈，同栈移动是移库语义）
+     * @return 目标库位码；解析失败返回 null（原因已写入 failureContext）
+     */
+    private String resolveOutboundTarget(String toCode, String fromStackCode) {
+        if (positionService.getPosition(toCode) != null) {
+            return toCode;
+        }
+        Position slot = positionsInStack(toCode).stream()
+                .filter(p -> p.getState() == PositionState.FREE)
+                .filter(p -> p.getLockedByTask() == null)
+                .max(Comparator.comparing(Position::getDepthIndex))
+                .orElse(null);
+        if (slot == null) {
+            fail("出库目标栈不存在或无可用空位: " + toCode);
+            return null;
+        }
+        if (slot.getStackCode().equals(fromStackCode)) {
+            fail("出库目标不能与源位同栈（同栈移动请用地堆移库）: " + toCode);
+            return null;
+        }
+        log.info("[LIFO规划] 出库目标按栈解析: {} → {} (栈={} depth={})",
+                toCode, slot.getPositionCode(), slot.getStackCode(), slot.getDepthIndex());
+        return slot.getPositionCode();
     }
 
     private Position requireLifoPosition(String code, String label) {
