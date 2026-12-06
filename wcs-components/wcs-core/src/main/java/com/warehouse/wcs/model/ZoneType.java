@@ -20,7 +20,7 @@ import java.util.Set;
  * │ DOCK                   │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ CONVEYOR               │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ STORAGE                │ FREE / HAS_RACK_GOODS / LOCKED            │
- * │                        │ （HAS_RACK 永久禁止 — 存储区无纯空架概念）   │
+ * │                        │ （HAS_RACK 默认禁止；LIFO 链经显式开关放行） │
  * │ ABNORMAL_AREA          │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * └───────────────────────┴───────────────────────────────────────────┘
  */
@@ -48,7 +48,7 @@ public enum ZoneType {
     STORAGE("STORAGE", "存储区",
             EnumSet.of(PositionState.FREE,
                        PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
-    // 注意：STORAGE 的 allowedStates 不含 HAS_RACK
+    // 注意：STORAGE 默认禁止 HAS_RACK；仅 LIFO 链通过 PositionState.isValidForZone 重载放行
 
     /**
      * 异常区 — 任务失败后无法退回原位的货物临时落点。

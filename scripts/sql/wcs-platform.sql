@@ -471,7 +471,7 @@ CREATE TABLE `t_direction`  (
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_code`(`code`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 5 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务方向字典' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 8 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '任务方向字典' ROW_FORMAT = Dynamic;
 
 -- ----------------------------
 -- Records of t_direction
@@ -480,6 +480,9 @@ INSERT INTO `t_direction` VALUES (1, 'INBOUND', '入库', 1, 1, 1, 1, 1, 0, 'TO'
 INSERT INTO `t_direction` VALUES (2, 'OUTBOUND', '出库', 1, 1, 1, 1, 0, 1, 'FROM', 1, 20, 1, '出库：存储位→缓存区/接驳位', '2026-11-25 08:37:19', '2026-11-25 08:37:19', NULL, NULL);
 INSERT INTO `t_direction` VALUES (3, 'REPLENISH', '补空架', 0, 0, 0, 0, 0, 0, 'NONE', 0, 30, 1, '补空架：WCS 内部任务', '2026-11-25 08:37:19', '2026-11-25 08:37:19', NULL, 'xucong');
 INSERT INTO `t_direction` VALUES (4, 'MOVE', '移库', 1, 1, 1, 1, 1, 0, 'TO', 0, 40, 1, '移库：存储位→存储位', '2026-11-25 08:37:19', '2026-11-25 08:37:19', NULL, 'xucong');
+INSERT INTO `t_direction` VALUES (5, 'LIFO_OUTBOUND', '地堆出库', 1, 1, 0, 0, 0, 0, 'NONE', 0, 50, 1, '地堆出库：遮挡链拆解', '2026-12-06 10:00:00', '2026-12-06 10:00:00', NULL, 'xucong');
+INSERT INTO `t_direction` VALUES (6, 'LIFO_MOVE', '地堆移库', 1, 1, 0, 0, 1, 0, 'NONE', 0, 60, 1, '地堆移库：遮挡链拆解', '2026-12-06 10:00:00', '2026-12-06 10:00:00', NULL, 'xucong');
+INSERT INTO `t_direction` VALUES (7, 'LIFO_INBOUND', '地堆入库', 1, 1, 0, 0, 1, 0, 'NONE', 0, 70, 1, '地堆入库：遮挡链拆解', '2026-12-06 10:00:00', '2026-12-06 10:00:00', NULL, 'xucong');
 
 -- ----------------------------
 -- Table structure for t_location

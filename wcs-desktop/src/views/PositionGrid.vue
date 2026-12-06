@@ -640,7 +640,8 @@ function closeCtxSubmenu() {
 const ctxSubmenuStyle = computed<CSSProperties>(() => {
   const a = ctxSubmenuAnchor.value;
   if (!a) return { visibility: "hidden" } as CSSProperties;
-  const subW = 268;
+  // 创建任务二级面板内容更长，单独加宽 20px；其它二级面板保持原宽度
+  const subW = ctxSubmenu.value === "tasks" ? 288 : 268;
   const gap = 6;
   const left = a.right + gap + subW <= window.innerWidth - 8
     ? a.right + gap

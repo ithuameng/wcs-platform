@@ -51,6 +51,20 @@ class LifoChainPlannerTest {
                 null, null, null, layer, lane, null, null));
     }
 
+    /** 指定楼层的栈位（一层/二层同层接驳测试用） */
+    private void addStackPosition(String code, String zone, String lane, int layer,
+                                  String stack, int depth, PositionState state) {
+        positions.put(code, new Position(code, zone, state,
+                null, depth, depth, layer, lane, stack, depth));
+    }
+
+    /** 带栈/深度的 DOCK 位：验证接驳栈内 LIFO */
+    private void addDockStack(String code, String lane, int layer, String stack, int depth,
+                              PositionState state) {
+        positions.put(code, new Position(code, "DOCK", state,
+                null, depth, depth, layer, lane, stack, depth));
+    }
+
     /** 发货位/出库缓存位（非 DOCK 区，不参与接驳位选取；非 STORAGE 区不触发存储区状态收敛） */
     private void addShip(String code, String lane) {
         positions.put(code, new Position(code, "OUTBOUND_BUFFER", PositionState.FREE,
@@ -109,9 +123,10 @@ class LifoChainPlannerTest {
         assertThat(steps.get(1).getToPosition()).isEqualTo("TP-2");
         assertThat(steps.get(2).getFromPosition()).isEqualTo("S1-D03-F02");
         assertThat(steps.get(2).getToPosition()).isEqualTo("SHIP-1");
-        assertThat(steps.get(3).getFromPosition()).isEqualTo("TP-1");
-        assertThat(steps.get(3).getToPosition()).isEqualTo("S1-D05-F02");
-        assertThat(steps.get(4).getFromPosition()).isEqualTo("TP-2");
+        // DOCK 栈 LIFO：后放入 TP-2 的支架先回迁；源栈压实到腾空的目标位 S1-D03-F02
+        assertThat(steps.get(3).getFromPosition()).isEqualTo("TP-2");
+        assertThat(steps.get(3).getToPosition()).isEqualTo("S1-D03-F02");
+        assertThat(steps.get(4).getFromPosition()).isEqualTo("TP-1");
         assertThat(steps.get(4).getToPosition()).isEqualTo("S1-D04-F02");
     }
 
@@ -169,8 +184,8 @@ class LifoChainPlannerTest {
                 .containsExactly("REHANDLE_OUT", "REHANDLE_OUT", "MOVE", "REHANDLE_BACK", "REHANDLE_BACK");
         assertThat(steps.get(2).getFromPosition()).isEqualTo("SA-D1");
         assertThat(steps.get(2).getToPosition()).isEqualTo("SB-D2");
-        // 回迁落点在源栈内
-        assertThat(steps.get(3).getToPosition()).isEqualTo("SA-D3");
+        // 回迁落点在源栈内；DOCK 栈 LIFO + 源栈压实：TP-2 → SA-D1，TP-1 → SA-D2
+        assertThat(steps.get(3).getToPosition()).isEqualTo("SA-D1");
         assertThat(steps.get(4).getToPosition()).isEqualTo("SA-D2");
     }
 
@@ -510,7 +525,8 @@ class LifoChainPlannerTest {
         // 入库落点语义固定有货
         assertThat(steps.get(1).getAfterToState()).isEqualTo(PositionState.HAS_RACK_GOODS);
         assertThat(steps.get(2).getStepRole()).isEqualTo("REHANDLE_BACK");
-        assertThat(steps.get(2).getToPosition()).isEqualTo("S15-B");
+        // 回迁压实到腾空的来源位，而不是遮挡物原位置
+        assertThat(steps.get(2).getToPosition()).isEqualTo("S15-A");
     }
 
     @Test
@@ -587,7 +603,7 @@ class LifoChainPlannerTest {
     @Test
     @DisplayName("空架遮挡回迁：空架状态全程保留（回迁落点仍是 HAS_RACK，不被归一成 HAS_RACK_GOODS）")
     void outboundRackOnlyBlockerKeepsState() {
-        // 一层收货栈（BUFFER 区允许 HAS_RACK；STORAGE 区禁止空架，故空架遮挡只出现在 BUFFER 栈）
+        // 一层收货栈（BUFFER/STORAGE 均允许 HAS_RACK；此处用 BUFFER 保持一层语义清晰）
         addStackPosition("S18-A", "INBOUND_BUFFER", "L01", "L18-S01", 1, PositionState.HAS_RACK_GOODS);
         // 外侧是纯空架（HAS_RACK）：同样是遮挡，同样要倒出，且回迁后不能"变有货"
         addStackPosition("S18-B", "INBOUND_BUFFER", "L01", "L18-S01", 2, PositionState.HAS_RACK);
@@ -603,6 +619,116 @@ class LifoChainPlannerTest {
         assertThat(steps.get(0).getToPosition()).isEqualTo("TP-30");
         assertThat(steps.get(0).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
         // 回迁空架到栈内：落点状态 = HAS_RACK（修复点：原 storageAfterState 会归一成 HAS_RACK_GOODS）
+        assertThat(steps.get(2).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
+    }
+
+    @Test
+    @DisplayName("同层接驳：一层源位只用一层 DOCK 栈，按深度放入并逆序回迁")
+    void layer1UsesLayer1DockStackLifo() {
+        addStackPosition("L1-S1", "INBOUND_BUFFER", "L01", 1, "F1-L01-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("L1-S2", "INBOUND_BUFFER", "L01", 1, "F1-L01-S01", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("L1-S3", "INBOUND_BUFFER", "L01", 1, "F1-L01-S01", 3, PositionState.HAS_RACK_GOODS);
+        addDockStack("L1-D1", "L01", 1, "F1-L01-S09", 1, PositionState.FREE);
+        addDockStack("L1-D2", "L01", 1, "F1-L01-S09", 2, PositionState.FREE);
+        addDockStack("L2-D1", "L01", 2, "L02-S01", 1, PositionState.FREE);
+        addDockStack("L2-D2", "L01", 2, "L02-S01", 2, PositionState.FREE);
+        addShip("SHIP-L1", "L01");
+
+        TaskPlan plan = planner.planOutbound("T-L1", "L1-S1", "SHIP-L1");
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        assertThat(steps).hasSize(5);
+        assertThat(steps.get(0).getToPosition()).isEqualTo("L1-D1");
+        assertThat(steps.get(1).getToPosition()).isEqualTo("L1-D2");
+        assertThat(steps).noneMatch(s -> "REHANDLE_OUT".equals(s.getStepRole())
+                && s.getToPosition().startsWith("L2-"));
+        // 后放入 L1-D2 的支架先回迁；源栈压实到腾空的 L1-S1、L1-S2
+        assertThat(steps.get(3).getFromPosition()).isEqualTo("L1-D2");
+        assertThat(steps.get(3).getToPosition()).isEqualTo("L1-S1");
+        assertThat(steps.get(4).getFromPosition()).isEqualTo("L1-D1");
+        assertThat(steps.get(4).getToPosition()).isEqualTo("L1-S2");
+    }
+
+    @Test
+    @DisplayName("同层接驳：二层源位即使一层同 lane，也只用二层 DOCK（楼层优先）")
+    void layer2UsesLayer2DockBeforeSameLaneLayer1() {
+        addStackPosition("L2-S1", "STORAGE", "L01", 2, "L02-S05", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("L2-S2", "STORAGE", "L01", 2, "L02-S05", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("L2-S3", "STORAGE", "L01", 2, "L02-S05", 3, PositionState.HAS_RACK_GOODS);
+        addDockStack("L1-D1", "L01", 1, "F1-L01-S09", 1, PositionState.FREE);
+        addDockStack("L1-D2", "L01", 1, "F1-L01-S09", 2, PositionState.FREE);
+        addDockStack("L2-D1", "L02", 2, "L02-S01", 1, PositionState.FREE);
+        addDockStack("L2-D2", "L02", 2, "L02-S01", 2, PositionState.FREE);
+        addShip("SHIP-L2", "L01");
+
+        TaskPlan plan = planner.planOutbound("T-L2", "L2-S1", "SHIP-L2");
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        assertThat(steps).hasSize(5);
+        assertThat(steps.get(0).getToPosition()).isEqualTo("L2-D1");
+        assertThat(steps.get(1).getToPosition()).isEqualTo("L2-D2");
+        assertThat(steps).noneMatch(s -> "REHANDLE_OUT".equals(s.getStepRole())
+                && s.getToPosition().startsWith("L1-"));
+    }
+
+    @Test
+    @DisplayName("同层 DOCK 栈接驳：空架遮挡放入/回迁保持 HAS_RACK")
+    void dockStackKeepsEmptyRackState() {
+        addStackPosition("L1-R1", "INBOUND_BUFFER", "L01", 1, "F1-L01-S02", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("L1-R2", "INBOUND_BUFFER", "L01", 1, "F1-L01-S02", 2, PositionState.HAS_RACK);
+        addDockStack("L1-D3", "L01", 1, "F1-L01-S10", 1, PositionState.FREE);
+        addShip("SHIP-R1", "L01");
+
+        TaskPlan plan = planner.planOutbound("T-R1", "L1-R1", "SHIP-R1");
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        assertThat(steps).hasSize(3);
+        assertThat(steps.get(0).getToPosition()).isEqualTo("L1-D3");
+        assertThat(steps.get(0).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
+        assertThat(steps.get(2).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
+    }
+
+    @Test
+    @DisplayName("回迁压实：源栈原有内层空洞也会被优先填满")
+    void rehandleBackCompactsIntoInnerHoles() {
+        addStackPosition("H-D1", "INBOUND_BUFFER", "L01", 1, "F1-L01-S03", 1, PositionState.FREE);
+        addStackPosition("H-D2", "INBOUND_BUFFER", "L01", 1, "F1-L01-S03", 2, PositionState.FREE);
+        addStackPosition("H-D3", "INBOUND_BUFFER", "L01", 1, "F1-L01-S03", 3, PositionState.HAS_RACK_GOODS);
+        addStackPosition("H-D4", "INBOUND_BUFFER", "L01", 1, "F1-L01-S03", 4, PositionState.HAS_RACK_GOODS);
+        addDock("TP-H", "L01", 1);
+        addShip("SHIP-H", "L01");
+
+        TaskPlan plan = planner.planOutbound("T-H", "H-D3", "SHIP-H");
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        assertThat(steps).hasSize(3);
+        assertThat(steps.get(0).getToPosition()).isEqualTo("TP-H");
+        // 不回原位 H-D4，而是压实到原本就空着的最里层 H-D1
+        assertThat(steps.get(2).getToPosition()).isEqualTo("H-D1");
+    }
+
+    @Test
+    @DisplayName("移库：STORAGE 空架 HAS_RACK 可移库，MOVE 与回迁均保持 HAS_RACK")
+    void moveEmptyRackKeepsStateInStorage() {
+        addStackPosition("M-D1", "STORAGE", "L02", 2, "L02-S08", 1, PositionState.HAS_RACK);
+        addStackPosition("M-D2", "STORAGE", "L02", 2, "L02-S08", 2, PositionState.HAS_RACK);
+        addStackPosition("MT-D1", "STORAGE", "L02", 2, "L02-S09", 1, PositionState.FREE);
+        addDock("TP-M", "L02", 2);
+
+        TaskPlan plan = planner.planMove("T-M", "M-D1", "L02-S09");
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        assertThat(steps).hasSize(3);
+        assertThat(steps).extracting(TaskStep::getStepRole)
+                .containsExactly("REHANDLE_OUT", "MOVE", "REHANDLE_BACK");
+        assertThat(steps.get(1).getToPosition()).isEqualTo("MT-D1");
+        assertThat(steps.get(1).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
+        assertThat(steps.get(2).getToPosition()).isEqualTo("M-D1");
         assertThat(steps.get(2).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
     }
 }

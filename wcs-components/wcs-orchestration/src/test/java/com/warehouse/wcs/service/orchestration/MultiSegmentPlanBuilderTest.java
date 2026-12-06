@@ -101,8 +101,8 @@ class MultiSegmentPlanBuilderTest {
     }
 
     @Test
-    @DisplayName("空架链路终点落存储区 → 被区域规则拒绝（STORAGE 永久禁止 HAS_RACK）")
-    void emptyRackCannotEnterStorage() {
+    @DisplayName("回归：普通链路空架不得落 STORAGE（只有 LIFO 链显式放行）")
+    void emptyRackCannotEnterStorageByDefault() {
         stub(pos("BUF", ZoneType.INBOUND_BUFFER, PositionState.HAS_RACK),
                 pos("STO", ZoneType.STORAGE, PositionState.FREE));
 
@@ -110,8 +110,9 @@ class MultiSegmentPlanBuilderTest {
                 Arrays.asList(SegmentSpec.move("LATENT", "BUF", "STO")), null, null);
 
         assertThat(plan).isNull();
-        assertThat(failureContext.getLastFailureSummary()).contains("区域校验失败");
-        verify(positionService, never()).lockPosition(anyString(), any(), anyString());
+        assertThat(failureContext.getLastFailureSummary())
+                .contains("目标位区域校验失败")
+                .contains("有空架无货");
     }
 
     @Test

@@ -12,8 +12,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -26,7 +29,8 @@ import java.util.stream.Collectors;
  * <p>当前实现约定：</p>
  * <ul>
  *   <li>存储栈以 stackCode + depthIndex 识别，depthIndex 越大越靠外；</li>
- *   <li>接驳位只使用 ZoneType.DOCK 且 FREE 的库位，优先同 lane、同 layer；</li>
+ *   <li>接驳位强制与源位同层（layerNo），一层/二层各自闭环，不跨层倒库；</li>
+ *   <li>接驳位按 DOCK 栈 depthIndex 从小到大放入，回迁按放入顺序逆序弹出（LIFO）；</li>
  *   <li>一层未显式配置 INBOUND_BUFFER / OUTBOUND_BUFFER 时按混合区处理：
  *       同一时间只允许一个方向的业务任务，规划器不做并发占用，交给上层编排控制；</li>
  *   <li>二层统一按存储区处理。</li>
@@ -129,7 +133,8 @@ public class LifoChainPlanner {
         // 接驳位选取排除目标位：目标是接驳位时，倒出支架绝不能占用即将接收目标货的位
         List<Position> docks = pickTransferPoints(from, blockers.size(), targetCode);
         if (docks.size() < blockers.size()) {
-            return fail("接驳位不足：需要 " + blockers.size() + " 个，实际 " + docks.size() + " 个");
+            return fail("同层接驳位不足：楼层=" + from.getLayerNo() + "，需要 "
+                    + blockers.size() + " 个，实际 " + docks.size() + " 个");
         }
 
         List<Position> rehandleTargets = pickRehandleTargets(from, blockers);
@@ -159,15 +164,17 @@ public class LifoChainPlanner {
                 targetAfterState(targetPos, from.getState()),
                 from.getAisleCode()));
 
-        for (int i = 0; i < blockers.size(); i++) {
+        // DOCK 栈 LIFO：最后放入的接驳位先回迁；源栈按 depth 升序压实，两个序列独立推进
+        int rehandleIndex = 0;
+        for (int i = blockers.size() - 1; i >= 0; i--) {
             Position dock = docks.get(i);
-            Position rehandleTarget = rehandleTargets.get(i);
+            Position rehandleTarget = rehandleTargets.get(rehandleIndex++);
             plan.addStep(buildStep(taskNo, stepNo++, taskNo, "REHANDLE_BACK", StepType.CARRY,
                     dock.getPositionCode(), rehandleTarget.getPositionCode(),
                     blockerStateAfterMove(blockers.get(i)), PositionState.FREE,
                     PositionState.FREE,
                     // 回迁落点保留原状态：空架回迁仍是空架（HAS_RACK），
-                    // 不能用 storageAfterState 归一成 HAS_RACK_GOODS（空架变"有货"）
+                    // 不能把空架归一成 HAS_RACK_GOODS（LIFO 链已显式放行 HAS_RACK）
                     blockerStateAfterMove(blockers.get(i)),
                     from.getAisleCode()));
         }
@@ -208,14 +215,15 @@ public class LifoChainPlanner {
                     fromCode, target.getPositionCode(),
                     from.getState(), PositionState.FREE,
                     PositionState.FREE,
-                    storageAfterState(from.getState()),
+                    payloadStateAfterMove(from.getState()),
                     from.getAisleCode()));
             return plan;
         }
 
         List<Position> docks = pickTransferPoints(from, blockers.size());
         if (docks.size() < blockers.size()) {
-            return fail("接驳位不足：需要 " + blockers.size() + " 个，实际 " + docks.size() + " 个");
+            return fail("同层接驳位不足：楼层=" + from.getLayerNo() + "，需要 "
+                    + blockers.size() + " 个，实际 " + docks.size() + " 个");
         }
         List<Position> rehandleTargets = pickRehandleTargets(from, blockers);
         if (rehandleTargets.size() < blockers.size()) {
@@ -239,18 +247,20 @@ public class LifoChainPlanner {
                 fromCode, target.getPositionCode(),
                 from.getState(), PositionState.FREE,
                 PositionState.FREE,
-                storageAfterState(from.getState()),
+                payloadStateAfterMove(from.getState()),
                 from.getAisleCode()));
 
-        for (int i = 0; i < blockers.size(); i++) {
+        // DOCK 栈 LIFO：最后放入的接驳位先回迁；源栈按 depth 升序压实，两个序列独立推进
+        int rehandleIndex = 0;
+        for (int i = blockers.size() - 1; i >= 0; i--) {
             Position dock = docks.get(i);
-            Position rehandleTarget = rehandleTargets.get(i);
+            Position rehandleTarget = rehandleTargets.get(rehandleIndex++);
             plan.addStep(buildStep(taskNo, stepNo++, taskNo, "REHANDLE_BACK", StepType.CARRY,
                     dock.getPositionCode(), rehandleTarget.getPositionCode(),
                     blockerStateAfterMove(blockers.get(i)), PositionState.FREE,
                     PositionState.FREE,
                     // 回迁落点保留原状态：空架回迁仍是空架（HAS_RACK），
-                    // 不能用 storageAfterState 归一成 HAS_RACK_GOODS（空架变"有货"）
+                    // 不能把空架归一成 HAS_RACK_GOODS（LIFO 链已显式放行 HAS_RACK）
                     blockerStateAfterMove(blockers.get(i)),
                     from.getAisleCode()));
         }
@@ -301,7 +311,8 @@ public class LifoChainPlanner {
         // 来源位（一层收货/发货栈位）外侧有遮挡：与出库/移库对称，先倒出遮挡再入库、完成后回迁
         List<Position> docks = pickTransferPoints(from, blockers.size());
         if (docks.size() < blockers.size()) {
-            return fail("接驳位不足：需要 " + blockers.size() + " 个，实际 " + docks.size() + " 个");
+            return fail("同层接驳位不足：楼层=" + from.getLayerNo() + "，需要 "
+                    + blockers.size() + " 个，实际 " + docks.size() + " 个");
         }
         List<Position> rehandleTargets = pickRehandleTargets(from, blockers);
         if (rehandleTargets.size() < blockers.size()) {
@@ -326,9 +337,11 @@ public class LifoChainPlanner {
                 PositionState.HAS_RACK_GOODS,
                 from.getAisleCode()));
 
-        for (int i = 0; i < blockers.size(); i++) {
+        // DOCK 栈 LIFO：最后放入的接驳位先回迁；源栈按 depth 升序压实，两个序列独立推进
+        int rehandleIndex = 0;
+        for (int i = blockers.size() - 1; i >= 0; i--) {
             Position dock = docks.get(i);
-            Position rehandleTarget = rehandleTargets.get(i);
+            Position rehandleTarget = rehandleTargets.get(rehandleIndex++);
             plan.addStep(buildStep(taskNo, stepNo++, taskNo, "REHANDLE_BACK", StepType.CARRY,
                     dock.getPositionCode(), rehandleTarget.getPositionCode(),
                     blockerStateAfterMove(blockers.get(i)), PositionState.FREE,
@@ -355,37 +368,80 @@ public class LifoChainPlanner {
                 .collect(Collectors.toList());
     }
 
-    /** 选择接驳位：优先同 lane，其次同 layer，再按编码稳定排序（不排除任何位）。 */
+    /** 选择同层接驳位：同层 DOCK 栈按 depthIndex 从小到大分配（不排除任何位）。 */
     public List<Position> pickTransferPoints(Position from, int count) {
         return pickTransferPoints(from, count, null);
     }
 
     /**
-     * 选择接驳位（可排除指定位）：优先同 lane，其次同 layer，再按编码稳定排序。
+     * 选择同层接驳位（可排除指定位）：一层遮挡只用一层 DOCK，二层遮挡只用二层 DOCK。
      *
-     * <p>过滤规则：DOCK 区 + FREE + 无业务锁；{@code excludeCode} 用于出库场景
-     * 排除目标位——目标是接驳位时，倒出支架不能占用即将接收目标货的位。</p>
+     * <p>同层内按栈分组，先同 lane、再按 stackCode 稳定排序；每个栈从最外可用深度
+     * 由内向外连续取位，返回的列表就是支架放入顺序，回迁时必须逆序使用。</p>
+     *
+     * <p>{@code excludeCode} 用于出库目标就是接驳位的场景：该位按“已占用”参与深度计算，
+     * 不会被倒出支架占用。</p>
      */
     public List<Position> pickTransferPoints(Position from, int count, String excludeCode) {
         if (from == null || count <= 0) return List.of();
-        return positionService.getAllPositions().values().stream()
-                .filter(p -> p.getZoneType() == ZoneType.DOCK)
-                .filter(p -> p.getState() == PositionState.FREE)
-                .filter(p -> !p.hasBusinessLock())
-                .filter(p -> excludeCode == null || !p.getPositionCode().equals(excludeCode))
-                .sorted(Comparator
-                        .comparing((Position p) -> !Objects.equals(p.getLaneCode(), from.getLaneCode()))
-                        .thenComparing(p -> p.getLayerNo() == null
-                                || from.getLayerNo() == null
-                                || !p.getLayerNo().equals(from.getLayerNo()))
-                        .thenComparing(Position::getPositionCode))
-                .limit(count)
-                .collect(Collectors.toList());
+
+        Map<String, List<Position>> dockStacks = new LinkedHashMap<>();
+        for (Position p : positionService.getAllPositions().values()) {
+            if (p.getZoneType() != ZoneType.DOCK) continue;
+            // 源位楼层已知时强制同层；楼层未知（历史数据/null）才退化为全 DOCK 池
+            if (from.getLayerNo() != null && !Objects.equals(p.getLayerNo(), from.getLayerNo())) continue;
+            dockStacks.computeIfAbsent(dockStackKey(p), k -> new ArrayList<>()).add(p);
+        }
+
+        Comparator<Position> stackOrder = Comparator
+                .comparing((Position p) -> !Objects.equals(p.getLayerNo(), from.getLayerNo()))
+                .thenComparing(p -> !Objects.equals(p.getLaneCode(), from.getLaneCode()))
+                .thenComparing(p -> p.getStackCode() == null || p.getStackCode().isBlank()
+                        ? p.getPositionCode() : p.getStackCode());
+
+        List<Position> result = new ArrayList<>();
+        dockStacks.values().stream()
+                .sorted((g1, g2) -> stackOrder.compare(g1.get(0), g2.get(0)))
+                .forEach(group -> {
+                    if (result.size() >= count) return;
+                    int maxOccupied = 0;
+                    for (Position p : group) {
+                        // 占用/业务锁/目标位都视为已压货，决定本栈从哪个深度开始可用
+                        if (p.getState() != PositionState.FREE || p.hasBusinessLock()
+                                || p.getLockedByTask() != null || p.getPositionCode().equals(excludeCode)) {
+                            maxOccupied = Math.max(maxOccupied, dockDepth(p));
+                        }
+                    }
+                    final int firstAvailableDepth = maxOccupied + 1;
+                    group.stream()
+                            .filter(p -> p.getState() == PositionState.FREE)
+                            .filter(p -> !p.hasBusinessLock())
+                            .filter(p -> p.getLockedByTask() == null)
+                            .filter(p -> !p.getPositionCode().equals(excludeCode))
+                            .filter(p -> dockDepth(p) >= firstAvailableDepth)
+                            .sorted(Comparator.comparingInt(LifoChainPlanner::dockDepth))
+                            .forEach(p -> {
+                                if (result.size() < count) result.add(p);
+                            });
+                });
+        return result;
+    }
+
+    /** 无栈 DOCK 位退化为单槽位栈，保证老数据仍可用；有栈则按真实 stackCode 分组。 */
+    private static String dockStackKey(Position p) {
+        return p.getStackCode() == null || p.getStackCode().isBlank()
+                ? "POSITION:" + p.getPositionCode() : p.getStackCode();
+    }
+
+    private static int dockDepth(Position p) {
+        return p.getDepthIndex() == null ? 1 : p.getDepthIndex();
     }
 
     /**
-     * 选择回迁目标：目标栈内当前 FREE 或本次解阻后会空出的位置，
-     * 按 depthIndex DESC 取最外空位。
+     * 选择回迁落点：源栈按 depthIndex 从小到大压实，优先填满目标位腾出的最里层空位。
+     *
+     * <p>候选包含本次目标位（目标动作完成后腾空）、遮挡物原位置以及原有 FREE 空位；
+     * 业务锁和他人任务锁定位跳过。返回顺序就是回迁落点的压实顺序（最里层优先）。</p>
      */
     public List<Position> pickRehandleTargets(Position from, List<Position> blockers) {
         if (from == null || from.getStackCode() == null || blockers.isEmpty()) {
@@ -396,10 +452,11 @@ public class LifoChainPlanner {
                 .collect(Collectors.toSet());
 
         return positionsInStack(from.getStackCode()).stream()
-                .filter(p -> !p.getPositionCode().equals(from.getPositionCode()))
-                .filter(p -> (p.getState() == PositionState.FREE && !p.hasBusinessLock())
-                        || blockerCodes.contains(p.getPositionCode()))
-                .sorted(Comparator.comparing(Position::getDepthIndex).reversed())
+                .filter(p -> !p.hasBusinessLock())
+                .filter(p -> p.getPositionCode().equals(from.getPositionCode())
+                        || blockerCodes.contains(p.getPositionCode())
+                        || (p.getState() == PositionState.FREE && p.getLockedByTask() == null))
+                .sorted(Comparator.comparing(Position::getDepthIndex))
                 .limit(blockers.size())
                 .collect(Collectors.toList());
     }
@@ -506,12 +563,13 @@ public class LifoChainPlanner {
                                PositionState afterFrom, PositionState afterTo,
                                String storageAisle) {
         String stepId = StepBuilder.generateStepId();
+        // LIFO 链是 STORAGE 区 HAS_RACK 的唯一合法入口：显式放行，不改全局区域规则
         TaskStep step = StepBuilder.buildStep(positionService, stepId, taskNo, stepNo,
                 vehicleClass, from, to,
                 expectFrom, expectTo,
                 afterFrom, afterTo,
                 StepBuilder.buildRequestData(stepId, vehicleClass.name(), from, to),
-                storageAisle);
+                storageAisle, true);
         step.setChainNo(chainNo);
         step.setSeqNo(stepNo);
         step.setStepRole(stepRole);
@@ -519,14 +577,14 @@ public class LifoChainPlanner {
     }
 
     /**
-     * 存储区只按“有货”建模；若源位是空架，也统一落到 HAS_RACK_GOODS，
-     * 避免 STORAGE 区出现被禁止的 HAS_RACK 状态。
+     * 搬运后的载荷状态：空架保持 HAS_RACK，有货保持 HAS_RACK_GOODS。
+     * LIFO 链显式放行 HAS_RACK，不能再把空架归一成“有货”。
      */
-    private PositionState storageAfterState(PositionState sourceState) {
+    private PositionState payloadStateAfterMove(PositionState sourceState) {
         if (sourceState == null || sourceState == PositionState.FREE) {
             return PositionState.FREE;
         }
-        return PositionState.HAS_RACK_GOODS;
+        return sourceState;
     }
 
     private PositionState blockerStateAfterMove(Position blocker) {
@@ -536,7 +594,7 @@ public class LifoChainPlanner {
 
     private PositionState targetAfterState(Position targetPos, PositionState sourceState) {
         if (targetPos != null && targetPos.getZoneType() == ZoneType.STORAGE) {
-            return storageAfterState(sourceState);
+            return payloadStateAfterMove(sourceState);
         }
         if (sourceState == null) return PositionState.FREE;
         return sourceState;

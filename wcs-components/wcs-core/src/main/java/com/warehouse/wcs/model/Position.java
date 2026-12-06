@@ -22,7 +22,7 @@ import java.util.List;
  *   INBOUND_BUFFER   - 入库缓存区（入库货物来源/空架落点/腾位目标）
  *   OUTBOUND_BUFFER  - 出库缓存区（出库货物落点/空架来源/补空架来源）
  *   DOCK             - 接驳位（潜伏AGV ↔ 接驳位 ↔ 搬运AGV）
- *   STORAGE          - 存储区（搬运AGV ↔ 存储区），HAS_RACK 永久禁止
+ *   STORAGE          - 存储区（搬运AGV ↔ 存储区），HAS_RACK 默认禁止（LIFO 链显式放行）
  *
  * preLockState 记录锁前状态，供人工强制完成/取消任务时回滚到原始状态。
  */
@@ -181,11 +181,20 @@ public class Position {
      * @return true=释放成功, false=token 不匹配或状态非法
      */
     public synchronized boolean unlockAndSetState(PositionState newState, String expectedTaskId) {
+        return unlockAndSetState(newState, expectedTaskId, false);
+    }
+
+    /**
+     * 释放锁并设置新状态；LIFO 链可显式允许 STORAGE 区出现 HAS_RACK。
+     */
+    public synchronized boolean unlockAndSetState(PositionState newState, String expectedTaskId,
+                                                   boolean allowLifoStorageRack) {
         if (newState == null) {
             logWarn("解锁失败: newState 不能为 null");
             return false;
         }
-        if (zoneType != null && !zoneType.isValidState(newState)) {
+        if (zoneType != null && !PositionState.isValidForZone(
+                newState, zoneType, allowLifoStorageRack)) {
             logWarn("解锁失败: {} 区域不允许状态 {}", zoneCode, newState.getDesc());
             return false;
         }
@@ -212,6 +221,12 @@ public class Position {
      * @return true=更新成功, false=状态非法或 token 不匹配
      */
     public synchronized boolean updatePreLockState(PositionState newPreLockState, String expectedTaskId) {
+        return updatePreLockState(newPreLockState, expectedTaskId, false);
+    }
+
+    /** 更新锁前状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
+    public synchronized boolean updatePreLockState(PositionState newPreLockState, String expectedTaskId,
+                                                    boolean allowLifoStorageRack) {
         if (this.state != PositionState.LOCKED) {
             logWarn("updatePreLockState失败: 当前状态不是LOCKED (state={})", state.getDesc());
             return false;
@@ -224,7 +239,8 @@ public class Position {
             logWarn("updatePreLockState失败: newPreLockState 不能为 null");
             return false;
         }
-        if (zoneType != null && !zoneType.isValidState(newPreLockState)) {
+        if (zoneType != null && !PositionState.isValidForZone(
+                newPreLockState, zoneType, allowLifoStorageRack)) {
             logWarn("updatePreLockState失败: {} 区域不允许状态 {}",
                     zoneCode, newPreLockState.getDesc());
             return false;
@@ -242,11 +258,17 @@ public class Position {
      * 增加 zone-state 合法性校验。
      */
     public synchronized void updateState(PositionState newState) {
+        updateState(newState, false);
+    }
+
+    /** 直接更新状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
+    public synchronized void updateState(PositionState newState, boolean allowLifoStorageRack) {
         if (newState == null) {
             logWarn("更新状态失败: newState 不能为 null，保持原状态 {}", state.getDesc());
             return;
         }
-        if (zoneType != null && !zoneType.isValidState(newState)) {
+        if (zoneType != null && !PositionState.isValidForZone(
+                newState, zoneType, allowLifoStorageRack)) {
             logWarn("更新状态失败: {} 区域不允许状态 {}，保持原状态 {}",
                     zoneCode, newState.getDesc(), state.getDesc());
             return;

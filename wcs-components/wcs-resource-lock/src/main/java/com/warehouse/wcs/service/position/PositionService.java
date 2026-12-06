@@ -644,10 +644,16 @@ public class PositionService implements PositionRollback {
     }
 
     public boolean unlockPosition(String code, PositionState newState, String taskId) {
+        return unlockPosition(code, newState, taskId, false);
+    }
+
+    /** 解锁并设置状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
+    public boolean unlockPosition(String code, PositionState newState, String taskId,
+                                  boolean allowLifoStorageRack) {
         if (code == null) return false;
         Position pos = positionMap.get(code);
         if (pos == null) return false;
-        boolean ok = pos.unlockAndSetState(newState, taskId);
+        boolean ok = pos.unlockAndSetState(newState, taskId, allowLifoStorageRack);
         if (ok) {
             syncStateToDb(pos);
         }
@@ -659,10 +665,16 @@ public class PositionService implements PositionRollback {
      * 用于多步任务跨步骤锁保留场景——前一步完成后，TO 位仍被后续步骤需要时调用。
      */
     public boolean updatePreLockState(String code, PositionState newPreLockState, String taskId) {
+        return updatePreLockState(code, newPreLockState, taskId, false);
+    }
+
+    /** 更新锁前状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
+    public boolean updatePreLockState(String code, PositionState newPreLockState, String taskId,
+                                      boolean allowLifoStorageRack) {
         if (code == null) return false;
         Position pos = positionMap.get(code);
         if (pos == null) return false;
-        boolean ok = pos.updatePreLockState(newPreLockState, taskId);
+        boolean ok = pos.updatePreLockState(newPreLockState, taskId, allowLifoStorageRack);
         if (ok) {
             syncStateToDb(pos);
         }
@@ -670,10 +682,15 @@ public class PositionService implements PositionRollback {
     }
 
     public void updateState(String code, PositionState newState) {
+        updateState(code, newState, false);
+    }
+
+    /** 直接更新状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
+    public void updateState(String code, PositionState newState, boolean allowLifoStorageRack) {
         if (code == null || newState == null) return;
         Position pos = positionMap.get(code);
         if (pos != null) {
-            pos.updateState(newState);
+            pos.updateState(newState, allowLifoStorageRack);
             syncStateToDb(pos);
         }
     }
@@ -723,6 +740,11 @@ public class PositionService implements PositionRollback {
      * @return 回滚的仓位数量
      */
     public int rollbackPositionsByTaskNo(String taskNo) {
+        return rollbackPositionsByTaskNo(taskNo, false);
+    }
+
+    /** 回滚任务锁定位；LIFO 链可显式允许 STORAGE 区恢复到 HAS_RACK。 */
+    public int rollbackPositionsByTaskNo(String taskNo, boolean allowLifoStorageRack) {
         if (taskNo == null) return 0;
         int count = 0;
         for (Position pos : positionMap.values()) {
@@ -733,7 +755,7 @@ public class PositionService implements PositionRollback {
                     preState = PositionState.FREE;
                     log.warn("回滚仓位 {} 无 preLockState，降级为 FREE", pos.getPositionCode());
                 }
-                boolean ok = pos.unlockAndSetState(preState, taskNo);
+                boolean ok = pos.unlockAndSetState(preState, taskNo, allowLifoStorageRack);
                 if (ok) {
                     syncStateToDb(pos);
                     count++;

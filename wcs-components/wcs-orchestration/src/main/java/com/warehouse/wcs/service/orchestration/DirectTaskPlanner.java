@@ -150,7 +150,7 @@ public class DirectTaskPlanner {
             return null;
         }
 
-        // 5. zone-aware 状态合法性校验（如 STORAGE 区禁止 HAS_RACK）
+        // 5. zone-aware 状态合法性校验（如 STORAGE 区默认禁止 HAS_RACK）
         if (!PositionState.isValidForZone(afterFrom, fromPos.getZoneType())) {
             failureContext.setSingleFailureReason(String.format(
                     "源位区域校验失败: %s(%s) 不允许 after=%s",

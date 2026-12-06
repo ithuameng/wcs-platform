@@ -15,7 +15,7 @@ package com.warehouse.wcs.model;
  * │ DOCK           │ FREE(无架无货) / HAS_RACK(空架无货等入库)        │
  * │                │ HAS_RACK_GOODS(有货等出库) / LOCKED               │
  * │ STORAGE        │ FREE(无货可放入) / HAS_RACK_GOODS(有货等出库)    │
- * │                │ LOCKED / ★ HAS_RACK 永久禁止                      │
+ * │                │ LOCKED / ★ HAS_RACK 默认禁止（LIFO 链显式放行）  │
  * └────────────────┴──────────────────────────────────────────────────┘
  *
  * - 潜伏AGV 只能顶空架：操作前提是源位为 HAS_RACK，目标位为 FREE
@@ -85,7 +85,21 @@ public enum PositionState {
      * 委托给 ZoneType.isValidState() 实现，保持单一事实来源。
      */
     public static boolean isValidForZone(PositionState state, ZoneType zoneType) {
+        return isValidForZone(state, zoneType, false);
+    }
+
+    /**
+     * 判断状态在区域是否合法，可显式放宽 LIFO 链的 STORAGE 空架场景。
+     *
+     * <p>默认口径不变：STORAGE 禁止 HAS_RACK。只有 LIFO 倒库链（步骤/补偿带 chainNo）
+     * 才传 {@code allowLifoStorageRack=true}，避免影响原有产品能力。</p>
+     */
+    public static boolean isValidForZone(PositionState state, ZoneType zoneType,
+                                         boolean allowLifoStorageRack) {
         if (state == null || zoneType == null) return false;
-        return zoneType.isValidState(state);
+        if (zoneType.isValidState(state)) return true;
+        return allowLifoStorageRack
+                && zoneType == ZoneType.STORAGE
+                && state == PositionState.HAS_RACK;
     }
 }

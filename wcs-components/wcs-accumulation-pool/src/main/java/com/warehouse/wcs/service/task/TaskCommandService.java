@@ -378,7 +378,7 @@ public class TaskCommandService {
 
         if (!taskPlanStore.savePlan(plan)) {
             // 持久化失败：任务单整体回滚，同步释放编排期预锁，避免孤儿锁
-            positionService.rollbackPositionsByTaskNo(taskNo);
+            positionService.rollbackPositionsByTaskNo(taskNo, true);
             throw new RuntimeException("LIFO任务持久化失败: " + taskNo);
         }
         submitFirstStep(plan, "LIFO", taskNo);
@@ -391,8 +391,9 @@ public class TaskCommandService {
         result.put("chainNo", plan.getChainNo());
         result.put("taskType", plan.getTaskType());
         result.put("totalSteps", plan.getTotalSteps());
-        if (!plan.getAllSteps().isEmpty()) {
-            result.put("toCode", plan.getAllSteps().get(plan.getTotalSteps() - 1).getToPosition());
+        // 遮挡链的末步是 REHANDLE_BACK 回迁落点，不是业务目标；toCode 必须取计划目标
+        if (plan.getToCode() != null) {
+            result.put("toCode", plan.getToCode());
         }
         return result;
     }
@@ -728,8 +729,9 @@ public class TaskCommandService {
         int removedSteps = agvTaskQueue.removeByTaskNo(taskNo);
         log.info("[WMS-取消] 从AGV队列移除 {} 个待执行步骤", removedSteps);
 
-        // 5. 回滚已锁定的仓位
-        int rolledBack = positionService.rollbackPositionsByTaskNo(taskNo);
+        // 5. 回滚已锁定的仓位（LIFO 链允许 STORAGE 恢复到 HAS_RACK）
+        int rolledBack = positionService.rollbackPositionsByTaskNo(
+                taskNo, plan.getChainNo() != null);
         log.info("[WMS-取消] 回滚 {} 个已锁定仓位", rolledBack);
 
         // 6. 标记任务为已取消
@@ -764,6 +766,12 @@ public class TaskCommandService {
         boolean allPending = steps.stream()
                 .allMatch(s -> s.getStatus().isPending());
         if (allPending) {
+            return null;
+        }
+
+        // LIFO 链允许中途取消：已倒出的支架由 cancelPlan 按已 DONE 的 REHANDLE_OUT
+        // 生成反向回迁补偿，不能沿用普通任务「取货后不可取消」的守卫
+        if (plan.getChainNo() != null) {
             return null;
         }
 
@@ -816,7 +824,7 @@ public class TaskCommandService {
         } catch (Exception e) {
             log.error("[WMS-{}] 提交AGV队列失败，回滚任务: {}", taskType, taskNo, e);
             taskPlanStore.cancelPlan(taskNo);
-            positionService.rollbackPositionsByTaskNo(taskNo);
+            positionService.rollbackPositionsByTaskNo(taskNo, plan.getChainNo() != null);
             throw new RuntimeException(taskType + "任务提交AGV队列失败: " + taskNo, e);
         }
     }

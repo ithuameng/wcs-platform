@@ -39,9 +39,15 @@ public final class DirectionRegistry {
         register(new TaskDirection(MOVE,     "移库",     true,  true,  true,  false, 40));
         // LIFO 倒库链方向：WMS 接口与运营页面均可建单，不参与区域自动判定，
         // 建单不走通用编排器（processLifoChain 直连 LifoChainPlanner）
-        register(new TaskDirection(LIFO_OUTBOUND, "地堆出库", true, true,  false, false, 50));
-        register(new TaskDirection(LIFO_MOVE,     "地堆移库", true, true,  false, true,  60));
-        register(new TaskDirection(LIFO_INBOUND,  "地堆入库", true, true,  false, true,  70));
+        register(new TaskDirection(LIFO_OUTBOUND, "地堆出库", true, true, false,
+                false, false, DirectionAisleSource.NONE, false, 50, true,
+                "地堆出库：遮挡链拆解"));
+        register(new TaskDirection(LIFO_MOVE,     "地堆移库", true, true, false,
+                true,  false, DirectionAisleSource.NONE, false, 60, true,
+                "地堆移库：遮挡链拆解"));
+        register(new TaskDirection(LIFO_INBOUND,  "地堆入库", true, true, false,
+                true,  false, DirectionAisleSource.NONE, false, 70, true,
+                "地堆入库：遮挡链拆解"));
     }
 
     private DirectionRegistry() {

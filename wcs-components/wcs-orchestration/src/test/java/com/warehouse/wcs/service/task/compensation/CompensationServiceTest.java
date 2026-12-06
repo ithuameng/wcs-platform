@@ -29,6 +29,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -314,9 +315,9 @@ class CompensationServiceTest {
 
         service.complete(comp, origin);
 
-        verify(positionService).updateState(ABNORMAL, PositionState.HAS_RACK_GOODS);
+        verify(positionService).updateState(ABNORMAL, PositionState.HAS_RACK_GOODS, false);
         verify(positionService).setPalletCode(ABNORMAL, PALLET);
-        verify(positionService).unlockPosition(ABNORMAL, PositionState.HAS_RACK_GOODS, TASK_NO);
+        verify(positionService).unlockPosition(ABNORMAL, PositionState.HAS_RACK_GOODS, TASK_NO, false);
         verify(taskPlanStore).onStepCompensated(origin);
         assertThat(origin.getStatus()).isEqualTo(StepStatus.COMPENSATED);
         assertThat(origin.getFailReason()).contains("已补偿至 " + ABNORMAL);
@@ -334,8 +335,8 @@ class CompensationServiceTest {
 
         service.complete(comp, origin);
 
-        verify(positionService).updateState(ABNORMAL, PositionState.HAS_RACK_GOODS);
-        verify(positionService, never()).unlockPosition(anyString(), any(), anyString());
+        verify(positionService).updateState(ABNORMAL, PositionState.HAS_RACK_GOODS, false);
+        verify(positionService, never()).unlockPosition(anyString(), any(), anyString(), anyBoolean());
         assertThat(origin.getStatus()).isEqualTo(StepStatus.COMPENSATED);
     }
 
