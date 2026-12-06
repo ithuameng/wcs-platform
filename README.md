@@ -1,180 +1,392 @@
 # wcs-platform
 
-**开源 WCS（Warehouse Control System）任务编排调度系统** —— 站在 WMS 与 AGV/RCS 之间的核心编排层：
-接收上游 WMS 的入库/出库/移库指令，通过**可配置的策略链**把业务订单拆解为**可插拔的步骤类型组合**，
-调度多品类 AGV 车队执行，全程留痕、可仿真、可观测。
+**开源 WCS 任务编排调度平台** —— 一套系统同时驾驭「地堆 LIFO 密集库」「立体库」与「多品类 AGV 车队」。
+
+![Java](https://img.shields.io/badge/Java-17-2f6f4e?style=flat-square)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5-6db33f?style=flat-square)
+![MySQL](https://img.shields.io/badge/MySQL-8-4479a1?style=flat-square)
+![Vue](https://img.shields.io/badge/Vue-3-42b883?style=flat-square)
+![PLC](https://img.shields.io/badge/PLC-S7%20%2F%20Modbus-2b579a?style=flat-square)
+
+> 站在 WMS 与 RCS / AGV / PLC 之间：接单、拆链、锁位、调度、回告、留痕。
+> 把「仓库怎么搬」从写死的代码，变成可编排的策略与可插拔的步骤；
+> 把「出问题怎么办」从人工救火，变成门禁、挂起、补偿与异常单闭环。
+>
+> 立体库不限定设备形态：堆垛机、四向穿梭车、提升机，或 AGV/AMR 直接进巷道取放货架，走同一套库位模型与编排链路。
 
 <p align="center">
-  <img src="docs/assets/wcs-overview.svg" alt="wcs-platform 全链路编排动画：WMS 订单 → 蓄单池凑批 → 策略链按序尝试（失败降级）→ 步骤计划 → AGV 取货送货 → 结果回告" width="880"/>
+  <img src="docs/assets/wcs-overview.svg" alt="wcs-platform 全链路：WMS 订单 → 蓄单池 → 策略链编排 → 步骤计划 → AGV/PLC 执行 → RCS 回调 → 结果回告" width="880"/>
 </p>
 
-```text
-WMS 订单 ──▶ 蓄单池 ──▶ 场景策略链编排 ──▶ 任务计划(TaskPlan) ──▶ 步骤队列 ──▶ AGV 车队 / PLC
-                ▲              │                    │                │
-                │         策略决策留痕          步骤级持久化        RCS 回调
-                └── 失败自动回滚重试 ◀── 可视化追踪 ◀── 重启断点恢复 ◀──┘
-```
-
-## 为什么值得关注
-
-- **策略链即配置**：内置入库 / 出库 / 补空架 / 移库四大任务方向，每个方向挂一条可拖拽编排的策略链。
-  新增一种编排策略 = 写一个带注解的 Spring Bean，**工厂、枚举、数据库、前端下拉零改动**（注册表自动发现）。
-- **步骤类型即插件**：任务由 `TaskStep` 序列组成，步骤种类（`StepKind`）与车辆品类正交解耦——
-  车辆搬运（`VEHICLE_MOVE`）、信号等待（`SIGNAL_WAIT`）可以自由组合成"搬到位后等 PLC 信号放行"这类复合任务，
-  新增步骤种类 = 实现一个 `StepRuntime` 插件接口，执行器外壳零改动。
-- **品类配置化**：潜伏 / 搬运 / CTU…… 新增 AGV 车辆品类只需在 `application.yml` 加一段 `{robotTag, enabled}`，Java 零改动。
-- **并发安全内建**：库位内存 CAS 预锁 + MySQL 同步 + 失败回滚 + 无主锁巡检自愈，策略实现不用自己操心锁竞争。
-- **从第一天就是可仿真的**：内置虚拟 AGV 状态机（倍速 / 故障注入）与进程内 S7/Modbus 虚拟 PLC，
-  不接一台真车也能完整跑通"建单 → 编排 → 下发 → 回调 → 库位状态迁移"全链路。
+<!--
+  [插图 1] 产品全景图（可替换上方 wcs-overview.svg 或放在此处）
+  建议文件：docs/assets/readme-hero.svg
+  建议尺寸：1600 × 720
+  内容建议：左侧 WMS（入库/出库/移库/回告），中间 WCS 编排中枢（场景、策略链、步骤计划、库位锁、异常单），
+           右侧 AGV/RCS 车队、立体库设备（堆垛机/穿梭车/提升机，或进巷道 AGV）、输送线、PLC；用箭头标出「预锁 → 下发 → 回调 → 状态迁移」闭环。
+-->
+> 🖼️ **插图位置 1｜产品全景图**
+> 建议文件：`docs/assets/readme-hero.svg`　建议尺寸：1600×720
 
 ---
 
-## 核心概念
+## 目录
 
-| 概念 | 说明 | 代码入口 |
+- [为什么选择 wcs-platform](#为什么选择-wcs-platform)
+- [能力全景](#能力全景)
+- [支持的仓储与业务场景](#支持的仓储与业务场景)
+- [核心能力详解](#核心能力详解)
+- [架构与模块](#架构与模块)
+- [控制台页面一览](#控制台页面一览)
+- [技术栈](#技术栈)
+- [快速开始](#快速开始)
+- [配置速查](#配置速查)
+- [对外接口](#对外接口)
+- [能力边界](#能力边界)
+- [Roadmap](#roadmap)
+- [文档与贡献](#文档与贡献)
+
+---
+
+## 为什么选择 wcs-platform
+
+| 能力 | 说明 | 客户价值 |
 |---|---|---|
-| **任务方向** | INBOUND（入库）/ OUTBOUND（出库）/ REPLENISH（补空架）/ MOVE（移库），另有 P2P 指定车、MULTI_POINT 多点与 MULTI_SEGMENT 多段混车型 | `TaskOrchestrator` |
-| **策略链** | 每个方向一条有序策略序列，按序尝试、**首个成功即终局**，失败自动降级下一个并记录原因 | `OrchestrationStrategy` / `StrategyChainFactory` |
-| **场景（Scene）** | 一组完整运行时快照：四条策略链 + 直运巷道 + 接驳位策略 + 无架模式 + 蓄单池参数 + 任务流向规则 | `t_scene_config` / `SceneRouter` |
-| **步骤种类（StepKind）** | 步骤的执行语义，由对应 `StepRuntime` 插件实现；与"谁来做"（vehicleClass）正交 | `StepKind` / `StepRuntime` |
-| **车辆品类** | LATENT / CARRY / 自定义品类，决定 robotTag 映射、车队槽位与品类调度 | `VehicleClassRegistry` |
-| **蓄单池** | 订单蓄积 + 倒计时凑批 + 热力巷道加权 + 多巷道并发编排 + 失败回滚重试 + 巷道预热 | `OrderPoolOrchestrator` |
-| **多段编排** | 一段一步的标准 `TaskStep` 序列，逐段可指定车辆品类 / 指定车 / 承载态，段间推进复用步骤执行链，中间点即交接点 | `SegmentSpec` / `MultiSegmentPlanBuilder` |
-| **异常单（Exception）** | 所有失败路径的统一出口，带类型 / 库位 / 处置动作 / 处置人；处置能力由 SPI 扩展，新增处置只加一个 Bean | `t_task_exception` / `ExceptionResolveSpi` |
-| **业务锁（BusinessLock）** | 与任务锁正交的长期占有（质检扣留 / 隔离 / 人工挂起），可按时间到期自动释放 | `t_location_lock` / `LocationLockService` |
+| **双形态仓储，一套平台** | 原生地堆 LIFO 倒库引擎 + 立体库编排（堆垛机/穿梭车/提升机/进巷道 AGV 均可），同一套库位、场景、策略与异常体系 | 一个仓库里同时有地堆区、立库区、输送线时，不用拼两套系统 |
+| **策略链即配置** | 每个任务方向挂一条策略链，按序尝试、首个成功即终局、失败自动降级并留痕 | 换一种搬法不用改代码，现场可调、可回放 |
+| **步骤即插件** | 6 类步骤语义（车辆搬运/信号等待/信号写入/输送线/固定设备/运行期分支），与车辆品类正交 | “搬到位再等 PLC 放行”这类复合流程自由组合 |
+| **生产级可靠性** | CAS 预锁、派单门禁、超时看门狗、失败补偿、异常单闭环、业务锁、重启恢复 | 敢开自动重试，敢做无人值守 |
+| **天生可仿真** | 虚拟 AGV（多车/倍速/掉线/延迟）+ 进程内虚拟 PLC，零设备跑通全链路 | 售前演示、方案验证、培训、上线前演练 |
+| **全链路可观测** | 27 个功能页 + SSE 实时推送 + 策略决策回放 + 接口日志 + 操作审计 | 出问题能定位，不用靠猜 |
 
-## 任务编排：策略链是怎么工作的
+---
+
+## 能力全景
+
+<!--
+  [插图 2] 能力分层架构图
+  建议文件：docs/assets/readme-architecture.svg
+  建议尺寸：1600 × 900
+  内容建议：接入层 / 编排层 / 执行层 / 设备层 / 治理层 / 交互层 六层，
+           每层列出 3–5 个关键组件，用箭头表示调用关系。
+-->
+> 🖼️ **插图位置 2｜能力分层架构图**
+> 建议文件：`docs/assets/readme-architecture.svg`　建议尺寸：1600×900
 
 ```text
-buildInboundPlan (方向入口)
-  └─ SceneRouter 场景权限校验 + 任务流向规则过滤
-  └─ 库位 CAS 预锁（源位/目标位，失败即失败，绝不半锁）
-  └─ 构建统一编排上下文 OrchestrationContext
-  └─ Phase 4：按场景配置的策略链顺序尝试
-       strategy[0].build(ctx) ── null ──▶ strategy[1].build(ctx) ── TaskPlan ──▶ 终局 ✔
-       （每次尝试的候选/成功/失败原因全部写入 StrategyDecisionTrace）
-  └─ 全部失败：汇总原因 + 回滚全部预锁，订单回蓄单池等待重试
+┌──────────────────────────── 接入层 ────────────────────────────┐
+│ WMS REST 建单/取消/绑定   ·   运营页面建单   ·   RCS 回调   ·   PLC 驱动 │
+├──────────────────────────── 编排层 ────────────────────────────┤
+│ 方向注册表 · 场景(Scene) · 策略链 · 蓄单池 · 多段/多点 · LIFO 倒库规划器 │
+├──────────────────────────── 执行层 ────────────────────────────┤
+│ 步骤框架 · 车队队列 · 派单门禁 · 库位 CAS 锁 · 补偿 · 看门狗 · 重启恢复 │
+├──────────────────────────── 设备层 ────────────────────────────┤
+│ 多品类 AGV · 多 RCS 实例/适配器 · 堆垛机/穿梭车/提升机 · 输送线 · PLC │
+├──────────────────────────── 治理层 ────────────────────────────┤
+│ 异常单 + SPI 处置 · 业务锁 · 回调可靠投递 · 审计 · 无主锁自愈 · 挂起放行 │
+├──────────────────────────── 交互层 ────────────────────────────┤
+│ 27 个控制台页面 · SSE 实时事件 · 策略追踪 · 仿真实验室 · 服务更新      │
+└───────────────────────────────────────────────────────────────┘
 ```
 
-设计要点：
+---
 
-- **策略之间不是接力，是候选**：同一个上下文依次喂给链上策略，策略只回答"我能排（返回 TaskPlan）"或"我不适用（返回 null + 失败原因）"；
-- **每一步决策可回放**：编排全程留痕，前端「策略追踪」页面可以逐节点查看为什么选了 A、为什么跳过了 B；
-- **兼容性前置校验**：保存场景时校验策略 AGV 品类需求 × 场景车队配置 × 接驳位策略，配错的链当场拦下。
+## 支持的仓储与业务场景
 
-### 30 行写一个自定义策略
+### 场景 1｜地堆 LIFO 密集库（移动支架 / 托盘）
 
-```java
-@Component
-@StrategyMetadata(
-    name = "HeavyPalletFirst",
-    displayName = "重载优先入库",
-    description = "重托盘走潜伏车，轻托盘走搬运车",
-    group = "customer",                        // customer = 自定义策略，前端独立分组
-    priority = 50                              // 数值越小越靠前
-)
-public class HeavyPalletFirstStrategy implements OrchestrationStrategy {
+- **典型作业**：同一列按深度由里到外堆放，取内侧货物必须先倒出外侧遮挡。
+- **平台支撑**：`stack + depth + layer` 库位模型、栈编码自动带层隔离上下层、出库/移库/入库三类倒库链、同层 DOCK 接驳、空架参与遮挡与回迁、回迁按 LIFO 压实。
+- **客户收益**：把“人工判断先搬哪几个”变成系统自动拆链，减少等待与错搬；密集存储不必预留作业通道。
 
-    @Override
-    public TaskPlan build(OrchestrationContext ctx) {
-        // 资源不满足？写入失败原因并返回 null —— 自动降级到链上下一个策略
-        // ctx 已携带预锁好的源/目标位、区域类型、巷道信息，直接取用
-        // 复用 StepBuilder.buildStep() 构建步骤，zone 校验/请求体组装全部内建
-        ...
-        return plan;   // 返回即终局
-    }
+### 场景 2｜两层地堆（1F 收发货 + 2F 存储）
 
-    @Override
-    public StrategyCapability getCapability() {
-        // 自声明能力：所需车辆品类、是否需要接驳位、步骤数、适用方向
-        // 用于保存场景时的兼容性校验与前端角标展示
-        return new StrategyCapability("HeavyPalletFirst",
-                Set.of("LATENT", "CARRY"), false, 1, "INBOUND");
-    }
-}
+- **典型作业**：一层做收货/发货/接驳，二层做存储；跨层搬运由 AGV 自行完成。
+- **平台支撑**：`layer_no` 全链路参与选位、接驳位过滤与库位编码；一层与二层接驳位、缓存区各自闭环，不跨层串位。
+- **客户收益**：同一套 WCS 管理两层作业面，楼层间互不干扰。
+
+### 场景 3｜立体库（AS/RS，设备形态不限）
+
+- **典型作业**：整托盘/料箱入库到货位、按出库单取货，搬运设备在巷道内完成取放。
+- **平台支撑**：巷道×排×列×层库位模型；搬运方式按现场选——堆垛机 / 四向穿梭车 / 提升机走 `DEVICE_MOVE`（固定设备，不占车辆），AGV/AMR 直接进巷道取放走 `VEHICLE_MOVE`（占车，走车队队列与派车模式）；两条路径共用同一套库位锁、派单门禁、回调与异常体系。
+- **客户收益**：不锁定设备路线，一套 WCS 既带传统立库，也带 AGV 货架库、移动机器人料箱库；换设备形态只换驱动与步骤配置，不动业务编排。
+
+### 场景 4｜立库 + 输送线 + AGV 接驳
+
+- **典型作业**：AGV 从月台取货 → 输送线 → 外形检测 → 入库货位（立库端由堆垛机/穿梭车接，或 AGV 直接进巷道取放）；出库反向。
+- **平台支撑**：`CONVEYOR` 库区、`CONVEYOR_MOVE` 输送线步骤、`SIGNAL_WAIT/SIGNAL_WRITE` 信号握手、多段任务逐段指定品类/指定车、接驳位竞争排队。
+- **客户收益**：把“车、线、机”串成一条可追踪的任务链，而不是三套系统各管一段。
+
+### 场景 5｜多品类 AGV 混场（潜伏 / 搬运 / CTU）
+
+- **典型作业**：重载走搬运车、轻载走潜伏车、料箱走 CTU，同一区域混跑。
+- **平台支撑**：车辆品类注册（`robotTag` / `enabled` / 所属实例）、品类槽位与车队队列、一段任务可指定品类、RCS 自主派车与 WCS 指定车两种模式。
+- **客户收益**：新增车型只改配置，不改编排代码；车队扩容不动业务。
+
+### 场景 6｜多 RCS / 多厂商共存
+
+- **典型作业**：不同库区使用不同厂商的 RCS 或不同 RCS 实例。
+- **平台支撑**：RCS 实例与适配器配置、按设备/实例路由、统一回调入口与状态机、接口日志与回调记录。
+- **客户收益**：避免被单一 AGV 厂商绑定，存量设备可渐进接入。
+
+### 场景 7｜产线边仓 / 工位准时配送
+
+- **典型作业**：仓库到产线工位的定时/按需配送，到位后等待 PLC 放行或人工确认。
+- **平台支撑**：P2P 指定车、多点任务、多段任务、`SIGNAL_WAIT` 事件+轮询双保险、超时挂起转人工。
+- **客户收益**：配送节奏可编排，异常不阻塞产线。
+
+### 场景 8｜空架回收与补空架
+
+- **典型作业**：出库后空架回收到空架缓存区，入库前把空架补到收货位。
+- **平台支撑**：`REPLENISH` 补空架方向、空架缓存区状态约束、空架作为遮挡物参与倒库并保留状态、空架/托盘绑定与解绑。
+- **客户收益**：空架周转不靠人工找架，减少停线等架。
+
+### 场景 9｜移库 / 整库搬迁 / 位序调整
+
+- **典型作业**：库区调整、货物移位、LIFO 栈内位序重排。
+- **平台支撑**：`MOVE` / `LIFO_MOVE` 方向、同栈拦截、遮挡链拆解、回迁压实、库位批量生成与网格坐标修复。
+- **客户收益**：换布局不用停仓重来，任务化执行、可回滚。
+
+### 场景 10｜WMS 集成 / 替换改造
+
+- **典型作业**：已有 WMS/ERP，需要补执行层；或旧 WCS 替换，库位编码不一致。
+- **平台支撑**：标准 WMS REST 接口、LIFO 三方向接口、编码映射（CSV 导入导出）、方向字典可配置、回调可靠投递与重试。
+- **客户收益**：对接面清晰，改造风险可控，不推翻上游系统。
+
+### 场景 11｜7×24 无人值守
+
+- **典型作业**：夜间无人，设备/网络偶发异常，需要系统自愈或安全挂起。
+- **平台支撑**：派单门禁、看门狗（只挂起不判失败）、失败白名单重试、异常单统一出口、业务锁、无主锁巡检、审计留痕。
+- **客户收益**：减少夜班值守，异常有据可查、可追责。
+
+### 场景 12｜仿真演练 / 售前验证 / 培训
+
+- **典型作业**：没有真车真 PLC，仍要演示全链路或验证新策略。
+- **平台支撑**：`simulator` profile、虚拟 AGV 多车/倍速/故障注入、进程内虚拟 PLC、一键 reset。
+- **客户收益**：售前演示不依赖现场设备，上线前可演练异常场景。
+
+### 场景 × 能力对照
+
+| 能力 | 地堆 LIFO | 两层地堆 | 立体库 | 立库+输送线 | 多品类 AGV | 多 RCS | 产线配送 | 空架回收 | 移库 | WMS 改造 | 无人值守 | 仿真 |
+|---|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| 倒库链自动拆解 | ✅ | ✅ | — | — | — | — | — | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 立体库设备接入 | — | — | ✅ | ✅ | — | ✅ | — | — | ✅ | ✅ | ✅ | ✅ |
+| 输送线/信号握手 | — | — | — | ✅ | — | — | ✅ | — | — | ✅ | ✅ | ✅ |
+| 多品类车队 | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 异常单闭环 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 仿真无设备跑通 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+---
+
+## 核心能力详解
+
+### 1. 上游集成：WMS 只说要什么，WCS 决定怎么搬
+
+- 普通方向：入库、出库、移库、补空架、P2P 指定车；运营侧另支持多点、多段与“搬运+信号等待”组合。
+- 地堆方向：`/api/wms/tasks/lifo/outbound`、`/api/wms/tasks/lifo/move`、`/api/wms/tasks/lifo/inbound`——WMS 只传最终动作，遮挡链由 WCS 拆解。
+- 库位与托盘/空架绑定、解绑；任务取消；库位编码映射。
+- 回告 WMS：失败落表 + 退避重试（30/60/120s），有独立「回调记录」页面可查可重投。
+
+### 2. 任务编排：方向 × 场景 × 策略链 × 步骤
+
+**七个任务方向**（数据库驱动，可在「方向管理」页维护）：
+
+| 方向 | 说明 |
+|---|---|
+| `INBOUND` | 入库 |
+| `OUTBOUND` | 出库 |
+| `REPLENISH` | 补空架 |
+| `MOVE` | 移库 |
+| `LIFO_OUTBOUND` | 地堆出库（遮挡链拆解） |
+| `LIFO_MOVE` | 地堆移库（遮挡链拆解） |
+| `LIFO_INBOUND` | 地堆入库（遮挡链拆解） |
+
+**场景（Scene）** 是一组完整运行时快照：策略链 + 直运巷道 + 接驳位策略 + 无架模式 + 蓄单池参数 + 任务流向规则。场景可保存、校验、激活，切换即换一套作业策略。
+
+**策略链**按序尝试，首个成功即终局，失败自动降级并把候选/成功/失败原因写入决策追踪；新增策略只需一个带注解的 Spring Bean，工厂、数据库与前端下拉零改动。
+
+**步骤框架**把“做什么”与“谁来做”解耦：
+
+| StepKind | 语义 | 典型用途 |
+|---|---|---|
+| `VEHICLE_MOVE` | AGV 搬运并等待回调 | 仓库内搬运 |
+| `SIGNAL_WAIT` | 等待 PLC 信号满足 | 到位放行、检测完成 |
+| `SIGNAL_WRITE` | 向 PLC 写值（可回读校验） | 启动输送线、放行指令 |
+| `CONVEYOR_MOVE` | 输送线启动 + 到位信号 | 线体段搬运 |
+| `DEVICE_MOVE` | 固定设备搬运 + 异步回调 | 堆垛机/四向穿梭车/提升机等 |
+| `RUNTIME_GUARD` | 运行期条件分支 | 按实时上下文走不同分支 |
+
+步骤与设备形态解耦：同一个立体库货位，既可以由 AGV 取放（`VEHICLE_MOVE`），也可以由堆垛机/穿梭车取放（`DEVICE_MOVE`），切换只改场景与步骤配置。
+
+**蓄单池**：倒计时凑批、热力巷道加权、多巷道并发编排、失败回池、超时踢出、车辆空闲联动巷道预热（普通出入库路径）。
+
+**多段 / 多点 / 指定车**：一段一个步骤，逐段指定车辆品类、指定车与承载态，中间点即交接点；网格视图支持串点提交。
+
+**可视化流程设计器**：节点化编排、保存校验、EL 表达式解析与渲染，适合把现场流程沉淀成模板。
+
+### 3. 地堆 LIFO 倒库引擎
+
+<!--
+  [插图 3] LIFO 栈与倒库链示意
+  建议文件：docs/assets/readme-lifo.svg
+  建议尺寸：1200 × 700
+  内容建议：一个栈 5 个深度位（D01 最里 … D05 最外），标出目标位、遮挡物、DOCK 接驳位，
+           用箭头画出「倒出 → 目标搬运 → 逆序回迁压实」；旁边画两层（F01/F02）各自的栈编码。
+-->
+> 🖼️ **插图位置 3｜LIFO 栈与倒库链示意**
+> 建议文件：`docs/assets/readme-lifo.svg`　建议尺寸：1200×700
+
+核心规则：
+
+| 规则 | 行为 |
+|---|---|
+| 位序 | depth 越大越靠外；入库放“所有占用位之外”的最内空位 |
+| 遮挡 | 同栈内 depth 更大的非空位即为遮挡；跨栈不遮挡 |
+| 出库 | 遮挡物依次倒到同层 DOCK → 搬运目标 → 按 LIFO 逆序回迁压实 |
+| 移库 | 同样拆遮挡链；目标不允许同栈 |
+| 入库 | 源栈（一层收货栈）外侧遮挡先倒出，入库完成后再回迁 |
+| 接驳 | 强制同层，一层只用一层 DOCK，二层只用二层 DOCK |
+| 空架 | `HAS_RACK` 参与遮挡与回迁，回迁后仍为空架 |
+| 层隔离 | 栈编码自动带层（如 `L01-S01-F01`），不同层不共用栈 |
+| 安全 | 同栈拦截、源位状态校验、接驳/回迁位不足明确报错 |
+
+配套工具：LIFO 批量生成（lane×stack×depth×layer、编码模板、可视坐标、去重）、网格视图右键建单、库位坐标修复、表格批量维护。
+
+### 4. 立体库与设备联动
+
+- 立体库的搬运不绑定设备形态：堆垛机、四向穿梭车、提升机走 `DEVICE_MOVE`（不占车辆、异步回调等设备完成），AGV/AMR 直接进巷道取放走 `VEHICLE_MOVE`（占车，走车队队列与派车模式）。
+- 两条路径共用同一套库位锁、派单门禁、回调状态机与异常单，切换设备形态不需要重写业务编排。
+- 设备协议统一由 `AgvDriver` + RCS 实例适配器决定，厂商字段映射与回调解析都在驱动层。
+- 输送线 / 提升机通过 `CONVEYOR` 库区 + `CONVEYOR_MOVE` 串联，配合 `SIGNAL_WAIT` / `SIGNAL_WRITE` 与 PLC 握手。
+- 设备就绪门禁（`DispatchGuardProvider`）处理“立库口/巷道端部无货、检测位未就绪”等库位状态表达不了的现场条件。
+- 巷道接驳位配置把立库口与 AGV 交接位绑定，避免人工对点。
+
+<!--
+  [插图 4] 立库 + 输送线 + AGV 接驳拓扑
+  建议文件：docs/assets/readme-asrs.svg
+  建议尺寸：1400 × 700
+  内容建议：月台 → AGV → 输送线 → 外形检测 → 立体库巷道 → 货位；库端既可画堆垛机/穿梭车，也可画 AGV 直接进巷道取放；标注接驳位与 PLC 信号点。
+-->
+> 🖼️ **插图位置 4｜立库 + 输送线 + AGV 接驳拓扑**
+> 建议文件：`docs/assets/readme-asrs.svg`　建议尺寸：1400×700
+
+### 5. 可靠性与无人值守
+
+- **并发安全**：库位内存 CAS 预锁 + MySQL 同步、预期状态与库区合法性校验、按任务号整体回滚、无主锁巡检自愈。
+- **派单门禁**：设备在线、无他人任务锁、无业务锁、前置状态满足、无未关闭异常单；不满足置 `BLOCKED` 且不消耗重试。
+- **超时治理**：看门狗扫 `EXECUTING` 无进展步骤，只挂起不判失败，人工放行或条件恢复。
+- **重试策略**：白名单重试（30s→60s→120s 封顶 300s），取货/放货/锁冲突永不重试。
+- **重启恢复**：步骤级持久化，`EXECUTING` 步骤由运行时幂等 rehydrate，崩溃不丢任务。
+- **取消守卫**：取货完成后不可取消；失败补偿生成物理回退段。
+
+<!--
+  [插图 5] 可靠性闭环
+  建议文件：docs/assets/readme-reliability.svg
+  建议尺寸：1400 × 600
+  内容建议：建单 → 预锁 → 门禁 → 下发 → 回调 → 状态迁移，旁路画出看门狗、重试、补偿、异常单、业务锁。
+-->
+> 🖼️ **插图位置 5｜可靠性闭环**
+> 建议文件：`docs/assets/readme-reliability.svg`　建议尺寸：1400×600
+
+### 6. 异常治理闭环
+
+- 所有失败统一落异常单，禁止直接改任务状态。
+- 处置动作走 SPI：条件恢复续做、生成归位任务送回起点、就地入库到最近可用位；新增处置只加一个 Bean。
+- 货已离位时自动生成物理补偿段；补偿失败则该库位禁派，等人工处理。
+- 异常单支持批量关闭、处置留痕、按库位/任务/类型检索。
+
+### 7. PLC 与规则引擎
+
+- S7 / Modbus 双驱动、500ms 轮询、连接退避、写后延迟回读校验、设备离线检测。
+- 变量点表、产品物模型、条件→动作规则（告警 / 钉钉 / Webhook / 写回）、变量历史。
+- 进程内虚拟 PLC：真实驱动栈连 `127.0.0.1` 即可跑通，适合演练与培训。
+
+### 8. 仿真实验室
+
+- 虚拟 AGV：多车、倍速、掉线、网络延迟故障注入。
+- 虚拟 PLC：S7/Modbus 虚拟设备，一键 reset。
+- 一个 `simulator` profile 覆盖“建单 → 编排 → 下发 → 回调 → 库位状态迁移”全链路，售前演示不依赖真机。
+
+### 9. 控制台与可观测性
+
+- 27 个功能页覆盖库位、任务、异常、蓄单池、配置、PLC、审计与仿真。
+- SSE 实时推送任务与设备事件；API 调用切面留痕；操作审计可检索。
+- 策略决策追踪可逐节点回放“为什么选 A、为什么跳过 B”。
+
+<!--
+  [插图 6] 控制台截图（可放 2–3 张并排）
+  建议文件：docs/assets/readme-console-grid.png、readme-console-scene.png、readme-console-plc.png
+  建议尺寸：每张 800 × 500
+  内容建议：库位网格（含 LIFO 栈/深度）、场景策略链画布、PLC 看板。
+-->
+> 🖼️ **插图位置 6｜控制台截图**
+> 建议文件：`docs/assets/readme-console-grid.png` 等　建议尺寸：800×500 / 张
+
+---
+
+## 架构与模块
+
+<!--
+  [插图 7] 模块依赖图
+  建议文件：docs/assets/readme-modules.svg
+  建议尺寸：1400 × 800
+  内容建议：wcs-app 组合根在下，向上依赖 orchestration / accumulation-pool / robot-task-queue / resource-lock /
+           rule-engine / reliable-callback / sse / core；plc-starter 旁挂；wcs-desktop 通过 REST/SSE 接入。
+-->
+> 🖼️ **插图位置 7｜模块依赖图**
+> 建议文件：`docs/assets/readme-modules.svg`　建议尺寸：1400×800
+
+```text
+wcs-platform
+├── wcs-components/
+│   ├── wcs-core              # 领域模型 / 枚举 / SPI / 异常单 / 重试策略 / 方向注册表
+│   ├── wcs-rule-engine       # 场景路由 + 策略链工厂 + 策略/步骤元数据 + 设备搬运规格
+│   ├── wcs-orchestration     # 任务编排器 + 步骤执行框架 + 多段引擎 + 看门狗 + 补偿 + 门禁
+│   ├── wcs-robot-task-queue  # 多品类车队队列 / 品类注册表 / 派车模式
+│   ├── wcs-accumulation-pool # 蓄单池 / 巷道并发编排 / 任务指令服务（含 LIFO 建单）
+│   ├── wcs-resource-lock     # 库位 CAS 锁 / 业务锁 / 无主锁自愈 / 库区类型 / 库位管理
+│   ├── wcs-reliable-callback # WMS 回调可靠投递（落表 + 退避重试）
+│   └── wcs-sse               # 通用 SSE 推送框架
+├── wcs-plc-starter/          # 可选 PLC starter：S7/Modbus / 轮询 / 规则引擎 / 虚拟 PLC
+├── wcs-app/                  # 组合根：Controller / WMS·RCS 适配 / 仿真驱动 / 审计与日志
+└── wcs-desktop/              # 控制台（Vue 3 + Vite + TS + ECharts + Three.js）
 ```
 
-无需注册、无需改任何工厂：重启后端，策略自动出现在前端策略面板，拖入链即可生效。
+---
 
-## 步骤类型：可插拔的组合式任务
+## 控制台页面一览
 
-任务计划 = 步骤序列，每种步骤由一个 `StepRuntime` 插件定义执行语义：
+| 分组 | 页面 |
+|---|---|
+| 库位管理 | 网格视图（右键建单/串点）、表格管理（筛选/批量生成/多选删除/业务锁） |
+| 任务 | 任务监控、异常中心、蓄单池 |
+| 配置 | 接驳配置、库区类型 |
+| 记录 | 任务历史、接口日志、回调记录、编排追踪 |
+| 编排 | 场景配置、流程设计器、RCS 配置、编码映射、方向管理、控制面板 |
+| PLC | 产品物模型、设备管理、变量点表、规则引擎 |
+| 监控 | 设备看板、告警中心 |
+| 审计 | 操作审计、日志下载 |
+| 系统 | 服务更新、仿真实验室 |
 
-```java
-public interface StepRuntime {
-    Set<String> supportedKinds();      // 处理哪些 StepKind
-    void start(StepContext ctx);       // 开始执行（含恢复识别）
-    default void rehydrate(StepContext ctx) { start(ctx); }  // 重启断点接管（幂等）
-    default boolean cancel(StepContext ctx) { return true; } // 自定义取消清理
-    default void forceComplete(StepContext ctx) { ... }      // 人工放行
-}
-```
+---
 
-执行器外壳统一处理 RCS 回调路由、取消、重试、强制完成、失败补偿、步骤推进——**这些对任何步骤种类天然通用**。
+## 技术栈
 
-内置组合示例——**搬运 + 信号等待**（`MOVE_SIGNAL`）：车辆搬到位后插入 `SIGNAL_WAIT` 步骤，
-事件驱动 + 轮询兜底等待 PLC 信号匹配（支持超时挂起人工放行、重启 rehydrate 接管），等待期间不占车辆：
-
-```json
-POST /api/ops/task/create
-{
-  "taskType": "MOVE_SIGNAL",
-  "fromCode": "ST-01-01",
-  "toCode": "ST-01-08",
-  "robotId": "80001",
-  "device": "SIM-PLC-01",
-  "tag": "agvArrived",
-  "expect": "1",
-  "timeout": "PT10M",
-  "onTimeout": "SUSPEND"
-}
-```
-
-新增一种步骤类型（如充电、称重、扫码复核）= 加一个枚举值 + 一个插件类，位置锁语义、回调、恢复、监控页全部自动继承。
-
-## 车辆品类：一段 yml 接入新车队
-
-```yaml
-rcs:
-  fleet:
-    classes:
-      LATENT: [ { id: "60002" } ]
-      CARRY:  [ { id: "80001" } ]
-  vehicle-classes:
-    LATENT: { robotTag: "2", enabled: true }
-    CARRY:  { robotTag: "1", enabled: true }
-    # CTU:  { robotTag: "3", enabled: false }   # 新品类示例：取消注释即接入
-```
-
-- `enabled: false` 拒绝该品类派车；`areaLimit` 预留区域限制；
-- 品类映射经 `RobotTagResolver` SPI 注入下发链路，未配置回退内置默认（LATENT→"2"、CARRY→"1"）；
-- 支持 **RCS 自主派车**（`rcs-assign: true`，凭 robotTags 选车）与**指定车**（请求体带 `robotId` 精确派发）两种模式。
-
-## 更多内建能力
-
-- **库位资源锁**：内存 CAS + MySQL 同步、预期状态校验、zone 类型合法性校验、按任务号整体回滚、无主锁巡检自愈（dry-run / 自动恢复两档）。
-- **蓄单池编排**：订单蓄积倒计时凑批 → 热力巷道加权 → 最多 N 条巷道并发编排 → 失败回滚重试 → 车辆空闲联动巷道预热 → 超时强制踢出。
-- **可靠性**：步骤级持久化 + 重启断点恢复（EXECUTING 步骤由各 Runtime 幂等 rehydrate）；WMS 回调失败落表 + 退避重试（30/60/120s）。
-- **无人值守治理**：`StepStatus` 七态（含 `SUSPENDED` 挂起 / `BLOCKED` 阻塞 / `COMPENSATED` 已补偿待确认）统一判定；步骤超时看门狗扫 `EXECUTING` 无进展的段，**只挂起不判失败**；失败按白名单自动重试（30s→60s→120s 封顶 300s，取货/放货/锁冲突永不重试）。
-- **异常治理闭环**：任何失败必落一条异常单，禁止直接改任务状态；处置走 SPI（条件恢复续做 / 生成归位任务送回起点 / 就地入库到最近可用位），**新增第四种处置只加一个 Bean**；货已离位时自动生成物理补偿段，补偿失败则该库位禁派。
-- **派单门禁**：下发前五证校验（设备在线 / 无他人任务锁 / 无业务锁 / 前置条件满足 / 无未关闭异常单），不满足置 `BLOCKED` 写明原因且**不消耗重试次数**，条件恢复后由重扫器自愈。
-- **载具台账**：空货架 / 托盘 / 铁桶登记、绑定、丢失标记与找回，任务占用转 `IN_USE`、完成自动归 `IDLE`，按区域统计空闲载具数供水位控制使用。
-- **PLC 接入（可选 starter）**：S7 / Modbus 双驱动、500ms 轮询引擎、条件→动作规则引擎（告警 / 钉钉 / Webhook / 写回）、设备离线检测、变量历史分表；写路径**延迟回读校验**（写完立即回读必读旧值）、连接退避防风暴、按设备隔离连接锁、应用层心跳补轮询空缺。
-- **仿真实验室**：虚拟 AGV（多车 / 倍速 / AGV 掉线与网络延迟故障注入）+ 进程内虚拟 PLC（真实驱动栈连 127.0.0.1 即可跑通），一键 reset。
-- **可观测性**：策略决策追踪、API 调用切面日志、任务监控 / 历史、回调记录、SSE 实时推送。
-- **Web 控制台**：库位网格（右键建单 / 串点提交多点任务）、任务监控、蓄单池、场景画布（策略链拖拽编排）、策略追踪、PLC Dashboard（可拖拽 widget）等 26 个页面。
+- **后端**：Java 17 · Spring Boot 3.5 · MyBatis-Plus · MySQL 8 · Hutool · s7connector / iot-communication
+- **前端**：Vue 3 · Vite 5 · TypeScript · ECharts · Three.js
+- **部署形态**：单体后端（组件可拆）+ 静态前端 + MySQL；PLC 能力通过可选 starter 装配
 
 ## 快速开始
 
 ### 环境要求
 
-- JDK 17、Maven 3.8+、MySQL 8、Node.js 18+（前端）
+JDK 17、Maven 3.8+、MySQL 8、Node.js 18+
 
 ### 1. 初始化数据库
 
 ```sql
 CREATE DATABASE wcs DEFAULT CHARACTER SET utf8mb4;
-SOURCE scripts/sql/wcs-platform.sql;   -- 31 张表全量建表脚本（增量升级脚本见 scripts/sql/upgrade-*.sql）
+SOURCE scripts/sql/wcs-platform.sql;   -- 37 张表全量建表脚本
 ```
 
 ### 2. 启动后端
@@ -182,12 +394,12 @@ SOURCE scripts/sql/wcs-platform.sql;   -- 31 张表全量建表脚本（增量�
 ```bash
 # 修改 wcs-app/src/main/resources/application.yml 中的数据源连接
 mvn package -DskipTests
-java -jar wcs-app/target/wcs-platform.jar
+java -jar wcs-app/target/wcs-app.jar
 # 后端默认端口 8888
 ```
 
-> 推荐先体验仿真模式——不接任何真实设备即可跑通全链路（虚拟 AGV + 虚拟 PLC）：
-> `java -jar wcs-app/target/wcs-platform.jar --spring.profiles.active=simulator`
+> 推荐先体验仿真模式——不接任何真实设备即可跑通全链路：
+> `java -jar wcs-app/target/wcs-app.jar --spring.profiles.active=simulator`
 
 ### 3. 启动前端
 
@@ -199,95 +411,92 @@ npm run dev        # http://localhost:5177，/api 已代理到 8888
 
 ### 4. 跑通第一单
 
-1. **库位管理**：选择区域类型 → 批量生成库位（IB/OB/ST 区）；
-2. **场景管理**：确认四条策略链（内置直运 / 标准移库策略），保存并激活场景；
-3. **库位网格**：给库位绑定货架 / 托盘 → 右键发起出库；
-4. **任务监控**：观察 任务创建 → 蓄单池凑批 → 策略链编排 → AGV 下发 → 回调完成 → 库位状态迁移 全过程；
-5. 进阶：`StrategyTraceViewer` 回放这次编排的每一步决策。
+1. **库位管理**：选择库区类型 → 批量生成库位（缓存区/存储区/接驳位）；
+2. **场景配置**：确认策略链、接驳位与蓄单池参数，保存并激活；
+3. **库位网格**：绑定货架/托盘 → 右键发起入库或出库；
+4. **任务监控**：观察建单 → 编排 → 下发 → 回调 → 库位状态迁移；
+5. **编排追踪**：回放这次编排的每一步决策；
+6. **仿真实验室**（可选）：倍速、掉线、延迟注入，验证异常路径。
 
 ## 配置速查
 
-基线配置在 `wcs-app/src/main/resources/application.yml`（本地开发/仿真可运行），每个保守开关处均有「现场含义」注释。默认值栏为该文件当前值。
+基线配置在 `wcs-app/src/main/resources/application.yml`，关键项：
 
-| 配置项 | 默认值 | 说明 / 现场何时改 |
+| 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `server.port` | `8888` | 后端端口；`wcs-desktop/vite.config.ts` 的 `/api`、`/actuator` 代理同步指向它 |
-| `rcs.enabled` | `true` | 全局总闸（仍留在 yml）：是否真发 HTTP 到 RCS。false=仿真跑通不下发；接真车前确认 true |
-| `t_rcs_instance.rcs_assign` | `1` | 选车模式（原 `rcs.rcs-assign`，已迁库）：1=RCS 自主派车（不注入 robotId、隐藏 AGV 车队面板）；0=WCS 侧选车。在「RCS 配置」页维护 |
-| `rcs.fleet.classes.<品类>` | 内置默认 | AGV 车队 ID 列表；yml 中该段已删除，当前回退代码内置 LATENT-01/CARRY-01 |
-| `t_rcs_vehicle_class` | — | 品类注册（robotTag / enabled / rcs_instance，原 `rcs.vehicle-classes.*`，已迁库）。在「RCS 配置」页维护 |
-| `vehicle-lock.granularity` | `task` | 车辆锁粒度，task=同任务同品类步骤复用同一台车 |
-| `feature.step-runtime.enabled` | `true` | 步骤框架新路径（非车辆步骤仅新路径支持） |
-| `wcs.scene.enabled` | `true` | true=场景配置由数据库驱动；库里无场景时用 `default-scene` |
-| `wcs.plc.enabled` | `true` | PLC 总开关（false 时零 Bean 加载，无 PLC 现场可关） |
-| `wcs.plc.demo.enabled` | `true` | 演示接口，**生产环境务必改 false** |
-| `wcs.signal-wait.poll-interval-ms` | `1000` | SIGNAL_WAIT 轮询兜底间隔 |
-| `wcs.unowned-lock-check.enabled` | `false` | 无主锁巡检，默认关（只观察不处理）。启用两步：先 `auto-recover=false` dry-run，确认无误判再开自愈 |
-| `wcs.retry.enabled` | `false` | 失败自动重试，默认关（失败落异常单人工处置）。RCS/设备稳定且处置流程就位后可开；物理状态已改变的失败永不重试 |
-| `wcs.watchdog.*` | 开 / 10min / 60s | 步骤超时看门狗：只挂起不判失败，阈值按现场单趟耗时留余量 |
-| `wcs.gate.rescan-enabled` | `true` | BLOCKED 步骤自动重扫放行（SUSPENDED 不在范围，需人工） |
-| `wcs.location-lock.*` | 30s 巡检 | 业务锁到期巡检：间隔 / 首延迟（仅 TIME 类型自动释放） |
-| `wcs.plc.reliability.*` | 见 yml | PLC 写后回读延迟与次数 / 连接退避 / 应用层心跳 |
+| `server.port` | `8888` | 后端端口，前端代理同步指向 |
+| `rcs.enabled` | `true` | 是否真实下发 RCS；false=只编排不下发 |
+| `t_rcs_instance.rcs_assign` | `1` | 1=RCS 自主派车；0=WCS 侧选车 |
+| `t_rcs_vehicle_class` | — | 车辆品类注册（robotTag / enabled / 实例） |
+| `vehicle-lock.granularity` | `task` | 同任务同品类步骤复用同一台车 |
+| `wcs.scene.enabled` | `true` | 场景由数据库驱动；无场景时用默认场景 |
+| `wcs.plc.enabled` | `true` | PLC 总开关；无 PLC 现场可关 |
+| `wcs.plc.demo.enabled` | `true` | 演示接口，生产环境务必改 false |
+| `wcs.signal-wait.poll-interval-ms` | `1000` | 信号等待轮询兜底间隔 |
+| `wcs.watchdog.*` | 开 / 10min / 60s | 步骤超时看门狗，只挂起不判失败 |
+| `wcs.retry.enabled` | `false` | 失败自动重试（默认落异常单人工处置） |
+| `wcs.gate.rescan-enabled` | `true` | `BLOCKED` 步骤自动重扫放行 |
+| `wms.callback.enabled` | `true` | WMS 回告；失败落表 + 退避重试 |
 | `wcs.sse.path` | `/api/sse/stream` | SSE 推送端点 |
-| `wms.callback.enabled` | `true` | WMS 状态回告；失败落表 + 退避重试（30/60/120s） |
-| `upload.enabled` | `true` | 页面「服务更新」入口，生产不需要可关；`jar-dir`/`script-path` 需按现场改 |
 
-## 对外接口概览
+## 对外接口
 
 | 前缀 | 用途 |
 |---|---|
-| `/api/wms` | WMS 对接：入库 / 出库 / 移库 / P2P 建单、取消、库位绑定货架 / 托盘 |
-| `/rcsTaskResultBack` | RCS 回调：AGV 任务状态（1 分解 → 2 派发 → 3 取货完成 → 4 完成 / 5 取消 / 6 异常） |
-| `/api/ops` | 运维大盘：任务 / AGV / 库位 / 蓄单池 / 历史 / 日志 / 强制解锁 / 自动补空架 |
-| `/api/ops/task` | 运维建单：P2P / 多点 / 多段（MULTI_SEGMENT）/ 搬运+信号等待（MOVE_SIGNAL） |
-| `/api/exceptions` | 异常中心：异常单查询、处置（`POST /{exceptionNo}/resolve`） |
-| `/api/asset` | 载具台账：登记 / 统计 / 丢失找回 / 绑定解绑 / 类型字典 |
-| `/api/scene` | 场景 CRUD / 激活 / 策略列表 / 兼容性校验 |
-| `/api/orchestration/trace` | 策略决策追踪查询 |
-| `/api/plc`、`/api/plc/rule` | PLC 设备 / 变量 / 读写 / 规则引擎 |
-| `/api/simulation`、`/api/simulation/plc` | AGV 仿真控制（倍速 / 故障注入）、虚拟 PLC |
+| `/api/wms` | WMS 对接：普通/地堆建单、取消、库位绑定 |
+| `/rcsTaskResultBack` | RCS 回调：分解/派发/取货/完成/取消/异常 |
+| `/api/ops` | 运维：任务、AGV、库位、蓄单池、历史、日志、锁 |
+| `/api/ops/task` | 运营建单：P2P / 多点 / 多段 / 搬运+信号等待 |
+| `/api/exceptions` | 异常单查询与处置 |
+| `/api/scene` | 场景 CRUD / 激活 / 策略 / 校验 |
+| `/api/orchestration/graph` | 流程设计器：节点、校验、EL 表达式 |
+| `/api/orchestration/trace` | 策略决策追踪 |
+| `/api/plc`、`/api/plc/rule` | PLC 设备/变量/读写/规则 |
+| `/api/simulation` | 仿真控制与虚拟 PLC |
 | `/api/sse/stream` | 实时事件推送 |
 
-## 模块结构
+## 能力边界
 
-```text
-wcs-platform
-├── wcs-components/
-│   ├── wcs-core              # 领域模型 / 枚举 / SPI / 异常单与处置 / 重试策略 / @EnableWcs 聚合注解
-│   ├── wcs-rule-engine       # 场景路由 + 策略链工厂 + 策略/步骤元数据
-│   ├── wcs-orchestration     # 任务编排器 + 步骤执行框架 + 多段引擎 + 看门狗 + 补偿 + 门禁
-│   ├── wcs-robot-task-queue  # 多品类车队队列 / 品类注册表 / 派车模式
-│   ├── wcs-accumulation-pool # 蓄单池 / 巷道并发编排 / 任务指令服务
-│   ├── wcs-resource-lock     # 库位 CAS 锁 / 业务锁 / 无主锁自愈 / 区域类型
-│   ├── wcs-asset             # 载具台账 / 类型字典 / 占用跟随 / 区域统计
-│   ├── wcs-reliable-callback # WMS 回调可靠投递（落表 + 退避重试）
-│   └── wcs-sse               # 通用 SSE 推送框架
-├── wcs-plc-starter/          # 可选 PLC starter：S7/Modbus 驱动 / 轮询 / 规则引擎 / 虚拟 PLC
-├── wcs-app/                  # 组合根：Controller / WMS·RCS 适配 / 仿真驱动 / API 日志切面
-└── wcs-desktop/              # 前端控制台（Vue 3 + Vite + TS + ECharts）
-```
+为避免误解，明确责任划分：
 
-## 技术栈
+- **WCS 不做库存主数据与订单管理**：库位分配结果、物料/批次/库存归属由 WMS/WES 决定；本平台提供执行编排与基础选位能力。
+- **WCS 不做 AGV 路径规划与交通管制**：由 RCS 负责；本平台负责任务级编排与设备回调。
+- **跨层搬运不由 WCS 拆解**：一层/二层由 AGV 自行完成，系统按层隔离业务。
+- **设备协议需要适配**：立体库搬运设备（堆垛机/穿梭车/提升机/进巷道 AGV）按现场品牌实现驱动或经 RCS 接入，不内置特定厂商协议。
+- **当前为单仓单实例形态**：不支持多租户；多仓、多场景并行属于后续规划。
+- **暂无独立载具/容器台账**：目前以库位状态 + 托盘码/空架状态表达，台账能力在规划中。
 
-后端：Java 17 · Spring Boot 3.5 · MyBatis-Plus · MySQL 8 · Hutool · s7connector / iot-communication
-前端：Vue 3 · Vite 5 · TypeScript · ECharts · Three.js
-
-## 文档
-
-- `docs/WCS步骤框架改造计划.md` —— 步骤框架（StepKind / StepRuntime / 品类配置化 / 多点任务）设计文档
-- `docs/平台内部接口补充.md` —— 异常中心 / 载具台账 / 多段任务 / 业务锁等新增内部接口
-- `docs/WMS接口文档.html` / `docs/RCS接口文档.html` —— 上游 WMS 与下游 RCS 对接协议
+---
 
 ## Roadmap
 
-- [ ] 更多内置步骤类型（充电对接、称重复核、扫码校验）
-- [ ] 策略展示元数据由后端 `getCapability()` 统一下发（替代前端手工表）
-- [ ] 任务类型泛化：策略链配置通用化，新增业务方向零代码
-- [x] 单元测试基线：140 例覆盖重试 / 补偿 / 门禁 / 业务锁 / 载具台账 / 多段编排 / PLC 可靠性
-- [ ] 策略链编排核心路径单测（当前仅靠端到端验证）
-- [ ] 库位 ↔ RCS 点位映射、水位控制、上架策略插件（随第二个项目触发）
+- [x] 策略链编排 + 步骤插件框架
+- [x] 地堆 LIFO 出库/移库/入库倒库链
+- [x] 两层地堆与同层接驳位隔离
+- [x] 固定设备搬运步骤（`DEVICE_MOVE`：堆垛机/穿梭车/提升机）与 AGV 直取货位
+- [x] 输送线与 PLC 信号握手
+- [x] 多品类 AGV、多 RCS 实例
+- [x] 异常单闭环、门禁、看门狗、重启恢复
+- [x] 仿真实验室（虚拟 AGV + 虚拟 PLC）
+- [ ] 角色权限与高危操作审批
+- [ ] WMS 建单/回调幂等
+- [ ] 业务指标（Prometheus）与统一告警
+- [ ] 配置版本化、diff 与一键回滚
+- [ ] 上架/选位策略插件与水位控制
+- [ ] 载具/容器台账
+- [ ] 盘点与循环盘点
+- [ ] 多仓/多租户与跨仓调度
+- [ ] 3D 数字孪生与任务回放
 
-## 参与贡献
+## 文档与贡献
 
-欢迎 Issue / PR：新增策略与步骤类型插件是最直接的贡献方式——参考上文两个代码示例，
-`wcs-rule-engine`（策略）与 `wcs-orchestration`（Runtime 插件）下已有可对照的内置实现。
+- `docs/WMS接口文档.html` —— 上游 WMS 对接协议
+- `docs/RCS接口文档.html` —— 下游 RCS 回调协议
+- `docs/WCS-LIFO开发计划.md` —— 地堆 LIFO 设计与分期计划
+- `docs/地堆库移动支架系统设计.md` —— 移动支架业务模型与规则
+
+欢迎 Issue / PR。最直接的贡献方式：
+
+- **新增策略**：实现 `OrchestrationStrategy`，加 `@StrategyMetadata`，重启自动出现在策略面板；
+- **新增步骤类型**：实现 `StepRuntime`，执行器外壳、回调、恢复、监控自动继承；
+- **新增设备驱动**：实现 `AgvDriver` / RCS 适配器，业务层零改动。
