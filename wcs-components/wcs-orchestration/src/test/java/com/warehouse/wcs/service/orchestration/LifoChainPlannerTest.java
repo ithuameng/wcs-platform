@@ -36,7 +36,13 @@ class LifoChainPlannerTest {
 
     private void addStackPosition(String code, String lane, String stack, int depth,
                                   PositionState state) {
-        positions.put(code, new Position(code, "STORAGE", state,
+        addStackPosition(code, "STORAGE", lane, stack, depth, state);
+    }
+
+    /** 指定区域类型的栈位（一层 BUFFER 区栈允许 HAS_RACK 空架，STORAGE 禁止） */
+    private void addStackPosition(String code, String zone, String lane, String stack, int depth,
+                                  PositionState state) {
+        positions.put(code, new Position(code, zone, state,
                 null, depth, depth, 2, lane, stack, depth));
     }
 
@@ -484,16 +490,58 @@ class LifoChainPlannerTest {
     }
 
     @Test
-    @DisplayName("入库来源位是栈位且有遮挡：拒绝并引导用地堆移库（入库不处理遮挡）")
-    void inboundFromStackWithBlockersRejected() {
+    @DisplayName("入库来源位是栈位且有遮挡：自动拆解解阻链（倒出→入库→回迁）")
+    void inboundFromStackWithBlockersBuildsChain() {
         addStackPosition("S15-A", "L01", "L15-S01", 1, PositionState.HAS_RACK_GOODS);
         addStackPosition("S15-B", "L01", "L15-S01", 2, PositionState.HAS_RACK_GOODS);
+        addDock("TP-40", "L01", 2);
         addStackPosition("S15-T1", "L01", "L15-S02", 1, PositionState.FREE);
 
         TaskPlan plan = planner.planInbound("T25", "S15-A", "L15-S02");
 
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        assertThat(steps).hasSize(3);
+        assertThat(steps.get(0).getStepRole()).isEqualTo("REHANDLE_OUT");
+        assertThat(steps.get(0).getFromPosition()).isEqualTo("S15-B");
+        assertThat(steps.get(0).getToPosition()).isEqualTo("TP-40");
+        assertThat(steps.get(1).getStepRole()).isEqualTo("INBOUND");
+        assertThat(steps.get(1).getFromPosition()).isEqualTo("S15-A");
+        // 入库落点语义固定有货
+        assertThat(steps.get(1).getAfterToState()).isEqualTo(PositionState.HAS_RACK_GOODS);
+        assertThat(steps.get(2).getStepRole()).isEqualTo("REHANDLE_BACK");
+        assertThat(steps.get(2).getToPosition()).isEqualTo("S15-B");
+    }
+
+    @Test
+    @DisplayName("入库遮挡链接驳位不足：拒绝")
+    void inboundChainInsufficientDocksRejected() {
+        addStackPosition("S15b-A", "L01", "L15b-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S15b-B", "L01", "L15b-S01", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S15b-C", "L01", "L15b-S01", 3, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S15b-T1", "L01", "L15b-S02", 1, PositionState.FREE);
+
+        TaskPlan plan = planner.planInbound("T25b", "S15b-A", "L15b-S02");
+
         assertThat(plan).isNull();
-        assertThat(failureContext.getLastFailureSummary()).contains("地堆移库");
+        assertThat(failureContext.getLastFailureSummary()).contains("接驳位不足");
+    }
+
+    @Test
+    @DisplayName("入库来源位被空架遮挡：倒出空架、入库、空架回迁状态保留")
+    void inboundWithRackOnlyBlockerKeepsState() {
+        addStackPosition("S15c-A", "INBOUND_BUFFER", "L01", "L15c-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S15c-B", "INBOUND_BUFFER", "L01", "L15c-S01", 2, PositionState.HAS_RACK);
+        addDock("TP-41", "L01", 2);
+        addStackPosition("S15c-T1", "L01", "L15c-S02", 1, PositionState.FREE);
+
+        TaskPlan plan = planner.planInbound("T25c", "S15c-A", "L15c-S02");
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        assertThat(steps).hasSize(3);
+        assertThat(steps.get(0).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
+        assertThat(steps.get(2).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
     }
 
     @Test
@@ -534,5 +582,27 @@ class LifoChainPlannerTest {
 
         assertThat(plan).isNotNull();
         assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("S17-T3");
+    }
+
+    @Test
+    @DisplayName("空架遮挡回迁：空架状态全程保留（回迁落点仍是 HAS_RACK，不被归一成 HAS_RACK_GOODS）")
+    void outboundRackOnlyBlockerKeepsState() {
+        // 一层收货栈（BUFFER 区允许 HAS_RACK；STORAGE 区禁止空架，故空架遮挡只出现在 BUFFER 栈）
+        addStackPosition("S18-A", "INBOUND_BUFFER", "L01", "L18-S01", 1, PositionState.HAS_RACK_GOODS);
+        // 外侧是纯空架（HAS_RACK）：同样是遮挡，同样要倒出，且回迁后不能"变有货"
+        addStackPosition("S18-B", "INBOUND_BUFFER", "L01", "L18-S01", 2, PositionState.HAS_RACK);
+        addDock("TP-30", "L01", 2);
+        addShip("SHIP-30", "L01");
+
+        TaskPlan plan = planner.planOutbound("T28", "S18-A", "SHIP-30");
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        assertThat(steps).hasSize(3);
+        // 倒出空架到接驳位：落点状态 = HAS_RACK
+        assertThat(steps.get(0).getToPosition()).isEqualTo("TP-30");
+        assertThat(steps.get(0).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
+        // 回迁空架到栈内：落点状态 = HAS_RACK（修复点：原 storageAfterState 会归一成 HAS_RACK_GOODS）
+        assertThat(steps.get(2).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
     }
 }

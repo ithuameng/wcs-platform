@@ -333,9 +333,9 @@ public class TaskCommandService {
         result.put("directionCode", code);
         result.put("taskType", plan.getTaskType());
         result.put("totalSteps", plan.getTotalSteps());
-        if (!plan.getAllSteps().isEmpty()) {
-            result.put("toCode", plan.getAllSteps().get(plan.getTotalSteps() - 1).getToPosition());
-        }
+        // 业务目标位（TARGET_MOVE 的 to），不能取最后一步——遮挡链最后一步是回迁落点，
+        // 会对调用方造成"出到了栈内"的误导
+        result.put("toCode", plan.getToCode());
         return result;
     }
 

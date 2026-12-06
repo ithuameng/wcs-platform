@@ -166,7 +166,9 @@ public class LifoChainPlanner {
                     dock.getPositionCode(), rehandleTarget.getPositionCode(),
                     blockerStateAfterMove(blockers.get(i)), PositionState.FREE,
                     PositionState.FREE,
-                    storageAfterState(blockers.get(i).getState()),
+                    // 回迁落点保留原状态：空架回迁仍是空架（HAS_RACK），
+                    // 不能用 storageAfterState 归一成 HAS_RACK_GOODS（空架变"有货"）
+                    blockerStateAfterMove(blockers.get(i)),
                     from.getAisleCode()));
         }
 
@@ -247,7 +249,9 @@ public class LifoChainPlanner {
                     dock.getPositionCode(), rehandleTarget.getPositionCode(),
                     blockerStateAfterMove(blockers.get(i)), PositionState.FREE,
                     PositionState.FREE,
-                    storageAfterState(blockers.get(i).getState()),
+                    // 回迁落点保留原状态：空架回迁仍是空架（HAS_RACK），
+                    // 不能用 storageAfterState 归一成 HAS_RACK_GOODS（空架变"有货"）
+                    blockerStateAfterMove(blockers.get(i)),
                     from.getAisleCode()));
         }
         return plan;
@@ -268,27 +272,71 @@ public class LifoChainPlanner {
         if (toStackCode == null || toStackCode.isBlank()) {
             return fail("入库目标栈不能为空");
         }
-        // 来源位是 LIFO 栈位且外侧有遮挡：入库不处理遮挡，引导用地堆移库
-        if (from.getStackCode() != null && !findBlockers(from).isEmpty()) {
-            return fail("入库来源位存在遮挡支架，请使用地堆移库: " + fromCode);
+        // 来源位属于目标栈 = 同栈移动，入库语义不覆盖
+        if (from.getStackCode() != null && from.getStackCode().equals(toStackCode)) {
+            return fail("入库目标栈与来源位同栈（同栈移动请用地堆移库）: " + toStackCode);
         }
 
         Position target = pickNextFreeDepth(toStackCode, fromCode);
         if (target == null) {
             return fail("目标栈无可入库位: " + toStackCode);
         }
-        // 来源位属于目标栈 = 同栈移动，入库语义不覆盖
-        if (from.getStackCode() != null && from.getStackCode().equals(toStackCode)) {
-            return fail("入库目标栈与来源位同栈（同栈移动请用地堆移库）: " + toStackCode);
+
+        List<Position> blockers = from.getStackCode() != null ? findBlockers(from) : List.of();
+        TaskPlan plan = newPlan(taskNo, "LIFO入库", fromCode, target.getPositionCode());
+        int stepNo = 1;
+
+        if (blockers.isEmpty()) {
+            plan.addStep(buildStep(taskNo, stepNo++, taskNo, "INBOUND", StepType.CARRY,
+                    fromCode, target.getPositionCode(),
+                    from.getState(), PositionState.FREE,
+                    PositionState.FREE,
+                    // 入库语义固定：货物进入存储区 = 有货。不能用源位账面状态推导——
+                    // 提前建单场景（货物稍后到一层收货位）源位是 FREE，推导会错落 FREE
+                    PositionState.HAS_RACK_GOODS,
+                    from.getAisleCode()));
+            return plan;
         }
 
-        TaskPlan plan = newPlan(taskNo, "LIFO入库", fromCode, target.getPositionCode());
-        plan.addStep(buildStep(taskNo, 1, taskNo, "INBOUND", StepType.CARRY,
+        // 来源位（一层收货/发货栈位）外侧有遮挡：与出库/移库对称，先倒出遮挡再入库、完成后回迁
+        List<Position> docks = pickTransferPoints(from, blockers.size());
+        if (docks.size() < blockers.size()) {
+            return fail("接驳位不足：需要 " + blockers.size() + " 个，实际 " + docks.size() + " 个");
+        }
+        List<Position> rehandleTargets = pickRehandleTargets(from, blockers);
+        if (rehandleTargets.size() < blockers.size()) {
+            return fail("回迁目标不足：栈内可用空位不足");
+        }
+
+        for (int i = 0; i < blockers.size(); i++) {
+            Position blocker = blockers.get(i);
+            Position dock = docks.get(i);
+            plan.addStep(buildStep(taskNo, stepNo++, taskNo, "REHANDLE_OUT", StepType.CARRY,
+                    blocker.getPositionCode(), dock.getPositionCode(),
+                    blocker.getState(), PositionState.FREE,
+                    PositionState.FREE,
+                    blocker.getState(),
+                    from.getAisleCode()));
+        }
+
+        plan.addStep(buildStep(taskNo, stepNo++, taskNo, "INBOUND", StepType.CARRY,
                 fromCode, target.getPositionCode(),
                 from.getState(), PositionState.FREE,
                 PositionState.FREE,
-                storageAfterState(from.getState()),
+                PositionState.HAS_RACK_GOODS,
                 from.getAisleCode()));
+
+        for (int i = 0; i < blockers.size(); i++) {
+            Position dock = docks.get(i);
+            Position rehandleTarget = rehandleTargets.get(i);
+            plan.addStep(buildStep(taskNo, stepNo++, taskNo, "REHANDLE_BACK", StepType.CARRY,
+                    dock.getPositionCode(), rehandleTarget.getPositionCode(),
+                    blockerStateAfterMove(blockers.get(i)), PositionState.FREE,
+                    PositionState.FREE,
+                    // 回迁落点保留原状态：空架回迁仍是空架（HAS_RACK）
+                    blockerStateAfterMove(blockers.get(i)),
+                    from.getAisleCode()));
+        }
         return plan;
     }
 

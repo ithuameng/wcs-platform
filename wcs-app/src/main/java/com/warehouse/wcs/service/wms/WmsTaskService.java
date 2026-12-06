@@ -89,7 +89,7 @@ public class WmsTaskService {
         // LIFO 倒库链方向：不走通用编排器/蓄单池，直连 LifoChainPlanner（toCode 语义见 processLifoTask）
         if (directionCode != null && directionCode.trim().toUpperCase(java.util.Locale.ROOT)
                 .startsWith("LIFO_")) {
-            return processLifoTask(directionCode, taskNo, fromCode, toCode);
+            return processLifoTask(directionCode, taskNo, fromCode, toCode, source);
         }
         return taskCreateService.create(directionCode, taskNo, fromCode, toCode,
                 maxHeight, priority, source, false);
@@ -227,7 +227,12 @@ public class WmsTaskService {
      */
     public Map<String, Object> processLifoTask(String directionCode, String taskNo,
                                                String fromCode, String toCode) {
-        return taskCommandService.processLifoChain(directionCode, taskNo, fromCode, toCode, TaskSource.WMS);
+        return processLifoTask(directionCode, taskNo, fromCode, toCode, TaskSource.WMS);
+    }
+
+    public Map<String, Object> processLifoTask(String directionCode, String taskNo,
+                                               String fromCode, String toCode, TaskSource source) {
+        return taskCommandService.processLifoChain(directionCode, taskNo, fromCode, toCode, source);
     }
 
     // ================= 任务取消 =================
