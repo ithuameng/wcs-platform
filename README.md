@@ -14,20 +14,6 @@
 >
 > 立体库不限定设备形态：堆垛机、四向穿梭车、提升机，或 AGV/AMR 直接进巷道取放货架，走同一套库位模型与编排链路。
 
-<p align="center">
-  <img src="docs/assets/wcs-overview.svg" alt="wcs-platform 全链路：WMS 订单 → 蓄单池 → 策略链编排 → 步骤计划 → AGV/PLC 执行 → RCS 回调 → 结果回告" width="880"/>
-</p>
-
-<!--
-  [插图 1] 产品全景图（可替换上方 wcs-overview.svg 或放在此处）
-  建议文件：docs/assets/readme-hero.svg
-  建议尺寸：1600 × 720
-  内容建议：左侧 WMS（入库/出库/移库/回告），中间 WCS 编排中枢（场景、策略链、步骤计划、库位锁、异常单），
-           右侧 AGV/RCS 车队、立体库设备（堆垛机/穿梭车/提升机，或进巷道 AGV）、输送线、PLC；用箭头标出「预锁 → 下发 → 回调 → 状态迁移」闭环。
--->
-> 🖼️ **插图位置 1｜产品全景图**
-> 建议文件：`docs/assets/readme-hero.svg`　建议尺寸：1600×720
-
 ---
 
 ## 目录
@@ -62,16 +48,6 @@
 ---
 
 ## 能力全景
-
-<!--
-  [插图 2] 能力分层架构图
-  建议文件：docs/assets/readme-architecture.svg
-  建议尺寸：1600 × 900
-  内容建议：接入层 / 编排层 / 执行层 / 设备层 / 治理层 / 交互层 六层，
-           每层列出 3–5 个关键组件，用箭头表示调用关系。
--->
-> 🖼️ **插图位置 2｜能力分层架构图**
-> 建议文件：`docs/assets/readme-architecture.svg`　建议尺寸：1600×900
 
 ```text
 ┌──────────────────────────── 接入层 ────────────────────────────┐
@@ -226,16 +202,6 @@
 
 ### 3. 地堆 LIFO 倒库引擎
 
-<!--
-  [插图 3] LIFO 栈与倒库链示意
-  建议文件：docs/assets/readme-lifo.svg
-  建议尺寸：1200 × 700
-  内容建议：一个栈 5 个深度位（D01 最里 … D05 最外），标出目标位、遮挡物、DOCK 接驳位，
-           用箭头画出「倒出 → 目标搬运 → 逆序回迁压实」；旁边画两层（F01/F02）各自的栈编码。
--->
-> 🖼️ **插图位置 3｜LIFO 栈与倒库链示意**
-> 建议文件：`docs/assets/readme-lifo.svg`　建议尺寸：1200×700
-
 核心规则：
 
 | 规则 | 行为 |
@@ -261,15 +227,6 @@
 - 设备就绪门禁（`DispatchGuardProvider`）处理“立库口/巷道端部无货、检测位未就绪”等库位状态表达不了的现场条件。
 - 巷道接驳位配置把立库口与 AGV 交接位绑定，避免人工对点。
 
-<!--
-  [插图 4] 立库 + 输送线 + AGV 接驳拓扑
-  建议文件：docs/assets/readme-asrs.svg
-  建议尺寸：1400 × 700
-  内容建议：月台 → AGV → 输送线 → 外形检测 → 立体库巷道 → 货位；库端既可画堆垛机/穿梭车，也可画 AGV 直接进巷道取放；标注接驳位与 PLC 信号点。
--->
-> 🖼️ **插图位置 4｜立库 + 输送线 + AGV 接驳拓扑**
-> 建议文件：`docs/assets/readme-asrs.svg`　建议尺寸：1400×700
-
 ### 5. 可靠性与无人值守
 
 - **并发安全**：库位内存 CAS 预锁 + MySQL 同步、预期状态与库区合法性校验、按任务号整体回滚、无主锁巡检自愈。
@@ -278,15 +235,6 @@
 - **重试策略**：白名单重试（30s→60s→120s 封顶 300s），取货/放货/锁冲突永不重试。
 - **重启恢复**：步骤级持久化，`EXECUTING` 步骤由运行时幂等 rehydrate，崩溃不丢任务。
 - **取消守卫**：取货完成后不可取消；失败补偿生成物理回退段。
-
-<!--
-  [插图 5] 可靠性闭环
-  建议文件：docs/assets/readme-reliability.svg
-  建议尺寸：1400 × 600
-  内容建议：建单 → 预锁 → 门禁 → 下发 → 回调 → 状态迁移，旁路画出看门狗、重试、补偿、异常单、业务锁。
--->
-> 🖼️ **插图位置 5｜可靠性闭环**
-> 建议文件：`docs/assets/readme-reliability.svg`　建议尺寸：1400×600
 
 ### 6. 异常治理闭环
 
@@ -313,28 +261,9 @@
 - SSE 实时推送任务与设备事件；API 调用切面留痕；操作审计可检索。
 - 策略决策追踪可逐节点回放“为什么选 A、为什么跳过 B”。
 
-<!--
-  [插图 6] 控制台截图（可放 2–3 张并排）
-  建议文件：docs/assets/readme-console-grid.png、readme-console-scene.png、readme-console-plc.png
-  建议尺寸：每张 800 × 500
-  内容建议：库位网格（含 LIFO 栈/深度）、场景策略链画布、PLC 看板。
--->
-> 🖼️ **插图位置 6｜控制台截图**
-> 建议文件：`docs/assets/readme-console-grid.png` 等　建议尺寸：800×500 / 张
-
 ---
 
 ## 架构与模块
-
-<!--
-  [插图 7] 模块依赖图
-  建议文件：docs/assets/readme-modules.svg
-  建议尺寸：1400 × 800
-  内容建议：wcs-app 组合根在下，向上依赖 orchestration / accumulation-pool / robot-task-queue / resource-lock /
-           rule-engine / reliable-callback / sse / core；plc-starter 旁挂；wcs-desktop 通过 REST/SSE 接入。
--->
-> 🖼️ **插图位置 7｜模块依赖图**
-> 建议文件：`docs/assets/readme-modules.svg`　建议尺寸：1400×800
 
 ```text
 wcs-platform
