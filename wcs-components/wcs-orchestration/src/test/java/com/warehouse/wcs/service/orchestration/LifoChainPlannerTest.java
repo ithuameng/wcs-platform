@@ -674,6 +674,21 @@ class LifoChainPlannerTest {
     }
 
     @Test
+    @DisplayName("出库落到 OUTBOUND_BUFFER 栈：按栈内最外 FREE 空位选择落点")
+    void outboundTargetsOutboundBufferStack() {
+        addStackPosition("S1-D01", "STORAGE", "L01", "L01-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("SHIP-A", "OUTBOUND_BUFFER", "L01", 1, "F1-L01-S05", 1, PositionState.FREE);
+        addStackPosition("SHIP-B", "OUTBOUND_BUFFER", "L01", 1, "F1-L01-S05", 2, PositionState.FREE);
+
+        TaskPlan plan = planner.planOutbound("T-OB", "S1-D01", "F1-L01-S05");
+
+        assertThat(plan).isNotNull();
+        assertThat(plan.getAllSteps()).hasSize(1);
+        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("SHIP-B");
+        assertThat(plan.getToCode()).isEqualTo("SHIP-B");
+    }
+
+    @Test
     @DisplayName("同层 DOCK 栈接驳：空架遮挡放入/回迁保持 HAS_RACK")
     void dockStackKeepsEmptyRackState() {
         addStackPosition("L1-R1", "INBOUND_BUFFER", "L01", 1, "F1-L01-S02", 1, PositionState.HAS_RACK_GOODS);

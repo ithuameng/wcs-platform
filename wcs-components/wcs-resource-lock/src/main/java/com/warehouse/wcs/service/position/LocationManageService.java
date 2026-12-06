@@ -174,8 +174,12 @@ public class LocationManageService {
                             ? (lp.depthMin + lp.depthMax - depth)
                             : depth;
                     for (int layerNo = lp.layerMin; layerNo <= lp.layerMax; layerNo++) {
+                        // 层是栈的物理归属：同一 stack 的不同层必须使用不同 stack_code，
+                        // 否则 LifoChainPlanner 按 stackCode 取栈时会把两层当成同一堆垛，跨层串位
+                        String layerCode = lp.layerPrefix + pad(layerNo, lp.layerPad);
+                        String layerStackCode = joinCode(lp.separator, stackCode, layerCode);
                         String code = buildLifoCode(lp, laneCode, stackSuffix, depth, layerNo);
-                        String stackDepthKey = stackDepthKey(stackCode, depth, layerNo);
+                        String stackDepthKey = stackDepthKey(layerStackCode, depth, layerNo);
 
                         if (existingStackDepth.contains(stackDepthKey) || !batchStackDepth.add(stackDepthKey)) {
                             skipStackDepth++;
@@ -187,7 +191,7 @@ public class LocationManageService {
                         }
 
                         positionService.addPosition(new Position(code, lp.zoneCode, lp.state,
-                                aisleCode, visualRow, visualColumn, layerNo, laneCode, stackCode, depth));
+                                aisleCode, visualRow, visualColumn, layerNo, laneCode, layerStackCode, depth));
                         generated++;
                     }
                 }
@@ -734,6 +738,36 @@ public class LocationManageService {
         }
 
         return ok("已更新库位 " + code);
+    }
+
+    // ============ 清空全部库位（危险操作） ============
+
+    /**
+     * 清空库位表：删除内存与数据库中的全部库位。
+     * <p>只要存在任务锁定（LOCKED）或业务锁的库位就整体拒绝：删掉会留下无主锁，
+     * 也会让在途任务找不到库位。需等任务结束或先解除业务锁再清空。</p>
+     */
+    public Map<String, Object> clearLocations() {
+        List<String> targets = new ArrayList<>();
+        List<String> blocked = new ArrayList<>();
+        for (Position p : positionService.getAllPositions().values()) {
+            if (p.getState() == PositionState.LOCKED || locationLockService.hasLock(p.getPositionCode())) {
+                blocked.add(p.getPositionCode());
+            } else {
+                targets.add(p.getPositionCode());
+            }
+        }
+        if (!blocked.isEmpty()) {
+            String sample = blocked.stream().limit(5).collect(Collectors.joining(", "));
+            return fail("有 " + blocked.size() + " 个库位被任务锁定或存在业务锁，已取消格式化（"
+                    + sample + (blocked.size() > 5 ? " 等" : "") + "）；请等待任务结束或先解除业务锁");
+        }
+        int cleared = positionService.removePositions(targets);
+        LOG.info("格式化库位表: cleared={}", cleared);
+        Map<String, Object> res = ok();
+        res.put("cleared", cleared);
+        res.put("message", "已格式化库位表，共删除 " + cleared + " 条");
+        return res;
     }
 
     // ============ 删除单条 ============

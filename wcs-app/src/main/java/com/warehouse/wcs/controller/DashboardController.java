@@ -357,6 +357,16 @@ public class DashboardController {
         }
     }
 
+    /** 清空库位表（危险操作；有锁定/业务锁库位时整体拒绝） */
+    @PostMapping("/locations/clear")
+    public Map<String, Object> clearLocations() {
+        try {
+            return locationManageService.clearLocations();
+        } catch (Exception e) {
+            return err("清空库位失败: " + e.getMessage());
+        }
+    }
+
     @PostMapping("/locations")
     public Map<String, Object> createLocation(@RequestBody Map<String, Object> body) {
         try {

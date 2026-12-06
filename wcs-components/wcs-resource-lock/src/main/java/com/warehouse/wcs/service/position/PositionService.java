@@ -34,6 +34,9 @@ public class PositionService implements PositionRollback {
 
     private static final Logger log = LoggerFactory.getLogger(PositionService.class);
 
+    /** 批量删除时单次 DELETE ... IN 的编码数量上限，避免 SQL 过长 */
+    private static final int DELETE_BATCH_SIZE = 500;
+
     private final Map<String, Position> positionMap = new ConcurrentHashMap<>();
 
     private final LocationMapper locationMapper;
@@ -178,6 +181,27 @@ public class PositionService implements PositionRollback {
             return true;
         }
         return false;
+    }
+
+    /**
+     * 批量删除库位（内存 + 数据库），返回实际删除数量。
+     * <p>调用方需先完成锁定/业务锁校验：这里不做任何拦截。</p>
+     */
+    public int removePositions(Collection<String> codes) {
+        if (codes == null || codes.isEmpty()) return 0;
+        List<String> removedCodes = new ArrayList<>();
+        for (String code : codes) {
+            if (code != null && positionMap.remove(code) != null) {
+                removedCodes.add(code);
+            }
+        }
+        // 一次 DELETE ... IN 提交，避免逐条往返；分批防止 SQL 过长
+        for (int i = 0; i < removedCodes.size(); i += DELETE_BATCH_SIZE) {
+            List<String> batch = removedCodes.subList(i, Math.min(i + DELETE_BATCH_SIZE, removedCodes.size()));
+            locationMapper.delete(new LambdaQueryWrapper<LocationEntity>()
+                    .in(LocationEntity::getLocationCode, batch));
+        }
+        return removedCodes.size();
     }
 
     /**

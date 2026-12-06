@@ -115,6 +115,11 @@ export function deleteLocation(code: string): Promise<OpResult> {
   return http.delete(`/ops/locations/${encodeURIComponent(code)}`).then((r) => r.data);
 }
 
+/** 格式化库位表（危险操作；存在任务锁定或业务锁时后端整体拒绝） */
+export function clearLocations(): Promise<OpResult & { cleared?: number }> {
+  return http.post("/ops/locations/clear").then((r) => r.data);
+}
+
 /** 强制解锁库位 */
 export function forceUnlockLocation(code: string): Promise<OpResult> {
   return http

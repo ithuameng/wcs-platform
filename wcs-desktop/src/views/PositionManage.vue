@@ -5,6 +5,7 @@ import {
   createLocation,
   updateLocation,
   deleteLocation,
+  clearLocations,
   forceUnlockLocation,
   initializeLocations,
   batchGenerateLocations,
@@ -462,6 +463,21 @@ async function askInit() {
   } else toast(res.message || "初始化失败", "err");
 }
 
+async function askClear() {
+  const ok = await confirm({
+    title: "格式化库位表",
+    message: "将删除全部区域的库位数据，操作不可恢复。若存在任务锁定或业务锁的库位，会整体取消，不会删除任何库位。",
+    danger: true,
+    confirmText: "格式化",
+  });
+  if (!ok) return;
+  const res = await clearLocations();
+  if (res.success) {
+    toast(res.message || "已格式化库位表", "ok");
+    refresh();
+  } else toast(res.message || "格式化失败", "err");
+}
+
 // ============ Toast：全局统一（App.vue 根层），保留旧签名作适配层 ============
 function toast(text: string, type: "ok" | "err" | "info" = "info") {
   toastGlobal(type === "ok" ? "success" : type === "err" ? "error" : "info", text);
@@ -656,6 +672,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <button class="btn-mini danger" @click="askInit()">初始化</button>
+        <button class="btn-mini danger" @click="askClear()">格式化</button>
         <span class="sep" />
         <button class="btn-mini" @click="openImport()">导入</button>
         <button class="btn-mini" @click="downloadCSV()">导出</button>

@@ -125,7 +125,7 @@ async function submit() {
             <option value="HAS_RACK_GOODS">HAS_RACK_GOODS 有货架</option>
           </select>
         </label>
-        <div class="hint">按通道 × 栈 × 深度 × 层生成；排=深度，列=栈序号，层=真实 layer_no</div>
+        <div class="hint">按通道 × 栈 × 深度 × 层生成；排=深度，列=栈序号，层=真实 layer_no（栈编码自动追加层，如 L01-S01-F01）</div>
       </div>
 
       <div class="section">
@@ -166,7 +166,7 @@ async function submit() {
           <label class="fld"><span>起始</span><input v-model.number="form.stack.min" class="inp" type="number" min="1" @change="refreshPreview" /></label>
           <label class="fld"><span>结束</span><input v-model.number="form.stack.max" class="inp" type="number" min="1" @change="refreshPreview" /></label>
         </div>
-        <div v-else class="hint">生成示例：lane=L01，stack=L01，depth=D01</div>
+        <div v-else class="hint">生成示例：lane=L01，stack=L01-F01，depth=D01（层追加在栈编码末尾）</div>
       </div>
 
       <div class="section">
@@ -226,7 +226,7 @@ async function submit() {
           <label class="fld"><span>起始</span><input v-model.number="form.grid.min" class="inp" type="number" min="1" @change="refreshPreview" /></label>
           <label class="fld"><span>结束</span><input v-model.number="form.grid.max" class="inp" type="number" min="1" @change="refreshPreview" /></label>
         </div>
-        <div class="hint">生成时写入真实 layer_no，并同步网格显示：排=深度，列=栈序号，层=layer_no</div>
+        <div class="hint">生成时写入真实 layer_no，并追加到栈编码末尾（不同层不会共用同一栈）；网格显示：排=深度，列=栈序号，层=layer_no</div>
       </div>
 
       <div class="preview-box">
