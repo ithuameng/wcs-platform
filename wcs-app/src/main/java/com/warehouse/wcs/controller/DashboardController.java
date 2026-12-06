@@ -357,13 +357,13 @@ public class DashboardController {
         }
     }
 
-    /** 清空库位表（危险操作；有锁定/业务锁库位时整体拒绝） */
-    @PostMapping("/locations/clear")
-    public Map<String, Object> clearLocations() {
+    /** 批量删除库位（锁定/业务锁库位自动跳过，返回删除明细） */
+    @PostMapping("/locations/batch-delete")
+    public Map<String, Object> batchDeleteLocations(@RequestBody Map<String, Object> body) {
         try {
-            return locationManageService.clearLocations();
+            return locationManageService.batchDeleteLocations(body);
         } catch (Exception e) {
-            return err("清空库位失败: " + e.getMessage());
+            return err("批量删除失败: " + e.getMessage());
         }
     }
 

@@ -740,33 +740,57 @@ public class LocationManageService {
         return ok("已更新库位 " + code);
     }
 
-    // ============ 清空全部库位（危险操作） ============
+    // ============ 批量删除 ============
 
     /**
-     * 清空库位表：删除内存与数据库中的全部库位。
-     * <p>只要存在任务锁定（LOCKED）或业务锁的库位就整体拒绝：删掉会留下无主锁，
-     * 也会让在途任务找不到库位。需等任务结束或先解除业务锁再清空。</p>
+     * 批量删除库位：锁定（LOCKED）或存在业务锁的库位跳过并返回，
+     * 避免在途任务丢库位、以及删掉后留下解不掉的孤儿锁。
      */
-    public Map<String, Object> clearLocations() {
-        List<String> targets = new ArrayList<>();
-        List<String> blocked = new ArrayList<>();
-        for (Position p : positionService.getAllPositions().values()) {
-            if (p.getState() == PositionState.LOCKED || locationLockService.hasLock(p.getPositionCode())) {
-                blocked.add(p.getPositionCode());
-            } else {
-                targets.add(p.getPositionCode());
+    public Map<String, Object> batchDeleteLocations(Map<String, Object> body) {
+        Set<String> codes = new LinkedHashSet<>();
+        Object raw = body == null ? null : body.get("codes");
+        if (raw instanceof List) {
+            for (Object o : (List<?>) raw) {
+                if (o == null) continue;
+                String code = String.valueOf(o).trim();
+                if (!code.isEmpty()) codes.add(code);
             }
         }
-        if (!blocked.isEmpty()) {
-            String sample = blocked.stream().limit(5).collect(Collectors.joining(", "));
-            return fail("有 " + blocked.size() + " 个库位被任务锁定或存在业务锁，已取消格式化（"
-                    + sample + (blocked.size() > 5 ? " 等" : "") + "）；请等待任务结束或先解除业务锁");
+        if (codes.isEmpty()) return fail("请先选择要删除的库位");
+
+        List<String> deletable = new ArrayList<>();
+        List<String> locked = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
+        for (String code : codes) {
+            Position p = positionService.getPosition(code);
+            if (p == null) {
+                missing.add(code);
+            } else if (p.getState() == PositionState.LOCKED || locationLockService.hasLock(code)) {
+                locked.add(code);
+            } else {
+                deletable.add(code);
+            }
         }
-        int cleared = positionService.removePositions(targets);
-        LOG.info("格式化库位表: cleared={}", cleared);
+        int deleted = positionService.removePositions(deletable);
+
+        StringBuilder msg = new StringBuilder("已删除 " + deleted + " 个库位");
+        if (!locked.isEmpty()) {
+            String sample = locked.stream().limit(5).collect(Collectors.joining(", "));
+            msg.append("；跳过锁定/业务锁 ").append(locked.size()).append(" 个（")
+                    .append(sample).append(locked.size() > 5 ? " 等）" : "）");
+        }
+        if (!missing.isEmpty()) {
+            msg.append("；库位不存在 ").append(missing.size()).append(" 个");
+        }
+
         Map<String, Object> res = ok();
-        res.put("cleared", cleared);
-        res.put("message", "已格式化库位表，共删除 " + cleared + " 条");
+        res.put("deleted", deleted);
+        res.put("skippedLocked", locked.size());
+        res.put("skippedMissing", missing.size());
+        res.put("message", msg.toString());
+        if (deleted == 0) {
+            res.put("success", false);
+        }
         return res;
     }
 

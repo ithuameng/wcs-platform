@@ -14,7 +14,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,11 +28,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 清空库位表单测：全量删除 + 内存同步 / 锁定与业务锁整体拒绝。
+ * 批量删除库位单测：选中即删、锁定/业务锁跳过、不存在计数、空选择拒绝。
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
-class LocationManageServiceClearTest {
+class LocationManageServiceBatchDeleteTest {
 
     @Mock
     private LocationMapper locationMapper;
@@ -59,55 +62,54 @@ class LocationManageServiceClearTest {
                 null, 1, 1, 1, "L01", "L01", 1));
     }
 
-    @Test
-    @DisplayName("清空全部库位并同步内存，数据库按批删除")
-    void clearsAllPositions() {
-        add("ST-01", "STORAGE", PositionState.FREE);
-        add("ST-02", "STORAGE", PositionState.HAS_RACK_GOODS);
-        add("DK-01", "DOCK", PositionState.FREE);
+    private static Map<String, Object> body(List<String> codes) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("codes", codes);
+        return m;
+    }
 
-        Map<String, Object> res = service.clearLocations();
+    @Test
+    @DisplayName("批量删除选中的库位，锁定/业务锁与不存在的库位跳过")
+    void deletesSelectedAndSkipsProtected() {
+        add("ST-01", "STORAGE", PositionState.FREE);
+        add("ST-02", "STORAGE", PositionState.FREE);
+        add("DK-01", "DOCK", PositionState.FREE);
+        when(locationLockService.hasLock("ST-02")).thenReturn(true);
+
+        Map<String, Object> res = service.batchDeleteLocations(
+                body(Arrays.asList("ST-01", "ST-02", "DK-01", "NOT-EXIST")));
 
         assertThat(res.get("success")).isEqualTo(true);
-        assertThat(res.get("cleared")).isEqualTo(3);
-        assertThat(positionService.getAllPositions()).isEmpty();
+        assertThat(res.get("deleted")).isEqualTo(2);
+        assertThat(res.get("skippedLocked")).isEqualTo(1);
+        assertThat(res.get("skippedMissing")).isEqualTo(1);
+        assertThat(String.valueOf(res.get("message"))).contains("ST-02").contains("不存在");
+        assertThat(positionService.getPosition("ST-01")).isNull();
+        assertThat(positionService.getPosition("DK-01")).isNull();
+        assertThat(positionService.getPosition("ST-02")).isNotNull();
         verify(locationMapper, times(1)).delete(any());
     }
 
     @Test
-    @DisplayName("有业务锁时整体拒绝，一个库位都不删")
-    void refusesWhenBusinessLocked() {
-        add("ST-01", "STORAGE", PositionState.FREE);
-        add("ST-02", "STORAGE", PositionState.FREE);
-        when(locationLockService.hasLock("ST-02")).thenReturn(true);
+    @DisplayName("只选到任务锁定库位时不删除，返回失败")
+    void failsWhenAllLocked() {
+        add("ST-01", "STORAGE", PositionState.LOCKED);
 
-        Map<String, Object> res = service.clearLocations();
+        Map<String, Object> res = service.batchDeleteLocations(body(Arrays.asList("ST-01")));
 
         assertThat(res.get("success")).isEqualTo(false);
-        assertThat(String.valueOf(res.get("message"))).contains("业务锁").contains("ST-02");
+        assertThat(res.get("deleted")).isEqualTo(0);
+        assertThat(String.valueOf(res.get("message"))).contains("跳过锁定");
         assertThat(positionService.getPosition("ST-01")).isNotNull();
-        assertThat(positionService.getPosition("ST-02")).isNotNull();
         verify(locationMapper, times(0)).delete(any());
     }
 
     @Test
-    @DisplayName("有任务锁定库位时整体拒绝")
-    void refusesWhenTaskLocked() {
-        add("ST-01", "STORAGE", PositionState.LOCKED);
-
-        Map<String, Object> res = service.clearLocations();
+    @DisplayName("空选择直接拒绝")
+    void rejectsEmptySelection() {
+        Map<String, Object> res = service.batchDeleteLocations(body(Collections.emptyList()));
 
         assertThat(res.get("success")).isEqualTo(false);
-        assertThat(String.valueOf(res.get("message"))).contains("锁定");
-        assertThat(positionService.getPosition("ST-01")).isNotNull();
-    }
-
-    @Test
-    @DisplayName("空表时清空返回 0 条")
-    void clearsEmptyTable() {
-        Map<String, Object> res = service.clearLocations();
-
-        assertThat(res.get("success")).isEqualTo(true);
-        assertThat(res.get("cleared")).isEqualTo(0);
+        assertThat(String.valueOf(res.get("message"))).contains("请先选择");
     }
 }

@@ -5,7 +5,7 @@ import {
   createLocation,
   updateLocation,
   deleteLocation,
-  clearLocations,
+  batchDeleteLocations,
   forceUnlockLocation,
   initializeLocations,
   batchGenerateLocations,
@@ -48,6 +48,9 @@ const filterZone = ref("");
 const filterState = ref("");
 const filterAisle = ref("");
 const keyword = ref("");
+const filterRow = ref("");
+const filterCol = ref("");
+const filterLayer = ref("");
 
 // ============ 数据 ============
 const loading = ref(false);
@@ -85,10 +88,16 @@ const STATE_DESC: Record<string, string> = {
 const filtered = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
   const aisle = filterAisle.value.trim();
+  const row = filterRow.value.trim();
+  const col = filterCol.value.trim();
+  const layer = filterLayer.value.trim();
   return positions.value.filter((p) => {
     if (filterZone.value && p.zone !== filterZone.value) return false;
     if (filterState.value && p.state !== filterState.value) return false;
     if (aisle && !String(p.aisle || "").includes(aisle)) return false;
+    if (row && String(p.row ?? "") !== row) return false;
+    if (col && String(p.col ?? "") !== col) return false;
+    if (layer && String(p.level ?? "") !== layer) return false;
     if (kw && !`${p.code} ${p.trayCode || ""} ${p.aisle || ""}`.toLowerCase().includes(kw))
       return false;
     return true;
@@ -98,8 +107,29 @@ const filtered = computed(() => {
 // ============ 分页 ============
 const { page, pageSize, paged, resetPage } = useClientPaging(filtered, 50);
 
+// ============ 多选删除 ============
+const selected = ref<string[]>([]);
+const pageCodes = computed(() => paged.value.map((p) => p.code));
+const allSelected = computed(
+  () => pageCodes.value.length > 0 && pageCodes.value.every((c) => selected.value.includes(c)),
+);
+const someSelected = computed(
+  () => pageCodes.value.some((c) => selected.value.includes(c)) && !allSelected.value,
+);
+
+function toggleSelectAll(e: Event) {
+  const checked = (e.target as HTMLInputElement).checked;
+  if (checked) {
+    selected.value = Array.from(new Set([...selected.value, ...pageCodes.value]));
+  } else {
+    selected.value = selected.value.filter((c) => !pageCodes.value.includes(c));
+  }
+}
+
 // ============ 刷新 ============
 async function refresh() {
+  // 数据重载后列表内容可能变化，清空勾选避免误删不可见的库位
+  selected.value = [];
   loading.value = true;
   errorMsg.value = "";
   try {
@@ -463,19 +493,33 @@ async function askInit() {
   } else toast(res.message || "初始化失败", "err");
 }
 
-async function askClear() {
+async function askBatchDelete() {
+  const codes = [...selected.value];
+  if (codes.length === 0) return;
   const ok = await confirm({
-    title: "格式化库位表",
-    message: "将删除全部区域的库位数据，操作不可恢复。若存在任务锁定或业务锁的库位，会整体取消，不会删除任何库位。",
+    title: "批量删除库位",
+    message: `确认删除选中的 ${codes.length} 个库位？被任务锁定或存在业务锁的库位会跳过，此操作不可恢复。`,
     danger: true,
-    confirmText: "格式化",
+    confirmText: "删除",
   });
   if (!ok) return;
-  const res = await clearLocations();
-  if (res.success) {
-    toast(res.message || "已格式化库位表", "ok");
-    refresh();
-  } else toast(res.message || "格式化失败", "err");
+  const res = await batchDeleteLocations(codes);
+  toast(res.message || (res.success ? "删除完成" : "删除失败"), res.success ? "ok" : "err");
+  selected.value = [];
+  refresh();
+}
+
+/** 重置全部筛选条件 */
+function resetFilters() {
+  filterZone.value = "";
+  filterAisle.value = "";
+  keyword.value = "";
+  filterState.value = "";
+  filterRow.value = "";
+  filterCol.value = "";
+  filterLayer.value = "";
+  resetPage();
+  refresh();
 }
 
 // ============ Toast：全局统一（App.vue 根层），保留旧签名作适配层 ============
@@ -649,6 +693,9 @@ onBeforeUnmount(() => {
         @keyup.enter="onFilterChange"
         @blur="onFilterChange"
       />
+      <input v-model="filterRow" class="inp filt-num" type="number" placeholder="排" @keyup.enter="onFilterChange" @blur="onFilterChange" />
+      <input v-model="filterCol" class="inp filt-num" type="number" placeholder="列" @keyup.enter="onFilterChange" @blur="onFilterChange" />
+      <input v-model="filterLayer" class="inp filt-num" type="number" placeholder="层" @keyup.enter="onFilterChange" @blur="onFilterChange" />
       <SearchInput
         v-model="keyword"
         placeholder="搜索 编码 / 托盘码 / 巷道"
@@ -656,9 +703,7 @@ onBeforeUnmount(() => {
         @search="onFilterChange"
       />
       <button class="btn-mini" @click="onFilterChange">搜索</button>
-      <button class="btn-mini ghost" @click="
-        filterZone = ''; filterAisle = ''; keyword = ''; filterState=''; page=1; refresh();
-      ">重置</button>
+      <button class="btn-mini ghost" @click="resetFilters()">重置</button>
       <template #actions>
         <button class="btn-mini primary" @click="openCreate()">+ 新增库位</button>
         <div ref="genMenuRef" class="gen-menu-wrap">
@@ -672,7 +717,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <button class="btn-mini danger" @click="askInit()">初始化</button>
-        <button class="btn-mini danger" @click="askClear()">格式化</button>
+        <button v-if="selected.length" class="btn-mini danger" @click="askBatchDelete()">
+          删除选中（{{ selected.length }}）
+        </button>
         <span class="sep" />
         <button class="btn-mini" @click="openImport()">导入</button>
         <button class="btn-mini" @click="downloadCSV()">导出</button>
@@ -686,6 +733,16 @@ onBeforeUnmount(() => {
       <table class="table">
         <thead>
           <tr>
+            <th class="chk">
+              <input
+                type="checkbox"
+                :checked="allSelected"
+                :indeterminate="someSelected"
+                :disabled="pageCodes.length === 0"
+                title="全选当前页"
+                @change="toggleSelectAll"
+              />
+            </th>
             <th>库位编码</th>
             <th>区域</th>
             <th>巷道</th>
@@ -704,6 +761,9 @@ onBeforeUnmount(() => {
         </thead>
         <tbody>
           <tr v-for="p in paged" :key="p.code" :class="{ 'row-locked': p.locked }">
+            <td class="chk">
+              <input v-model="selected" type="checkbox" :value="p.code" />
+            </td>
             <td class="mono">{{ p.code }}</td>
             <td>{{ p.zoneDesc }}</td>
             <td>{{ p.aisle || "无巷道" }}</td>
@@ -1033,6 +1093,9 @@ onBeforeUnmount(() => {
   border-color: var(--primary);
   box-shadow: 0 0 0 2px var(--primary-soft);
 }
+.inp.filt-num {
+  width: 68px;
+}
 .inp.grow {
   min-width: 220px;
 }
@@ -1195,6 +1258,18 @@ onBeforeUnmount(() => {
 .table th.num,
 .table td.num {
   text-align: center;
+}
+.table th.chk,
+.table td.chk {
+  width: 34px;
+  padding-left: 10px;
+  padding-right: 4px;
+}
+.table .chk input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  accent-color: var(--primary);
 }
 .table tbody tr:hover {
   background: var(--surface-2);
