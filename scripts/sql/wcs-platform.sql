@@ -2459,4 +2459,26 @@ ALTER TABLE `t_task_step`
   ADD COLUMN `step_role` varchar(32) NULL DEFAULT NULL COMMENT '步骤角色：REHANDLE_OUT/TARGET_MOVE/REHANDLE_BACK/INBOUND/MOVE',
   ADD INDEX `idx_chain_seq` (`chain_no`, `seq_no`);
 
+-- ----------------------------
+-- 库位版本管控（建库后追加，与 scripts/sql/upgrade-location-version.sql 同源）
+-- ----------------------------
+DROP TABLE IF EXISTS `t_location_version`;
+CREATE TABLE `t_location_version`  (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `warehouse_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '仓库编码（版本身份，唯一）；__PRE_SWITCH__ 为内部切换前现场快照，不出现在版本列表',
+  `warehouse_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '仓库名称',
+  `description` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT '' COMMENT '备注；内部快照保存原仓库编码，供回退恢复 active',
+  `snapshot_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '库位布局快照 JSON（只含布局字段，不含锁/托盘码）',
+  `location_count` int(11) NOT NULL DEFAULT 0 COMMENT '快照内库位数量',
+  `active` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否当前生效版本（同一时间只有一个）',
+  `pending` tinyint(1) NOT NULL DEFAULT 0 COMMENT '当前生效版本是否有新上传待生效',
+  `create_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+  `update_time` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_warehouse_code`(`warehouse_code`) USING BTREE,
+  INDEX `idx_active`(`active`) USING BTREE
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '库位版本（仓库布局快照）' ROW_FORMAT = Dynamic;
+
 SET FOREIGN_KEY_CHECKS = 1;

@@ -282,6 +282,35 @@ export interface OpResult {
   [k: string]: any;
 }
 
+// ===== 库位版本管控 =====
+export interface LocationVersionRecord {
+  warehouseCode: string;
+  warehouseName: string;
+  description?: string;
+  locationCount: number;
+  active: boolean;
+  /** 当前生效版本有新上传待生效 */
+  pending: boolean;
+  updateTime?: string | null;
+}
+
+export interface LocationVersionListResponse extends OpResult {
+  versions: LocationVersionRecord[];
+  activeWarehouseCode: string | null;
+  activeWarehouseName: string | null;
+  hasPreSwitch: boolean;
+  currentLocationCount: number;
+}
+
+export interface LocationVersionImportResponse extends OpResult {
+  warehouseCode?: string;
+  warehouseName?: string;
+  successCount?: number;
+  skippedCount?: number;
+  errors?: string[];
+  pending?: boolean;
+}
+
 // ===== 历史任务 =====
 export type HistoryStatus = 'DONE' | 'FAILED' | 'CANCELLED';
 

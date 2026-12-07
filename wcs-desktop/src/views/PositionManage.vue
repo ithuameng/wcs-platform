@@ -37,6 +37,9 @@ import FilterBar from "@/components/FilterBar.vue";
 import SearchInput from "@/components/SearchInput.vue";
 import { ChevronDown } from "lucide-vue-next";
 import LifoGenerateDrawer from "@/components/LifoGenerateDrawer.vue";
+import LocationVersionDrawer from "@/components/LocationVersionDrawer.vue";
+import { getLocationVersions, switchLocationVersion } from "@/api/ops";
+import type { LocationVersionListResponse } from "@/types";
 import { toast as toastGlobal } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
@@ -51,6 +54,9 @@ const keyword = ref("");
 const filterRow = ref("");
 const filterCol = ref("");
 const filterLayer = ref("");
+const filterLane = ref("");
+const filterStack = ref("");
+const filterDepth = ref("");
 
 // ============ 数据 ============
 const loading = ref(false);
@@ -86,11 +92,15 @@ const STATE_DESC: Record<string, string> = {
 
 // 前端兜底过滤（后端已按条件过滤，这里再做关键词/巷道模糊匹配）
 const filtered = computed(() => {
-  const kw = keyword.value.trim().toLowerCase();
-  const aisle = filterAisle.value.trim();
-  const row = filterRow.value.trim();
-  const col = filterCol.value.trim();
-  const layer = filterLayer.value.trim();
+  // type="number" 的 v-model 返回 number，统一 String() 后再 trim，避免 .trim 抛错
+  const kw = String(keyword.value ?? "").trim().toLowerCase();
+  const aisle = String(filterAisle.value ?? "").trim();
+  const row = String(filterRow.value ?? "").trim();
+  const col = String(filterCol.value ?? "").trim();
+  const layer = String(filterLayer.value ?? "").trim();
+  const lane = String(filterLane.value ?? "").trim().toLowerCase();
+  const stack = String(filterStack.value ?? "").trim().toLowerCase();
+  const depth = String(filterDepth.value ?? "").trim();
   return positions.value.filter((p) => {
     if (filterZone.value && p.zone !== filterZone.value) return false;
     if (filterState.value && p.state !== filterState.value) return false;
@@ -98,6 +108,9 @@ const filtered = computed(() => {
     if (row && String(p.row ?? "") !== row) return false;
     if (col && String(p.col ?? "") !== col) return false;
     if (layer && String(p.level ?? "") !== layer) return false;
+    if (lane && !(p.laneCode || "").toLowerCase().includes(lane)) return false;
+    if (stack && !(p.stackCode || "").toLowerCase().includes(stack)) return false;
+    if (depth && String(p.depthIndex ?? "") !== depth) return false;
     if (kw && !`${p.code} ${p.trayCode || ""} ${p.aisle || ""}`.toLowerCase().includes(kw))
       return false;
     return true;
@@ -262,6 +275,51 @@ function closeGenMenu(e: MouseEvent) {
   if (genMenuRef.value && !genMenuRef.value.contains(e.target as Node)) {
     genMenuOpen.value = false;
   }
+}
+
+// ============ 库位版本切换 ============
+const versionDrawerOpen = ref(false);
+const versionMenuRef = ref<HTMLElement | null>(null);
+const versionMenuOpen = ref(false);
+const versionInfo = ref<LocationVersionListResponse | null>(null);
+const switchingVersion = ref(false);
+
+async function loadVersionInfo() {
+  try {
+    const res = await getLocationVersions();
+    if (res.success) versionInfo.value = res;
+  } catch {
+    // 版本信息加载失败不影响库位表格主功能
+  }
+}
+
+function closeVersionMenu(e: MouseEvent) {
+  if (versionMenuRef.value && !versionMenuRef.value.contains(e.target as Node)) {
+    versionMenuOpen.value = false;
+  }
+}
+
+async function quickSwitch(code: string) {
+  if (switchingVersion.value || code === versionInfo.value?.activeWarehouseCode) return;
+  switchingVersion.value = true;
+  versionMenuOpen.value = false;
+  try {
+    const res = await switchLocationVersion(code);
+    if (res.success) {
+      toast(res.message || "切换成功", "ok");
+      await Promise.all([refresh(), loadVersionInfo()]);
+    } else {
+      toast(res.message || "切换失败", "err");
+    }
+  } catch (e: any) {
+    toast(e?.message || "切换失败", "err");
+  } finally {
+    switchingVersion.value = false;
+  }
+}
+
+function onVersionSwitched() {
+  void Promise.all([refresh(), loadVersionInfo()]);
 }
 
 // ============ LIFO 批量生成 ============
@@ -518,6 +576,9 @@ function resetFilters() {
   filterRow.value = "";
   filterCol.value = "";
   filterLayer.value = "";
+  filterLane.value = "";
+  filterStack.value = "";
+  filterDepth.value = "";
   resetPage();
   refresh();
 }
@@ -669,17 +730,20 @@ function downloadCSV() {
 onMounted(() => {
   loadZoneTypes();
   refresh();
+  loadVersionInfo();
   document.addEventListener("click", closeGenMenu);
+  document.addEventListener("click", closeVersionMenu);
 });
 onBeforeUnmount(() => {
   document.removeEventListener("click", closeGenMenu);
+  document.removeEventListener("click", closeVersionMenu);
 });
 </script>
 
 <template>
   <div class="pm">
     <!-- 工具栏 -->
-    <FilterBar>
+    <FilterBar class="pm-filter">
       <select v-model="filterZone" class="select" @change="onFilterChange">
         <option value="">全部区域</option>
         <option v-for="z in zoneTypeOptions" :key="z.code" :value="z.code">
@@ -696,6 +760,9 @@ onBeforeUnmount(() => {
       <input v-model="filterRow" class="inp filt-num" type="number" placeholder="排" @keyup.enter="onFilterChange" @blur="onFilterChange" />
       <input v-model="filterCol" class="inp filt-num" type="number" placeholder="列" @keyup.enter="onFilterChange" @blur="onFilterChange" />
       <input v-model="filterLayer" class="inp filt-num" type="number" placeholder="层" @keyup.enter="onFilterChange" @blur="onFilterChange" />
+      <input v-model="filterLane" class="inp filt-code" placeholder="通道" @keyup.enter="onFilterChange" @blur="onFilterChange" />
+      <input v-model="filterStack" class="inp filt-code" placeholder="栈" @keyup.enter="onFilterChange" @blur="onFilterChange" />
+      <input v-model="filterDepth" class="inp filt-num" type="number" placeholder="深度" @keyup.enter="onFilterChange" @blur="onFilterChange" />
       <SearchInput
         v-model="keyword"
         placeholder="搜索 编码 / 托盘码 / 巷道"
@@ -723,7 +790,32 @@ onBeforeUnmount(() => {
         <span class="sep" />
         <button class="btn-mini" @click="openImport()">导入</button>
         <button class="btn-mini" @click="downloadCSV()">导出</button>
-        <button class="btn-mini" @click="refresh()">刷新</button>
+        <span class="sep" />
+        <div ref="versionMenuRef" class="gen-menu-wrap version-wrap">
+          <button class="btn-mini version-btn" @click="versionMenuOpen = !versionMenuOpen">
+            {{ versionInfo?.activeWarehouseName || "未选仓库" }}
+            <ChevronDown :size="14" class="caret" :class="{ open: versionMenuOpen }" />
+          </button>
+          <div v-if="versionMenuOpen" class="gen-menu version-menu">
+            <div class="version-menu-head">切换仓库</div>
+            <button
+              v-for="v in versionInfo?.versions || []"
+              :key="v.warehouseCode"
+              class="menu-item version-menu-item"
+              :class="{ active: v.active }"
+              :disabled="switchingVersion"
+              @click="quickSwitch(v.warehouseCode)"
+            >
+              <span>{{ v.warehouseName }}</span>
+              <span class="version-menu-meta">{{ v.locationCount }} 位</span>
+            </button>
+            <div v-if="!versionInfo?.versions?.length" class="version-menu-empty">暂无仓库版本</div>
+            <div class="version-menu-divider" />
+            <button class="menu-item version-manage" @click="versionMenuOpen = false; versionDrawerOpen = true">
+              管理版本 / 上传 CSV…
+            </button>
+          </div>
+        </div>
       </template>
     </FilterBar>
 
@@ -1047,6 +1139,11 @@ onBeforeUnmount(() => {
       @generated="onLifoGenerated"
     />
 
+    <LocationVersionDrawer
+      v-model:open="versionDrawerOpen"
+      @switched="onVersionSwitched"
+    />
+
     <!-- Confirm 模态 -->
     <ConfirmModal
       :open="confirmOpen"
@@ -1096,8 +1193,17 @@ onBeforeUnmount(() => {
 .inp.filt-num {
   width: 68px;
 }
+.inp.filt-code {
+  width: 86px;
+}
 .inp.grow {
   min-width: 220px;
+}
+/* 重置按钮右侧的操作按钮整体换到第二行 */
+.pm-filter :deep(.fbar-actions) {
+  flex-basis: 100%;
+  margin-left: 0;
+  flex-wrap: wrap;
 }
 .sep {
   width: 1px;
@@ -1216,6 +1322,51 @@ onBeforeUnmount(() => {
 .menu-item:hover {
   background: var(--surface-3);
   color: var(--text);
+}
+/* 库位版本切换入口（Linear 风格） */
+.version-btn {
+  gap: 7px;
+  max-width: 190px;
+}
+.version-menu {
+  min-width: 230px;
+  padding: 6px;
+  box-shadow: var(--shadow-md);
+}
+.version-menu-head {
+  padding: 6px 8px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+.version-menu-item {
+  justify-content: space-between;
+  gap: 12px;
+}
+.version-menu-item.active {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.version-menu-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--mono);
+}
+.version-menu-empty {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.version-menu-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 2px;
+}
+.version-manage {
+  color: var(--primary);
 }
 .offline-bar {
   background: var(--warning-soft);

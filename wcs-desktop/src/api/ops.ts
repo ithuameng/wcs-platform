@@ -22,6 +22,8 @@ import type {
   LocationLockRecord,
   LocationCodeMapping,
   LocationMappingImportResult,
+  LocationVersionListResponse,
+  LocationVersionImportResponse,
 } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
 
@@ -219,6 +221,37 @@ export function importLocations(csv: string): Promise<OpResult & {
   successCount?: number; skipLockedCount?: number; errorCount?: number; errors?: string[]
 }> {
   return http.post("/ops/locations/import", { csv }).then((r) => r.data);
+}
+
+// ===== 库位版本管控 =====
+/** 版本列表 + 当前现场概况 */
+export function getLocationVersions(): Promise<LocationVersionListResponse> {
+  return http.get("/ops/location-versions/list").then((r) => r.data);
+}
+
+/** 上传 / 覆盖仓库版本（只入库不生效） */
+export function importLocationVersion(warehouseCode: string, warehouseName: string, csv: string): Promise<LocationVersionImportResponse> {
+  return http.post("/ops/location-versions/import", { warehouseCode, warehouseName, csv }).then((r) => r.data);
+}
+
+/** 新建空仓库并立即切换过去（随后在表格里逐个新增库位） */
+export function createEmptyLocationVersion(warehouseCode: string, warehouseName: string): Promise<OpResult> {
+  return http.post("/ops/location-versions/create-empty", { warehouseCode, warehouseName }).then((r) => r.data);
+}
+
+/** 显式切换到目标仓库（硬守卫由后端判定） */
+export function switchLocationVersion(warehouseCode: string): Promise<OpResult> {
+  return http.post("/ops/location-versions/switch", { warehouseCode }).then((r) => r.data);
+}
+
+/** 回退到切换前现场（可反复来回） */
+export function rollbackLocationVersion(): Promise<OpResult> {
+  return http.post("/ops/location-versions/rollback").then((r) => r.data);
+}
+
+/** 删除仓库版本（当前生效版本禁止删除） */
+export function deleteLocationVersion(warehouseCode: string): Promise<OpResult> {
+  return http.delete(`/ops/location-versions/${encodeURIComponent(warehouseCode)}`).then((r) => r.data);
 }
 
 // ===== 任务 =====
