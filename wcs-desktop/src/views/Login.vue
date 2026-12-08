@@ -230,7 +230,7 @@ async function submit() {
             <div class="brand-manifesto">
               <span class="manifesto-rule" aria-hidden="true"></span>
               <div class="manifesto-text">
-                <p class="manifesto-cn">以任务编排为内核，赋能工业智造——这是一款功能卓越的新一代控制系统</p>
+                <p class="manifesto-cn">以任务编排为内核，赋能工业智造 —— 这是一款功能卓越的新一代控制系统</p>
                 <p class="manifesto-en">With task orchestration at its core, it empowers industrial intelligent manufacturing - this is a new generation of control system with outstanding functions</p>
               </div>
             </div>
