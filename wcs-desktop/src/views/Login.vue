@@ -6,10 +6,10 @@ import {
   Lock,
   KeyRound,
   ArrowRight,
-  Workflow,
   Route,
-  Activity,
-  Webhook,
+  Network,
+  Radar,
+  Send,
 } from "lucide-vue-next";
 import { login, register } from "@/api/auth";
 import WcsLogo from "@/components/WcsLogo.vue";
@@ -185,12 +185,12 @@ onMounted(() => {
   });
 });
 
-/** 左栏能力点：覆盖 接单 → 执行 → 监控 → 回调 的完整链路 */
+/** 左栏能力点：从「编排 → 调度 → 监控 → 投递」四个维度陈述平台级能力 */
 const capabilities = [
-  { icon: Workflow, title: "任务编排", desc: "场景自定义策略，编排成不同类型的步骤" },
-  { icon: Route, title: "分步执行", desc: "步骤级下发与串行推进，异常自动回退" },
-  { icon: Activity, title: "实时监控", desc: "库位、任务与设备状态秒级刷新" },
-  { icon: Webhook, title: "可靠回调", desc: "结果投递带退避重试，全链路可追溯" },
+  { icon: Route, title: "策略编排引擎", desc: "场景自定义策略，将复杂流程编排为可执行步骤链" },
+  { icon: Network, title: "资源协同调度", desc: "任务、库位、设备一体协同，互斥有序、蓄单均衡" },
+  { icon: Radar, title: "全域实时监控", desc: "库位、任务、设备秒级刷新，全场态势一屏掌控" },
+  { icon: Send, title: "可靠事件投递", desc: "退避重试叠加幂等管控，回执不重不漏、全程留痕" },
 ];
 
 async function submit() {
@@ -249,7 +249,7 @@ async function submit() {
 
             <ul class="cap-list">
               <li v-for="c in capabilities" :key="c.title" class="cap">
-                <span class="cap-ic"><component :is="c.icon" :size="16" /></span>
+                <span class="cap-ic"><component :is="c.icon" :size="17" :stroke-width="1.9" /></span>
                 <span class="cap-txt">
                   <strong>{{ c.title }}</strong>
                   <span>{{ c.desc }}</span>
