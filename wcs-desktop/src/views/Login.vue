@@ -512,11 +512,11 @@ async function submit() {
   margin-bottom: auto;
 }
 
-/* 产品定位语：竖线 + 双语文字，位于大标题与能力列表之间，不额外造卡片 */
+/* 产品定位语：竖线 + 双语文字，承接大标题下方的说明位，不额外造卡片 */
 .brand-manifesto {
   display: flex;
   align-items: stretch;
-  gap: 14px;
+  gap: 16px;
   /* 放宽到接近左栏可用宽度：中文与英文各占一行，不再被强行折成多条短行 */
   max-width: 680px;
   margin: 0;
@@ -526,40 +526,66 @@ async function submit() {
   flex-shrink: 0;
   width: 2px;
   border-radius: 2px;
-  background: linear-gradient(to bottom, var(--brand-hl), rgba(251, 146, 60, 0.12));
+  /* 自上而下淡出：像一笔引文标记，而不是一条生硬的竖杠 */
+  background: linear-gradient(
+    to bottom,
+    var(--brand-hl) 0%,
+    rgba(251, 146, 60, 0.42) 52%,
+    rgba(251, 146, 60, 0) 100%
+  );
 }
 .manifesto-cn {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.72;
-  letter-spacing: 0.04em;
-  color: rgba(226, 232, 240, 0.9);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.7;
+  letter-spacing: 0.05em;
+  color: rgba(241, 245, 249, 0.93);
 }
 .manifesto-en {
-  margin: 9px 0 0;
+  margin: 10px 0 0;
   font-size: 10.5px;
-  line-height: 1.78;
-  letter-spacing: 0.02em;
-  color: rgba(148, 163, 184, 0.72);
+  line-height: 1.8;
+  letter-spacing: 0.015em;
+  color: rgba(148, 163, 184, 0.6);
+  /* 长句按语义断行，避免末行只剩一两个单词 */
+  text-wrap: pretty;
 }
 @keyframes manifesto-in {
   from { opacity: 0; transform: translateY(7px); }
   to { opacity: 1; transform: none; }
 }
+@keyframes title-in {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: none; }
+}
 @media (prefers-reduced-motion: reduce) {
+  .brand-title,
   .brand-manifesto { animation: none; }
 }
 
 .brand-title {
-  margin: 0 0 34px;
-  font-size: clamp(28px, 2.1vw, 36px);
-  line-height: 1.36;
+  margin: 0 0 30px;
+  /* 左栏唯一的主视觉：上限放大、行距收紧，两行读起来像一句宣言 */
+  font-size: clamp(30px, 2.7vw, 44px);
+  line-height: 1.22;
   font-weight: 700;
-  letter-spacing: 0.5px;
+  letter-spacing: -0.01em;
   color: #f8fafc;
+  animation: title-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .brand-title .hl {
   color: var(--brand-hl);
+}
+/* 支持文字裁剪时，高亮词用与 LOGO 同源的暖色渐变，比纯色更有质感 */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .brand-title .hl {
+    background: linear-gradient(98deg, #fcd34d 0%, #fb923c 52%, #f97316 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
 }
 
 .brand-foot {
@@ -884,11 +910,11 @@ form {
     padding: 38px 44px 28px;
     gap: 28px;
   }
-  .manifesto-cn { font-size: 11.5px; }
+  .manifesto-cn { font-size: 12.5px; }
   .manifesto-en { font-size: 9.5px; }
   .brand-title {
-    font-size: 26px;
-    margin-bottom: 20px;
+    font-size: clamp(24px, 2.3vw, 32px);
+    margin-bottom: 22px;
   }
 }
 
