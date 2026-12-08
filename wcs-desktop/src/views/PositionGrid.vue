@@ -527,7 +527,6 @@ async function ctxCopyCode() {
 function ctxQuickCreateTask(type: TaskCreateRequest["taskType"]) {
   const p = ctxMenu.value.position;
   if (!p) return;
-  recordCtxTask(type);
   closeCtxMenu();
 
   // 出库：右击位置 = 起点(fromCode)，目标位置可选（不选则系统自动分配）
@@ -602,7 +601,7 @@ function ctxPrimitiveDisabled(type: TaskCreateRequest["taskType"]): boolean {
   return false;
 }
 
-// ===== 右键菜单：二级子菜单 + 上下文过滤 + 最近使用 =====
+// ===== 右键菜单：二级子菜单 + 上下文过滤 =====
 type CtxSubmenu = "tasks" | "states" | "lock";
 const ctxSubmenu = ref<CtxSubmenu | null>(null);
 const ctxSubmenuAnchor = ref<{ left: number; right: number; top: number } | null>(null);
@@ -714,20 +713,6 @@ function targetRequired(type: string): boolean {
   if (d) return !d.supportsAutoTarget;
   return type === "INBOUND" || type === "MOVE" || type === "P2P";
 }
-const CTX_RECENT_KEY = "wcs-ctx-recent-tasks";
-const ctxRecent = ref<string[]>([]);
-try {
-  const saved = localStorage.getItem(CTX_RECENT_KEY);
-  if (saved) ctxRecent.value = JSON.parse(saved).filter((t: any) => typeof t === "string");
-} catch { /* 忽略损坏的本地记录 */ }
-function recordCtxTask(type: string) {
-  ctxRecent.value = [type, ...ctxRecent.value.filter((t) => t !== type)].slice(0, 3);
-  try { localStorage.setItem(CTX_RECENT_KEY, JSON.stringify(ctxRecent.value)); } catch { /* 隐私模式忽略 */ }
-}
-function ctxRecentRank(type: string): number {
-  const i = ctxRecent.value.indexOf(type);
-  return i < 0 ? 99 : i;
-}
 /** 任务锁或业务锁中的库位不允许新建任务，直接隐藏对应入口 */
 const ctxCreateBlocked = computed(() => {
   const p = ctxMenu.value.position;
@@ -736,7 +721,6 @@ const ctxCreateBlocked = computed(() => {
 const ctxVisibleTasks = computed(() =>
   ctxTaskItems.value
     .filter((t) => !ctxCreateBlocked.value && (!t.primitive || !ctxPrimitiveDisabled(t.type)))
-    .sort((a, b) => ctxRecentRank(a.type) - ctxRecentRank(b.type))
 );
 const ctxQuickTasks = computed(() => ctxVisibleTasks.value.filter((t) => !t.primitive));
 const ctxPrimitiveTasks = computed(() => ctxVisibleTasks.value.filter((t) => t.primitive));
