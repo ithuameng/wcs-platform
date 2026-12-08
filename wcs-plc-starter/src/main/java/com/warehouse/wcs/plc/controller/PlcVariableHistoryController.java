@@ -23,7 +23,12 @@ import java.util.Map;
  *        &start=2026-08-30 00:00:00&end=2026-08-30 23:59:59&limit=2000
  *   start/end 可省略（默认最近 24 小时），格式 yyyy-MM-dd HH:mm:ss 或 yyyy-MM-dd。
  *
+ *   GET /api/plc/variable/history/aggregate?deviceCode=DEV-S7-03&varName=motorTemp
+ *        &start=...&end=...&bucketSeconds=60
+ *   按时间桶聚合 MIN/MAX/AVG，用于大跨度趋势曲线降采样（点数 = 跨度/桶）。
+ *
  * 返回：{success, data:{points:[{time, value}], total}}
+ *       聚合返回 {success, data:{points:[{time, minValue, maxValue, avgValue, count}], total}}
  */
 @RestController
 @RequestMapping("/api/plc/variable/history")
@@ -53,6 +58,34 @@ public class PlcVariableHistoryController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("deviceCode", deviceCode);
         data.put("varName", varName);
+        data.put("points", points);
+        data.put("total", points.size());
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        r.put("data", data);
+        return r;
+    }
+
+    /**
+     * 按时间桶聚合查询（MIN/MAX/AVG），用于大跨度趋势曲线降采样，点数可控且不丢峰值。
+     * bucketSeconds 缺省按 60 秒；start/end 缺省最近 24 小时。
+     */
+    @GetMapping("/aggregate")
+    public Map<String, Object> aggregate(@RequestParam("deviceCode") String deviceCode,
+                                         @RequestParam("varName") String varName,
+                                         @RequestParam(value = "start", required = false) String start,
+                                         @RequestParam(value = "end", required = false) String end,
+                                         @RequestParam(value = "bucketSeconds", defaultValue = "60") long bucketSeconds) {
+        LocalDateTime startTime = parseTime(start);
+        LocalDateTime endTime = parseTime(end);
+        List<Map<String, Object>> points = historyService.queryAggregate(
+                deviceCode, varName, startTime, endTime, bucketSeconds);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("deviceCode", deviceCode);
+        data.put("varName", varName);
+        data.put("bucketSeconds", bucketSeconds);
         data.put("points", points);
         data.put("total", points.size());
 

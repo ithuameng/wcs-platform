@@ -17,6 +17,7 @@ import type {
   RuleEvalResult,
   PlcRuleFireHistory,
   VariableHistoryResult,
+  VariableHistoryAggregateResult,
 } from "@/types/plc";
 
 // ==================== 设备 ====================
@@ -286,6 +287,17 @@ export function getVariableHistory(params: {
   limit?: number;
 }): Promise<VariableHistoryResult> {
   return http.get("/plc/variable/history", { params }).then(unwrap);
+}
+
+/** 按时间桶聚合查询历史（MIN/MAX/AVG），用于大跨度趋势曲线降采样：点数 = 跨度/桶，且不丢峰值 */
+export function getVariableHistoryAggregate(params: {
+  deviceCode: string;
+  varName: string;
+  start?: string;
+  end?: string;
+  bucketSeconds?: number;
+}): Promise<VariableHistoryAggregateResult> {
+  return http.get("/plc/variable/history/aggregate", { params }).then(unwrap);
 }
 
 // ==================== 告警 ====================

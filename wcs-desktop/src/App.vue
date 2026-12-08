@@ -26,6 +26,7 @@ import {
   Columns2,
   FlaskConical,
   BarChart3,
+  TrendingUp,
   Router,
   ListTree,
   Workflow,
@@ -82,6 +83,7 @@ import ProductManage from "@/views/plc/ProductManage.vue";
 import RuleManage from "@/views/plc/RuleManage.vue";
 import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
+import TrendChart from "@/views/plc/TrendChart.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
 import SystemUpdate from "@/views/SystemUpdate.vue";
 import LogViewer from "@/views/LogViewer.vue";
@@ -109,6 +111,7 @@ type PageKey =
   | "plcRule"
   | "plcAlarm"
   | "plcDashboard"
+  | "plcTrend"
   | "sceneManage"
   | "locationMapping"
   | "audit"
@@ -241,6 +244,7 @@ const navGroups: NavGroup[] = [
     toneSoft: "var(--primary-soft)",
     items: [
       { key: "plcDashboard", label: "监控看板", desc: "设备运行监控看板", icon: LayoutDashboard },
+      { key: "plcTrend", label: "趋势曲线", desc: "多变量历史趋势对比", icon: TrendingUp },
       { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing },
     ],
   },
@@ -290,6 +294,7 @@ const pages: Record<PageKey, any> = {
   plcRule: RuleManage,
   plcAlarm: AlarmCenter,
   plcDashboard: PlcDashboard,
+  plcTrend: TrendChart,
   sceneManage: SceneManage,
   direction: DirectionManage,
   rcsConfig: RcsConfig,

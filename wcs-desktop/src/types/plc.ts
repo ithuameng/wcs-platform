@@ -235,6 +235,23 @@ export interface VariableHistoryResult {
   total: number;
 }
 
+/** 按时间桶聚合后的历史点（大跨度趋势降采样，含 MIN/MAX/AVG 与样本数） */
+export interface VariableHistoryAggregatePoint {
+  time: string;
+  minValue: number;
+  maxValue: number;
+  avgValue: number;
+  count: number;
+}
+
+export interface VariableHistoryAggregateResult {
+  deviceCode: string;
+  varName: string;
+  bucketSeconds: number;
+  points: VariableHistoryAggregatePoint[];
+  total: number;
+}
+
 // ==================== 常量 ====================
 export const PLC_PROTOCOLS = ["S7", "MODBUS_TCP", "OPC_UA"] as const;
 export const PLC_PROTOCOL_TEXT: Record<string, string> = {

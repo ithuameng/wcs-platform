@@ -66,6 +66,41 @@ public interface PlcVariableRecordMapper {
                                             @Param("end") LocalDateTime end,
                                             @Param("limit") int limit);
 
+    /**
+     * 查询某月度表内时间段的最新 N 条（降序，限量）。
+     * 与 {@link #selectHistory} 配合：跨月查询时从最新月份倒序取点，避免大跨度只取到最早的 N 点而丢失最新数据。
+     */
+    @Select("SELECT value AS `value`, record_time AS `time` FROM `${tableName}` " +
+            "WHERE device_code = #{deviceCode} AND var_name = #{varName} " +
+            "AND record_time >= #{start} AND record_time <= #{end} " +
+            "ORDER BY record_time DESC LIMIT #{limit}")
+    List<Map<String, Object>> selectLatestHistory(@Param("tableName") String tableName,
+                                                  @Param("deviceCode") String deviceCode,
+                                                  @Param("varName") String varName,
+                                                  @Param("start") LocalDateTime start,
+                                                  @Param("end") LocalDateTime end,
+                                                  @Param("limit") int limit);
+
+    /**
+     * 按固定时间桶聚合某月度表内的历史值（MIN/MAX/AVG + 计数），用于大跨度趋势曲线降采样。
+     * 桶边界以 Unix 时间戳对齐（全局一致，跨月表可对齐合并）。value 按 DECIMAL 数值化，
+     * 仅对数值型变量有意义（BOOL/STRING 请走原始曲线接口）。
+     */
+    @Select("SELECT FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(record_time) / #{bucketSeconds}) * #{bucketSeconds}) AS `time`, " +
+            "MIN(CAST(`value` AS DECIMAL(24,6))) AS `minValue`, " +
+            "MAX(CAST(`value` AS DECIMAL(24,6))) AS `maxValue`, " +
+            "AVG(CAST(`value` AS DECIMAL(24,6))) AS `avgValue`, " +
+            "COUNT(*) AS `count` FROM `${tableName}` " +
+            "WHERE device_code = #{deviceCode} AND var_name = #{varName} " +
+            "AND record_time >= #{start} AND record_time <= #{end} " +
+            "GROUP BY `time` ORDER BY `time` ASC")
+    List<Map<String, Object>> selectAggregate(@Param("tableName") String tableName,
+                                              @Param("deviceCode") String deviceCode,
+                                              @Param("varName") String varName,
+                                              @Param("start") LocalDateTime start,
+                                              @Param("end") LocalDateTime end,
+                                              @Param("bucketSeconds") long bucketSeconds);
+
     /** 删除月度表（保留期清理） */
     @Update("DROP TABLE IF EXISTS `${tableName}`")
     void dropTable(@Param("tableName") String tableName);
