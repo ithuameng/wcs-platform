@@ -6,10 +6,6 @@ import {
   Lock,
   KeyRound,
   ArrowRight,
-  Route,
-  Network,
-  Radar,
-  Send,
 } from "lucide-vue-next";
 import { login, register } from "@/api/auth";
 import WcsLogo from "@/components/WcsLogo.vue";
@@ -185,14 +181,6 @@ onMounted(() => {
   });
 });
 
-/** 左栏能力点：从「编排 → 调度 → 监控 → 投递」四个维度陈述平台级能力 */
-const capabilities = [
-  { icon: Route, title: "策略编排引擎", desc: "场景自定义策略，将复杂流程编排为可执行步骤链" },
-  { icon: Network, title: "资源协同调度", desc: "任务、库位、设备一体协同，互斥有序、蓄单均衡" },
-  { icon: Radar, title: "全域实时监控", desc: "库位、任务、设备秒级刷新，全场态势一屏掌控" },
-  { icon: Send, title: "可靠事件投递", desc: "退避重试叠加幂等管控，回执不重不漏、全程留痕" },
-];
-
 async function submit() {
   if (loading.value) return;
   if (!username.value.trim() || !password.value) {
@@ -246,16 +234,6 @@ async function submit() {
                 <p class="manifesto-en">With task orchestration at its core, it empowers industrial intelligent manufacturing - this is a new generation of control system with outstanding functions</p>
               </div>
             </div>
-
-            <ul class="cap-list">
-              <li v-for="c in capabilities" :key="c.title" class="cap">
-                <span class="cap-ic"><component :is="c.icon" :size="17" :stroke-width="1.9" /></span>
-                <span class="cap-txt">
-                  <strong>{{ c.title }}</strong>
-                  <span>{{ c.desc }}</span>
-                </span>
-              </li>
-            </ul>
           </div>
 
           <footer class="brand-foot">
@@ -493,8 +471,8 @@ async function submit() {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 44px;
-  padding: 52px 52px 36px;
+  gap: 52px;
+  padding: 56px 52px 38px;
 }
 
 .brand-head {
@@ -538,9 +516,10 @@ async function submit() {
 .brand-manifesto {
   display: flex;
   align-items: stretch;
-  gap: 13px;
-  max-width: 540px;
-  margin: 0 0 34px;
+  gap: 14px;
+  /* 放宽到接近左栏可用宽度：中文与英文各占一行，不再被强行折成多条短行 */
+  max-width: 680px;
+  margin: 0;
   animation: manifesto-in 0.58s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
 }
 .manifesto-rule {
@@ -551,17 +530,17 @@ async function submit() {
 }
 .manifesto-cn {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.6;
-  letter-spacing: 0.045em;
+  font-size: 13px;
+  line-height: 1.72;
+  letter-spacing: 0.04em;
   color: rgba(226, 232, 240, 0.9);
 }
 .manifesto-en {
-  margin: 5px 0 0;
-  font-size: 10px;
-  line-height: 1.6;
-  letter-spacing: 0.055em;
-  color: rgba(148, 163, 184, 0.68);
+  margin: 9px 0 0;
+  font-size: 10.5px;
+  line-height: 1.78;
+  letter-spacing: 0.02em;
+  color: rgba(148, 163, 184, 0.72);
 }
 @keyframes manifesto-in {
   from { opacity: 0; transform: translateY(7px); }
@@ -572,57 +551,15 @@ async function submit() {
 }
 
 .brand-title {
-  margin: 0 0 30px;
+  margin: 0 0 34px;
   font-size: clamp(28px, 2.1vw, 36px);
-  line-height: 1.34;
+  line-height: 1.36;
   font-weight: 700;
   letter-spacing: 0.5px;
   color: #f8fafc;
 }
 .brand-title .hl {
   color: var(--brand-hl);
-}
-.cap-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 28px;
-  max-width: 660px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cap {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-.cap-ic {
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--brand-hl) 26%, transparent);
-  background: color-mix(in srgb, var(--brand-hl) 10%, transparent);
-  color: var(--brand-hl);
-}
-.cap-txt {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.cap-txt strong {
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  color: #e2e8f0;
-}
-.cap-txt span {
-  font-size: 12px;
-  line-height: 1.55;
-  color: rgba(148, 163, 184, 0.82);
 }
 
 .brand-foot {
@@ -942,20 +879,16 @@ form {
 }
 
 /* ============ 矮屏（笔记本 768p 及以下）：收紧左栏留白 ============ */
-@media (max-height: 760px) and (min-width: 901px) {
+@media (max-height: 820px) and (min-width: 901px) {
   .brandpane-inner {
     padding: 38px 44px 28px;
     gap: 28px;
   }
-  .brand-manifesto { margin-bottom: 18px; }
   .manifesto-cn { font-size: 11.5px; }
   .manifesto-en { font-size: 9.5px; }
   .brand-title {
     font-size: 26px;
     margin-bottom: 20px;
-  }
-  .cap-list {
-    gap: 14px 24px;
   }
 }
 
