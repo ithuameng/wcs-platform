@@ -55,7 +55,6 @@ import {
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
 import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
-import { getSystemInfo } from "@/api/system";
 import RegisterCodeDialog from "@/components/RegisterCodeDialog.vue";
 import Modal from "@/components/Modal.vue";
 import ToastHost from "@/components/ToastHost.vue";
@@ -407,32 +406,14 @@ async function loadCurrentUser() {
   }
 }
 
-// ===== 仿真模式标识（后端 /api/system/info 返回） =====
-const simulationMode = ref(false);
-async function loadSystemInfo() {
-  try {
-    const info = await getSystemInfo();
-    simulationMode.value = !!info.simulation;
-  } catch {
-    simulationMode.value = false; // 拉取失败不误报
-  }
-}
-
-/** 仿真模式由顶栏徽章展示，浏览器/Electron 窗口标题保持固定 */
-watch(simulationMode, () => {
-  document.title = "智能仓储控制系统";
-}, { immediate: true });
-
 watch(loggedIn, (v) => {
   userMenuOpen.value = false;
   pwdDialogOpen.value = false;
   regCodeDialogOpen.value = false;
   if (v) {
     loadCurrentUser();
-    loadSystemInfo();
   } else {
     currentUser.value = null;
-    simulationMode.value = false;
   }
 });
 
@@ -440,7 +421,6 @@ watch(loggedIn, (v) => {
 onMounted(() => {
   if (loggedIn.value) {
     loadCurrentUser();
-    loadSystemInfo();
   }
 });
 
@@ -959,11 +939,6 @@ onUnmounted(() => {
         <div class="brand-txt">
           <strong>智能仓储控制系统</strong>
         </div>
-        <!-- 仿真模式常驻徽章：AGV/PLC 均为虚拟设备，与真实环境区分 -->
-        <span v-if="simulationMode" class="sim-badge" role="status" title="当前运行在仿真环境：AGV / PLC 均为虚拟设备，数据为模拟数据">
-          <FlaskConical :size="12" />
-          <span>仿真</span>
-        </span>
       </div>
 
       <nav class="topnav-menu" ref="topMenuEl">
@@ -1358,26 +1333,6 @@ onUnmounted(() => {
   letter-spacing: 1.2px;
   color: var(--text-2);
   white-space: nowrap;
-}
-
-/* 仿真模式徽章：品牌名右侧常驻，琥珀色胶囊 */
-.sim-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 8px;
-  flex-shrink: 0;
-  border: 1px solid var(--accent-brand);
-  border-radius: 999px;
-  background: var(--accent-brand-soft);
-  color: var(--accent-brand);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  white-space: nowrap;
-  user-select: none;
-  cursor: default;
 }
 
 /* 顶部一级 tab */
@@ -2249,10 +2204,6 @@ onUnmounted(() => {
   }
   .topnav-actions { gap: 6px; }
   .topnav-actions .act-btn { display: none; }
-
-  /* ---- 仿真徽章：窄屏品牌名隐藏后仍保留，仅图标更紧凑 ---- */
-  .sim-badge { height: 18px; padding: 0 6px; gap: 4px; }
-  .sim-badge span:last-child { display: none; }
 
   .hamburger {
     display: grid;
