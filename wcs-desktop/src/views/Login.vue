@@ -206,286 +206,292 @@ async function submit() {
 </script>
 
 <template>
-  <div class="login">
-    <div class="split">
-      <!-- ===== 左栏：品牌叙事（恒深海军蓝，不随主题变化） ===== -->
-      <aside class="brandpane">
-        <i class="grid-lines" aria-hidden="true"></i>
-
-        <div class="brandpane-inner">
-          <header class="brand-head">
-            <span class="brand-logo"><WcsLogo :size="42" /></span>
-            <span class="brand-id">
-              <strong>智能仓储控制系统</strong>
-              <em>Intelligent Warehouse Control System</em>
-            </span>
-          </header>
-
-          <div class="brand-body">
-            <h1 class="brand-title">
-              把每一个任务<br />
-              编排成<span class="hl">一条清晰的路径</span>
-            </h1>
-            <!-- 产品定位语：中文主句 + 英文对照，承接大标题下方的说明位 -->
-            <div class="brand-manifesto">
-              <span class="manifesto-rule" aria-hidden="true"></span>
-              <div class="manifesto-text">
-                <p class="manifesto-cn">以任务编排为内核，赋能工业智造 —— 这是一款功能卓越的新一代控制系统</p>
-                <p class="manifesto-en">With task orchestration at its core, it empowers industrial intelligent manufacturing - this is a new generation of control system with outstanding functions</p>
-              </div>
-            </div>
-          </div>
-
-          <footer class="brand-foot">
-            <span class="copy">Copyright © {{ year }} 智能仓储控制系统</span>
-          </footer>
-        </div>
-      </aside>
-
-      <!-- ===== 右栏：登录表单（跟随应用明暗主题） ===== -->
-      <main ref="formPane" class="formpane">
-        <div ref="formWrap" class="form-wrap">
-          <div class="card-stage">
-            <div ref="flipWrap" class="flip-stage" :class="{ 'is-flipped': mode === 'register' }">
-              <div class="flip-card">
-                <!-- 正面卡片：登录 -->
-                <div
-                  ref="loginFace"
-                  class="card flip-face face-front"
-                >
-                  <h2 class="card-title">欢迎回来</h2>
-                  <p class="card-sub">登录以继续，开始今天的工作</p>
-
-                  <form autocomplete="on" @submit.prevent="submit">
-                    <label class="field">
-                      <span class="field-label">用户名</span>
-                      <div class="field-input">
-                        <User :size="16" class="field-icon" />
-                        <input
-                          v-model="username"
-                          type="text"
-                          name="username"
-                          placeholder="请输入用户名"
-                          autocomplete="username"
-                          autocapitalize="off"
-                          spellcheck="false"
-                        />
-                      </div>
-                    </label>
-
-                    <label class="field">
-                      <span class="field-label">密码</span>
-                      <div class="field-input">
-                        <Lock :size="16" class="field-icon" />
-                        <input
-                          v-model="password"
-                          type="password"
-                          name="password"
-                          placeholder="请输入密码"
-                          autocomplete="current-password"
-                        />
-                      </div>
-                    </label>
-
-                    <label class="remember-row">
-                      <input v-model="remember" type="checkbox" class="remember-box" />
-                      <span>记住用户名</span>
-                    </label>
-
-                    <button type="submit" class="submit-btn" :disabled="loading">
-                      <Loader2 v-if="loading" :size="16" class="spin" />
-                      <span>{{ loading ? "登录中…" : "登 录" }}</span>
-                      <ArrowRight v-if="!loading" :size="16" class="btn-arrow" />
-                    </button>
-
-                    <p class="switch-row">
-                      还没有账号？<button type="button" class="link-btn" @click="switchMode('register')">立即注册</button>
-                    </p>
-                    <p class="help-line">忘记密码？请联系系统管理员</p>
-                  </form>
-                </div>
-
-                <!-- 背面卡片：注册 -->
-                <div
-                  ref="regFace"
-                  class="card flip-face face-back"
-                >
-                  <h2 class="card-title">创建账号</h2>
-                  <p class="card-sub">需管理员提供的注册码（一次性），注册后自动登录</p>
-
-                  <form autocomplete="off" @submit.prevent="submitRegister">
-                    <label class="field">
-                      <span class="field-label">用户名</span>
-                      <div class="field-input">
-                        <User :size="16" class="field-icon" />
-                        <input
-                          v-model="regUsername"
-                          type="text"
-                          placeholder="3~32 位字母、数字或下划线"
-                          autocomplete="off"
-                          autocapitalize="off"
-                          spellcheck="false"
-                          maxlength="32"
-                        />
-                      </div>
-                    </label>
-
-                    <label class="field">
-                      <span class="field-label">显示名 <em class="optional">（可选）</em></span>
-                      <div class="field-input">
-                        <User :size="16" class="field-icon" />
-                        <input
-                          v-model="regDisplayName"
-                          type="text"
-                          placeholder="如不填，默认使用用户名"
-                          autocomplete="off"
-                          maxlength="32"
-                        />
-                      </div>
-                    </label>
-
-                    <label class="field">
-                      <span class="field-label">密码</span>
-                      <div class="field-input">
-                        <Lock :size="16" class="field-icon" />
-                        <input
-                          v-model="regPassword"
-                          type="password"
-                          placeholder="6~32 位"
-                          autocomplete="new-password"
-                          maxlength="32"
-                        />
-                      </div>
-                    </label>
-
-                    <label class="field">
-                      <span class="field-label">确认密码</span>
-                      <div class="field-input">
-                        <Lock :size="16" class="field-icon" />
-                        <input
-                          v-model="regPassword2"
-                          type="password"
-                          placeholder="再次输入密码"
-                          autocomplete="new-password"
-                          maxlength="32"
-                        />
-                      </div>
-                    </label>
-
-                    <label class="field">
-                      <span class="field-label">注册码</span>
-                      <div class="field-input">
-                        <KeyRound :size="16" class="field-icon" />
-                        <input
-                          v-model="regCode"
-                          type="text"
-                          placeholder="请输入注册码"
-                          autocomplete="off"
-                          autocapitalize="off"
-                          spellcheck="false"
-                          maxlength="64"
-                        />
-                      </div>
-                      <p class="code-hint"><KeyRound :size="12" /> 注册码由管理员生成，一次性有效</p>
-                    </label>
-
-                    <button type="submit" class="submit-btn" :disabled="regLoading">
-                      <Loader2 v-if="regLoading" :size="16" class="spin" />
-                      <span>{{ regLoading ? "注册中…" : "注 册" }}</span>
-                      <ArrowRight v-if="!regLoading" :size="16" class="btn-arrow" />
-                    </button>
-
-                    <p class="switch-row">
-                      已有账号？<button type="button" class="link-btn" @click="switchMode('login')">返回登录</button>
-                    </p>
-                  </form>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <p class="m-copy">Copyright © {{ year }} 智能仓储控制系统</p>
-        </div>
-      </main>
+  <div ref="formPane" class="login">
+    <!-- 背景层：细网格 + 任务编排折线（静默主视觉） -->
+    <div class="bg" aria-hidden="true">
+      <span class="bg-grid"></span>
+      <svg class="bg-route" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice">
+        <path class="route-dim" d="M -60 300 H 320" />
+        <path class="route-main" d="M -60 560 H 320 V 300 H 700 V 470 H 1260" />
+        <circle class="route-node" cx="320" cy="300" r="4.5" />
+        <circle class="route-node" cx="320" cy="560" r="4.5" />
+        <circle class="route-node" cx="700" cy="470" r="4.5" />
+      </svg>
     </div>
+
+    <!-- 品牌标识：左上角 -->
+    <header class="brand-head">
+      <span class="brand-logo"><WcsLogo :size="44" /></span>
+      <span class="brand-id">
+        <strong>智能仓储控制系统</strong>
+        <em>Intelligent Warehouse Control System</em>
+      </span>
+    </header>
+
+    <!-- 内容层：居中单列 -->
+    <div ref="formWrap" class="stack">
+      <div class="card-stage">
+        <div ref="flipWrap" class="flip-stage" :class="{ 'is-flipped': mode === 'register' }">
+          <div class="flip-card">
+            <!-- 正面卡片：登录 -->
+            <div
+              ref="loginFace"
+              class="card flip-face face-front"
+            >
+              <h2 class="card-title">欢迎回来</h2>
+              <p class="card-sub">登录以继续，开始今天的工作</p>
+
+              <form autocomplete="on" @submit.prevent="submit">
+                <label class="field">
+                  <span class="field-label">用户名</span>
+                  <div class="field-input">
+                    <User :size="16" class="field-icon" />
+                    <input
+                      v-model="username"
+                      type="text"
+                      name="username"
+                      placeholder="请输入用户名"
+                      autocomplete="username"
+                      autocapitalize="off"
+                      spellcheck="false"
+                    />
+                  </div>
+                </label>
+
+                <label class="field">
+                  <span class="field-label">密码</span>
+                  <div class="field-input">
+                    <Lock :size="16" class="field-icon" />
+                    <input
+                      v-model="password"
+                      type="password"
+                      name="password"
+                      placeholder="请输入密码"
+                      autocomplete="current-password"
+                    />
+                  </div>
+                </label>
+
+                <label class="remember-row">
+                  <input v-model="remember" type="checkbox" class="remember-box" />
+                  <span>记住用户名</span>
+                </label>
+
+                <button type="submit" class="submit-btn" :disabled="loading">
+                  <Loader2 v-if="loading" :size="16" class="spin" />
+                  <span>{{ loading ? "登录中…" : "登 录" }}</span>
+                  <ArrowRight v-if="!loading" :size="16" class="btn-arrow" />
+                </button>
+
+                <p class="switch-row">
+                  还没有账号？<button type="button" class="link-btn" @click="switchMode('register')">立即注册</button>
+                </p>
+                <p class="help-line">忘记密码？请联系系统管理员</p>
+              </form>
+            </div>
+
+            <!-- 背面卡片：注册 -->
+            <div
+              ref="regFace"
+              class="card flip-face face-back"
+            >
+              <h2 class="card-title">创建账号</h2>
+              <p class="card-sub">需管理员提供的注册码（一次性），注册后自动登录</p>
+
+              <form autocomplete="off" @submit.prevent="submitRegister">
+                <label class="field">
+                  <span class="field-label">用户名</span>
+                  <div class="field-input">
+                    <User :size="16" class="field-icon" />
+                    <input
+                      v-model="regUsername"
+                      type="text"
+                      placeholder="3~32 位字母、数字或下划线"
+                      autocomplete="off"
+                      autocapitalize="off"
+                      spellcheck="false"
+                      maxlength="32"
+                    />
+                  </div>
+                </label>
+
+                <label class="field">
+                  <span class="field-label">显示名 <em class="optional">（可选）</em></span>
+                  <div class="field-input">
+                    <User :size="16" class="field-icon" />
+                    <input
+                      v-model="regDisplayName"
+                      type="text"
+                      placeholder="如不填，默认使用用户名"
+                      autocomplete="off"
+                      maxlength="32"
+                    />
+                  </div>
+                </label>
+
+                <label class="field">
+                  <span class="field-label">密码</span>
+                  <div class="field-input">
+                    <Lock :size="16" class="field-icon" />
+                    <input
+                      v-model="regPassword"
+                      type="password"
+                      placeholder="6~32 位"
+                      autocomplete="new-password"
+                      maxlength="32"
+                    />
+                  </div>
+                </label>
+
+                <label class="field">
+                  <span class="field-label">确认密码</span>
+                  <div class="field-input">
+                    <Lock :size="16" class="field-icon" />
+                    <input
+                      v-model="regPassword2"
+                      type="password"
+                      placeholder="再次输入密码"
+                      autocomplete="new-password"
+                      maxlength="32"
+                    />
+                  </div>
+                </label>
+
+                <label class="field">
+                  <span class="field-label">注册码</span>
+                  <div class="field-input">
+                    <KeyRound :size="16" class="field-icon" />
+                    <input
+                      v-model="regCode"
+                      type="text"
+                      placeholder="请输入注册码"
+                      autocomplete="off"
+                      autocapitalize="off"
+                      spellcheck="false"
+                      maxlength="64"
+                    />
+                  </div>
+                  <p class="code-hint"><KeyRound :size="12" /> 注册码由管理员生成，一次性有效</p>
+                </label>
+
+                <button type="submit" class="submit-btn" :disabled="regLoading">
+                  <Loader2 v-if="regLoading" :size="16" class="spin" />
+                  <span>{{ regLoading ? "注册中…" : "注 册" }}</span>
+                  <ArrowRight v-if="!regLoading" :size="16" class="btn-arrow" />
+                </button>
+
+                <p class="switch-row">
+                  已有账号？<button type="button" class="link-btn" @click="switchMode('login')">返回登录</button>
+                </p>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 版权：页面底部 -->
+    <footer class="foot">Copyright © {{ year }} 智能仓储控制系统</footer>
   </div>
 </template>
 
 <style scoped>
+/* ============ 舞台：浅色科技氛围底 ============ */
 .login {
+  position: relative;
   flex: 1;
   /* 锁死视口高度：页面本身永不滚动 */
   height: 100%;
   min-height: 0;
   display: flex;
+  align-items: center;
+  justify-content: center;
   /* 卡片 3D 翻转会瞬时撑出溢出区域：直接裁掉，不产生任何页面级滚动条 */
   overflow: hidden;
-  background: transparent;
+  /* 上下留白为固定的品牌头/版权尾让位，卡片始终居中且不与其重叠 */
+  padding: 104px 28px 72px;
+  background: var(--bg);
 }
 
-.split {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  animation: split-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-}
-@keyframes split-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-/* ============ 左栏：恒定深色品牌区 ============ */
-.brandpane {
-  --brand-hl: #fb923c;
-  position: relative;
-  /* 左 6.5 : 右 3.5 */
-  flex: 6.5 1 0;
-  min-width: 320px;
-  overflow: hidden;
-  /* 与 WcsLogo 底色同源的深海军蓝，作为固定品牌区不随主题变化 */
-  background: linear-gradient(158deg, #1e293b 0%, #152034 44%, #0b1220 100%);
-  color: #e2e8f0;
-  border-right: 1px solid rgba(148, 163, 184, 0.14);
-  display: flex;
-}
-
-/* 极淡网格肌理，向边缘淡出 */
-.grid-lines {
+.bg {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.075) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.075) 1px, transparent 1px);
-  background-size: 46px 46px;
-  -webkit-mask-image: radial-gradient(120% 90% at 20% 10%, #000 0%, transparent 78%);
-  mask-image: radial-gradient(120% 90% at 20% 10%, #000 0%, transparent 78%);
+  overflow: hidden;
 }
 
-.brandpane-inner {
+/* 极淡网格肌理，向四周淡出 */
+.bg-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(31, 32, 36, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(31, 32, 36, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(88% 78% at 50% 42%, #000 0%, transparent 84%);
+  mask-image: radial-gradient(88% 78% at 50% 42%, #000 0%, transparent 84%);
+}
+
+/* 编排折线主视觉：静默、低透明，保留产品身份 */
+.bg-route {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.route-main {
+  fill: none;
+  stroke: rgba(94, 106, 210, 0.16);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 6 8;
+  animation: route-flow 26s linear infinite;
+}
+.route-dim {
+  fill: none;
+  stroke: rgba(94, 106, 210, 0.08);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+@keyframes route-flow {
+  to { stroke-dashoffset: -280; }
+}
+.route-node {
+  fill: none;
+  stroke: rgba(94, 106, 210, 0.32);
+  stroke-width: 2;
+}
+
+/* ============ 内容：居中单列 ============ */
+.stack {
   position: relative;
   z-index: 1;
-  flex: 1;
-  min-width: 0;
+  width: min(430px, 100%);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 52px;
-  padding: 56px 52px 38px;
+  align-items: stretch;
+  flex: 0 0 auto;
+  /* 缩放围绕自身中心，缩小后仍与舞台中心对齐 */
+  transform-origin: center center;
 }
 
+/* 品牌标识：固定左上角，不参与居中列布局 */
 .brand-head {
+  position: absolute;
+  top: 34px;
+  left: 38px;
+  z-index: 2;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 13px;
 }
 .brand-logo {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(2, 8, 23, 0.45);
+  border-radius: 13px;
+  box-shadow: 0 10px 26px rgba(30, 41, 59, 0.22);
 }
 .brand-id {
   display: flex;
@@ -495,167 +501,25 @@ async function submit() {
 }
 .brand-id strong {
   font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 2.2px;
-  color: #f1f5f9;
+  font-weight: 650;
+  letter-spacing: 1.6px;
+  color: var(--text);
 }
 .brand-id em {
   font-style: normal;
   font-size: 10.5px;
-  letter-spacing: 1.6px;
-  color: rgba(148, 163, 184, 0.85);
-  white-space: nowrap;
-}
-
-.brand-body {
-  margin-top: auto;
-  margin-bottom: auto;
-}
-
-/* 产品定位语：竖线 + 双语文字，承接大标题下方的说明位，不额外造卡片 */
-.brand-manifesto {
-  display: flex;
-  align-items: stretch;
-  gap: 16px;
-  /* 放宽到接近左栏可用宽度：中文与英文各占一行，不再被强行折成多条短行 */
-  max-width: 680px;
-  margin: 0;
-  animation: manifesto-in 0.58s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
-}
-.manifesto-rule {
-  flex-shrink: 0;
-  width: 2px;
-  border-radius: 2px;
-  /* 自上而下淡出：像一笔引文标记，而不是一条生硬的竖杠 */
-  background: linear-gradient(
-    to bottom,
-    var(--brand-hl) 0%,
-    rgba(251, 146, 60, 0.42) 52%,
-    rgba(251, 146, 60, 0) 100%
-  );
-}
-.manifesto-cn {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1.7;
-  letter-spacing: 0.05em;
-  color: rgba(241, 245, 249, 0.93);
-}
-.manifesto-en {
-  margin: 10px 0 0;
-  font-size: 10.5px;
-  line-height: 1.8;
-  letter-spacing: 0.015em;
-  color: rgba(148, 163, 184, 0.6);
-  /* 长句按语义断行，避免末行只剩一两个单词 */
-  text-wrap: pretty;
-}
-@keyframes manifesto-in {
-  from { opacity: 0; transform: translateY(7px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes title-in {
-  from { opacity: 0; transform: translateY(9px); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .brand-title,
-  .brand-manifesto { animation: none; }
-}
-
-.brand-title {
-  margin: 0 0 30px;
-  /* 左栏唯一的主视觉：上限放大、行距收紧，两行读起来像一句宣言 */
-  font-size: clamp(30px, 2.7vw, 44px);
-  line-height: 1.22;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: #f8fafc;
-  animation: title-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.brand-title .hl {
-  color: var(--brand-hl);
-}
-/* 支持文字裁剪时，高亮词用与 LOGO 同源的暖色渐变，比纯色更有质感 */
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .brand-title .hl {
-    background: linear-gradient(98deg, #fcd34d 0%, #fb923c 52%, #f97316 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    color: transparent;
-  }
-}
-
-.brand-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.copy {
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-  color: rgba(148, 163, 184, 0.6);
-  white-space: nowrap;
-}
-
-/* ============ 右栏：表单区（跟随主题） ============ */
-.formpane {
-  flex: 3.5 1 0;
-  /* 表单区窄于 380px 会挤压输入框，此时让左栏退让 */
-  min-width: 380px;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* 空间不足时由 JS 等比缩小表单，任何情况下都不产生滚动条 */
-  overflow: hidden;
-  padding: 40px 28px;
-  background: var(--bg-grad, var(--bg));
-}
-
-.m-copy {
-  display: none;
-  margin: 0;
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
+  letter-spacing: 1.2px;
   color: var(--text-muted);
-  text-align: center;
-}
-.form-wrap {
-  width: min(392px, 100%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  flex: 0 0 auto;
-  /* 缩放围绕自身中心，缩小后仍与表单区中心对齐 */
-  transform-origin: center center;
+  white-space: nowrap;
 }
 
-.card {
-  width: 100%;
-  padding: 36px 32px 30px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  display: flex;
-  flex-direction: column;
-  /* 入场动画放在外层舞台：卡片本身要承载 rotateY，不能被动画的 transform 覆盖 */
+/* ============ 玻璃卡片 ============ */
+.card-stage {
+  animation: card-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
 }
 @keyframes card-in {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: none; }
-}
-
-/* ===== 登录 / 注册：整卡 3D 翻转 ===== */
-.card-stage {
-  width: 100%;
-  animation: card-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) 0.06s both;
 }
 
 .flip-stage {
@@ -664,28 +528,23 @@ async function submit() {
   /* 两面高度不同：卡片转到 90°（侧对用户）时才切换高度 */
   transition: height 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
-
 .flip-card {
   position: relative;
   transform-style: preserve-3d;
   /* 对称缓动：50% 时间点正好转到 90°，此刻切高度完全不可见 */
   transition: transform 0.66s cubic-bezier(0.65, 0, 0.35, 1);
 }
-
 .flip-stage.is-flipped .flip-card {
   transform: rotateY(180deg);
 }
-
 .flip-face {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
-
 /* 显式旋转 0°，确保各浏览器都按 3D 平面处理正面的背面隐藏 */
 .face-front {
   transform: rotateY(0deg);
 }
-
 /* 正面卡片在文档流内撑开高度，背面卡片与其背对背叠放 */
 .face-back {
   position: absolute;
@@ -695,9 +554,26 @@ async function submit() {
   transform: rotateY(180deg);
 }
 
+.card {
+  width: 100%;
+  padding: 32px 30px 28px;
+  border-radius: 18px;
+  /* 磨砂玻璃：半透明面板 + 背景模糊 + 细边 + 柔和长投影 */
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 24px 60px rgba(23, 26, 60, 0.12),
+    0 2px 8px rgba(23, 26, 60, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  display: flex;
+  flex-direction: column;
+}
+
 .card-title {
   margin: 0 0 6px;
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text);
@@ -732,14 +608,14 @@ form {
   height: 46px;
   padding: 0 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-2);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.66);
   transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
 .field-input:focus-within {
   border-color: var(--primary);
   background: var(--surface);
-  box-shadow: 0 0 0 2px var(--primary-soft);
+  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 .field:focus-within .field-label,
 .field:focus-within .field-icon {
@@ -826,31 +702,32 @@ form {
 }
 
 .submit-btn {
-  height: 44px;
+  height: 46px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   border: none;
-  border-radius: 8px;
-  background: var(--primary);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #6a75d8 0%, #5e6ad2 100%);
   color: #fff;
   font-size: 14px;
   font-weight: 600;
   font-family: inherit;
   letter-spacing: 1px;
   cursor: pointer;
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--primary) 22%, transparent);
-  transition: filter 0.15s, transform 0.1s;
+  box-shadow: 0 12px 26px rgba(94, 106, 210, 0.3);
+  transition: filter 0.15s, transform 0.1s, box-shadow 0.15s;
 }
 .submit-btn:hover:not(:disabled) {
-  filter: brightness(1.07);
+  filter: brightness(1.05);
+  box-shadow: 0 14px 30px rgba(94, 106, 210, 0.38);
 }
 .submit-btn:active:not(:disabled) {
   transform: scale(0.99);
 }
 .submit-btn:disabled {
-  opacity: 0.75;
+  opacity: 0.72;
   cursor: not-allowed;
 }
 .submit-btn .btn-arrow {
@@ -860,108 +737,64 @@ form {
   transform: translateX(3px);
 }
 
-/* ============ 响应式：窄屏降级为单栏 ============ */
-@media (max-width: 900px) {
-  .split {
-    flex-direction: column;
-  }
-  /* 左栏退化为顶部品牌条，只保留标识 */
-  .brandpane {
-    flex: none;
-    width: 100%;
-    min-width: 0;
-    border-right: none;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-  }
-  .brandpane-inner {
-    gap: 0;
-    padding: 26px 24px;
-  }
-  .brand-body,
-  .brand-foot {
-    display: none;
-  }
-  .brand-head {
-    justify-content: center;
-  }
-  .brand-id strong {
-    font-size: 14px;
-    letter-spacing: 1.6px;
-  }
-  .brand-id em {
-    display: none;
-  }
-  .formpane {
-    flex: 1;
-    min-width: 0;
-    padding: 34px 20px 44px;
-  }
-  .card {
-    padding: 28px 24px 26px;
-  }
-  .m-copy {
-    display: block;
-  }
+/* 版权：固定页面底部，不参与居中列布局 */
+.foot {
+  position: absolute;
+  bottom: 26px;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  text-align: center;
 }
 
-/* ============ 矮屏（笔记本 768p 及以下）：收紧左栏留白 ============ */
-@media (max-height: 820px) and (min-width: 901px) {
-  .brandpane-inner {
-    padding: 38px 44px 28px;
-    gap: 28px;
-  }
-  .manifesto-cn { font-size: 12.5px; }
-  .manifesto-en { font-size: 9.5px; }
-  .brand-title {
-    font-size: clamp(24px, 2.3vw, 32px);
-    margin-bottom: 22px;
-  }
+/* ============ 深色主题适配 ============ */
+[data-theme="dark"] .bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+}
+[data-theme="dark"] .route-main {
+  stroke: rgba(142, 147, 230, 0.2);
+}
+[data-theme="dark"] .route-dim {
+  stroke: rgba(142, 147, 230, 0.1);
+}
+[data-theme="dark"] .route-node {
+  stroke: rgba(142, 147, 230, 0.34);
+}
+[data-theme="dark"] .card {
+  background: rgba(25, 26, 33, 0.72);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.45),
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+[data-theme="dark"] .field-input {
+  background: rgba(255, 255, 255, 0.04);
 }
 
-/* ============ 矮屏：压缩表单规格，尽量避免内部滚动 ============ */
-@media (max-height: 700px) {
-  .formpane {
-    padding: 22px 20px;
-  }
-  .form-wrap {
-    gap: 12px;
-  }
-  .card {
-    padding: 24px 26px 22px;
-  }
-  .card-title {
-    font-size: 20px;
-    margin-bottom: 4px;
-  }
-  .card-sub {
-    margin-bottom: 16px;
-  }
-  .code-hint,
-  .help-line {
-    font-size: 10.5px;
-  }
-  .field {
-    gap: 5px;
-    margin-bottom: 12px;
-  }
-  .field-input {
-    height: 42px;
-  }
-  .remember-row {
-    margin: 0 0 14px;
-  }
-  .submit-btn {
-    height: 44px;
-  }
-  .switch-row {
-    margin-top: 14px;
-  }
+/* ============ 矮屏：收紧纵向留白 ============ */
+@media (max-height: 780px) {
+  .login { padding: 26px 24px; }
+  .brand-head { top: 22px; left: 26px; }
+  .foot { bottom: 16px; }
+  .card { padding: 26px 26px 24px; }
+  .card-title { font-size: 19px; margin-bottom: 4px; }
+  .card-sub { margin-bottom: 16px; }
+  .field { gap: 5px; margin-bottom: 12px; }
+  .field-input { height: 42px; }
+  .remember-row { margin: 0 0 14px; }
+  .submit-btn { height: 44px; }
 }
 
 /* ============ 动效降级 ============ */
 @media (prefers-reduced-motion: reduce) {
-  .split,
-  .card {
+  .card-stage,
+  .route-main {
     animation: none;
   }
   .submit-btn,
