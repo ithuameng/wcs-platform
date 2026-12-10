@@ -101,15 +101,13 @@ public class ValidateHandler implements StepHandler {
         // chainNo 只由 LIFO 链设置；普通产品路径保持 STORAGE 禁止 HAS_RACK 的原口径
         boolean allowLifoStorageRack = step.getChainNo() != null;
         if (step.getAfterFromState() != null
-                && !PositionState.isValidForZone(
-                        step.getAfterFromState(), fromPos.getZoneType(), allowLifoStorageRack)) {
+                && !fromPos.isStateAllowed(step.getAfterFromState(), allowLifoStorageRack)) {
             log.error("zone校验失败: FROM位 {}({}) 不允许 afterState={}",
                     step.getFromPosition(), fromPos.getZoneCode(), step.getAfterFromState().getDesc());
             return false;
         }
         if (step.getAfterToState() != null
-                && !PositionState.isValidForZone(
-                        step.getAfterToState(), toPos.getZoneType(), allowLifoStorageRack)) {
+                && !toPos.isStateAllowed(step.getAfterToState(), allowLifoStorageRack)) {
             log.error("zone校验失败: TO位 {}({}) 不允许 afterState={}",
                     step.getToPosition(), toPos.getZoneCode(), step.getAfterToState().getDesc());
             return false;

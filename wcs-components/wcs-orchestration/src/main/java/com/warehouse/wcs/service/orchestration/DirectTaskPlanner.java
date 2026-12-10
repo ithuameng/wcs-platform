@@ -150,14 +150,14 @@ public class DirectTaskPlanner {
             return null;
         }
 
-        // 5. zone-aware 状态合法性校验（如 STORAGE 区默认禁止 HAS_RACK）
-        if (!PositionState.isValidForZone(afterFrom, fromPos.getZoneType())) {
+        // 5. zone-aware 状态合法性校验（如 STORAGE 区默认禁止 HAS_RACK；配置优先、枚举兜底）
+        if (!fromPos.isStateAllowed(afterFrom)) {
             failureContext.setSingleFailureReason(String.format(
                     "源位区域校验失败: %s(%s) 不允许 after=%s",
                     fromCode, fromPos.getZoneCode(), afterFrom.getDesc()));
             return null;
         }
-        if (!PositionState.isValidForZone(afterTo, toPos.getZoneType())) {
+        if (!toPos.isStateAllowed(afterTo)) {
             failureContext.setSingleFailureReason(String.format(
                     "目标位区域校验失败: %s(%s) 不允许 after=%s",
                     toCode, toPos.getZoneCode(), afterTo.getDesc()));
@@ -304,7 +304,7 @@ public class DirectTaskPlanner {
         // 4. zone 合法性校验（after 状态 × 点位区域）：起点变 FREE，其余点段间承载携带态
         for (int i = 0; i < points.size(); i++) {
             PositionState after = (i == 0) ? PositionState.FREE : carry;
-            if (!PositionState.isValidForZone(after, posList.get(i).getZoneType())) {
+            if (!posList.get(i).isStateAllowed(after)) {
                 failureContext.setSingleFailureReason(String.format(
                         "点位区域校验失败: %s(%s) 不允许 after=%s（多点链该点段间需承载 %s）",
                         points.get(i), posList.get(i).getZoneCode(), after.getDesc(), carry.getDesc()));
@@ -545,7 +545,7 @@ public class DirectTaskPlanner {
                             "卸货落架状态只能是 HAS_RACK（空架）或 HAS_RACK_GOODS（带货）");
                     return null;
                 }
-                if (!PositionState.isValidForZone(afterTo, targetPos.getZoneType())) {
+                if (!targetPos.isStateAllowed(afterTo)) {
                     failureContext.setSingleFailureReason(String.format(
                             "目标位区域校验失败: %s(%s) 不允许 after=%s",
                             target, targetPos.getZoneCode(), afterTo.getDesc()));

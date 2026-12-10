@@ -1,11 +1,13 @@
 package com.warehouse.wcs.service.config;
 
 import com.warehouse.wcs.entity.ZoneTypeEntity;
+import com.warehouse.wcs.event.ZoneTypeConfigReloadedEvent;
 import com.warehouse.wcs.mapper.ZoneTypeMapper;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.ZoneTypeConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PostConstruct;
@@ -26,11 +28,16 @@ public class ZoneTypeConfigService {
 
     private final ZoneTypeMapper zoneTypeMapper;
 
+    /** 配置变更事件发布：通知库位服务刷新 Position 的配置快照（使页面改动即时生效） */
+    private final ApplicationEventPublisher eventPublisher;
+
     /** 区域编码 → 配置快照（线程安全） */
     private volatile Map<String, ZoneTypeConfig> configMap = Collections.emptyMap();
 
-    public ZoneTypeConfigService(ZoneTypeMapper zoneTypeMapper) {
+    public ZoneTypeConfigService(ZoneTypeMapper zoneTypeMapper,
+                                 ApplicationEventPublisher eventPublisher) {
         this.zoneTypeMapper = zoneTypeMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     @PostConstruct
@@ -64,6 +71,8 @@ public class ZoneTypeConfigService {
         }
         this.configMap = Collections.unmodifiableMap(map);
         log.info("ZoneTypeConfigService 加载完成，共 {} 个区域类型: {}", map.size(), map.keySet());
+        // 通知库位服务逐个刷新 Position 的区域配置快照，使 allowedStates 改动即时生效
+        eventPublisher.publishEvent(new ZoneTypeConfigReloadedEvent(map.size()));
     }
 
     /**

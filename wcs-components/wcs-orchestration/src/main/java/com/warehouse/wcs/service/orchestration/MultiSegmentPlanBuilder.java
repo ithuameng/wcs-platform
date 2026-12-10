@@ -267,11 +267,11 @@ public class MultiSegmentPlanBuilder {
                 at = carry;                   // 放下即承载
             }
 
-            if (!PositionState.isValidForZone(af, fromPos.getZoneType())) {
+            if (!fromPos.isStateAllowed(af)) {
                 return fail(String.format("第 %d 段源位区域校验失败: %s(%s) 不允许 after=%s",
                         segNo, froms[i], fromPos.getZoneCode(), af.getDesc()));
             }
-            if (!PositionState.isValidForZone(at, toPos.getZoneType())) {
+            if (!toPos.isStateAllowed(at)) {
                 return fail(String.format("第 %d 段目标位区域校验失败: %s(%s) 不允许 after=%s",
                         segNo, tos[i], toPos.getZoneCode(), at.getDesc()));
             }

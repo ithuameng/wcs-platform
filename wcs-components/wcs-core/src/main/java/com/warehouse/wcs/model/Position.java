@@ -31,6 +31,12 @@ public class Position {
     private final String positionCode;   // 位置编码，如 "BUFFER_01", "DOCK_01"
     private ZoneType zoneType;            // 所属区域枚举（自定义库区时为 null，请用 zoneCode 判断）
     private String zoneCode;              // 库区原始编码（标准枚举码或自定义码如 "test2"，始终非空）
+    /**
+     * 所属区域的动态配置快照（t_zone_type），可为空。
+     * <p>非空时「区域-状态合法性」以该配置为准（数据库配置优先），为空时回退 {@link ZoneType} 枚举。</p>
+     * <p>由 PositionService 在加载库位、增删库位、区域配置变更后整体替换，读侧无需加锁。</p>
+     */
+    private volatile ZoneTypeConfig zoneConfig;
     private final String aisleCode;       // 巷道编号，如 "A"~"P"
     private final Integer rowNo;          // 排号（沿巷道纵深序号，1-based；缓存区等无排概念的为 null）
     private final Integer columnNo;       // 列号（1=左侧, 2=右侧；缓存区等为 null）
@@ -129,6 +135,73 @@ public class Position {
         this.depthIndex = depthIndex;
     }
 
+    // ==================== 区域-状态合法性判定 ====================
+
+    /**
+     * 注入/刷新区域配置快照（由 PositionService 调用）。
+     * <p>传入 null 表示无配置，判定回退到 {@link ZoneType} 枚举。</p>
+     */
+    public void applyZoneConfig(ZoneTypeConfig config) {
+        this.zoneConfig = config;
+    }
+
+    /** 当前区域配置快照（可能为 null，表示按枚举口径判定） */
+    public ZoneTypeConfig getZoneConfig() {
+        return zoneConfig;
+    }
+
+    /**
+     * 是否可对「区域-状态合法性」做出判定：有配置或有枚举。
+     * <p>用于区分「明确不允许」与「无法判定（自定义库区）」的调用点，
+     * 例如无主锁恢复、强制解锁兜底。</p>
+     */
+    public boolean isZoneCheckable() {
+        return zoneConfig != null || zoneType != null;
+    }
+
+    /**
+     * 区域-状态合法性判定（统一入口：配置优先、枚举兜底）。
+     *
+     * <p>供编排期 / 执行期校验使用；无法判定（既无配置又无枚举的自定义库区）时返回
+     * {@code false}，采取保守拒绝口径。写入闸门请走 {@link #updateState} 等，
+     * 其无法判定时放行以保持既有自定义库区行为。</p>
+     *
+     * @param state               待判定状态
+     * @param allowLifoStorageRack LIFO 倒库链显式放行存储区的 HAS_RACK
+     */
+    public boolean isStateAllowed(PositionState state, boolean allowLifoStorageRack) {
+        if (state == null) return false;
+        ZoneTypeConfig cfg = this.zoneConfig;
+        if (cfg != null) {
+            if (cfg.isValidState(state)) return true;
+            return allowLifoStorageRack && cfg.isStorage() && state == PositionState.HAS_RACK;
+        }
+        return PositionState.isValidForZone(state, zoneType, allowLifoStorageRack);
+    }
+
+    /** 区域-状态合法性判定（默认口径，不放行 LIFO 豁免） */
+    public boolean isStateAllowed(PositionState state) {
+        return isStateAllowed(state, false);
+    }
+
+    /**
+     * 状态写入闸门：配置优先、枚举兜底，二者皆无（自定义库区）时放行。
+     * <p>与 {@link #isStateAllowed} 的差别仅在「无法判定」分支：这里放行，
+     * 保持既有写入行为不变，避免自定义库区库位变成"只读"。</p>
+     */
+    private boolean stateGate(PositionState state, boolean allowLifoStorageRack) {
+        if (state == null) return false;
+        ZoneTypeConfig cfg = this.zoneConfig;
+        if (cfg != null) {
+            if (cfg.isValidState(state)) return true;
+            return allowLifoStorageRack && cfg.isStorage() && state == PositionState.HAS_RACK;
+        }
+        if (zoneType != null) {
+            return PositionState.isValidForZone(state, zoneType, allowLifoStorageRack);
+        }
+        return true;
+    }
+
     // ==================== CAS 原子操作 ====================
 
     /**
@@ -193,8 +266,7 @@ public class Position {
             logWarn("解锁失败: newState 不能为 null");
             return false;
         }
-        if (zoneType != null && !PositionState.isValidForZone(
-                newState, zoneType, allowLifoStorageRack)) {
+        if (!stateGate(newState, allowLifoStorageRack)) {
             logWarn("解锁失败: {} 区域不允许状态 {}", zoneCode, newState.getDesc());
             return false;
         }
@@ -239,8 +311,7 @@ public class Position {
             logWarn("updatePreLockState失败: newPreLockState 不能为 null");
             return false;
         }
-        if (zoneType != null && !PositionState.isValidForZone(
-                newPreLockState, zoneType, allowLifoStorageRack)) {
+        if (!stateGate(newPreLockState, allowLifoStorageRack)) {
             logWarn("updatePreLockState失败: {} 区域不允许状态 {}",
                     zoneCode, newPreLockState.getDesc());
             return false;
@@ -257,27 +328,31 @@ public class Position {
      *
      * 增加 zone-state 合法性校验。
      */
-    public synchronized void updateState(PositionState newState) {
-        updateState(newState, false);
+    public synchronized boolean updateState(PositionState newState) {
+        return updateState(newState, false);
     }
 
-    /** 直接更新状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
-    public synchronized void updateState(PositionState newState, boolean allowLifoStorageRack) {
+    /**
+     * 直接更新状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。
+     *
+     * @return true=状态已更新；false=newState 为 null 或被区域闸门拒绝（原状态保持不变）
+     */
+    public synchronized boolean updateState(PositionState newState, boolean allowLifoStorageRack) {
         if (newState == null) {
             logWarn("更新状态失败: newState 不能为 null，保持原状态 {}", state.getDesc());
-            return;
+            return false;
         }
-        if (zoneType != null && !PositionState.isValidForZone(
-                newState, zoneType, allowLifoStorageRack)) {
+        if (!stateGate(newState, allowLifoStorageRack)) {
             logWarn("更新状态失败: {} 区域不允许状态 {}，保持原状态 {}",
                     zoneCode, newState.getDesc(), state.getDesc());
-            return;
+            return false;
         }
         logDebug("直接更新状态: {} → {}", state.getDesc(), newState.getDesc());
         this.lockedByTask = null;
         this.lockedAt = 0;
         this.preLockState = null;
         this.state = newState;
+        return true;
     }
 
     // ---------- 无主锁判定 ----------

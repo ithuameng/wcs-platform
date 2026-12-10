@@ -10,6 +10,10 @@ import java.util.Set;
  * 替代原先散落在各处的硬编码 String（"BUFFER"/"DOCK"/"STORAGE"），
  * 并将"该区域允许哪些位置状态"作为枚举属性内聚，实现 zone-aware 校验。
  *
+ * <p><b>本枚举的 allowedStates 是「出厂默认口径」</b>：运行期实际判定以数据库
+ * t_zone_type 配置为准（{@link Position#isStateAllowed} 配置优先、枚举兜底）。
+ * 例如把 STORAGE 行配成允许 HAS_RACK，即可让存储区落地空架，无需改代码。</p>
+ *
  * 区域语义差异：
  * ┌───────────────────────┬───────────────────────────────────────────┐
  * │ 区域                   │ 允许状态                                   │
@@ -19,8 +23,9 @@ import java.util.Set;
  * │ OUTBOUND_RACK_BUFFER   │ HAS_RACK / HAS_RACK_GOODS / LOCKED          │
  * │ DOCK                   │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ CONVEYOR               │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
- * │ STORAGE                │ FREE / HAS_RACK_GOODS / LOCKED            │
- * │                        │ （HAS_RACK 默认禁止；LIFO 链经显式开关放行） │
+ * │ STORAGE                │ FREE / HAS_RACK_GOODS / LOCKED（默认）    │
+ * │                        │ （HAS_RACK 默认禁止；可由 t_zone_type 配置 │
+ * │                        │   放开，或 LIFO 链经显式开关放行）          │
  * │ ABNORMAL_AREA          │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * └───────────────────────┴───────────────────────────────────────────┘
  */
@@ -45,10 +50,16 @@ public enum ZoneType {
             EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
                        PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
 
+    /**
+     * 存储区 — 默认禁止 HAS_RACK（存储区无纯空架概念）。
+     *
+     * <p>该「禁止」只是出厂默认值：若现场需要存储区落地空架，在区域管理页把本行
+     * 的 allowedStates 勾上「有空架无货」即可即时生效（数据库配置优先于本枚举）。
+     * LIFO 倒库链另有显式开关放行，不受本枚举约束。</p>
+     */
     STORAGE("STORAGE", "存储区",
             EnumSet.of(PositionState.FREE,
                        PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
-    // 注意：STORAGE 默认禁止 HAS_RACK；仅 LIFO 链通过 PositionState.isValidForZone 重载放行
 
     /**
      * 异常区 — 任务失败后无法退回原位的货物临时落点。

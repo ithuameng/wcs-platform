@@ -4,15 +4,19 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.warehouse.wcs.entity.LocationEntity;
 import com.warehouse.wcs.entity.TaskStepEntity;
+import com.warehouse.wcs.event.ZoneTypeConfigReloadedEvent;
 import com.warehouse.wcs.mapper.LocationMapper;
 import com.warehouse.wcs.mapper.TaskStepMapper;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.ZoneType;
+import com.warehouse.wcs.model.ZoneTypeConfig;
+import com.warehouse.wcs.service.config.ZoneTypeConfigService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import com.warehouse.wcs.spi.PositionRollback;
 import com.warehouse.wcs.spi.RackModeProvider;
@@ -55,6 +59,14 @@ public class PositionService implements PositionRollback {
      */
     @Autowired(required = false)
     private UnownedLockRegistry unownedLockRegistry;
+
+    /**
+     * 区域类型配置（可选注入）。用于给每个 Position 注入区域配置快照，
+     * 使 t_zone_type 的 allowedStates 改动即时生效（配置优先、枚举兜底）。
+     * 未装配（如单测直接 new）时静默降级为纯枚举口径。
+     */
+    @Autowired(required = false)
+    private ZoneTypeConfigService zoneTypeConfigService;
 
     public PositionService(LocationMapper locationMapper, TaskStepMapper taskStepMapper) {
         this.locationMapper = locationMapper;
@@ -119,6 +131,8 @@ public class PositionService implements PositionRollback {
 
                 Position pos = new Position(e.getLocationCode(), zoneCode, state, e.getAisleCode(), e.getRowNo(), e.getColumnNo(), e.getLayerNo(),
                         e.getLaneCode(), e.getStackCode(), e.getDepthIndex());
+                // 注入区域配置快照（配置优先于 ZoneType 枚举）
+                pos.applyZoneConfig(lookupZoneConfig(zoneCode));
 
                 // 加载托盘编码
                 if (e.getPalletCode() != null) {
@@ -152,9 +166,44 @@ public class PositionService implements PositionRollback {
         return Collections.unmodifiableMap(positionMap);
     }
 
+    /**
+     * 查询区域配置快照；未注入配置服务或编码为空时返回 null（判定回退枚举口径）。
+     */
+    private ZoneTypeConfig lookupZoneConfig(String zoneCode) {
+        return zoneTypeConfigService != null && zoneCode != null
+                ? zoneTypeConfigService.getByCode(zoneCode)
+                : null;
+    }
+
+    /**
+     * 刷新所有库位的区域配置快照。
+     *
+     * <p>使区域管理页对 allowedStates 的改动即时生效（配置优先于 {@link ZoneType} 枚举），
+     * 无需重启服务。</p>
+     */
+    public void refreshZoneConfigs() {
+        if (zoneTypeConfigService == null) {
+            return;
+        }
+        int count = 0;
+        for (Position pos : positionMap.values()) {
+            pos.applyZoneConfig(zoneTypeConfigService.getByCode(pos.getZoneCode()));
+            count++;
+        }
+        log.info("库位区域配置快照已刷新: {} 个库位", count);
+    }
+
+    /** 区域类型配置重新加载完成后，联动刷新库位配置快照 */
+    @EventListener
+    public void onZoneTypeConfigReloaded(ZoneTypeConfigReloadedEvent event) {
+        log.info("检测到区域类型配置变更（共 {} 个区域），刷新库位配置快照", event.getZoneCount());
+        refreshZoneConfigs();
+    }
+
     /** 添加新库位（内存 + 数据库） */
     public void addPosition(Position pos) {
         if (pos == null) return;
+        pos.applyZoneConfig(lookupZoneConfig(pos.getZoneCode()));
         positionMap.put(pos.getPositionCode(), pos);
 
         LocationEntity entity = new LocationEntity();
@@ -210,6 +259,7 @@ public class PositionService implements PositionRollback {
      */
     public void replacePosition(String code, Position newPos) {
         if (newPos == null) return;
+        newPos.applyZoneConfig(lookupZoneConfig(newPos.getZoneCode()));
         positionMap.put(code, newPos);
 
         LocationEntity entity = new LocationEntity();
@@ -705,18 +755,24 @@ public class PositionService implements PositionRollback {
         return ok;
     }
 
-    public void updateState(String code, PositionState newState) {
-        updateState(code, newState, false);
+    public boolean updateState(String code, PositionState newState) {
+        return updateState(code, newState, false);
     }
 
-    /** 直接更新状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
-    public void updateState(String code, PositionState newState, boolean allowLifoStorageRack) {
-        if (code == null || newState == null) return;
+    /**
+     * 直接更新状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。
+     *
+     * @return true=状态已更新并落库；false=库位不存在、状态为空或被区域闸门拒绝
+     */
+    public boolean updateState(String code, PositionState newState, boolean allowLifoStorageRack) {
+        if (code == null || newState == null) return false;
         Position pos = positionMap.get(code);
-        if (pos != null) {
-            pos.updateState(newState, allowLifoStorageRack);
+        if (pos == null) return false;
+        boolean updated = pos.updateState(newState, allowLifoStorageRack);
+        if (updated) {
             syncStateToDb(pos);
         }
+        return updated;
     }
 
     /** 更新库位区域类型（String 版本，支持自定义库区如 test2） */
@@ -725,14 +781,24 @@ public class PositionService implements PositionRollback {
         Position pos = positionMap.get(code);
         if (pos == null) return false;
         if (pos.getState() == PositionState.LOCKED) return false;
-        // 枚举存在且不允许当前状态时拒绝
-        ZoneType newZone = ZoneType.tryFromCode(newZoneCode);
-        if (newZone != null && !newZone.isValidState(pos.getState())) {
-            log.warn("更新区域失败: {} 新区域 {} 不允许当前状态 {}",
-                    code, newZoneCode, pos.getState().getDesc());
-            return false;
+        // 新区域能否承载当前状态：数据库配置优先，配置缺失时回退枚举
+        ZoneTypeConfig newConfig = lookupZoneConfig(newZoneCode);
+        if (newConfig != null) {
+            if (!newConfig.isValidState(pos.getState())) {
+                log.warn("更新区域失败: {} 新区域 {} 不允许当前状态 {}",
+                        code, newZoneCode, pos.getState().getDesc());
+                return false;
+            }
+        } else {
+            ZoneType newZone = ZoneType.tryFromCode(newZoneCode);
+            if (newZone != null && !newZone.isValidState(pos.getState())) {
+                log.warn("更新区域失败: {} 新区域 {} 不允许当前状态 {}",
+                        code, newZoneCode, pos.getState().getDesc());
+                return false;
+            }
         }
         pos.setZoneType(newZoneCode);
+        pos.applyZoneConfig(newConfig);
         syncStateToDb(pos);
         log.info("库位区域已更新: {} → {}", code, newZoneCode);
         return true;
@@ -744,13 +810,18 @@ public class PositionService implements PositionRollback {
         Position pos = positionMap.get(code);
         if (pos == null) return false;
         if (pos.getState() == PositionState.LOCKED) return false;
-        // 校验新区域是否允许当前状态
-        if (!newZone.isValidState(pos.getState())) {
+        // 新区域能否承载当前状态：数据库配置优先，配置缺失时回退枚举
+        ZoneTypeConfig newConfig = lookupZoneConfig(newZone.getCode());
+        boolean allowed = newConfig != null
+                ? newConfig.isValidState(pos.getState())
+                : newZone.isValidState(pos.getState());
+        if (!allowed) {
             log.warn("更新区域失败: {} 新区域 {} 不允许当前状态 {}",
                     code, newZone.getCode(), pos.getState().getDesc());
             return false;
         }
         pos.setZoneType(newZone);
+        pos.applyZoneConfig(newConfig);
         syncStateToDb(pos);
         log.info("库位区域已更新: {} → {}", code, newZone.getCode());
         return true;
@@ -867,7 +938,8 @@ public class PositionService implements PositionRollback {
         // 直接恢复会写入非法状态，故此处做合法性校验。
         PositionState restoreState = pos.getPreLockState();
         ZoneType zone = pos.getZoneType();
-        if (zone != null && restoreState != null && !zone.isValidState(restoreState)) {
+        // 可判定（有配置或有枚举）时才按区域闸门拒绝，保留既有"自定义库区跳过校验"的行为
+        if (restoreState != null && pos.isZoneCheckable() && !pos.isStateAllowed(restoreState)) {
             log.warn("强制解锁 {} 的锁前状态 {} 在当前库区 {} 不合法，按库区默认状态兜底",
                     code, restoreState.getDesc(), pos.getZoneCode());
             restoreState = null;
@@ -971,7 +1043,7 @@ public class PositionService implements PositionRollback {
         }
 
         PositionState target = resolveUnownedRecoverState(pos, zone);
-        if (target == null || !zone.isValidState(target)) {
+        if (target == null || !pos.isStateAllowed(target)) {
             return UnownedLockRecoverResult.skip(code, "无法确定合法的恢复状态");
         }
 
@@ -990,10 +1062,10 @@ public class PositionService implements PositionRollback {
     /** 推断无主锁应恢复到的目标状态（调用方仍需做区域合法性校验） */
     private PositionState resolveUnownedRecoverState(Position pos, ZoneType zone) {
         PositionState pre = pos.getPreLockState();
-        if (pre != null && zone.isValidState(pre)) {
+        if (pre != null && pos.isStateAllowed(pre)) {
             return pre;
         }
-        if (pos.getPalletCode() != null && zone.isValidState(PositionState.HAS_RACK_GOODS)) {
+        if (pos.getPalletCode() != null && pos.isStateAllowed(PositionState.HAS_RACK_GOODS)) {
             return PositionState.HAS_RACK_GOODS;
         }
         // 出库空架缓存区固定空架，不允许 FREE
@@ -1053,7 +1125,11 @@ public class PositionService implements PositionRollback {
             log.warn("绑定空架失败: 仓位 {} 当前状态={}, 期望=FREE", positionCode, pos.getState().getDesc());
             return null;
         }
-        pos.updateState(PositionState.HAS_RACK);
+        if (!pos.updateState(PositionState.HAS_RACK)) {
+            log.warn("绑定空架失败: 仓位 {} 所属区域 {} 不允许状态 HAS_RACK",
+                    positionCode, pos.getZoneCode());
+            return null;
+        }
         syncStateToDb(pos);
         log.info("空架绑定成功: {} FREE → HAS_RACK", positionCode);
         return pos;
@@ -1093,7 +1169,11 @@ public class PositionService implements PositionRollback {
             }
         }
 
-        pos.updateState(PositionState.HAS_RACK_GOODS);
+        if (!pos.updateState(PositionState.HAS_RACK_GOODS)) {
+            log.warn("绑定托盘失败: 仓位 {} 所属区域 {} 不允许状态 HAS_RACK_GOODS",
+                    positionCode, pos.getZoneCode());
+            return null;
+        }
         pos.setPalletCode(palletCode);
         syncStateToDb(pos);
         log.info("托盘绑定成功: {} {} → HAS_RACK_GOODS, pallet={}",
@@ -1124,7 +1204,11 @@ public class PositionService implements PositionRollback {
         }
 
         PositionState targetState = isNoRackMode() ? PositionState.FREE : PositionState.HAS_RACK;
-        pos.updateState(targetState);
+        if (!pos.updateState(targetState)) {
+            log.warn("解绑托盘失败: 仓位 {} 所属区域 {} 不允许状态 {}",
+                    positionCode, pos.getZoneCode(), targetState.getDesc());
+            return null;
+        }
         pos.setPalletCode(null);
         syncStateToDb(pos);
         log.info("托盘解绑成功: {} HAS_RACK_GOODS → {}, pallet={}",
@@ -1151,7 +1235,11 @@ public class PositionService implements PositionRollback {
             log.warn("解绑空架失败: 仓位 {} 当前状态={}, 期望=HAS_RACK", positionCode, pos.getState().getDesc());
             return null;
         }
-        pos.updateState(PositionState.FREE);
+        if (!pos.updateState(PositionState.FREE)) {
+            log.warn("解绑空架失败: 仓位 {} 所属区域 {} 不允许状态 FREE",
+                    positionCode, pos.getZoneCode());
+            return null;
+        }
         syncStateToDb(pos);
         log.info("空架解绑成功: {} HAS_RACK → FREE", positionCode);
         return pos;

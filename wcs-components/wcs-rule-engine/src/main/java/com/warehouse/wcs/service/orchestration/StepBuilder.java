@@ -238,8 +238,8 @@ public final class StepBuilder {
                                     int stepNo, String field, boolean allowLifoStorageRack) {
         if (state == null) return;
         Position pos = ps.getPosition(code);
-        if (pos != null && !PositionState.isValidForZone(
-                state, pos.getZoneType(), allowLifoStorageRack)) {
+        // 配置优先、枚举兜底（无法判定的自定义库区按保守口径拒绝）
+        if (pos != null && !pos.isStateAllowed(state, allowLifoStorageRack)) {
             throw new IllegalStateException(String.format(
                     "编排错误: %s(%s) 区域不允许 %s=%s (步骤 #%d)",
                     code, pos.getZoneCode(), field, state.getDesc(), stepNo));
