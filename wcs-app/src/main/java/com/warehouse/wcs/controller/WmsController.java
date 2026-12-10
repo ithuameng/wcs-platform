@@ -248,6 +248,51 @@ public class WmsController {
         return wmsTaskService.cancelTask(taskNo);
     }
 
+    // ==================== 库位占用查询（对账巡检用，只读） ====================
+
+    /**
+     * 按 LIFO 栈查询该栈全部库位的占用集合（B 方案：WMS 侧占用对账巡检的只读入口）。
+     *
+     * <p>用途：WMS 侧定期按 stackCode 拉取 WCS 的库位占用状态，与其自身台账（支架所在库位推算）
+     * 比对，发现账实不一致时告警。本接口不修改任何状态，也无需新增持久化。</p>
+     *
+     * <p>注意：WCS 仅在库位处于 {@code HAS_RACK_GOODS} 时记录 {@code palletCode}，空架
+     * {@code HAS_RACK} 不记录支架码——因此本接口可用于「占用与否」的对账，不能用于支架身份比对
+     * （身份级对账由任务终态的 locationChanges 清单保证）。</p>
+     *
+     * @param body 可选 {@code stackCode}：传入只返回该栈；不传返回所有 LIFO 栈（stack_code 非空的库位），
+     *             便于 WMS 一次拉全量做整体对账
+     * @return 库位列表：{code(外部码), state, palletCode, depthIndex, stackCode, zoneType}
+     */
+    @PostMapping("/positions/occupancy")
+    public Map<String, Object> positionOccupancy(@RequestBody(required = false) Map<String, String> body) {
+        String stackCode = body == null ? null : body.get("stackCode");
+        boolean stackFilter = stackCode != null && !stackCode.trim().isEmpty();
+        List<Map<String, Object>> positions = new ArrayList<>();
+        for (Position p : positionService.getAllPositions().values()) {
+            if (p.getStackCode() == null || p.getStackCode().isEmpty()) {
+                continue;
+            }
+            if (stackFilter && !stackCode.equals(p.getStackCode())) {
+                continue;
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("code", toExternal(p.getPositionCode()));
+            m.put("state", p.getState().name());
+            m.put("palletCode", p.getPalletCode());
+            m.put("depthIndex", p.getDepthIndex());
+            m.put("stackCode", p.getStackCode());
+            m.put("zoneType", p.getZoneType() != null ? p.getZoneType().name() : null);
+            positions.add(m);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("stackCode", stackFilter ? stackCode : null);
+        result.put("count", positions.size());
+        result.put("positions", positions);
+        return result;
+    }
+
     // ==================== 工具方法 ====================
 
     /** WMS 外部编码 → WCS 内部库位码（未配置映射时原样返回） */
