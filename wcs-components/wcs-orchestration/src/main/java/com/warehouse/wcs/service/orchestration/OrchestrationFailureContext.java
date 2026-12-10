@@ -16,8 +16,18 @@ import java.util.List;
 @Component
 public class OrchestrationFailureContext {
 
+    /**
+     * 结构化失败码：资源被其他在途任务锁定（源位/目标位/入库来源位 LOCKED）。
+     * <p>供上层（WMS 调用方）按码判定"暂时不可用、可稍后重试"，而非当成永久性失败。
+     * 该值需与 WES 侧常量保持一致。</p>
+     */
+    public static final int CODE_RESOURCE_LOCKED = 40901;
+
     /** 最近一次编排的失败原因（供外部查询） */
     private volatile List<String> lastFailureReasons = Collections.emptyList();
+
+    /** 最近一次编排失败的结构化码（无码为 null；非锁定类失败通常为 null） */
+    private volatile Integer lastFailureCode;
 
     /**
      * 最近一次出库编排是否因"自动分配出库缓存区/目标缓存区无位置可用"而失败。
@@ -26,18 +36,31 @@ public class OrchestrationFailureContext {
      */
     private volatile boolean lastOutboundTargetNoFree = false;
 
-    /** 写入失败原因列表（多策略失败时为多条） */
+    /** 写入失败原因列表（多策略失败时为多条），同时清空结构化码 */
     public void setFailureReasons(List<String> reasons) {
         this.lastFailureReasons = reasons != null ? reasons : Collections.emptyList();
+        this.lastFailureCode = null;
     }
 
-    /** 写入单条失败原因（最常见场景） */
+    /** 写入单条失败原因（最常见场景），同时清空结构化码 */
     public void setSingleFailureReason(String reason) {
         this.lastFailureReasons = Collections.singletonList(reason);
+        this.lastFailureCode = null;
+    }
+
+    /** 写入单条失败原因 + 结构化失败码（可据码自动重试的场景） */
+    public void setSingleFailure(String reason, Integer failureCode) {
+        this.lastFailureReasons = Collections.singletonList(reason);
+        this.lastFailureCode = failureCode;
     }
 
     public List<String> getLastFailureReasons() {
         return lastFailureReasons;
+    }
+
+    /** 最近一次编排失败的结构化码；无码返回 null */
+    public Integer getLastFailureCode() {
+        return lastFailureCode;
     }
 
     /** 获取最近一次编排的失败原因摘要文本（适合直接展示） */

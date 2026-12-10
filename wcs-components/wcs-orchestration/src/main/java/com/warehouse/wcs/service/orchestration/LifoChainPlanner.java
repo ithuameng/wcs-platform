@@ -80,6 +80,11 @@ public class LifoChainPlanner {
         return failureContext.getLastFailureSummary();
     }
 
+    /** 最近一次规划失败的结构化码（无码为 null；资源锁定类失败为 40901） */
+    public Integer getLastFailureCode() {
+        return failureContext.getLastFailureCode();
+    }
+
     /**
      * 出库：源栈位 → 发货位 / 目标位。
      * 若源位外侧存在遮挡，则生成 REHANDLE_OUT → TARGET_MOVE → REHANDLE_BACK。
@@ -92,7 +97,7 @@ public class LifoChainPlanner {
             return fail("出库源位为空（无货无架），无可出库内容: " + fromCode);
         }
         if (from.getState() == PositionState.LOCKED) {
-            return fail("出库源位被其他任务锁定: " + fromCode);
+            return failLocked("出库源位被其他任务锁定: " + fromCode);
         }
         if (toCode == null || toCode.isBlank()) {
             return fail("出库目标不能为空（发货位库位码或目标栈编码）");
@@ -194,7 +199,7 @@ public class LifoChainPlanner {
             return fail("移库源位为空（无货无架），无可移内容: " + fromCode);
         }
         if (from.getState() == PositionState.LOCKED) {
-            return fail("移库源位被其他任务锁定: " + fromCode);
+            return failLocked("移库源位被其他任务锁定: " + fromCode);
         }
         if (toStackCode == null || toStackCode.isBlank()) {
             return fail("移库目标栈不能为空");
@@ -277,7 +282,7 @@ public class LifoChainPlanner {
         }
         // 来源位被其他任务锁定：不可再从它取货（FREE 允许——支持"提前建单"，货物稍后到场）
         if (from.getState() == PositionState.LOCKED) {
-            return fail("入库来源位被其他任务锁定: " + fromCode);
+            return failLocked("入库来源位被其他任务锁定: " + fromCode);
         }
         if (toStackCode == null || toStackCode.isBlank()) {
             return fail("入库目标栈不能为空");
@@ -603,6 +608,16 @@ public class LifoChainPlanner {
     private TaskPlan fail(String reason) {
         log.warn("[LIFO规划] {}", reason);
         failureContext.setSingleFailureReason(reason);
+        return null;
+    }
+
+    /**
+     * 带结构化码的失败：资源被其他在途任务锁定（源位/目标位/入库来源位 LOCKED）。
+     * <p>这类失败是"暂时不可用"而非永久失败，WMS 侧可据码自动重试而非人工干预。</p>
+     */
+    private TaskPlan failLocked(String reason) {
+        log.warn("[LIFO规划] {}", reason);
+        failureContext.setSingleFailure(reason, OrchestrationFailureContext.CODE_RESOURCE_LOCKED);
         return null;
     }
 }

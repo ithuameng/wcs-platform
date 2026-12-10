@@ -4,6 +4,7 @@ import com.warehouse.wcs.constant.DirectionAisleSource;
 import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.constant.TaskDirection;
 import com.warehouse.wcs.constant.TaskSource;
+import com.warehouse.wcs.exception.ServiceException;
 import com.warehouse.wcs.model.PooledOrder;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
@@ -372,7 +373,10 @@ public class TaskCommandService {
         }
         TaskPlan plan = lifoChainPlanner.planByDirection(directionCode, taskNo, fromCode, toCode);
         if (plan == null) {
-            throw new RuntimeException("LIFO任务编排失败: " + lifoChainPlanner.getLastFailureSummary());
+            // 带结构化码抛出：资源被其他在途任务锁定时 code=40901（RESOURCE_LOCKED），
+            // 上层（WMS）可据码判定"暂时不可用、稍后自动重试"，非锁定类失败 code 为 null
+            throw new ServiceException("LIFO任务编排失败: " + lifoChainPlanner.getLastFailureSummary(),
+                lifoChainPlanner.getLastFailureCode());
         }
         plan.setSource(source);
         plan.setTaskType(directionCode);
