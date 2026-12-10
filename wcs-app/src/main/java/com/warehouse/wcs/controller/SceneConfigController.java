@@ -541,10 +541,13 @@ public class SceneConfigController {
         if (scene.getInboundTaskLabels() == null) {
             scene = scene.toBuilder().inboundTaskLabels(existing.getInboundTaskLabels()).build();
         }
-        if (scene.getEnabledDirections() == null || scene.getEnabledDirections().isEmpty()) {
+        // 空集合是「用户把任务开关 / 策略链全部关闭」的显式选择，必须落库；
+        // 只有完全未携带该字段（null）时才继承库中原值。若按「空即继承」处理，
+        // 用户清空开关保存后重新打开会全部复原。
+        if (scene.getEnabledDirections() == null) {
             scene = scene.toBuilder().enabledDirections(existing.getEnabledDirections()).build();
         }
-        if (scene.getStrategyChains() == null || scene.getStrategyChains().isEmpty()) {
+        if (scene.getStrategyChains() == null) {
             scene = scene.toBuilder().strategyChains(existing.getStrategyChains()).build();
         }
         return fillRequiredDefaults(scene);

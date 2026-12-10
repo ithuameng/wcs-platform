@@ -53,7 +53,13 @@ public final class DirectionRegistry {
     private DirectionRegistry() {
     }
 
-    /** 由 DB 字典整体替换内存快照；空表时保留内置兜底，避免数据库未升级时项目不可用 */
+    /**
+     * 由 DB 全量字典整体替换内存快照。
+     *
+     * <p>仅当表内一条记录都没有（数据库未升级 / 表不存在）时才保留内置兜底，避免旧库不可用。
+     * 注意：入参必须是「全量字典」——若传「已启用」子集，用户全部禁用时列表为空会被误判为空表，
+     * 快照拒绝清空，禁用操作被静默回滚。</p>
+     */
     public static synchronized void loadFromDatabase(List<DirectionEntity> entities) {
         if (entities == null || entities.isEmpty()) {
             log.warn("[方向注册表] t_direction 为空，保留内置方向兜底");

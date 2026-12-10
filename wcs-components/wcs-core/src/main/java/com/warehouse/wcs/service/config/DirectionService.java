@@ -39,9 +39,16 @@ public class DirectionService {
         return mapper.selectAllEnabled();
     }
 
-    /** 刷新 DirectionRegistry 内存快照（启动或字典变更后调用） */
+    /**
+     * 刷新 DirectionRegistry 内存快照（启动或字典变更后调用）。
+     *
+     * <p>必须传「全量字典」而非「已启用子集」：{@link DirectionRegistry#loadFromDatabase}
+     * 以「表内一条记录都没有」作为数据库未升级的判据并保留内置方向兜底。
+     * 若传启用子集，用户把方向全部禁用时列表为空 → 被误判成「表未升级」→ 注册表拒绝清空，
+     * 禁用操作被静默回滚（表现为最后禁用的那条方向仍然生效）。</p>
+     */
     public void reloadRegistry() {
-        DirectionRegistry.loadFromDatabase(listEnabled());
+        DirectionRegistry.loadFromDatabase(listAll());
     }
 
     public DirectionEntity save(DirectionEntity entity) {

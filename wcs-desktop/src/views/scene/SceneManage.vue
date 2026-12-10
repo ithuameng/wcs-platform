@@ -454,6 +454,23 @@ function paramsText(s: SceneConfig): string {
   return parts.join("  ");
 }
 
+/** 旧四列方向布尔字段 ↔ 方向编码（enabledDirections 缺失时的回退，与后端 SceneConfig 语义一致） */
+const LEGACY_DIR_FIELDS: Record<string, string> = {
+  INBOUND: "inboundEnabled",
+  OUTBOUND: "outboundEnabled",
+  MOVE: "moveEnabled",
+  REPLENISH: "replenishEnabled",
+};
+
+/** 场景实际启用的任务方向：优先 enabledDirections，为空时回退旧四列布尔 */
+function enabledDirsOf(s: SceneConfig): Direction[] {
+  const raw = s.enabledDirections;
+  const codes: string[] = Array.isArray(raw) && raw.length
+    ? raw
+    : Object.keys(LEGACY_DIR_FIELDS).filter((c) => !!(s as any)[LEGACY_DIR_FIELDS[c]]);
+  return directions.value.filter((d) => codes.includes(d.code));
+}
+
 // ==================== 新建场景 ====================
 
 function createBlankScene() {
@@ -1023,10 +1040,9 @@ onBeforeUnmount(() => {
               <div class="card-chips">
                 <span v-if="s.latentEnabled" class="chip chip-cap chip-latent"><Bot :size="11" /> 潜伏</span>
                 <span v-if="s.carryEnabled" class="chip chip-cap chip-carry"><Truck :size="11" /> 搬运</span>
-                <span v-if="s.inboundEnabled" class="chip chip-cap"><PackageOpen :size="11" /> 入库</span>
-                <span v-if="s.outboundEnabled" class="chip chip-cap"><PackageCheck :size="11" /> 出库</span>
-                <span v-if="s.moveEnabled" class="chip chip-cap"><ArrowLeftRight :size="11" /> 移库</span>
-                <span v-if="s.replenishEnabled" class="chip chip-cap"><RefreshCw :size="11" /> 补架</span>
+                <span v-for="d in enabledDirsOf(s)" :key="d.code" class="chip chip-cap">
+                  <component :is="BUILTIN_ICONS[d.code] || Workflow" :size="11" /> {{ d.displayName }}
+                </span>
               </div>
             </div>
 
@@ -1153,7 +1169,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="card sec">
               <div class="sec-head"><Activity :size="16" class="sec-ic" /> 任务开关</div>
-              <div class="cap-grid">
+              <div v-if="TASK_CARDS.length" class="cap-grid">
                 <div
                   v-for="c in TASK_CARDS"
                   :key="c.key"
@@ -1165,6 +1181,7 @@ onBeforeUnmount(() => {
               <component :is="c.icon" :size="18" class="cap-icon" /> {{ c.label }}
                 </div>
               </div>
+              <div v-else class="cap-empty">当前没有启用中的任务方向，请先到「任务方向 · 方向字典」页启用后再配置</div>
             </div>
           </div>
 
@@ -1530,10 +1547,12 @@ onBeforeUnmount(() => {
               <div class="sum-chips">
                 <span class="sum-chip" :class="form.latentEnabled ? 'on-blue' : ''">潜伏 AGV · {{ form.latentEnabled ? '启用' : '停用' }}</span>
                 <span class="sum-chip" :class="form.carryEnabled ? 'on-orange' : ''">搬运 AGV · {{ form.carryEnabled ? '启用' : '停用' }}</span>
-                <span class="sum-chip" :class="form.inboundEnabled ? 'on-green' : ''">入库 · {{ form.inboundEnabled ? '启用' : '停用' }}</span>
-                <span class="sum-chip" :class="form.outboundEnabled ? 'on-green' : ''">出库 · {{ form.outboundEnabled ? '启用' : '停用' }}</span>
-                <span class="sum-chip" :class="form.moveEnabled ? 'on-purple' : ''">移库 · {{ form.moveEnabled ? '启用' : '停用' }}</span>
-                <span class="sum-chip" :class="form.replenishEnabled ? 'on-pink' : ''">补空架 · {{ form.replenishEnabled ? '启用' : '停用' }}</span>
+                <span
+                  v-for="d in directions"
+                  :key="d.code"
+                  class="sum-chip"
+                  :class="form[`dir_${d.code}`] ? (BUILTIN_COLORS[d.code] || 'on-blue') : ''"
+                >{{ d.displayName }} · {{ form[`dir_${d.code}`] ? '启用' : '停用' }}</span>
               </div>
             </div>
 
@@ -1923,6 +1942,10 @@ textarea.input { resize: vertical; font-family: inherit; }
 
 .cap-grid { display: flex; gap: 10px; flex-wrap: wrap; }
 .cap-grid.inline { align-self: flex-end; margin-bottom: -2px; }
+.cap-empty {
+  font-size: 12.5px; color: var(--text-muted); line-height: 1.6;
+  padding: 8px 12px; border: 1px dashed var(--border); border-radius: var(--radius);
+}
 .cap-card {
   display: inline-flex; align-items: center; gap: 7px;
   padding: 7px 13px; border-radius: var(--radius);

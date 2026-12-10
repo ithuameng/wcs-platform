@@ -355,6 +355,7 @@ public class TaskCommandService {
      */
     public Map<String, Object> processLifoChain(String directionCode, String taskNo,
                                                 String fromCode, String toCode, TaskSource source) {
+        checkDirectionAllowedByScene(directionCode);
         if (lifoChainPlanner == null) {
             throw new RuntimeException("LIFO 规划器未装配（当前部署未启用地堆库区能力）: " + directionCode);
         }
@@ -813,6 +814,37 @@ public class TaskCommandService {
         }
         // 与 SceneRouter.isNoRackMode() 语义一致：isNoDock() || isNoRackMode() → 无空架 → 禁止腾位
         return !activeScene.isNoDock() && !activeScene.isNoRackMode();
+    }
+
+    /**
+     * 场景「任务开关」校验：当前激活场景明确禁用了该方向时抛 IllegalStateException。
+     *
+     * <p>方向开关的常规校验点在 {@code StrategyChainPlanner.buildPlanByDirection}
+     * （调 SceneRouter.checkDirectionAllowed），但 LIFO 倒库链等直连入口
+     * 不走通用编排器，不会经过该处，必须在入口显式校验，否则场景配置里
+     * 关掉该方向后仍能建单。</p>
+     *
+     * <p>与 SceneRouter.checkDirectionAllowed 的差异：仅当场景的 enabledDirections
+     * <b>非空且不含该方向</b>时才拒绝。空列表/NULL 视为"未配置方向开关"（老场景、
+     * 未经过新前端保存的场景），此时保持原有可用性——否则 LIFO 这类不在旧四列兜底
+     * 枚举内的方向会被整体误禁。无激活场景或宿主未实现 SceneConfigProvider 时同样不拦截。</p>
+     */
+    private void checkDirectionAllowedByScene(String directionCode) {
+        if (sceneConfigProvider == null || StringUtils.isBlank(directionCode)) {
+            return;
+        }
+        SceneConfig activeScene = sceneConfigProvider.getActiveScene();
+        if (activeScene == null) {
+            return;
+        }
+        List<String> enabled = activeScene.getEnabledDirections();
+        if (enabled == null || enabled.isEmpty()) {
+            return;
+        }
+        if (!activeScene.isDirectionEnabled(directionCode)) {
+            throw new IllegalStateException("当前场景 '" + activeScene.getSceneName()
+                    + "' 不允许任务方向 " + directionCode);
+        }
     }
 
     private void submitFirstStep(TaskPlan plan, String taskType, String taskNo) {
