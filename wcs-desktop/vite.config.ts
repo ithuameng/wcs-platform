@@ -14,6 +14,8 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 5177,
+    // 启动 dev server 后自动打开默认浏览器（已启动中的服务不受影响，仅启动时触发）
+    open: true,
     proxy: {
       "/api": {
         target: "http://localhost:8888",
