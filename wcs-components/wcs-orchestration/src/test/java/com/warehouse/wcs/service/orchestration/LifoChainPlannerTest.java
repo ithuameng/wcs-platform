@@ -203,8 +203,8 @@ class LifoChainPlannerTest {
     }
 
     @Test
-    @DisplayName("出库目标传栈编码：选目标栈最外 FREE 空位")
-    void outboundToStackPicksOutermostFree() {
+    @DisplayName("出库目标传栈编码：选目标栈「先里后外」压实后的第一个 FREE 空位")
+    void outboundToStackPicksInnermostFree() {
         addStackPosition("S5-A", "L01", "L05-S01", 1, PositionState.HAS_RACK_GOODS);
         addDock("TP-1", "L01", 2);
         // 目标发货栈：depth1~3 已堆放，4~5 空
@@ -219,8 +219,8 @@ class LifoChainPlannerTest {
         assertThat(plan).isNotNull();
         assertThat(plan.getAllSteps()).hasSize(1);
         assertThat(plan.getAllSteps().get(0).getStepRole()).isEqualTo("TARGET_MOVE");
-        // 最外 FREE 空位（depth5），不遮挡已有支架、不被后续堆放埋住
-        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("SHIP-E");
+        // 先里后外：紧贴现占用位的最里 FREE（depth4），不在栈内留不可达空洞
+        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("SHIP-D");
     }
 
     @Test
@@ -674,7 +674,7 @@ class LifoChainPlannerTest {
     }
 
     @Test
-    @DisplayName("出库落到 OUTBOUND_BUFFER 栈：按栈内最外 FREE 空位选择落点")
+    @DisplayName("出库落到 OUTBOUND_BUFFER 栈：按栈内「先里后外」FREE 空位选择落点")
     void outboundTargetsOutboundBufferStack() {
         addStackPosition("S1-D01", "STORAGE", "L01", "L01-S01", 1, PositionState.HAS_RACK_GOODS);
         addStackPosition("SHIP-A", "OUTBOUND_BUFFER", "L01", 1, "F1-L01-S05", 1, PositionState.FREE);
@@ -684,8 +684,9 @@ class LifoChainPlannerTest {
 
         assertThat(plan).isNotNull();
         assertThat(plan.getAllSteps()).hasSize(1);
-        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("SHIP-B");
-        assertThat(plan.getToCode()).isEqualTo("SHIP-B");
+        // 先里后外：优先占最里 FREE（depth1）
+        assertThat(plan.getAllSteps().get(0).getToPosition()).isEqualTo("SHIP-A");
+        assertThat(plan.getToCode()).isEqualTo("SHIP-A");
     }
 
     @Test

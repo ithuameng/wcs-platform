@@ -499,8 +499,10 @@ public class LifoChainPlanner {
      * 出库目标解析（发货位同为地堆堆放时支持栈编码）：
      * <ul>
      *   <li>{@code toCode} 是已存在的库位码 → 精确落点原样使用（保持既有语义）；</li>
-     *   <li>否则视为目标栈编码 → 选栈内最外 FREE 且未锁定的空位。
-     *       最外空位永远可达，不遮挡栈内已有支架，也不会被后续堆放埋住。</li>
+     *   <li>否则视为目标栈编码 → 选栈内「先里后外」压实后的第一个 FREE 空位
+     *       （与入库/移库 {@link #pickNextFreeDepth} 同口径）。
+     *       先里后外可避免在栈内留下不可达的空洞：若先占最外，栈内更里层的空位会被
+     *       本次落架挡死，后续既无法放入也无法取出。</li>
      * </ul>
      *
      * @param fromStackCode 源位所属栈（目标不允许与源同栈，同栈移动是移库语义）
@@ -510,12 +512,7 @@ public class LifoChainPlanner {
         if (positionService.getPosition(toCode) != null) {
             return toCode;
         }
-        Position slot = positionsInStack(toCode).stream()
-                .filter(p -> p.getState() == PositionState.FREE)
-                .filter(p -> p.getLockedByTask() == null)
-                .filter(p -> !p.hasBusinessLock())
-                .max(Comparator.comparing(Position::getDepthIndex))
-                .orElse(null);
+        Position slot = pickNextFreeDepth(toCode, null);
         if (slot == null) {
             fail("出库目标栈不存在或无可用空位: " + toCode);
             return null;
