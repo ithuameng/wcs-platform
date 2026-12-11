@@ -235,6 +235,18 @@ public class WmsTaskService {
         return taskCommandService.processLifoChain(directionCode, taskNo, fromCode, toCode, source);
     }
 
+    /**
+     * 批量 LIFO 建单：同源栈多个源位合并为一条任务链（WCS 自动一轮解阻）。
+     *
+     * @param directionCode LIFO_OUTBOUND / LIFO_INBOUND
+     * @param fromCodes     同源栈源位列表（内部码）
+     * @param toCodes       目标（出库取首个共用；入库长度 1 广播或与 fromCodes 一一对应）
+     */
+    public Map<String, Object> processLifoBatch(String directionCode, String taskNo,
+                                                java.util.List<String> fromCodes, java.util.List<String> toCodes) {
+        return taskCommandService.processLifoChainBatch(directionCode, taskNo, fromCodes, toCodes, TaskSource.WMS);
+    }
+
     // ================= 任务取消 =================
 
     public Map<String, Object> cancelTask(String taskNo) {

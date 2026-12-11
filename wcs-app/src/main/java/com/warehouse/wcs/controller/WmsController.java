@@ -227,6 +227,50 @@ public class WmsController {
     }
 
     /**
+     * LIFO 批量出库：同源栈多个目标位一次解阻（遮挡位只倒出 / 回迁各一次）。
+     *
+     * <pre>
+     * { "taskNo": "...", "fromCodes": ["栈位1","栈位2",...], "toStackCode": "发货位栈编码" }
+     * { "taskNo": "...", "fromCodes": ["栈位1","栈位2",...], "toCode": "精确发货位" }
+     * </pre>
+     *
+     * <p>与单源位 {@code /tasks/lifo/outbound} 的区别：逐支架建单时同栈遮挡位会被每个目标各倒出
+     * 一次，本接口只做一轮解阻。响应携带 chainNo / totalSteps / sourceCount。</p>
+     */
+    @PostMapping("/tasks/lifo/outbound/batch")
+    public Map<String, Object> lifoOutboundBatch(@RequestBody Map<String, Object> body) {
+        String taskNo = requireBatch(body, "taskNo");
+        List<String> fromCodes = toInternalList(body.get("fromCodes"));
+        Object toObj = body.get("toCode") != null ? body.get("toCode") : body.get("toStackCode");
+        String toCode = toInternal(String.valueOf(toObj));
+        return externalize(wmsTaskService.processLifoBatch("LIFO_OUTBOUND", taskNo, fromCodes,
+                Collections.singletonList(toCode)));
+    }
+
+    /**
+     * LIFO 批量入库：同源栈多个来源位一次解阻。
+     *
+     * <pre>
+     * { "taskNo": "...", "fromCodes": ["来源位1","来源位2",...], "toStackCodes": ["目标栈1","目标栈2"] }
+     * { "taskNo": "...", "fromCodes": ["来源位1","来源位2",...], "toStackCode": "统一目标栈" }
+     * </pre>
+     */
+    @PostMapping("/tasks/lifo/inbound/batch")
+    public Map<String, Object> lifoInboundBatch(@RequestBody Map<String, Object> body) {
+        String taskNo = requireBatch(body, "taskNo");
+        List<String> fromCodes = toInternalList(body.get("fromCodes"));
+        List<String> toStackCodes = new ArrayList<>();
+        if (body.get("toStackCodes") != null) {
+            for (String raw : rawStringList(body.get("toStackCodes"))) {
+                toStackCodes.add(toInternal(raw));
+            }
+        } else {
+            toStackCodes.add(toInternal(requireBatch(body, "toStackCode")));
+        }
+        return externalize(wmsTaskService.processLifoBatch("LIFO_INBOUND", taskNo, fromCodes, toStackCodes));
+    }
+
+    /**
      * 点对点指定车任务：指定某台 AGV 从 A 搬运到 B（任意区域，单步直达）。
      *
      * <pre>
@@ -362,5 +406,47 @@ public class WmsController {
         if (val == null || val.isEmpty())
             throw new IllegalArgumentException("缺少必要字段: " + key);
         return val;
+    }
+
+    /** 批量接口用：请求体为 Map&lt;String,Object&gt; 时的必填校验 */
+    private static String requireBatch(Map<String, Object> body, String key) {
+        Object val = body.get(key);
+        if (val == null || String.valueOf(val).isEmpty())
+            throw new IllegalArgumentException("缺少必要字段: " + key);
+        return String.valueOf(val);
+    }
+
+    /** 把请求体里的字符串数组转成 List（兼容 String / List 两种写法） */
+    private static List<String> rawStringList(Object raw) {
+        List<String> list = new ArrayList<>();
+        if (raw == null) {
+            return list;
+        }
+        if (raw instanceof Collection) {
+            for (Object item : (Collection<?>) raw) {
+                if (item != null && !String.valueOf(item).trim().isEmpty()) {
+                    list.add(String.valueOf(item).trim());
+                }
+            }
+        } else {
+            String s = String.valueOf(raw).trim();
+            if (!s.isEmpty()) {
+                list.add(s);
+            }
+        }
+        return list;
+    }
+
+    /** 批量接口用：外部库位码数组 → 内部码数组（空列表直接报错，避免下游空指针） */
+    private List<String> toInternalList(Object raw) {
+        List<String> rawList = rawStringList(raw);
+        if (rawList.isEmpty()) {
+            throw new IllegalArgumentException("缺少必要字段: fromCodes（非空数组）");
+        }
+        List<String> list = new ArrayList<>(rawList.size());
+        for (String code : rawList) {
+            list.add(toInternal(code));
+        }
+        return list;
     }
 }

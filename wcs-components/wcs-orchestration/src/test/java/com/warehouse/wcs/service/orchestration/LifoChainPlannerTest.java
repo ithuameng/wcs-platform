@@ -747,4 +747,126 @@ class LifoChainPlannerTest {
         assertThat(steps.get(2).getToPosition()).isEqualTo("M-D1");
         assertThat(steps.get(2).getAfterToState()).isEqualTo(PositionState.HAS_RACK);
     }
+
+    // ==================== 批量规划（同源栈一次解阻） ====================
+
+    @Test
+    @DisplayName("批量出库：同源栈两目标位，遮挡位只倒出/回迁各一次（N+2 步而非 2N+2）")
+    void outboundBatchSingleDrain() {
+        // 源栈 L20-S01：d1,d2 为目标，d3 有货但不在本次目标内（外侧遮挡）
+        addStackPosition("B-D1", "STORAGE", "L20", "L20-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("B-D2", "STORAGE", "L20", "L20-S01", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("B-D3", "STORAGE", "L20", "L20-S01", 3, PositionState.HAS_RACK_GOODS);
+        addDock("B-TP1", "L20", 2);
+        // 发货位栈：给两个空位
+        addStackPosition("B-OUT1", "OUTBOUND_BUFFER", "L20", "L20-SHIP", 1, PositionState.FREE);
+        addStackPosition("B-OUT2", "OUTBOUND_BUFFER", "L20", "L20-SHIP", 2, PositionState.FREE);
+
+        TaskPlan plan = planner.planOutboundBatch("TB1", List.of("B-D2", "B-D1"), List.of("L20-SHIP"));
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        // 遮挡位 1 个（B-D3）+ 目标 2 个 = 倒出1 + 搬运2 + 回迁1 = 4 步
+        assertThat(steps).hasSize(4);
+        assertThat(steps).extracting(TaskStep::getStepRole)
+                .containsExactly("REHANDLE_OUT", "TARGET_MOVE", "TARGET_MOVE", "REHANDLE_BACK");
+        assertThat(steps.get(0).getFromPosition()).isEqualTo("B-D3");
+        // 目标外→内：先 D2 再 D1
+        assertThat(steps.get(1).getFromPosition()).isEqualTo("B-D2");
+        assertThat(steps.get(2).getFromPosition()).isEqualTo("B-D1");
+    }
+
+    @Test
+    @DisplayName("批量出库：逐支架建单的对照——两次单源规划合计步数明显多于批量")
+    void outboundBatchFewerStepsThanPerRack() {
+        addStackPosition("C-D1", "STORAGE", "L21", "L21-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("C-D2", "STORAGE", "L21", "L21-S01", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("C-D3", "STORAGE", "L21", "L21-S01", 3, PositionState.HAS_RACK_GOODS);
+        addDock("C-TP1", "L21", 2);
+        addDock("C-TP2", "L21", 2);
+        addShip("C-SHIP", "L21");
+        // 发货位栈（批量目标按栈编码解析需要有对应栈位的库位）
+        addStackPosition("C-OUT1", "OUTBOUND_BUFFER", "L21", "L21-SHIP", 1, PositionState.FREE);
+        addStackPosition("C-OUT2", "OUTBOUND_BUFFER", "L21", "L21-SHIP", 2, PositionState.FREE);
+
+        // 单源位分别规划：D2 先（D3 挡）3 步；再 D1（D2 挡）5 步 → 合计 8 步
+        TaskPlan single1 = planner.planOutbound("TC-s1", "C-D2", "C-SHIP");
+        TaskPlan single2 = planner.planOutbound("TC-s2", "C-D1", "C-SHIP");
+        assertThat(single1).isNotNull();
+        assertThat(single2).isNotNull();
+        int perRackTotal = single1.getAllSteps().size() + single2.getAllSteps().size();
+
+        // 批量：一次解阻（D3 遮挡）→ 2 目标 → 1 回迁 = 4 步
+        TaskPlan batch = planner.planOutboundBatch("TC-b", List.of("C-D2", "C-D1"), List.of("L21-SHIP"));
+        assertThat(batch).isNotNull();
+        assertThat(batch.getAllSteps()).hasSize(4);
+        assertThat(perRackTotal).isGreaterThan(batch.getAllSteps().size());
+    }
+
+    @Test
+    @DisplayName("批量出库：不同源栈拒绝")
+    void outboundBatchRejectsMixedStacks() {
+        addStackPosition("D1-A", "STORAGE", "L22", "L22-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("D1-B", "STORAGE", "L22", "L22-S02", 1, PositionState.HAS_RACK_GOODS);
+        addShip("D1-SHIP", "L22");
+
+        TaskPlan plan = planner.planOutboundBatch("TD1", List.of("D1-A", "D1-B"), List.of("L22-SHIP"));
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("同源栈");
+    }
+
+    @Test
+    @DisplayName("批量出库：目标栈空位不足拒绝")
+    void outboundBatchFailsWhenTargetShort() {
+        addStackPosition("E-D1", "STORAGE", "L23", "L23-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("E-D2", "STORAGE", "L23", "L23-S01", 2, PositionState.HAS_RACK_GOODS);
+        // 目标栈仅 1 个空位，却要出 2 个
+        addStackPosition("E-OUT1", "OUTBOUND_BUFFER", "L23", "L23-SHIP", 1, PositionState.FREE);
+
+        TaskPlan plan = planner.planOutboundBatch("TE1", List.of("E-D2", "E-D1"), List.of("L23-SHIP"));
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("可用空位不足");
+    }
+
+    @Test
+    @DisplayName("批量入库：同来源栈两支架，统一目标栈各自落位，遮挡位只搬一轮")
+    void inboundBatchSingleDrain() {
+        // 来源栈（一层收货位栈）d1,d2 待上架，d3 遮挡未在本次内
+        addStackPosition("I-D1", "INBOUND_BUFFER", "L24", 1, "L24-R01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("I-D2", "INBOUND_BUFFER", "L24", 1, "L24-R01", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("I-D3", "INBOUND_BUFFER", "L24", 1, "L24-R01", 3, PositionState.HAS_RACK_GOODS);
+        addDock("I-TP1", "L24", 1);
+        // 目标存储栈：3 个空位
+        addStackPosition("I-S1", "STORAGE", "L24", "L24-S01", 1, PositionState.FREE);
+        addStackPosition("I-S2", "STORAGE", "L24", "L24-S01", 2, PositionState.FREE);
+        addStackPosition("I-S3", "STORAGE", "L24", "L24-S01", 3, PositionState.FREE);
+
+        TaskPlan plan = planner.planInboundBatch("TI1", List.of("I-D1", "I-D2"), List.of("L24-S01"));
+
+        assertThat(plan).isNotNull();
+        List<TaskStep> steps = plan.getAllSteps();
+        // 遮挡 1（I-D3）+ 2 目标 = 倒出1 + INBOUND×2 + 回迁1 = 4 步
+        assertThat(steps).hasSize(4);
+        assertThat(steps).extracting(TaskStep::getStepRole)
+                .containsExactly("REHANDLE_OUT", "INBOUND", "INBOUND", "REHANDLE_BACK");
+        // 两个 INBOUND 落到同一目标栈的不同（由里向外）库位
+        assertThat(steps.get(1).getToPosition()).isEqualTo("I-S1");
+        assertThat(steps.get(2).getToPosition()).isEqualTo("I-S2");
+    }
+
+    @Test
+    @DisplayName("批量入库：目标栈数量既非 1 也非来源数时拒绝")
+    void inboundBatchRejectsMismatchedTargets() {
+        addStackPosition("J-D1", "INBOUND_BUFFER", "L25", 1, "L25-R01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("J-D2", "INBOUND_BUFFER", "L25", 1, "L25-R01", 2, PositionState.HAS_RACK_GOODS);
+        addStackPosition("J-S1", "STORAGE", "L25", "L25-S01", 1, PositionState.FREE);
+
+        TaskPlan plan = planner.planInboundBatch("TJ1", List.of("J-D1", "J-D2"),
+                List.of("L25-S01", "L25-S02", "L25-S03"));
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("目标栈数量不匹配");
+    }
 }
