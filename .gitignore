@@ -96,7 +96,7 @@ yarn.lock
 # 诊断工具运行时产物与 Python 缓存
 __pycache__/
 *.pyc
-/tools/diagnose/reports/
+/tools/
 
 ######################################################################
 # wcs-desktop Electron 桌面打包产物
