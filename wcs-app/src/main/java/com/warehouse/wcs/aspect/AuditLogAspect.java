@@ -46,7 +46,6 @@ public class AuditLogAspect {
     /** Controller 类名 → 中文模块名（未映射的用原名） */
     private static final Map<String, String> MODULE_NAMES = Map.ofEntries(
             Map.entry("Auth", "系统登录"),
-            Map.entry("RegisterCode", "注册码管理"),
             Map.entry("Exception", "异常中心"),
             Map.entry("Dashboard", "监控看板"),
             Map.entry("OpsTask", "任务操作"),
@@ -240,7 +239,7 @@ public class AuditLogAspect {
     private String maskSensitive(String json) {
         if (json == null) return null;
         return json.replaceAll(
-                "(?i)(\"(?:password|oldPassword|newPassword|confirmPassword|registerCode|callbackToken)\"\\s*:\\s*\")[^\"]*(\")",
+                "(?i)(\"(?:password|oldPassword|newPassword|confirmPassword|callbackToken)\"\\s*:\\s*\")[^\"]*(\")",
                 "$1******$2");
     }
 

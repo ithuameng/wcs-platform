@@ -46,7 +46,7 @@ import {
   FileSearch,
   KeyRound,
   LogOut,
-  Ticket,
+  UserPlus,
   Loader2,
   Wrench,
   Server,
@@ -55,7 +55,7 @@ import {
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
 import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
-import RegisterCodeDialog from "@/components/RegisterCodeDialog.vue";
+import CreateUserDialog from "@/components/CreateUserDialog.vue";
 import Modal from "@/components/Modal.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
@@ -409,7 +409,7 @@ async function loadCurrentUser() {
 watch(loggedIn, (v) => {
   userMenuOpen.value = false;
   pwdDialogOpen.value = false;
-  regCodeDialogOpen.value = false;
+  createUserDialogOpen.value = false;
   if (v) {
     loadCurrentUser();
   } else {
@@ -430,13 +430,13 @@ function handleLogout() {
   loggedIn.value = false;
 }
 
-// ===== 注册码弹窗（仅 admin 可见，后端二次校验） =====
-const regCodeDialogOpen = ref(false);
+// ===== 创建账号弹窗（仅 admin 可见，后端二次校验） =====
+const createUserDialogOpen = ref(false);
 const isAdmin = computed(() => (currentUser.value?.username || "").toLowerCase() === "admin");
 
-function openRegCodeDialog() {
+function openCreateUserDialog() {
   userMenuOpen.value = false;
-  regCodeDialogOpen.value = true;
+  createUserDialogOpen.value = true;
 }
 
 // ===== 修改密码弹窗 =====
@@ -1079,9 +1079,9 @@ onUnmounted(() => {
                 <span>{{ currentUser?.username || "" }}</span>
               </div>
             </div>
-            <button v-if="isAdmin" class="user-menu-item" @click="openRegCodeDialog">
-              <Ticket :size="14" />
-              <span>注册码</span>
+            <button v-if="isAdmin" class="user-menu-item" @click="openCreateUserDialog">
+              <UserPlus :size="14" />
+              <span>创建账号</span>
             </button>
             <button class="user-menu-item" @click="openPwdDialog">
               <KeyRound :size="14" />
@@ -1218,8 +1218,8 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 注册码弹框（仅 admin） -->
-    <RegisterCodeDialog v-model:open="regCodeDialogOpen" />
+    <!-- 创建账号弹框（仅 admin） -->
+    <CreateUserDialog v-model:open="createUserDialogOpen" />
 
     <!-- 修改密码弹框 -->
     <Modal v-model:open="pwdDialogOpen" :width="380">

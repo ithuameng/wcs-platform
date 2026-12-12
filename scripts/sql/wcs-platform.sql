@@ -145,9 +145,7 @@ CREATE TABLE `t_audit_log`  (
 -- ----------------------------
 INSERT INTO `t_audit_log` VALUES (1, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"xucong\",\"password\":\"******\"}]', '{\"success\":false,\"message\":\"用户名或密码错误\"}', 0, '用户名或密码错误', '0:0:0:0:0:0:0:1', 16, '2026-11-25 08:45:55');
 INSERT INTO `t_audit_log` VALUES (2, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/login', '[{\"username\":\"admin\",\"password\":\"******\"}]', '{\"data\":{\"displayName\":\"系统管理员\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6Iuezu-e7n-euoeeQhuWRmCIsImV4cCI6MTc5NTU3NDc2MywidXNlcm5hbWUiOiJhZG1pbiJ9.cOsbAOui_pe4jBV41VLN8CvVfLQY9BfZr-HMJFoLjOc\",\"username\":\"admin\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 70, '2026-11-25 08:46:03');
-INSERT INTO `t_audit_log` VALUES (3, 'admin', '注册码管理', 'CREATE', 'POST', '/api/auth/register-codes', '[{\"ttlMinutes\":1440}]', '{\"data\":{\"code\":\"QGFWXWW8\",\"status\":\"UNUSED\",\"expireAt\":1795653967120,\"createBy\":\"admin\",\"createTime\":1795567567120},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 6, '2026-11-25 08:46:07');
 INSERT INTO `t_audit_log` VALUES (4, 'admin', '系统登录', 'CREATE', 'POST', '/api/auth/logout', NULL, '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 0, '2026-11-25 08:46:10');
-INSERT INTO `t_audit_log` VALUES (5, 'system', '系统登录', 'CREATE', 'POST', '/api/auth/register', '[{\"username\":\"xucong\",\"displayName\":\"徐聪\",\"password\":\"******\",\"registerCode\":\"******\"}]', '{\"data\":{\"displayName\":\"徐聪\",\"token\":\"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkaXNwbGF5TmFtZSI6IuW-kOiBqiIsImV4cCI6MTc5NTU3NDc4MSwidXNlcm5hbWUiOiJ4dWNvbmcifQ.7fSgRrpylJ_YKoIpy0eLJJl0x3QLdMO6QcvYJZwNBqg\",\"username\":\"xucong\"},\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 81, '2026-11-25 08:46:22');
 INSERT INTO `t_audit_log` VALUES (6, 'xucong', 'PLC 调试', 'CREATE', 'POST', '/api/plc/device/save', '[{\"deviceCode\":\"SIM-PLC-01\",\"deviceName\":\"仿真PLC-信号源\",\"ip\":\"127.0.0.1\",\"port\":19000,\"rack\":0,\"slot\":1,\"plcType\":\"S7-1200\",\"protocol\":\"S7\",\"modbusUnitId\":1,\"connectTimeout\":3000,\"receiveTimeout\":3000,\"productCode\":\"\",\"enabled\":true,\"remark\":\"S0-S4 验证用虚拟设备（VirtualDeviceBootstrapper 自动起仿真服务器）\"}]', '{\"success\":true,\"data\":{\"id\":1,\"deviceCode\":\"SIM-PLC-01\",\"deviceName\":\"仿真PLC-信号源\",\"productCode\":\"\",\"ip\":\"127.0.0.1\",\"port\":19000,\"rack\":0,\"slot\":1,\"plcType\":\"S7-1200\",\"protocol\":\"S7\",\"modbusUnitId\":1,\"connectTimeout\":3000,\"receiveTimeout\":3000,\"enabled\":true,\"connected\":true,\"remark\":\"S0-S4 验证用虚拟设备（VirtualDeviceBootstrapper 自动起仿真服务器）\"}}', 1, NULL, '0:0:0:0:0:0:0:1', 9, '2026-11-25 08:46:33');
 INSERT INTO `t_audit_log` VALUES (7, 'xucong', 'Direction', 'CREATE', 'POST', '/api/directions/toggle/{id}', '[1,false]', '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 13, '2026-11-25 08:54:31');
 INSERT INTO `t_audit_log` VALUES (8, 'xucong', 'Direction', 'CREATE', 'POST', '/api/directions/toggle/{id}', '[1,true]', '{\"success\":true}', 1, NULL, '0:0:0:0:0:0:0:1', 5, '2026-11-25 08:54:31');
@@ -1868,30 +1866,6 @@ CREATE TABLE `t_rcs_vehicle_class`  (
 -- ----------------------------
 INSERT INTO `t_rcs_vehicle_class` VALUES (1, 'LATENT', '潜伏车', '2', 1, NULL, NULL, '原 yml rcs.vehicle-classes.LATENT 迁移', 0, NULL, NULL, '2026-11-26 11:12:50', '2026-11-26 11:12:50');
 INSERT INTO `t_rcs_vehicle_class` VALUES (2, 'CARRY', '搬运车', '1', 1, NULL, NULL, '原 yml rcs.vehicle-classes.CARRY 迁移', 1, NULL, NULL, '2026-11-26 11:12:50', '2026-11-26 11:12:50');
-
--- ----------------------------
--- Table structure for t_register_code
--- ----------------------------
-DROP TABLE IF EXISTS `t_register_code`;
-CREATE TABLE `t_register_code`  (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `code` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '注册码（唯一）',
-  `expire_at` datetime(0) NOT NULL COMMENT '过期时间',
-  `used_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '使用者用户名（NULL=未使用）',
-  `used_at` datetime(0) NULL DEFAULT NULL COMMENT '使用时间（NULL=未使用）',
-  `create_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
-  `update_time` datetime(0) NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
-  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '创建人',
-  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL COMMENT '更新人',
-  PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `uk_code`(`code`) USING BTREE,
-  INDEX `idx_expire_at`(`expire_at`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_general_ci COMMENT = '注册码表（一次性、限时，仅 admin 生成）' ROW_FORMAT = Dynamic;
-
--- ----------------------------
--- Records of t_register_code
--- ----------------------------
-INSERT INTO `t_register_code` VALUES (1, 'QGFWXWW8', '2026-11-26 08:46:07', 'xucong', '2026-11-25 08:46:22', '2026-11-25 08:46:07', '2026-11-25 08:46:21', 'admin', 'admin');
 
 -- ----------------------------
 -- Table structure for t_scene_config

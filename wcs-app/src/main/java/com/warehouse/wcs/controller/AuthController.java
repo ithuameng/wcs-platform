@@ -2,7 +2,6 @@ package com.warehouse.wcs.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.warehouse.wcs.auth.JwtUtils;
-import com.warehouse.wcs.auth.RegisterCodeService;
 import com.warehouse.wcs.entity.SysUserEntity;
 import com.warehouse.wcs.mapper.SysUserMapper;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,15 +24,17 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 public class AuthController {
 
+    /** 唯一可创建账号的账号 */
+    private static final String ADMIN_USERNAME = "admin";
+    /** 管理员创建账号时的固定初始密码 */
+    private static final String DEFAULT_INITIAL_PASSWORD = "123123";
+
     private final SysUserMapper userMapper;
     private final JwtUtils jwtUtils;
-    private final RegisterCodeService registerCodeService;
 
-    public AuthController(SysUserMapper userMapper, JwtUtils jwtUtils,
-                          RegisterCodeService registerCodeService) {
+    public AuthController(SysUserMapper userMapper, JwtUtils jwtUtils) {
         this.userMapper = userMapper;
         this.jwtUtils = jwtUtils;
-        this.registerCodeService = registerCodeService;
     }
 
     /** 登录：校验用户名密码（BCrypt），签发 JWT */
@@ -66,38 +67,28 @@ public class AuthController {
         return success(data);
     }
 
-    /** 注册：用户名唯一性 + 格式校验 → BCrypt 入库 → 直接签发 token（注册即登录） */
-    @PostMapping("/register")
-    public Map<String, Object> register(@RequestBody Map<String, String> body) {
-        String username = body.get("username");
-        String displayName = body.get("displayName");
-        String password = body.get("password");
-        String confirmPassword = body.get("confirmPassword");
-
-        // 注册码仅做非空校验，有效性（存在/未使用/未过期）在事务内校验，避免未持码者探测用户名
-        String regCode = body.get("registerCode");
-        if (regCode == null || regCode.isBlank()) {
-            return fail("请输入注册码");
+    /** 创建账号（仅 admin）：用户名唯一性 + 格式校验 → 固定初始密码 BCrypt 入库 */
+    @PostMapping("/users")
+    public Map<String, Object> createUser(@RequestBody Map<String, String> body) {
+        String denied = requireAdmin();
+        if (denied != null) {
+            return fail(denied);
         }
 
-        if (username == null || username.isBlank() || password == null || password.isBlank()) {
-            return fail("用户名和密码不能为空");
+        String username = body.get("username");
+        String displayName = body.get("displayName");
+        if (username == null || username.isBlank()) {
+            return fail("用户名不能为空");
         }
         username = username.trim();
         if (username.length() < 3 || username.length() > 32
                 || !username.matches("^[a-zA-Z0-9_]+$")) {
             return fail("用户名需为 3~32 位字母、数字或下划线");
         }
-        if (password.length() < 6 || password.length() > 32) {
-            return fail("密码长度需为 6~32 位");
-        }
-        if (confirmPassword != null && !password.equals(confirmPassword)) {
-            return fail("两次输入的密码不一致");
-        }
         if (displayName != null) {
             displayName = displayName.trim();
             if (displayName.length() > 32) {
-                return fail("显示名不能超过 32 位");
+                return fail("昵称不能超过 32 位");
             }
         }
 
@@ -108,23 +99,20 @@ public class AuthController {
 
         SysUserEntity user = new SysUserEntity();
         user.setUsername(username);
-        user.setPassword(cn.hutool.crypto.digest.BCrypt.hashpw(password));
+        user.setPassword(cn.hutool.crypto.digest.BCrypt.hashpw(DEFAULT_INITIAL_PASSWORD));
         user.setDisplayName(displayName == null || displayName.isBlank() ? username : displayName);
         user.setEnabled(true);
         try {
-            // 消费注册码 + 创建用户在同一事务：注册码已被使用/过期在这里报错；用户重名时整体回滚，注册码不被浪费
-            registerCodeService.register(regCode.trim(), user);
-        } catch (IllegalStateException e) {
-            return fail(e.getMessage());
+            userMapper.insert(user);
         } catch (org.springframework.dao.DuplicateKeyException e) {
-            // 并发注册同名时由唯一索引 uk_username 兜底
+            // 并发创建同名时由唯一索引 uk_username 兜底
             return fail("用户名已被占用");
         }
 
         Map<String, Object> data = new HashMap<>();
-        data.put("token", jwtUtils.createToken(user.getUsername(), user.getDisplayName()));
         data.put("username", user.getUsername());
         data.put("displayName", user.getDisplayName());
+        data.put("defaultPassword", DEFAULT_INITIAL_PASSWORD);
         return success(data);
     }
 
@@ -183,6 +171,20 @@ public class AuthController {
         Map<String, Object> data = new HashMap<>();
         data.put("token", jwtUtils.createToken(user.getUsername(), user.getDisplayName()));
         return success(data);
+    }
+
+    /** 当前操作者必须是启用状态的 admin；实时查库，admin 被禁用后立即失效 */
+    private String requireAdmin() {
+        String username = com.warehouse.wcs.context.UserContext.get();
+        SysUserEntity user = userMapper.selectOne(new LambdaQueryWrapper<SysUserEntity>()
+                .eq(SysUserEntity::getUsername, username));
+        if (user == null || Boolean.FALSE.equals(user.getEnabled())) {
+            return "当前账号不可用，请重新登录";
+        }
+        if (!ADMIN_USERNAME.equalsIgnoreCase(user.getUsername())) {
+            return "仅 admin 账号可创建账号";
+        }
+        return null;
     }
 
     private Map<String, Object> success(Object data) {
