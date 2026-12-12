@@ -1,0 +1,2 @@
+com.warehouse.wcs.kernel.jdbc.autoconfigure.WcsJdbcAdapterAutoConfiguration
+com.warehouse.wcs.callback.ReliableCallbackAutoConfiguration

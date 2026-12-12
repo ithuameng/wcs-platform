@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+                             https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.warehouse</groupId>
+        <artifactId>wcs-platform</artifactId>
+        <version>3.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>wcs-second-host</artifactId>
+    <packaging>jar</packaging>
+    <name>WCS Second Host Example</name>
+    <description>第二个宿主接入示例：不同基础包、不引入 wcs-app 与 JDBC 适配层，自行提供端口实现</description>
+
+    <dependencies>
+        <!-- 只依赖内核 Starter，并排除默认 JDBC 适配层，改由宿主自己提供端口实现 -->
+        <dependency>
+            <groupId>com.warehouse</groupId>
+            <artifactId>wcs-kernel-spring-boot-starter</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.warehouse</groupId>
+                    <artifactId>wcs-kernel-jdbc</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+    </dependencies>
+</project>

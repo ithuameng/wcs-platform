@@ -1,6 +1,6 @@
 package com.warehouse.wcs.plc.entity;
 
-import com.warehouse.wcs.entity.BaseEntity;
+import com.warehouse.wcs.plc.entity.BaseEntity;
 
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;

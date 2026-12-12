@@ -3,6 +3,7 @@ package com.warehouse.wcs.controller;
 import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.entity.DirectionEntity;
 import com.warehouse.wcs.service.config.DirectionService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
@@ -15,6 +16,9 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/directions")
 public class DirectionController {
+    @Autowired
+    private DirectionRegistry directionRegistry;
+
 
     private final DirectionService directionService;
 
@@ -34,7 +38,7 @@ public class DirectionController {
     public Map<String, Object> active() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
-        result.put("data", DirectionRegistry.all());
+        result.put("data", directionRegistry.all());
         return result;
     }
 

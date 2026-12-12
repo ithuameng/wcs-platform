@@ -4,6 +4,7 @@ import cn.hutool.json.JSONObject;
 import com.warehouse.wcs.entity.OrchestrationGraphEntity;
 import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.TaskStep;
+import com.warehouse.wcs.service.orchestration.StepBuilder;
 import com.warehouse.wcs.service.orchestration.graph.CompileOutcome;
 import com.warehouse.wcs.service.orchestration.graph.ElGraphCodec;
 import com.warehouse.wcs.service.orchestration.graph.OrchestrationGraphService;
@@ -14,6 +15,7 @@ import com.warehouse.wcs.service.task.step.StepKindRegistry;
 import com.warehouse.wcs.service.task.step.StepOps;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -35,6 +37,9 @@ import java.util.Set;
 @RestController
 @RequestMapping("/api/orchestration/graph")
 public class OrchestrationGraphController {
+    @Autowired
+    private StepBuilder stepBuilder = StepBuilder.defaults();
+
 
     private static final Logger log = LoggerFactory.getLogger(OrchestrationGraphController.class);
 
@@ -165,7 +170,7 @@ public class OrchestrationGraphController {
         try {
             // 编译校验会内联展开 SUB_CHAIN 子流程：按策略名/图编码解析启用中的图，与运行期同一解析口径
             CompileOutcome outcome = PlanGraphCompiler.compile(graph, "PREVIEW", null,
-                    Collections.emptyMap(), PositionSearch.preview(), graphService::resolveEnabledDefinition);
+                    Collections.emptyMap(), PositionSearch.preview(), graphService::resolveEnabledDefinition, stepBuilder);
 
             List<Map<String, Object>> diagnostics = new ArrayList<>();
             for (String error : outcome.getErrors()) {

@@ -33,20 +33,37 @@
         <mysql.version>8.0.33</mysql.version>
     </properties>
 
-    <!-- 子模块：wcs-module（业务领域内核 9 模块聚合） + wcs-plc-starter（PLC接入框架） + wcs-app（业务应用） -->
+    <!-- 子模块：wcs-kernel（内核分层） + wcs-sse（可选推送） + wcs-plc-starter（可选设备接入） + wcs-app（参考应用） -->
     <modules>
-        <module>wcs-components</module>
+        <module>wcs-kernel</module>
+        <module>wcs-sse</module>
         <module>wcs-plc-starter</module>
         <module>wcs-app</module>
+        <module>wcs-second-host</module>
     </modules>
 
     <!-- 统一依赖版本，子模块按需声明（不带版本号） -->
     <dependencyManagement>
         <dependencies>
-            <!-- 内部模块 -->
+            <!-- 内部模块：内核四层 + 可选组件 -->
             <dependency>
                 <groupId>com.warehouse</groupId>
-                <artifactId>wcs-core</artifactId>
+                <artifactId>wcs-kernel-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-kernel-jdbc</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-kernel-domain</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-kernel-spring-boot-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -57,36 +74,6 @@
             <dependency>
                 <groupId>com.warehouse</groupId>
                 <artifactId>wcs-plc-starter</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.warehouse</groupId>
-                <artifactId>wcs-reliable-callback</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.warehouse</groupId>
-                <artifactId>wcs-robot-task-queue</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.warehouse</groupId>
-                <artifactId>wcs-accumulation-pool</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.warehouse</groupId>
-                <artifactId>wcs-resource-lock</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.warehouse</groupId>
-                <artifactId>wcs-rule-engine</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.warehouse</groupId>
-                <artifactId>wcs-orchestration</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

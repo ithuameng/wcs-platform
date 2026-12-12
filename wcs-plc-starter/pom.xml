@@ -19,7 +19,7 @@
     <dependencies>
         <dependency>
             <groupId>com.warehouse</groupId>
-            <artifactId>wcs-core</artifactId>
+            <artifactId>wcs-kernel-api</artifactId>
         </dependency>
         <!-- 通用 SSE 服务端推送框架（RFID 监控实时数据推送等场景） -->
         <dependency>

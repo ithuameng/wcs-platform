@@ -1,10 +1,9 @@
 package com.warehouse.wcs.service.wms;
 
-import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.constant.TaskSource;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.task.TaskCommandService;
-import com.warehouse.wcs.service.task.TaskCreateService;
+import com.warehouse.wcs.service.task.TaskEntryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -12,11 +11,10 @@ import org.springframework.stereotype.Service;
 import java.util.Map;
 
 /**
- * WMS 任务服务（宿主薄壳）。
+ * WMS 任务服务（宿主兼容薄壳）。
  *
- * <p>业务编排/取消/腾位逻辑已下沉至框架模块 wcs-accumulation-pool 的
- * {@link TaskCommandService}（由 wcs-orchestration 自动配置扫描注册），
- * 本类仅保留方法签名委托，保证 Controller 调用方零改动。</p>
+ * <p>方向自动判定与 LIFO 路由已下沉 {@link TaskEntryService}，业务编排/取消/腾位逻辑在
+ * {@link TaskCommandService}；本类仅保留方法签名委托，保证 Controller 调用方零改动。</p>
  */
 @Service
 public class WmsTaskService {
@@ -24,19 +22,15 @@ public class WmsTaskService {
     private static final Logger log = LoggerFactory.getLogger(WmsTaskService.class);
 
     /** 默认优先级（数值越小越优先），与 TaskCommandService 默认一致 */
-    private static final int DEFAULT_PRIORITY = 99;
+    private static final int DEFAULT_PRIORITY = TaskCommandService.DEFAULT_PRIORITY;
 
     private final TaskCommandService taskCommandService;
-    private final WmsTaskTypeResolver taskTypeResolver;
-    private final TaskCreateService taskCreateService;
+    private final TaskEntryService taskEntryService;
 
-    public WmsTaskService(TaskCommandService taskCommandService,
-                          WmsTaskTypeResolver taskTypeResolver,
-                          TaskCreateService taskCreateService) {
+    public WmsTaskService(TaskCommandService taskCommandService, TaskEntryService taskEntryService) {
         this.taskCommandService = taskCommandService;
-        this.taskTypeResolver = taskTypeResolver;
-        this.taskCreateService = taskCreateService;
-        log.debug("[WMS-Task] 薄壳初始化，建单统一委托 TaskCreateService");
+        this.taskEntryService = taskEntryService;
+        log.debug("[WMS-Task] 薄壳初始化，建单统一委托 TaskEntryService");
     }
 
     // ================= 任务接收 =================
@@ -61,17 +55,7 @@ public class WmsTaskService {
      * 统一任务入口（指定优先级）：蓄单池启用时按 priority 参与池内排序。
      */
     public Map<String, Object> processTask(String taskNo, String fromCode, String toCode, Integer maxHeight, int priority) {
-        WmsTaskTypeResolver.Resolution resolution = taskTypeResolver.resolve(fromCode, toCode);
-        if (!resolution.isAllowed()) {
-            log.warn("[WMS-统一入口] 流向校验拒绝: taskNo={}, reason={}", taskNo, resolution.getReason());
-            throw new IllegalArgumentException("流向校验失败: " + resolution.getReason());
-        }
-        log.info("[WMS-统一入口] 判定为{} taskNo={}, from={}, to={}, maxHeight={}, priority={}",
-                DirectionRegistry.get(resolution.getDirectionCode()) != null
-                        ? DirectionRegistry.get(resolution.getDirectionCode()).getDisplayName()
-                        : resolution.getDirectionCode(),
-                taskNo, fromCode, toCode, maxHeight, priority);
-        return processDirectionTask(resolution.getDirectionCode(), taskNo, fromCode, toCode, maxHeight, priority, TaskSource.WMS);
+        return taskEntryService.resolveAndCreate(taskNo, fromCode, toCode, maxHeight, priority, TaskSource.WMS);
     }
 
     /**
@@ -86,12 +70,7 @@ public class WmsTaskService {
 
     public Map<String, Object> processDirectionTask(String directionCode, String taskNo, String fromCode,
                                                     String toCode, Integer maxHeight, int priority, TaskSource source) {
-        // LIFO 倒库链方向：不走通用编排器/蓄单池，直连 LifoChainPlanner（toCode 语义见 processLifoTask）
-        if (directionCode != null && directionCode.trim().toUpperCase(java.util.Locale.ROOT)
-                .startsWith("LIFO_")) {
-            return processLifoTask(directionCode, taskNo, fromCode, toCode, source);
-        }
-        return taskCreateService.create(directionCode, taskNo, fromCode, toCode,
+        return taskEntryService.createByDirection(directionCode, taskNo, fromCode, toCode,
                 maxHeight, priority, source, false);
     }
 

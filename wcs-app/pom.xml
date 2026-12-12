@@ -14,40 +14,17 @@
     <artifactId>wcs-app</artifactId>
     <packaging>jar</packaging>
     <name>WCS Application</name>
-    <description>WCS 业务应用：任务编排、蓄单池、AGV 队列、WMS/RCS 适配，组装 wcs-core 与 wcs-plc-starter</description>
+    <description>WCS 参考应用：Controller / WMS·RCS 适配 / 仿真 / 审计，组装 WCS 内核与可选 PLC starter</description>
 
     <dependencies>
+        <!-- 内核统一入口：API + JDBC 适配 + 领域实现 -->
         <dependency>
             <groupId>com.warehouse</groupId>
-            <artifactId>wcs-core</artifactId>
+            <artifactId>wcs-kernel-spring-boot-starter</artifactId>
         </dependency>
         <dependency>
             <groupId>com.warehouse</groupId>
             <artifactId>wcs-plc-starter</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.warehouse</groupId>
-            <artifactId>wcs-reliable-callback</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.warehouse</groupId>
-            <artifactId>wcs-robot-task-queue</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.warehouse</groupId>
-            <artifactId>wcs-accumulation-pool</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.warehouse</groupId>
-            <artifactId>wcs-resource-lock</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.warehouse</groupId>
-            <artifactId>wcs-rule-engine</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.warehouse</groupId>
-            <artifactId>wcs-orchestration</artifactId>
         </dependency>
         <!-- SSE 服务端推送：异常/告警生命周期实时推送顶栏铃铛（自动装配，引入即用） -->
         <dependency>

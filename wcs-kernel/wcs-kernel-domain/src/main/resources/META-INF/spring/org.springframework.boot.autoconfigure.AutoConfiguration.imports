@@ -1,0 +1,5 @@
+com.warehouse.wcs.service.orchestration.OrchestrationAutoConfiguration
+com.warehouse.wcs.service.orchestration.RuleEngineAutoConfiguration
+com.warehouse.wcs.service.position.ResourceLockAutoConfiguration
+com.warehouse.wcs.queue.RobotTaskQueueAutoConfiguration
+com.warehouse.wcs.service.pool.AccumulationPoolAutoConfiguration

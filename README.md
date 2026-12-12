@@ -231,19 +231,19 @@
 
 ```text
 wcs-platform
-├── wcs-components/
-│   ├── wcs-core              # 领域模型 / 枚举 / SPI / 异常单 / 重试策略 / 方向注册表
-│   ├── wcs-rule-engine       # 场景路由 + 策略链工厂 + 策略/步骤元数据 + 设备搬运规格
-│   ├── wcs-orchestration     # 任务编排器 + 步骤执行框架 + 多段引擎 + 看门狗 + 补偿 + 门禁
-│   ├── wcs-robot-task-queue  # 多品类车队队列 / 品类注册表 / 派车模式
-│   ├── wcs-accumulation-pool # 蓄单池 / 巷道并发编排 / 任务指令服务（含 LIFO 建单）
-│   ├── wcs-resource-lock     # 库位 CAS 锁 / 业务锁 / 无主锁自愈 / 库区类型 / 库位管理
-│   ├── wcs-reliable-callback # WMS 回调可靠投递（落表 + 退避重试）
-│   └── wcs-sse               # 通用 SSE 推送框架
-├── wcs-plc-starter/          # 可选 PLC starter：S7/Modbus / 轮询 / 规则引擎 / 虚拟 PLC
-├── wcs-app/                  # 组合根：Controller / WMS·RCS 适配 / 仿真驱动 / 审计与日志
-└── wcs-desktop/              # 控制台（Vue 3 + Vite + TS + ECharts + Three.js）
+├── wcs-kernel/                          # WCS 内核分层
+│   ├── wcs-kernel-api                   # 模型 / 枚举 / SPI / 事件（无 MyBatis、无 Web）
+│   ├── wcs-kernel-jdbc                  # 实体 / Mapper / MySQL 序列（可替换适配层）
+│   ├── wcs-kernel-domain                # 编排 / 规则 / 锁 / 队列 / 蓄单池 / 可靠回调
+│   └── wcs-kernel-spring-boot-starter   # @EnableWcs 统一启用入口
+├── wcs-sse/                             # 可选 SSE 推送框架
+├── wcs-plc-starter/                     # 可选 PLC starter：S7/Modbus / 轮询 / 规则引擎 / 虚拟 PLC
+├── wcs-app/                             # 参考实现：Controller / WMS·RCS 适配 / 仿真 / 审计
+├── wcs-second-host/                     # 第二宿主接入示例（不同基础包、不带 JDBC 适配层、自定义端口/SPI）
+└── wcs-desktop/                         # 控制台（Vue 3 + Vite + TS + ECharts + Three.js）
 ```
+
+内核边界：API 层提供 `PositionPort`、`DirectionDefinition` 等端口/SPI；Domain 不再依赖实体/Mapper/JDBC，任务统一入口（`TaskEntryService`）、方向判定、LIFO 路由与运营建单规则（`OpsTaskRouter`）均由 Domain 提供；`wcs-plc-starter` 仅依赖 API；`wcs-app` 是参考实现而非内核组成部分，其 WMS/运营入口只做 HTTP 适配与异常降级。第二宿主示例见 `wcs-second-host`，SPI 兼容与版本策略见 `wcs-kernel/README.md`。
 
 ---
 
@@ -251,7 +251,7 @@ wcs-platform
 
 - **后端**：Java 17 · Spring Boot 3.5 · MyBatis-Plus · MySQL 8 · Hutool · s7connector / iot-communication
 - **前端**：Vue 3 · Vite 5 · TypeScript · ECharts · Three.js
-- **部署形态**：单体后端（组件可拆）+ 静态前端 + MySQL；PLC 能力通过可选 starter 装配
+- **部署形态**：内核四层 + 可选 SSE/PLC starter + 参考应用 + 静态前端 + MySQL；其他 WCS 可只引用内核层开发
 
 ---
 

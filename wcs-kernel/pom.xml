@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.warehouse</groupId>
+        <artifactId>wcs-platform</artifactId>
+        <version>3.0.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>wcs-kernel-bom</artifactId>
+    <packaging>pom</packaging>
+    <name>WCS Kernel BOM</name>
+    <description>WCS 内核聚合层：领域 API、JDBC 适配、领域实现与 Spring Boot Starter</description>
+
+    <modules>
+        <module>wcs-kernel-api</module>
+        <module>wcs-kernel-jdbc</module>
+        <module>wcs-kernel-domain</module>
+        <module>wcs-kernel-spring-boot-starter</module>
+    </modules>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-kernel-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-kernel-jdbc</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-kernel-domain</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.warehouse</groupId>
+                <artifactId>wcs-kernel-spring-boot-starter</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+</project>
