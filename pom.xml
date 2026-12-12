@@ -39,7 +39,6 @@
         <module>wcs-sse</module>
         <module>wcs-plc-starter</module>
         <module>wcs-app</module>
-        <module>wcs-second-host</module>
     </modules>
 
     <!-- 统一依赖版本，子模块按需声明（不带版本号） -->
