@@ -18,7 +18,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 启动方式：
  *   mvn spring-boot:run
  *   或
- *   java -jar agv-wcs-3.0.0.jar
+ *   java -jar agv-wcs.jar
  */
 @SpringBootApplication
 @MapperScan("com.warehouse.wcs.mapper")
@@ -32,7 +32,7 @@ public class WcsApplication {
         // 启动 Spring Boot REST API，配合 wcs-desktop 前端
         SpringApplication.run(WcsApplication.class, args);
         log.info("============================================");
-        log.info("  AGV WCS 调度系统 v3.0 (Spring Boot)");
+        log.info("  WCS 任务编排系统 (Spring Boot)");
         log.info("  后端 API: http://localhost:8888");
         log.info("  前端界面: cd wcs-desktop && npm run dev");
         log.info("  Actuator: http://localhost:8888/actuator");

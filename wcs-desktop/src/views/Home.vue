@@ -110,16 +110,15 @@ function scrollToFeatures() {
 
 <template>
   <div class="home">
-    <!-- 背景层：网格 + 光晕 + 编排折线 -->
+    <!-- 背景层：细网格 + 任务编排折线（与登录页同源） -->
     <div class="bg" aria-hidden="true">
       <span class="bg-grid"></span>
-      <span class="glow glow-a"></span>
-      <span class="glow glow-b"></span>
       <svg class="bg-route" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid slice">
-        <path class="route-dim" d="M -40 210 H 300 V 120 H 720 V 250 H 1240" />
-        <path class="route-main" d="M -40 560 H 260 V 360 H 640 V 520 H 1240" />
-        <circle class="route-node" cx="260" cy="360" r="4.5" />
-        <circle class="route-node" cx="640" cy="520" r="4.5" />
+        <path class="route-dim" d="M -60 300 H 320" />
+        <path class="route-main" d="M -60 560 H 320 V 300 H 700 V 470 H 1260" />
+        <circle class="route-node" cx="320" cy="300" r="4.5" />
+        <circle class="route-node" cx="320" cy="560" r="4.5" />
+        <circle class="route-node" cx="700" cy="470" r="4.5" />
       </svg>
     </div>
 
@@ -146,7 +145,6 @@ function scrollToFeatures() {
       <!-- ===== Hero ===== -->
       <section class="hero">
         <div class="hero-copy">
-          <span class="eyebrow"><span class="eyebrow-dot"></span> WCS KERNEL · V3.0</span>
           <h1 class="hero-title">
             让仓储任务编排<br />
             <span class="accent">可视、可控、可信赖</span>
@@ -222,7 +220,7 @@ function scrollToFeatures() {
       <section class="bottom-cta">
         <div>
           <h2>准备好进入控制台了吗？</h2>
-          <p>使用管理员账号登录，开始编排今天的仓库任务。</p>
+          <p>使用账号登录，开始编排今天的仓库任务。</p>
         </div>
         <button class="cta-primary" @click="emit('enter')">
           立即登录 <ArrowRight :size="16" class="cta-arrow" />
@@ -230,7 +228,7 @@ function scrollToFeatures() {
       </section>
     </main>
 
-    <footer class="foot">Copyright © {{ year }} 智能仓储控制系统 · WCS Platform</footer>
+    <footer class="foot">Copyright © {{ year }} 智能仓储控制系统</footer>
   </div>
 </template>
 
@@ -256,30 +254,11 @@ function scrollToFeatures() {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.09) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.09) 1px, transparent 1px);
-  background-size: 46px 46px;
-  -webkit-mask-image: radial-gradient(95% 80% at 55% 20%, #000 0%, transparent 80%);
-  mask-image: radial-gradient(95% 80% at 55% 20%, #000 0%, transparent 80%);
-}
-.glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-}
-.glow-a {
-  width: 540px;
-  height: 540px;
-  top: -200px;
-  right: -60px;
-  background: rgba(94, 106, 210, 0.17);
-}
-.glow-b {
-  width: 460px;
-  height: 460px;
-  top: 320px;
-  left: -200px;
-  background: rgba(249, 115, 22, 0.07);
+    linear-gradient(to right, rgba(31, 32, 36, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(31, 32, 36, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(88% 78% at 50% 42%, #000 0%, transparent 84%);
+  mask-image: radial-gradient(88% 78% at 50% 42%, #000 0%, transparent 84%);
 }
 .bg-route {
   position: absolute;
@@ -289,37 +268,35 @@ function scrollToFeatures() {
 }
 .route-main {
   fill: none;
-  stroke: rgba(94, 106, 210, 0.15);
+  stroke: rgba(94, 106, 210, 0.16);
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
   stroke-dasharray: 6 8;
-  animation: route-flow 30s linear infinite;
+  animation: route-flow 26s linear infinite;
 }
 .route-dim {
   fill: none;
-  stroke: rgba(94, 106, 210, 0.07);
+  stroke: rgba(94, 106, 210, 0.08);
   stroke-width: 2;
   stroke-linecap: round;
-}
-.route-node {
-  fill: none;
-  stroke: rgba(94, 106, 210, 0.28);
-  stroke-width: 2;
 }
 @keyframes route-flow {
   to { stroke-dashoffset: -280; }
 }
+.route-node {
+  fill: none;
+  stroke: rgba(94, 106, 210, 0.32);
+  stroke-width: 2;
+}
 [data-theme="dark"] .bg-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
 }
-[data-theme="dark"] .glow-a { background: rgba(94, 106, 210, 0.14); }
-[data-theme="dark"] .glow-b { background: rgba(249, 115, 22, 0.06); }
-[data-theme="dark"] .route-main { stroke: rgba(142, 147, 230, 0.18); }
-[data-theme="dark"] .route-dim { stroke: rgba(142, 147, 230, 0.09); }
-[data-theme="dark"] .route-node { stroke: rgba(142, 147, 230, 0.3); }
+[data-theme="dark"] .route-main { stroke: rgba(142, 147, 230, 0.2); }
+[data-theme="dark"] .route-dim { stroke: rgba(142, 147, 230, 0.1); }
+[data-theme="dark"] .route-node { stroke: rgba(142, 147, 230, 0.34); }
 
 /* ===== 顶部导航 ===== */
 .nav {
@@ -417,27 +394,6 @@ function scrollToFeatures() {
   grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
   gap: clamp(32px, 5vw, 72px);
   align-items: center;
-}
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 10px;
-  border: 1px solid var(--primary-soft);
-  border-radius: 999px;
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-}
-.eyebrow-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--primary);
-  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 .hero-title {
   margin: 20px 0 18px;
@@ -814,10 +770,10 @@ function scrollToFeatures() {
   position: relative;
   z-index: 1;
   flex-shrink: 0;
-  padding: 0 20px 20px;
+  padding: 0 20px 26px;
   text-align: center;
-  font-size: 11px;
-  letter-spacing: 0.04em;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
   color: var(--text-muted);
 }
 

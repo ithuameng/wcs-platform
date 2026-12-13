@@ -92,13 +92,11 @@ async function submit() {
       </svg>
     </div>
 
-    <!-- 品牌标识：左上角 -->
+    <!-- 品牌标识：左上角（与门户首页同源） -->
     <header class="brand-head">
-      <span class="brand-logo"><WcsLogo :size="44" /></span>
-      <span class="brand-id">
-        <strong>智能仓储控制系统</strong>
-        <em>Intelligent Warehouse Control System</em>
-      </span>
+      <span class="brand-logo"><WcsLogo :size="30" /></span>
+      <strong class="brand-name">智能仓储控制系统</strong>
+      <span class="brand-tag">WCS</span>
     </header>
 
     <!-- 内容层：居中单列 -->
@@ -242,7 +240,7 @@ async function submit() {
   transform-origin: center center;
 }
 
-/* 品牌标识：固定左上角，不参与居中列布局 */
+/* 品牌标识：固定左上角，不参与居中列布局（样式与门户首页一致） */
 .brand-head {
   position: absolute;
   top: 34px;
@@ -250,33 +248,29 @@ async function submit() {
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 11px;
 }
 .brand-logo {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  border-radius: 13px;
-  box-shadow: 0 10px 26px rgba(30, 41, 59, 0.22);
+  filter: drop-shadow(0 6px 14px rgba(30, 41, 59, 0.18));
 }
-.brand-id {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.brand-id strong {
-  font-size: 15px;
+.brand-name {
+  font-size: 14px;
   font-weight: 650;
-  letter-spacing: 1.6px;
+  letter-spacing: 1px;
   color: var(--text);
 }
-.brand-id em {
-  font-style: normal;
-  font-size: 10.5px;
-  letter-spacing: 1.2px;
+.brand-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   color: var(--text-muted);
-  white-space: nowrap;
 }
 
 /* ============ 玻璃卡片 ============ */
