@@ -2,8 +2,6 @@ package com.warehouse.wcs.model;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.EnumSet;
@@ -27,8 +25,10 @@ import java.util.Set;
  * 下发失败常伴随 RCS 短暂不可用，立刻重试只会连续撞同一个墙；
  * 按 {@code base × multiplier^(n-1)} 退避（默认 30s → 60s → 120s，封顶 5min），
  * 给对端留出恢复窗口，同时不让任务无限期挂着。
+ *
+ * <p>本类不依赖 Spring：默认实例由内核装配层按 {@code wcs.retry.*} 构造，
+ * 单元测试可直接 {@code new} 或 {@link #of} 构造。</p>
  */
-@Component
 public class RetryPolicy {
 
     private static final Logger log = LoggerFactory.getLogger(RetryPolicy.class);
@@ -44,13 +44,8 @@ public class RetryPolicy {
     private final long maxBackoffMs;
     private final Set<ExceptionType> retryable;
 
-    public RetryPolicy(@Value("${wcs.retry.enabled:true}") boolean enabled,
-                       @Value("${wcs.retry.max-attempts:3}") int maxAttempts,
-                       @Value("${wcs.retry.backoff-base-ms:30000}") long backoffBaseMs,
-                       @Value("${wcs.retry.multiplier:2.0}") double multiplier,
-                       @Value("${wcs.retry.max-backoff-ms:300000}") long maxBackoffMs,
-                       @Value("${wcs.retry.retryable-types:DISPATCH_FAIL,TIMEOUT,DEVICE_OFFLINE}")
-                       String retryableTypes) {
+    public RetryPolicy(boolean enabled, int maxAttempts, long backoffBaseMs,
+                       double multiplier, long maxBackoffMs, String retryableTypes) {
         this.enabled = enabled;
         // 0 是合法配置（= 关闭自动重试），负数按 0 处理
         this.maxAttempts = Math.max(0, maxAttempts);

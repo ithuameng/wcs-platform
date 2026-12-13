@@ -1,8 +1,11 @@
 package com.warehouse.wcs.service.pool;
 
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import com.warehouse.wcs.kernel.port.OrderPoolProvider;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.Configuration;
 
 /**
  * 蓄单池模块自动配置。
@@ -13,9 +16,11 @@ import org.springframework.context.annotation.Configuration;
  * <p>可选扩展点（SPI，宿主实现后自动生效）：
  * {@link com.warehouse.wcs.spi.PositionRollback}、
  * {@link com.warehouse.wcs.spi.HotAisleProvider}。
- * <p>若宿主应用已对 com.warehouse.wcs 做包扫描，Spring 会自动去重，不会重复注册。
+ * <p>关闭方式：{@code wcs.kernel.accumulation-pool.enabled=false}。
  */
-@Configuration(proxyBeanMethods = false)
+@AutoConfiguration
+@ConditionalOnProperty(prefix = "wcs.kernel.accumulation-pool", name = "enabled", matchIfMissing = true)
+@EnableConfigurationProperties(WcsKernelProperties.class)
 @ComponentScan(basePackageClasses = AccumulationPoolAutoConfiguration.class)
 public class AccumulationPoolAutoConfiguration {
 }

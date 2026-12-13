@@ -2,6 +2,7 @@ package com.warehouse.wcs.sse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
@@ -17,6 +18,7 @@ import org.springframework.context.annotation.Bean;
  * 宿主项目无需任何额外配置或包扫描（本模块全部通过本配置类注册）。
  */
 @AutoConfiguration
+@ConditionalOnProperty(prefix = "wcs.sse", name = "enabled", matchIfMissing = true)
 @EnableConfigurationProperties(SseProperties.class)
 public class SseAutoConfiguration {
 

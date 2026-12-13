@@ -7,6 +7,7 @@ import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.config.SceneConfigChangedEvent;
 import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
 import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
+import com.warehouse.wcs.service.replenish.AutoReplenishScheduler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -30,6 +31,8 @@ public class SceneRuntimeSynchronizer {
 
     private final OrderPoolProvider orderPoolService;
     private final ObjectProvider<SceneConfigProvider> sceneConfigProvider;
+    /** 补空架调度器（编排模块提供，可缺失） */
+    private final ObjectProvider<AutoReplenishScheduler> replenishScheduler;
 
     /** 场景配置同步后的回调（供前端面板刷新 UI），非线程安全，仅 UI 线程注册 */
     private volatile Runnable onSyncCallback;
@@ -39,9 +42,11 @@ public class SceneRuntimeSynchronizer {
     private ApplicationContext ctx;
 
     public SceneRuntimeSynchronizer(OrderPoolProvider orderPoolService,
-                                    ObjectProvider<SceneConfigProvider> sceneConfigProvider) {
+                                    ObjectProvider<SceneConfigProvider> sceneConfigProvider,
+                                    ObjectProvider<AutoReplenishScheduler> replenishScheduler) {
         this.orderPoolService = orderPoolService;
         this.sceneConfigProvider = sceneConfigProvider;
+        this.replenishScheduler = replenishScheduler;
     }
 
     public void setOnSyncCallback(Runnable callback) {
@@ -164,38 +169,27 @@ public class SceneRuntimeSynchronizer {
 
     /** 同步自动补空架配置（阈值、间隔、自动启动开关） */
     private void syncReplenishConfig(SceneConfig scene) {
-        try {
-            // AutoReplenishScheduler 在 wcs-orchestration 模块，使用 ctx.getBean 延迟获取
-            Object scheduler = ctx.getBean(Class.forName("com.warehouse.wcs.service.replenish.AutoReplenishScheduler"));
+        AutoReplenishScheduler scheduler = replenishScheduler.getIfAvailable();
+        if (scheduler == null) {
+            // 编排模块被关闭（wcs.kernel.orchestration.enabled=false）时无此 Bean
+            return;
+        }
+        int sceneTh = scene.getReplenishThreshold();
+        if (sceneTh != scheduler.getThreshold()) {
+            scheduler.setThreshold(sceneTh);
+            log.info("补空架阈值已同步: {} (来自场景 {})", sceneTh, scene.getSceneCode());
+        }
 
-            int sceneTh = scene.getReplenishThreshold();
-            java.lang.reflect.Method getThreshold = scheduler.getClass().getMethod("getThreshold");
-            int currentTh = (int) getThreshold.invoke(scheduler);
-            if (sceneTh != currentTh) {
-                java.lang.reflect.Method setThreshold = scheduler.getClass().getMethod("setThreshold", int.class);
-                setThreshold.invoke(scheduler, sceneTh);
-                log.info("补空架阈值已同步: {} (来自场景 {})", sceneTh, scene.getSceneCode());
-            }
+        int sceneInt = scene.getReplenishIntervalSec();
+        if (sceneInt != scheduler.getIntervalSec()) {
+            scheduler.setIntervalSec(sceneInt);
+            log.info("补空架间隔已同步: {}s (来自场景 {})", sceneInt, scene.getSceneCode());
+        }
 
-            int sceneInt = scene.getReplenishIntervalSec();
-            java.lang.reflect.Method getIntervalSec = scheduler.getClass().getMethod("getIntervalSec");
-            int currentInt = (int) getIntervalSec.invoke(scheduler);
-            if (sceneInt != currentInt) {
-                java.lang.reflect.Method setIntervalSec = scheduler.getClass().getMethod("setIntervalSec", int.class);
-                setIntervalSec.invoke(scheduler, sceneInt);
-                log.info("补空架间隔已同步: {}s (来自场景 {})", sceneInt, scene.getSceneCode());
-            }
-
-            boolean sceneAuto = scene.isReplenishAutoStart();
-            java.lang.reflect.Method isEnabled = scheduler.getClass().getMethod("isEnabled");
-            boolean currentAuto = (boolean) isEnabled.invoke(scheduler);
-            if (sceneAuto != currentAuto) {
-                java.lang.reflect.Method setEnabled = scheduler.getClass().getMethod("setEnabled", boolean.class);
-                setEnabled.invoke(scheduler, sceneAuto);
-                log.info("补空架自动启动已同步: {} (来自场景 {})", sceneAuto, scene.getSceneCode());
-            }
-        } catch (Exception e) {
-            log.warn("[场景同步] 同步补空架配置失败 (场景={}): {}", scene.getSceneCode(), e.getMessage());
+        boolean sceneAuto = scene.isReplenishAutoStart();
+        if (sceneAuto != scheduler.isEnabled()) {
+            scheduler.setEnabled(sceneAuto);
+            log.info("补空架自动启动已同步: {} (来自场景 {})", sceneAuto, scene.getSceneCode());
         }
     }
 

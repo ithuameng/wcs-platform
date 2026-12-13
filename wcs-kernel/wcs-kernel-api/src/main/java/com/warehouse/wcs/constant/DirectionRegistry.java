@@ -3,7 +3,6 @@ package com.warehouse.wcs.constant;
 import com.warehouse.wcs.spi.DirectionDefinition;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -17,8 +16,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>启动早期以内置方向兜底；DB 字典加载后由 {@link #loadFromDatabase(List)} 整体替换快照。
  * 查询方法返回不可变快照，避免调用方修改运行期字典。</p>
+ *
+ * <p>本类不扫描注册：默认实例由内核装配层提供（{@code @ConditionalOnMissingBean}），
+ * 宿主可自行提供同名 Bean 替换方向字典来源。</p>
  */
-@Component
 public final class DirectionRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(DirectionRegistry.class);
