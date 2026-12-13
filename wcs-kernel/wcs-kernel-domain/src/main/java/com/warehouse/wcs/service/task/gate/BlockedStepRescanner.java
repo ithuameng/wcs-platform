@@ -1,12 +1,12 @@
 package com.warehouse.wcs.service.task.gate;
 
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskPlanStorePort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -27,12 +27,14 @@ public class BlockedStepRescanner {
     private final TaskPlanStorePort taskPlanStore;
     private final StepExecutor stepExecutor;
 
-    @Value("${wcs.gate.rescan-enabled:true}")
-    private boolean enabled;
+    /** 重扫总开关，来自 {@code wcs.gate.rescan-enabled} */
+    private final boolean enabled;
 
-    public BlockedStepRescanner(TaskPlanStorePort taskPlanStore, StepExecutor stepExecutor) {
+    public BlockedStepRescanner(TaskPlanStorePort taskPlanStore, StepExecutor stepExecutor,
+                                WcsKernelProperties properties) {
         this.taskPlanStore = taskPlanStore;
         this.stepExecutor = stepExecutor;
+        this.enabled = properties.getGate().isRescanEnabled();
     }
 
     @Scheduled(initialDelayString = "${wcs.gate.rescan-initial-delay-ms:60000}",

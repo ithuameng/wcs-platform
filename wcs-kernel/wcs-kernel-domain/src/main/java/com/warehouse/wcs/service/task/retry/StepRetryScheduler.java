@@ -1,5 +1,7 @@
 package com.warehouse.wcs.service.task.retry;
 
+import com.warehouse.wcs.kernel.concurrent.WcsThreadFactory;
+import com.warehouse.wcs.kernel.metrics.WcsKernelMetrics;
 import com.warehouse.wcs.model.ExceptionType;
 import com.warehouse.wcs.model.RetryPolicy;
 import com.warehouse.wcs.model.TaskStep;
@@ -11,6 +13,7 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -56,6 +59,16 @@ public class StepRetryScheduler {
 
     private ScheduledExecutorService scheduler;
 
+    /** 指标门面：宿主未引入 micrometer 时为空实现 */
+    private WcsKernelMetrics metrics = WcsKernelMetrics.noop();
+
+    @Autowired(required = false)
+    void setMetrics(WcsKernelMetrics metrics) {
+        if (metrics != null) {
+            this.metrics = metrics;
+        }
+    }
+
     public StepRetryScheduler(ObjectProvider<StepKindRegistry> registryProvider, RetryPolicy retryPolicy) {
         this.registryProvider = registryProvider;
         this.retryPolicy = retryPolicy;
@@ -63,11 +76,7 @@ public class StepRetryScheduler {
 
     @PostConstruct
     public void init() {
-        scheduler = Executors.newScheduledThreadPool(2, r -> {
-            Thread t = new Thread(r, "step-retry-scheduler");
-            t.setDaemon(true);
-            return t;
-        });
+        scheduler = Executors.newScheduledThreadPool(2, WcsThreadFactory.named("step-retry-scheduler"));
         log.info("[自动重试] 调度器已启动（2 线程）");
     }
 
@@ -109,6 +118,7 @@ public class StepRetryScheduler {
             pending.remove(key);
             try {
                 executedTotal.incrementAndGet();
+                metrics.count("wcs.retry.executed");
                 action.run();
             } catch (Exception e) {
                 // 重试动作本身异常不能弄死调度线程
@@ -118,6 +128,7 @@ public class StepRetryScheduler {
 
         pending.put(key, future);
         scheduledTotal.incrementAndGet();
+        metrics.count("wcs.retry.scheduled");
         log.warn("[自动重试] 已登记: taskNo={}, stepNo=#{}, {}ms 后执行（第 {} 次）",
                 step.getTaskNo(), step.getStepNo(), safeDelay, step.getRetryCount());
     }

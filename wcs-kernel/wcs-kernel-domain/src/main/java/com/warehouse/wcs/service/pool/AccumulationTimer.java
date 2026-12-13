@@ -1,8 +1,9 @@
 package com.warehouse.wcs.service.pool;
 
+import com.warehouse.wcs.kernel.concurrent.WcsThreadFactory;
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PostConstruct;
@@ -48,19 +49,15 @@ public class AccumulationTimer {
     /** 调度线程池 */
     private ScheduledExecutorService scheduler;
 
-    public AccumulationTimer(
-            @Value("${wcs.order-pool.accumulation-seconds:60}") int accumulationSeconds) {
-        this.accumulationSeconds = accumulationSeconds;
+    public AccumulationTimer(WcsKernelProperties properties) {
+        this.accumulationSeconds = properties.getOrderPool().getAccumulationSeconds();
         log.info("[蓄单倒计时] 初始化完成，默认倒计时={}秒", accumulationSeconds);
     }
 
     @PostConstruct
     public void start() {
-        scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "accumulation-timer");
-            t.setDaemon(true);
-            return t;
-        });
+        scheduler = Executors.newSingleThreadScheduledExecutor(
+                WcsThreadFactory.named("accumulation-timer"));
         // 每 1 秒检查一次倒计时
         scheduler.scheduleAtFixedRate(this::tick, 1, 1, TimeUnit.SECONDS);
         log.info("[蓄单倒计时] 调度器已启动");

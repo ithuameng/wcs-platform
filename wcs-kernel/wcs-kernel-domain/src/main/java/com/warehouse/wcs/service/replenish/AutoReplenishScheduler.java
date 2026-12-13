@@ -2,6 +2,8 @@ package com.warehouse.wcs.service.replenish;
 
 import cn.hutool.core.util.StrUtil;
 import com.warehouse.wcs.constant.TaskSource;
+import com.warehouse.wcs.kernel.concurrent.WcsThreadFactory;
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.service.SequenceService;
 import com.warehouse.wcs.queue.AgvTaskQueue;
@@ -11,7 +13,6 @@ import com.warehouse.wcs.service.task.TaskPlanStorePort;
 import com.warehouse.wcs.service.orchestration.TaskPlan;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PostConstruct;
@@ -61,17 +62,15 @@ public class AutoReplenishScheduler {
                                   TaskPlanStorePort taskPlanStore,
                                   AgvTaskQueue agvTaskQueue,
                                   SequenceService sequenceService,
-                                  @Value("${wcs.replenish-threshold:2}") int threshold,
-                                  @Value("${wcs.replenish-interval-sec:30}") int intervalSec,
-                                  @Value("${wcs.replenish-auto-start:false}") boolean autoStart) {
+                                  WcsKernelProperties properties) {
         this.positionService = positionService;
         this.taskOrchestrator = taskOrchestrator;
         this.taskPlanStore = taskPlanStore;
         this.agvTaskQueue = agvTaskQueue;
         this.sequenceService = sequenceService;
-        this.threshold = threshold;
-        this.intervalSec = intervalSec;
-        this.autoStart = autoStart;
+        this.threshold = properties.getReplenishThreshold();
+        this.intervalSec = properties.getReplenishIntervalSec();
+        this.autoStart = properties.isReplenishAutoStart();
     }
 
     /**
@@ -149,11 +148,8 @@ public class AutoReplenishScheduler {
         if (scheduler != null && !scheduler.isShutdown()) {
             return; // 已在运行
         }
-        scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "auto-replenish");
-            t.setDaemon(true);
-            return t;
-        });
+        scheduler = Executors.newSingleThreadScheduledExecutor(
+                WcsThreadFactory.named("auto-replenish"));
         scheduler.scheduleWithFixedDelay(this::checkAndReplenish,
                 intervalSec, intervalSec, TimeUnit.SECONDS);
     }

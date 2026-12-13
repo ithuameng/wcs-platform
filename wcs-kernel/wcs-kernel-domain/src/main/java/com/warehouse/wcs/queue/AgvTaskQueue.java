@@ -1,5 +1,8 @@
 package com.warehouse.wcs.queue;
 
+import com.warehouse.wcs.kernel.concurrent.WcsThreadFactory;
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
+import com.warehouse.wcs.kernel.metrics.WcsKernelMetrics;
 import com.warehouse.wcs.kernel.port.AgvFleetProvider;
 import com.warehouse.wcs.kernel.port.VehicleClassStateProvider;
 import com.warehouse.wcs.model.StepType;
@@ -9,7 +12,7 @@ import com.warehouse.wcs.spi.RcsRouter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PreDestroy;
@@ -73,12 +76,23 @@ public class AgvTaskQueue {
     private volatile boolean aislePriorityEnabled;
     private volatile long maxWaitMs;
 
+    /** 指标门面：宿主未引入 micrometer 时为空实现 */
+    private WcsKernelMetrics metrics = WcsKernelMetrics.noop();
+
+    @Autowired(required = false)
+    void setMetrics(WcsKernelMetrics metrics) {
+        if (metrics != null) {
+            this.metrics = metrics;
+        }
+    }
+
     public AgvTaskQueue(AgvFleetProvider fleetProvider,
                         VehicleClassStateProvider vehicleClassRegistry,
                         ObjectProvider<RcsRouter> rcsRouterProvider,
-                        @Value("${wcs.aisle-priority.enabled:false}") boolean aislePriorityEnabled,
-                        @Value("${wcs.aisle-priority.max-wait-ms:30000}") long maxWaitMs,
-                        @Value("${wcs.vehicle-lock.granularity:step}") String vehicleLockGranularity) {
+                        WcsKernelProperties properties) {
+        boolean aislePriorityEnabled = properties.getAislePriority().isEnabled();
+        long maxWaitMs = properties.getAislePriority().getMaxWaitMs();
+        String vehicleLockGranularity = properties.getVehicleLock().getGranularity();
         RcsRouter router = rcsRouterProvider != null ? rcsRouterProvider.getIfAvailable() : null;
         RcsInstance defaultInstance = router != null ? router.defaultInstance() : null;
         boolean rcsAssign = defaultInstance != null && defaultInstance.isRcsAssign();
@@ -95,11 +109,7 @@ public class AgvTaskQueue {
         initSlots(fleetProvider);
 
         // 直通下发共用线程池（RCS 自主分配模式使用，非直通模式不产生线程）
-        this.directExecutor = Executors.newCachedThreadPool(r -> {
-            Thread t = new Thread(r, "agv-direct");
-            t.setDaemon(true);
-            return t;
-        });
+        this.directExecutor = Executors.newCachedThreadPool(WcsThreadFactory.named("agv-direct"));
 
         log.info("AGV任务队列初始化: 品类={}, 巷道优先={}, maxWaitMs={}ms, RCS自主分配={}, 车辆锁粒度={}",
                 typeToAgvIds.keySet(), aislePriorityEnabled, maxWaitMs, rcsAssign,
@@ -123,7 +133,12 @@ public class AgvTaskQueue {
 
     /** 取品类共享队列，不存在则惰性创建（动态新增品类兜底） */
     private ConcurrentLinkedDeque<TaskStep> queueFor(String vehicleClass) {
-        return sharedQueues.computeIfAbsent(vehicleClass, k -> new ConcurrentLinkedDeque<>());
+        return sharedQueues.computeIfAbsent(vehicleClass, k -> {
+            ConcurrentLinkedDeque<TaskStep> queue = new ConcurrentLinkedDeque<>();
+            // 队列深度直接读集合大小，不需要额外的计数器
+            metrics.gauge("wcs.queue.depth", queue, ConcurrentLinkedDeque::size, "class", k);
+            return queue;
+        });
     }
 
     /** 品类显示名：存量枚举给中文描述，动态品类显示编码本身 */
@@ -148,11 +163,7 @@ public class AgvTaskQueue {
             this.agvId = agvId;
             this.vehicleClass = vehicleClass;
             this.workerName = "agv-" + agvId.toLowerCase().replace('_', '-');
-            this.worker = Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, workerName);
-                t.setDaemon(true);
-                return t;
-            });
+            this.worker = Executors.newSingleThreadExecutor(WcsThreadFactory.named(workerName));
         }
     }
 
@@ -189,6 +200,7 @@ public class AgvTaskQueue {
             return;
         }
         String vc = vehicleClass.trim().toUpperCase();
+        metrics.count("wcs.queue.submit", "class", vc);
 
         // 品类启用校验（S1：enabled=false 的品类拒绝派发）
         if (vehicleClassRegistry != null && !vehicleClassRegistry.isEnabled(vc)) {
@@ -250,6 +262,7 @@ public class AgvTaskQueue {
         step.setEnqueuedAt(System.currentTimeMillis());
         ConcurrentLinkedDeque<TaskStep> queue = queueFor(vc);
         queue.offer(step);
+        metrics.count("wcs.queue.enqueue", "class", vc);
         log.info("{} {}台全部忙碌，步骤入队: task={}#{}, 队列长度={}",
                 typeLabel(vc), agvIds.size(), step.getTaskNo(), step.getStepNo(), queue.size());
     }

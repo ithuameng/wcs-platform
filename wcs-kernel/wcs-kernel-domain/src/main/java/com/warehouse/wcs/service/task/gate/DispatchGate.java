@@ -1,5 +1,6 @@
 package com.warehouse.wcs.service.task.gate;
 
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import com.warehouse.wcs.model.LocationLock;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
@@ -13,7 +14,7 @@ import com.warehouse.wcs.spi.DispatchGuardProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -50,8 +51,13 @@ public class DispatchGate {
     private final ObjectProvider<DispatchGuardProvider> guardProvider;
 
     /** 总开关：现场联调时可一键关掉门禁，回到"只按 ValidateHandler 校验"的老行为 */
-    @Value("${wcs.gate.enabled:true}")
-    private boolean enabled;
+    private boolean enabled = true;
+
+    /** 门禁开关来自 {@code wcs.gate.enabled}。 */
+    @Autowired
+    void applyGateProperties(WcsKernelProperties properties) {
+        this.enabled = properties.getGate().isEnabled();
+    }
 
     public DispatchGate(PositionPort positionService,
                         ExceptionCommandPort exceptionService,

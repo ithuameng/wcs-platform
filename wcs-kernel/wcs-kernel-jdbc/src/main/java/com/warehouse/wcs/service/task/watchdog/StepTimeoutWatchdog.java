@@ -3,6 +3,8 @@ package com.warehouse.wcs.service.task.watchdog;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.warehouse.wcs.entity.TaskStepEntity;
+import com.warehouse.wcs.kernel.concurrent.WcsThreadFactory;
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import com.warehouse.wcs.mapper.TaskStepMapper;
 import com.warehouse.wcs.model.ExceptionType;
 import com.warehouse.wcs.model.StepStatus;
@@ -13,7 +15,6 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -65,15 +66,13 @@ public class StepTimeoutWatchdog {
     public StepTimeoutWatchdog(TaskStepMapper stepMapper,
                                TaskPlanStorePort taskPlanStore,
                                ExceptionService exceptionService,
-                               @Value("${wcs.watchdog.enabled:true}") boolean enabled,
-                               @Value("${wcs.watchdog.step-timeout-minutes:10}") int stepTimeoutMinutes,
-                               @Value("${wcs.watchdog.scan-interval-sec:60}") int scanIntervalSec) {
+                               WcsKernelProperties properties) {
         this.stepMapper = stepMapper;
         this.taskPlanStore = taskPlanStore;
         this.exceptionService = exceptionService;
-        this.enabled = enabled;
-        this.stepTimeoutMinutes = Math.max(1, stepTimeoutMinutes);
-        this.scanIntervalSec = Math.max(10, scanIntervalSec);
+        this.enabled = properties.getWatchdog().isEnabled();
+        this.stepTimeoutMinutes = Math.max(1, properties.getWatchdog().getStepTimeoutMinutes());
+        this.scanIntervalSec = Math.max(10, properties.getWatchdog().getScanIntervalSec());
     }
 
     @PostConstruct
@@ -155,11 +154,8 @@ public class StepTimeoutWatchdog {
         if (scheduler != null && !scheduler.isShutdown()) {
             return;
         }
-        scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "step-timeout-watchdog");
-            t.setDaemon(true);
-            return t;
-        });
+        scheduler = Executors.newSingleThreadScheduledExecutor(
+                WcsThreadFactory.named("step-timeout-watchdog"));
         scheduler.scheduleWithFixedDelay(this::safeScan, scanIntervalSec, scanIntervalSec, TimeUnit.SECONDS);
     }
 

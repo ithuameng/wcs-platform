@@ -16,9 +16,10 @@ import com.warehouse.wcs.service.task.TaskPlanStorePort;
 import com.warehouse.wcs.spi.PositionPort;
 import com.warehouse.wcs.spi.AisleTaskCompletionCallback;
 import com.warehouse.wcs.spi.OrderAddedListener;
+import com.warehouse.wcs.kernel.concurrent.WcsThreadFactory;
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -147,11 +148,12 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
             AgvTaskQueue agvTaskQueue,
             PositionPort positionService,
             SceneRouter sceneRouter,
-            @Value("${wcs.order-pool.enabled:false}") boolean enabled,
-            @Value("${wcs.order-pool.max-wait-minutes:30}") long maxWaitMinutes,
-            @Value("${wcs.order-pool.retry-interval-ms:3000}") long retryIntervalMs,
-            @Value("${wcs.order-pool.timeout-check-interval-ms:30000}") long timeoutCheckIntervalMs,
-            @Value("${wcs.order-pool.prewarm-enabled:true}") boolean prewarmEnabled) {
+            WcsKernelProperties properties) {
+        boolean enabled = properties.getOrderPool().isEnabled();
+        long maxWaitMinutes = properties.getOrderPool().getMaxWaitMinutes();
+        long retryIntervalMs = properties.getOrderPool().getRetryIntervalMs();
+        long timeoutCheckIntervalMs = properties.getOrderPool().getTimeoutCheckIntervalMs();
+        boolean prewarmEnabled = properties.getOrderPool().isPrewarmEnabled();
         this.orderPoolService = orderPoolService;
         this.accumulationTimer = accumulationTimer;
         this.activeChannelManager = activeChannelManager;
@@ -166,11 +168,8 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         this.timeoutCheckIntervalMs = timeoutCheckIntervalMs;
         this.prewarmEnabled = prewarmEnabled;
 
-        this.orchestrateExecutor = Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "order-pool-orchestrator");
-            t.setDaemon(true);
-            return t;
-        });
+        this.orchestrateExecutor = Executors.newSingleThreadExecutor(
+                WcsThreadFactory.named("order-pool-orchestrator"));
 
         log.info("[蓄单编排器] 初始化完成，开关={}，活跃巷道最大等待={}分钟，重试间隔={}ms，预热={}",
                 enabled, maxWaitMinutes, retryIntervalMs, prewarmEnabled);
@@ -226,11 +225,8 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
         if (timeoutChecker != null) {
             timeoutChecker.shutdownNow();
         }
-        timeoutChecker = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "aisle-timeout-checker");
-            t.setDaemon(true);
-            return t;
-        });
+        timeoutChecker = Executors.newSingleThreadScheduledExecutor(
+                WcsThreadFactory.named("aisle-timeout-checker"));
         timeoutChecker.scheduleAtFixedRate(
                 this::checkAisleTimeout, timeoutCheckIntervalMs, timeoutCheckIntervalMs, TimeUnit.MILLISECONDS);
         log.info("[蓄单编排器] 超时检查器已重启，间隔={}ms", timeoutCheckIntervalMs);
@@ -614,11 +610,8 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
 
     /** 巷道专属单线程执行槽（懒创建） */
     private ExecutorService executorForAisle(String aisle) {
-        return aisleExecutors.computeIfAbsent(aisle, a -> Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "order-pool-aisle-" + a);
-            t.setDaemon(true);
-            return t;
-        }));
+        return aisleExecutors.computeIfAbsent(aisle, a -> Executors.newSingleThreadExecutor(
+                WcsThreadFactory.named("order-pool-aisle-" + a)));
     }
 
     private void submitQuietly(Runnable task) {

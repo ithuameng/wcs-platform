@@ -1,9 +1,9 @@
 package com.warehouse.wcs.service.pool;
 
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.warehouse.wcs.spi.HotAisleProvider;
@@ -42,9 +42,8 @@ public class ActiveChannelManager {
     /** 热力巷道权重提供方（可选，由业务层实现） */
     private volatile HotAisleProvider hotAisleProvider;
 
-    public ActiveChannelManager(
-            @Value("${wcs.order-pool.max-active-channels:3}") int maxActiveChannels) {
-        this.maxActiveChannels = maxActiveChannels;
+    public ActiveChannelManager(WcsKernelProperties properties) {
+        this.maxActiveChannels = properties.getOrderPool().getMaxActiveChannels();
         log.info("[通道管理] 初始化完成，最大活跃通道数={}", maxActiveChannels);
     }
 

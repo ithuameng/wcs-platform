@@ -1,6 +1,7 @@
 package com.warehouse.wcs.service.orchestration.strategy;
 
 import cn.hutool.json.JSONUtil;
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.StepType;
@@ -16,7 +17,6 @@ import com.warehouse.wcs.service.orchestration.TaskPlan;
 import com.warehouse.wcs.spi.PositionPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -41,7 +41,7 @@ import java.util.Set;
  * <p>两个非车辆步骤不产生位移、不占车辆，沿用链条当前点位（与
  * {@code MultiSegmentPlanBuilder} 的非车辆段语义一致）。</p>
  *
- * <p>PLC 点位通过 {@code wcs.signal-link.*} 配置项调整（见下方 @Value 默认值），
+ * <p>PLC 点位通过 {@code wcs.signal-link.*} 配置项调整（见 {@link WcsKernelProperties.SignalLink}），
  * 信号等待/写入的详细参数契约见 {@code SignalWaitSpec} / {@code SignalWriteSpec}。</p>
  */
 @StrategyMetadata(
@@ -60,32 +60,38 @@ public class SignalLinkedOutboundStrategy implements OrchestrationStrategy {
     private static final Logger log = LoggerFactory.getLogger(SignalLinkedOutboundStrategy.class);
 
     /** PLC 信号源设备编码（t_plc_device.device_code） */
-    @Value("${wcs.signal-link.device:SIM-PLC-01}")
     private String plcDevice;
 
     /** 信号等待点位：出库口到位/允许信号 */
-    @Value("${wcs.signal-link.wait-tag:agvArrived}")
     private String waitTag;
 
     /** 信号等待期望值 */
-    @Value("${wcs.signal-link.wait-expect:1}")
     private String waitExpect;
 
     /** 信号等待超时（ISO-8601 时长，SIGNAL_WAIT 强制必填） */
-    @Value("${wcs.signal-link.wait-timeout:PT1M}")
     private String waitTimeout;
 
     /** PLC 写入点位：确认/放行指令 */
-    @Value("${wcs.signal-link.write-tag:ready}")
     private String writeTag;
 
     /** PLC 写入值 */
-    @Value("${wcs.signal-link.write-value:1}")
     private String writeValue;
 
     /** PLC 写入脉冲回零时长（ms），>0 写入后延迟自动回写 "0" */
-    @Value("${wcs.signal-link.write-pulse-ms:500}")
     private long writePulseMs;
+
+    /** 信号联动参数统一来自 {@code wcs.signal-link.*}。 */
+    @Autowired
+    void applySignalLinkProperties(WcsKernelProperties properties) {
+        WcsKernelProperties.SignalLink cfg = properties.getSignalLink();
+        this.plcDevice = cfg.getDevice();
+        this.waitTag = cfg.getWaitTag();
+        this.waitExpect = cfg.getWaitExpect();
+        this.waitTimeout = cfg.getWaitTimeout() != null ? cfg.getWaitTimeout().toString() : "PT1M";
+        this.writeTag = cfg.getWriteTag();
+        this.writeValue = cfg.getWriteValue();
+        this.writePulseMs = cfg.getWritePulseMs();
+    }
 
     @Override
     public StrategyCapability getCapability() {

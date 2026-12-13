@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.warehouse.wcs.entity.WmsCallbackRetryEntity;
+import com.warehouse.wcs.kernel.concurrent.WcsThreadFactory;
 import com.warehouse.wcs.mapper.WmsCallbackRetryMapper;
 import com.warehouse.wcs.utils.HttpClientUtils;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,11 +51,8 @@ public class ReliableCallbackService {
     @Autowired
     public ReliableCallbackService(ReliableCallbackConfig config,
                                    WmsCallbackRetryMapper retryMapper) {
-        this(config, retryMapper, Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "reliable-callback");
-            t.setDaemon(true);
-            return t;
-        }));
+        this(config, retryMapper, Executors.newSingleThreadExecutor(
+                WcsThreadFactory.named("reliable-callback")));
     }
 
     /** 包可见构造器：供测试注入同步执行器，以便断言异步回调链路 */
@@ -64,6 +63,12 @@ public class ReliableCallbackService {
         this.retryMapper = retryMapper;
         this.retryBackoffSecs = parseBackoffSec(config.getRetryBackoffSec());
         this.executor = executor;
+    }
+
+    /** 容器关闭时释放回调线程，避免宿主热重启后残留旧线程继续发送。 */
+    @PreDestroy
+    void shutdownExecutor() {
+        executor.shutdownNow();
     }
 
     /**

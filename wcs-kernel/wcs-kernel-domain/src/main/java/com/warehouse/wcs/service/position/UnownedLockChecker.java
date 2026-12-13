@@ -1,12 +1,13 @@
 package com.warehouse.wcs.service.position;
 
+import com.warehouse.wcs.kernel.concurrent.WcsThreadFactory;
+import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import com.warehouse.wcs.kernel.port.UnownedLockPort;
 
 import com.warehouse.wcs.model.Position;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PostConstruct;
@@ -72,20 +73,16 @@ public class UnownedLockChecker {
 
     public UnownedLockChecker(UnownedLockPort positionService,
                               @Autowired(required = false) UnownedLockRegistry registry,
-                              @Value("${wcs.unowned-lock-check.enabled:true}") boolean enabled,
-                              @Value("${wcs.unowned-lock-check.interval-sec:60}") int intervalSec,
-                              @Value("${wcs.unowned-lock-check.auto-recover:false}") boolean autoRecover,
-                              @Value("${wcs.unowned-lock-check.recover-only-when-blocked:true}") boolean recoverOnlyWhenBlocked,
-                              @Value("${wcs.unowned-lock-check.block-window-min:10}") int blockWindowMin,
-                              @Value("${wcs.unowned-lock-check.confirm-cycles:2}") int confirmCycles) {
+                              WcsKernelProperties properties) {
+        WcsKernelProperties.UnownedLockCheck cfg = properties.getUnownedLockCheck();
         this.positionService = positionService;
         this.registry = registry;
-        this.enabled.set(enabled);
-        this.intervalSec = Math.max(5, intervalSec);
-        this.autoRecover = autoRecover;
-        this.recoverOnlyWhenBlocked = recoverOnlyWhenBlocked;
-        this.blockWindowMin = Math.max(1, blockWindowMin);
-        this.confirmCycles = Math.max(1, confirmCycles);
+        this.enabled.set(cfg.isEnabled());
+        this.intervalSec = Math.max(5, cfg.getIntervalSec());
+        this.autoRecover = cfg.isAutoRecover();
+        this.recoverOnlyWhenBlocked = cfg.isRecoverOnlyWhenBlocked();
+        this.blockWindowMin = Math.max(1, cfg.getBlockWindowMin());
+        this.confirmCycles = Math.max(1, cfg.getConfirmCycles());
     }
 
     @PostConstruct
@@ -183,11 +180,8 @@ public class UnownedLockChecker {
         if (scheduler != null && !scheduler.isShutdown()) {
             return;
         }
-        scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "unowned-lock-check");
-            t.setDaemon(true);
-            return t;
-        });
+        scheduler = Executors.newSingleThreadScheduledExecutor(
+                WcsThreadFactory.named("unowned-lock-check"));
         scheduler.scheduleWithFixedDelay(this::safeScan, intervalSec, intervalSec, TimeUnit.SECONDS);
     }
 
