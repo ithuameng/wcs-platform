@@ -1,6 +1,8 @@
 package com.warehouse.wcs.service.task.gate;
 
 import com.warehouse.wcs.kernel.config.WcsKernelProperties;
+import com.warehouse.wcs.model.DispatchBlock;
+import com.warehouse.wcs.model.DispatchBlock.Cause;
 import com.warehouse.wcs.model.LocationLock;
 import com.warehouse.wcs.model.Position;
 import com.warehouse.wcs.model.PositionState;
@@ -72,11 +74,19 @@ public class DispatchGate {
     }
 
     /**
-     * 派单前校验。
+     * 派单前校验。只附加本次拒绝的内存观测，状态切换及持久化仍由执行器负责。
      *
      * @return {@code null}=放行；非 null=阻塞原因（调用方据此置 BLOCKED 并原样展示）
      */
     public String check(TaskStep step) {
+        DispatchBlock block = evaluate(step);
+        if (block == null) return null;
+        step.observeBlock(block, System.currentTimeMillis());
+        return block.message();
+    }
+
+    /** 只求值，不写观测。返回命中的第一条拒绝原因，放行时为 null。 */
+    public DispatchBlock evaluate(TaskStep step) {
         if (!enabled || step == null) {
             return null;
         }
@@ -94,12 +104,12 @@ public class DispatchGate {
         if (device != null && !device.isEmpty()) {
             DeviceOnlineProvider provider = deviceOnlineProvider.getIfAvailable();
             if (provider != null && !provider.isOnline(device)) {
-                return "设备离线: " + device;
+                return new DispatchBlock(Cause.DEVICE_OFFLINE, device, null, "设备离线: " + device);
             }
         }
 
         // 证 2：无他人占用（本任务自己的预锁放行）
-        String conflict = lockConflict(from, step.getTaskNo(), "源位");
+        DispatchBlock conflict = lockConflict(from, step.getTaskNo(), "源位");
         if (conflict != null) {
             return conflict;
         }
@@ -111,7 +121,7 @@ public class DispatchGate {
         // 证 3：无业务锁（质检扣留 / 人工挂起 / 隔离）
         // 放在状态判定之前：业务锁的库位状态可能完全正常（FREE/HAS_RACK），
         // 状态位看不出任何问题，只能靠这条拦截
-        String bizLock = businessLockConflict(from, "源位");
+        DispatchBlock bizLock = businessLockConflict(from, "源位");
         if (bizLock != null) {
             return bizLock;
         }
@@ -121,17 +131,17 @@ public class DispatchGate {
         }
 
         // 证 4：前置条件（期望状态）；不符只可能"还没轮到"，因此按阻塞处理
-        String precondition = preconditionMismatch(step, from, to);
+        DispatchBlock precondition = preconditionMismatch(step, from, to);
         if (precondition != null) {
             return precondition;
         }
 
         // 证 5：无未关闭异常单
         if (exceptionService.hasOpenByPosition(from)) {
-            return "源位存在未关闭异常单: " + from;
+            return new DispatchBlock(Cause.OPEN_EXCEPTION, from, null, "源位存在未关闭异常单: " + from);
         }
         if (exceptionService.hasOpenByPosition(to)) {
-            return "目标位存在未关闭异常单: " + to;
+            return new DispatchBlock(Cause.OPEN_EXCEPTION, to, null, "目标位存在未关闭异常单: " + to);
         }
 
         // 证 6：项目自定义就绪守卫（可选 SPI，无实现则跳过）
@@ -142,7 +152,7 @@ public class DispatchGate {
             Position toPos = (to == null || to.isEmpty()) ? null : positionService.getPosition(to);
             String guardReason = guard.check(new DispatchGuardContext(step, fromPos, toPos));
             if (guardReason != null && !guardReason.trim().isEmpty()) {
-                return guardReason;
+                return new DispatchBlock(Cause.GUARD, null, null, guardReason);
             }
         }
 
@@ -150,7 +160,7 @@ public class DispatchGate {
     }
 
     /** 库位被其他任务锁住 → 阻塞原因；不存在/未锁/被本任务锁 → null */
-    private String lockConflict(String positionCode, String taskNo, String role) {
+    private DispatchBlock lockConflict(String positionCode, String taskNo, String role) {
         if (positionCode == null || positionCode.isEmpty()) {
             return null;
         }
@@ -161,7 +171,8 @@ public class DispatchGate {
         }
         String lockedBy = pos.getLockedByTask();
         if (lockedBy != null && !lockedBy.isEmpty() && !lockedBy.equals(taskNo)) {
-            return role + "被其他任务占用: " + positionCode + " (lockedBy=" + lockedBy + ")";
+            return new DispatchBlock(Cause.TASK_LOCK, positionCode, lockedBy,
+                    role + "被其他任务占用: " + positionCode + " (lockedBy=" + lockedBy + ")");
         }
         return null;
     }
@@ -173,7 +184,7 @@ public class DispatchGate {
      * 即便锁是同一个任务链路里加的（如质检扣留），也不该继续往里派 ——
      * 否则「库位无业务锁」这条证就形同虚设。</p>
      */
-    private String businessLockConflict(String positionCode, String role) {
+    private DispatchBlock businessLockConflict(String positionCode, String role) {
         if (positionCode == null || positionCode.isEmpty()) {
             return null;
         }
@@ -183,12 +194,13 @@ public class DispatchGate {
         String summary = locationLockService.summary(positionCode);
         List<LocationLock> locks = locationLockService.listByLocation(positionCode);
         String release = locks.isEmpty() ? "待人工处置" : locks.get(0).releaseDesc();
-        return String.format("%s被业务锁占用: %s（%s，%s）", role, positionCode, summary, release);
+        return new DispatchBlock(Cause.BUSINESS_LOCK, positionCode, null,
+                String.format("%s被业务锁占用: %s（%s，%s）", role, positionCode, summary, release));
     }
 
     /** 期望状态暂时不匹配 → 阻塞原因；匹配或可重入 → null */
-    private String preconditionMismatch(TaskStep step, String from, String to) {
-        String r = stateMismatch(positionService.getPosition(from), step.getExpectFromState(),
+    private DispatchBlock preconditionMismatch(TaskStep step, String from, String to) {
+        DispatchBlock r = stateMismatch(positionService.getPosition(from), step.getExpectFromState(),
                 from, "源位", step.getTaskNo());
         if (r != null) {
             return r;
@@ -197,8 +209,8 @@ public class DispatchGate {
                 to, "目标位", step.getTaskNo());
     }
 
-    private String stateMismatch(Position pos, PositionState expect, String code,
-                                 String role, String taskNo) {
+    private DispatchBlock stateMismatch(Position pos, PositionState expect, String code,
+                                        String role, String taskNo) {
         if (pos == null || expect == null) {
             return null;
         }
@@ -210,8 +222,9 @@ public class DispatchGate {
         if (actual == PositionState.LOCKED && taskNo != null && taskNo.equals(pos.getLockedByTask())) {
             return null;
         }
-        return String.format("%s状态暂不满足: %s 期望=%s 实际=%s",
-                role, code, expect.getDesc(), actual.getDesc());
+        return new DispatchBlock(Cause.STATE_MISMATCH, code, null,
+                String.format("%s状态暂不满足: %s 期望=%s 实际=%s",
+                        role, code, expect.getDesc(), actual.getDesc()));
     }
 
     public boolean isEnabled() {

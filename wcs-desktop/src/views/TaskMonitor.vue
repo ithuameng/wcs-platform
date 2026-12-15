@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount, reactive } from "vue";
+import { ref, computed, watch, onMounted, onBeforeUnmount, reactive, nextTick } from "vue";
+import Modal from "@/components/Modal.vue";
+import BlockDiagnostics from "./diagnostics/BlockDiagnostics.vue";
 import CopyCode from "@/components/CopyCode.vue";
 import RefreshControl from "@/components/RefreshControl.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -17,6 +19,7 @@ import {
   Inbox,
   CircleDot,
   FileJson,
+  GitFork,
   Undo2,
 } from "lucide-vue-next";
 import {
@@ -54,11 +57,15 @@ const agvs = ref<AgvStatus[]>([]);
 const showAgvFleet = ref(true);
 const loading = ref(false);
 const backendDown = ref(false);
+const snapshotAt = ref(0);
+const diagnosticsOpen = ref(false);
+const diagnosticStepId = ref<string>();
+const taskList = ref<HTMLElement>();
 
 /* ================= 筛选 ================= */
 const keyword = ref("");
 const typeFilter = ref("ALL");
-const statusFilter = ref<"ALL" | "EXECUTING" | "FAILED">("ALL");
+const statusFilter = ref<"ALL" | "EXECUTING" | "FAILED" | "BLOCKED">("ALL");
 
 const taskTypes = computed(() => {
   const s = new Set<string>();
@@ -73,6 +80,7 @@ const filteredTasks = computed(() => {
       return false;
     if (statusFilter.value === "FAILED" && !hasFailed(t)) return false;
     if (statusFilter.value === "EXECUTING" && !hasExecuting(t)) return false;
+    if (statusFilter.value === "BLOCKED" && !t.steps.some(s => s.status === "BLOCKED")) return false;
     if (!kw) return true;
     const hay = [
       t.taskNo,
@@ -325,18 +333,20 @@ const activeTasks = computed(() =>
 /* ================= 统计 ================= */
 const stats = computed(() => {
   let executing = 0,
+    blocked = 0,
     failed = 0,
     pending = 0,
     completed = 0;
   for (const t of activeTasks.value)
     for (const s of t.steps) {
       if (s.status === "EXECUTING") executing++;
+      else if (s.status === "BLOCKED") blocked++;
       else if (s.status === "FAILED" || s.status === "SUSPENDED") failed++;
       else if (s.status === "PENDING") pending++;
     }
   completed = tasks.value.length - activeTasks.value.length;
   const busy = agvs.value.filter((a) => a.busy).length;
-  return { total: activeTasks.value.length, executing, failed, pending, completed, busy };
+  return { total: activeTasks.value.length, executing, blocked, failed, pending, completed, busy };
 });
 
 const latentAgvs = computed(() =>
@@ -404,6 +414,25 @@ function toggleCollapse(taskNo: string) {
   collapsed.value = s;
 }
 
+function openDiagnostics(stepId?: string) {
+  diagnosticStepId.value = stepId;
+  diagnosticsOpen.value = true;
+}
+
+async function locateDiagnosticTask(taskNo: string) {
+  if (!activeTasks.value.some(t => t.taskNo === taskNo)) {
+    toast("info", "该任务已离开活跃列表，请在任务历史中查看");
+    return;
+  }
+  diagnosticsOpen.value = false;
+  statusFilter.value = "ALL";
+  typeFilter.value = "ALL";
+  keyword.value = taskNo;
+  collapsed.value.delete(taskNo);
+  await nextTick();
+  taskList.value?.querySelector(`[data-task-no="${CSS.escape(taskNo)}"]`)?.scrollIntoView({ block: "nearest" });
+}
+
 /* ================= 轮询 ================= */
 /** 自动刷新间隔（秒），0 = 关闭自动刷新 */
 const pollInterval = ref(2);
@@ -413,6 +442,7 @@ async function refresh(silent = true) {
   if (!silent) loading.value = true;
   try {
     const r = await getTasks();
+    snapshotAt.value = r.generatedAt;
     tasks.value = r.tasks ?? [];
     agvs.value = r.agv ?? [];
     // 所有 RCS 实例均为自主选车（rcs_assign=1）时隐藏 AGV 车队面板
@@ -712,6 +742,14 @@ function progressPct(t: TaskPlan) {
           <span class="lbl">执行中步骤</span>
         </button>
         <button
+          class="stat s-blocked"
+          :class="{ on: statusFilter === 'BLOCKED' }"
+          @click="statusFilter = statusFilter === 'BLOCKED' ? 'ALL' : 'BLOCKED'"
+        >
+          <span class="num">{{ stats.blocked }}</span>
+          <span class="lbl">阻塞步骤</span>
+        </button>
+        <button
           class="stat s-fail"
           :class="{ on: statusFilter === 'FAILED' }"
           @click="statusFilter = statusFilter === 'FAILED' ? 'ALL' : 'FAILED'"
@@ -746,6 +784,9 @@ function progressPct(t: TaskPlan) {
           <option value="ALL">全部类型</option>
           <option v-for="t in taskTypes" :key="t" :value="t">{{ t }}</option>
         </select>
+        <button class="btn" :class="{ 'btn-primary': stats.blocked }" @click="openDiagnostics()">
+          <GitFork :size="14" /> 阻塞诊断
+        </button>
         <RefreshControl
           v-model:interval="pollInterval"
           :intervals="[0, 1, 2, 5]"
@@ -758,7 +799,7 @@ function progressPct(t: TaskPlan) {
 
     <div class="body">
       <!-- 任务列表 -->
-      <div class="tasks">
+      <div ref="taskList" class="tasks">
         <EmptyState
           v-if="!filteredTasks.length"
           class="card list-empty"
@@ -769,6 +810,7 @@ function progressPct(t: TaskPlan) {
         <div
           v-for="t in filteredTasks"
           :key="t.taskNo"
+          :data-task-no="t.taskNo"
           class="task card"
           :class="{ 'has-fail': hasFailed(t), 'cross-selected': crossSelectedTaskNo === t.taskNo }"
         >
@@ -987,8 +1029,12 @@ function progressPct(t: TaskPlan) {
                     <Crosshair :size="13" /> {{ stepConfigAddr(s) }}
                   </span>
                   <span v-if="s.palletCode" class="meta mono">托盘 {{ s.palletCode }}</span>
+                  <button v-if="s.status === 'BLOCKED'" class="fail-reason block-reason"
+                          title="查看该步骤的等待路径和关联任务" @click.stop="openDiagnostics(s.stepId)">
+                    <GitFork :size="13" /> {{ s.failReason || '等待门禁复查' }} · 查看诊断
+                  </button>
                   <span
-                    v-if="s.failReason"
+                    v-else-if="s.failReason"
                     class="fail-reason"
                     :class="{
                       'is-clickable': s.status === 'FAILED' || s.status === 'SUSPENDED',
@@ -1070,6 +1116,12 @@ function progressPct(t: TaskPlan) {
         </div>
       </aside>
     </div>
+
+    <Modal v-model:open="diagnosticsOpen" :width="1120">
+      <template #title><GitFork :size="16" /> 阻塞诊断 <span class="badge badge-muted">只读</span></template>
+      <BlockDiagnostics v-if="diagnosticsOpen" :tasks="activeTasks" :generated-at="snapshotAt"
+                        :offline="backendDown" :initial-step-id="diagnosticStepId" @locate="locateDiagnosticTask" />
+    </Modal>
 
     <!-- 确认弹窗 -->
     <ConfirmModal
@@ -1315,6 +1367,8 @@ function progressPct(t: TaskPlan) {
 .stat.s-exec .num {
   color: var(--primary);
 }
+.stat.s-blocked .num { color: var(--warning); }
+.stat.s-blocked.on { border-color: var(--warning); background: var(--warning-soft); }
 .stat.s-fail .num {
   color: var(--danger);
 }
@@ -1715,6 +1769,15 @@ function progressPct(t: TaskPlan) {
   word-break: break-word;
   line-height: 1.4;
 }
+.fail-reason.block-reason {
+  border: 1px solid transparent;
+  background: var(--warning-soft);
+  color: var(--warning);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.block-reason:hover { border-color: var(--warning); }
 /* 失败原因本身即异常单入口：hover 只做轻微提示，不改变尺寸 */
 .fail-reason.is-clickable {
   cursor: pointer;

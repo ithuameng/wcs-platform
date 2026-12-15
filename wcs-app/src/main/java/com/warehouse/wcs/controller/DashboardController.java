@@ -136,6 +136,7 @@ public class DashboardController {
     @GetMapping("/tasks")
     public Map<String, Object> tasks() {
         List<Map<String, Object>> list = new ArrayList<>();
+        Map<String, Optional<String>> owners = new HashMap<>();
         for (TaskPlan plan : taskPlanStore.getAllPlans()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("taskNo", plan.getTaskNo());
@@ -153,7 +154,8 @@ public class DashboardController {
             int done = 0;
             List<Map<String, Object>> steps = new ArrayList<>();
             for (TaskStep s : plan.getAllSteps()) {
-                if (s.getStatus().isDone()) done++;
+                StepStatus status = s.getStatus();
+                if (status.isDone()) done++;
                 Map<String, Object> sm = new LinkedHashMap<>();
                 sm.put("stepNo", s.getStepNo());
                 sm.put("stepId", s.getStepId());
@@ -170,7 +172,7 @@ public class DashboardController {
                         : (s.getVehicleClass() != null ? s.getVehicleClass() : s.getKind().getDesc()));
                 sm.put("availableOps", availableOps(s.getKind()));
                 sm.put("stepConfig", s.getStepConfig());
-                sm.put("status", s.getStatus().name());
+                sm.put("status", status.name());
                 sm.put("from", s.getFromPosition());
                 sm.put("to", s.getToPosition());
                 sm.put("assignedAgvId", s.getAssignedAgvId());
@@ -179,7 +181,13 @@ public class DashboardController {
                 // 并行汇聚视图：同组步骤共享 parallelGroup 并按 branchNo 划分分支；串行步骤 group 为 null
                 sm.put("parallelGroup", s.getParallelGroup());
                 sm.put("branchNo", s.getBranchNo());
-                sm.put("failReason", s.getFailReason());
+                String failReason = s.getFailReason();
+                sm.put("failReason", failReason);
+                DispatchBlock.Observation block = status.isBlocked() ? s.dispatchBlock() : null;
+                // 重扫写入中或宿主覆写了 check 的返回值时，保留原文，不拼接不一致的证据。
+                if (block != null && ("门禁拒绝: " + block.reason().message()).equals(failReason)) {
+                    sm.put("dispatchBlock", blockView(block, owners));
+                }
                 sm.put("requestData", s.getRequestData());
                 sm.put("responseData", s.getResponseData());
                 // 补偿运行视图：该步骤正在执行反向搬运时非 null（compStepId/from/to/AGV状态）
@@ -209,6 +217,23 @@ public class DashboardController {
         resp.put("rcsAssign", resolveRcsAssign());
         resp.put("generatedAt", System.currentTimeMillis());
         return resp;
+    }
+
+    /** 同一快照内每个库位只读一次内存持锁方，不重复调用门禁、设备或异常查询。 */
+    private Map<String, Object> blockView(DispatchBlock.Observation block, Map<String, Optional<String>> owners) {
+        DispatchBlock reason = block.reason();
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("cause", reason.cause().name());
+        view.put("resource", reason.resource());
+        view.put("since", block.since());
+        view.put("checkedAt", block.checkedAt());
+        if (reason.cause() == DispatchBlock.Cause.TASK_LOCK) {
+            Optional<String> owner = owners.computeIfAbsent(reason.resource(),
+                    code -> Optional.ofNullable(positionService.getPosition(code)).map(Position::getLockedByTask));
+            view.put("ownerTaskNo", reason.ownerTaskNo());
+            view.put("ownerConfirmed", owner.isPresent() && owner.get().equals(reason.ownerTaskNo()));
+        }
+        return view;
     }
 
     @GetMapping("/agv")

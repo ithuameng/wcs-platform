@@ -196,6 +196,16 @@ export const STEP_STATUS_TEXT: Record<StepStatus, string> = {
   CANCELLED: '已取消',
 };
 
+/** 最近一次派单门禁观测。重启后首次重扫前可能缺失。 */
+export interface DispatchBlock {
+  cause: 'DEVICE_OFFLINE' | 'TASK_LOCK' | 'BUSINESS_LOCK' | 'STATE_MISMATCH' | 'OPEN_EXCEPTION' | 'GUARD';
+  resource: string | null;
+  ownerTaskNo?: string;
+  ownerConfirmed?: boolean;
+  since: number;
+  checkedAt: number;
+}
+
 export interface TaskStep {
   stepNo: number;
   stepId: string;
@@ -216,6 +226,7 @@ export interface TaskStep {
   storageAisleCode?: string | null;
   palletCode?: string | null;
   failReason?: string | null;
+  dispatchBlock?: DispatchBlock;
   requestData?: string | null;
   responseData?: string | null;
   /** 并行组ID（并行汇聚算子）；null/缺省=串行步骤 */

@@ -41,6 +41,7 @@ public class TaskStep {
     private volatile String agvCommandId;          // 下发AGV后的命令ID（volatile 保证跨线程可见）
     private volatile StepStatus status;            // PENDING / EXECUTING / DONE / FAILED（volatile 保证跨线程可见）
     private volatile String failReason;            // 失败原因（volatile 保证跨线程可见）
+    private volatile DispatchBlock.Observation dispatchBlock;
     private volatile String requestData;           // 请求参数（JSON，编排阶段填写）
     private volatile String palletCode;            // 搬运的托盘码（取货完成时从 FROM 位暂存，最终完成时转移到 TO 位）
     private volatile String responseData;          // 返回参数（JSON，AGV 回调时填写）
@@ -167,7 +168,18 @@ public class TaskStep {
     public String getAgvCommandId() { return agvCommandId; }
     public void setAgvCommandId(String agvCommandId) { this.agvCommandId = agvCommandId; }
     public StepStatus getStatus() { return status; }
-    public void setStatus(StepStatus status) { this.status = status; }
+    public void setStatus(StepStatus status) {
+        this.status = status;
+        if (status == null || !status.isBlocked()) dispatchBlock = null;
+    }
+    /** 门禁判定先于状态切换。仅在执行器已将步骤置为 BLOCKED 后对外提供观测。 */
+    public DispatchBlock.Observation dispatchBlock() {
+        return status.isBlocked() ? dispatchBlock : null;
+    }
+    public void observeBlock(DispatchBlock reason, long now) {
+        DispatchBlock.Observation previous = dispatchBlock();
+        dispatchBlock = new DispatchBlock.Observation(reason, previous == null ? now : previous.since(), now);
+    }
     public String getFailReason() { return failReason; }
     public void setFailReason(String failReason) { this.failReason = failReason; }
     public String getRequestData() { return requestData; }
