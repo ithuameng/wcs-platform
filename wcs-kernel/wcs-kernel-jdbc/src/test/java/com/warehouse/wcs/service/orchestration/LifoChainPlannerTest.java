@@ -471,6 +471,38 @@ class LifoChainPlannerTest {
 
         assertThat(plan).isNull();
         assertThat(failureContext.getLastFailureSummary()).contains("目标栈无可入库位");
+        // 栈整体不存在时 pickNextFreeDepth 也返回 null，同样归入"目标容量不足"：
+        // 等库位补建或目标栈释放后重试即可，故与"栈已满"共用 40903
+        assertThat(failureContext.getLastFailureCode())
+            .isEqualTo(OrchestrationFailureContext.CODE_TARGET_FULL);
+    }
+
+    @Test
+    @DisplayName("目标容量不足带结构化码 40903：上层据此自动排队重试")
+    void targetCapacityFailureCarriesStructuredCode() {
+        addStackPosition("S15-A", "L01", "L15-S01", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S15-T1", "L01", "L15-S02", 1, PositionState.HAS_RACK_GOODS);
+        addStackPosition("S15-T2", "L01", "L15-S02", 2, PositionState.HAS_RACK_GOODS);
+
+        TaskPlan plan = planner.planMove("T23", "S15-A", "L15-S02");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("目标栈无可入库位");
+        assertThat(failureContext.getLastFailureCode())
+            .isEqualTo(OrchestrationFailureContext.CODE_TARGET_FULL);
+    }
+
+    @Test
+    @DisplayName("永久性失败不带结构化码：不得被上层误判为可排队重试")
+    void permanentFailureKeepsNullCode() {
+        addStackPosition("S15b-A", "L01", "L15b-S01", 1, PositionState.HAS_RACK_GOODS);
+
+        // 同栈移库属永久性拒绝（不支持），不带码——上层应判失败而非排队
+        TaskPlan plan = planner.planMove("T23b", "S15b-A", "L15b-S01");
+
+        assertThat(plan).isNull();
+        assertThat(failureContext.getLastFailureSummary()).contains("同栈移库暂不支持");
+        assertThat(failureContext.getLastFailureCode()).isNull();
     }
 
     @Test

@@ -23,6 +23,13 @@ public class OrchestrationFailureContext {
      */
     public static final int CODE_RESOURCE_LOCKED = 40901;
 
+    /**
+     * 结构化失败码：目标库区/栈暂无可用空位（目标栈无空位、目标位非空闲、接驳位或回迁位不足）。
+     * <p>与 40901 同属"暂时不可用"：等目标库区释放（出库腾位、前序任务完成）后重试即可成功，
+     * 上层（WMS 调用方）应据此自动排队重试而非判为永久失败。该值需与 WES 侧常量保持一致。</p>
+     */
+    public static final int CODE_TARGET_FULL = 40903;
+
     /** 最近一次编排的失败原因（供外部查询） */
     private volatile List<String> lastFailureReasons = Collections.emptyList();
 

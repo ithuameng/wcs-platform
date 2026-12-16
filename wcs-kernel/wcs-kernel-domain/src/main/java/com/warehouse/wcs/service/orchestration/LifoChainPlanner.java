@@ -115,7 +115,7 @@ public class LifoChainPlanner {
         // 占用位/锁定位不可作为落点，业务锁位不可占用
         Position resolvedTarget = positionService.getPosition(targetCode);
         if (resolvedTarget != null && resolvedTarget.getState() != PositionState.FREE) {
-            return fail("出库目标位不可用（非空闲，当前 " + resolvedTarget.getState() + "）: " + targetCode);
+            return failTargetFull("出库目标位不可用（非空闲，当前 " + resolvedTarget.getState() + "）: " + targetCode);
         }
         if (resolvedTarget != null && resolvedTarget.hasBusinessLock()) {
             return fail("出库目标位存在业务锁: " + targetCode);
@@ -142,13 +142,13 @@ public class LifoChainPlanner {
         // 接驳位选取排除目标位：目标是接驳位时，倒出支架绝不能占用即将接收目标货的位
         List<Position> docks = pickTransferPoints(from, blockers.size(), targetCode);
         if (docks.size() < blockers.size()) {
-            return fail("同层接驳位不足：楼层=" + from.getLayerNo() + "，需要 "
+            return failTargetFull("同层接驳位不足：楼层=" + from.getLayerNo() + "，需要 "
                     + blockers.size() + " 个，实际 " + docks.size() + " 个");
         }
 
         List<Position> rehandleTargets = pickRehandleTargets(from, blockers);
         if (rehandleTargets.size() < blockers.size()) {
-            return fail("回迁目标不足：栈内可用空位不足");
+            return failTargetFull("回迁目标不足：栈内可用空位不足");
         }
 
         TaskPlan plan = newPlan(taskNo, "LIFO出库", fromCode, targetCode);
@@ -214,7 +214,7 @@ public class LifoChainPlanner {
 
         Position target = pickNextFreeDepth(toStackCode, fromCode);
         if (target == null) {
-            return fail("目标栈无可入库位: " + toStackCode);
+            return failTargetFull("目标栈无可入库位: " + toStackCode);
         }
 
         List<Position> blockers = findBlockers(from);
@@ -231,12 +231,12 @@ public class LifoChainPlanner {
 
         List<Position> docks = pickTransferPoints(from, blockers.size());
         if (docks.size() < blockers.size()) {
-            return fail("同层接驳位不足：楼层=" + from.getLayerNo() + "，需要 "
+            return failTargetFull("同层接驳位不足：楼层=" + from.getLayerNo() + "，需要 "
                     + blockers.size() + " 个，实际 " + docks.size() + " 个");
         }
         List<Position> rehandleTargets = pickRehandleTargets(from, blockers);
         if (rehandleTargets.size() < blockers.size()) {
-            return fail("回迁目标不足：栈内可用空位不足");
+            return failTargetFull("回迁目标不足：栈内可用空位不足");
         }
 
         TaskPlan plan = newPlan(taskNo, "LIFO移库", fromCode, target.getPositionCode());
@@ -298,7 +298,7 @@ public class LifoChainPlanner {
 
         Position target = pickNextFreeDepth(toStackCode, fromCode);
         if (target == null) {
-            return fail("目标栈无可入库位: " + toStackCode);
+            return failTargetFull("目标栈无可入库位: " + toStackCode);
         }
 
         List<Position> blockers = from.getStackCode() != null ? findBlockers(from) : List.of();
@@ -320,12 +320,12 @@ public class LifoChainPlanner {
         // 来源位（一层收货/发货栈位）外侧有遮挡：与出库/移库对称，先倒出遮挡再入库、完成后回迁
         List<Position> docks = pickTransferPoints(from, blockers.size());
         if (docks.size() < blockers.size()) {
-            return fail("同层接驳位不足：楼层=" + from.getLayerNo() + "，需要 "
+            return failTargetFull("同层接驳位不足：楼层=" + from.getLayerNo() + "，需要 "
                     + blockers.size() + " 个，实际 " + docks.size() + " 个");
         }
         List<Position> rehandleTargets = pickRehandleTargets(from, blockers);
         if (rehandleTargets.size() < blockers.size()) {
-            return fail("回迁目标不足：栈内可用空位不足");
+            return failTargetFull("回迁目标不足：栈内可用空位不足");
         }
 
         for (int i = 0; i < blockers.size(); i++) {
@@ -440,7 +440,7 @@ public class LifoChainPlanner {
         }
         List<Position> targets = allocateFreeDepths(targetStack, sources.size());
         if (targets.size() < sources.size()) {
-            return fail("出库目标栈[" + targetStack + "]可用空位不足：需要 " + sources.size()
+            return failTargetFull("出库目标栈[" + targetStack + "]可用空位不足：需要 " + sources.size()
                     + " 个，实际 " + targets.size() + " 个");
         }
 
@@ -458,12 +458,12 @@ public class LifoChainPlanner {
         if (!blockers.isEmpty()) {
             List<Position> docks = pickTransferPoints(anchor, blockers.size(), null);
             if (docks.size() < blockers.size()) {
-                return fail("同层接驳位不足：楼层=" + anchor.getLayerNo() + "，需要 "
+                return failTargetFull("同层接驳位不足：楼层=" + anchor.getLayerNo() + "，需要 "
                         + blockers.size() + " 个，实际 " + docks.size() + " 个");
             }
             List<Position> rehandleTargets = pickRehandleTargetsForBatch(sources, blockers);
             if (rehandleTargets.size() < blockers.size()) {
-                return fail("回迁目标不足：栈内可用空位不足");
+                return failTargetFull("回迁目标不足：栈内可用空位不足");
             }
             // 4.1 一次性倒出全部遮挡位
             for (int i = 0; i < blockers.size(); i++) {
@@ -561,7 +561,7 @@ public class LifoChainPlanner {
             Set<String> allocated = allocatedByStack.computeIfAbsent(targetStack, k -> new java.util.HashSet<>());
             Position target = allocateNextFreeDepth(targetStack, allocated);
             if (target == null) {
-                return fail("目标栈无可入库位: " + targetStack);
+                return failTargetFull("目标栈无可入库位: " + targetStack);
             }
             allocated.add(target.getPositionCode());
             targets.add(target);
@@ -579,12 +579,12 @@ public class LifoChainPlanner {
         if (!blockers.isEmpty()) {
             List<Position> docks = pickTransferPoints(anchor, blockers.size(), null);
             if (docks.size() < blockers.size()) {
-                return fail("同层接驳位不足：楼层=" + anchor.getLayerNo() + "，需要 "
+                return failTargetFull("同层接驳位不足：楼层=" + anchor.getLayerNo() + "，需要 "
                         + blockers.size() + " 个，实际 " + docks.size() + " 个");
             }
             List<Position> rehandleTargets = pickRehandleTargetsForBatch(sources, blockers);
             if (rehandleTargets.size() < blockers.size()) {
-                return fail("回迁目标不足：栈内可用空位不足");
+                return failTargetFull("回迁目标不足：栈内可用空位不足");
             }
             for (int i = 0; i < blockers.size(); i++) {
                 Position blocker = blockers.get(i);
@@ -907,7 +907,7 @@ public class LifoChainPlanner {
         }
         Position slot = pickNextFreeDepth(toCode, null);
         if (slot == null) {
-            fail("出库目标栈不存在或无可用空位: " + toCode);
+            failTargetFull("出库目标栈不存在或无可用空位: " + toCode);
             return null;
         }
         if (slot.getStackCode().equals(fromStackCode)) {
@@ -1008,6 +1008,17 @@ public class LifoChainPlanner {
     private TaskPlan failLocked(String reason) {
         log.warn("[LIFO规划] {}", reason);
         failureContext.setSingleFailure(reason, OrchestrationFailureContext.CODE_RESOURCE_LOCKED);
+        return null;
+    }
+
+    /**
+     * 目标容量不足（暂时不可用）：带 40903 码失败。
+     * <p>目标库区/栈暂无空位、目标位被占、接驳位或回迁位不足都属此类——等释放后重试即可成功，
+     * 上层据此排队重试，不判永久失败。</p>
+     */
+    private TaskPlan failTargetFull(String reason) {
+        log.warn("[LIFO规划] {}", reason);
+        failureContext.setSingleFailure(reason, OrchestrationFailureContext.CODE_TARGET_FULL);
         return null;
     }
 }
