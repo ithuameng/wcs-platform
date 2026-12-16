@@ -41,7 +41,7 @@ public class LogViewController {
     /** 只展示最近 N 天内的日志文件（按文件最后修改时间） */
     private static final long RETENTION_DAYS = 5;
 
-    /** 日志目录（相对路径按进程工作目录解析，与 logback logs/agv-wcs.log 一致） */
+    /** 日志目录（相对路径按进程工作目录解析，与 logback logs/wcs-app.log 一致） */
     @Value("${wcs.log-viewer.dir:logs}")
     private String logDir;
 
