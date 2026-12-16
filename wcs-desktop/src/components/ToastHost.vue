@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CheckCircle2, AlertTriangle, Info } from "lucide-vue-next";
-import { useToast } from "@/composables/useToast";
+import { useToast, TOAST_DURATION_MS } from "@/composables/useToast";
 
 const { toasts } = useToast();
 const ICONS = { success: CheckCircle2, error: AlertTriangle, info: Info } as const;
@@ -13,6 +13,7 @@ const ICONS = { success: CheckCircle2, error: AlertTriangle, info: Info } as con
         <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">
           <component :is="ICONS[t.kind]" :size="15" />
           {{ t.text }}
+          <span class="toast-progress" :style="{ animationDuration: `${TOAST_DURATION_MS}ms` }" />
         </div>
       </TransitionGroup>
     </div>
@@ -31,10 +32,12 @@ const ICONS = { success: CheckCircle2, error: AlertTriangle, info: Info } as con
   z-index: 3500;
 }
 .toast {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 10px 14px 12px;
   border-radius: var(--radius-sm);
   font-size: 13px;
   font-weight: 500;
@@ -54,5 +57,29 @@ const ICONS = { success: CheckCircle2, error: AlertTriangle, info: Info } as con
 .toast.info {
   color: var(--info);
   border-color: var(--info-soft);
+}
+.toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.55;
+  transform-origin: left center;
+  animation: toast-countdown linear forwards;
+}
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-progress {
+    animation: none;
+  }
 }
 </style>
