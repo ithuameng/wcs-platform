@@ -15,7 +15,7 @@ import "@vue-flow/minimap/dist/style.css";
 import FlowNodeCard from "./FlowNodeCard.vue";
 import { toast } from "@/composables/useToast";
 import type { NodeTypeSchema, SelectOption, ConditionGroup, ConditionRow, EdgeSemantic, GraphParamDef, PlanGraphDefinition, CompiledStep, SearchRule, SignalConditionRow, SignalWriteRow } from "@/types/flow";
-import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, SEARCH_ALGO_OPTIONS, SEARCH_ALGO_NEEDS_AISLE, SEARCH_ALGO_NEEDS_ROW, SEARCH_ALGO_ROLE, SEARCH_ROLE_OPTIONS, getConditionField, getNodeType, createDefaultParams, createSearchRule, createSignalCondition, createSignalWrite, mergeNodeTypes, SIGNAL_FIELD_SENTINEL, SIGNAL_FIELD_OPS, isSignalField, splitSignalField, buildSignalField, describeSignalField } from "./nodeCatalog";
+import { NODE_CATALOG, NODE_CATEGORY_META, CONDITION_OPS, CONDITION_FIELDS, VALUELESS_OPS, POSITION_STATE_OPTIONS, VEHICLE_CLASS_OPTIONS, SEARCH_ALGO_OPTIONS, SEARCH_ALGO_NEEDS_AISLE, SEARCH_ALGO_NEEDS_ROW, getConditionField, getNodeType, createDefaultParams, createSearchRule, createSignalCondition, createSignalWrite, mergeNodeTypes, SIGNAL_FIELD_SENTINEL, SIGNAL_FIELD_OPS, isSignalField, splitSignalField, buildSignalField, describeSignalField } from "./nodeCatalog";
 import { compileGraph, autoLayout } from "./compiler";
 import { createEmptyGraph, cloneGraph } from "./graphUtils";
 import { listGraphs, saveGraph, deleteGraph, setGraphEnabled, fetchNodeTypes, readDraft, writeDraft, clearDraft, parseElGraph, renderElText, fetchElSample, type GraphSummary } from "@/api/orchestration";
@@ -765,9 +765,6 @@ function ruleNeedsAisle(algo: string) {
 function ruleNeedsRow(algo: string) {
   return SEARCH_ALGO_NEEDS_ROW.includes(algo);
 }
-function ruleNeedsRole(algo: string) {
-  return SEARCH_ALGO_ROLE.includes(algo);
-}
 
 /* ---- 信号节点：多条件等待 / 批量写入 ---- */
 const signalConditions = computed<SignalConditionRow[]>(() => {
@@ -1105,9 +1102,6 @@ onUnmounted(() => {
                         <input v-if="ruleNeedsAisle(r.algo)" v-model="r.aisle" type="text" placeholder="巷道编码 或 $aisle" />
                         <input v-if="ruleNeedsRow(r.algo)" v-model="r.rowNo" type="text" placeholder="排号 如 2" />
                       </div>
-                      <select v-if="ruleNeedsRole(r.algo)" v-model="r.role">
-                        <option v-for="o in SEARCH_ROLE_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
-                      </select>
                       <input v-if="r.algo === 'DESIGNATED'" v-model="r.codes" type="text" placeholder="指定编码列表，逗号分隔：$owr_dock,$source" />
                     </div>
                     <button class="fd-add" @click="addSearchRule"><Plus :size="13" /> 添加降级规则</button>

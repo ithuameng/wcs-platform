@@ -30,24 +30,17 @@ export interface SceneConfig {
   inboundEnabled: boolean;
   outboundEnabled: boolean;
   moveEnabled: boolean;
-  replenishEnabled: boolean;
   inboundStrategyChain: string[];
   outboundStrategyChain: string[];
-  replenishStrategyChain: string[];
   moveStrategyChain: string[];
   enabledDirections?: string[];
   strategyChains?: Record<string, string[]>;
-  directAisles?: string;
-  globalDirect?: boolean;
   dockStrategy?: string;
   noRackMode?: boolean;
   /** 失败补偿模式：NONE / AUTO / MANUAL */
   compensationMode?: string;
   /** 补偿落点：ORIGIN / ABNORMAL_AREA / HOLD */
   compensationTarget?: string;
-  replenishAutoStart?: boolean;
-  replenishThreshold?: number;
-  replenishIntervalSec?: number;
   orderPoolEnabled?: boolean;
   accumulationSeconds?: number;
   maxActiveChannels?: number;

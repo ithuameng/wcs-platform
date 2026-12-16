@@ -6,7 +6,7 @@ package com.warehouse.wcs.model;
  * 替代原先分散在代码中的裸字符串 "NORMAL"/"SKIP"/"NO_DOCK"。
  * <ul>
  *   <li>{@link #NORMAL}  — 正常使用接驳位（潜伏+搬运两段式调度）</li>
- *   <li>{@link #SKIP}    — 有接驳位但跳过（搬运AGV直达，如全域直运场景）</li>
+ *   <li>{@link #SKIP}    — 有接驳位但跳过（搬运AGV直达存储区）</li>
  *   <li>{@link #NO_DOCK} — 无接驳位（仅潜伏AGV顶升搬运直达存储区）</li>
  * </ul>
  */

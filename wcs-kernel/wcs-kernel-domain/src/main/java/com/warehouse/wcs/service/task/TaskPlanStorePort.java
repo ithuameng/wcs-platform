@@ -60,6 +60,4 @@ public interface TaskPlanStorePort {
     void persistPickupCompleted(TaskStep step);
 
     int countActivePlans();
-
-    int countReplenishInFlight();
 }

@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
  *   4. 线程安全：读写锁保护内部状态
  *   5. 持久化：订单入池即写库，重启后自动恢复 POOLING 状态订单
  *
- * 蓄单对象：仅入库/出库订单（不含补空架）
+ * 蓄单对象：仅入库/出库订单
  * 通道定义：storageAisleCode（仓储位所在巷道）
  */
 @Component

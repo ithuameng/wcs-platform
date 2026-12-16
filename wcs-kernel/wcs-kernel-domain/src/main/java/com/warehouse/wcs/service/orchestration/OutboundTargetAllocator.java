@@ -18,10 +18,9 @@ import java.util.stream.Collectors;
 /**
  * 出库目标位分配（Spring Bean）。
  *
- * <p>供 {@link StrategyChainPlanner} 在出库编排时自动分配目标缓存区位置
- * （直运预留区优先 / 编码升序）。自动分配的选位规则支持项目定制：注册
- * {@link TargetAllocatorSpi} 插件（按 priority 升序尝试，首个非 null 即终局），
- * 无插件或全部放弃时回退内置默认逻辑。</p>
+ * <p>供 {@link StrategyChainPlanner} 在出库编排时自动分配目标缓存区位置（编码升序）。
+ * 自动分配的选位规则支持项目定制：注册 {@link TargetAllocatorSpi} 插件
+ * （按 priority 升序尝试，首个非 null 即终局），无插件或全部放弃时回退内置默认逻辑。</p>
  */
 @Component
 public class OutboundTargetAllocator {
@@ -40,7 +39,7 @@ public class OutboundTargetAllocator {
 
     // ==================== 共享口径（唯一实现，StrategyChainPlanner 出库编排复用） ====================
 
-    /** 自动分配结果：位置编码 + 实际生效目标区域（直运预留区优先时区域会被覆盖） */
+    /** 自动分配结果：位置编码 + 实际生效目标区域（插件可覆盖规则默认区域） */
     public static class AllocatedTarget {
         public final String code;
         public final ZoneType zone;
@@ -60,14 +59,13 @@ public class OutboundTargetAllocator {
      *
      * <p>Phase 2 — 内置默认逻辑（无插件或全部放弃时）：</p>
      * <ul>
-     *   <li>直运非无架：优先预留区 OUTBOUND_RACK_BUFFER，找不到兜底 targetZone</li>
-     *   <li>无架直运 / 普通出库：直接在 targetZone 内按编码升序分配</li>
+     *   <li>直接在 targetZone 内按编码升序分配</li>
      * </ul>
      *
      * 分配成功即完成 CAS 锁定；无可用位置返回 null（调用方负责写失败原因）。
      */
     public AllocatedTarget autoAllocateOutboundBuffer(String taskNo, String storageCode, String storageAisle,
-                                                      Integer storageRowNo, boolean isDirect, boolean isNoRackDirect,
+                                                      Integer storageRowNo, boolean isNoRackDirect,
                                                       ZoneType targetZone, PositionState targetState) {
         // Phase 1：SPI 插件链
         for (TargetAllocatorSpi spi : sortedSpiChain()) {
@@ -75,7 +73,7 @@ public class OutboundTargetAllocator {
             try {
                 candidate = spi.allocate(new TargetAllocationContext(
                         taskNo, storageCode, storageAisle, storageRowNo,
-                        isDirect, isNoRackDirect, targetZone, targetState));
+                        isNoRackDirect, targetZone, targetState));
             } catch (Exception e) {
                 log.error("[出库-选位] SPI {} 执行异常，跳过", spi.name(), e);
                 continue;
@@ -95,21 +93,9 @@ public class OutboundTargetAllocator {
         }
 
         // Phase 2：内置默认逻辑
-        // 直运出库优先用预留区，找不到则兜底 targetZone
-        Position pos = null;
+        Position pos = positionService.findAndLockByCodeAscending(
+                targetZone, targetState, taskNo, null);
         ZoneType actualZone = targetZone;
-        if (isDirect && !isNoRackDirect) {
-            pos = positionService.findAndLockByCodeAscending(
-                    ZoneType.OUTBOUND_RACK_BUFFER, targetState, taskNo, null);
-            if (pos != null) {
-                actualZone = ZoneType.OUTBOUND_RACK_BUFFER;
-                log.info("[出库-直运] 优先使用预留区: {}", pos.getPositionCode());
-            }
-        }
-        if (pos == null) {
-            pos = positionService.findAndLockByCodeAscending(
-                    targetZone, targetState, taskNo, null);
-        }
         if (pos == null) {
             return null;
         }

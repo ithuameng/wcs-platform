@@ -668,12 +668,6 @@ function resolveSearch(
     } else if ((algo === "SAME_AISLE" || algo === "NEAREST_AISLE") && !str(r?.aisle)) {
       err(`${at}使用巷道搜索必须填写巷道（可填 $aisle）`);
       invalid = true;
-    } else if (algo === "AISLE_DOCK_CONFIG" && !str(r?.role)) {
-      diagnostics.push({
-        level: "warning",
-        nodeId: node.nodeId,
-        message: `${at}未指定方向角色，将按当前流向（入库/出库）推导`,
-      });
     }
     if (str(r?.expectState) === "LOCKED") {
       err(`${at}候选状态不能为 LOCKED`);

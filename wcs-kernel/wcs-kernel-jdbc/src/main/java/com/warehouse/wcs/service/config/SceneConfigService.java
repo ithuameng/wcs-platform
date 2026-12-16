@@ -294,12 +294,10 @@ public class SceneConfigService implements SceneConfigProvider {
             if (Boolean.TRUE.equals(entity.getInboundEnabled())) enabledDirections.add("INBOUND");
             if (Boolean.TRUE.equals(entity.getOutboundEnabled())) enabledDirections.add("OUTBOUND");
             if (Boolean.TRUE.equals(entity.getMoveEnabled())) enabledDirections.add("MOVE");
-            if (Boolean.TRUE.equals(entity.getReplenishEnabled())) enabledDirections.add("REPLENISH");
         }
         if (strategyChains.isEmpty()) {
             putIfNotEmpty(strategyChains, "INBOUND", parseJsonList(entity.getInboundStrategyChain()));
             putIfNotEmpty(strategyChains, "OUTBOUND", parseJsonList(entity.getOutboundStrategyChain()));
-            putIfNotEmpty(strategyChains, "REPLENISH", parseJsonList(entity.getReplenishStrategyChain()));
             putIfNotEmpty(strategyChains, "MOVE", parseJsonList(entity.getMoveStrategyChain()));
         }
         return SceneConfig.builder()
@@ -311,22 +309,15 @@ public class SceneConfigService implements SceneConfigProvider {
                 .inboundEnabled(Boolean.TRUE.equals(entity.getInboundEnabled()))
                 .outboundEnabled(Boolean.TRUE.equals(entity.getOutboundEnabled()))
                 .moveEnabled(Boolean.TRUE.equals(entity.getMoveEnabled()))
-                .replenishEnabled(Boolean.TRUE.equals(entity.getReplenishEnabled()))
                 .inboundStrategyChain(parseJsonList(entity.getInboundStrategyChain()))
                 .outboundStrategyChain(parseJsonList(entity.getOutboundStrategyChain()))
-                .replenishStrategyChain(parseJsonList(entity.getReplenishStrategyChain()))
                 .moveStrategyChain(parseJsonList(entity.getMoveStrategyChain()))
                 .enabledDirections(enabledDirections)
                 .strategyChains(strategyChains)
-                .directAisles(entity.getDirectAisles() != null ? entity.getDirectAisles() : "")
-                .globalDirect(Boolean.TRUE.equals(entity.getGlobalDirect()))
                 .dockStrategy(DockStrategy.fromOrDefault(entity.getDockStrategy()))
                 .noRackMode(Boolean.TRUE.equals(entity.getNoRackMode()))
                 .compensationMode(CompensationMode.fromOrDefault(entity.getCompensationMode()))
                 .compensationTarget(CompensationTarget.fromOrDefault(entity.getCompensationTarget()))
-                .replenishAutoStart(Boolean.TRUE.equals(entity.getReplenishAutoStart()))
-                .replenishThreshold(entity.getReplenishThreshold() != null ? entity.getReplenishThreshold() : 3)
-                .replenishIntervalSec(entity.getReplenishIntervalSec() != null ? entity.getReplenishIntervalSec() : 30)
                 .orderPoolEnabled(Boolean.TRUE.equals(entity.getOrderPoolEnabled()))
                 .accumulationSeconds(entity.getAccumulationSeconds() != null ? entity.getAccumulationSeconds() : 300)
                 .maxActiveChannels(entity.getMaxActiveChannels() != null ? entity.getMaxActiveChannels() : 1)
@@ -353,10 +344,8 @@ public class SceneConfigService implements SceneConfigProvider {
         entity.setInboundEnabled(scene.isInboundEnabled());
         entity.setOutboundEnabled(scene.isOutboundEnabled());
         entity.setMoveEnabled(scene.isMoveEnabled());
-        entity.setReplenishEnabled(scene.isReplenishEnabled());
         entity.setInboundStrategyChain(toJsonList(scene.getInboundStrategyChain()));
         entity.setOutboundStrategyChain(toJsonList(scene.getOutboundStrategyChain()));
-        entity.setReplenishStrategyChain(toJsonList(scene.getReplenishStrategyChain()));
         entity.setMoveStrategyChain(toJsonList(scene.getMoveStrategyChain()));
         entity.setEnabledDirections(toJsonList(scene.getEnabledDirections()));
         entity.setStrategyChains(toJsonMap(scene.getStrategyChains()));
@@ -364,22 +353,15 @@ public class SceneConfigService implements SceneConfigProvider {
         entity.setInboundEnabled(scene.isDirectionEnabled("INBOUND"));
         entity.setOutboundEnabled(scene.isDirectionEnabled("OUTBOUND"));
         entity.setMoveEnabled(scene.isDirectionEnabled("MOVE"));
-        entity.setReplenishEnabled(scene.isDirectionEnabled("REPLENISH"));
         entity.setInboundStrategyChain(toJsonList(scene.getStrategyChainFor("INBOUND")));
         entity.setOutboundStrategyChain(toJsonList(scene.getStrategyChainFor("OUTBOUND")));
         entity.setMoveStrategyChain(toJsonList(scene.getStrategyChainFor("MOVE")));
-        entity.setReplenishStrategyChain(toJsonList(scene.getStrategyChainFor("REPLENISH")));;
-        entity.setDirectAisles(scene.getDirectAisles());
-        entity.setGlobalDirect(scene.isGlobalDirect());
         entity.setDockStrategy(scene.getDockStrategy().name());
         entity.setNoRackMode(scene.isNoRackMode());
         entity.setCompensationMode(scene.getCompensationMode() != null
                 ? scene.getCompensationMode().name() : CompensationMode.NONE.name());
         entity.setCompensationTarget(scene.getCompensationTarget() != null
                 ? scene.getCompensationTarget().name() : CompensationTarget.ORIGIN.name());
-        entity.setReplenishAutoStart(scene.isReplenishAutoStart());
-        entity.setReplenishThreshold(scene.getReplenishThreshold());
-        entity.setReplenishIntervalSec(scene.getReplenishIntervalSec());
         entity.setOrderPoolEnabled(scene.isOrderPoolEnabled());
         entity.setAccumulationSeconds(scene.getAccumulationSeconds());
         entity.setMaxActiveChannels(scene.getMaxActiveChannels());

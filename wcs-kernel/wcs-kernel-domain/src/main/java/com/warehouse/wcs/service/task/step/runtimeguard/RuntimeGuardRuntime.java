@@ -243,9 +243,6 @@ public class RuntimeGuardRuntime implements StepRuntime {
         if (taskType.contains("出库")) {
             return "OUTBOUND";
         }
-        if (taskType.contains("补货")) {
-            return "REPLENISH";
-        }
         if (taskType.contains("移库")) {
             return "MOVE";
         }

@@ -7,7 +7,6 @@ import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.config.SceneConfigChangedEvent;
 import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
 import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
-import com.warehouse.wcs.service.replenish.AutoReplenishScheduler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -20,7 +19,7 @@ import org.springframework.stereotype.Service;
 /**
  * 场景配置 → 运行时组件同步协调器。
  * <p>从原 SceneConfigService 拆出。位于 wcs-accumulation-pool，
- * 因为同步目标（OrderPoolOrchestrator/AccumulationTimer/ActiveChannelManager/AgvTaskQueue/AutoReplenishScheduler）
+ * 因为同步目标（OrderPoolOrchestrator/AccumulationTimer/ActiveChannelManager/AgvTaskQueue）
  * 均在该模块或其依赖链上。
  * <p>触发时机：应用启动完成 + 场景激活/保存（SceneConfigChangedEvent）。
  */
@@ -31,8 +30,6 @@ public class SceneRuntimeSynchronizer {
 
     private final OrderPoolProvider orderPoolService;
     private final ObjectProvider<SceneConfigProvider> sceneConfigProvider;
-    /** 补空架调度器（编排模块提供，可缺失） */
-    private final ObjectProvider<AutoReplenishScheduler> replenishScheduler;
 
     /** 场景配置同步后的回调（供前端面板刷新 UI），非线程安全，仅 UI 线程注册 */
     private volatile Runnable onSyncCallback;
@@ -42,11 +39,9 @@ public class SceneRuntimeSynchronizer {
     private ApplicationContext ctx;
 
     public SceneRuntimeSynchronizer(OrderPoolProvider orderPoolService,
-                                    ObjectProvider<SceneConfigProvider> sceneConfigProvider,
-                                    ObjectProvider<AutoReplenishScheduler> replenishScheduler) {
+                                    ObjectProvider<SceneConfigProvider> sceneConfigProvider) {
         this.orderPoolService = orderPoolService;
         this.sceneConfigProvider = sceneConfigProvider;
-        this.replenishScheduler = replenishScheduler;
     }
 
     public void setOnSyncCallback(Runnable callback) {
@@ -77,10 +72,9 @@ public class SceneRuntimeSynchronizer {
         syncAccumulationSeconds(active);
         syncMaxActiveChannels(active);
         syncOrderPoolParams(active);
-        syncReplenishConfig(active);
         syncAislePriority(active);
 
-        // 通知 GUI 面板刷新（如自动补空架开关状态）
+        // 通知 GUI 面板刷新
         Runnable cb = onSyncCallback;
         if (cb != null) {
             cb.run();
@@ -164,32 +158,6 @@ public class SceneRuntimeSynchronizer {
                 log.info("超时检查间隔已同步: {} ms (来自场景 {})", sceneTimeoutMs, scene.getSceneCode());
             }
         } catch (Exception ignored) {
-        }
-    }
-
-    /** 同步自动补空架配置（阈值、间隔、自动启动开关） */
-    private void syncReplenishConfig(SceneConfig scene) {
-        AutoReplenishScheduler scheduler = replenishScheduler.getIfAvailable();
-        if (scheduler == null) {
-            // 编排模块被关闭（wcs.kernel.orchestration.enabled=false）时无此 Bean
-            return;
-        }
-        int sceneTh = scene.getReplenishThreshold();
-        if (sceneTh != scheduler.getThreshold()) {
-            scheduler.setThreshold(sceneTh);
-            log.info("补空架阈值已同步: {} (来自场景 {})", sceneTh, scene.getSceneCode());
-        }
-
-        int sceneInt = scene.getReplenishIntervalSec();
-        if (sceneInt != scheduler.getIntervalSec()) {
-            scheduler.setIntervalSec(sceneInt);
-            log.info("补空架间隔已同步: {}s (来自场景 {})", sceneInt, scene.getSceneCode());
-        }
-
-        boolean sceneAuto = scene.isReplenishAutoStart();
-        if (sceneAuto != scheduler.isEnabled()) {
-            scheduler.setEnabled(sceneAuto);
-            log.info("补空架自动启动已同步: {} (来自场景 {})", sceneAuto, scene.getSceneCode());
         }
     }
 

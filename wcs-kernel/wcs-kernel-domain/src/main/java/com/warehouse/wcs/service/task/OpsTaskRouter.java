@@ -20,7 +20,7 @@ import java.util.Map;
  * 运营建单路由 — 与 HTTP 无关的任务类型分发规则。
  *
  * <p>覆盖：原语任务快捷分支、入参规则（maxHeight/priority）、方向元数据校验
- * （userCreatable/requiresTargetCode）、方向任务（含 LIFO 倒库链）、P2P、
+ * （userCreatable/requiresTargetCode）、方向任务、P2P、
  * MULTI_POINT、MULTI_SEGMENT。宿主 Web 层只负责 JSON → {@link Command} 适配与异常降级。</p>
  *
  * <p>本服务创建的任务 source 固定为 {@link TaskSource#SYSTEM}。</p>

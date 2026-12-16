@@ -47,7 +47,7 @@ public class TaskStep {
     private volatile String responseData;          // 返回参数（JSON，AGV 回调时填写）
     private volatile Integer agvStatus;            // 当前 AGV 状态: 0=init 1=已分解 2=已派发 3=任务中 4=已完成 5=已取消 6=异常
     private volatile boolean pickupCompleted;      // 取货是否已完成（持久化标记，重启后恢复）
-    private final String storageAisleCode;         // 仓储位所在巷道（入库=目标存储位，出库=源存储位，补空架=null）
+    private final String storageAisleCode;         // 仓储位所在巷道（入库=目标存储位，出库=源存储位）
     private volatile long enqueuedAt;              // 入队时间戳（ms），供巷道优先调度防饥饿使用
     private volatile String assignedAgvId;         // 执行此步骤的 AGV 实例 ID（多AGV模式）
     private volatile Integer maxHeight;             // 入库任务的最大堆高（仅最后一步写入，单位按 WMS 约定）
@@ -60,13 +60,6 @@ public class TaskStep {
     private volatile String parallelGroup;
     /** 分支序号（0 起）；仅并行组内有效，串行步骤恒为 0 */
     private volatile int branchNo;
-    /** 任务链编号；LIFO 倒库链使用 */
-    private volatile String chainNo;
-    /** 链内步骤序号；LIFO 倒库链使用 */
-    private volatile Integer seqNo;
-    /** 步骤业务角色：REHANDLE_OUT / TARGET_MOVE / REHANDLE_BACK / INBOUND / MOVE */
-    private volatile String stepRole;
-
     /** 存量兼容构造器：vehicleClass = stepType.name()，kind = VEHICLE_MOVE */
     public TaskStep(String taskNo, int stepNo, StepType stepType,
                     String fromPosition, String toPosition,
@@ -207,12 +200,6 @@ public class TaskStep {
     public void setParallelGroup(String parallelGroup) { this.parallelGroup = parallelGroup; }
     public int getBranchNo() { return branchNo; }
     public void setBranchNo(int branchNo) { this.branchNo = branchNo; }
-    public String getChainNo() { return chainNo; }
-    public void setChainNo(String chainNo) { this.chainNo = chainNo; }
-    public Integer getSeqNo() { return seqNo; }
-    public void setSeqNo(Integer seqNo) { this.seqNo = seqNo; }
-    public String getStepRole() { return stepRole; }
-    public void setStepRole(String stepRole) { this.stepRole = stepRole; }
     /** 是否为并行汇聚组内的步骤 */
     public boolean isParallel() { return parallelGroup != null && !parallelGroup.isEmpty(); }
 

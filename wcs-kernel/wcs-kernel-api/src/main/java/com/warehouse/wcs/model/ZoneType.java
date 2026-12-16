@@ -20,12 +20,11 @@ import java.util.Set;
  * ├───────────────────────┼───────────────────────────────────────────┤
  * │ INBOUND_BUFFER         │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ OUTBOUND_BUFFER        │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
- * │ OUTBOUND_RACK_BUFFER   │ HAS_RACK / HAS_RACK_GOODS / LOCKED          │
  * │ DOCK                   │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ CONVEYOR               │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * │ STORAGE                │ FREE / HAS_RACK_GOODS / LOCKED（默认）    │
  * │                        │ （HAS_RACK 默认禁止；可由 t_zone_type 配置 │
- * │                        │   放开，或 LIFO 链经显式开关放行）          │
+ * │                        │   放开）                                  │
  * │ ABNORMAL_AREA          │ FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED │
  * └───────────────────────┴───────────────────────────────────────────┘
  */
@@ -36,14 +35,9 @@ public enum ZoneType {
             EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
                        PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
 
-    /** 出库缓存区 — 只参与出库流程（货物落点/空架来源/补空架来源） */
+    /** 出库缓存区 — 只参与出库流程（货物落点/空架来源） */
     OUTBOUND_BUFFER("OUTBOUND_BUFFER", "出库缓存区",
             EnumSet.of(PositionState.FREE, PositionState.HAS_RACK,
-                       PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
-
-    /** 出库空架缓存区 — 固定空架专供直运出库，补空架任务不可触碰 */
-    OUTBOUND_RACK_BUFFER("OUTBOUND_RACK_BUFFER", "出库空架缓存区",
-            EnumSet.of(PositionState.HAS_RACK,
                        PositionState.HAS_RACK_GOODS, PositionState.LOCKED)),
 
     DOCK("DOCK", "接驳位",
@@ -54,8 +48,7 @@ public enum ZoneType {
      * 存储区 — 默认禁止 HAS_RACK（存储区无纯空架概念）。
      *
      * <p>该「禁止」只是出厂默认值：若现场需要存储区落地空架，在区域管理页把本行
-     * 的 allowedStates 勾上「有空架无货」即可即时生效（数据库配置优先于本枚举）。
-     * LIFO 倒库链另有显式开关放行，不受本枚举约束。</p>
+     * 的 allowedStates 勾上「有空架无货」即可即时生效（数据库配置优先于本枚举）。</p>
      */
     STORAGE("STORAGE", "存储区",
             EnumSet.of(PositionState.FREE,

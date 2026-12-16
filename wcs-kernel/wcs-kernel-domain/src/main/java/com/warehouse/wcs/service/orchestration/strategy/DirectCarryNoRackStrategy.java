@@ -44,7 +44,6 @@ public class DirectCarryNoRackStrategy implements OrchestrationStrategy {
         PositionState sourceExpect = ctx.getSourceExpectState();
         String targetCode = ctx.getTargetCode();
         PositionState targetExpect = ctx.getTargetExpectState();
-        StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
 
         log.info("[直接搬运-无空架] {} → {} (搬运AGV直达，不留空架)", sourceCode, targetCode);
 
@@ -88,15 +87,6 @@ public class DirectCarryNoRackStrategy implements OrchestrationStrategy {
                 stepBuilder.buildRequestData(stepId, StepType.CARRY,
                         sourceCode, targetCode),
                 aisle));
-
-        // 追踪
-        if (trace != null) {
-            trace.setSearchScope("直运无架（源=" + sourceCode + ", 目标=" + targetCode + ", 不留空架）");
-            java.util.List<StrategyDecisionTrace.StepSummary> steps = new java.util.ArrayList<>();
-            steps.add(new StrategyDecisionTrace.StepSummary(1, "CARRY", sourceCode, targetCode,
-                    sourceExpect + "→" + sourceAfter, targetExpect + "→" + targetAfter));
-            ctx.traceSuccess(steps);
-        }
 
         return plan;
     }

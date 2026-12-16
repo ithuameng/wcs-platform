@@ -16,7 +16,6 @@ public final class TaskDirection {
     private final boolean requiresTargetCode;
     private final boolean supportsAutoTarget;
     private final DirectionAisleSource aisleSource;
-    private final boolean supportsDirectAisle;
     private final int resolveOrder;
     private final boolean enabled;
     private final String description;
@@ -27,13 +26,13 @@ public final class TaskDirection {
                          boolean requiresTargetCode, boolean supportsAutoTarget,
                          int resolveOrder) {
         this(code, displayName, userCreatable, true, wmsResolvable, requiresTargetCode,
-                supportsAutoTarget, DirectionAisleSource.NONE, false, resolveOrder, true, "");
+                supportsAutoTarget, DirectionAisleSource.NONE, resolveOrder, true, "");
     }
 
     public TaskDirection(String code, String displayName,
                          boolean userCreatable, boolean apiCreatable, boolean autoResolvable,
                          boolean requiresTargetCode, boolean supportsAutoTarget,
-                         DirectionAisleSource aisleSource, boolean supportsDirectAisle,
+                         DirectionAisleSource aisleSource,
                          int resolveOrder, boolean enabled, String description) {
         if (code == null || code.trim().isEmpty()) {
             throw new IllegalArgumentException("TaskDirection code 不能为空");
@@ -46,7 +45,6 @@ public final class TaskDirection {
         this.requiresTargetCode = requiresTargetCode;
         this.supportsAutoTarget = supportsAutoTarget;
         this.aisleSource = aisleSource == null ? DirectionAisleSource.NONE : aisleSource;
-        this.supportsDirectAisle = supportsDirectAisle;
         this.resolveOrder = resolveOrder;
         this.enabled = enabled;
         this.description = description != null ? description : "";
@@ -62,7 +60,6 @@ public final class TaskDirection {
     public boolean isRequiresTargetCode() { return requiresTargetCode; }
     public boolean isSupportsAutoTarget() { return supportsAutoTarget; }
     public DirectionAisleSource getAisleSource() { return aisleSource; }
-    public boolean isSupportsDirectAisle() { return supportsDirectAisle; }
     public int getResolveOrder() { return resolveOrder; }
     public boolean isEnabled() { return enabled; }
     public String getDescription() { return description; }

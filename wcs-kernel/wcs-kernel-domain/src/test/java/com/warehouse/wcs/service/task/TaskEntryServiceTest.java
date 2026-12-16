@@ -16,7 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 任务统一入口：方向判定、拒绝策略与 LIFO 路由的行为不变量。 */
+/** 任务统一入口：方向判定与拒绝策略的行为不变量。 */
 class TaskEntryServiceTest {
 
     private TaskCommandService commands;
@@ -33,30 +33,7 @@ class TaskEntryServiceTest {
     }
 
     @Test
-    @DisplayName("LIFO 前缀判定：大小写/空白归一，非 LIFO 不误判")
-    void lifoPrefixDetection() {
-        assertThat(TaskEntryService.isLifoChainDirection("LIFO_OUTBOUND")).isTrue();
-        assertThat(TaskEntryService.isLifoChainDirection(" lifo_move ")).isTrue();
-        assertThat(TaskEntryService.isLifoChainDirection(null)).isFalse();
-        assertThat(TaskEntryService.isLifoChainDirection("INBOUND")).isFalse();
-        assertThat(TaskEntryService.isLifoChainDirection("")).isFalse();
-    }
-
-    @Test
-    @DisplayName("LIFO 方向直连倒库链，忽略 maxHeight/priority 与 apiCreatable 校验")
-    void lifoBypassesGenericCreation() {
-        Map<String, Object> expected = new LinkedHashMap<>();
-        when(commands.processLifoChain("LIFO_MOVE", "T1", "A", "B", TaskSource.WMS))
-                .thenReturn(expected);
-
-        assertThat(entry.createByDirection("LIFO_MOVE", "T1", "A", "B",
-                3000, 5, TaskSource.WMS, true)).isSameAs(expected);
-        verify(commands).processLifoChain("LIFO_MOVE", "T1", "A", "B", TaskSource.WMS);
-        verifyNoInteractions(creator);
-    }
-
-    @Test
-    @DisplayName("非 LIFO 方向走通用建单门面，原样透传优先级与开放接口校验")
+    @DisplayName("方向建单走通用建单门面，原样透传优先级与开放接口校验")
     void normalDirectionDelegatesToCreator() {
         Map<String, Object> expected = new LinkedHashMap<>();
         when(creator.create("INBOUND", "T1", "A", "B", 3000, 5, TaskSource.SYSTEM, true))

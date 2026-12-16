@@ -5,25 +5,18 @@ import type {
   PositionRaw,
   TasksResponse,
   AgvStatus,
-  ControlStatus,
   OpResult,
   OrderPoolSnapshot,
   LocationForm,
   BatchGenerateForm,
-  LifoGenerateForm,
   HistoryResponse,
   ApiLogResponse,
   CallbackResponse,
-  AvailableDocksResponse,
-  AisleDockListResponse,
   TaskCreateRequest,
   ZoneTypeRecord,
-  UnownedLockCheckStatus,
   LocationLockRecord,
   LocationCodeMapping,
   LocationMappingImportResult,
-  LocationVersionListResponse,
-  LocationVersionImportResponse,
 } from "@/types";
 import { POSITION_STATE_TEXT } from "@/types";
 
@@ -52,15 +45,12 @@ function normalizePosition(p: PositionRaw): Position {
     code: p.code,
     zone: p.zone ?? '',
     zoneDesc: p.zoneDesc ?? p.zone ?? '',
-    // 后端显式返回的 aisle（含 null）一律以它为准：null/空 = 无巷道（地堆区）。
+    // 后端显式返回的 aisle（含 null）一律以它为准：null/空 = 无巷道。
     // 仅当后端根本没返回该字段（undefined）时，才回退按编码猜测，避免把「列」误当巷道
     aisle: p.aisle === undefined ? (p.code?.split('-')[2] ?? '') : (p.aisle ?? ''),
     row: p.row ?? undefined,
     col: p.column ?? undefined,
     level: p.layer ?? undefined,
-    laneCode: p.laneCode ?? null,
-    stackCode: p.stackCode ?? null,
-    depthIndex: p.depthIndex ?? null,
     state: safeState,
     status: safeState,
     statusText: POSITION_STATE_TEXT[safeState],
@@ -83,9 +73,6 @@ export function createLocation(form: LocationForm): Promise<OpResult> {
     rowNo: form.row,
     columnNo: form.col,
     layerNo: form.layer,
-    laneCode: form.laneCode,
-    stackCode: form.stackCode,
-    depthIndex: form.depthIndex,
   };
   if (form.pallet !== undefined && form.pallet !== null && form.pallet !== "") {
     body.palletCode = form.pallet;
@@ -102,9 +89,6 @@ export function updateLocation(code: string, form: LocationForm): Promise<OpResu
     rowNo: form.row,
     columnNo: form.col,
     layerNo: form.layer,
-    laneCode: form.laneCode,
-    stackCode: form.stackCode,
-    depthIndex: form.depthIndex,
   };
   if (form.pallet !== undefined && form.pallet !== null) {
     body.palletCode = form.pallet;
@@ -191,67 +175,11 @@ export function previewGenerateLocations(form: BatchGenerateForm): Promise<
   return http.post("/ops/locations/batch-generate-preview", { ...form }).then((r) => r.data);
 }
 
-/** 地堆 LIFO 批量生成 */
-export function batchGenerateLifoLocations(form: LifoGenerateForm): Promise<OpResult & {
-  generated?: number;
-  skipped?: number;
-  total?: number;
-}> {
-  return http.post("/ops/locations/lifo-batch-generate", { ...form }).then((r) => r.data);
-}
-
-/** 地堆 LIFO 批量生成预览 */
-export function previewGenerateLifoLocations(form: LifoGenerateForm): Promise<
-  OpResult & { preview?: string; count?: number; zoneCode?: string; state?: string; layerMin?: number; layerMax?: number }
-> {
-  return http.post("/ops/locations/lifo-batch-generate-preview", { ...form }).then((r) => r.data);
-}
-
-/** 修复已生成 LIFO 库位的网格坐标（排=深度，列=栈序号） */
-export function repairLifoGridCoords(layer = 1): Promise<OpResult & {
-  repaired?: number;
-  skippedLocked?: number;
-  total?: number;
-}> {
-  return http.post("/ops/locations/lifo-repair-grid", { grid: { layer } }).then((r) => r.data);
-}
-
 /** 批量导入 CSV 库位数据（新建或更新，LOCKED 跳过保护） */
 export function importLocations(csv: string): Promise<OpResult & {
   successCount?: number; skipLockedCount?: number; errorCount?: number; errors?: string[]
 }> {
   return http.post("/ops/locations/import", { csv }).then((r) => r.data);
-}
-
-// ===== 库位版本管控 =====
-/** 版本列表 + 当前现场概况 */
-export function getLocationVersions(): Promise<LocationVersionListResponse> {
-  return http.get("/ops/location-versions/list").then((r) => r.data);
-}
-
-/** 上传 / 覆盖仓库版本（只入库不生效） */
-export function importLocationVersion(warehouseCode: string, warehouseName: string, csv: string): Promise<LocationVersionImportResponse> {
-  return http.post("/ops/location-versions/import", { warehouseCode, warehouseName, csv }).then((r) => r.data);
-}
-
-/** 新建空仓库并立即切换过去（随后在表格里逐个新增库位） */
-export function createEmptyLocationVersion(warehouseCode: string, warehouseName: string): Promise<OpResult> {
-  return http.post("/ops/location-versions/create-empty", { warehouseCode, warehouseName }).then((r) => r.data);
-}
-
-/** 显式切换到目标仓库（硬守卫由后端判定） */
-export function switchLocationVersion(warehouseCode: string): Promise<OpResult> {
-  return http.post("/ops/location-versions/switch", { warehouseCode }).then((r) => r.data);
-}
-
-/** 回退到切换前现场（可反复来回） */
-export function rollbackLocationVersion(): Promise<OpResult> {
-  return http.post("/ops/location-versions/rollback").then((r) => r.data);
-}
-
-/** 删除仓库版本（当前生效版本禁止删除） */
-export function deleteLocationVersion(warehouseCode: string): Promise<OpResult> {
-  return http.delete(`/ops/location-versions/${encodeURIComponent(warehouseCode)}`).then((r) => r.data);
 }
 
 // ===== 任务 =====
@@ -368,35 +296,6 @@ export function resetCallbackRetry(id: number): Promise<OpResult> {
   return http.post(`/ops/callbacks/${id}/retry`).then((r) => r.data);
 }
 
-// ===== 接驳位配置 =====
-export function getAvailableDocks(): Promise<AvailableDocksResponse> {
-  return http.get("/aisle-dock-config/available-docks").then(unwrap);
-}
-
-export function getDockConfigs(): Promise<AisleDockListResponse> {
-  return http.get("/aisle-dock-config/list").then(unwrap);
-}
-
-export function saveDockConfig(payload: {
-  aisleCode: string;
-  inboundEnabled: boolean;
-  outboundEnabled: boolean;
-  inboundDockCodes: string[];
-  outboundDockCodes: string[];
-  inboundDockCodesByRow?: Record<string, string[]>;
-  outboundDockCodesByRow?: Record<string, string[]>;
-}): Promise<OpResult> {
-  return http.post("/aisle-dock-config/save", payload).then((r) => r.data);
-}
-
-export function deleteDockConfig(aisleCode: string): Promise<OpResult> {
-  return http.post(`/aisle-dock-config/delete/${encodeURIComponent(aisleCode)}`).then((r) => r.data);
-}
-
-export function reloadDockConfig(): Promise<OpResult> {
-  return http.post("/aisle-dock-config/reload").then((r) => r.data);
-}
-
 // ===== 库位编码映射 =====
 export function getLocationMappings(): Promise<LocationCodeMapping[]> {
   return http.get("/ops/location-mappings/list").then(unwrap);
@@ -454,37 +353,6 @@ export function injectFault(type: string): Promise<OpResult> {
 
 export function resetSimulation(): Promise<OpResult> {
   return http.post("/simulation/reset").then((r) => r.data);
-}
-
-// ===== 系统控制 =====
-export function getControlStatus(): Promise<ControlStatus> {
-  return http.get("/ops/control").then(unwrap);
-}
-
-/** 开启/关闭自动补空架 */
-export function toggleReplenish(enable: boolean): Promise<OpResult> {
-  return http
-    .post("/ops/replenish", null, { params: { enable } })
-    .then((r) => r.data);
-}
-
-// ===== 无主锁巡检 =====
-
-/** 无主锁巡检状态：开关配置 + 当前无主锁明细 */
-export function getUnownedLockCheckStatus(): Promise<UnownedLockCheckStatus> {
-  return http.get("/ops/unowned-lock-check/status").then(unwrap);
-}
-
-/** 开启 / 关闭无主锁巡检 */
-export function toggleUnownedLockCheck(enabled: boolean): Promise<OpResult> {
-  return http
-    .post("/ops/unowned-lock-check/toggle", null, { params: { enabled } })
-    .then((r) => r.data);
-}
-
-/** 立即执行一次无主锁巡检（不受 enabled 开关限制） */
-export function scanUnownedLockNow(): Promise<OpResult> {
-  return http.post("/ops/unowned-lock-check/scan").then((r) => r.data);
 }
 
 // ===== 库区类型 =====

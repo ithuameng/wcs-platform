@@ -14,10 +14,7 @@ public class TaskPlanEntity extends BaseEntity {
     /** 任务单号，唯一 */
     private String taskNo;
 
-    /** 任务链编号；LIFO 倒库链使用 */
-    private String chainNo;
-
-    /** 任务类型：INBOUND / OUTBOUND / CROSS_AREA_REPLENISH */
+    /** 任务类型：INBOUND / OUTBOUND / MOVE */
     private String taskType;
 
     /** 任务来源：WMS / SYSTEM */
@@ -45,9 +42,6 @@ public class TaskPlanEntity extends BaseEntity {
 
     public String getTaskNo() { return taskNo; }
     public void setTaskNo(String taskNo) { this.taskNo = taskNo; }
-
-    public String getChainNo() { return chainNo; }
-    public void setChainNo(String chainNo) { this.chainNo = chainNo; }
 
     public String getTaskType() { return taskType; }
     public void setTaskType(String taskType) { this.taskType = taskType; }

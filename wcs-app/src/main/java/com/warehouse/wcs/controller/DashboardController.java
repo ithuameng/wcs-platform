@@ -6,13 +6,11 @@ import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.position.LocationLockService;
 import com.warehouse.wcs.service.position.LocationManageService;
-import com.warehouse.wcs.service.position.UnownedLockChecker;
 import com.warehouse.wcs.service.position.PositionService;
 import com.warehouse.wcs.service.pool.AccumulationTimer;
 import com.warehouse.wcs.service.pool.ActiveChannelManager;
 import com.warehouse.wcs.service.pool.OrderPoolService;
 import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
-import com.warehouse.wcs.service.replenish.AutoReplenishScheduler;
 import com.warehouse.wcs.service.task.watchdog.StepTimeoutWatchdog;
 import com.warehouse.wcs.service.task.StepExecutor;
 import com.warehouse.wcs.service.task.TaskHistoryService;
@@ -41,14 +39,12 @@ import java.util.*;
  *
  * 接口清单：
  *   GET  /api/ops/tasks       当前活跃任务快照（含步骤）+ AGV 车队状态（任务监控页）
- *   GET  /api/ops/agv         AGV 车队忙闲 + 队列长度（控制面板）
+ *   GET  /api/ops/agv         AGV 车队忙闲 + 队列长度
  *   GET  /api/ops/locations   库位列表（可按区域/状态/巷道筛选 + 内存分页）
  *   GET  /api/ops/order-pool  蓄单池仪表盘快照
  *   GET  /api/ops/history     历史任务查询
  *   GET  /api/ops/logs        接口调用日志
  *   GET  /api/ops/callbacks   WMS 回调记录
- *   GET  /api/ops/control     控制面板状态（补空架开关/阈值/AGV/DB双写失败数）
- *   POST /api/ops/replenish   自动补空架启停开关
  */
 @RestController
 @RequestMapping("/api/ops")
@@ -65,10 +61,8 @@ public class DashboardController {
     private final ApiLogService apiLogService;
     private final WmsTaskService wmsTaskService;
     private final WmsCallbackService wmsCallbackService;
-    private final AutoReplenishScheduler autoReplenishScheduler;
     private final LocationManageService locationManageService;
     private final StepExecutor stepExecutor;
-    private final UnownedLockChecker unownedLockChecker;
     private final StepKindRegistry stepKindRegistry;
     private final StepTimeoutWatchdog stepTimeoutWatchdog;
     private final LocationLockService locationLockService;
@@ -89,10 +83,8 @@ public class DashboardController {
                                ApiLogService apiLogService,
                                WmsTaskService wmsTaskService,
                                WmsCallbackService wmsCallbackService,
-                               AutoReplenishScheduler autoReplenishScheduler,
                                LocationManageService locationManageService,
                                StepExecutor stepExecutor,
-                               UnownedLockChecker unownedLockChecker,
                                StepKindRegistry stepKindRegistry,
                                StepTimeoutWatchdog stepTimeoutWatchdog,
                                LocationLockService locationLockService,
@@ -108,10 +100,8 @@ public class DashboardController {
         this.apiLogService = apiLogService;
         this.wmsTaskService = wmsTaskService;
         this.wmsCallbackService = wmsCallbackService;
-        this.autoReplenishScheduler = autoReplenishScheduler;
         this.locationManageService = locationManageService;
         this.stepExecutor = stepExecutor;
-        this.unownedLockChecker = unownedLockChecker;
         this.stepKindRegistry = stepKindRegistry;
         this.stepTimeoutWatchdog = stepTimeoutWatchdog;
         this.locationLockService = locationLockService;
@@ -140,7 +130,6 @@ public class DashboardController {
         for (TaskPlan plan : taskPlanStore.getAllPlans()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("taskNo", plan.getTaskNo());
-            m.put("chainNo", plan.getChainNo());
             m.put("taskType", plan.getTaskType());
             m.put("source", plan.getSource() != null ? plan.getSource().name() : null);
             m.put("fromCode", plan.getFromCode());
@@ -159,9 +148,6 @@ public class DashboardController {
                 Map<String, Object> sm = new LinkedHashMap<>();
                 sm.put("stepNo", s.getStepNo());
                 sm.put("stepId", s.getStepId());
-                sm.put("chainNo", s.getChainNo());
-                sm.put("seqNo", s.getSeqNo());
-                sm.put("stepRole", s.getStepRole());
                 sm.put("pickupCompleted", stepExecutor.isPickupCompleted(s.getStepId()));
                 // S3：kind/vehicleClass 正交字段；stepType 为存量枚举视图（动态品类/非车步骤为 null）
                 sm.put("kind", s.getKind().name());
@@ -313,9 +299,6 @@ public class DashboardController {
             m.put("row", p.getRowNo());
             m.put("column", p.getColumnNo());
             m.put("layer", p.getLayerNo());
-            m.put("laneCode", p.getLaneCode());
-            m.put("stackCode", p.getStackCode());
-            m.put("depthIndex", p.getDepthIndex());
             m.put("state", p.getState().name());
             m.put("lockedByTask", p.getLockedByTask());
             PositionState preLockState = p.getPreLockState();
@@ -352,33 +335,6 @@ public class DashboardController {
             return locationManageService.previewGenerate(body);
         } catch (Exception e) {
             return err("预览失败: " + e.getMessage());
-        }
-    }
-
-    @PostMapping("/locations/lifo-batch-generate")
-    public Map<String, Object> batchGenerateLifoLocations(@RequestBody Map<String, Object> body) {
-        try {
-            return locationManageService.batchGenerateLifo(body);
-        } catch (Exception e) {
-            return err("LIFO 批量生成失败: " + e.getMessage());
-        }
-    }
-
-    @PostMapping("/locations/lifo-batch-generate-preview")
-    public Map<String, Object> previewGenerateLifoLocations(@RequestBody Map<String, Object> body) {
-        try {
-            return locationManageService.previewGenerateLifo(body);
-        } catch (Exception e) {
-            return err("LIFO 预览失败: " + e.getMessage());
-        }
-    }
-
-    @PostMapping("/locations/lifo-repair-grid")
-    public Map<String, Object> repairLifoGrid(@RequestBody Map<String, Object> body) {
-        try {
-            return locationManageService.repairLifoGridCoords(body);
-        } catch (Exception e) {
-            return err("LIFO 坐标修复失败: " + e.getMessage());
         }
     }
 
@@ -668,29 +624,6 @@ public class DashboardController {
         return resp;
     }
 
-    // ==================== 控制面板 ====================
-
-    @GetMapping("/control")
-    public Map<String, Object> control() {
-        Map<String, Object> resp = new LinkedHashMap<>();
-        Map<String, Object> replenish = new LinkedHashMap<>();
-        replenish.put("enabled", autoReplenishScheduler.isEnabled());
-        replenish.put("threshold", autoReplenishScheduler.getThreshold());
-        replenish.put("intervalSec", autoReplenishScheduler.getIntervalSec());
-        resp.put("replenish", replenish);
-        resp.put("agv", buildAgvList());
-        return resp;
-    }
-
-    @PostMapping("/replenish")
-    public Map<String, Object> replenish(@RequestParam("enable") boolean enable) {
-        autoReplenishScheduler.setEnabled(enable);
-        Map<String, Object> resp = new LinkedHashMap<>();
-        resp.put("success", true);
-        resp.put("enabled", autoReplenishScheduler.isEnabled());
-        return resp;
-    }
-
     // ==================== 步骤手动操作（模拟 RCS 回调，便于无实车联调） ====================
 
     @PostMapping("/tasks/{stepId}/pickup")
@@ -956,59 +889,6 @@ public class DashboardController {
             }
         }
         return null;
-    }
-
-    // ==================== 无主锁巡检（运维开关） ====================
-
-    /**
-     * 无主锁巡检状态：开关配置 + 当前检测到的无主锁明细。
-     *
-     * 无主锁 = 状态 LOCKED 但 locked_by_task 为 NULL（无任务持有）。
-     * 该状态下任何任务的 casLock 都拿不到它、任务回滚也清不掉它，会静默卡死编排。
-     */
-    @GetMapping("/unowned-lock-check/status")
-    public Map<String, Object> unownedLockCheckStatus() {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("enabled", unownedLockChecker.isEnabled());
-        data.put("intervalSec", unownedLockChecker.getIntervalSec());
-        data.put("autoRecover", unownedLockChecker.isAutoRecover());
-        data.put("recoverOnlyWhenBlocked", unownedLockChecker.isRecoverOnlyWhenBlocked());
-        data.put("blockWindowMin", unownedLockChecker.getBlockWindowMin());
-        data.put("confirmCycles", unownedLockChecker.getConfirmCycles());
-        data.put("pending", unownedLockChecker.getPending());
-
-        List<Map<String, Object>> unowned = new ArrayList<>();
-        for (Position pos : positionService.findUnownedLocks()) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("code", pos.getPositionCode());
-            m.put("zone", pos.getZoneCode());
-            m.put("state", pos.getState().name());
-            m.put("lockedBy", pos.getLockedByTask());
-            m.put("lockedAt", pos.getLockedAt());
-            m.put("preLockState", pos.getPreLockState() != null ? pos.getPreLockState().name() : null);
-            m.put("palletCode", pos.getPalletCode());
-            unowned.add(m);
-        }
-        data.put("unownedCount", unowned.size());
-        data.put("unownedLocks", unowned);
-
-        Map<String, Object> resp = ok("无主锁巡检状态");
-        resp.put("data", data);
-        return resp;
-    }
-
-    /** 开启 / 关闭无主锁巡检 */
-    @PostMapping("/unowned-lock-check/toggle")
-    public Map<String, Object> toggleUnownedLockCheck(@RequestParam("enabled") boolean enabled) {
-        unownedLockChecker.setEnabled(enabled);
-        return ok("无主锁巡检已" + (enabled ? "开启" : "关闭"));
-    }
-
-    /** 手动触发一次无主锁巡检（不受 enabled 开关限制） */
-    @PostMapping("/unowned-lock-check/scan")
-    public Map<String, Object> scanUnownedLockNow() {
-        unownedLockChecker.scanNow();
-        return ok("已手动触发一次无主锁巡检，结果详见日志");
     }
 
     // ==================== 步骤超时看门狗（运维开关） ====================

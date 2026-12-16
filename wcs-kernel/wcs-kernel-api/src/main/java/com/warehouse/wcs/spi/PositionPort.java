@@ -69,22 +69,13 @@ public interface PositionPort {
 
     boolean unlockPosition(String code, PositionState newState, String taskId);
 
-    boolean unlockPosition(String code, PositionState newState, String taskId, boolean allowLifoStorageRack);
-
     boolean updatePreLockState(String code, PositionState newPreLockState, String taskId);
 
-    boolean updatePreLockState(String code, PositionState newPreLockState, String taskId,
-                               boolean allowLifoStorageRack);
-
     boolean updateState(String code, PositionState newState);
-
-    boolean updateState(String code, PositionState newState, boolean allowLifoStorageRack);
 
     void setPalletCode(String positionCode, String palletCode);
 
     int rollbackPositionsByTaskNo(String taskNo);
-
-    int rollbackPositionsByTaskNo(String taskNo, boolean allowLifoStorageRack);
 
     int rollbackPositionsByTaskNoKeep(String taskNo, String keepCode);
 }

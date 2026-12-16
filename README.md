@@ -21,7 +21,7 @@ scripts/             SQL 与运维脚本
 
 ## 各层职责
 
-- **内核**：API 定义模型与端口；Domain 承载全部业务规则且不依赖实体、Mapper 或 JDBC 模块；JDBC 提供默认持久化实现；Starter 负责自动配置与默认 SPI Bean。任务方向判定、LIFO 路由、建单分发都在 Domain。
+- **内核**：API 定义模型与端口；Domain 承载全部业务规则且不依赖实体、Mapper 或 JDBC 模块；JDBC 提供默认持久化实现；Starter 负责自动配置与默认 SPI Bean。任务方向判定、建单分发都在 Domain。
 - **wcs-app**：REST API、WMS/RCS 适配、鉴权与审计、仿真器、SSE/PLC 桥接。业务规则来自内核，本层主要做 HTTP 适配与组合。
 - **wcs-desktop**：Vue 3 + Vite 控制台，含库位网格、任务监控、异常中心、场景与策略配置等页面；也支持 Electron 桌面端打包。开发端口 5177，`/api`、`/actuator` 代理到后端 8888。
 

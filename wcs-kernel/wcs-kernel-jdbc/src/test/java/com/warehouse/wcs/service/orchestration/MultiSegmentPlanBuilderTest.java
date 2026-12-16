@@ -101,7 +101,7 @@ class MultiSegmentPlanBuilderTest {
     }
 
     @Test
-    @DisplayName("回归：普通链路空架不得落 STORAGE（只有 LIFO 链显式放行）")
+    @DisplayName("回归：普通链路空架不得落 STORAGE")
     void emptyRackCannotEnterStorageByDefault() {
         stub(pos("BUF", ZoneType.INBOUND_BUFFER, PositionState.HAS_RACK),
                 pos("STO", ZoneType.STORAGE, PositionState.FREE));

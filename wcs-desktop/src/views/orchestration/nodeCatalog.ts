@@ -68,14 +68,13 @@ export const POSITION_STATE_SEARCH_OPTIONS: SelectOption[] = POSITION_STATE_OPTI
 export const ZONE_TYPE_OPTIONS: SelectOption[] = [
   { label: "INBOUND_BUFFER · 入库缓存区", value: "INBOUND_BUFFER" },
   { label: "OUTBOUND_BUFFER · 出库缓存区", value: "OUTBOUND_BUFFER" },
-  { label: "OUTBOUND_RACK_BUFFER · 出库空架缓存区", value: "OUTBOUND_RACK_BUFFER" },
   { label: "DOCK · 接驳位", value: "DOCK" },
   { label: "STORAGE · 存储区", value: "STORAGE" },
 ];
 
 /**
  * 搜索算法：与后端 PositionSearch 常量一一对应（findAndLock*）
- * ANY / SAME_AISLE / SAME_ROW / EXACT_ROW / NEAREST_AISLE / CODE_ASC / CODE_DESC / DESIGNATED / AISLE_DOCK_CONFIG
+ * ANY / SAME_AISLE / SAME_ROW / EXACT_ROW / NEAREST_AISLE / CODE_ASC / CODE_DESC / DESIGNATED
  */
 export const SEARCH_ALGO_OPTIONS: SelectOption[] = [
   { label: "ANY · 首个可用", value: "ANY" },
@@ -86,28 +85,12 @@ export const SEARCH_ALGO_OPTIONS: SelectOption[] = [
   { label: "CODE_ASC · 编码升序", value: "CODE_ASC" },
   { label: "CODE_DESC · 编码降序（取远）", value: "CODE_DESC" },
   { label: "DESIGNATED · 指定编码列表", value: "DESIGNATED" },
-  {
-    label: "AISLE_DOCK_CONFIG · 接驳位配置驱动",
-    value: "AISLE_DOCK_CONFIG",
-  },
 ];
 
 /** 需要巷道的算法 */
 export const SEARCH_ALGO_NEEDS_AISLE = ["SAME_AISLE", "NEAREST_AISLE", "SAME_ROW", "EXACT_ROW"];
 /** 需要排号的算法 */
 export const SEARCH_ALGO_NEEDS_ROW = ["SAME_ROW", "EXACT_ROW"];
-/**
- * 接驳位配置驱动搜索：按巷道接驳位配置自动选择搜索方式，巷道/排号取当前存储位上下文；
- * 方向角色未填写时取当前流向（INBOUND / OUTBOUND）。
- */
-export const SEARCH_ALGO_ROLE = ["AISLE_DOCK_CONFIG"];
-
-/** 搜索方向角色（AISLE_DOCK_CONFIG 专用，留空取当前流向） */
-export const SEARCH_ROLE_OPTIONS: SelectOption[] = [
-  { label: "跟随当前流向", value: "" },
-  { label: "INBOUND · 入库", value: "INBOUND" },
-  { label: "OUTBOUND · 出库", value: "OUTBOUND" },
-];
 
 /** 新建一条搜索规则（默认 ANY） */
 export function createSearchRule(): SearchRule {
@@ -116,7 +99,6 @@ export function createSearchRule(): SearchRule {
     aisle: "",
     rowNo: "",
     codes: "",
-    role: "",
     zoneType: "",
     expectState: "",
   };
@@ -530,7 +512,7 @@ export const NODE_CATALOG: NodeTypeSchema[] = [
         label: "搜索规则链（多级降级）",
         type: "rules",
         required: true,
-        hint: "按顺序依次尝试，首个命中即停止；全部未命中则整条策略让位给链上下一条。AISLE_DOCK_CONFIG 按当前存储位巷道的接驳位配置自动选择搜索方式",
+        hint: "按顺序依次尝试，首个命中即停止；全部未命中则整条策略让位给链上下一条",
       },
       {
         key: "excludes",
@@ -705,7 +687,6 @@ export const CONDITION_FIELDS: ConditionFieldOption[] = [
     options: [
       { label: "INBOUND · 入库", value: "INBOUND" },
       { label: "OUTBOUND · 出库", value: "OUTBOUND" },
-      { label: "REPLENISH · 补货", value: "REPLENISH" },
       { label: "MOVE · 移库", value: "MOVE" },
     ],
     hint: "对应 isInboundFlow() / isOutboundFlow()",

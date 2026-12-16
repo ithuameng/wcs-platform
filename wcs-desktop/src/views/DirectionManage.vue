@@ -37,7 +37,7 @@ const confirmOpen = ref(false);
 const deleting = ref(false);
 const deleteTarget = ref<Direction | null>(null);
 
-const builtIn = new Set(["INBOUND", "OUTBOUND", "REPLENISH", "MOVE"]);
+const builtIn = new Set(["INBOUND", "OUTBOUND", "MOVE"]);
 
 const stats = computed(() => ({
   total: list.value.length,
@@ -83,7 +83,7 @@ function openNew() {
     code: "", displayName: "", description: "",
     userCreatable: true, apiCreatable: true, autoResolvable: false,
     requiresTargetCode: true, supportsAutoTarget: false,
-    aisleSource: "TO", supportsDirectAisle: false,
+    aisleSource: "TO",
     resolveOrder: 100, enabled: true,
   };
   drawerOpen.value = true;
@@ -319,10 +319,6 @@ onMounted(fetchList);
             <label class="chk-card" :class="{ checked: form.supportsAutoTarget }">
               <input v-model="form.supportsAutoTarget" type="checkbox" @change="onAutoTargetChange" />
               <span>支持自动分配目标位</span>
-            </label>
-            <label class="chk-card" :class="{ checked: form.supportsDirectAisle }">
-              <input v-model="form.supportsDirectAisle" type="checkbox" />
-              <span>支持直运巷道优化</span>
             </label>
           </div>
           <label class="fld">

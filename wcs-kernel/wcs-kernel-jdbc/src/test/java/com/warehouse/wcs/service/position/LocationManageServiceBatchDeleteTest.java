@@ -59,7 +59,7 @@ class LocationManageServiceBatchDeleteTest {
 
     private void add(String code, String zone, PositionState state) {
         positionService.addPosition(new Position(code, zone, state,
-                null, 1, 1, 1, "L01", "L01", 1));
+                null, 1, 1, 1));
     }
 
     private static Map<String, Object> body(List<String> codes) {

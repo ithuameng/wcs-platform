@@ -279,13 +279,12 @@ function typeText(t: string): string {
   if (s.includes("INBOUND")) return "入库";
   if (s.includes("OUTBOUND")) return "出库";
   if (s.includes("MOVE")) return "移库";
-  if (t.includes("补空架")) return "补空架";
   return t;
 }
 function typeClass(t: string): string {
   const s = (t || "").toUpperCase();
   if (s.includes("OUTBOUND") || (t || "").includes("出库")) return "tag-warning";
-  if (s.includes("MOVE") || (t || "").includes("移库") || (t || "").includes("补空架"))
+  if (s.includes("MOVE") || (t || "").includes("移库"))
     return "tag-info";
   return "tag-primary";
 }

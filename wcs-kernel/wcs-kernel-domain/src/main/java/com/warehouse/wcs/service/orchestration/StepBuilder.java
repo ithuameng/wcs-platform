@@ -64,21 +64,8 @@ public final class StepBuilder {
                                      PositionState expectFrom, PositionState expectTo,
                                      PositionState afterFrom, PositionState afterTo,
                                      String requestData, String storageAisleCode) {
-        return buildStep(ps, stepId, taskNo, stepNo, type, from, to,
-                expectFrom, expectTo, afterFrom, afterTo,
-                requestData, storageAisleCode, false);
-    }
-
-    /** LIFO 倒库链可显式允许 STORAGE 区出现 HAS_RACK。 */
-    public static TaskStep buildStep(PositionPort ps, String stepId,
-                                     String taskNo, int stepNo, StepType type,
-                                     String from, String to,
-                                     PositionState expectFrom, PositionState expectTo,
-                                     PositionState afterFrom, PositionState afterTo,
-                                     String requestData, String storageAisleCode,
-                                     boolean allowLifoStorageRack) {
-        validateZone(ps, from, afterFrom, stepNo, "afterFrom", allowLifoStorageRack);
-        validateZone(ps, to, afterTo, stepNo, "afterTo", allowLifoStorageRack);
+        validateZone(ps, from, afterFrom, stepNo, "afterFrom");
+        validateZone(ps, to, afterTo, stepNo, "afterTo");
 
         return new TaskStep(stepId, taskNo, stepNo, type, from, to,
                 expectFrom, expectTo, afterFrom, afterTo,
@@ -169,15 +156,9 @@ public final class StepBuilder {
     /** 校验位置的目标状态是否允许在当前位置的区域内 */
     public static void validateZone(PositionPort ps, String code, PositionState state,
                                     int stepNo, String field) {
-        validateZone(ps, code, state, stepNo, field, false);
-    }
-
-    /** LIFO 倒库链可显式允许 STORAGE 区的 HAS_RACK。 */
-    public static void validateZone(PositionPort ps, String code, PositionState state,
-                                    int stepNo, String field, boolean allowLifoStorageRack) {
         if (state == null) return;
         Position pos = ps.getPosition(code);
-        if (pos != null && !pos.isStateAllowed(state, allowLifoStorageRack)) {
+        if (pos != null && !pos.isStateAllowed(state)) {
             throw new IllegalStateException(String.format(
                     "编排错误: %s(%s) 区域不允许 %s=%s (步骤 #%d)",
                     code, pos.getZoneCode(), field, state.getDesc(), stepNo));

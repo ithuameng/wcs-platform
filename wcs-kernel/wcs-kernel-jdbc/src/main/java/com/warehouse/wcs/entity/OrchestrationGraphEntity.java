@@ -33,7 +33,7 @@ public class OrchestrationGraphEntity extends BaseEntity implements Orchestratio
     /** 策略显示名称 */
     private String displayName;
 
-    /** 方向编码：INBOUND / OUTBOUND / REPLENISH / MOVE 等 */
+    /** 方向编码：INBOUND / OUTBOUND / MOVE 等 */
     private String directionCode;
 
     /** 策略说明 */
@@ -46,8 +46,7 @@ public class OrchestrationGraphEntity extends BaseEntity implements Orchestratio
      * 编排版本号（快照锁定用）。
      *
      * <p>每次保存（含覆盖）自增 1；编排期读取到的图连同该版本号一并锁定，
-     * 并写入编排追踪（{@link com.warehouse.wcs.model.StrategyDecisionTrace#getGraphVersion()}），
-     * 因此运行中修改图定义不会影响已开始编排的任务，且事后可追溯"该任务用的是第几版"。</p>
+     * 因此运行中修改图定义不会影响已开始编排的任务。</p>
      */
     private Integer version;
 

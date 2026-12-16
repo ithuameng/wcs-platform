@@ -294,7 +294,6 @@ const ZONES = computed(() => {
     : [
         { code: "INBOUND_BUFFER", label: "入库缓存区" },
         { code: "OUTBOUND_BUFFER", label: "出库缓存区" },
-        { code: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
         { code: "CONVEYOR", label: "输送线区" },
         { code: "DOCK", label: "接驳区" },
         { code: "STORAGE", label: "存储区" },
@@ -307,7 +306,6 @@ const editingMode = ref(false);
 const eSubmitting = ref(false);
 const form = reactive<LocationForm>({
   code: "", zone: "", aisle: "", row: null, col: null, layer: null,
-  laneCode: "", stackCode: "", depthIndex: null,
   state: "FREE", pallet: "",
 });
 const eMsg = ref({ text: "", ok: false });
@@ -329,7 +327,6 @@ const availableStates = computed(() => {
   }
   let states = selectable;
   if (form.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
-  else if (form.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
   return states;
 });
 
@@ -342,11 +339,6 @@ function openEdit() {
   form.row = p.row ?? null;
   form.col = p.col ?? null;
   form.layer = p.level ?? null;
-  // LIFO 控制字段在编辑抽屉里不展示，但必须原样回传，
-  // 否则后端会按显式清空处理，导致整层 LIFO 布局失效、网格重叠。
-  form.laneCode = p.laneCode || "";
-  form.stackCode = p.stackCode || "";
-  form.depthIndex = p.depthIndex ?? null;
   form.state = p.state;
   form.pallet = p.trayCode || "";
   eMsg.value = { text: "", ok: false };
@@ -431,7 +423,6 @@ const ctxStates = computed(() => {
   } else {
     // 兜底：库区类型未配置允许状态时沿用内置约束
     if (pos.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
-    if (pos.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
   }
   return states.filter((s) => s !== pos.state);
 });
@@ -494,9 +485,6 @@ async function ctxUpdateState(state: Position["state"]) {
       row: p.row ?? null,
       col: p.col ?? null,
       layer: p.level ?? null,
-      laneCode: p.laneCode || "",
-      stackCode: p.stackCode || "",
-      depthIndex: p.depthIndex ?? null,
       state,
       pallet: p.trayCode || "",
     });
@@ -668,17 +656,11 @@ const DIRECTION_ICONS: Record<string, any> = {
   OUTBOUND: ArrowUpRight,
   INBOUND: ArrowDownLeft,
   MOVE: ArrowRightLeft,
-  LIFO_OUTBOUND: ArrowUpRight,
-  LIFO_MOVE: ArrowRightLeft,
-  LIFO_INBOUND: ArrowDownLeft,
 };
 const DIRECTION_CLS: Record<string, string> = {
   OUTBOUND: "out",
   INBOUND: "in",
   MOVE: "move",
-  LIFO_OUTBOUND: "out",
-  LIFO_MOVE: "move",
-  LIFO_INBOUND: "in",
 };
 const ctxTaskItems = computed<CtxTaskItem[]>(() => [
   ...directions.value
@@ -1142,7 +1124,6 @@ let timer: number | undefined;
 const ZONE_BORDER: Record<string, string> = {
   INBOUND_BUFFER: "var(--success)",
   OUTBOUND_BUFFER: "var(--warning)",
-  OUTBOUND_RACK_BUFFER: "var(--info)",
   DOCK: "var(--accent)",
   ABNORMAL_AREA: "var(--danger)", // 异常区：danger 红，警示语义与其他库区区分
   CONVEYOR: "#0ea5e9", // 输送线区：天蓝，与缓存/接驳/异常区的绿-琥珀-紫-靛-红都能一眼分开
@@ -1312,29 +1293,16 @@ const stats = computed(() => {
   return c;
 });
 
-const NO_AISLE = ""; // 无巷道的统一分组键（地堆区）
+const NO_AISLE = ""; // 无巷道的统一分组键
 
-/**
- * 当前层是否为 LIFO 地堆布局。
- * 全部库位都带 LIFO 控制字段和坐标时，按 lane_code 分块渲染；
- * 块与块之间只显示一条"巷道"分隔，不再把 lane_code 当真实巷道编号显示。
- */
-const lifoLayout = computed(() => {
-  const list = layerFilteredPositions.value;
-  return list.length > 0 && list.some(
-    (p) => !!p.laneCode && !!p.stackCode && p.depthIndex != null && p.row != null && p.col != null
-  );
-});
-
-/** 取库位的分组键：LIFO 按 lane_code；普通库位按 aisle_code */
+/** 取库位的分组键：按 aisle_code */
 function aisleKeyOf(p: Position): string {
-  if (lifoLayout.value) return p.laneCode || NO_AISLE;
   return p.aisle || NO_AISLE;
 }
 
-/** 分组标题：真实巷道 "XX · 巷道"；无巷道固定为 "无巷道（地堆区）" */
+/** 分组标题：真实巷道 "XX · 巷道"；无巷道固定为 "无巷道" */
 function aisleTitle(a: string): string {
-  return a === NO_AISLE ? "无巷道（地堆区）" : `${a} · 巷道`;
+  return a === NO_AISLE ? "无巷道" : `${a} · 巷道`;
 }
 
 const aisles = computed(() => {
@@ -1347,12 +1315,9 @@ const aisles = computed(() => {
   });
 });
 
-/**
- * 当前层是否存在真实巷道。
- * LIFO 布局下 lane_code 只是分块键，不作为真实巷道编号渲染。
- */
+/** 当前层是否存在真实巷道 */
 const hasRealAisle = computed(() =>
-  !lifoLayout.value && aisles.value.some((a) => a !== NO_AISLE)
+  aisles.value.some((a) => a !== NO_AISLE)
 );
 
 // 每个巷道的渲染矩阵：有坐标的按排/列；无坐标的按编码顺序平铺
@@ -1412,7 +1377,7 @@ interface GridRow {
   aisle: string;
   row?: number;
   cells?: Position[];
-  /** LIFO 分块之间的巷道分隔文本；不填时沿用普通巷道标题 */
+  /** 巷道分隔文本；不填时沿用普通巷道标题 */
   sepLabel?: string;
 }
 
@@ -1435,8 +1400,8 @@ const gridRows = computed((): GridRow[] => {
       }
       rows.push({ type: "row", aisle: a, row: r, cells });
 
-      // 普通巷道布局保持原逻辑：第 1 排之后显示"XX · 巷道"
-      if (!lifoLayout.value && r === 1 && (a !== NO_AISLE || hasRealAisle.value)) {
+      // 第 1 排之后显示"XX · 巷道"
+      if (r === 1 && (a !== NO_AISLE || hasRealAisle.value)) {
         rows.push({ type: "sep", aisle: a });
         // 单排巷道在巷道标记下方补一个空"排 2"：
         // 与多排巷道"排 1(空) → 巷道标记 → 排 2"的展示形态对称，排号仍然连续可见
@@ -1448,11 +1413,6 @@ const gridRows = computed((): GridRow[] => {
           rows.push({ type: "row", aisle: a, row: 2, cells: blank });
         }
       }
-    }
-
-    // LIFO 布局：只在相邻分块之间插入一条巷道，不再每个块内部第 1 排后插标签
-    if (lifoLayout.value && gi < keys.length - 1) {
-      rows.push({ type: "sep", aisle: a, sepLabel: "巷道" });
     }
   }
   return rows;
@@ -1538,7 +1498,7 @@ onBeforeUnmount(() => {
         <i ref="layerGliderEl" class="seg-glider" :style="layerGliderStyle" aria-hidden="true"></i>
         <Layers3 :size="15" class="seg-ico" />
         <button
-          v-for="l in layers.length ? layers : [1, 2, 3, 4]"
+          v-for="l in layers"
           :key="l"
           class="seg-btn"
           :class="{ on: layer === l }"
@@ -1546,6 +1506,7 @@ onBeforeUnmount(() => {
         >
           {{ l }} 层
         </button>
+        <span v-if="layers.length === 0" class="seg-empty">暂无库位数据</span>
       </div>
 
       <RefreshControl
@@ -1924,7 +1885,7 @@ onBeforeUnmount(() => {
         </label>
         <label class="fld">
           <span>巷道</span>
-          <input v-model="form.aisle" class="inp" placeholder="如 A01（留空 = 无巷道/地堆区）" />
+          <input v-model="form.aisle" class="inp" placeholder="如 A01（留空 = 无巷道）" />
         </label>
         <div class="row3">
           <label class="fld"><span>排</span><input v-model.number="form.row" class="inp" type="number" min="1" /></label>
@@ -2458,6 +2419,13 @@ onBeforeUnmount(() => {
 .seg-btn.on,
 .seg-btn.on:hover {
   color: var(--primary-600);
+}
+.seg-empty {
+  position: relative;
+  z-index: 1;
+  padding: 4px 9px;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 @media (prefers-reduced-motion: reduce) {
   .seg-glider { transition: none; }

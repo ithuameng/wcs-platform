@@ -45,7 +45,6 @@ public class SceneConfig {
     boolean inboundEnabled;
     boolean outboundEnabled;
     boolean moveEnabled;
-    boolean replenishEnabled;
 
     // ==================== 策略链 ====================
 
@@ -56,10 +55,6 @@ public class SceneConfig {
     /** 出库策略链 */
     @Builder.Default
     List<String> outboundStrategyChain = new ArrayList<>();
-
-    /** 补空架策略链 */
-    @Builder.Default
-    List<String> replenishStrategyChain = new ArrayList<>();
 
     /** 移库策略链 */
     @Builder.Default
@@ -74,15 +69,6 @@ public class SceneConfig {
     /** 方向编码 → 策略链名称列表 */
     @Builder.Default
     Map<String, List<String>> strategyChains = new LinkedHashMap<>();
-
-    // ==================== 直运配置 ====================
-
-    /** 直运巷道配置原始字符串，如 "(04),(03,1)" */
-    @Builder.Default
-    String directAisles = "";
-
-    /** 是否全域直运 */
-    boolean globalDirect;
 
     // ==================== 接驳位策略 ====================
 
@@ -117,14 +103,6 @@ public class SceneConfig {
      */
     @Builder.Default
     CompensationTarget compensationTarget = CompensationTarget.ORIGIN;
-
-    // ==================== 自动补空架 ====================
-
-    boolean replenishAutoStart;
-    @Builder.Default
-    int replenishThreshold = 3;
-    @Builder.Default
-    int replenishIntervalSec = 30;
 
     // ==================== 蓄单池 ====================
 
@@ -181,12 +159,6 @@ public class SceneConfig {
      *     "sourceZone": "STORAGE",
      *     "targetZone": "OUTBOUND_BUFFER",
      *     "sourceExpect": "HAS_RACK_GOODS",
-     *     "targetExpect": "FREE"
-     *   },
-     *   "REPLENISH": {
-     *     "sourceZones": ["DOCK", "OUTBOUND_BUFFER"],
-     *     "targetZone": "INBOUND_BUFFER",
-     *     "sourceExpect": "HAS_RACK",
      *     "targetExpect": "FREE"
      *   },
      *   "MOVE": {
@@ -261,7 +233,6 @@ public class SceneConfig {
         switch (code) {
             case "INBOUND": return inboundEnabled;
             case "OUTBOUND": return outboundEnabled;
-            case "REPLENISH": return replenishEnabled;
             case "MOVE": return moveEnabled;
             default: return false;
         }
@@ -280,7 +251,6 @@ public class SceneConfig {
         switch (code) {
             case "INBOUND": return new ArrayList<>(inboundStrategyChain);
             case "OUTBOUND": return new ArrayList<>(outboundStrategyChain);
-            case "REPLENISH": return new ArrayList<>(replenishStrategyChain);
             case "MOVE": return new ArrayList<>(moveStrategyChain);
             default: return new ArrayList<>();
         }
@@ -302,14 +272,8 @@ public class SceneConfig {
                 .inboundEnabled(false)
                 .outboundEnabled(false)
                 .moveEnabled(false)
-                .replenishEnabled(false)
-                .directAisles("")
-                .globalDirect(false)
                 .dockStrategy(DockStrategy.NORMAL)
                 .noRackMode(false)
-                .replenishAutoStart(false)
-                .replenishThreshold(3)
-                .replenishIntervalSec(30)
                 .orderPoolEnabled(false)
                 .accumulationSeconds(300)
                 .maxActiveChannels(1)

@@ -9,7 +9,7 @@ package com.warehouse.wcs.constant;
 public enum TaskSource {
     /** WMS 系统下发的任务（回调 WMS） */
     WMS,
-    /** 系统内部生成（自动补空架、腾位兜底、GUI 手动下发等） */
+    /** 系统内部生成（腾位兜底、GUI 手动下发等） */
     SYSTEM,
     /** 非 WMS 上游通过通用接口下发的任务（不回调 WMS） */
     EXTERNAL

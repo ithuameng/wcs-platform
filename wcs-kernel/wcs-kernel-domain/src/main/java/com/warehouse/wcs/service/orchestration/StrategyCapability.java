@@ -49,7 +49,7 @@ public class StrategyCapability {
     /** 步骤数 */
     public final int stepCount;
 
-    /** 任务方向：INBOUND / OUTBOUND / REPLENISH / MOVE / UNIVERSAL */
+    /** 任务方向：INBOUND / OUTBOUND / MOVE / UNIVERSAL */
     public final String taskType;
 
     /**
@@ -59,7 +59,7 @@ public class StrategyCapability {
      * @param requiredClasses 所需品类集合（LATENT/CARRY/CTU/...，空集合表示不需要车辆）
      * @param needsDock       是否需要接驳位
      * @param stepCount       步骤数
-     * @param taskType        任务方向：INBOUND/OUTBOUND/REPLENISH/MOVE/UNIVERSAL
+     * @param taskType        任务方向：INBOUND/OUTBOUND/MOVE/UNIVERSAL
      */
     public StrategyCapability(String name, Set<String> requiredClasses,
                               boolean needsDock, int stepCount, String taskType) {
@@ -86,7 +86,7 @@ public class StrategyCapability {
      * @param needsCarry  是否需要搬运AGV
      * @param needsDock   是否需要接驳位
      * @param stepCount   步骤数
-     * @param taskType    任务方向：INBOUND/OUTBOUND/REPLENISH/MOVE/UNIVERSAL
+     * @param taskType    任务方向：INBOUND/OUTBOUND/MOVE/UNIVERSAL
      * @deprecated 双布尔签名随品类扩展会膨胀，新代码用 {@link #StrategyCapability(String, Set, boolean, int, String)}
      */
     @Deprecated

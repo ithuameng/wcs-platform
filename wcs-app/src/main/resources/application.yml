@@ -10,14 +10,11 @@
 # │   2. 按现场情况改下方 datasource 连接                          │
 # │   3. 直接启动即可跑通「建单→蓄单→编排→回调」全链路（不发真车）      │
 # │                                                             │
-# │ 三个「保守开关」的现场含义（当前均按现场安全默认关闭）：              │
+# │ 两个「保守开关」的现场含义（当前均按现场安全默认关闭）：              │
 # │   · rcs.enabled=false         不下发 HTTP 到 RCS，用虚拟 AGV   │
 # │                               跑仿真；接真车前必须改 true       │
 # │   · wcs.retry.enabled=false   失败不自动重试；物理状态已改变的    │
 # │                               失败（取/放货、锁冲突）永不重试     │
-# │   · wcs.unowned-lock-check.enabled=false                     │
-# │                               无主锁只告警不自动恢复；上线观察    │
-# │                               判定准确后再开 auto-recover      │
 # │ 详见各开关处的「现场含义」注释。                                 │
 # └─────────────────────────────────────────────────────────────┘
 
@@ -229,32 +226,6 @@ wcs:
       secret: ""
       # 设备离线是否推钉钉（需 dingtalk.enabled=true 且 access-token 非空）
       device-offline-notify: true
-
-  # ==========================================
-  # 无主锁巡检自愈
-  # ==========================================
-  # 无主锁 = 库位状态 LOCKED 但 locked_by_task 为 NULL（没有任何任务持有它）。
-  # 该状态下：任何任务的 casLock 都拿不到它（状态不是期望值、token 也不匹配），
-  # 任务回滚同样清不掉它（回滚要求 taskNo.equals(lockedByTask)），
-  # 会静默卡死编排，直到人工强制解锁才恢复。
-  unowned-lock-check:
-    # 巡检总开关（false = 完全不启动巡检线程，下方 auto-recover 此时不生效）
-    # 现场含义：默认关闭——无主锁发现后不做任何处理，先确认判定是否准确。
-    # 将来启用时按两步走：① enabled=true + auto-recover=false 跑 dry-run 观察日志；
-    # ② 确认无误判后再把 auto-recover 改 true 让系统自愈，避免误清人工锁库位的意图。
-    enabled: false
-    # 巡检间隔（秒，最小 5 秒）
-    interval-sec: 30
-    # 是否自动恢复。false = dry-run，只检测告警、不自动恢复。
-    # 建议首次上线保持 false，观察确认判定准确后再置 true。
-    auto-recover: true
-    # 是否仅在「已证实阻塞任务编排」时才自动恢复。
-    # true = 只是静静锁着、没人要用的库位只告警不打扰，避免与人工锁定库位的意图冲突。
-    recover-only-when-blocked: true
-    # 「近期阻塞过任务编排」的判定时间窗口（分钟）
-    block-window-min: 10
-    # 连续多少个巡检周期都判定为无主锁才处理（防 casLock 撕裂读误判，建议 >= 2）
-    confirm-cycles: 2
 
   # ==========================================
   # 步骤超时看门狗（P1-2）

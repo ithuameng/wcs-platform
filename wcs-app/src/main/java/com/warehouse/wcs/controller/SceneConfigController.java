@@ -299,11 +299,9 @@ public class SceneConfigController {
         DockStrategy dockStrategy = DockStrategy.fromOrDefault((String) body.get("dockStrategy"));
         List<String> inboundChain = castToList(body.get("inboundStrategyChain"));
         List<String> outboundChain = castToList(body.get("outboundStrategyChain"));
-        List<String> replenishChain = castToList(body.get("replenishStrategyChain"));
         List<String> moveChain = castToList(body.get("moveStrategyChain"));
         boolean inboundEnabled = getBool(body, "inboundEnabled", true);
         boolean outboundEnabled = getBool(body, "outboundEnabled", true);
-        boolean replenishEnabled = getBool(body, "replenishEnabled", false);
         boolean moveEnabled = getBool(body, "moveEnabled", true);
 
         List<Map<String, String>> allIssues = new ArrayList<>();
@@ -311,7 +309,6 @@ public class SceneConfigController {
         // 1. 策略链兼容性校验
         addChainIssues(allIssues, "入库策略链", inboundChain, latentEnabled, carryEnabled);
         addChainIssues(allIssues, "出库策略链", outboundChain, latentEnabled, carryEnabled);
-        addChainIssues(allIssues, "补空架策略链", replenishChain, latentEnabled, carryEnabled);
         addChainIssues(allIssues, "移库策略链", moveChain, latentEnabled, carryEnabled);
 
         // 2. 任务开关与策略链一致性校验
@@ -321,9 +318,6 @@ public class SceneConfigController {
         if (outboundEnabled && (outboundChain == null || outboundChain.isEmpty())) {
             addIssue(allIssues, "出库", "出库已启用但策略链为空，出库任务将无法执行", "warning");
         }
-        if (replenishEnabled && (replenishChain == null || replenishChain.isEmpty())) {
-            addIssue(allIssues, "补空架", "补空架已启用但策略链为空，补空架任务将无法执行", "warning");
-        }
         if (moveEnabled && (moveChain == null || moveChain.isEmpty())) {
             addIssue(allIssues, "移库", "移库已启用但策略链为空，移库任务将无法执行", "warning");
         }
@@ -332,13 +326,11 @@ public class SceneConfigController {
         Set<String> validNames = strategyChainFactory.getRegisteredStrategyNames();
         validateStrategyNames(allIssues, "入库", inboundChain, validNames);
         validateStrategyNames(allIssues, "出库", outboundChain, validNames);
-        validateStrategyNames(allIssues, "补空架", replenishChain, validNames);
         validateStrategyNames(allIssues, "移库", moveChain, validNames);
 
         // 4. dockStrategy 与策略链兼容性校验
         validateDockStrategyCompatibility(allIssues, dockStrategy, inboundChain, "入库策略链");
         validateDockStrategyCompatibility(allIssues, dockStrategy, outboundChain, "出库策略链");
-        validateDockStrategyCompatibility(allIssues, dockStrategy, replenishChain, "补空架策略链");
         validateDockStrategyCompatibility(allIssues, dockStrategy, moveChain, "移库策略链");
 
         // 5. dockStrategy 与 AGV 配置一致性校验
@@ -438,24 +430,17 @@ public class SceneConfigController {
         map.put("inboundEnabled", scene.isInboundEnabled());
         map.put("outboundEnabled", scene.isOutboundEnabled());
         map.put("moveEnabled", scene.isMoveEnabled());
-        map.put("replenishEnabled", scene.isReplenishEnabled());
         map.put("inboundStrategyChain", scene.getInboundStrategyChain());
         map.put("outboundStrategyChain", scene.getOutboundStrategyChain());
-        map.put("replenishStrategyChain", scene.getReplenishStrategyChain());
         map.put("moveStrategyChain", scene.getMoveStrategyChain());
         map.put("enabledDirections", scene.getEnabledDirections());
         map.put("strategyChains", scene.getStrategyChains());
-        map.put("directAisles", scene.getDirectAisles());
-        map.put("globalDirect", scene.isGlobalDirect());
         map.put("dockStrategy", scene.getDockStrategy().name());
         map.put("noRackMode", scene.isNoRackMode());
         map.put("compensationMode", scene.getCompensationMode() != null
                 ? scene.getCompensationMode().name() : CompensationMode.NONE.name());
         map.put("compensationTarget", scene.getCompensationTarget() != null
                 ? scene.getCompensationTarget().name() : CompensationTarget.ORIGIN.name());
-        map.put("replenishAutoStart", scene.isReplenishAutoStart());
-        map.put("replenishThreshold", scene.getReplenishThreshold());
-        map.put("replenishIntervalSec", scene.getReplenishIntervalSec());
         map.put("orderPoolEnabled", scene.isOrderPoolEnabled());
         map.put("accumulationSeconds", scene.getAccumulationSeconds());
         map.put("maxActiveChannels", scene.getMaxActiveChannels());
@@ -483,22 +468,15 @@ public class SceneConfigController {
                 .inboundEnabled(getBool(body, "inboundEnabled", true))
                 .outboundEnabled(getBool(body, "outboundEnabled", true))
                 .moveEnabled(getBool(body, "moveEnabled", true))
-                .replenishEnabled(getBool(body, "replenishEnabled", true))
                 .inboundStrategyChain(parseStringList(body.get("inboundStrategyChain")))
                 .outboundStrategyChain(parseStringList(body.get("outboundStrategyChain")))
-                .replenishStrategyChain(parseStringList(body.get("replenishStrategyChain")))
                 .moveStrategyChain(parseStringList(body.get("moveStrategyChain")))
                 .enabledDirections(parseStringList(body.get("enabledDirections")))
                 .strategyChains(parseChainMap(body.get("strategyChains")))
-                .directAisles((String) body.getOrDefault("directAisles", ""))
-                .globalDirect(getBool(body, "globalDirect", false))
                 .dockStrategy(DockStrategy.fromOrDefault((String) body.get("dockStrategy")))
                 .noRackMode(getBool(body, "noRackMode", false))
                 .compensationMode(parseCompensationMode(body.get("compensationMode")))
                 .compensationTarget(parseCompensationTarget(body.get("compensationTarget")))
-                .replenishAutoStart(getBool(body, "replenishAutoStart", false))
-                .replenishThreshold(getInt(body, "replenishThreshold", 3))
-                .replenishIntervalSec(getInt(body, "replenishIntervalSec", 30))
                 .orderPoolEnabled(getBool(body, "orderPoolEnabled", true))
                 .accumulationSeconds(getInt(body, "accumulationSeconds", 300))
                 .maxActiveChannels(getInt(body, "maxActiveChannels", 1))

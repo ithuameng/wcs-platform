@@ -16,12 +16,10 @@ import {
   PackageOpen,
   PackageCheck,
   ArrowLeftRight,
-  RefreshCw,
   Layers,
   Gauge,
   Map,
   Workflow,
-  Globe,
   Link2,
   Activity,
   Box,
@@ -126,22 +124,15 @@ function blankForm() {
     inboundEnabled: true,
     outboundEnabled: true,
     moveEnabled: true,
-    replenishEnabled: false,
     inboundStrategyChain: [] as string[],
     outboundStrategyChain: [] as string[],
-    replenishStrategyChain: [] as string[],
     moveStrategyChain: [] as string[],
     enabledDirections: [] as string[],
     strategyChains: {} as Record<string, string[]>,
-    directAisles: "",
-    globalDirect: false,
     dockStrategy: "NORMAL",
     noRackMode: false,
     compensationMode: "NONE",
     compensationTarget: "ORIGIN",
-    replenishAutoStart: false,
-    replenishThreshold: 3,
-    replenishIntervalSec: 30,
     orderPoolEnabled: false,
     accumulationSeconds: 300,
     maxActiveChannels: 1,
@@ -171,13 +162,6 @@ function defaultFlowRules(): Record<string, FlowRule> {
       sourceExpect: "HAS_RACK_GOODS",
       targetExpect: "FREE",
       taskLabels: { STORAGE: "出库" },
-    },
-    REPLENISH: {
-      sourceZones: ["DOCK", "OUTBOUND_BUFFER"],
-      targetZones: ["INBOUND_BUFFER"],
-      sourceExpect: "HAS_RACK",
-      targetExpect: "FREE",
-      taskLabels: { DOCK: "跨区补空架", OUTBOUND_BUFFER: "跨区补空架" },
     },
     MOVE: {
       sourceZones: ["STORAGE"],
@@ -277,20 +261,13 @@ function fillForm(scene: SceneConfig) {
     inboundEnabled: !!scene.inboundEnabled,
     outboundEnabled: !!scene.outboundEnabled,
     moveEnabled: !!scene.moveEnabled,
-    replenishEnabled: !!scene.replenishEnabled,
     inboundStrategyChain: [...(scene.inboundStrategyChain || [])],
     outboundStrategyChain: [...(scene.outboundStrategyChain || [])],
-    replenishStrategyChain: [...(scene.replenishStrategyChain || [])],
     moveStrategyChain: [...(scene.moveStrategyChain || [])],
-    directAisles: scene.directAisles || "",
-    globalDirect: !!scene.globalDirect,
     dockStrategy: scene.dockStrategy || "NORMAL",
     noRackMode: !!scene.noRackMode,
     compensationMode: scene.compensationMode || "NONE",
     compensationTarget: scene.compensationTarget || "ORIGIN",
-    replenishAutoStart: !!scene.replenishAutoStart,
-    replenishThreshold: scene.replenishThreshold ?? 3,
-    replenishIntervalSec: scene.replenishIntervalSec ?? 30,
     orderPoolEnabled: !!scene.orderPoolEnabled,
     accumulationSeconds: scene.accumulationSeconds ?? 300,
     maxActiveChannels: scene.maxActiveChannels ?? 1,
@@ -305,7 +282,7 @@ function fillForm(scene: SceneConfig) {
   });
   const legacyEnabled: Record<string, boolean> = {
     INBOUND: !!scene.inboundEnabled, OUTBOUND: !!scene.outboundEnabled,
-    MOVE: !!scene.moveEnabled, REPLENISH: !!scene.replenishEnabled,
+    MOVE: !!scene.moveEnabled,
   };
   const enabled = scene.enabledDirections?.length
     ? [...scene.enabledDirections]
@@ -314,7 +291,6 @@ function fillForm(scene: SceneConfig) {
   if (!Object.keys(chains).length) {
     if (scene.inboundStrategyChain?.length) chains.INBOUND = [...scene.inboundStrategyChain];
     if (scene.outboundStrategyChain?.length) chains.OUTBOUND = [...scene.outboundStrategyChain];
-    if (scene.replenishStrategyChain?.length) chains.REPLENISH = [...scene.replenishStrategyChain];
     if (scene.moveStrategyChain?.length) chains.MOVE = [...scene.moveStrategyChain];
   }
   form.enabledDirections = enabled;
@@ -324,7 +300,6 @@ function fillForm(scene: SceneConfig) {
     form[`chain_${d.code}`] = [...(chains[d.code] || [])];
   }
   parseFlowRules(scene.taskFlowRules, scene.inboundTaskLabels);
-  syncDirectAisleList(form.directAisles);
 }
 
 function parseFlowRules(taskFlowRules?: string, inboundTaskLabels?: string) {
@@ -361,44 +336,6 @@ function parseFlowRules(taskFlowRules?: string, inboundTaskLabels?: string) {
 function loadSceneIntoForm() {
   const scene = scenes.value.find((s) => s.sceneCode === currentSceneCode.value);
   if (scene) fillForm(scene);
-}
-
-// ==================== 直运巷道结构化编辑 ====================
-
-const directAisleList = ref<string[]>([]);
-const directAisleInput = ref("");
-
-function parseAisles(s: string): string[] {
-  return (s.match(/\([^)]*\)/g) || [])
-    .map((m) => m.replace(/^\(|\)$/g, "").trim())
-    .filter(Boolean);
-}
-
-function syncDirectAisleList(raw: string) {
-  directAisleList.value = parseAisles(raw);
-}
-
-function serializeDirectAisles() {
-  form.directAisles = directAisleList.value.map((a) => `(${a})`).join(",");
-}
-
-function addDirectAisle() {
-  const v = directAisleInput.value.trim().replace(/[()]/g, "");
-  if (!v) return;
-  if (!/^\d{1,3}(,\d{1,3})?$/.test(v)) {
-    return toast("error", "巷道格式应为 数字 或 数字,排号，例如 03 或 03,1");
-  }
-  if (directAisleList.value.includes(v)) {
-    return toast("info", `巷道 (${v}) 已存在`);
-  }
-  directAisleList.value.push(v);
-  directAisleInput.value = "";
-  serializeDirectAisles();
-}
-
-function removeDirectAisle(i: number) {
-  directAisleList.value.splice(i, 1);
-  serializeDirectAisles();
 }
 
 // ==================== 摘要视图辅助 ====================
@@ -449,7 +386,6 @@ function chainSummaryText(s: SceneConfig): string {
 function paramsText(s: SceneConfig): string {
   const parts: string[] = [];
   if (s.orderPoolEnabled) parts.push(`蓄单${s.accumulationSeconds}s`);
-  if (s.replenishEnabled && s.replenishAutoStart) parts.push(`自动补架×${s.replenishThreshold}`);
   if (s.maxActiveChannels && s.maxActiveChannels > 1) parts.push(`${s.maxActiveChannels}通道`);
   return parts.join("  ");
 }
@@ -459,7 +395,6 @@ const LEGACY_DIR_FIELDS: Record<string, string> = {
   INBOUND: "inboundEnabled",
   OUTBOUND: "outboundEnabled",
   MOVE: "moveEnabled",
-  REPLENISH: "replenishEnabled",
 };
 
 /** 场景实际启用的任务方向：优先 enabledDirections，为空时回退旧四列布尔 */
@@ -487,8 +422,6 @@ function createBlankScene() {
     form[`chain_${d.code}`] = [];
   }
   ensureFlowRules();
-  directAisleList.value = [];
-  directAisleInput.value = "";
   isNewScene.value = true;
   isEditing.value = true;
   currentSceneCode.value = "";
@@ -506,13 +439,11 @@ const CAP_CARDS: { key: string; label: string; icon: any; cls: string }[] = [
 const BUILTIN_ICONS: Record<string, any> = {
   INBOUND: PackageOpen,
   OUTBOUND: PackageCheck,
-  REPLENISH: RefreshCw,
   MOVE: ArrowLeftRight,
 };
 const BUILTIN_COLORS: Record<string, string> = {
   INBOUND: "on-orange",
   OUTBOUND: "on-cyan",
-  REPLENISH: "on-pink",
   MOVE: "on-purple",
 };
 
@@ -576,7 +507,6 @@ function strategyEmoji(s: StrategyMeta): string {
   const n = s.name || "";
   if (n.includes("Inbound")) return "📥";
   if (n.includes("Outbound")) return "📤";
-  if (n.includes("Replenish")) return "🔄";
   if (n.includes("Move")) return "↔️";
   return "🚀";
 }
@@ -632,12 +562,11 @@ function removeChainItem(key: string, idx: number) {
 const GROUP_LABELS: Record<string, string> = {
   INBOUND: "📥 入库策略",
   OUTBOUND: "📤 出库策略",
-  REPLENISH: "🔄 补空架策略",
   MOVE: "📦 移库策略",
   UNIVERSAL: "🌐 通用策略",
 };
 const GROUP_ORDER = computed(() => {
-  const base = ["INBOUND", "OUTBOUND", "REPLENISH", "MOVE"];
+  const base = ["INBOUND", "OUTBOUND", "MOVE"];
   const extras = new Set<string>();
   directions.value.forEach((d) => extras.add(d.code));
   strategies.value.forEach((s) => { if (s.taskType) extras.add(s.taskType); });
@@ -782,22 +711,15 @@ function currentFormData(): any {
     inboundEnabled: legacyEnabled("INBOUND"),
     outboundEnabled: legacyEnabled("OUTBOUND"),
     moveEnabled: legacyEnabled("MOVE"),
-    replenishEnabled: legacyEnabled("REPLENISH"),
     inboundStrategyChain: strategyChains.INBOUND || [],
     outboundStrategyChain: strategyChains.OUTBOUND || [],
-    replenishStrategyChain: strategyChains.REPLENISH || [],
     moveStrategyChain: strategyChains.MOVE || [],
     enabledDirections,
     strategyChains,
-    directAisles: (form.directAisles || "").trim(),
-    globalDirect: isOn("globalDirect"),
     dockStrategy: form.dockStrategy || "NORMAL",
     noRackMode: isOn("noRackMode"),
     compensationMode: form.compensationMode || "NONE",
     compensationTarget: form.compensationTarget || "ORIGIN",
-    replenishAutoStart: isOn("replenishAutoStart"),
-    replenishThreshold: parseInt(form.replenishThreshold) || 3,
-    replenishIntervalSec: parseInt(form.replenishIntervalSec) || 30,
     orderPoolEnabled: isOn("orderPoolEnabled"),
     accumulationSeconds: parseInt(form.accumulationSeconds) || 300,
     maxActiveChannels: parseInt(form.maxActiveChannels) || 1,
@@ -887,7 +809,7 @@ async function activateScene(code: string) {
 const SEC_NAV = [
   { id: "sec-basic", label: "基本信息", group: "场景定义", icon: Layers },
   { id: "sec-capability", label: "能力与任务", group: "场景定义", icon: Bot },
-  { id: "sec-dock", label: "接驳直运", group: "场景定义", icon: Link2 },
+  { id: "sec-dock", label: "接驳位", group: "场景定义", icon: Link2 },
   { id: "sec-compensation", label: "失败补偿", group: "场景定义", icon: AlertTriangle },
   { id: "sec-chain", label: "策略链", group: "编排规则", icon: Workflow },
   { id: "sec-flow", label: "流向规则", group: "编排规则", icon: Map },
@@ -1049,12 +971,11 @@ onBeforeUnmount(() => {
             <div class="card-chips-section">
               <div class="chips-label">策略</div>
               <div class="card-chips">
-                <span v-if="s.globalDirect" class="chip chip-feat chip-feat-on"><Globe :size="11" /> 全域直运</span>
                 <span v-if="s.noRackMode" class="chip chip-feat chip-feat-on"><Box :size="11" /> 固定支架</span>
                 <span v-if="s.orderPoolEnabled" class="chip chip-feat chip-feat-on">蓄单池</span>
                 <span v-if="s.hotAisleEnabled" class="chip chip-feat chip-feat-on">热力巷道</span>
                 <span v-if="s.aislePriorityEnabled" class="chip chip-feat chip-feat-on">巷道优先</span>
-                <span v-if="!s.globalDirect && !s.noRackMode && !s.orderPoolEnabled && !s.hotAisleEnabled && !s.aislePriorityEnabled" class="chip chip-feat chip-feat-off">无策略</span>
+                <span v-if="!s.noRackMode && !s.orderPoolEnabled && !s.hotAisleEnabled && !s.aislePriorityEnabled" class="chip chip-feat chip-feat-off">无策略</span>
               </div>
             </div>
 
@@ -1185,9 +1106,9 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- 接驳位 & 直运 -->
+          <!-- 接驳位 -->
           <div class="card sec" id="sec-dock" v-show="activeSec === 'sec-dock'">
-            <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位 &amp; 直运</div>
+            <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位</div>
             <div class="form-row">
               <label class="field dock-field">
                 <span class="field-lbl">接驳位策略</span>
@@ -1200,34 +1121,11 @@ onBeforeUnmount(() => {
               <div class="cap-grid inline">
                 <div
                   class="cap-card"
-                  :class="{ 'on-pink': form.globalDirect }"
-                  :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
-                  @click="isEditing || isNewScene ? form.globalDirect = !form.globalDirect : null"
-                >
-                  <Globe :size="16" class="cap-icon" /> 全域直运
-                  </div>
-                  <div
-                  class="cap-card"
                   :class="{ 'on-pink': form.noRackMode }"
                   :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
                   @click="isEditing || isNewScene ? form.noRackMode = !form.noRackMode : null"
-                  >
+                >
                   <Box :size="16" class="cap-icon" /> 无移动空架
-                  </div>
-                  </div>
-            </div>
-            <div class="field full">
-              <span class="field-lbl">直运巷道 <small class="muted">点击标签可移除</small></span>
-              <div class="aisle-editor">
-                <div class="aisle-chips">
-                  <template v-for="(a, i) in directAisleList" :key="a">
-                    <span class="aisle-chip" @click="removeDirectAisle(i)" title="点击移除">({{ a }})<span class="aisle-del">✕</span></span>
-                  </template>
-                  <span v-if="!directAisleList.length" class="aisle-empty">未配置直运巷道</span>
-                </div>
-                <div class="aisle-add">
-                  <input v-model="directAisleInput" class="input" placeholder="巷道号，可选排号：03 或 03,1" @keydown.enter.prevent="addDirectAisle" />
-                  <button class="btn btn-xs" @click="addDirectAisle"><Plus :size="12" /> 添加</button>
                 </div>
               </div>
             </div>
@@ -1268,7 +1166,6 @@ onBeforeUnmount(() => {
           <div class="card sec chain-sec" id="sec-chain" v-show="activeSec === 'sec-chain'">
             <div class="sec-head">
               <Workflow :size="16" class="sec-ic" /> 策略链配置
-              <small class="muted">直运巷道自动使用 DirectCarryStrategy</small>
             </div>
             <div v-if="isEditing || isNewScene" class="chain-layout">
               <div class="chain-main">
@@ -1424,28 +1321,6 @@ onBeforeUnmount(() => {
           <div class="card sec" id="sec-param" v-show="activeSec === 'sec-param'">
             <div class="sec-head"><Gauge :size="16" class="sec-ic" /> 调度参数</div>
             <div class="param-grid">
-              <div class="param-col" :class="{ off: !form.replenishAutoStart }">
-                <div class="switch-row">
-                  <span class="switch-lbl"><span class="p-ic">🔄</span> 自动补空架</span>
-                  <button class="switch" :class="{ on: form.replenishAutoStart }" type="button" @click="form.replenishAutoStart = !form.replenishAutoStart" title="开关自动补空架"><span class="switch-thumb"></span></button>
-                </div>
-                <div class="param-row">
-                  <label class="field">
-                    <span class="field-lbl">补空阈值</span>
-                    <div class="num-wrap">
-                      <input v-model.number="form.replenishThreshold" type="number" class="input num-input" :disabled="!form.replenishAutoStart" />
-                      <span class="num-unit">架</span>
-                    </div>
-                  </label>
-                  <label class="field">
-                    <span class="field-lbl">检查间隔</span>
-                    <div class="num-wrap">
-                      <input v-model.number="form.replenishIntervalSec" type="number" class="input num-input" :disabled="!form.replenishAutoStart" />
-                      <span class="num-unit">秒</span>
-                    </div>
-                  </label>
-                </div>
-              </div>
               <div class="param-col" :class="{ off: !form.orderPoolEnabled }">
                 <div class="switch-row">
                   <span class="switch-lbl"><span class="p-ic">📦</span> 蓄单池</span>
@@ -1557,12 +1432,10 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="card sec summary-card" id="sec-dock" v-show="activeSec === 'sec-dock'">
-              <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位 &amp; 直运</div>
+              <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位</div>
               <div class="sum-kv">
                 <div class="sum-row"><span class="sum-key">接驳位策略</span><span class="sum-val">{{ DOCK_STRATEGY_TEXT[form.dockStrategy] || form.dockStrategy || '—' }}</span></div>
-                <div class="sum-row"><span class="sum-key">全域直运</span><span class="sum-val">{{ form.globalDirect ? '开启' : '关闭' }}</span></div>
                 <div class="sum-row"><span class="sum-key">无移动空架</span><span class="sum-val">{{ form.noRackMode ? '开启' : '关闭' }}</span></div>
-                <div class="sum-row"><span class="sum-key">直运巷道</span><span class="sum-val mono">{{ form.directAisles || '—' }}</span></div>
               </div>
             </div>
 
@@ -1630,10 +1503,6 @@ onBeforeUnmount(() => {
             <div class="card sec summary-card" id="sec-param" v-show="activeSec === 'sec-param'">
               <div class="sec-head"><Gauge :size="16" class="sec-ic" /> 调度参数</div>
               <div class="sum-kv">
-                <div class="sum-row">
-                  <span class="sum-key">自动补空架</span>
-                  <span class="sum-val">{{ form.replenishAutoStart ? `开启 · 阈值 ${form.replenishThreshold} 架 · 每 ${form.replenishIntervalSec} 秒检查` : '关闭' }}</span>
-                </div>
                 <div class="sum-row">
                   <span class="sum-key">蓄单池</span>
                   <span class="sum-val">{{ form.orderPoolEnabled ? `开启 · 蓄单 ${form.accumulationSeconds} 秒 · ${form.maxActiveChannels} 通道 · 单巷道等待 ${form.maxWaitMinutes} 分` : '关闭' }}</span>
@@ -2121,7 +1990,6 @@ textarea.input { resize: vertical; font-family: inherit; }
 .s-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-sm); font-size: 14px; background: var(--surface-3); flex-shrink: 0; }
 .s-icon.inbound { background: var(--primary-soft); }
 .s-icon.outbound { background: var(--warning-soft); }
-.s-icon.replenish { background: var(--success-soft); }
 .s-icon.move { background: var(--accent-soft); }
 .s-icon.carry { background: var(--info-soft); }
 .s-info { flex: 1; min-width: 0; }
@@ -2207,21 +2075,6 @@ textarea.input { resize: vertical; font-family: inherit; }
   position: absolute; right: 8px; font-size: 10px; color: var(--text-muted);
   pointer-events: none; font-weight: 600;
 }
-
-/* ===== 直运巷道编辑器 ===== */
-.aisle-editor { display: flex; flex-direction: column; gap: 8px; }
-.aisle-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 24px; }
-.aisle-chip {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 1px 7px; border-radius: var(--radius-sm); font-size: 11.5px; font-family: var(--mono);
-  background: var(--primary-soft); border: 1px solid var(--primary-soft); color: var(--primary);
-  cursor: pointer; transition: background 0.12s, border-color 0.12s, color 0.12s;
-}
-.aisle-chip:hover { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 30%, transparent); color: var(--danger); }
-.aisle-del { font-size: 10px; }
-.aisle-empty { font-size: 12px; color: var(--text-muted); align-self: center; }
-.aisle-add { display: flex; align-items: center; gap: 8px; }
-.aisle-add .input { flex: 1; max-width: 260px; }
 
 /* ===== 查看态摘要 ===== */
 .summary-card .sec-head { margin-bottom: 14px; }

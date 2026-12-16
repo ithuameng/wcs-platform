@@ -58,7 +58,7 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
     @Lazy
     private com.warehouse.wcs.service.task.step.StepKindRegistry stepKindRegistry;
 
-    /** 补偿服务（@Lazy 打断循环依赖）：链式取消时接驳位遗留支架自动回迁，无 LIFO 链的取消为空操作 */
+    /** 补偿服务（@Lazy 打断循环依赖） */
     @Autowired(required = false)
     @Lazy
     private CompensationService compensationService;
@@ -175,7 +175,6 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
                         .orderByAsc(TaskStepEntity::getStepNo));
 
         TaskPlan plan = new TaskPlan(planEntity.getTaskNo());
-        plan.setChainNo(planEntity.getChainNo());
         plan.setTaskType(planEntity.getTaskType());
         plan.setFromCode(planEntity.getFromCode());
         plan.setToCode(planEntity.getToCode());
@@ -273,7 +272,6 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
      * 许可恢复策略：
      * EXECUTING 任务（AGV 物理执行中）和 PENDING 任务（等待下发）都必须预占许可。
      * 否则新 WMS 任务会在恢复期间抢占许可，导致一台 AGV 同时收到两条指令。
-     * 补空架任务不限流，不预占许可。
      */
     /**
      * 计划只读快照（门禁重扫线程用；外部不要直接访问 planMap）。
@@ -524,19 +522,6 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
             }
             log.info("任务计划已取消: taskNo={}, 类型={}, 总步骤={}",
                     taskNo, plan.getTaskType(), plan.getTotalSteps());
-
-            // LIFO 链式取消补偿（P3-2）：接驳位上遗留的支架自动生成回迁补偿。
-            // 非 LIFO 计划推导结果为空，天然空操作；发起失败只告警，不阻断取消流程。
-            if (compensationService != null) {
-                try {
-                    int compensated = compensationService.compensateChainCancellation(plan);
-                    if (compensated > 0) {
-                        log.warn("链式取消补偿已发起: taskNo={}, 接驳位回迁补偿={} 个", taskNo, compensated);
-                    }
-                } catch (Exception e) {
-                    log.warn("链式取消补偿发起失败（需人工处理接驳位遗留支架）: taskNo={}", taskNo, e);
-                }
-            }
 
             // 通知任务状态 SPI：任务已取消
             notifyStatus(plan, "CANCELLED");
@@ -847,35 +832,6 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         return count;
     }
 
-    /** 统计当前执行中的补空架任务数（用于防止重复下发）。
-     *  <p>
-     *  同时检查内存 planMap 和数据库 t_task_plan 表，
-     *  防止重启后内存中未恢复的任务导致自动补空架重复生成相同任务。
-     *  </p>
-     */
-    public int countReplenishInFlight() {
-        int count = 0;
-        for (TaskPlan plan : planMap.values()) {
-            if ("跨区补空架".equals(plan.getTaskType())) {
-                TaskStep currentStep = plan.getCurrentStep();
-                if (currentStep != null && !currentStep.getStatus().isDone()) {
-                    count++;
-                }
-            }
-        }
-        // 同时查询数据库中未被恢复到内存的补空架任务（如步骤已 DONE 但计划未终态，或恢复失败的）
-        try {
-            long dbCount = taskPlanMapper.selectCount(
-                    new LambdaQueryWrapper<TaskPlanEntity>()
-                            .eq(TaskPlanEntity::getTaskType, "跨区补空架")
-                            .notIn(TaskPlanEntity::getStatus, TaskStatus.terminalNames()));
-            count = Math.max(count, (int) dbCount);
-        } catch (Exception e) {
-            log.warn("查询数据库补空架任务数失败: {}", e.getMessage());
-        }
-        return count;
-    }
-
     // ==================== 调试 ====================
 
     /** 打印所有任务计划（调试用） */
@@ -964,10 +920,6 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         step.setAssignedAgvId(se.getAssignedAgvId());
         step.setPalletCode(se.getPalletCode());
         step.setMaxHeight(se.getMaxHeight());
-        // 恢复 LIFO 链字段
-        step.setChainNo(se.getChainNo());
-        step.setSeqNo(se.getSeqNo());
-        step.setStepRole(se.getStepRole());
         // 恢复并行汇聚元数据
         if (se.getParallelGroup() != null && !se.getParallelGroup().isEmpty()) {
             step.setParallelGroup(se.getParallelGroup());
@@ -1001,7 +953,6 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
     private TaskPlanEntity toPlanEntity(TaskPlan plan) {
         TaskPlanEntity entity = new TaskPlanEntity();
         entity.setTaskNo(plan.getTaskNo());
-        entity.setChainNo(plan.getChainNo());
         entity.setTaskType(plan.getTaskType());
         entity.setCurrentStepIndex(plan.getCurrentStepIndex());
         entity.setTotalSteps(plan.getTotalSteps());
@@ -1041,9 +992,6 @@ public class TaskPlanStore implements com.warehouse.wcs.service.exception.Except
         entity.setMaxHeight(step.getMaxHeight());
         entity.setParallelGroup(step.getParallelGroup());
         entity.setBranchNo(step.isParallel() ? step.getBranchNo() : null);
-        entity.setChainNo(step.getChainNo());
-        entity.setSeqNo(step.getSeqNo());
-        entity.setStepRole(step.getStepRole());
         return entity;
     }
 }

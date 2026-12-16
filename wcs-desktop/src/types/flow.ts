@@ -37,11 +37,10 @@ export interface SelectOption {
  *
  * 契约对齐后端 PlanGraphCompiler.parseRules / PositionSearch.Rule：
  * 所有字段均支持 $变量。
- * - algo      ：搜索算法（ANY / SAME_AISLE / SAME_ROW / EXACT_ROW / NEAREST_AISLE / CODE_ASC / CODE_DESC / DESIGNATED / AISLE_DOCK_CONFIG）
+ * - algo      ：搜索算法（ANY / SAME_AISLE / SAME_ROW / EXACT_ROW / NEAREST_AISLE / CODE_ASC / CODE_DESC / DESIGNATED）
  * - aisle     ：巷道编码（排级 / 巷道级算法必填，可填 $aisle）
  * - rowNo     ：排号（排级算法必填）
  * - codes     ：指定编码列表（DESIGNATED 必填，逗号/分号/空格分隔）
- * - role      ：AISLE_DOCK_CONFIG 专用方向角色（INBOUND / OUTBOUND，留空取当前流向）
  * - zoneType  ：规则级库区覆盖（留空用节点级 zoneType，用于跨库区降级）
  * - expectState：规则级候选状态覆盖（留空用节点级 expectState）
  */
@@ -50,7 +49,6 @@ export interface SearchRule {
   aisle: string;
   rowNo: string;
   codes: string;
-  role?: string;
   zoneType?: string;
   expectState?: string;
 }

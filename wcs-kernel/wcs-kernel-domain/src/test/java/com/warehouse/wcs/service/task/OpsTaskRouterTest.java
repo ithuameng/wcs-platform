@@ -21,7 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 运营建单路由：方向元数据校验、LIFO 入口、原语/直连分支与入参规则。 */
+/** 运营建单路由：方向元数据校验、原语/直连分支与入参规则。 */
 class OpsTaskRouterTest {
 
     private TaskEntryService entry;
@@ -43,26 +43,15 @@ class OpsTaskRouterTest {
     @Test
     @DisplayName("方向任务经统一入口分发，SYSTEM 来源且补回 taskNo")
     void directionTaskUsesEntryService() {
-        when(entry.createByDirection("LIFO_OUTBOUND", "SYS-1", "A", "B",
+        when(entry.createByDirection("OUTBOUND", "SYS-1", "A", "B",
                 null, 99, TaskSource.SYSTEM, false)).thenReturn(new LinkedHashMap<>());
 
-        Map<String, Object> result = router.route(base("LIFO_OUTBOUND").build());
+        Map<String, Object> result = router.route(base("OUTBOUND").build());
 
-        verify(entry).createByDirection("LIFO_OUTBOUND", "SYS-1", "A", "B",
+        verify(entry).createByDirection("OUTBOUND", "SYS-1", "A", "B",
                 null, 99, TaskSource.SYSTEM, false);
         assertThat(result).containsEntry("taskNo", "SYS-1");
         verifyNoInteractions(commands);
-    }
-
-    @Test
-    @DisplayName("系统内部方向不允许手工创建")
-    void internalDirectionRejected() {
-        Map<String, Object> result = router.route(base("REPLENISH").build());
-
-        assertThat(result).containsEntry("success", false)
-                .containsEntry("message",
-                        "任务方向 REPLENISH（补空架）为系统内部任务，不支持手工创建");
-        verifyNoInteractions(entry, commands);
     }
 
     @Test
@@ -138,7 +127,7 @@ class OpsTaskRouterTest {
 
         assertThat(result).containsEntry("success", false);
         assertThat(result.get("message").toString())
-                .contains("不支持的任务类型: UNKNOWN").contains("LIFO_OUTBOUND")
+                .contains("不支持的任务类型: UNKNOWN").contains("OUTBOUND")
                 .contains("MULTI_SEGMENT");
     }
 }

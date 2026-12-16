@@ -17,7 +17,6 @@ import com.warehouse.wcs.model.TaskFlowRules;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.config.spi.SceneConfigProvider;
-import com.warehouse.wcs.service.orchestration.LifoChainPlanner;
 import com.warehouse.wcs.service.orchestration.OrderPoolOrchestrator;
 import com.warehouse.wcs.service.orchestration.SegmentSpec;
 import com.warehouse.wcs.service.orchestration.TaskOrchestrator;
@@ -115,10 +114,6 @@ public class TaskCommandService {
     public void setOrderPoolOrchestrator(OrderPoolOrchestrator orderPoolOrchestrator) {
         this.orderPoolOrchestrator = orderPoolOrchestrator;
     }
-
-    /** LIFO 倒库链规划器（可选依赖：无地堆库位的部署可不装配，LIFO 方向不可用） */
-    @Autowired(required = false)
-    private LifoChainPlanner lifoChainPlanner;
 
     public TaskCommandService(PositionPort positionService,
                               TaskOrchestrator taskOrchestrator,
@@ -345,119 +340,6 @@ public class TaskCommandService {
         // 业务目标位（TARGET_MOVE 的 to），不能取最后一步——遮挡链最后一步是回迁落点，
         // 会对调用方造成"出到了栈内"的误导
         result.put("toCode", plan.getToCode());
-        return result;
-    }
-
-    // ================= LIFO 倒库链任务（P2） =================
-
-    /**
-     * LIFO 倒库链任务建单：WMS 只传最终动作（出库/移库/入库），
-     * WCS 调 LifoChainPlanner 自动拆解 REHANDLE_OUT → TARGET_MOVE → REHANDLE_BACK 链。
-     *
-     * <p>与 {@link #directionDirect} 的区别：不走通用编排器/蓄单池，规划成功即保存并投递 AGV；
-     * plan.taskType 固化为方向码（LIFO_OUTBOUND / LIFO_MOVE / LIFO_INBOUND），
-     * chainNo = taskNo（单任务单链）。</p>
-     *
-     * @param directionCode LIFO_OUTBOUND / LIFO_MOVE / LIFO_INBOUND
-     * @param fromCode      源位置（出库=目标库位，移库=源库位，入库=来源位）
-     * @param toCode        出库=发货位/目标位；移库/入库=目标栈编码
-     */
-    public Map<String, Object> processLifoChain(String directionCode, String taskNo,
-                                                String fromCode, String toCode, TaskSource source) {
-        checkDirectionAllowedByScene(directionCode);
-        if (lifoChainPlanner == null) {
-            throw new RuntimeException("LIFO 规划器未装配（当前部署未启用地堆库区能力）: " + directionCode);
-        }
-        if (taskPlanStore.exists(taskNo)) {
-            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
-        }
-        // 移库/入库的目标参数按栈编码解释：调用方（网格视图点选）传库位码时自动换算为其所属栈；
-        // 直接传栈编码时 getPosition 查不到，原样使用
-        if (!DirectionRegistry.LIFO_OUTBOUND.equals(directionCode) && toCode != null) {
-            Position toPos = positionService.getPosition(toCode);
-            if (toPos != null && toPos.getStackCode() != null) {
-                toCode = toPos.getStackCode();
-            }
-        }
-        TaskPlan plan = lifoChainPlanner.planByDirection(directionCode, taskNo, fromCode, toCode);
-        if (plan == null) {
-            // 带结构化码抛出：资源被其他在途任务锁定时 code=40901（RESOURCE_LOCKED），
-            // 上层（WMS）可据码判定"暂时不可用、稍后自动重试"，非锁定类失败 code 为 null
-            throw new ServiceException("LIFO任务编排失败: " + lifoChainPlanner.getLastFailureSummary(),
-                lifoChainPlanner.getLastFailureCode());
-        }
-        plan.setSource(source);
-        plan.setTaskType(directionCode);
-
-        if (!taskPlanStore.savePlan(plan)) {
-            // 持久化失败：任务单整体回滚，同步释放编排期预锁，避免孤儿锁
-            positionService.rollbackPositionsByTaskNo(taskNo, true);
-            throw new RuntimeException("LIFO任务持久化失败: " + taskNo);
-        }
-        submitFirstStep(plan, "LIFO", taskNo);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "LIFO任务已下发: " + taskNo);
-        result.put("taskNo", taskNo);
-        result.put("directionCode", directionCode);
-        result.put("chainNo", plan.getChainNo());
-        result.put("taskType", plan.getTaskType());
-        result.put("totalSteps", plan.getTotalSteps());
-        // 遮挡链的末步是 REHANDLE_BACK 回迁落点，不是业务目标；toCode 必须取计划目标
-        if (plan.getToCode() != null) {
-            result.put("toCode", plan.getToCode());
-        }
-        return result;
-    }
-
-    /**
-     * 批量 LIFO 倒库链任务建单：同源栈多个源位合并为<b>一条</b>任务链，只做一轮解阻。
-     *
-     * <p>对比逐支架建单：每个支架各自建链时，同栈的遮挡支架会被每个支架各倒出/回迁一次
-     * （N 个目标位合计 2N 次遮挡搬动）；本方法一次倒出、依次搬运、一次回迁（2 次）。
-     * chainNo = taskNo（单任务单链），与单源位版本语义一致，便于 WES 侧复用回调落位逻辑。</p>
-     *
-     * @param directionCode LIFO_OUTBOUND / LIFO_INBOUND
-     * @param fromCodes     同源栈的源位列表（≥1；出库=存储区目标位，入库=收货来源位）
-     * @param toCodes       目标：出库取首个（发货位/目标栈编码）并被全部源位共用；
-     *                      入库为目标栈编码，长度 1 广播，否则与 fromCodes 一一对应
-     */
-    public Map<String, Object> processLifoChainBatch(String directionCode, String taskNo,
-                                                     List<String> fromCodes, List<String> toCodes,
-                                                     TaskSource source) {
-        if (lifoChainPlanner == null) {
-            throw new RuntimeException("LIFO 规划器未装配（当前部署未启用地堆库区能力）: " + directionCode);
-        }
-        if (taskPlanStore.exists(taskNo)) {
-            throw new RuntimeException("任务号重复，已存在执行中/待执行的任务: " + taskNo);
-        }
-        TaskPlan plan = lifoChainPlanner.planBatchByDirection(directionCode, taskNo, fromCodes, toCodes);
-        if (plan == null) {
-            throw new ServiceException("LIFO批量任务编排失败: " + lifoChainPlanner.getLastFailureSummary(),
-                lifoChainPlanner.getLastFailureCode());
-        }
-        plan.setSource(source);
-        plan.setTaskType(directionCode);
-
-        if (!taskPlanStore.savePlan(plan)) {
-            positionService.rollbackPositionsByTaskNo(taskNo, true);
-            throw new RuntimeException("LIFO批量任务持久化失败: " + taskNo);
-        }
-        submitFirstStep(plan, "LIFO", taskNo);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("message", "LIFO批量任务已下发: " + taskNo);
-        result.put("taskNo", taskNo);
-        result.put("directionCode", directionCode);
-        result.put("chainNo", plan.getChainNo());
-        result.put("taskType", plan.getTaskType());
-        result.put("totalSteps", plan.getTotalSteps());
-        result.put("sourceCount", fromCodes == null ? 0 : fromCodes.size());
-        if (plan.getToCode() != null) {
-            result.put("toCode", plan.getToCode());
-        }
         return result;
     }
 
@@ -792,9 +674,8 @@ public class TaskCommandService {
         int removedSteps = agvTaskQueue.removeByTaskNo(taskNo);
         log.info("[WMS-取消] 从AGV队列移除 {} 个待执行步骤", removedSteps);
 
-        // 5. 回滚已锁定的仓位（LIFO 链允许 STORAGE 恢复到 HAS_RACK）
-        int rolledBack = positionService.rollbackPositionsByTaskNo(
-                taskNo, plan.getChainNo() != null);
+        // 5. 回滚已锁定的仓位
+        int rolledBack = positionService.rollbackPositionsByTaskNo(taskNo);
         log.info("[WMS-取消] 回滚 {} 个已锁定仓位", rolledBack);
 
         // 6. 标记任务为已取消
@@ -829,12 +710,6 @@ public class TaskCommandService {
         boolean allPending = steps.stream()
                 .allMatch(s -> s.getStatus().isPending());
         if (allPending) {
-            return null;
-        }
-
-        // LIFO 链允许中途取消：已倒出的支架由 cancelPlan 按已 DONE 的 REHANDLE_OUT
-        // 生成反向回迁补偿，不能沿用普通任务「取货后不可取消」的守卫
-        if (plan.getChainNo() != null) {
             return null;
         }
 
@@ -882,14 +757,13 @@ public class TaskCommandService {
      * 场景「任务开关」校验：当前激活场景明确禁用了该方向时抛 IllegalStateException。
      *
      * <p>方向开关的常规校验点在 {@code StrategyChainPlanner.buildPlanByDirection}
-     * （调 SceneRouter.checkDirectionAllowed），但 LIFO 倒库链等直连入口
-     * 不走通用编排器，不会经过该处，必须在入口显式校验，否则场景配置里
-     * 关掉该方向后仍能建单。</p>
+     * （调 SceneRouter.checkDirectionAllowed），直连建单入口不走通用编排器，
+     * 不会经过该处，必须在入口显式校验，否则场景配置里关掉该方向后仍能建单。</p>
      *
      * <p>与 SceneRouter.checkDirectionAllowed 的差异：仅当场景的 enabledDirections
      * <b>非空且不含该方向</b>时才拒绝。空列表/NULL 视为"未配置方向开关"（老场景、
-     * 未经过新前端保存的场景），此时保持原有可用性——否则 LIFO 这类不在旧四列兜底
-     * 枚举内的方向会被整体误禁。无激活场景或宿主未实现 SceneConfigProvider 时同样不拦截。</p>
+     * 未经过新前端保存的场景），此时保持原有可用性。无激活场景或宿主未实现
+     * SceneConfigProvider 时同样不拦截。</p>
      */
     private void checkDirectionAllowedByScene(String directionCode) {
         if (sceneConfigProvider == null || StringUtils.isBlank(directionCode)) {
@@ -918,7 +792,7 @@ public class TaskCommandService {
         } catch (Exception e) {
             log.error("[WMS-{}] 提交AGV队列失败，回滚任务: {}", taskType, taskNo, e);
             taskPlanStore.cancelPlan(taskNo);
-            positionService.rollbackPositionsByTaskNo(taskNo, plan.getChainNo() != null);
+            positionService.rollbackPositionsByTaskNo(taskNo);
             throw new RuntimeException(taskType + "任务提交AGV队列失败: " + taskNo, e);
         }
     }

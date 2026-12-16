@@ -5,7 +5,6 @@ import com.warehouse.wcs.service.orchestration.StepBuilder;
 import com.warehouse.wcs.constant.DirectionRegistry;
 import com.warehouse.wcs.kernel.model.OrchestrationGraphView;
 import com.warehouse.wcs.model.SceneConfig;
-import com.warehouse.wcs.service.config.spi.AisleDockProvider;
 import com.warehouse.wcs.service.orchestration.graph.GraphBasedStrategy;
 import com.warehouse.wcs.kernel.port.OrchestrationGraphProvider;
 import com.warehouse.wcs.service.orchestration.graph.SubChainResolver;
@@ -48,9 +47,6 @@ public class StrategyChainFactory {
     /** 策略图仓储（可选，无数据库宿主时降级为仅 Java 策略） */
     private final ObjectProvider<OrchestrationGraphProvider> graphServiceProvider;
 
-    /** 接驳位配置提供者（可选，供图策略的「接驳位配置」搜索规则使用） */
-    private final ObjectProvider<AisleDockProvider> aisleDockProvider;
-
     /**
      * Spring 自动注入所有 OrchestrationStrategy 实现类。
      *
@@ -58,8 +54,7 @@ public class StrategyChainFactory {
      * 未标注时回退到类的 simpleName。
      */
     public StrategyChainFactory(List<OrchestrationStrategy> strategies,
-                                ObjectProvider<OrchestrationGraphProvider> graphServiceProvider,
-                                ObjectProvider<AisleDockProvider> aisleDockProvider) {
+                                ObjectProvider<OrchestrationGraphProvider> graphServiceProvider) {
         Map<String, StrategyCapability> caps = new LinkedHashMap<>();
         for (OrchestrationStrategy strategy : strategies) {
 
@@ -76,7 +71,6 @@ public class StrategyChainFactory {
         }
         this.builtinCapabilities = Collections.unmodifiableMap(caps);
         this.graphServiceProvider = graphServiceProvider;
-        this.aisleDockProvider = aisleDockProvider;
         log.info("策略链工厂初始化完成，共注册 {} 个策略，{} 个有自声明能力", strategyRegistry.size(), caps.size());
     }
 
@@ -134,14 +128,9 @@ public class StrategyChainFactory {
                 log.warn("策略 '{}' 同时存在 Java 实现与启用中的策略图，按图优先执行（graphCode={}）",
                         name, graph.getGraphCode());
             }
-            return new GraphBasedStrategy(graph, aisleDockProvider(), subChainResolver(), stepBuilder);
+            return new GraphBasedStrategy(graph, subChainResolver(), stepBuilder);
         }
         return strategyRegistry.get(name);
-    }
-
-    /** 接驳位配置提供者（无宿主实现时为 null，图策略的接驳位配置搜索会自然搜不到） */
-    private AisleDockProvider aisleDockProvider() {
-        return aisleDockProvider == null ? null : aisleDockProvider.getIfAvailable();
     }
 
     /**
@@ -183,13 +172,6 @@ public class StrategyChainFactory {
      */
     public List<OrchestrationStrategy> buildOutboundChain(SceneConfig scene) {
         return buildChain(scene, DirectionRegistry.OUTBOUND);
-    }
-
-    /**
-     * 根据场景配置构建补空架策略链
-     */
-    public List<OrchestrationStrategy> buildReplenishChain(SceneConfig scene) {
-        return buildChain(scene, DirectionRegistry.REPLENISH);
     }
 
     /**

@@ -15,7 +15,7 @@ wcs-kernel
 - 内核 API 不依赖 MyBatis、Web、数据库驱动，提供 `PositionPort`、`DirectionDefinition`、`RobotTagResolver`、`LocationCodeMappingProvider` 等端口/SPI。
 - JDBC 适配层承载原有表和 Mapper，并让数据库方向字典实现 `DirectionDefinition`。
 - Domain 承载原有业务能力，规划器与执行器已改为依赖 `PositionPort`、`TaskPlanStorePort` 等端口，不再直接依赖实体/Mapper 或 JDBC 模块。
-- 任务接收规则也在 Domain：`TaskEntryService`（方向判定 + LIFO 路由）、`TaskDirectionResolver`、`TaskCreateService`、`OpsTaskRouter`；宿主只需提供 `PositionPort` 与可选 `SceneConfigProvider`。
+- 任务接收规则也在 Domain：`TaskEntryService`（方向判定）、`TaskDirectionResolver`、`TaskCreateService`、`OpsTaskRouter`；宿主只需提供 `PositionPort` 与可选 `SceneConfigProvider`。
 - `wcs-kernel-spring-boot-starter` 统一装配 `StepBuilder` 实例与默认 SPI Bean，宿主不再需要在应用层写静态接线代码。
 - Controller、鉴权、审计页面、仿真、桌面控制台仍留在 `wcs-app`，且应用层的 WMS/运营入口只是薄壳适配。
 - PLC 协议在独立 `wcs-plc-starter`，仅依赖内核 API；SSE 推送保留为独立可选模块 `wcs-sse`。
@@ -45,9 +45,8 @@ wcs-kernel
 ## 配置项
 
 所有运行期参数集中在 `WcsKernelProperties`（前缀 `wcs`，键名与历史 `@Value` 完全一致）：
-`wcs.retry.*`、`wcs.gate.*`、`wcs.order-pool.*`、`wcs.unowned-lock-check.*`、`wcs.watchdog.*`、
-`wcs.signal-link.*`、`wcs.aisle-priority.*`、`wcs.vehicle-lock.*`，以及历史的扁平键
-`wcs.replenish-threshold` / `wcs.replenish-interval-sec` / `wcs.replenish-auto-start`。
+`wcs.retry.*`、`wcs.gate.*`、`wcs.order-pool.*`、`wcs.watchdog.*`、
+`wcs.signal-link.*`、`wcs.aisle-priority.*`、`wcs.vehicle-lock.*`。
 
 ## 观测
 
@@ -68,7 +67,7 @@ wcs-kernel
 
 | 类别 | 约定 | 代表 |
 |---|---|---|
-| 必需端口 | 宿主必须提供实现 Bean；不提供则上下文启动失败 | `PositionPort`/`UnownedLockPort`、`TaskPlanStorePort`、`AgvDriver`、`SequenceService`、`AgvFleetProvider`、`VehicleClassStateProvider`、`AgvClassResolver`、`OrderPoolProvider`、`LocationLockProvider`、`ExceptionCommandPort`、`TaskStepRuntimePort` |
+| 必需端口 | 宿主必须提供实现 Bean；不提供则上下文启动失败 | `PositionPort`、`TaskPlanStorePort`、`AgvDriver`、`SequenceService`、`AgvFleetProvider`、`VehicleClassStateProvider`、`AgvClassResolver`、`OrderPoolProvider`、`LocationLockProvider`、`ExceptionCommandPort`、`TaskStepRuntimePort` |
 | 默认 SPI | Starter 以 `@Bean @ConditionalOnMissingBean` 提供默认实现，宿主声明同名类型 Bean 即覆盖 | `RobotTagResolver`、`DirectionRegistry`、`RetryPolicy`、`WcsKernelMetrics` |
 | 可选 SPI | 内核经 `ObjectProvider` 获取，缺失时降级 | `SceneConfigProvider`、`RcsRouter`、`AisleDockProvider`、`OrchestrationGraphProvider`、`DispatchGuardProvider`、`DeviceOnlineProvider`、`PlcSignalBridge`、`TargetAllocatorSpi`、`LocationCodeMappingProvider` |
 | 扩展点 | 以 `List<T>` 注入多个实现，新增实现不影响既有宿主 | `OrchestrationStrategy`、`StepRuntime`、`StepKindDescriptor` |

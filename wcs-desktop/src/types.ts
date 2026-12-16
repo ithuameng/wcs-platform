@@ -16,9 +16,6 @@ export interface PositionRaw {
   row?: number | null;
   column?: number | null;
   layer?: number | null;
-  laneCode?: string | null;
-  stackCode?: string | null;
-  depthIndex?: number | null;
   state?: string | null; // FREE / HAS_RACK / HAS_RACK_GOODS / LOCKED
   lockedByTask?: string | null;
   preLockState?: string | null;
@@ -36,9 +33,6 @@ export interface Position {
   row?: number;
   col?: number;
   level?: number;
-  laneCode?: string | null;
-  stackCode?: string | null;
-  depthIndex?: number | null;
   state: PositionState;
   status: PositionState;
   statusText: string;
@@ -92,7 +86,6 @@ export interface LocationLockRecord {
 export const ZONE_OPTIONS: { code: string; label: string }[] = [
   { code: "INBOUND_BUFFER", label: "入库缓存区" },
   { code: "OUTBOUND_BUFFER", label: "出库缓存区" },
-  { code: "OUTBOUND_RACK_BUFFER", label: "出库空架缓存区" },
   { code: "CONVEYOR", label: "输送线区" },
   { code: "DOCK", label: "接驳区" },
   { code: "ABNORMAL_AREA", label: "异常区" },
@@ -124,9 +117,6 @@ export interface LocationForm {
   row: number | null;
   col: number | null;
   layer: number | null;
-  laneCode: string;
-  stackCode: string;
-  depthIndex: number | null;
   state: PositionState | string; // 状态 code
   pallet: string; // 托盘码（编辑用 palletCode）
 }
@@ -147,32 +137,6 @@ export interface BatchGenerateForm {
   range: Record<string, number>;
 }
 
-/** 地堆 LIFO 批量生成：lane × stack × depth */
-export interface LifoGenerateForm {
-  zoneType: string;
-  state: PositionState;
-  globalPrefix: string;
-  separator: string;
-  globalSuffix: string;
-  lane: { prefix: string; pad: number; min: number; max: number };
-  /** SAME_AS_LANE=栈同通道；FIXED_SUFFIX=通道+固定后缀；RANGE=通道+序号多栈 */
-  stackMode: 'SAME_AS_LANE' | 'FIXED_SUFFIX' | 'RANGE';
-  stack: { fixedCode: string; prefix: string; pad: number; min: number; max: number };
-  depth: { prefix: string; pad: number; min: number; max: number };
-  /** 层维度：真实 layer_no；排=depth，列=stack 序号 */
-  grid: { layerPrefix: string; pad: number; min: number; max: number };
-  /** 网格显示分组：无巷道 / 每个通道一组 / 固定巷道 */
-  display: {
-    aisleMode: 'NONE' | 'LANE' | 'FIXED';
-    aisleCode: string;
-    /** 深度显示方向：同向 / 通道交替反向 / 全部反向 */
-    directionMode: 'SAME' | 'ALTERNATE' | 'REVERSE_ALL';
-    /** 整块在网格中向右偏移的列数，用于上下块错位布局 */
-    columnOffset: number;
-    /** 每 N 列空 1 列；0 表示不启用间隔列 */
-    columnGapEvery: number;
-  };
-}
 
 // ===== 任务 =====
 export type StepStatus =
@@ -233,12 +197,6 @@ export interface TaskStep {
   parallelGroup?: string | null;
   /** 分支序号（0 起）；仅并行组内有效 */
   branchNo?: number;
-  /** 任务链编号（LIFO 倒库链）；普通任务为 null */
-  chainNo?: string | null;
-  /** 链内步骤序号（1 起）；普通任务为 null */
-  seqNo?: number | null;
-  /** 步骤业务角色：REHANDLE_OUT / TARGET_MOVE / REHANDLE_BACK / INBOUND / MOVE；普通任务为 null */
-  stepRole?: string | null;
   /** 补偿运行视图：该步骤正在执行反向搬运时非 null（补偿步骤不落库，仅经此暴露） */
   compensation?: {
     compStepId: string;
@@ -253,8 +211,6 @@ export interface TaskPlan {
   taskNo: string;
   taskType: string;
   source: string | null;
-  /** 任务链编号（LIFO 倒库链）；普通任务为 null */
-  chainNo?: string | null;
   fromCode?: string | null;
   toCode?: string | null;
   totalSteps: number;
@@ -293,35 +249,6 @@ export interface OpResult {
   [k: string]: any;
 }
 
-// ===== 库位版本管控 =====
-export interface LocationVersionRecord {
-  warehouseCode: string;
-  warehouseName: string;
-  description?: string;
-  locationCount: number;
-  active: boolean;
-  /** 当前生效版本有新上传待生效 */
-  pending: boolean;
-  updateTime?: string | null;
-}
-
-export interface LocationVersionListResponse extends OpResult {
-  versions: LocationVersionRecord[];
-  activeWarehouseCode: string | null;
-  activeWarehouseName: string | null;
-  hasPreSwitch: boolean;
-  currentLocationCount: number;
-}
-
-export interface LocationVersionImportResponse extends OpResult {
-  warehouseCode?: string;
-  warehouseName?: string;
-  successCount?: number;
-  skippedCount?: number;
-  errors?: string[];
-  pending?: boolean;
-}
-
 // ===== 历史任务 =====
 export type HistoryStatus = 'DONE' | 'FAILED' | 'CANCELLED';
 
@@ -336,12 +263,11 @@ export const HISTORY_STATUS_ORDER: HistoryStatus[] = ['DONE', 'FAILED', 'CANCELL
 export const TASK_TYPE_TEXT: Record<string, string> = {
   INBOUND: '入库',
   OUTBOUND: '出库',
-  CROSS_AREA_REPLENISH: '补空架',
   MOVE: '移库',
   RETURN_MATERIAL: '余料回库',
 };
 
-export const TASK_TYPE_OPTIONS: string[] = ['INBOUND', 'OUTBOUND', 'CROSS_AREA_REPLENISH', 'MOVE', 'RETURN_MATERIAL'];
+export const TASK_TYPE_OPTIONS: string[] = ['INBOUND', 'OUTBOUND', 'MOVE', 'RETURN_MATERIAL'];
 
 /** 历史步骤（来自 DB 实体，字段与活跃任务不同） */
 export interface HistoryStep {
@@ -551,43 +477,6 @@ export const CALLBACK_STATUS_MAP: Record<string, { label: string; color: string 
   ABANDONED: { label: "已放弃", color: "#6b7280" },
 };
 
-// ===== 接驳位配置 =====
-export interface DockDTO {
-  code: string;
-  aisle: string;
-  rowNo: number | null;
-  columnNo: number | null;
-  layerNo: number | null;
-  state?: string;
-}
-
-export interface AisleDockConfig {
-  id?: number;
-  aisleCode: string;
-  inboundEnabled: boolean;
-  outboundEnabled: boolean;
-  inboundDockCodes: string[];
-  outboundDockCodes: string[];
-  inboundActive?: boolean;
-  outboundActive?: boolean;
-  /** 是否启用了排级配置（任一方向，仅用于总览） */
-  hasRowLevelConfig?: boolean;
-  /** 入库是否走排级（与巷道级入库互斥） */
-  inboundRowLevel?: boolean;
-  /** 出库是否走排级（与巷道级出库互斥） */
-  outboundRowLevel?: boolean;
-  /** 排级入库接驳位：rowNo → 接驳位编码列表 */
-  inboundDockCodesByRow?: Record<string, string[]>;
-  /** 排级出库接驳位：rowNo → 接驳位编码列表 */
-  outboundDockCodesByRow?: Record<string, string[]>;
-  createTime?: any;
-  updateTime?: any;
-}
-
-export type AvailableDocksResponse = Record<string, DockDTO[]>;
-
-export type AisleDockListResponse = AisleDockConfig[];
-
 // ===== 库位编码映射（产品化适配外部 WMS / RCS） =====
 export interface LocationCodeMapping {
   id?: number;
@@ -607,47 +496,6 @@ export interface LocationMappingImportResult {
   errorCount?: number;
   errors?: string[];
   message?: string;
-}
-
-// ===== 系统控制 =====
-export interface ReplenishStatus {
-  enabled: boolean;
-  threshold: number;
-  intervalSec: number;
-}
-
-export interface ControlStatus {
-  replenish: ReplenishStatus;
-  agv: AgvStatus[];
-}
-
-// ===== 无主锁巡检 =====
-
-/** 单个无主锁库位明细（state=LOCKED 但 lockedBy=null） */
-export interface UnownedLockItem {
-  code: string;
-  zone: string;
-  state: string;
-  lockedBy: string | null;
-  lockedAt: number;
-  preLockState: string | null;
-  palletCode: string | null;
-}
-
-/** 无主锁巡检状态：开关配置 + 当前检测到的无主锁 */
-export interface UnownedLockCheckStatus {
-  enabled: boolean;
-  intervalSec: number;
-  /** false = dry-run，只告警不自动恢复 */
-  autoRecover: boolean;
-  /** true = 仅当已证实阻塞任务编排时才自动恢复 */
-  recoverOnlyWhenBlocked: boolean;
-  blockWindowMin: number;
-  confirmCycles: number;
-  /** 待连续确认的库位 code → 已连续确认次数 */
-  pending: Record<string, number>;
-  unownedCount: number;
-  unownedLocks: UnownedLockItem[];
 }
 
 export interface SystemStatus {

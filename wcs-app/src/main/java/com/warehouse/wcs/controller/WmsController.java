@@ -127,8 +127,8 @@ public class WmsController {
      * priority 为蓄单池编排优先级，数值越小越优先，未传默认 99（可选，仅入库/出库/统一入口生效）。
      *
      * 允许的区域组合（来自场景任务流向规则）：
-     *   STORAGE → (空|OUTBOUND_BUFFER|OUTBOUND_RACK_BUFFER)  出库
-     *   INBOUND_BUFFER/OUTBOUND_BUFFER/OUTBOUND_RACK_BUFFER → STORAGE  入库
+     *   STORAGE → (空|OUTBOUND_BUFFER)  出库
+     *   INBOUND_BUFFER/OUTBOUND_BUFFER → STORAGE  入库
      *   STORAGE → STORAGE  移库
      * 其余组合一律拒绝。
      */
@@ -172,104 +172,6 @@ public class WmsController {
                 parseMaxHeight(body.get("maxHeight")), DEFAULT_PRIORITY, TaskSource.WMS));
     }
 
-    // ==================== LIFO 倒库链任务接口（P2） ====================
-
-    /**
-     * LIFO 出库：WMS 只传最终动作，WCS 自动拆解倒库链。
-     *
-     * <pre>
-     * { "taskNo": "...", "fromCode": "地堆栈位", "toCode": "发货位库位码" }
-     * { "taskNo": "...", "fromCode": "地堆栈位", "toStackCode": "发货位栈编码" }
-     * </pre>
-     *
-     * 目标二选一：toCode 为精确发货位；toStackCode 时由 WCS 在目标栈内选最外空位
-     * （发货位同为地堆堆放时使用）。响应额外携带 chainNo / totalSteps。
-     */
-    @PostMapping("/tasks/lifo/outbound")
-    public Map<String, Object> lifoOutboundTask(@RequestBody Map<String, String> body) {
-        String taskNo   = require(body, "taskNo");
-        String fromCode = toInternal(require(body, "fromCode"));
-        String toCode   = optionalCode(body.get("toCode"));
-        if (toCode == null) {
-            toCode = toInternal(require(body, "toStackCode"));
-        }
-        return externalize(wmsTaskService.processLifoTask("LIFO_OUTBOUND", taskNo, fromCode, toCode));
-    }
-
-    /**
-     * LIFO 移库：源端解阻 → 目标栈最外空位。
-     *
-     * <pre>
-     * { "taskNo": "...", "fromCode": "源栈位", "toStackCode": "目标栈编码" }
-     * </pre>
-     */
-    @PostMapping("/tasks/lifo/move")
-    public Map<String, Object> lifoMoveTask(@RequestBody Map<String, String> body) {
-        String taskNo      = require(body, "taskNo");
-        String fromCode    = toInternal(require(body, "fromCode"));
-        String toStackCode = toInternal(require(body, "toStackCode"));
-        return externalize(wmsTaskService.processLifoTask("LIFO_MOVE", taskNo, fromCode, toStackCode));
-    }
-
-    /**
-     * LIFO 入库：目标栈最外 FREE 空位（不允许插入已有支架内侧）。
-     *
-     * <pre>
-     * { "taskNo": "...", "fromCode": "来源位", "toStackCode": "目标栈编码" }
-     * </pre>
-     */
-    @PostMapping("/tasks/lifo/inbound")
-    public Map<String, Object> lifoInboundTask(@RequestBody Map<String, String> body) {
-        String taskNo      = require(body, "taskNo");
-        String fromCode    = toInternal(require(body, "fromCode"));
-        String toStackCode = toInternal(require(body, "toStackCode"));
-        return externalize(wmsTaskService.processLifoTask("LIFO_INBOUND", taskNo, fromCode, toStackCode));
-    }
-
-    /**
-     * LIFO 批量出库：同源栈多个目标位一次解阻（遮挡位只倒出 / 回迁各一次）。
-     *
-     * <pre>
-     * { "taskNo": "...", "fromCodes": ["栈位1","栈位2",...], "toStackCode": "发货位栈编码" }
-     * { "taskNo": "...", "fromCodes": ["栈位1","栈位2",...], "toCode": "精确发货位" }
-     * </pre>
-     *
-     * <p>与单源位 {@code /tasks/lifo/outbound} 的区别：逐支架建单时同栈遮挡位会被每个目标各倒出
-     * 一次，本接口只做一轮解阻。响应携带 chainNo / totalSteps / sourceCount。</p>
-     */
-    @PostMapping("/tasks/lifo/outbound/batch")
-    public Map<String, Object> lifoOutboundBatch(@RequestBody Map<String, Object> body) {
-        String taskNo = requireBatch(body, "taskNo");
-        List<String> fromCodes = toInternalList(body.get("fromCodes"));
-        Object toObj = body.get("toCode") != null ? body.get("toCode") : body.get("toStackCode");
-        String toCode = toInternal(String.valueOf(toObj));
-        return externalize(wmsTaskService.processLifoBatch("LIFO_OUTBOUND", taskNo, fromCodes,
-                Collections.singletonList(toCode)));
-    }
-
-    /**
-     * LIFO 批量入库：同源栈多个来源位一次解阻。
-     *
-     * <pre>
-     * { "taskNo": "...", "fromCodes": ["来源位1","来源位2",...], "toStackCodes": ["目标栈1","目标栈2"] }
-     * { "taskNo": "...", "fromCodes": ["来源位1","来源位2",...], "toStackCode": "统一目标栈" }
-     * </pre>
-     */
-    @PostMapping("/tasks/lifo/inbound/batch")
-    public Map<String, Object> lifoInboundBatch(@RequestBody Map<String, Object> body) {
-        String taskNo = requireBatch(body, "taskNo");
-        List<String> fromCodes = toInternalList(body.get("fromCodes"));
-        List<String> toStackCodes = new ArrayList<>();
-        if (body.get("toStackCodes") != null) {
-            for (String raw : rawStringList(body.get("toStackCodes"))) {
-                toStackCodes.add(toInternal(raw));
-            }
-        } else {
-            toStackCodes.add(toInternal(requireBatch(body, "toStackCode")));
-        }
-        return externalize(wmsTaskService.processLifoBatch("LIFO_INBOUND", taskNo, fromCodes, toStackCodes));
-    }
-
     /**
      * 点对点指定车任务：指定某台 AGV 从 A 搬运到 B（任意区域，单步直达）。
      *
@@ -290,51 +192,6 @@ public class WmsController {
     public Map<String, Object> cancelTask(@RequestBody Map<String, String> body) {
         String taskNo = require(body, "taskNo");
         return wmsTaskService.cancelTask(taskNo);
-    }
-
-    // ==================== 库位占用查询（对账巡检用，只读） ====================
-
-    /**
-     * 按 LIFO 栈查询该栈全部库位的占用集合（B 方案：WMS 侧占用对账巡检的只读入口）。
-     *
-     * <p>用途：WMS 侧定期按 stackCode 拉取 WCS 的库位占用状态，与其自身台账（支架所在库位推算）
-     * 比对，发现账实不一致时告警。本接口不修改任何状态，也无需新增持久化。</p>
-     *
-     * <p>注意：WCS 仅在库位处于 {@code HAS_RACK_GOODS} 时记录 {@code palletCode}，空架
-     * {@code HAS_RACK} 不记录支架码——因此本接口可用于「占用与否」的对账，不能用于支架身份比对
-     * （身份级对账由任务终态的 locationChanges 清单保证）。</p>
-     *
-     * @param body 可选 {@code stackCode}：传入只返回该栈；不传返回所有 LIFO 栈（stack_code 非空的库位），
-     *             便于 WMS 一次拉全量做整体对账
-     * @return 库位列表：{code(外部码), state, palletCode, depthIndex, stackCode, zoneType}
-     */
-    @PostMapping("/positions/occupancy")
-    public Map<String, Object> positionOccupancy(@RequestBody(required = false) Map<String, String> body) {
-        String stackCode = body == null ? null : body.get("stackCode");
-        boolean stackFilter = stackCode != null && !stackCode.trim().isEmpty();
-        List<Map<String, Object>> positions = new ArrayList<>();
-        for (Position p : positionService.getAllPositions().values()) {
-            if (p.getStackCode() == null || p.getStackCode().isEmpty()) {
-                continue;
-            }
-            if (stackFilter && !stackCode.equals(p.getStackCode())) {
-                continue;
-            }
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("code", toExternal(p.getPositionCode()));
-            m.put("state", p.getState().name());
-            m.put("palletCode", p.getPalletCode());
-            m.put("depthIndex", p.getDepthIndex());
-            m.put("stackCode", p.getStackCode());
-            m.put("zoneType", p.getZoneType() != null ? p.getZoneType().name() : null);
-            positions.add(m);
-        }
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("stackCode", stackFilter ? stackCode : null);
-        result.put("count", positions.size());
-        result.put("positions", positions);
-        return result;
     }
 
     // ==================== 工具方法 ====================

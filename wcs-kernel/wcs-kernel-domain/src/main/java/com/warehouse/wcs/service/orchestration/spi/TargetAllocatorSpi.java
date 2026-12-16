@@ -9,7 +9,7 @@ package com.warehouse.wcs.service.orchestration.spi;
  *
  * <p>契约：</p>
  * <ul>
- *   <li>返回 null = 本插件放弃，轮到下一个插件（最终回退内置默认逻辑：直运预留区优先 / 编码升序）</li>
+ *   <li>返回 null = 本插件放弃，轮到下一个插件（最终回退内置默认逻辑：编码升序）</li>
  *   <li>返回库位编码 = 候选目标位；调用方会按 {@code targetState} 执行 CAS 锁定，
  *       锁定失败（状态不符或已被占）视为放弃并继续下一插件</li>
  *   <li>插件也可以自行通过 {@code PositionPort.findAndLock*} 锁定后返回编码——
@@ -45,7 +45,7 @@ public interface TargetAllocatorSpi {
     /**
      * 尝试为出库任务选择目标缓存位。
      *
-     * @param ctx 选位上下文（源位/巷道/直运标记/规则目标区/期望状态）
+     * @param ctx 选位上下文（源位/巷道/无空架直运标记/规则目标区/期望状态）
      * @return 候选库位编码（由调用方锁定）；null = 放弃，走下一个插件或内置默认逻辑
      */
     String allocate(TargetAllocationContext ctx);

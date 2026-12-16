@@ -27,8 +27,6 @@ public interface DirectionDefinition {
 
     String getAisleSource();
 
-    Boolean getSupportsDirectAisle();
-
     Integer getResolveOrder();
 
     String getDescription();

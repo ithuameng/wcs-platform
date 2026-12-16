@@ -26,29 +26,14 @@ public final class DirectionRegistry {
 
     public static final String INBOUND = "INBOUND";
     public static final String OUTBOUND = "OUTBOUND";
-    public static final String REPLENISH = "REPLENISH";
     public static final String MOVE = "MOVE";
-    /** LIFO 倒库链方向（P2）：WMS 只传最终动作，WCS 拆解倒库链 */
-    public static final String LIFO_OUTBOUND = "LIFO_OUTBOUND";
-    public static final String LIFO_MOVE = "LIFO_MOVE";
-    public static final String LIFO_INBOUND = "LIFO_INBOUND";
 
     private final Map<String, TaskDirection> directions = new ConcurrentHashMap<>();
 
     public DirectionRegistry() {
         register(new TaskDirection(INBOUND, "入库", true, true, true, false, 10));
         register(new TaskDirection(OUTBOUND, "出库", true, true, false, true, 20));
-        register(new TaskDirection(REPLENISH, "补空架", false, false, false, false, 30));
         register(new TaskDirection(MOVE, "移库", true, true, true, false, 40));
-        register(new TaskDirection(LIFO_OUTBOUND, "地堆出库", true, true, false,
-                false, false, DirectionAisleSource.NONE, false, 50, true,
-                "地堆出库：遮挡链拆解"));
-        register(new TaskDirection(LIFO_MOVE, "地堆移库", true, true, false,
-                true, false, DirectionAisleSource.NONE, false, 60, true,
-                "地堆移库：遮挡链拆解"));
-        register(new TaskDirection(LIFO_INBOUND, "地堆入库", true, true, false,
-                true, false, DirectionAisleSource.NONE, false, 70, true,
-                "地堆入库：遮挡链拆解"));
     }
 
     /** 由 DB 全量字典整体替换内存快照；空字典时保留内置兜底。 */
@@ -71,7 +56,6 @@ public final class DirectionRegistry {
                     Boolean.TRUE.equals(e.getRequiresTargetCode()),
                     Boolean.TRUE.equals(e.getSupportsAutoTarget()),
                     DirectionAisleSource.fromOrDefault(e.getAisleSource()),
-                    Boolean.TRUE.equals(e.getSupportsDirectAisle()),
                     e.getResolveOrder() == null ? 100 : e.getResolveOrder(),
                     true,
                     e.getDescription()));

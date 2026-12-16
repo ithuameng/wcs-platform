@@ -43,9 +43,6 @@ public class DirectionEntity extends BaseEntity implements DirectionDefinition {
     /** 蓄单池巷道推断来源：FROM/TO/NONE */
     private String aisleSource;
 
-    /** 是否允许直运巷道优化 */
-    private Boolean supportsDirectAisle;
-
     /** 自动判定优先级（小者优先） */
     private Integer resolveOrder;
 

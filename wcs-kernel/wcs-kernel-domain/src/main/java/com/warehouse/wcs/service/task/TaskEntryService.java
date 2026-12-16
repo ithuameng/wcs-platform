@@ -7,19 +7,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.util.Locale;
 import java.util.Map;
 
 /**
- * 任务统一入口 — 方向自动判定、拒绝策略与 LIFO 倒库链路由。
+ * 任务统一入口 — 方向自动判定与拒绝策略。
  *
  * <p>宿主只需提供 {@link com.warehouse.wcs.spi.PositionPort}、可选
  * {@link com.warehouse.wcs.service.config.spi.SceneConfigProvider} 与方向字典，
  * 即可通过 {@link #resolveAndCreate} 接收"无 taskType"的任务；显式方向建单走
  * {@link #createByDirection}。</p>
- *
- * <p>LIFO_* 方向不走通用编排器/蓄单池，直连 {@code TaskCommandService.processLifoChain}，
- * 且沿用既有语义：忽略 maxHeight/priority、不校验 apiCreatable。</p>
  */
 @Service
 public class TaskEntryService {
@@ -68,17 +64,8 @@ public class TaskEntryService {
     public Map<String, Object> createByDirection(String directionCode, String taskNo, String fromCode,
                                                  String toCode, Integer maxHeight, int priority,
                                                  TaskSource source, boolean checkApiCreatable) {
-        if (isLifoChainDirection(directionCode)) {
-            return taskCommandService.processLifoChain(directionCode, taskNo, fromCode, toCode, source);
-        }
         return taskCreateService.create(directionCode, taskNo, fromCode, toCode,
                 maxHeight, priority, source, checkApiCreatable);
-    }
-
-    /** LIFO 倒库链方向（前缀匹配，保持与既有路由一致） */
-    public static boolean isLifoChainDirection(String directionCode) {
-        return directionCode != null
-                && directionCode.trim().toUpperCase(Locale.ROOT).startsWith("LIFO_");
     }
 
     private String displayName(String directionCode) {

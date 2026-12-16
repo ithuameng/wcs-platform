@@ -278,176 +278,6 @@ public class CompensationService {
         return PositionState.HAS_RACK_GOODS;
     }
 
-    /** 链取消补偿/普通补偿都可能带 chainNo，只有 LIFO 链需要放行 STORAGE 空架。 */
-    private static boolean isLifoCompensation(TaskStep compStep, TaskStep originStep) {
-        return (compStep != null && compStep.getChainNo() != null)
-                || (originStep != null && originStep.getChainNo() != null);
-    }
-
-    // ==================== LIFO 链式取消补偿（P3-2） ====================
-
-    /**
-     * 链中途取消补偿：接驳位不能遗留无主支架。
-     *
-     * <p>由 {@code TaskPlanStorePort.cancelPlan} 在计划标记 CANCELLED 后调用。
-     * 推导规则（只依赖计划步骤状态，重启后依然可恢复推导）：
-     * DONE 的 REHANDLE_OUT 使接驳位压上支架（+1），DONE 的 REHANDLE_BACK 取走支架（-1），
-     * 差值即"还压在接驳位上的支架"；对每个遗留支架生成 REHANDLE_BACK 反向补偿，
-     * 落点 = 支架原栈的最外 FREE 空位（不还原原位）。</p>
-     *
-     * <p>补偿步骤走独立补偿队列（{@link StepExecutor#dispatchExternalCompensation}），
-     * 绝不进入 plan 推进链；补偿发起失败只告警不重试，剩余支架转人工。</p>
-     *
-     * @param plan 被取消的任务计划
-     * @return 实际发起的回迁补偿数量
-     */
-    public int compensateChainCancellation(TaskPlan plan) {
-        List<TaskStep> comps = buildChainRehandleBacks(plan);
-        int dispatched = 0;
-        for (TaskStep comp : comps) {
-            TaskStep originOut = findOriginOut(plan, comp.getFromPosition());
-            if (stepExecutor != null && originOut != null) {
-                stepExecutor.dispatchExternalCompensation(comp, originOut);
-                dispatched++;
-                log.warn("[补偿] 链取消，接驳位支架回迁补偿已下发: task={}, chain={}, {} → {}",
-                        comp.getTaskNo(), comp.getChainNo(), comp.getFromPosition(), comp.getToPosition());
-            } else {
-                log.error("[补偿] 链取消补偿未下发（无下发通道或原始步骤缺失），转人工处理: chain={}, {} → {}",
-                        comp.getChainNo(), comp.getFromPosition(), comp.getToPosition());
-            }
-        }
-        return dispatched;
-    }
-
-    /**
-     * 构建接驳位遗留支架的回迁补偿步骤（不落库、不进 plan 推进链）。
-     */
-    public List<TaskStep> buildChainRehandleBacks(TaskPlan plan) {
-        if (plan == null || plan.getAllSteps() == null) {
-            return List.of();
-        }
-
-        Map<String, Integer> dockHolds = new LinkedHashMap<>();
-        for (TaskStep s : plan.getAllSteps()) {
-            String role = s.getStepRole();
-            if (role == null) {
-                continue;
-            }
-            if ("REHANDLE_OUT".equals(role) && s.getStatus() == StepStatus.DONE) {
-                dockHolds.merge(s.getToPosition(), 1, Integer::sum);
-            } else if ("REHANDLE_BACK".equals(role) && s.getStatus() == StepStatus.DONE) {
-                dockHolds.computeIfPresent(s.getFromPosition(), (k, v) -> v <= 1 ? null : v - 1);
-            }
-        }
-        if (dockHolds.isEmpty()) {
-            return List.of();
-        }
-
-        List<TaskStep> comps = new ArrayList<>();
-        Set<String> usedSlots = new HashSet<>();
-        // 接驳栈 LIFO：dockHolds 保持 REHANDLE_OUT 放入顺序，最后放入的支架先回迁
-        List<String> dockCodes = new ArrayList<>(dockHolds.keySet());
-        for (int i = dockCodes.size() - 1; i >= 0; i--) {
-            String dock = dockCodes.get(i);
-            TaskStep originOut = findOriginOut(plan, dock);
-            String stackCode = resolveStackCode(originOut);
-            String slot = pickReachableStackSlot(stackCode, dock, usedSlots);
-            if (originOut == null || slot == null) {
-                log.error("[补偿] 无法确定链取消回迁落点，转人工处理: task={}, chain={}, dock={}, stack={}",
-                        plan.getTaskNo(), plan.getChainNo(), dock, stackCode);
-                continue;
-            }
-            comps.add(buildChainRehandleBack(plan, originOut, dock, slot));
-            usedSlots.add(slot);
-        }
-        if (!comps.isEmpty()) {
-            log.warn("[补偿] 链取消，构造接驳位支架回迁补偿 {} 个: task={}, chain={}",
-                    comps.size(), plan.getTaskNo(), plan.getChainNo());
-        }
-        return comps;
-    }
-
-    /** 支架原栈：取该接驳位对应 REHANDLE_OUT 步骤源位所属栈 */
-    private String resolveStackCode(TaskStep originOut) {
-        if (originOut == null || originOut.getFromPosition() == null) {
-            return null;
-        }
-        Position origin = positionService.getPosition(originOut.getFromPosition());
-        return origin != null ? origin.getStackCode() : null;
-    }
-
-    /** 栈内可达的最里空位：最外已占/锁定深度之后的第一个 FREE（避免落入被外侧挡住的洞） */
-    private String pickReachableStackSlot(String stackCode, String excludeCode, Set<String> usedSlots) {
-        if (stackCode == null) {
-            return null;
-        }
-        List<Position> positions = new ArrayList<>();
-        for (Position p : positionService.getAllPositions().values()) {
-            if (stackCode.equals(p.getStackCode()) && p.getDepthIndex() != null) {
-                positions.add(p);
-            }
-        }
-        if (positions.isEmpty()) {
-            return null;
-        }
-
-        int maxOccupied = 0;
-        for (Position p : positions) {
-            if (p.getState() != PositionState.FREE || p.hasBusinessLock()
-                    || p.getLockedByTask() != null || usedSlots.contains(p.getPositionCode())
-                    || p.getPositionCode().equals(excludeCode)) {
-                maxOccupied = Math.max(maxOccupied, p.getDepthIndex());
-            }
-        }
-        final int firstAvailableDepth = maxOccupied + 1;
-        return positions.stream()
-                .filter(p -> p.getState() == PositionState.FREE)
-                .filter(p -> !p.hasBusinessLock())
-                .filter(p -> p.getLockedByTask() == null)
-                .filter(p -> !usedSlots.contains(p.getPositionCode()))
-                .filter(p -> !p.getPositionCode().equals(excludeCode))
-                .filter(p -> p.getDepthIndex() >= firstAvailableDepth)
-                .min(Comparator.comparingInt(Position::getDepthIndex))
-                .map(Position::getPositionCode)
-                .orElse(null);
-    }
-
-    private TaskStep buildChainRehandleBack(TaskPlan plan, TaskStep originOut, String dock, String slotCode) {
-        PositionState payload = inferPayloadState(originOut);
-        String stepId = com.warehouse.wcs.utils.SnowflakeIdGenerator.nextStepId();
-
-        TaskStep comp = new TaskStep(
-                stepId, originOut.getTaskNo(), originOut.getStepNo(),
-                StepKind.VEHICLE_MOVE, originOut.getVehicleClass(), null,
-                dock, slotCode,
-                null, null,                       // expect 全空：补偿不走责任链前置校验
-                PositionState.FREE, payload,      // FROM 位（接驳位）回 FREE，落点回堆
-                stepBuilder.buildRequestData(stepId, originOut.getVehicleClass(), dock, slotCode),
-                null, null, null);
-
-        comp.setChainNo(plan.getChainNo() != null ? plan.getChainNo() : originOut.getChainNo());
-        comp.setSeqNo(originOut.getSeqNo());
-        comp.setStepRole("REHANDLE_BACK");
-
-        // 持久化补偿映射：重启后据此识别补偿已发起（与 build() 的恢复语义一致）
-        runtimeStore.update(originOut.getStepId(), null, stepId, "COMPENSATING");
-        return comp;
-    }
-
-    private TaskStep findOriginOut(TaskPlan plan, String dock) {
-        if (dock == null) {
-            return null;
-        }
-        for (TaskStep s : plan.getAllSteps()) {
-            if ("REHANDLE_OUT".equals(s.getStepRole())
-                    && dock.equals(s.getToPosition())
-                    && s.getStatus() == StepStatus.DONE) {
-                return s;
-            }
-        }
-        return null;
-    }
-
     // ==================== 补偿收口 ====================
 
     /**
@@ -458,7 +288,6 @@ public class CompensationService {
     public void complete(TaskStep compStep, TaskStep originStep) {
         String position = compStep.getToPosition();
         PositionState state = compStep.getAfterToState();
-        boolean allowLifoStorageRack = isLifoCompensation(compStep, originStep);
 
         try {
             Position landed = positionService.getPosition(position);
@@ -468,14 +297,14 @@ public class CompensationService {
                 log.error("[补偿] 落点已被其他任务锁定，仍按实际送达记账: {} 占用者={}，本任务={}",
                         position, landed.getLockedByTask(), originStep.getTaskNo());
             }
-            positionService.updateState(position, state, allowLifoStorageRack);
+            positionService.updateState(position, state);
             if (originStep.getPalletCode() != null && !originStep.getPalletCode().isEmpty()) {
                 positionService.setPalletCode(position, originStep.getPalletCode());
             }
             landed = positionService.getPosition(position);
             if (landed != null && landed.getLockedByTask() != null
                     && originStep.getTaskNo().equals(landed.getLockedByTask())) {
-                positionService.unlockPosition(position, state, originStep.getTaskNo(), allowLifoStorageRack);
+                positionService.unlockPosition(position, state, originStep.getTaskNo());
             }
             log.info("[补偿] 送达落点: {} → {}, pallet={}", position, state.getDesc(), originStep.getPalletCode());
         } catch (Exception e) {
@@ -492,7 +321,7 @@ public class CompensationService {
                     PositionState fromState = originStep.getAfterFromState() != null
                             ? originStep.getAfterFromState() : PositionState.FREE;
                     positionService.unlockPosition(originStep.getFromPosition(), fromState,
-                            originStep.getTaskNo(), allowLifoStorageRack);
+                            originStep.getTaskNo());
                     log.info("[补偿] 已释放FROM位待核对锁: {} → {}", originStep.getFromPosition(), fromState.getDesc());
                 }
             } catch (Exception e) {

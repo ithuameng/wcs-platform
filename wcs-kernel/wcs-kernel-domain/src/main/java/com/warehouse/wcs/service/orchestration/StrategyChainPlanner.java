@@ -15,7 +15,7 @@ import java.util.*;
  * 策略链任务编排（Spring Bean）。
  *
  * 职责：
- *   1. 根据当前激活的场景配置，选择策略链（入库/出库/补空架/移库）
+ *   1. 根据当前激活的场景配置，选择策略链（入库/出库/移库）
  *   2. 前置校验 + 预锁源/目标位
  *   3. 委托具体策略构建步骤链（通用编排模板）
  *   4. 失败时回滚预锁（蓄单池预分配目标位除外）
@@ -36,7 +36,6 @@ public class StrategyChainPlanner {
     private final PositionPort positionService;
     private final SceneRouter sceneRouter;
     private final StrategyChainFactory strategyChainFactory;
-    private final OrchestrationTraceStore traceStore;
     private final FlowRuleSupport flowRuleSupport;
     private final OrchestrationFailureContext failureContext;
     private final OutboundTargetAllocator targetAllocator;
@@ -45,14 +44,12 @@ public class StrategyChainPlanner {
     public StrategyChainPlanner(PositionPort positionService,
                                 SceneRouter sceneRouter,
                                 StrategyChainFactory strategyChainFactory,
-                                OrchestrationTraceStore traceStore,
                                 FlowRuleSupport flowRuleSupport,
                                 OrchestrationFailureContext failureContext,
                                 OutboundTargetAllocator targetAllocator) {
         this.positionService = positionService;
         this.sceneRouter = sceneRouter;
         this.strategyChainFactory = strategyChainFactory;
-        this.traceStore = traceStore;
         this.flowRuleSupport = flowRuleSupport;
         this.failureContext = failureContext;
         this.targetAllocator = targetAllocator;
@@ -97,20 +94,6 @@ public class StrategyChainPlanner {
         String storageAisle = positionService.getAisleCode(storageCode);
         Position storagePos = positionService.getPosition(storageCode);
         Integer storageRowNo = storagePos != null ? storagePos.getRowNo() : null;
-
-        // 判断是否直运（场景配置驱动）
-        boolean isDirect = sceneRouter != null
-                ? sceneRouter.isDirectAisle(storageAisle, storageRowNo)
-                : false;
-
-        // 出库空架缓存区的货架只能回库到直运巷道存储位
-        if (sourceZone == ZoneType.OUTBOUND_RACK_BUFFER && !isDirect) {
-            log.error("[{}] 出库空架缓存区只允许回库到直运巷道，目标巷道 {} 非直运巷道，任务被拒绝",
-                    taskLabel, storageAisle);
-            failureContext.setSingleFailureReason(
-                    "出库空架缓存区货架只能回库到直运巷道，目标巷道 " + storageAisle + " 非直运巷道");
-            return null;
-        }
 
         // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
@@ -173,10 +156,6 @@ public class StrategyChainPlanner {
         Position storagePos = positionService.getPosition(storageCode);
         Integer storageRowNo = storagePos != null ? storagePos.getRowNo() : null;
 
-        boolean isDirect = sceneRouter != null
-                ? sceneRouter.isDirectAisle(storageAisle, storageRowNo)
-                : false;
-
         // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
         List<OrchestrationStrategy> chain;
         if (sceneRouter != null && strategyChainFactory != null) {
@@ -218,15 +197,15 @@ public class StrategyChainPlanner {
         // 判断是否为无空架直运场景（由场景配置的 noRackMode / NO_DOCK 决定）
         boolean isNoRackDirect = sceneRouter != null && sceneRouter.isNoRackMode();
 
-        // 直运出库：目标位根据空架模式选择
+        // 无空架直运出库：目标位统一为 FREE
         // 目标位自动分配/指定校验统一委托 OutboundTargetAllocator（唯一口径，避免双份实现漂移）
-        if (isDirect || isNoRackDirect) {
-            PositionState targetState = isNoRackDirect ? PositionState.FREE : PositionState.HAS_RACK;
+        if (isNoRackDirect) {
+            PositionState targetState = PositionState.FREE;
             boolean autoAllocated = false;
             if (targetBufferCode == null || targetBufferCode.isEmpty()) {
                 OutboundTargetAllocator.AllocatedTarget allocated =
                         targetAllocator.autoAllocateOutboundBuffer(taskNo, storageCode, storageAisle, storageRowNo,
-                                isDirect, isNoRackDirect, targetZone, targetState);
+                                isNoRackDirect, targetZone, targetState);
                 if (allocated == null) {
                     log.error("[出库-直运] 自动分配{}失败：无 {} 位置可用", targetZoneCode, targetState.name());
                     failureContext.setLastOutboundTargetNoFree(true);
@@ -244,8 +223,7 @@ public class StrategyChainPlanner {
                 if (actualTarget != null) {
                     ZoneType actualZone = actualTarget.getZoneType();
                     List<String> allowedZones = targetAllocator.resolveAllowedTargetZones(rule, targetZone);
-                    boolean zoneOk = allowedZones.contains(actualZone.name())
-                            || (!isNoRackDirect && actualZone == ZoneType.OUTBOUND_RACK_BUFFER);
+                    boolean zoneOk = allowedZones.contains(actualZone.name());
                     if (!zoneOk) {
                         log.warn("[出库] 指定目标位区域不符流向规则: {} (实际={}, 允许={})",
                                 targetBufferCode, actualZone.getDesc(), String.join(",", allowedZones));
@@ -257,8 +235,8 @@ public class StrategyChainPlanner {
                     targetZone = actualZone;
                 }
             }
-            String label = isNoRackDirect ? "出库(直接搬运)" : "出库(直运)";
-            log.info("[出库] {}巷道 {}，跳过接驳位，搬运AGV直达", isNoRackDirect ? "无空架" : "直运", storageAisle);
+            String label = "出库(直接搬运)";
+            log.info("[出库] 无空架巷道 {}，跳过接驳位，搬运AGV直达", storageAisle);
             OrchestrationResult result = buildWithStrategies(taskNo,
                     storageCode, sourceExpect, sourceZoneType,
                     targetBufferCode, targetState, targetZone,
@@ -283,7 +261,7 @@ public class StrategyChainPlanner {
         if (targetBufferCode == null || targetBufferCode.isEmpty()) {
             OutboundTargetAllocator.AllocatedTarget allocated =
                     targetAllocator.autoAllocateOutboundBuffer(taskNo, storageCode, storageAisle, storageRowNo,
-                            false, false, targetZone, targetExpect);
+                            false, targetZone, targetExpect);
             if (allocated == null) {
                 log.error("[出库] 自动分配{}失败：无 {} 位置可用", targetZoneCode, targetExpect.name());
                 failureContext.setLastOutboundTargetNoFree(true);
@@ -311,95 +289,6 @@ public class StrategyChainPlanner {
             return null;
         }
         return result.getPlan();
-    }
-
-    // ==================== 场景一：跨区补空架 ====================
-
-    /**
-     * 构建跨区补空架任务计划
-     *
-     * 源位区域校验改为从 SceneConfig.taskFlowRules 读取，不再硬编码 DOCK||OUTBOUND_BUFFER。
-     */
-    public TaskPlan buildReplenishPlan(String taskNo, String fromCode, String toInboundBuffer) {
-        // 场景权限校验
-        if (sceneRouter != null) {
-            sceneRouter.checkReplenishAllowed();
-        }
-
-        // 从配置获取流向规则
-        SceneConfig scene = sceneRouter != null ? sceneRouter.getActiveScene() : null;
-        TaskFlowRules.FlowRule rule = flowRuleSupport.getFlowRule(scene, DirectionRegistry.REPLENISH);
-
-        // 获取策略链（场景配置驱动，策略由用户上传的插件 jar 提供）
-        List<OrchestrationStrategy> chain;
-        if (sceneRouter != null && strategyChainFactory != null) {
-            chain = strategyChainFactory.buildChain(scene, DirectionRegistry.REPLENISH);
-        } else {
-            // 独立测试模式下 strategyChainFactory 为 null，无策略可用
-            chain = Collections.emptyList();
-        }
-
-        if (chain.isEmpty()) {
-            log.error("[跨区补空架] 补空架策略链为空，任务被拒绝");
-            failureContext.setSingleFailureReason("补空架策略链为空，无可用策略");
-            return null;
-        }
-
-        // 源位区域校验（配置驱动，不再硬编码）
-        if (!validateReplenishSourceZone(fromCode, rule)) {
-            failureContext.setSingleFailureReason("补空架源位区域校验失败: " + fromCode);
-            return null;
-        }
-
-        // 从规则获取目标区域和期望状态
-        ZoneType targetZone = flowRuleSupport.getZoneType(rule != null ? rule.getTargetZone() : null, ZoneType.INBOUND_BUFFER);
-        PositionState sourceExpect = flowRuleSupport.parseState(rule != null ? rule.getSourceExpect() : null, PositionState.HAS_RACK);
-        PositionState targetExpect = flowRuleSupport.parseState(rule != null ? rule.getTargetExpect() : null, PositionState.FREE);
-
-        PositionState[] after = flowRuleSupport.afterStates(rule, DirectionRegistry.REPLENISH);
-        PositionState sourceAfter = after[0];
-        PositionState targetAfter = after[1];
-
-        OrchestrationResult result = buildWithStrategies(taskNo,
-                fromCode, sourceExpect, null,
-                toInboundBuffer, targetExpect, targetZone,
-                "跨区补空架", null, null,
-                DirectionRegistry.REPLENISH,
-                sourceAfter, targetAfter,
-                chain.toArray(new OrchestrationStrategy[0]));
-        if (!result.isSuccess()) {
-            failureContext.setFailureReasons(result.getFailureReasons());
-            return null;
-        }
-        return result.getPlan();
-    }
-
-    /**
-     * 补空架源位区域校验（配置驱动版本）
-     *
-     * 从 TaskFlowRules 读取允许的源位区域列表，替代硬编码的 DOCK||OUTBOUND_BUFFER。
-     */
-    private boolean validateReplenishSourceZone(String fromCode, TaskFlowRules.FlowRule rule) {
-        Position pos = positionService.getPosition(fromCode);
-        if (pos == null) {
-            log.error("[跨区补空架] 源位不存在: {}", fromCode);
-            return false;
-        }
-        ZoneType zone = pos.getZoneType();
-        String zoneCode = zone.getCode();
-
-        // 从配置获取允许的源位区域列表（空列表视为跳过校验，使用兜底默认值）
-        List<String> allowedZones = (rule != null && rule.getSourceZones() != null && !rule.getSourceZones().isEmpty())
-                ? rule.getSourceZones()
-                : Arrays.asList("DOCK", "OUTBOUND_BUFFER"); // 兜底默认值
-
-        if (!allowedZones.contains(zoneCode)) {
-            log.error("[跨区补空架] 源位区域不合法! {} 期望={} 实际={}",
-                    fromCode, allowedZones, zone.getDesc());
-            return false;
-        }
-        log.info("[跨区补空架] 源位区域校验通过: {} (区域={})", fromCode, zone.getDesc());
-        return true;
     }
 
     // ==================== 移库 ====================
@@ -482,7 +371,7 @@ public class StrategyChainPlanner {
      * 按方向编码构建任务计划（所有方向共用的唯一入口）。
      *
      * <p>方向差异全部来自 t_direction 元数据 + SceneConfig 的流向规则/策略链/场景开关，
-     * 不再有 INBOUND/OUTBOUND/REPLENISH/MOVE 专属分支。</p>
+     * 不再有 INBOUND/OUTBOUND/MOVE 专属分支。</p>
      */
     public TaskPlan buildPlanByDirection(String directionCode, String taskNo, String fromCode, String toCode) {
         final TaskDirection direction;
@@ -523,7 +412,7 @@ public class StrategyChainPlanner {
             return fail("目标位不存在: " + toCode);
         }
 
-        // 巷道路由：优先按存储区所在的端点推断，补空架等无存储区位的方向不参与。
+        // 巷道路由：优先按存储区所在的端点推断，无存储区位的方向不参与。
         String storageAisle = null;
         Integer storageRowNo = null;
         if (isStorageZone(sourceZone)) {
@@ -534,18 +423,15 @@ public class StrategyChainPlanner {
             storageRowNo = targetPos.getRowNo();
         }
 
-        boolean directAisle = storageAisle != null && sceneRouter != null
-                && sceneRouter.isDirectAisle(storageAisle, storageRowNo);
-        boolean noRack = sceneRouter != null && sceneRouter.isNoRackMode();
-        boolean useDirectMode = direction.isSupportsDirectAisle() && (directAisle || noRack);
+        boolean useDirectMode = sceneRouter != null && sceneRouter.isNoRackMode();
 
         ZoneType targetZone = flowRuleSupport.getZoneType(rule != null ? rule.getTargetZone() : null,
                 targetPos != null ? targetPos.getZoneType() : ZoneType.OUTBOUND_BUFFER);
         PositionState targetExpect = flowRuleSupport.parseState(
                 rule != null ? rule.getTargetExpect() : null, PositionState.FREE);
         if (useDirectMode) {
-            targetExpect = noRack ? PositionState.FREE : PositionState.HAS_RACK;
-            taskLabel = taskLabel + (noRack ? "(直接搬运)" : "(直运)");
+            targetExpect = PositionState.FREE;
+            taskLabel = taskLabel + "(直接搬运)";
         }
 
         String resolvedTarget = toCode;
@@ -556,7 +442,7 @@ public class StrategyChainPlanner {
             }
             OutboundTargetAllocator.AllocatedTarget allocated = targetAllocator.autoAllocateOutboundBuffer(
                     taskNo, fromCode, storageAisle, storageRowNo,
-                    useDirectMode, noRack && direction.isSupportsDirectAisle(), targetZone, targetExpect);
+                    useDirectMode, targetZone, targetExpect);
             if (allocated == null) {
                 failureContext.setLastOutboundTargetNoFree(true);
                 return fail("自动分配目标位失败：无 " + targetExpect.name() + " 位置可用");
@@ -571,11 +457,6 @@ public class StrategyChainPlanner {
                     targetPos.getZoneType())) {
                 return fail("目标位区域 " + targetPos.getZoneType() + " 不符合方向 " + code + " 的流向规则");
             }
-        }
-
-        // 出库空架缓存区的货架只允许回库到直运巷道（区域级规则，与方向码无关）。
-        if (sourceZone == ZoneType.OUTBOUND_RACK_BUFFER && targetZone == ZoneType.STORAGE && !directAisle) {
-            return fail("出库空架缓存区货架只能回库到直运巷道，目标巷道 " + storageAisle + " 非直运巷道");
         }
 
         List<OrchestrationStrategy> chain = strategyChainFactory != null
@@ -649,8 +530,8 @@ public class StrategyChainPlanner {
      * @param targetExpect    目标位期望状态
      * @param targetZone      目标位期望区域（null 表示不校验）
      * @param taskTypeLabel   任务类型标签（日志用，同时传递给策略）
-     * @param storageAisleCode 仓储位所在巷道（入库=目标存储位巷道，出库=源存储位巷道，补空架=null）
-     * @param taskDirection   任务方向：INBOUND/OUTBOUND/REPLENISH/MOVE
+     * @param storageAisleCode 仓储位所在巷道（入库=目标存储位巷道，出库=源存储位巷道）
+     * @param taskDirection   任务方向：INBOUND/OUTBOUND/MOVE
      * @param sourceAfter     源位作业后状态（流向规则配置，供图策略 $sourceAfter 引用；null 表示不改变）
      * @param targetAfter     目标位作业后状态（流向规则配置，供图策略 $targetAfter 引用；null 表示不改变）
      * @param strategies      策略列表，按优先级从高到低依次尝试
@@ -663,59 +544,26 @@ public class StrategyChainPlanner {
                                                     PositionState sourceAfter, PositionState targetAfter,
                                                     OrchestrationStrategy... strategies) {
 
-        // ====== 创建追踪记录 ======
-        OrchestrationTraceRecord trace = new OrchestrationTraceRecord(taskNo, taskTypeLabel, taskDirection);
-        trace.setSourceCode(sourceCode);
-        trace.setSourceExpect(sourceExpect);
-        trace.setSourceZone(sourceZone);
-        trace.setTargetCode(targetCode);
-        trace.setTargetExpect(targetExpect);
-        trace.setTargetZone(targetZone);
-        trace.setStorageAisleCode(storageAisleCode);
-        trace.setStorageRowNo(storageRowNo);
-
-        PhaseTiming timing = new PhaseTiming();
-        long totalStart = System.nanoTime();
-
         try {
             // ====== Phase 1: 区间校验 ======
-            long phase1Start = System.nanoTime();
             if (!validateTaskZone(taskNo, sourceCode, sourceZone, targetCode, targetZone, taskTypeLabel)) {
-                timing.setValidationNanos(System.nanoTime() - phase1Start);
-                timing.setTotalNanos(System.nanoTime() - totalStart);
-                trace.setPhaseTiming(timing);
-                trace.setSuccess(false);
-                trace.addFailureReason("区间校验失败: " + sourceCode + "→" + targetCode + " 与任务类型 " + taskTypeLabel + " 不匹配");
-                trace.convertTimingToMs();
-                traceStore.store(trace);
                 List<String> reasons = Collections.singletonList(
                         "区间校验失败: " + sourceCode + "→" + targetCode + " 与任务类型 " + taskTypeLabel + " 不匹配");
                 return OrchestrationResult.failure(reasons);
             }
-            timing.setValidationNanos(System.nanoTime() - phase1Start);
 
             // 1.5 记录目标位是否已被本任务预锁（蓄单池预分配场景，避免编排失败时误释放）
             boolean targetWasPreLocked = targetCode != null && isPreLockedByThisTask(targetCode, taskNo);
 
             // ====== Phase 2: CAS预锁 ======
-            long phase2Start = System.nanoTime();
             if (!tryLockSourceTarget(taskNo, sourceCode, sourceExpect, targetCode, targetExpect)) {
                 String preLockReason = preLockFailureReason(
                         sourceCode, sourceExpect, targetCode, targetExpect);
-                timing.setPreLockNanos(System.nanoTime() - phase2Start);
-                timing.setTotalNanos(System.nanoTime() - totalStart);
-                trace.setPhaseTiming(timing);
-                trace.setSuccess(false);
-                trace.addFailureReason(preLockReason);
-                trace.convertTimingToMs();
-                traceStore.store(trace);
                 List<String> reasons = Collections.singletonList(preLockReason);
                 return OrchestrationResult.failure(reasons);
             }
-            timing.setPreLockNanos(System.nanoTime() - phase2Start);
 
             // ====== Phase 3: 构建上下文 ======
-            long phase3Start = System.nanoTime();
             String sourceZoneCode = sourceZone != null ? sourceZone.getCode() : null;
             OrchestrationContext ctx = new OrchestrationContext(
                     positionService, taskNo,
@@ -730,44 +578,16 @@ public class StrategyChainPlanner {
                     storageRowNo);
             // 流向规则配置的作业后状态透传给图策略（$sourceAfter / $targetAfter）
             ctx.withAfterStates(sourceAfter, targetAfter);
-            timing.setContextBuildNanos(System.nanoTime() - phase3Start);
 
             // ====== Phase 4: 依次尝试策略 ======
             for (int i = 0; i < strategies.length; i++) {
                 OrchestrationStrategy strategy = strategies[i];
                 String strategyName = strategy.getClass().getSimpleName();
 
-                // 初始化策略追踪
-                ctx.initStrategyTrace(i, strategyName);
-                long strategyStart = System.nanoTime();
-
                 TaskPlan plan = strategy.build(ctx);
-
-                long strategyTime = System.nanoTime() - strategyStart;
-                timing.addStrategyBuildNanos(strategyTime);
-
-                // 将策略追踪加入记录
-                StrategyDecisionTrace st = ctx.getCurrentStrategyTrace();
-                if (st != null) {
-                    st.setBuildTimeNanos(strategyTime);
-                    // 安全兜底：策略未自报 trace 时自动填充，避免追踪链出现"空记录"
-                    autoFillStrategyTrace(st, strategyName, plan);
-                    trace.addStrategyTrace(st);
-                }
 
                 if (plan != null) {
                     // 策略成功
-                    timing.setTotalNanos(System.nanoTime() - totalStart);
-                    trace.setPhaseTiming(timing);
-                    trace.setSuccess(true);
-                    trace.setFinalStrategy(strategyName);
-                    // 版本快照：把命中图策略锁定使用的图版本提升到追踪顶层，便于按版本追溯
-                    if (st != null && st.getGraphVersion() != null) {
-                        trace.setGraphCode(st.getGraphCode());
-                        trace.setGraphVersion(st.getGraphVersion());
-                    }
-                    trace.convertTimingToMs();
-                    traceStore.store(trace);
                     return OrchestrationResult.success(plan);
                 }
 
@@ -778,7 +598,6 @@ public class StrategyChainPlanner {
             }
 
             // ====== Phase 5: 所有策略均失败 ======
-            timing.setTotalNanos(System.nanoTime() - totalStart);
             log.error("{} 编排失败: 所有策略均无法执行", taskTypeLabel);
             List<String> reasons = new ArrayList<>(ctx.getFailureReasons());
             if (ctx.hasFailureReasons()) {
@@ -802,53 +621,11 @@ public class StrategyChainPlanner {
                 rollbackSourceTargetLock(taskNo, sourceCode, sourceExpect, targetCode, targetExpect);
             }
 
-            // 完成追踪记录
-            trace.setPhaseTiming(timing);
-            trace.setSuccess(false);
-            trace.setFailureReasons(reasons);
-            trace.convertTimingToMs();
-            traceStore.store(trace);
-
             return OrchestrationResult.failure(reasons);
 
         } catch (Exception e) {
-            timing.setTotalNanos(System.nanoTime() - totalStart);
-            trace.setPhaseTiming(timing);
-            trace.setSuccess(false);
-            trace.addFailureReason("异常: " + e.getMessage());
-            trace.convertTimingToMs();
-            traceStore.store(trace);
             rollbackSourceTargetLock(taskNo, sourceCode, sourceExpect, targetCode, targetExpect);
             throw e;
-        }
-    }
-
-    // ==================== 追踪安全兜底 ====================
-
-    /**
-     * 策略追踪自动补齐。
-     *
-     * 当某个策略实现未调用 ctx.currentStrategyTrace 的自报方法时，
-     * 依然能保留一条有意义的基本追踪记录，防止"空记录"出现在前端。
-     * 如果策略已完成自报（success=true 或 failureReason 非空），本方法不覆盖。
-     */
-    private void autoFillStrategyTrace(StrategyDecisionTrace st, String strategyName, TaskPlan plan) {
-        // 策略已自报，跳过
-        if (st.isSuccess() || st.getFailureReason() != null) {
-            return;
-        }
-        if (plan != null) {
-            // 返回了 plan 但未调 traceSuccess → 自动标记成功
-            st.setSuccess(true);
-            if (st.getSearchScope() == null || st.getSearchScope().isEmpty()) {
-                st.setSearchScope(strategyName + " (未自报追踪)");
-            }
-        } else {
-            // 返回 null 但未调 traceFailure → 自动标记失败
-            st.setSuccess(false);
-            st.setFailureReason("未命中");
-            st.setFailureDetail("策略 " + strategyName + " 未实现深度追踪。"
-                    + "若需详细信息，请在策略 build() 中调用 ctx.getCurrentStrategyTrace() 并执行 traceSuccess/traceFailure。");
         }
     }
 
@@ -952,7 +729,6 @@ public class StrategyChainPlanner {
      * 各区语义：
      *   入库：INBOUND_BUFFER → STORAGE
      *   出库：STORAGE → OUTBOUND_BUFFER
-     *   跨区补空架：DOCK/OUTBOUND_BUFFER → INBOUND_BUFFER
      *
      * @return true=校验通过, false=区域不匹配
      */

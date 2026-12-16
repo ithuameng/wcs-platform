@@ -13,11 +13,11 @@ import java.util.List;
  * 任务编排调度器（Spring Bean）— 对外统一门面。
  *
  * <p>内部按职责拆分为协作组件，本类只做委托，保持对外 API 与拆分前完全一致
- * （调用方：OrchestrationServiceImpl、AutoReplenishScheduler 等）：</p>
+ * （调用方：OrchestrationServiceImpl 等）：</p>
  *
  * <ul>
- *   <li>{@link StrategyChainPlanner} — 策略链编排（入库/出库/补空架/移库）+
- *       区间校验 + CAS 预锁 + 失败回滚 + 编排追踪</li>
+ *   <li>{@link StrategyChainPlanner} — 策略链编排（入库/出库/移库）+
+ *       区间校验 + CAS 预锁 + 失败回滚</li>
  *   <li>{@link DirectTaskPlanner} — 指定车直连编排（点对点 P2P / 多点拆段）</li>
  *   <li>{@link VacatePlanner} — 出库缓存区腾位任务编排</li>
  *   <li>{@link OrchestrationFailureContext} — 最近一次失败原因共享状态</li>
@@ -55,7 +55,7 @@ public class TaskOrchestrator {
         log.info("TaskOrchestrator 初始化完成 (门面模式, 协作组件已注入)");
     }
 
-    // ==================== 策略链编排（入库/出库/补空架/移库） ====================
+    // ==================== 策略链编排（入库/出库/移库） ====================
 
     /** 构建入库任务计划 */
     public TaskPlan buildInboundPlan(String taskNo, String bufferCode, String storageCode) {
@@ -67,11 +67,6 @@ public class TaskOrchestrator {
         return buildPlan("OUTBOUND", taskNo, storageCode, targetBufferCode);
     }
 
-    /** 构建跨区补空架任务计划 */
-    public TaskPlan buildReplenishPlan(String taskNo, String fromCode, String toInboundBuffer) {
-        return buildPlan("REPLENISH", taskNo, fromCode, toInboundBuffer);
-    }
-
     /** 构建移库任务计划 */
     public TaskPlan buildMovePlan(String taskNo, String fromStorageCode, String toStorageCode) {
         return buildPlan("MOVE", taskNo, fromStorageCode, toStorageCode);
@@ -80,7 +75,7 @@ public class TaskOrchestrator {
     /**
      * 方向化统一编排入口 — 按方向编码分发到对应 {@link DirectionPlanBuilder}。
      *
-     * <p>内置四方向（INBOUND/OUTBOUND/REPLENISH/MOVE）与旧版 buildXxxPlan 完全等价；
+     * <p>内置三方向（INBOUND/OUTBOUND/MOVE）与旧版 buildXxxPlan 完全等价；
      * 自定义方向只需注册 {@link com.warehouse.wcs.constant.TaskDirection} + 实现构建器，
      * 即可走本入口，无需新增门面方法。</p>
      *

@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.warehouse.wcs.entity.LocationEntity;
 import com.warehouse.wcs.entity.TaskStepEntity;
 import com.warehouse.wcs.event.ZoneTypeConfigReloadedEvent;
-import com.warehouse.wcs.kernel.port.UnownedLockPort;
 import com.warehouse.wcs.mapper.LocationMapper;
 import com.warehouse.wcs.mapper.TaskStepMapper;
 import com.warehouse.wcs.model.Position;
@@ -19,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import com.warehouse.wcs.spi.PositionPort;
 import com.warehouse.wcs.spi.PositionRollback;
 import com.warehouse.wcs.spi.RackModeProvider;
 
@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
  * - 状态变更同步写回 MySQL
  */
 @Service
-public class PositionService implements PositionRollback, UnownedLockPort {
+public class PositionService implements PositionRollback, PositionPort {
 
     private static final Logger log = LoggerFactory.getLogger(PositionService.class);
 
@@ -52,14 +52,6 @@ public class PositionService implements PositionRollback, UnownedLockPort {
     @Autowired(required = false)
     @Lazy
     private RackModeProvider rackModeProvider;
-
-    /**
-     * 无主锁「业务阻塞」登记表（可选）。
-     * 仅用于在预锁失败时登记「该无主锁确实挡住了任务编排」，
-     * 供 UnownedLockChecker 判定是否需要立即自愈。不参与任何业务逻辑，未装配时静默降级。
-     */
-    @Autowired(required = false)
-    private UnownedLockRegistry unownedLockRegistry;
 
     /**
      * 区域类型配置（可选注入）。用于给每个 Position 注入区域配置快照，
@@ -130,8 +122,7 @@ public class PositionService implements PositionRollback, UnownedLockPort {
                     }
                 }
 
-                Position pos = new Position(e.getLocationCode(), zoneCode, state, e.getAisleCode(), e.getRowNo(), e.getColumnNo(), e.getLayerNo(),
-                        e.getLaneCode(), e.getStackCode(), e.getDepthIndex());
+                Position pos = new Position(e.getLocationCode(), zoneCode, state, e.getAisleCode(), e.getRowNo(), e.getColumnNo(), e.getLayerNo());
                 // 注入区域配置快照（配置优先于 ZoneType 枚举）
                 pos.applyZoneConfig(lookupZoneConfig(zoneCode));
 
@@ -214,9 +205,6 @@ public class PositionService implements PositionRollback, UnownedLockPort {
         entity.setRowNo(pos.getRowNo());
         entity.setColumnNo(pos.getColumnNo());
         entity.setLayerNo(pos.getLayerNo());
-        entity.setLaneCode(pos.getLaneCode());
-        entity.setStackCode(pos.getStackCode());
-        entity.setDepthIndex(pos.getDepthIndex());
         entity.setState(pos.getState().name());
         locationMapper.insert(entity);
     }
@@ -269,9 +257,6 @@ public class PositionService implements PositionRollback, UnownedLockPort {
         entity.setRowNo(newPos.getRowNo());
         entity.setColumnNo(newPos.getColumnNo());
         entity.setLayerNo(newPos.getLayerNo());
-        entity.setLaneCode(newPos.getLaneCode());
-        entity.setStackCode(newPos.getStackCode());
-        entity.setDepthIndex(newPos.getDepthIndex());
         entity.setState(newPos.getState().name());
         // 同步锁前状态与锁定时间戳，保证内存对象与数据库一致，
         // 否则重启后 preLockState 丢失，强制解锁会降级为 FREE 而丢货。
@@ -279,21 +264,12 @@ public class PositionService implements PositionRollback, UnownedLockPort {
         entity.setPreLockState(newPos.getPreLockState() != null ? newPos.getPreLockState().name() : null);
         entity.setLockedAt(newPos.getLockedAt());
         // aisleCode 为 FieldStrategy.NOT_NULL：实体置 null 时 MyBatis-Plus 会跳过该列，
-        // 导致「清空巷道（改回无巷道/地堆区）」写不进去、库里残留旧巷道。
+        // 导致「清空巷道（改回无巷道）」写不进去、库里残留旧巷道。
         // 故当新值无巷道时，用 wrapper.set 显式写 NULL。
         LambdaUpdateWrapper<LocationEntity> uw = new LambdaUpdateWrapper<LocationEntity>()
                 .eq(LocationEntity::getLocationCode, code);
         if (newPos.getAisleCode() == null) {
             uw.set(LocationEntity::getAisleCode, null);
-        }
-        if (newPos.getLaneCode() == null) {
-            uw.set(LocationEntity::getLaneCode, null);
-        }
-        if (newPos.getStackCode() == null) {
-            uw.set(LocationEntity::getStackCode, null);
-        }
-        if (newPos.getDepthIndex() == null) {
-            uw.set(LocationEntity::getDepthIndex, null);
         }
         locationMapper.update(entity, uw);
     }
@@ -643,7 +619,7 @@ public class PositionService implements PositionRollback, UnownedLockPort {
 
     /**
      * 按区域+状态查找并锁定，按巷道降序、编码降序排序。
-     * 适用于补空架场景：优先从最远巷道取空架，保留近处给正常出库用。
+     * 适用于：优先从最远巷道取空架，保留近处给正常出库用。
      *
      * 排序规则：先按 aisleCode 降序（Z→A），同巷道内按 positionCode 降序。
      */
@@ -665,7 +641,7 @@ public class PositionService implements PositionRollback, UnownedLockPort {
     }
 
     /**
-     * 按区域+状态统计未锁定库位数量（用于自动补空架阈值判断）。
+     * 按区域+状态统计未锁定库位数量。
      */
     public int countByZoneAndState(ZoneType zone, PositionState state) {
         if (zone == null || state == null) return 0;
@@ -708,27 +684,15 @@ public class PositionService implements PositionRollback, UnownedLockPort {
         boolean ok = pos.casLock(expectedState, taskId);
         if (ok) {
             syncStateToDb(pos);
-        } else if (unownedLockRegistry != null && pos.isUnownedLock()) {
-            // 预锁失败，且该库位是「LOCKED 但没有持有任务」的无主锁 → 登记为已阻塞业务。
-            // 无主锁不可能被任何任务的 casLock 拿到（状态不是期望值、token 也不匹配），
-            // 任务回滚同样清不掉它（回滚要求 taskNo.equals(lockedByTask)），
-            // 因此登记后交由 UnownedLockChecker 判定是否立即自愈。
-            unownedLockRegistry.record(code);
         }
         return ok;
     }
 
     public boolean unlockPosition(String code, PositionState newState, String taskId) {
-        return unlockPosition(code, newState, taskId, false);
-    }
-
-    /** 解锁并设置状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
-    public boolean unlockPosition(String code, PositionState newState, String taskId,
-                                  boolean allowLifoStorageRack) {
         if (code == null) return false;
         Position pos = positionMap.get(code);
         if (pos == null) return false;
-        boolean ok = pos.unlockAndSetState(newState, taskId, allowLifoStorageRack);
+        boolean ok = pos.unlockAndSetState(newState, taskId);
         if (ok) {
             syncStateToDb(pos);
         }
@@ -740,36 +704,26 @@ public class PositionService implements PositionRollback, UnownedLockPort {
      * 用于多步任务跨步骤锁保留场景——前一步完成后，TO 位仍被后续步骤需要时调用。
      */
     public boolean updatePreLockState(String code, PositionState newPreLockState, String taskId) {
-        return updatePreLockState(code, newPreLockState, taskId, false);
-    }
-
-    /** 更新锁前状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
-    public boolean updatePreLockState(String code, PositionState newPreLockState, String taskId,
-                                      boolean allowLifoStorageRack) {
         if (code == null) return false;
         Position pos = positionMap.get(code);
         if (pos == null) return false;
-        boolean ok = pos.updatePreLockState(newPreLockState, taskId, allowLifoStorageRack);
+        boolean ok = pos.updatePreLockState(newPreLockState, taskId);
         if (ok) {
             syncStateToDb(pos);
         }
         return ok;
     }
 
-    public boolean updateState(String code, PositionState newState) {
-        return updateState(code, newState, false);
-    }
-
     /**
-     * 直接更新状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。
+     * 直接更新状态。
      *
      * @return true=状态已更新并落库；false=库位不存在、状态为空或被区域闸门拒绝
      */
-    public boolean updateState(String code, PositionState newState, boolean allowLifoStorageRack) {
+    public boolean updateState(String code, PositionState newState) {
         if (code == null || newState == null) return false;
         Position pos = positionMap.get(code);
         if (pos == null) return false;
-        boolean updated = pos.updateState(newState, allowLifoStorageRack);
+        boolean updated = pos.updateState(newState);
         if (updated) {
             syncStateToDb(pos);
         }
@@ -836,11 +790,6 @@ public class PositionService implements PositionRollback, UnownedLockPort {
      * @return 回滚的仓位数量
      */
     public int rollbackPositionsByTaskNo(String taskNo) {
-        return rollbackPositionsByTaskNo(taskNo, false);
-    }
-
-    /** 回滚任务锁定位；LIFO 链可显式允许 STORAGE 区恢复到 HAS_RACK。 */
-    public int rollbackPositionsByTaskNo(String taskNo, boolean allowLifoStorageRack) {
         if (taskNo == null) return 0;
         int count = 0;
         for (Position pos : positionMap.values()) {
@@ -851,7 +800,7 @@ public class PositionService implements PositionRollback, UnownedLockPort {
                     preState = PositionState.FREE;
                     log.warn("回滚仓位 {} 无 preLockState，降级为 FREE", pos.getPositionCode());
                 }
-                boolean ok = pos.unlockAndSetState(preState, taskNo, allowLifoStorageRack);
+                boolean ok = pos.unlockAndSetState(preState, taskNo);
                 if (ok) {
                     syncStateToDb(pos);
                     count++;
@@ -918,7 +867,7 @@ public class PositionService implements PositionRollback, UnownedLockPort {
      *   <li>正常任务锁：由 casLock 写入，最准确</li>
      *   <li>人工设为 LOCKED：由 LocationManageService 写入（见 updateLocation）</li>
      * </ul>
-     * 若为 null，或在当前库区不合法（例如同时改过库区，而 OUTBOUND_RACK_BUFFER 不允许 FREE），
+     * 若为 null，或在当前库区不合法（例如同时改过库区），
      * 则按库区默认状态兜底，避免写入非法状态。
      *
      * @param code 库位编码
@@ -935,10 +884,8 @@ public class PositionService implements PositionRollback, UnownedLockPort {
 
         // 用 preLockState 恢复锁前状态；preLockState 为 null 或在当前库区非法时按库区兜底。
         // 人工把库位设为 LOCKED 时会记录 preLockState，但若同时改了库区，
-        // 锁前状态可能在新库区不被允许（如 OUTBOUND_RACK_BUFFER 不允许 FREE），
-        // 直接恢复会写入非法状态，故此处做合法性校验。
+        // 锁前状态可能在新库区不被允许，直接恢复会写入非法状态，故此处做合法性校验。
         PositionState restoreState = pos.getPreLockState();
-        ZoneType zone = pos.getZoneType();
         // 可判定（有配置或有枚举）时才按区域闸门拒绝，保留既有"自定义库区跳过校验"的行为
         if (restoreState != null && pos.isZoneCheckable() && !pos.isStateAllowed(restoreState)) {
             log.warn("强制解锁 {} 的锁前状态 {} 在当前库区 {} 不合法，按库区默认状态兜底",
@@ -946,9 +893,7 @@ public class PositionService implements PositionRollback, UnownedLockPort {
             restoreState = null;
         }
         if (restoreState == null) {
-            // 出库空架缓存区固定空架，不允许 FREE
-            restoreState = (zone == ZoneType.OUTBOUND_RACK_BUFFER)
-                    ? PositionState.HAS_RACK : PositionState.FREE;
+            restoreState = PositionState.FREE;
         }
 
         // 释放锁并恢复到锁前状态（updateState 内部会清空 lockedByTask/lockedAt/preLockState）
@@ -978,130 +923,21 @@ public class PositionService implements PositionRollback, UnownedLockPort {
         return count;
     }
 
-    // ==================== 无主锁巡检支持 ====================
-
     /**
-     * 扫描所有「无主锁」：state = LOCKED，但没有任何任务持有它（lockedByTask = null）。
-     *
-     * <p>正常业务路径下 LOCKED 必然伴随 lockedByTask（casLock / restoreLock 都会写 token），
-     * 因此 LOCKED + lockedByTask=null 属于数据不自洽的异常态。典型成因是库位管理
-     * 把状态直接改成了 LOCKED —— replacePosition 只写 state，不会写 locked_by_task。
-     *
-     * <p>无主锁的危害：任何任务的 casLock 都拿不到它，任务回滚也清不掉它
-     * （回滚要求 taskNo.equals(lockedByTask)），会静默卡死编排直到人工干预。
-     *
-     * @return 无主锁库位列表（没有时返回空列表）
-     */
-    public List<Position> findUnownedLocks() {
-        List<Position> result = new ArrayList<>();
-        for (Position pos : positionMap.values()) {
-            // 先用 volatile 读做无锁快速过滤：绝大多数库位不是 LOCKED，
-            // 只有命中的才进入 synchronized 的 isUnownedLock()，
-            // 避免高频调用（控制面板轮询）时对每个库位都争抢一次对象锁。
-            if (pos.getState() != PositionState.LOCKED) {
-                continue;
-            }
-            if (pos.isUnownedLock()) {
-                result.add(pos);
-            }
-        }
-        return result;
-    }
-
-    /**
-     * 将单个无主锁恢复到合理状态（供 UnownedLockChecker 巡检自愈调用）。
-     *
-     * <p>目标状态推断优先级，每一步都需通过区域合法性校验：
-     * <ol>
-     *   <li>preLockState —— 最准确，但无主锁场景下通常为 null</li>
-     *   <li>有托盘码 → HAS_RACK_GOODS（有托盘即代表有货）</li>
-     *   <li>按区域默认：OUTBOUND_RACK_BUFFER → HAS_RACK（该区不允许 FREE），其余 → FREE</li>
-     * </ol>
-     * 自定义库区（zoneType = null）无法校验目标状态合法性，一律拒绝自动恢复，交人工处理，
-     * 避免把「有货」的库位错误降级成 FREE 而丢失货物信息。
-     *
-     * @param code 库位编码
-     * @return 恢复结果（不会为 null）
-     */
-    public UnownedLockRecoverResult recoverUnownedLock(String code) {
-        if (code == null) {
-            return UnownedLockRecoverResult.skip(code, "库位编码为空");
-        }
-        Position pos = positionMap.get(code);
-        if (pos == null) {
-            return UnownedLockRecoverResult.skip(code, "库位不存在");
-        }
-        // isUnownedLock() 内部 synchronized，与 casLock 互斥，
-        // 保证不会误恢复一个「正在被正常锁定」的库位
-        if (!pos.isUnownedLock()) {
-            return UnownedLockRecoverResult.skip(code, "当前不是无主锁（已被任务持有或已解锁）");
-        }
-
-        ZoneType zone = pos.getZoneType();
-        if (zone == null) {
-            return UnownedLockRecoverResult.skip(code,
-                    "自定义库区(" + pos.getZoneCode() + ")无法校验目标状态合法性，需人工处理");
-        }
-
-        PositionState target = resolveUnownedRecoverState(pos, zone);
-        if (target == null || !pos.isStateAllowed(target)) {
-            return UnownedLockRecoverResult.skip(code, "无法确定合法的恢复状态");
-        }
-
-        // updateState 为 synchronized，内部会清空 lockedByTask / lockedAt / preLockState 并打日志
-        pos.updateState(target);
-        syncStateToDb(pos);
-        if (unownedLockRegistry != null) {
-            unownedLockRegistry.clear(code);
-        }
-
-        log.warn("无主锁已恢复: {} LOCKED → {} (区域={}, 托盘={})",
-                code, target.getDesc(), zone.getCode(), pos.getPalletCode());
-        return UnownedLockRecoverResult.recovered(code, target);
-    }
-
-    /** 推断无主锁应恢复到的目标状态（调用方仍需做区域合法性校验） */
-    private PositionState resolveUnownedRecoverState(Position pos, ZoneType zone) {
-        PositionState pre = pos.getPreLockState();
-        if (pre != null && pos.isStateAllowed(pre)) {
-            return pre;
-        }
-        if (pos.getPalletCode() != null && pos.isStateAllowed(PositionState.HAS_RACK_GOODS)) {
-            return PositionState.HAS_RACK_GOODS;
-        }
-        // 出库空架缓存区固定空架，不允许 FREE
-        if (zone == ZoneType.OUTBOUND_RACK_BUFFER) {
-            return PositionState.HAS_RACK;
-        }
-        return PositionState.FREE;
-    }
-
-    /**
-     * 初始化所有库位：清除锁信息和托盘码，根据区域类型设置初始状态。
-     * <ul>
-     *   <li>OUTBOUND_RACK_BUFFER → HAS_RACK（出库空架缓存区固定为空架）</li>
-     *   <li>其余区域 → FREE</li>
-     * </ul>
+     * 初始化所有库位：清除锁信息和托盘码，状态统一重置为 FREE。
      * 适用于 GUI 手动重置场景，会同步写回数据库。
      *
      * @return 重置的库位数量
      */
     public int initializeAllPositions() {
         int count = 0;
-        int rackBufferCount = 0;
         for (Position pos : positionMap.values()) {
             pos.setPalletCode(null);
-            if (pos.getZoneType() == ZoneType.OUTBOUND_RACK_BUFFER) {
-                pos.updateState(PositionState.HAS_RACK);
-                rackBufferCount++;
-            } else {
-                pos.updateState(PositionState.FREE);
-            }
+            pos.updateState(PositionState.FREE);
             syncStateToDb(pos);
             count++;
         }
-        log.info("库位初始化完成: 共 {} 个库位已重置，其中出库空架缓存区 {} 个重置为 HAS_RACK，其余重置为 FREE",
-                count, rackBufferCount);
+        log.info("库位初始化完成: 共 {} 个库位已重置为 FREE", count);
         return count;
     }
 

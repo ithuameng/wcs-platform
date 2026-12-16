@@ -4,10 +4,7 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.warehouse.wcs.kernel.model.OrchestrationGraphView;
 import com.warehouse.wcs.model.StepKind;
-import com.warehouse.wcs.model.StrategyDecisionTrace;
-import com.warehouse.wcs.model.StrategyDecisionTrace.StepSummary;
 import com.warehouse.wcs.model.TaskStep;
-import com.warehouse.wcs.service.config.spi.AisleDockProvider;
 import com.warehouse.wcs.service.orchestration.OrchestrationContext;
 import com.warehouse.wcs.service.orchestration.OrchestrationStrategy;
 import com.warehouse.wcs.service.orchestration.StepBuilder;
@@ -42,9 +39,6 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
 
     private final OrchestrationGraphView entity;
 
-    /** 接驳位配置提供者（「接驳位配置」搜索规则使用，可为 null） */
-    private final AisleDockProvider aisleDockProvider;
-
     /** 子流程解析器（SUB_CHAIN 节点内联展开使用，可为 null） */
     private final SubChainResolver subChainResolver;
 
@@ -52,22 +46,16 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
     private final StepBuilder stepBuilder;
 
     public GraphBasedStrategy(OrchestrationGraphView entity) {
-        this(entity, null, null, StepBuilder.defaults());
+        this(entity, null, StepBuilder.defaults());
     }
 
-    public GraphBasedStrategy(OrchestrationGraphView entity, AisleDockProvider aisleDockProvider) {
-        this(entity, aisleDockProvider, null, StepBuilder.defaults());
+    public GraphBasedStrategy(OrchestrationGraphView entity, SubChainResolver subChainResolver) {
+        this(entity, subChainResolver, StepBuilder.defaults());
     }
 
-    public GraphBasedStrategy(OrchestrationGraphView entity, AisleDockProvider aisleDockProvider,
-                              SubChainResolver subChainResolver) {
-        this(entity, aisleDockProvider, subChainResolver, StepBuilder.defaults());
-    }
-
-    public GraphBasedStrategy(OrchestrationGraphView entity, AisleDockProvider aisleDockProvider,
-                              SubChainResolver subChainResolver, StepBuilder stepBuilder) {
+    public GraphBasedStrategy(OrchestrationGraphView entity, SubChainResolver subChainResolver,
+                              StepBuilder stepBuilder) {
         this.entity = Objects.requireNonNull(entity, "策略图实体不能为空");
-        this.aisleDockProvider = aisleDockProvider;
         this.subChainResolver = subChainResolver;
         this.stepBuilder = stepBuilder == null ? StepBuilder.defaults() : stepBuilder;
     }
@@ -90,8 +78,7 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
         }
 
         // 编排期资源搜索会话：TARGET_SEARCH 节点会在此会话内 findAndLock，失败时必须回滚解锁
-        PositionSearch search = PositionSearch.of(ctx.getPositionService(), ctx.getTaskNo(),
-                aisleDockProvider, ctx.getStorageAisleCode(), ctx.getStorageRowNo());
+        PositionSearch search = PositionSearch.of(ctx.getPositionService(), ctx.getTaskNo());
         CompileOutcome outcome;
         try {
             outcome = PlanGraphCompiler.compile(graph, ctx.getTaskNo(),
@@ -134,17 +121,6 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
             plan.addStep(step);
         }
 
-        StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
-        if (trace != null) {
-            trace.setSearchScope("策略图「" + label() + "」(" + outcome.getSteps().size() + " 步"
-                    + (outcome.getLockedCount() > 0 ? "，编排期预锁 " + outcome.getLockedCount() + " 个库位" : "")
-                    + ")");
-            // 版本快照：记录本次编排锁定的图版本（编辑期 entity 已加载，全程使用该版本）
-            trace.setGraphCode(entity.getGraphCode());
-            trace.setGraphVersion(entity.getVersion());
-        }
-        ctx.traceSuccess(buildSummaries(outcome.getSteps()));
-
         log.debug("策略图[{}]编排完成：{} 步", entity.getStrategyName(), outcome.getSteps().size());
         return plan;
     }
@@ -152,7 +128,6 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
     private TaskPlan fail(OrchestrationContext ctx, String reason, String detail) {
         String message = reason + (detail == null || detail.trim().isEmpty() ? "" : "：" + detail);
         ctx.addFailureReason(entity.getStrategyName(), message);
-        ctx.traceFailure(reason, detail);
         log.warn("策略图[{}]编排失败：{}", entity.getStrategyName(), message);
         return null;
     }
@@ -182,23 +157,6 @@ public class GraphBasedStrategy implements OrchestrationStrategy {
         vars.put("targetZone", valueName(ctx.getTargetZoneType()));
         vars.put("taskType", ctx.getTaskTypeLabel());
         return vars;
-    }
-
-    private List<StepSummary> buildSummaries(List<TaskStep> steps) {
-        List<StepSummary> summaries = new ArrayList<>();
-        for (TaskStep step : steps) {
-            String type = step.getKind() == StepKind.VEHICLE_MOVE
-                    ? String.valueOf(step.getVehicleClass())
-                    : step.getKind().name();
-            summaries.add(new StepSummary(
-                    step.getStepNo(),
-                    type,
-                    step.getFromPosition(),
-                    step.getToPosition(),
-                    StepBuilder.stateLabel(step.getExpectFromState()) + "→" + StepBuilder.stateLabel(step.getAfterFromState()),
-                    StepBuilder.stateLabel(step.getExpectToState()) + "→" + StepBuilder.stateLabel(step.getAfterToState())));
-        }
-        return summaries;
     }
 
     /**

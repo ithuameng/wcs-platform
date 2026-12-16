@@ -1,6 +1,5 @@
 package com.warehouse.wcs.service.orchestration;
 
-import com.warehouse.wcs.model.OrchestrationTraceRecord;
 import com.warehouse.wcs.model.TaskStep;
 
 import java.util.List;
@@ -8,8 +7,8 @@ import java.util.List;
 /**
  * 编排服务门面（框架对外的唯一入口）
  *
- * <p>将任务编排（TaskOrchestrator）、计划存储（TaskPlanStorePort）、步骤执行（StepExecutor）、
- * 追踪（OrchestrationTraceStore）组合为统一 API。业务方只需依赖本接口即可完成
+ * <p>将任务编排（TaskOrchestrator）、计划存储（TaskPlanStorePort）、步骤执行（StepExecutor）
+ * 组合为统一 API。业务方只需依赖本接口即可完成
  * WCS 核心调度，无需了解内部 5 阶段执行链 / 策略链细节。</p>
  */
 public interface OrchestrationService {
@@ -21,9 +20,6 @@ public interface OrchestrationService {
 
     /** 出库：库位 → 目标缓冲区 */
     TaskPlan buildOutboundPlan(String taskNo, String storageCode, String targetBufferCode);
-
-    /** 补货：源库位 → 入库缓冲区 */
-    TaskPlan buildReplenishPlan(String taskNo, String fromCode, String toInboundBuffer);
 
     /** 移库：库位 → 库位 */
     TaskPlan buildMovePlan(String taskNo, String fromStorageCode, String toStorageCode);
@@ -67,12 +63,4 @@ public interface OrchestrationService {
 
     /** 重试失败步骤 */
     void retryFailedStep(TaskStep step);
-
-    // ==================== 编排追踪 ====================
-
-    /** 最近的编排追踪记录 */
-    List<OrchestrationTraceRecord> recentTraces(int limit);
-
-    /** 指定任务号的编排追踪记录 */
-    List<OrchestrationTraceRecord> tracesByTaskNo(String taskNo);
 }

@@ -23,7 +23,7 @@ import java.lang.annotation.Target;
  *       <td>{@code wcs.kernel.orchestration.enabled}</td></tr>
  *   <tr><td>多 AGV 任务队列</td><td>AgvTaskQueue</td>
  *       <td>{@code wcs.kernel.robot-task-queue.enabled}</td></tr>
- *   <tr><td>库位资源锁</td><td>PositionPort / UnownedLockChecker</td>
+ *   <tr><td>库位资源锁</td><td>PositionPort</td>
  *       <td>{@code wcs.kernel.resource-lock.enabled}</td></tr>
  *   <tr><td>任务流规则引擎</td><td>SceneRouter / StrategyChainFactory</td>
  *       <td>{@code wcs.kernel.rule-engine.enabled}</td></tr>

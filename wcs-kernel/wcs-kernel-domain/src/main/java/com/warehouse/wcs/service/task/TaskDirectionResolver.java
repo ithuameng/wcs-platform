@@ -24,7 +24,7 @@ import java.util.List;
  *
  * <p>判定顺序由 {@link DirectionRegistry#wmsResolvable()}（按 resolveOrder 升序）驱动，
  * 不再硬编码 INBOUND → OUTBOUND → MOVE：注册新方向并置 {@code wmsResolvable=true}
- * + 配置流向规则后自动参与判定。REPLENISH（补空架）为 WCS 内部任务，不参与判定。</p>
+ * + 配置流向规则后自动参与判定。</p>
  *
  * <p>特殊语义保留：toCode 为空时仅匹配支持自动分配目标位的方向（内置为出库，
  * 由 {@code supportsAutoTarget} 声明）。</p>
@@ -98,7 +98,7 @@ public class TaskDirectionResolver {
         }
         String toZone = toPos.getZoneCode();
 
-        // 5. 按注册表优先级依次匹配各方向流向规则（REPLENISH 为 WCS 内部任务，不参与判定）
+        // 5. 按注册表优先级依次匹配各方向流向规则
         for (TaskDirection direction : directionRegistry.wmsResolvable()) {
             if (matches(rules.getRule(direction.getCode()), fromZone, toZone)) {
                 return Resolution.allowed(direction.getCode(), fromZone, toZone);

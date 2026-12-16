@@ -13,7 +13,6 @@ import {
   Table2,
   Activity,
   AlertTriangle,
-  SlidersHorizontal,
   Layers,
   History,
   ScrollText,
@@ -25,7 +24,6 @@ import {
   Moon,
   Columns2,
   FlaskConical,
-  BarChart3,
   TrendingUp,
   Router,
   ListTree,
@@ -65,14 +63,11 @@ import TaskMonitor from "@/views/TaskMonitor.vue";
 import OrderPool from "@/views/OrderPool.vue";
 import TaskHistory from "@/views/TaskHistory.vue";
 import ApiLog from "@/views/ApiLog.vue";
-import ControlPanel from "@/views/ControlPanel.vue";
 import CallbackRecord from "@/views/CallbackRecord.vue";
-import AisleDockConfig from "@/views/AisleDockConfig.vue";
 import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import DirectionManage from "@/views/DirectionManage.vue";
 import RcsConfig from "@/views/RcsConfig.vue";
 import SimulationLab from "@/views/SimulationLab.vue";
-import StrategyTraceViewer from "@/views/StrategyTraceViewer.vue";
 import TaskFlowDesigner from "@/views/orchestration/TaskFlowDesigner.vue";
 import AuditLog from "@/views/AuditLog.vue";
 import Login from "@/views/Login.vue";
@@ -95,16 +90,13 @@ type PageKey =
   | "table"
   | "monitor"
   | "exception"
-  | "control"
   | "pool"
   | "history"
   | "apilog"
   | "callback"
-  | "aisleDock"
   | "zoneType"
   | "direction"
   | "rcsConfig"
-  | "trace"
   | "plcDevice"
   | "plcVariable"
   | "plcProduct"
@@ -164,6 +156,7 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
       { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
+      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
   },
   {
@@ -180,18 +173,6 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: "配置",
-    icon: SlidersHorizontal,
-    tab: "ops",
-    tone: "var(--primary)",
-    tone2: "var(--accent)",
-    toneSoft: "var(--primary-soft)",
-    items: [
-      { key: "aisleDock", label: "接驳配置", desc: "巷道接驳位绑定", icon: ArrowRightLeft },
-      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
-    ],
-  },
-  {
     title: "记录",
     icon: History,
     tab: "ops",
@@ -202,7 +183,6 @@ const navGroups: NavGroup[] = [
       { key: "history", label: "任务历史", desc: "历史任务查询统计", icon: History },
       { key: "apilog", label: "接口日志", desc: "外部接口调用留痕", icon: ScrollText },
       { key: "callback", label: "回调记录", desc: "回调投递与重试", icon: Webhook },
-      { key: "trace", label: "编排追踪", desc: "策略编排链路追踪", icon: BarChart3 },
     ],
   },
   {
@@ -214,11 +194,10 @@ const navGroups: NavGroup[] = [
     toneSoft: "var(--primary-soft)",
     items: [
       { key: "sceneManage", label: "场景配置", desc: "业务场景编排", icon: Braces },
-      { key: "flowDesigner", label: "流程设计器", desc: "可视化编排任务执行流程", icon: Workflow },
+      { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
       { key: "rcsConfig", label: "RCS 配置", desc: "RCS 实例与车辆品类", icon: Server },
       { key: "locationMapping", label: "编码映射", desc: "外部 WMS/RCS 库位编码映射", icon: ArrowRightLeft },
-      { key: "direction", label: "方向管理", desc: "任务方向字典与建单属性", icon: Route },
-      { key: "control", label: "控制面板", desc: "系统运行参数配置", icon: SlidersHorizontal },
+      { key: "flowDesigner", label: "流程设计器", desc: "可视化编排任务执行流程", icon: Workflow },
     ],
   },
   {
@@ -279,14 +258,11 @@ const pages: Record<PageKey, any> = {
   table: PositionManage,
   monitor: TaskMonitor,
   exception: ExceptionCenter,
-  control: ControlPanel,
   pool: OrderPool,
   history: TaskHistory,
   apilog: ApiLog,
   callback: CallbackRecord,
-  aisleDock: AisleDockConfig,
   zoneType: ZoneTypeManage,
-  trace: StrategyTraceViewer,
   flowDesigner: TaskFlowDesigner,
   plcDevice: DeviceManage,
   plcVariable: VariableManage,

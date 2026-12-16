@@ -36,17 +36,4 @@ class ZoneTypeTest {
         assertThat(ZoneType.STORAGE.isValidState(PositionState.HAS_RACK)).isFalse();
         assertThat(ZoneType.STORAGE.isValidState(PositionState.HAS_RACK_GOODS)).isTrue();
     }
-
-    @Test
-    @DisplayName("LIFO 显式放行时 STORAGE 才接受 HAS_RACK，普通路径仍拒绝")
-    void lifoOnlyStorageRackExemption() {
-        assertThat(PositionState.isValidForZone(
-                PositionState.HAS_RACK, ZoneType.STORAGE)).isFalse();
-        assertThat(PositionState.isValidForZone(
-                PositionState.HAS_RACK, ZoneType.STORAGE, false)).isFalse();
-        assertThat(PositionState.isValidForZone(
-                PositionState.HAS_RACK, ZoneType.STORAGE, true)).isTrue();
-        assertThat(PositionState.isValidForZone(
-                PositionState.HAS_RACK_GOODS, ZoneType.STORAGE, false)).isTrue();
-    }
 }

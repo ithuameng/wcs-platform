@@ -714,7 +714,7 @@ public class OrderPoolOrchestrator implements AisleTaskCompletionCallback, Order
      *   4. 最后一步类型与空闲车类型互补（空闲车不是正在收尾的车）
      * <p>
      * 预热目标：订单数最多的巷道（热力优先），按实际计划首步类型匹配空闲车（而非订单类型）：
-     *   空闲潜伏车 → 首步为潜伏的任务（标准入库、入库含腾位、纯潜伏入库、出库含补空架、纯潜伏出库）
+     *   空闲潜伏车 → 首步为潜伏的任务（标准入库、入库含腾位、纯潜伏入库、出库、纯潜伏出库）
      *   空闲搬运车 → 首步为搬运的任务（标准出库、直运）
      */
     private void tryPrewarm(StepType idleAgvType) {

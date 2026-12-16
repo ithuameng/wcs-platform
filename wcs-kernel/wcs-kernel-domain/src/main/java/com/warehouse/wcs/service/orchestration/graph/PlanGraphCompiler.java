@@ -93,7 +93,7 @@ public final class PlanGraphCompiler {
     }
 
     /**
-     * 编译图定义（显式指定资源搜索会话，便于失败回滚与编排追踪）。
+     * 编译图定义（显式指定资源搜索会话，便于失败回滚）。
      *
      * @param search 资源搜索会话，{@link PositionSearch#preview()} 表示只预演不锁位
      */
@@ -1130,12 +1130,6 @@ public final class PlanGraphCompiler {
                     report.accept(at + "使用巷道搜索必须填写巷道（可填 $aisle）");
                     bad = true;
                 }
-            } else if (PositionSearch.AISLE_DOCK_CONFIG.equals(r.algo)) {
-                if (r.inbound() == null) {
-                    report.accept(at + "使用「接驳位配置」搜索需指定方向（入库/出库），"
-                            + "或让当前流向为入库/出库");
-                    bad = true;
-                }
             }
         }
         return bad;
@@ -1147,8 +1141,7 @@ public final class PlanGraphCompiler {
      * <p>节点参数 {@code rules} 为数组，每项形如
      * {@code {"algo":"SAME_ROW","aisle":"$aisle","rowNo":"2","codes":"DOCK_01,DOCK_02"}}，
      * 所有字段均支持 {@code $变量}。规则级 {@code zoneType} / {@code expectState}
-     * 可覆盖节点级配置，用于跨库区降级（如出库缓存区无空架时改查接驳位）；
-     * {@code role} 为「接驳位配置」搜索的方向角色，缺省按当前流向推导。</p>
+     * 可覆盖节点级配置，用于跨库区降级（如出库缓存区无空架时改查接驳位）。</p>
      */
     private static List<PositionSearch.Rule> parseRules(JSONObject p, JSONArray graphParams,
                                                         Map<String, String> vars) {
@@ -1163,15 +1156,10 @@ public final class PlanGraphCompiler {
                 continue;
             }
             String algo = trimToNull(sub(strOf(r.get("algo")), graphParams, vars));
-            String role = trimToNull(sub(strOf(r.get("role")), graphParams, vars));
-            if (role == null) {
-                role = PositionSearch.normalizeRole(vars.get("direction"));
-            }
             rules.add(new PositionSearch.Rule(
                     algo == null ? PositionSearch.ANY : algo,
                     trimToNull(sub(strOf(r.get("aisle")), graphParams, vars)),
                     intOf(sub(strOf(r.get("rowNo")), graphParams, vars)),
-                    role,
                     zoneOf(trimToNull(sub(strOf(r.get("zoneType")), graphParams, vars))),
                     stateOf(trimToNull(sub(strOf(r.get("expectState")), graphParams, vars))),
                     parseCodes(sub(strOf(r.get("codes")), graphParams, vars))));

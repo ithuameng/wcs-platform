@@ -24,8 +24,6 @@ public class TaskFlowRules {
     FlowRule inbound;
     /** 出库规则 */
     FlowRule outbound;
-    /** 补空架规则 */
-    FlowRule replenish;
     /** 移库规则 */
     FlowRule move;
 
@@ -60,7 +58,7 @@ public class TaskFlowRules {
         String sourceAfter;
         /**
          * 目标位作业后状态（PositionState 名称，空字符串表示不改变）。
-         * 供图策略用 {@code $targetAfter} 引用（如入库存储位 = HAS_RACK_GOODS、补空架目标 = HAS_RACK）。
+         * 供图策略用 {@code $targetAfter} 引用（如入库存储位 = HAS_RACK_GOODS ）。
          */
         String targetAfter;
         /** 源位区域 → 任务类型标签 映射 */
@@ -102,9 +100,6 @@ public class TaskFlowRules {
                     break;
                 case "OUTBOUND":
                     builder.outbound(rule);
-                    break;
-                case "REPLENISH":
-                    builder.replenish(rule);
                     break;
                 case "MOVE":
                     builder.move(rule);
@@ -167,7 +162,7 @@ public class TaskFlowRules {
     /**
      * 根据方向编码获取流向规则（统一查表，不再 switch 硬编码）。
      *
-     * <p>内置四方向查对应字段；自定义方向查 extraRules（JSON 顶级键 = 方向编码）。
+     * <p>内置三方向查对应字段；自定义方向查 extraRules（JSON 顶级键 = 方向编码）。
      * 编码忽略大小写与首尾空白。</p>
      */
     public FlowRule getRule(String taskType) {
@@ -178,7 +173,6 @@ public class TaskFlowRules {
         Map<String, FlowRule> index = new HashMap<>();
         index.put("INBOUND", inbound);
         index.put("OUTBOUND", outbound);
-        index.put("REPLENISH", replenish);
         index.put("MOVE", move);
         if (extraRules != null) {
             for (Map.Entry<String, FlowRule> e : extraRules.entrySet()) {

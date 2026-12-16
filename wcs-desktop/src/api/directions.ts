@@ -19,7 +19,6 @@ export interface Direction {
   requiresTargetCode: boolean;
   supportsAutoTarget: boolean;
   aisleSource: "FROM" | "TO" | "NONE";
-  supportsDirectAisle: boolean;
   resolveOrder: number;
   enabled: boolean;
   description?: string;

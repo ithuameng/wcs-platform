@@ -64,7 +64,7 @@ public class FlowRuleSupport {
      * 使旧库无需迁移数据即可让图策略正常工作。</p>
      *
      * @param rule          场景中当前方向的流向规则（可为 null）
-     * @param directionCode 方向编码（INBOUND / OUTBOUND / REPLENISH / MOVE）
+     * @param directionCode 方向编码（INBOUND / OUTBOUND / MOVE）
      * @return 长度 2 的数组：[源位作业后状态, 目标位作业后状态]；null 表示不改变
      */
     public PositionState[] afterStates(TaskFlowRules.FlowRule rule, String directionCode) {

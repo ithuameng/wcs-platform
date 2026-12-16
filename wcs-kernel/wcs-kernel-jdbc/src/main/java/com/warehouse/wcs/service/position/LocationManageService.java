@@ -81,7 +81,7 @@ public class LocationManageService {
 
         int generated = 0, skipped = 0;
         for (int a = aStart; a <= aEnd; a++) {
-            // 启用巷道分段：按序号生成；未启用：用固定巷道编码（可为 null = 无巷道/地堆区）
+            // 启用巷道分段：按序号生成；未启用：用固定巷道编码（可为 null = 无巷道）
             String aisleCode = gp.aisleSeg.enabled
                     ? gp.aisleSeg.prefix + pad(a, gp.aisleSeg.pad)
                     : gp.aisleCode;
@@ -118,392 +118,13 @@ public class LocationManageService {
         Map<String, Object> res = ok();
         res.put("preview", preview);
         res.put("count", gp.count);
-        // aisleEnabled=false 时前端据此提示"无巷道（地堆区）"；aisle 为 null 表示无巷道
+        // aisleEnabled=false 时前端据此提示"无巷道"；aisle 为 null 表示无巷道
         res.put("aisleEnabled", gp.aisleSeg.enabled);
         res.put("aisle", gp.aisleSeg.enabled
                 ? gp.aisleSeg.prefix + pad(gp.aisleMin, gp.aisleSeg.pad)
                 : gp.aisleCode);
         res.put("message", "预计生成 " + gp.count + " 条");
         return res;
-    }
-
-    // ============ LIFO 批量生成（lane × stack × depth × layer） ============
-
-    public Map<String, Object> batchGenerateLifo(Map<String, Object> body) {
-        LifoParams lp = parseLifoParams(body);
-        if (!lp.valid) return lp.error;
-
-        Set<String> existingStackDepth = existingStackDepthKeys();
-        Set<String> batchStackDepth = new HashSet<>();
-        Set<String> batchCodes = new HashSet<>();
-
-        int generated = 0, skipExists = 0, skipStackDepth = 0;
-        // 可视化坐标：深度作为排号；栈作为列号；层是真实生成维度。
-        // 当按通道分组时，每个通道内的栈列号从 1 重新计数，网格才能渲染成上下两块。
-        int globalVisualColumn = 0;
-        for (int laneNo = lp.laneMin; laneNo <= lp.laneMax; laneNo++) {
-            String laneCode = lp.lanePrefix + pad(laneNo, lp.lanePad);
-            String aisleCode = laneAisleCode(lp, laneNo, laneCode);
-            boolean reversed = isLaneReversed(lp, laneNo);
-            int stackStart = lp.stackMode.equals("RANGE") ? lp.stackMin : 1;
-            int stackEnd = lp.stackMode.equals("RANGE") ? lp.stackMax : 1;
-
-            for (int stackNo = stackStart; stackNo <= stackEnd; stackNo++) {
-                int seqIndex;
-                if ("LANE".equals(lp.aisleMode)) {
-                    seqIndex = stackNo - stackStart;
-                } else {
-                    seqIndex = globalVisualColumn++;
-                }
-                int visualColumn = visualColumnOf(lp, seqIndex) + lp.columnOffset;
-                String stackSuffix;
-                String stackCode;
-                if ("SAME_AS_LANE".equals(lp.stackMode)) {
-                    stackSuffix = "";
-                    stackCode = laneCode;
-                } else if ("FIXED_SUFFIX".equals(lp.stackMode)) {
-                    stackSuffix = lp.stackFixed;
-                    stackCode = joinCode(lp.separator, laneCode, stackSuffix);
-                } else {
-                    stackSuffix = lp.stackPrefix + pad(stackNo, lp.stackPad);
-                    stackCode = joinCode(lp.separator, laneCode, stackSuffix);
-                }
-
-                for (int depth = lp.depthMin; depth <= lp.depthMax; depth++) {
-                    int visualRow = reversed
-                            ? (lp.depthMin + lp.depthMax - depth)
-                            : depth;
-                    for (int layerNo = lp.layerMin; layerNo <= lp.layerMax; layerNo++) {
-                        // 层是栈的物理归属：同一 stack 的不同层必须使用不同 stack_code，
-                        // 否则 LifoChainPlanner 按 stackCode 取栈时会把两层当成同一堆垛，跨层串位
-                        String layerCode = lp.layerPrefix + pad(layerNo, lp.layerPad);
-                        String layerStackCode = joinCode(lp.separator, stackCode, layerCode);
-                        String code = buildLifoCode(lp, laneCode, stackSuffix, depth, layerNo);
-                        String stackDepthKey = stackDepthKey(layerStackCode, depth, layerNo);
-
-                        if (existingStackDepth.contains(stackDepthKey) || !batchStackDepth.add(stackDepthKey)) {
-                            skipStackDepth++;
-                            continue;
-                        }
-                        if (positionService.getPosition(code) != null || !batchCodes.add(code)) {
-                            skipExists++;
-                            continue;
-                        }
-
-                        positionService.addPosition(new Position(code, lp.zoneCode, lp.state,
-                                aisleCode, visualRow, visualColumn, layerNo, laneCode, layerStackCode, depth));
-                        generated++;
-                    }
-                }
-            }
-        }
-
-        Map<String, Object> res = ok();
-        res.put("generated", generated);
-        res.put("skipped", skipExists + skipStackDepth);
-        res.put("skipExists", skipExists);
-        res.put("skipStackDepth", skipStackDepth);
-        res.put("total", generated + skipExists + skipStackDepth);
-        res.put("message", "成功生成 " + generated + " 条；跳过编码重复 " + skipExists
-                + " 条，跳过栈/深度/层重复 " + skipStackDepth + " 条");
-        return res;
-    }
-
-    public Map<String, Object> previewGenerateLifo(Map<String, Object> body) {
-        LifoParams lp = parseLifoParams(body);
-        if (!lp.valid) return lp.error;
-
-        String laneCode = lp.lanePrefix + pad(lp.laneMin, lp.lanePad);
-        String stackSuffix = "";
-        if ("FIXED_SUFFIX".equals(lp.stackMode)) {
-            stackSuffix = lp.stackFixed;
-        } else if ("RANGE".equals(lp.stackMode)) {
-            stackSuffix = lp.stackPrefix + pad(lp.stackMin, lp.stackPad);
-        }
-        String preview = buildLifoCode(lp, laneCode, stackSuffix, lp.depthMin, lp.layerMin);
-        String layerDesc = lp.layerMin == lp.layerMax
-                ? String.valueOf(lp.layerMin)
-                : lp.layerMin + "~" + lp.layerMax;
-
-        Map<String, Object> res = ok();
-        res.put("preview", preview);
-        res.put("count", lp.count);
-        res.put("zoneCode", lp.zoneCode);
-        res.put("state", lp.state.name());
-        res.put("layerMin", lp.layerMin);
-        res.put("layerMax", lp.layerMax);
-        res.put("message", "预计生成 " + lp.count + " 条；排=深度，列=栈序号，层=" + layerDesc
-                + ("ALTERNATE".equals(lp.directionMode) ? "；通道方向交替"
-                        : "REVERSE_ALL".equals(lp.directionMode) ? "；全部反向" : "")
-                + (lp.columnOffset > 0 ? "；列偏移=" + lp.columnOffset : "")
-                + (lp.columnGapEvery > 0 ? "；每" + lp.columnGapEvery + "列空1列" : ""));
-        return res;
-    }
-
-    /**
-     * 修复已生成的 LIFO 库位可视化坐标：
-     * - 已有 row_no / column_no / layer_no 时保留，不破坏反向深度和列偏移布局；
-     * - 缺少 row_no 时按 depth_index 补；
-     * - 缺少 column_no 时按 stack_code 排序后的栈序号补；
-     * - 缺少 layer_no 时使用 grid.layer（默认 1）。
-     * 不修改 lane/stack/depth/state/pallet，不影响任务锁。
-     */
-    public Map<String, Object> repairLifoGridCoords(Map<String, Object> body) {
-        int defaultLayer = Math.max(1, intOf(map(body.get("grid")).get("layer"), 1));
-        List<Position> targets = positionService.getAllPositions().values().stream()
-                .filter(p -> p.getStackCode() != null && p.getDepthIndex() != null)
-                .sorted(Comparator
-                        .comparing((Position p) -> nullToEmpty(p.getLaneCode()))
-                        .thenComparing(p -> nullToEmpty(p.getStackCode()))
-                        .thenComparingInt(Position::getDepthIndex)
-                        .thenComparingInt(p -> p.getLayerNo() == null ? defaultLayer : p.getLayerNo()))
-                .collect(Collectors.toList());
-
-        Map<String, Integer> stackColumn = new LinkedHashMap<>();
-        for (Position p : targets) {
-            String key = nullToEmpty(p.getLaneCode()) + "|" + nullToEmpty(p.getStackCode());
-            if (!stackColumn.containsKey(key)) {
-                stackColumn.put(key, stackColumn.size() + 1);
-            }
-        }
-
-        Set<String> seenKeys = new HashSet<>();
-        int repaired = 0, skippedLocked = 0, skippedDuplicate = 0;
-        for (Position p : targets) {
-            if (p.getState() == PositionState.LOCKED) {
-                skippedLocked++;
-                continue;
-            }
-            int layerNo = p.getLayerNo() == null ? defaultLayer : p.getLayerNo();
-            String stackDepthKey = stackDepthKey(p.getStackCode(), p.getDepthIndex(), layerNo);
-            if (!seenKeys.add(stackDepthKey)) {
-                skippedDuplicate++;
-                continue;
-            }
-            String key = nullToEmpty(p.getLaneCode()) + "|" + nullToEmpty(p.getStackCode());
-            int rowNo = p.getRowNo() != null && p.getRowNo() > 0
-                    ? p.getRowNo()
-                    : p.getDepthIndex();
-            int col = p.getColumnNo() != null && p.getColumnNo() > 0
-                    ? p.getColumnNo()
-                    : stackColumn.get(key);
-            Position fixed = new Position(p.getPositionCode(), p.getZoneCode(), p.getState(),
-                    p.getAisleCode(), rowNo, col, layerNo,
-                    p.getLaneCode(), p.getStackCode(), p.getDepthIndex());
-            if (p.getPalletCode() != null) fixed.setPalletCode(p.getPalletCode());
-            positionService.replacePosition(p.getPositionCode(), fixed);
-            locationLockService.rebindLocation(p.getPositionCode());
-            repaired++;
-        }
-
-        Map<String, Object> res = ok();
-        res.put("repaired", repaired);
-        res.put("skippedLocked", skippedLocked);
-        res.put("skippedDuplicate", skippedDuplicate);
-        res.put("total", targets.size());
-        res.put("message", "修复完成：" + repaired + " 条；跳过锁定 " + skippedLocked
-                + " 条，跳过重复坐标 " + skippedDuplicate + " 条");
-        return res;
-    }
-
-    private static String nullToEmpty(String s) {
-        return s == null ? "" : s;
-    }
-
-    private static int visualColumnOf(LifoParams lp, int seqIndex) {
-        if (lp.columnGapEvery <= 0) return seqIndex + 1;
-        int usable = Math.max(1, lp.columnGapEvery - 1);
-        return (seqIndex / usable) * lp.columnGapEvery + (seqIndex % usable) + 1;
-    }
-
-    private static String laneAisleCode(LifoParams lp, int laneNo, String laneCode) {
-        // LIFO 分块由 lane_code 表达，不再把 lane_code 写成真实 aisle_code
-        if ("LANE".equals(lp.aisleMode)) return null;
-        if ("FIXED".equals(lp.aisleMode)) return lp.aisleCode;
-        return null;
-    }
-
-    private static boolean isLaneReversed(LifoParams lp, int laneNo) {
-        if ("REVERSE_ALL".equals(lp.directionMode)) return true;
-        if ("ALTERNATE".equals(lp.directionMode)) {
-            return (laneNo - lp.laneMin) % 2 == 1;
-        }
-        return false;
-    }
-
-    private Set<String> existingStackDepthKeys() {
-        Set<String> keys = new HashSet<>();
-        for (Position p : positionService.getAllPositions().values()) {
-            if (p.getStackCode() != null && p.getDepthIndex() != null) {
-                int layerNo = p.getLayerNo() == null ? 1 : p.getLayerNo();
-                keys.add(stackDepthKey(p.getStackCode(), p.getDepthIndex(), layerNo));
-            }
-        }
-        return keys;
-    }
-
-    private static String stackDepthKey(String stackCode, int depth, int layerNo) {
-        return stackCode + "#" + depth + "#" + layerNo;
-    }
-
-    private static String joinCode(String separator, String... parts) {
-        List<String> list = new ArrayList<>();
-        for (String p : parts) {
-            if (p != null && !p.isEmpty()) list.add(p);
-        }
-        return String.join(separator == null ? "" : separator, list);
-    }
-
-    private static String buildLifoCode(LifoParams lp, String laneCode, String stackSuffix, int depth, int layerNo) {
-        String depthPart = lp.depthPrefix + pad(depth, lp.depthPad);
-        String layerPart = lp.layerPrefix + pad(layerNo, lp.layerPad);
-        return joinCode(lp.separator,
-                nullIfEmpty(lp.globalPrefix),
-                laneCode,
-                nullIfEmpty(stackSuffix),
-                depthPart,
-                layerPart,
-                nullIfEmpty(lp.globalSuffix));
-    }
-
-    private static String nullIfEmpty(String s) {
-        return s == null || s.isEmpty() ? null : s;
-    }
-
-    private static class LifoParams {
-        boolean valid = true;
-        Map<String, Object> error;
-        String zoneCode = "STORAGE";
-        PositionState state = PositionState.FREE;
-        String globalPrefix = "";
-        String separator = "";
-        String globalSuffix = "";
-        String lanePrefix = "L";
-        int lanePad = 2;
-        int laneMin = 1, laneMax = 1;
-        String stackMode = "SAME_AS_LANE";
-        String stackFixed = "";
-        String stackPrefix = "S";
-        int stackPad = 2;
-        int stackMin = 1, stackMax = 1;
-        String depthPrefix = "D";
-        int depthPad = 2;
-        int depthMin = 1, depthMax = 1;
-        String layerPrefix = "F";
-        int layerPad = 2;
-        int layerMin = 1, layerMax = 1;
-        String aisleMode = "NONE";
-        String aisleCode = null;
-        String directionMode = "SAME";
-        int columnOffset = 0;
-        int columnGapEvery = 0;
-        long count = 0;
-    }
-
-    @SuppressWarnings("unchecked")
-    private LifoParams parseLifoParams(Map<String, Object> body) {
-        LifoParams lp = new LifoParams();
-        lp.zoneCode = str(body.get("zoneType"), "STORAGE");
-        if (!isValidZoneCode(lp.zoneCode)) {
-            lp.valid = false;
-            lp.error = fail("未知区域编码: " + lp.zoneCode);
-            return lp;
-        }
-        lp.state = parseState(str(body.get("state"), "FREE"));
-        if (lp.state == PositionState.LOCKED) {
-            lp.valid = false;
-            lp.error = fail("禁止批量生成锁定状态库位");
-            return lp;
-        }
-        lp.globalPrefix = str(body.get("globalPrefix"), "");
-        lp.separator = str(body.get("separator"), "");
-        lp.globalSuffix = str(body.get("globalSuffix"), "");
-
-        Map<String, Object> lane = map(body.get("lane"));
-        lp.lanePrefix = str(lane.get("prefix"), "L");
-        lp.lanePad = clampPad(intOf(lane.get("pad"), 2));
-        lp.laneMin = intOf(lane.get("min"), 1);
-        lp.laneMax = intOf(lane.get("max"), lp.laneMin);
-
-        Map<String, Object> stack = map(body.get("stack"));
-        lp.stackMode = str(body.get("stackMode"), "SAME_AS_LANE").toUpperCase(Locale.ROOT);
-        if (!lp.stackMode.equals("SAME_AS_LANE")
-                && !lp.stackMode.equals("FIXED_SUFFIX")
-                && !lp.stackMode.equals("RANGE")) {
-            lp.valid = false;
-            lp.error = fail("stackMode 只能是 SAME_AS_LANE / FIXED_SUFFIX / RANGE");
-            return lp;
-        }
-        lp.stackFixed = str(stack.get("fixedCode"), "");
-        lp.stackPrefix = str(stack.get("prefix"), "S");
-        lp.stackPad = clampPad(intOf(stack.get("pad"), 2));
-        lp.stackMin = intOf(stack.get("min"), 1);
-        lp.stackMax = intOf(stack.get("max"), lp.stackMin);
-        if ("FIXED_SUFFIX".equals(lp.stackMode) && lp.stackFixed.isEmpty()) {
-            lp.valid = false;
-            lp.error = fail("固定栈后缀不能为空");
-            return lp;
-        }
-
-        Map<String, Object> depth = map(body.get("depth"));
-        lp.depthPrefix = str(depth.get("prefix"), "D");
-        lp.depthPad = clampPad(intOf(depth.get("pad"), 2));
-        lp.depthMin = intOf(depth.get("min"), 1);
-        lp.depthMax = intOf(depth.get("max"), lp.depthMin);
-
-        Map<String, Object> grid = map(body.get("grid"));
-        lp.layerPrefix = str(grid.get("layerPrefix"), "F");
-        lp.layerPad = clampPad(intOf(grid.get("pad"), 2));
-        // 兼容旧版本只传 grid.layer 的表单
-        int legacyLayer = Math.max(1, intOf(grid.get("layer"), 1));
-        lp.layerMin = intOf(grid.get("min"), legacyLayer);
-        lp.layerMax = intOf(grid.get("max"), lp.layerMin);
-
-        Map<String, Object> display = map(body.get("display"));
-        lp.aisleMode = str(display.get("aisleMode"), "NONE").toUpperCase(Locale.ROOT);
-        if (!lp.aisleMode.equals("NONE") && !lp.aisleMode.equals("LANE") && !lp.aisleMode.equals("FIXED")) {
-            lp.valid = false;
-            lp.error = fail("aisleMode 只能是 NONE / LANE / FIXED");
-            return lp;
-        }
-        String fixedAisle = str(display.get("aisleCode"), "");
-        lp.aisleCode = fixedAisle.isEmpty() ? null : fixedAisle;
-        if ("FIXED".equals(lp.aisleMode) && lp.aisleCode == null) {
-            lp.valid = false;
-            lp.error = fail("固定巷道分组时 aisleCode 不能为空");
-            return lp;
-        }
-        lp.directionMode = str(display.get("directionMode"), "SAME").toUpperCase(Locale.ROOT);
-        if (!lp.directionMode.equals("SAME")
-                && !lp.directionMode.equals("ALTERNATE")
-                && !lp.directionMode.equals("REVERSE_ALL")) {
-            lp.valid = false;
-            lp.error = fail("directionMode 只能是 SAME / ALTERNATE / REVERSE_ALL");
-            return lp;
-        }
-        lp.columnOffset = Math.max(0, Math.min(100, intOf(display.get("columnOffset"), 0)));
-        lp.columnGapEvery = Math.max(0, Math.min(100, intOf(display.get("columnGapEvery"), 0)));
-
-        if (lp.laneMin <= 0 || lp.laneMin > lp.laneMax
-                || lp.depthMin <= 0 || lp.depthMin > lp.depthMax
-                || lp.layerMin <= 0 || lp.layerMin > lp.layerMax
-                || ("RANGE".equals(lp.stackMode) && (lp.stackMin <= 0 || lp.stackMin > lp.stackMax))) {
-            lp.valid = false;
-            lp.error = fail("范围不合法：起始值必须大于 0 且 ≤ 结束值");
-            return lp;
-        }
-
-        long laneCnt = lp.laneMax - lp.laneMin + 1L;
-        long stackCnt = "RANGE".equals(lp.stackMode) ? (lp.stackMax - lp.stackMin + 1L) : 1L;
-        long depthCnt = lp.depthMax - lp.depthMin + 1L;
-        long layerCnt = lp.layerMax - lp.layerMin + 1L;
-        lp.count = laneCnt * stackCnt * depthCnt * layerCnt;
-        if (lp.count > MAX_GENERATE) {
-            lp.valid = false;
-            lp.error = fail("生成数量过大（" + lp.count + "），已超过上限 " + MAX_GENERATE + "，请缩小范围");
-            return lp;
-        }
-        return lp;
     }
 
     @SuppressWarnings("unchecked")
@@ -531,7 +152,7 @@ public class LocationManageService {
         String separator = "";
         String globalSuffix = "";
         GenSegment aisleSeg = new GenSegment();
-        /** 巷道分段未启用时的固定巷道编码；null = 无巷道（地堆区） */
+        /** 巷道分段未启用时的固定巷道编码；null = 无巷道 */
         String aisleCode = null;
         GenSegment rowSeg = new GenSegment();
         GenSegment colSeg = new GenSegment();
@@ -642,25 +263,16 @@ public class LocationManageService {
             return fail("禁止新增锁定状态的库位，请以正常状态创建，再用业务锁冻结");
         }
         String aisleCode = str(body.get("aisleCode"), "").trim();
-        String laneCode = str(body.get("laneCode"), "").trim();
-        String stackCode = str(body.get("stackCode"), "").trim();
-        Integer depthIndex = body.get("depthIndex") == null
-                ? null
-                : intOf(body.get("depthIndex"), 0);
         int row = intOf(body.get("rowNo"), 1);
         int col = intOf(body.get("columnNo"), 1);
         int layer = intOf(body.get("layerNo"), 1);
-        // 未填巷道即为无巷道（地堆区），不再按排号编造 "A01" 之类的假巷道
+        // 未填巷道即为无巷道，不再按排号编造 "A01" 之类的假巷道
         if (aisleCode.isEmpty()) aisleCode = null;
-        if (laneCode.isEmpty()) laneCode = null;
-        if (stackCode.isEmpty()) stackCode = null;
-        if (depthIndex != null && depthIndex <= 0) depthIndex = null;
 
         if (positionService.getPosition(code) != null) {
             return fail("库位编码已存在: " + code);
         }
-        positionService.addPosition(new Position(code, zoneCode, state, aisleCode, row, col, layer,
-                laneCode, stackCode, depthIndex));
+        positionService.addPosition(new Position(code, zoneCode, state, aisleCode, row, col, layer));
 
         if (body.containsKey("palletCode")) {
             String pallet = str(body.get("palletCode"), "").trim();
@@ -696,7 +308,7 @@ public class LocationManageService {
         if (state == PositionState.LOCKED) {
             return fail("禁止人工把库位改为锁定状态，请使用业务锁（质检扣留 / 人工挂起 / 隔离）");
         }
-        // 显式传了 aisleCode 才更新：空串统一归一为 null（清空巷道 = 无巷道/地堆区）。
+        // 显式传了 aisleCode 才更新：空串统一归一为 null（清空巷道 = 无巷道）。
         // 注意不能用 str() 的默认值回退——它对空串会返回 existing，导致"清空巷道"落不了地
         String aisleCode = existing.getAisleCode();
         if (body.containsKey("aisleCode")) {
@@ -707,25 +319,8 @@ public class LocationManageService {
         int row = body.containsKey("rowNo") ? intOf(body.get("rowNo"), existing.getRowNo()) : existing.getRowNo();
         int col = body.containsKey("columnNo") ? intOf(body.get("columnNo"), existing.getColumnNo()) : existing.getColumnNo();
         int layer = body.containsKey("layerNo") ? intOf(body.get("layerNo"), existing.getLayerNo()) : existing.getLayerNo();
-        String laneCode = existing.getLaneCode();
-        if (body.containsKey("laneCode")) {
-            String s = str(body.get("laneCode"), "").trim();
-            laneCode = s.isEmpty() ? null : s;
-        }
-        String stackCode = existing.getStackCode();
-        if (body.containsKey("stackCode")) {
-            String s = str(body.get("stackCode"), "").trim();
-            stackCode = s.isEmpty() ? null : s;
-        }
-        Integer depthIndex = existing.getDepthIndex();
-        if (body.containsKey("depthIndex")) {
-            Object dv = body.get("depthIndex");
-            depthIndex = dv == null ? null : intOf(dv, 0);
-            if (depthIndex != null && depthIndex <= 0) depthIndex = null;
-        }
 
-        Position newPos = new Position(code, zoneCode, state, aisleCode, row, col, layer,
-                laneCode, stackCode, depthIndex);
+        Position newPos = new Position(code, zoneCode, state, aisleCode, row, col, layer);
         positionService.replacePosition(code, newPos);
         // 新 Position 实例不带业务锁，必须从服务重新挂回去，否则一个被质检扣留的库位
         // 只要有人编辑过一次就会"解锁"（数据库里锁还在，内存判定失效）
@@ -882,8 +477,7 @@ public class LocationManageService {
      * 批量导入 CSV 库位数据（新建或更新）。
      * <p>
      * CSV 列顺序（与前端导出一致）：
-     * 库位编码, 区域, 巷道, 排, 列, 层, 状态, 锁定任务, 锁前状态, 托盘码, 通道, 栈, 深度
-     * 后 3 列可选，用于地堆 LIFO 库位。
+     * 库位编码, 区域, 巷道, 排, 列, 层, 状态, 锁定任务, 锁前状态, 托盘码
      */
     public Map<String, Object> importLocations(String csv) {
         if (csv == null || csv.trim().isEmpty()) {
@@ -922,7 +516,7 @@ public class LocationManageService {
             String code = cols[0].trim();
             String zoneText = cols[1].trim();
             String aisle = cols[2].trim();
-            // 巷道列留空 = 无巷道（地堆区）
+            // 巷道列留空 = 无巷道
             if (aisle.isEmpty()) aisle = null;
             int row = parseInt(cols[3], 0);
             int col = parseInt(cols[4], 0);
@@ -970,13 +564,6 @@ public class LocationManageService {
                 continue;
             }
 
-            String laneCode = cols.length > 10 ? cols[10].trim() : "";
-            String stackCode = cols.length > 11 ? cols[11].trim() : "";
-            Integer depthIndex = cols.length > 12 ? parseInt(cols[12], 0) : null;
-            if (laneCode.isEmpty()) laneCode = null;
-            if (stackCode.isEmpty()) stackCode = null;
-            if (depthIndex != null && depthIndex <= 0) depthIndex = null;
-
             Position existing = positionService.getPosition(code);
             if (existing != null) {
                 if (existing.getState() == PositionState.LOCKED) {
@@ -985,16 +572,14 @@ public class LocationManageService {
                 }
                 // 更新
                 positionService.replacePosition(code,
-                        new Position(code, zoneCode, state, aisle, row, col, layer,
-                                laneCode, stackCode, depthIndex));
+                        new Position(code, zoneCode, state, aisle, row, col, layer));
                 if (!trayCode.isEmpty()) {
                     positionService.setPalletCode(code, trayCode);
                 }
             } else {
                 // 新建
                 positionService.addPosition(
-                        new Position(code, zoneCode, state, aisle, row, col, layer,
-                                laneCode, stackCode, depthIndex));
+                        new Position(code, zoneCode, state, aisle, row, col, layer));
                 if (!trayCode.isEmpty()) {
                     positionService.setPalletCode(code, trayCode);
                 }

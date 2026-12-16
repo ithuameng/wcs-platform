@@ -19,7 +19,7 @@ import java.util.UUID;
  * <p>路径前缀 /api/ops/task，与 /api/wms（WMS 对接）隔离。
  * 所有通过此接口创建的任务 source 固定为 SYSTEM，不会回调 WMS。</p>
  *
- * <p>本类只做 HTTP/JSON 适配与异常降级；任务类型分发、方向校验、LIFO 路由等规则
+ * <p>本类只做 HTTP/JSON 适配与异常降级；任务类型分发、方向校验等规则
  * 已下沉至 {@link OpsTaskRouter}。</p>
  */
 @RestController

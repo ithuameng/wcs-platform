@@ -1,7 +1,6 @@
 package com.warehouse.wcs.service.orchestration;
 
 import com.warehouse.wcs.model.PositionState;
-import com.warehouse.wcs.model.StrategyDecisionTrace;
 import com.warehouse.wcs.model.ZoneType;
 import com.warehouse.wcs.spi.PositionPort;
 
@@ -21,7 +20,7 @@ public class OrchestrationContext {
     private final PositionPort positionService;
     private final String taskNo;
 
-    /** WMS 下发的源位编码（已预锁），入库时为 INBOUND_BUFFER/OUTBOUND_BUFFER，出库时为 STORAGE，补空架时为 DOCK */
+    /** WMS 下发的源位编码（已预锁），入库时为 INBOUND_BUFFER/OUTBOUND_BUFFER，出库时为 STORAGE */
     private final String sourceCode;
     /** 源位预锁期望状态 */
     private final PositionState sourceExpectState;
@@ -34,13 +33,13 @@ public class OrchestrationContext {
     /** 目标位区域类型（用于按实际流向判断入库/出库，兼容任意自定义方向码） */
     private final ZoneType targetZoneType;
 
-    /** 任务方向：INBOUND / OUTBOUND / REPLENISH / MOVE */
+    /** 任务方向：INBOUND / OUTBOUND / MOVE */
     private final String taskDirection;
 
     /** 任务类型标签（如 "入库" / "余料回库" / "出库"），由 TaskOrchestrator 根据配置决定 */
     private final String taskTypeLabel;
 
-    /** WMS 下发的目标位编码（已预锁），入库时为 STORAGE，出库时为 OUTBOUND_BUFFER，补空架时为 INBOUND_BUFFER */
+    /** WMS 下发的目标位编码（已预锁），入库时为 STORAGE，出库时为 OUTBOUND_BUFFER */
     private final String targetCode;
     /** 目标位预锁期望状态 */
     private final PositionState targetExpectState;
@@ -69,16 +68,10 @@ public class OrchestrationContext {
     private PositionState sourceAfterState;
 
     /**
-     * 目标位作业后状态（流向规则配置，如入库存储位 = HAS_RACK_GOODS、补空架目标 = HAS_RACK）。
+     * 目标位作业后状态（流向规则配置，如入库存储位 = HAS_RACK_GOODS ）。
      * 供图策略用 {@code $targetAfter} 引用；null 表示不改变。
      */
     private PositionState targetAfterState;
-
-    /**
-     * 当前策略的决策追踪记录。
-     * 由 TaskOrchestrator 在每次策略尝试前设置，策略在 build() 期间写入候选位和决策依据。
-     */
-    private StrategyDecisionTrace currentStrategyTrace;
 
     public OrchestrationContext(PositionPort positionService,
                                 String taskNo,
@@ -241,51 +234,4 @@ public class OrchestrationContext {
         return !failureReasons.isEmpty();
     }
 
-    // ==================== 策略决策追踪 ====================
-
-    /**
-     * 初始化当前策略的追踪记录（由 TaskOrchestrator 在策略尝试前调用）
-     */
-    public void initStrategyTrace(int index, String strategyName) {
-        this.currentStrategyTrace = new StrategyDecisionTrace(index, strategyName);
-    }
-
-    /**
-     * 获取当前策略的追踪记录（策略 build() 期间读写）
-     */
-    public StrategyDecisionTrace getCurrentStrategyTrace() {
-        return currentStrategyTrace;
-    }
-
-    /**
-     * 添加候选位置到当前策略追踪
-     */
-    public void traceCandidate(StrategyDecisionTrace.CandidatePosition candidate) {
-        if (currentStrategyTrace != null) {
-            currentStrategyTrace.addCandidate(candidate);
-        }
-    }
-
-    /**
-     * 标记策略成功并记录步骤摘要
-     */
-    public void traceSuccess(List<StrategyDecisionTrace.StepSummary> steps) {
-        if (currentStrategyTrace != null) {
-            currentStrategyTrace.setSuccess(true);
-            if (steps != null) {
-                currentStrategyTrace.setSteps(steps);
-            }
-        }
-    }
-
-    /**
-     * 标记策略失败并记录原因
-     */
-    public void traceFailure(String reason, String detail) {
-        if (currentStrategyTrace != null) {
-            currentStrategyTrace.setSuccess(false);
-            currentStrategyTrace.setFailureReason(reason);
-            currentStrategyTrace.setFailureDetail(detail);
-        }
-    }
 }

@@ -65,7 +65,7 @@ public class TaskStepEntity extends BaseEntity {
     /** 搬运的托盘码（取货完成时从 FROM 位提取暂存，最终完成时转移到 TO 位） */
     private String palletCode;
 
-    /** 仓储位所在巷道（入库=目标存储位，出库=源存储位，补空架=null） */
+    /** 仓储位所在巷道（入库=目标存储位，出库=源存储位） */
     private String storageAisleCode;
 
     /** 指派 AGV 编号，如 LATENT-01 */
@@ -85,15 +85,6 @@ public class TaskStepEntity extends BaseEntity {
 
     /** 分支序号（0 起）；仅并行组内有效 */
     private Integer branchNo;
-
-    /** 任务链编号；LIFO 倒库链使用 */
-    private String chainNo;
-
-    /** 链内步骤序号；LIFO 倒库链使用 */
-    private Integer seqNo;
-
-    /** 步骤业务角色：REHANDLE_OUT / TARGET_MOVE / REHANDLE_BACK / INBOUND / MOVE */
-    private String stepRole;
 
     // ========== Getter / Setter ==========
 
@@ -174,13 +165,4 @@ public class TaskStepEntity extends BaseEntity {
 
     public Integer getBranchNo() { return branchNo; }
     public void setBranchNo(Integer branchNo) { this.branchNo = branchNo; }
-
-    public String getChainNo() { return chainNo; }
-    public void setChainNo(String chainNo) { this.chainNo = chainNo; }
-
-    public Integer getSeqNo() { return seqNo; }
-    public void setSeqNo(Integer seqNo) { this.seqNo = seqNo; }
-
-    public String getStepRole() { return stepRole; }
-    public void setStepRole(String stepRole) { this.stepRole = stepRole; }
 }

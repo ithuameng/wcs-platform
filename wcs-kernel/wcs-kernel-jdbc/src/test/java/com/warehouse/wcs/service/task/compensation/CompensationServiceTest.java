@@ -315,9 +315,9 @@ class CompensationServiceTest {
 
         service.complete(comp, origin);
 
-        verify(positionService).updateState(ABNORMAL, PositionState.HAS_RACK_GOODS, false);
+        verify(positionService).updateState(ABNORMAL, PositionState.HAS_RACK_GOODS);
         verify(positionService).setPalletCode(ABNORMAL, PALLET);
-        verify(positionService).unlockPosition(ABNORMAL, PositionState.HAS_RACK_GOODS, TASK_NO, false);
+        verify(positionService).unlockPosition(ABNORMAL, PositionState.HAS_RACK_GOODS, TASK_NO);
         verify(taskPlanStore).onStepCompensated(origin);
         assertThat(origin.getStatus()).isEqualTo(StepStatus.COMPENSATED);
         assertThat(origin.getFailReason()).contains("已补偿至 " + ABNORMAL);
@@ -335,8 +335,8 @@ class CompensationServiceTest {
 
         service.complete(comp, origin);
 
-        verify(positionService).updateState(ABNORMAL, PositionState.HAS_RACK_GOODS, false);
-        verify(positionService, never()).unlockPosition(anyString(), any(), anyString(), anyBoolean());
+        verify(positionService).updateState(ABNORMAL, PositionState.HAS_RACK_GOODS);
+        verify(positionService, never()).unlockPosition(anyString(), any(), anyString());
         assertThat(origin.getStatus()).isEqualTo(StepStatus.COMPENSATED);
     }
 

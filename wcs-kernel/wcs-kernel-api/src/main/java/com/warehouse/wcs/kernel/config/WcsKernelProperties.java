@@ -32,9 +32,6 @@ public class WcsKernelProperties {
     /** 蓄单池（{@code wcs.order-pool.*}） */
     private OrderPool orderPool = new OrderPool();
 
-    /** 无主锁巡检（{@code wcs.unowned-lock-check.*}） */
-    private UnownedLockCheck unownedLockCheck = new UnownedLockCheck();
-
     /** 步骤超时看门狗（{@code wcs.watchdog.*}） */
     private Watchdog watchdog = new Watchdog();
 
@@ -46,18 +43,6 @@ public class WcsKernelProperties {
 
     /** 车辆锁粒度（{@code wcs.vehicle-lock.*}） */
     private VehicleLock vehicleLock = new VehicleLock();
-
-    /**
-     * 自动补空架阈值（{@code wcs.replenish-threshold}）。
-     * <p>历史扁平键名，保持兼容；场景配置激活后由数据库场景值覆盖。
-     */
-    private int replenishThreshold = 2;
-
-    /** 自动补空架扫描间隔秒（{@code wcs.replenish-interval-sec}） */
-    private int replenishIntervalSec = 30;
-
-    /** 启动后是否自动开启补空架（{@code wcs.replenish-auto-start}） */
-    private boolean replenishAutoStart = false;
 
     /** 步骤自动重试策略。 */
     @Getter
@@ -126,30 +111,6 @@ public class WcsKernelProperties {
 
         /** 最大活跃通道数。 */
         private int maxActiveChannels = 3;
-    }
-
-    /** 无主锁巡检。 */
-    @Getter
-    @Setter
-    public static class UnownedLockCheck {
-
-        /** 是否启用巡检。 */
-        private boolean enabled = true;
-
-        /** 巡检间隔（秒）。 */
-        private int intervalSec = 60;
-
-        /** 是否自动恢复无主锁。默认关闭，观察判定准确后再开。 */
-        private boolean autoRecover = false;
-
-        /** 仅在库位被阻塞时才恢复。 */
-        private boolean recoverOnlyWhenBlocked = true;
-
-        /** 判定窗口（分钟）：锁超过该时长仍无主才认为异常。 */
-        private int blockWindowMin = 10;
-
-        /** 连续确认轮次，避免瞬时抖动误恢复。 */
-        private int confirmCycles = 2;
     }
 
     /** 步骤超时看门狗。 */

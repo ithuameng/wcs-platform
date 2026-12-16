@@ -5,7 +5,6 @@ import com.warehouse.wcs.kernel.config.WcsKernelProperties;
 import com.warehouse.wcs.model.PositionState;
 import com.warehouse.wcs.model.StepKind;
 import com.warehouse.wcs.model.StepType;
-import com.warehouse.wcs.model.StrategyDecisionTrace;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.service.orchestration.OrchestrationContext;
 import com.warehouse.wcs.service.orchestration.OrchestrationStrategy;
@@ -100,7 +99,7 @@ public class SignalLinkedOutboundStrategy implements OrchestrationStrategy {
 
     @Override
     public TaskPlan build(OrchestrationContext ctx) {
-        // 策略仅支持出库方向：入库/补空架场景直接让位给策略链上的下一个策略
+        // 策略仅支持出库方向：入库场景直接让位给策略链上的下一个策略
         if (!ctx.isOutboundFlow()) {
             ctx.addFailureReason("SignalLinkedOutbound",
                     "仅支持出库方向（当前方向=" + ctx.getTaskDirection() + "）");
@@ -112,7 +111,6 @@ public class SignalLinkedOutboundStrategy implements OrchestrationStrategy {
         String storageCode = ctx.getSourceCode();
         String outboundCode = ctx.getTargetCode();
         String storageAisle = ctx.getStorageAisleCode();
-        StrategyDecisionTrace trace = ctx.getCurrentStrategyTrace();
 
         log.info("[信号联动出库] {} → {} (搬运→等信号→写放行，3 步)", storageCode, outboundCode);
 
@@ -165,21 +163,6 @@ public class SignalLinkedOutboundStrategy implements OrchestrationStrategy {
                 outboundCode, outboundCode,
                 null, null, null, null,
                 null, null, null, null));
-
-        // ---------- 追踪 ----------
-        if (trace != null) {
-            trace.setSearchScope("信号联动出库（源=" + storageCode + ", 出库口=" + outboundCode
-                    + ", PLC=" + plcDevice + "）");
-            List<StrategyDecisionTrace.StepSummary> steps = new ArrayList<>();
-            steps.add(new StrategyDecisionTrace.StepSummary(1, "CARRY", storageCode, outboundCode,
-                    StepBuilder.stateLabel(sourceExpect) + "→FREE",
-                    StepBuilder.stateLabel(targetExpect) + "→HAS_RACK_GOODS"));
-            steps.add(new StrategyDecisionTrace.StepSummary(2, "SIGNAL_WAIT", outboundCode, outboundCode,
-                    waitTag + "=" + waitExpect, waitTimeout));
-            steps.add(new StrategyDecisionTrace.StepSummary(3, "SIGNAL_WRITE", outboundCode, outboundCode,
-                    writeTag + "=" + writeValue, "pulse=" + writePulseMs + "ms"));
-            ctx.traceSuccess(steps);
-        }
 
         return plan;
     }

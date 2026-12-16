@@ -20,9 +20,9 @@ import java.util.List;
  *
  * 区域类型（ZoneType）：
  *   INBOUND_BUFFER   - 入库缓存区（入库货物来源/空架落点/腾位目标）
- *   OUTBOUND_BUFFER  - 出库缓存区（出库货物落点/空架来源/补空架来源）
+ *   OUTBOUND_BUFFER  - 出库缓存区（出库货物落点/空架来源）
  *   DOCK             - 接驳位（潜伏AGV ↔ 接驳位 ↔ 搬运AGV）
- *   STORAGE          - 存储区（搬运AGV ↔ 存储区），HAS_RACK 默认禁止（LIFO 链显式放行）
+ *   STORAGE          - 存储区（搬运AGV ↔ 存储区），HAS_RACK 默认禁止
  *
  * preLockState 记录锁前状态，供人工强制完成/取消任务时回滚到原始状态。
  */
@@ -41,12 +41,6 @@ public class Position {
     private final Integer rowNo;          // 排号（沿巷道纵深序号，1-based；缓存区等无排概念的为 null）
     private final Integer columnNo;       // 列号（1=左侧, 2=右侧；缓存区等为 null）
     private final Integer layerNo;        // 层号（1=底层, 2=高层；缓存区等为 null）
-    /** 物理通道/列号（地堆 LIFO 场景使用） */
-    private volatile String laneCode;
-    /** LIFO栈编码；缺省可等于 laneCode */
-    private volatile String stackCode;
-    /** 栈内深度：1=最里，数字越大越外 */
-    private volatile Integer depthIndex;
     // state / lockedByTask 声明为 volatile：巡检线程会并发读取这两个字段，
     // 普通字段不保证跨线程可见，可能导致巡检读到过期的状态快照。
     private volatile PositionState state; // 当前状态
@@ -97,9 +91,6 @@ public class Position {
         this.rowNo = rowNo;
         this.columnNo = columnNo;
         this.layerNo = layerNo;
-        this.laneCode = null;
-        this.stackCode = null;
-        this.depthIndex = null;
         this.lockedByTask = null;
         this.preLockState = null;
     }
@@ -118,21 +109,8 @@ public class Position {
         this.rowNo = rowNo;
         this.columnNo = columnNo;
         this.layerNo = layerNo;
-        this.laneCode = null;
-        this.stackCode = null;
-        this.depthIndex = null;
         this.lockedByTask = null;
         this.preLockState = null;
-    }
-
-    /** 创建地堆 LIFO 库位（带 lane/stack/depth） */
-    public Position(String positionCode, String zoneCode, PositionState state,
-                    String aisleCode, Integer rowNo, Integer columnNo, Integer layerNo,
-                    String laneCode, String stackCode, Integer depthIndex) {
-        this(positionCode, zoneCode, state, aisleCode, rowNo, columnNo, layerNo);
-        this.laneCode = laneCode;
-        this.stackCode = stackCode;
-        this.depthIndex = depthIndex;
     }
 
     // ==================== 区域-状态合法性判定 ====================
@@ -153,7 +131,7 @@ public class Position {
     /**
      * 是否可对「区域-状态合法性」做出判定：有配置或有枚举。
      * <p>用于区分「明确不允许」与「无法判定（自定义库区）」的调用点，
-     * 例如无主锁恢复、强制解锁兜底。</p>
+     * 例如锁状态恢复、强制解锁兜底。</p>
      */
     public boolean isZoneCheckable() {
         return zoneConfig != null || zoneType != null;
@@ -166,22 +144,15 @@ public class Position {
      * {@code false}，采取保守拒绝口径。写入闸门请走 {@link #updateState} 等，
      * 其无法判定时放行以保持既有自定义库区行为。</p>
      *
-     * @param state               待判定状态
-     * @param allowLifoStorageRack LIFO 倒库链显式放行存储区的 HAS_RACK
+     * @param state 待判定状态
      */
-    public boolean isStateAllowed(PositionState state, boolean allowLifoStorageRack) {
+    public boolean isStateAllowed(PositionState state) {
         if (state == null) return false;
         ZoneTypeConfig cfg = this.zoneConfig;
         if (cfg != null) {
-            if (cfg.isValidState(state)) return true;
-            return allowLifoStorageRack && cfg.isStorage() && state == PositionState.HAS_RACK;
+            return cfg.isValidState(state);
         }
-        return PositionState.isValidForZone(state, zoneType, allowLifoStorageRack);
-    }
-
-    /** 区域-状态合法性判定（默认口径，不放行 LIFO 豁免） */
-    public boolean isStateAllowed(PositionState state) {
-        return isStateAllowed(state, false);
+        return PositionState.isValidForZone(state, zoneType);
     }
 
     /**
@@ -189,15 +160,14 @@ public class Position {
      * <p>与 {@link #isStateAllowed} 的差别仅在「无法判定」分支：这里放行，
      * 保持既有写入行为不变，避免自定义库区库位变成"只读"。</p>
      */
-    private boolean stateGate(PositionState state, boolean allowLifoStorageRack) {
+    private boolean stateGate(PositionState state) {
         if (state == null) return false;
         ZoneTypeConfig cfg = this.zoneConfig;
         if (cfg != null) {
-            if (cfg.isValidState(state)) return true;
-            return allowLifoStorageRack && cfg.isStorage() && state == PositionState.HAS_RACK;
+            return cfg.isValidState(state);
         }
         if (zoneType != null) {
-            return PositionState.isValidForZone(state, zoneType, allowLifoStorageRack);
+            return PositionState.isValidForZone(state, zoneType);
         }
         return true;
     }
@@ -254,19 +224,11 @@ public class Position {
      * @return true=释放成功, false=token 不匹配或状态非法
      */
     public synchronized boolean unlockAndSetState(PositionState newState, String expectedTaskId) {
-        return unlockAndSetState(newState, expectedTaskId, false);
-    }
-
-    /**
-     * 释放锁并设置新状态；LIFO 链可显式允许 STORAGE 区出现 HAS_RACK。
-     */
-    public synchronized boolean unlockAndSetState(PositionState newState, String expectedTaskId,
-                                                   boolean allowLifoStorageRack) {
         if (newState == null) {
             logWarn("解锁失败: newState 不能为 null");
             return false;
         }
-        if (!stateGate(newState, allowLifoStorageRack)) {
+        if (!stateGate(newState)) {
             logWarn("解锁失败: {} 区域不允许状态 {}", zoneCode, newState.getDesc());
             return false;
         }
@@ -293,12 +255,6 @@ public class Position {
      * @return true=更新成功, false=状态非法或 token 不匹配
      */
     public synchronized boolean updatePreLockState(PositionState newPreLockState, String expectedTaskId) {
-        return updatePreLockState(newPreLockState, expectedTaskId, false);
-    }
-
-    /** 更新锁前状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。 */
-    public synchronized boolean updatePreLockState(PositionState newPreLockState, String expectedTaskId,
-                                                    boolean allowLifoStorageRack) {
         if (this.state != PositionState.LOCKED) {
             logWarn("updatePreLockState失败: 当前状态不是LOCKED (state={})", state.getDesc());
             return false;
@@ -311,7 +267,7 @@ public class Position {
             logWarn("updatePreLockState失败: newPreLockState 不能为 null");
             return false;
         }
-        if (!stateGate(newPreLockState, allowLifoStorageRack)) {
+        if (!stateGate(newPreLockState)) {
             logWarn("updatePreLockState失败: {} 区域不允许状态 {}",
                     zoneCode, newPreLockState.getDesc());
             return false;
@@ -329,20 +285,11 @@ public class Position {
      * 增加 zone-state 合法性校验。
      */
     public synchronized boolean updateState(PositionState newState) {
-        return updateState(newState, false);
-    }
-
-    /**
-     * 直接更新状态；LIFO 链可显式允许 STORAGE 区的 HAS_RACK。
-     *
-     * @return true=状态已更新；false=newState 为 null 或被区域闸门拒绝（原状态保持不变）
-     */
-    public synchronized boolean updateState(PositionState newState, boolean allowLifoStorageRack) {
         if (newState == null) {
             logWarn("更新状态失败: newState 不能为 null，保持原状态 {}", state.getDesc());
             return false;
         }
-        if (!stateGate(newState, allowLifoStorageRack)) {
+        if (!stateGate(newState)) {
             logWarn("更新状态失败: {} 区域不允许状态 {}，保持原状态 {}",
                     zoneCode, newState.getDesc(), state.getDesc());
             return false;
@@ -353,29 +300,6 @@ public class Position {
         this.preLockState = null;
         this.state = newState;
         return true;
-    }
-
-    // ---------- 无主锁判定 ----------
-
-    /**
-     * 原子判定是否为「无主锁」：状态为 LOCKED，但没有任何任务持有它（lockedByTask = null）。
-     *
-     * <p><b>必须在 synchronized 内同时读取 state 与 lockedByTask。</b>
-     * {@link #casLock} 是先写 state=LOCKED 再写 lockedByTask，
-     * 若外部线程分别调用 getState() / getLockedByTask() 读取，
-     * 可能读到「state 已是 LOCKED、lockedByTask 仍是 null」的撕裂中间态，
-     * 从而把一次正常的锁定误判成无主锁。本方法可杜绝该误判。
-     *
-     * <p>正常业务路径下 LOCKED 必然伴随 lockedByTask（casLock / restoreLock 都会写 token），
-     * 因此 LOCKED + lockedByTask=null 属于数据不自洽的异常态：
-     * 任何任务的 casLock 都拿不到它（状态不是期望值、token 也不匹配），
-     * 任务回滚也清不掉它（回滚要求 taskNo.equals(lockedByTask)），
-     * 只能由巡检恢复或人工强制解锁。
-     *
-     * @return true=无主锁（LOCKED 且无持有任务）
-     */
-    public synchronized boolean isUnownedLock() {
-        return this.state == PositionState.LOCKED && this.lockedByTask == null;
     }
 
     // ---------- 业务锁（P4-3） ----------
@@ -444,12 +368,6 @@ public class Position {
     public Integer getRowNo() { return rowNo; }
     public Integer getColumnNo() { return columnNo; }
     public Integer getLayerNo() { return layerNo; }
-    public String getLaneCode() { return laneCode; }
-    public void setLaneCode(String laneCode) { this.laneCode = laneCode; }
-    public String getStackCode() { return stackCode; }
-    public void setStackCode(String stackCode) { this.stackCode = stackCode; }
-    public Integer getDepthIndex() { return depthIndex; }
-    public void setDepthIndex(Integer depthIndex) { this.depthIndex = depthIndex; }
     public String getLockedByTask() { return lockedByTask; }
     public long getLockedAt() { return lockedAt; }
     /** 获取锁前状态（供人工强制完成/取消时回滚使用） */

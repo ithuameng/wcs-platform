@@ -608,13 +608,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         return Boolean.TRUE.equals(fromReleasedSteps.get(step.getStepId())) || step.isPickupCompleted();
     }
 
-    /** chainNo 是 LIFO 链的唯一标识；只有这些步骤的 STORAGE 空架状态写入才被放行。 */
-    private static boolean isLifoStep(TaskStep step) {
-        return step != null && step.getChainNo() != null;
-    }
-
     private void onPickupCompleted(TaskStep step) {
-        boolean allowLifoStorageRack = isLifoStep(step);
         if (isPickupDone(step)) {
             fromReleasedSteps.put(step.getStepId(), true); // 补齐内存标记
             log.warn("取货已完成，跳过重复取货完成（不改写 FROM 位）: {}", step.getStepId());
@@ -640,14 +634,14 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 if (isPositionNeededByLaterSteps(step, step.getFromPosition())) {
                     positionService.updatePreLockState(
                             step.getFromPosition(), step.getAfterFromState(),
-                            step.getTaskNo(), allowLifoStorageRack);
+                            step.getTaskNo());
                     log.info("取货完成 FROM位 {} 被后续步骤复用，保留任务锁 (preLockState→{})",
                             step.getFromPosition(), step.getAfterFromState().getDesc());
                 } else {
                     String lockToken = step.lockToken(step.getFromPosition());
                     boolean ok = positionService.unlockPosition(
                             step.getFromPosition(), step.getAfterFromState(),
-                            lockToken, allowLifoStorageRack);
+                            lockToken);
                     if (!ok) {
                         log.error("取货完成 FROM位解锁失败: {}", step.getFromPosition());
                     }
@@ -655,7 +649,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 }
             } else {
                 positionService.updateState(step.getFromPosition(),
-                        step.getAfterFromState(), allowLifoStorageRack);
+                        step.getAfterFromState());
                 log.info("FROM位 {} → {} (取货完成)", step.getFromPosition(), step.getAfterFromState().getDesc());
             }
         }
@@ -684,7 +678,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
 
     private void onAgvCompleted(TaskStep step) {
         log.info("AGV回调处理: {} 完成", step.getStepId());
-        boolean allowLifoStorageRack = isLifoStep(step);
 
         // 取货已完成（含失败/重启后持久化标记）→ FROM 位已在取货环节处理过，此处不得再动
         boolean fromAlreadyReleased = isPickupDone(step);
@@ -700,7 +693,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 if (isPositionNeededByLaterSteps(step, step.getFromPosition())) {
                     fromOk = positionService.updatePreLockState(
                             step.getFromPosition(), step.getAfterFromState(),
-                            step.getTaskNo(), allowLifoStorageRack);
+                            step.getTaskNo());
                     if (!fromOk) {
                         log.error("FROM位保留锁失败（preLockState更新失败）: {}", step.getFromPosition());
                     } else {
@@ -711,7 +704,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                     String lockToken = step.lockToken(step.getFromPosition());
                     fromOk = positionService.unlockPosition(
                             step.getFromPosition(), step.getAfterFromState(),
-                            lockToken, allowLifoStorageRack);
+                            lockToken);
                     if (!fromOk) {
                         log.error("FROM位解锁失败（可能已被其他任务占用）: {}", step.getFromPosition());
                     }
@@ -719,7 +712,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 }
             } else {
                 positionService.updateState(step.getFromPosition(),
-                        step.getAfterFromState(), allowLifoStorageRack);
+                        step.getAfterFromState());
                 log.info("FROM位 {} → {}", step.getFromPosition(), step.getAfterFromState().getDesc());
             }
         } else if (fromAlreadyReleased) {
@@ -732,7 +725,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                 if (isPositionNeededByLaterSteps(step, step.getToPosition())) {
                     toOk = positionService.updatePreLockState(
                             step.getToPosition(), step.getAfterToState(),
-                            step.getTaskNo(), allowLifoStorageRack);
+                            step.getTaskNo());
                     if (!toOk) {
                         log.error("TO位保留锁失败（preLockState更新失败）: {}", step.getToPosition());
                     } else {
@@ -743,14 +736,14 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                     String lockToken = step.lockToken(step.getToPosition());
                     toOk = positionService.unlockPosition(
                             step.getToPosition(), step.getAfterToState(),
-                            lockToken, allowLifoStorageRack);
+                            lockToken);
                     if (!toOk) {
                         log.error("TO位解锁失败（可能已被其他任务占用）: {}", step.getToPosition());
                     }
                 }
             } else {
                 positionService.updateState(step.getToPosition(),
-                        step.getAfterToState(), allowLifoStorageRack);
+                        step.getAfterToState());
             }
             log.info("TO位 {} → {}", step.getToPosition(), step.getAfterToState().getDesc());
         }
@@ -1132,7 +1125,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                     continue;
                 }
                 if (positionService.unlockPosition(s.getFromPosition(), s.getAfterFromState(),
-                        taskNo, isLifoStep(s))) {
+                        taskNo)) {
                     log.info("[任务完成补偿] 已释放失败补偿锁: taskNo={}, 位置={} → {}",
                             taskNo, s.getFromPosition(), s.getAfterFromState().getDesc());
                 }
@@ -1178,8 +1171,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             }
             PositionState restore = pos.getPreLockState() != null
                     ? pos.getPreLockState() : PositionState.FREE;
-            if (positionService.unlockPosition(to, restore, originStep.getTaskNo(),
-                    isLifoStep(originStep))) {
+            if (positionService.unlockPosition(to, restore, originStep.getTaskNo())) {
                 log.info("[补偿] 已撤销目标位预占: {} → {}", to, restore.getDesc());
             }
         } catch (Exception e) {
@@ -1259,8 +1251,6 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
         if (toPos == null) {
             return "目标库位不存在: " + step.getToPosition();
         }
-        boolean allowLifoStorageRack = isLifoStep(step);
-
         // 目标位已有货：说明货确实到位（或已被占用），只做状态收口，不重复记账覆盖
         boolean alreadyLoaded = toPos.getState() == PositionState.HAS_RACK_GOODS;
         if (!alreadyLoaded) {
@@ -1271,9 +1261,9 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
             }
             boolean released = positionService.unlockPosition(
                     step.getToPosition(), after,
-                    step.lockToken(step.getToPosition()), allowLifoStorageRack);
+                    step.lockToken(step.getToPosition()));
             if (!released) {
-                positionService.updateState(step.getToPosition(), after, allowLifoStorageRack);
+                positionService.updateState(step.getToPosition(), after);
             }
             log.info("TO位 {} → {}（就地落位记账）", step.getToPosition(), after.getDesc());
         }
@@ -1293,7 +1283,7 @@ public class StepExecutor implements AgvTaskQueue.StepExecutorCallback, StepComp
                     PositionState fromState = step.getAfterFromState() != null
                             ? step.getAfterFromState() : PositionState.FREE;
                     positionService.unlockPosition(step.getFromPosition(), fromState,
-                            step.lockToken(step.getFromPosition()), allowLifoStorageRack);
+                            step.lockToken(step.getFromPosition()));
                     log.info("FROM位 {} → {}（就地落位释放待核对锁）",
                             step.getFromPosition(), fromState.getDesc());
                 }

@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * WMS 任务服务（宿主兼容薄壳）。
  *
- * <p>方向自动判定与 LIFO 路由已下沉 {@link TaskEntryService}，业务编排/取消/腾位逻辑在
+ * <p>方向自动判定已下沉 {@link TaskEntryService}，业务编排/取消/腾位逻辑在
  * {@link TaskCommandService}；本类仅保留方法签名委托，保证 Controller 调用方零改动。</p>
  */
 @Service
@@ -193,37 +193,6 @@ public class WmsTaskService {
                                                    String taskType) {
         return taskCommandService.processMultiSegment(taskNo, segments, defaultVehicleClass,
                 defaultRobotId, taskType, TaskSource.SYSTEM);
-    }
-
-    // ================= LIFO 倒库链任务（P2） =================
-
-    /**
-     * LIFO 倒库链任务：WMS 只传最终动作，WCS 自动拆解倒库链（遮挡支架倒出 → 目标搬运 → 回迁）。
-     *
-     * @param directionCode LIFO_OUTBOUND / LIFO_MOVE / LIFO_INBOUND
-     * @param fromCode      源位置（出库=目标库位，移库=源库位，入库=来源位）
-     * @param toCode        出库=发货位/目标位；移库/入库=目标栈编码
-     */
-    public Map<String, Object> processLifoTask(String directionCode, String taskNo,
-                                               String fromCode, String toCode) {
-        return processLifoTask(directionCode, taskNo, fromCode, toCode, TaskSource.WMS);
-    }
-
-    public Map<String, Object> processLifoTask(String directionCode, String taskNo,
-                                               String fromCode, String toCode, TaskSource source) {
-        return taskCommandService.processLifoChain(directionCode, taskNo, fromCode, toCode, source);
-    }
-
-    /**
-     * 批量 LIFO 建单：同源栈多个源位合并为一条任务链（WCS 自动一轮解阻）。
-     *
-     * @param directionCode LIFO_OUTBOUND / LIFO_INBOUND
-     * @param fromCodes     同源栈源位列表（内部码）
-     * @param toCodes       目标（出库取首个共用；入库长度 1 广播或与 fromCodes 一一对应）
-     */
-    public Map<String, Object> processLifoBatch(String directionCode, String taskNo,
-                                                java.util.List<String> fromCodes, java.util.List<String> toCodes) {
-        return taskCommandService.processLifoChainBatch(directionCode, taskNo, fromCodes, toCodes, TaskSource.WMS);
     }
 
     // ================= 任务取消 =================

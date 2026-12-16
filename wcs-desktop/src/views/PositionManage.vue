@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from "vue";
+import { ref, reactive, computed, watch, onMounted } from "vue";
 import {
   getPositions,
   createLocation,
@@ -35,11 +35,6 @@ import Pagination from "@/components/Pagination.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import FilterBar from "@/components/FilterBar.vue";
 import SearchInput from "@/components/SearchInput.vue";
-import { ChevronDown } from "lucide-vue-next";
-import LifoGenerateDrawer from "@/components/LifoGenerateDrawer.vue";
-import LocationVersionDrawer from "@/components/LocationVersionDrawer.vue";
-import { getLocationVersions, switchLocationVersion } from "@/api/ops";
-import type { LocationVersionListResponse } from "@/types";
 import { toast as toastGlobal } from "@/composables/useToast";
 import { useConfirm, confirm } from "@/composables/useConfirm";
 import { useClientPaging, PAGE_SIZE_ALL } from "@/composables/useClientPaging";
@@ -54,9 +49,6 @@ const keyword = ref("");
 const filterRow = ref("");
 const filterCol = ref("");
 const filterLayer = ref("");
-const filterLane = ref("");
-const filterStack = ref("");
-const filterDepth = ref("");
 
 // ============ 数据 ============
 const loading = ref(false);
@@ -98,9 +90,6 @@ const filtered = computed(() => {
   const row = String(filterRow.value ?? "").trim();
   const col = String(filterCol.value ?? "").trim();
   const layer = String(filterLayer.value ?? "").trim();
-  const lane = String(filterLane.value ?? "").trim().toLowerCase();
-  const stack = String(filterStack.value ?? "").trim().toLowerCase();
-  const depth = String(filterDepth.value ?? "").trim();
   return positions.value.filter((p) => {
     if (filterZone.value && p.zone !== filterZone.value) return false;
     if (filterState.value && p.state !== filterState.value) return false;
@@ -108,9 +97,6 @@ const filtered = computed(() => {
     if (row && String(p.row ?? "") !== row) return false;
     if (col && String(p.col ?? "") !== col) return false;
     if (layer && String(p.level ?? "") !== layer) return false;
-    if (lane && !(p.laneCode || "").toLowerCase().includes(lane)) return false;
-    if (stack && !(p.stackCode || "").toLowerCase().includes(stack)) return false;
-    if (depth && String(p.depthIndex ?? "") !== depth) return false;
     if (kw && !`${p.code} ${p.trayCode || ""} ${p.aisle || ""}`.toLowerCase().includes(kw))
       return false;
     return true;
@@ -193,7 +179,6 @@ const availableStates = computed(() => {
   // 兼容旧硬编码兜底
   let states = withoutLocked;
   if (form.zone === "STORAGE") states = states.filter((s) => s !== "HAS_RACK");
-  else if (form.zone === "OUTBOUND_RACK_BUFFER") states = states.filter((s) => s !== "FREE");
   return states;
 });
 watch(
@@ -212,9 +197,6 @@ function blankForm(): LocationForm {
     row: null,
     col: null,
     layer: null,
-    laneCode: "",
-    stackCode: "",
-    depthIndex: null,
     state: "FREE",
     pallet: "",
   };
@@ -236,9 +218,6 @@ function openEdit(p: Position) {
   form.row = p.row ?? null;
   form.col = p.col ?? null;
   form.layer = p.level ?? null;
-  form.laneCode = p.laneCode || "";
-  form.stackCode = p.stackCode || "";
-  form.depthIndex = p.depthIndex ?? null;
   form.state = p.state;
   form.pallet = p.trayCode || "";
   drawerOpen.value = true;
@@ -263,72 +242,6 @@ async function submitForm() {
   } else toast(res.message || "保存失败", "err");
 }
 
-// ============ 批量生成入口（下拉菜单） ============
-const genMenuRef = ref<HTMLElement | null>(null);
-const genMenuOpen = ref(false);
-
-function toggleGenMenu() {
-  genMenuOpen.value = !genMenuOpen.value;
-}
-
-function closeGenMenu(e: MouseEvent) {
-  if (genMenuRef.value && !genMenuRef.value.contains(e.target as Node)) {
-    genMenuOpen.value = false;
-  }
-}
-
-// ============ 库位版本切换 ============
-const versionDrawerOpen = ref(false);
-const versionMenuRef = ref<HTMLElement | null>(null);
-const versionMenuOpen = ref(false);
-const versionInfo = ref<LocationVersionListResponse | null>(null);
-const switchingVersion = ref(false);
-
-async function loadVersionInfo() {
-  try {
-    const res = await getLocationVersions();
-    if (res.success) versionInfo.value = res;
-  } catch {
-    // 版本信息加载失败不影响库位表格主功能
-  }
-}
-
-function closeVersionMenu(e: MouseEvent) {
-  if (versionMenuRef.value && !versionMenuRef.value.contains(e.target as Node)) {
-    versionMenuOpen.value = false;
-  }
-}
-
-async function quickSwitch(code: string) {
-  if (switchingVersion.value || code === versionInfo.value?.activeWarehouseCode) return;
-  switchingVersion.value = true;
-  versionMenuOpen.value = false;
-  try {
-    const res = await switchLocationVersion(code);
-    if (res.success) {
-      toast(res.message || "切换成功", "ok");
-      await Promise.all([refresh(), loadVersionInfo()]);
-    } else {
-      toast(res.message || "切换失败", "err");
-    }
-  } catch (e: any) {
-    toast(e?.message || "切换失败", "err");
-  } finally {
-    switchingVersion.value = false;
-  }
-}
-
-function onVersionSwitched() {
-  void Promise.all([refresh(), loadVersionInfo()]);
-}
-
-// ============ LIFO 批量生成 ============
-const lifoGenOpen = ref(false);
-function onLifoGenerated(res: { message?: string; generated?: number }) {
-  toast(res.message || `生成成功 ${res.generated ?? 0} 条`, "ok");
-  refresh();
-}
-
 // ============ 批量生成 ============
 const genOpen = ref(false);
 const genPreview = ref("");
@@ -336,10 +249,10 @@ const genCount = ref(0);
 const genAisleEnabled = ref(true);
 const genAisle = ref<string | null>(null);
 
-/** 预览里的巷道说明：按序号生成 / 固定巷道 / 无巷道（地堆区） */
+/** 预览里的巷道说明：按序号生成 / 固定巷道 / 无巷道 */
 const genAisleInfo = computed(() => {
   if (genAisleEnabled.value) return "巷道按序号自动生成";
-  return genAisle.value ? `巷道 ${genAisle.value}` : "无巷道（地堆区）";
+  return genAisle.value ? `巷道 ${genAisle.value}` : "无巷道";
 });
 const genForm = reactive<BatchGenerateForm>(blankGen());
 
@@ -576,9 +489,6 @@ function resetFilters() {
   filterRow.value = "";
   filterCol.value = "";
   filterLayer.value = "";
-  filterLane.value = "";
-  filterStack.value = "";
-  filterDepth.value = "";
   resetPage();
   refresh();
 }
@@ -607,10 +517,10 @@ function openImport() {
 
 /** 下载导入模板（仅表头 + 一行示例，格式与导出一致） */
 function downloadTemplate() {
-  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "通道", "栈", "深度", "状态", "锁定任务", "锁前状态", "托盘码"];
-  const example = ["B01-01-01-01", "存储区", "01", "1", "1", "1", "", "", "", "空闲", "", "", ""];
-  // 示例 2：巷道列留空 = 无巷道（地堆区），后 3 列用于 LIFO
-  const exampleNoAisle = ["DH-L01-D01", "存储区", "", "", "", "", "L01", "L01", "1", "空闲", "", "", ""];
+  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "状态", "锁定任务", "锁前状态", "托盘码"];
+  const example = ["B01-01-01-01", "存储区", "01", "1", "1", "1", "空闲", "", "", ""];
+  // 示例 2：巷道列留空 = 无巷道
+  const exampleNoAisle = ["DH-01-01-01", "存储区", "", "1", "1", "1", "空闲", "", "", ""];
   const csv = "\uFEFF" + [headers, example, exampleNoAisle].map((r) => r.join(",")).join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -692,7 +602,7 @@ function escapeCsv(val: string | number | null | undefined): string {
 }
 
 function downloadCSV() {
-  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "通道", "栈", "深度", "状态", "锁定任务", "锁前状态", "托盘码"];
+  const headers = ["库位编码", "区域", "巷道", "排", "列", "层", "状态", "锁定任务", "锁前状态", "托盘码"];
   const rows = filtered.value.map((p) => [
     p.code,
     p.zoneDesc || "",
@@ -700,9 +610,6 @@ function downloadCSV() {
     p.row ?? "",
     p.col ?? "",
     p.level ?? "",
-    p.laneCode || "",
-    p.stackCode || "",
-    p.depthIndex ?? "",
     p.statusText || "",
     p.lockTask || "",
     p.preLockState ? (POSITION_STATE_TEXT[p.preLockState as PositionState] ?? p.preLockState) : "",
@@ -730,13 +637,6 @@ function downloadCSV() {
 onMounted(() => {
   loadZoneTypes();
   refresh();
-  loadVersionInfo();
-  document.addEventListener("click", closeGenMenu);
-  document.addEventListener("click", closeVersionMenu);
-});
-onBeforeUnmount(() => {
-  document.removeEventListener("click", closeGenMenu);
-  document.removeEventListener("click", closeVersionMenu);
 });
 </script>
 
@@ -760,9 +660,6 @@ onBeforeUnmount(() => {
       <input v-model="filterRow" class="inp filt-num" type="number" placeholder="排" @keyup.enter="onFilterChange" @blur="onFilterChange" />
       <input v-model="filterCol" class="inp filt-num" type="number" placeholder="列" @keyup.enter="onFilterChange" @blur="onFilterChange" />
       <input v-model="filterLayer" class="inp filt-num" type="number" placeholder="层" @keyup.enter="onFilterChange" @blur="onFilterChange" />
-      <input v-model="filterLane" class="inp filt-code" placeholder="通道" @keyup.enter="onFilterChange" @blur="onFilterChange" />
-      <input v-model="filterStack" class="inp filt-code" placeholder="栈" @keyup.enter="onFilterChange" @blur="onFilterChange" />
-      <input v-model="filterDepth" class="inp filt-num" type="number" placeholder="深度" @keyup.enter="onFilterChange" @blur="onFilterChange" />
       <SearchInput
         v-model="keyword"
         placeholder="搜索 编码 / 托盘码 / 巷道"
@@ -773,16 +670,7 @@ onBeforeUnmount(() => {
       <button class="btn-mini ghost" @click="resetFilters()">重置</button>
       <template #actions>
         <button class="btn-mini primary" @click="openCreate()">+ 新增库位</button>
-        <div ref="genMenuRef" class="gen-menu-wrap">
-          <button class="btn-mini" @click="toggleGenMenu()">
-            批量生成
-            <ChevronDown :size="14" class="caret" :class="{ open: genMenuOpen }" />
-          </button>
-          <div v-if="genMenuOpen" class="gen-menu">
-            <button class="menu-item" @click="openGen()">普通批量生成</button>
-            <button class="menu-item" @click="lifoGenOpen = true">LIFO 批量生成</button>
-          </div>
-        </div>
+        <button class="btn-mini" @click="openGen()">批量生成</button>
         <button class="btn-mini danger" @click="askInit()">初始化</button>
         <button v-if="selected.length" class="btn-mini danger" @click="askBatchDelete()">
           删除选中（{{ selected.length }}）
@@ -790,32 +678,6 @@ onBeforeUnmount(() => {
         <span class="sep" />
         <button class="btn-mini" @click="openImport()">导入</button>
         <button class="btn-mini" @click="downloadCSV()">导出</button>
-        <span class="sep" />
-        <div ref="versionMenuRef" class="gen-menu-wrap version-wrap">
-          <button class="btn-mini version-btn" @click="versionMenuOpen = !versionMenuOpen">
-            {{ versionInfo?.activeWarehouseName || "未选仓库" }}
-            <ChevronDown :size="14" class="caret" :class="{ open: versionMenuOpen }" />
-          </button>
-          <div v-if="versionMenuOpen" class="gen-menu version-menu">
-            <div class="version-menu-head">切换仓库</div>
-            <button
-              v-for="v in versionInfo?.versions || []"
-              :key="v.warehouseCode"
-              class="menu-item version-menu-item"
-              :class="{ active: v.active }"
-              :disabled="switchingVersion"
-              @click="quickSwitch(v.warehouseCode)"
-            >
-              <span>{{ v.warehouseName }}</span>
-              <span class="version-menu-meta">{{ v.locationCount }} 位</span>
-            </button>
-            <div v-if="!versionInfo?.versions?.length" class="version-menu-empty">暂无仓库版本</div>
-            <div class="version-menu-divider" />
-            <button class="menu-item version-manage" @click="versionMenuOpen = false; versionDrawerOpen = true">
-              管理版本 / 上传 CSV…
-            </button>
-          </div>
-        </div>
       </template>
     </FilterBar>
 
@@ -841,9 +703,6 @@ onBeforeUnmount(() => {
             <th class="num">排</th>
             <th class="num">列</th>
             <th class="num">层</th>
-            <th>通道</th>
-            <th>栈</th>
-            <th class="num">深度</th>
             <th>状态</th>
             <th>锁定任务</th>
             <th>锁前状态</th>
@@ -862,9 +721,6 @@ onBeforeUnmount(() => {
             <td class="num">{{ p.row ?? "—" }}</td>
             <td class="num">{{ p.col ?? "—" }}</td>
             <td class="num">{{ p.level ?? "—" }}</td>
-            <td class="mono small">{{ p.laneCode || "—" }}</td>
-            <td class="mono small">{{ p.stackCode || "—" }}</td>
-            <td class="num">{{ p.depthIndex ?? "—" }}</td>
             <td>
               <span class="badge" :class="'s-' + p.state.toLowerCase()">{{ p.statusText }}</span>
               <span v-if="p.businessLock" class="badge biz" :title="'业务锁：' + p.businessLock">
@@ -978,7 +834,7 @@ onBeforeUnmount(() => {
         <div class="row2">
           <label class="fld">
             <span>巷道编码</span>
-            <input v-model="form.aisle" class="inp" placeholder="如 A（留空 = 无巷道/地堆区）" />
+            <input v-model="form.aisle" class="inp" placeholder="如 A（留空 = 无巷道）" />
           </label>
           <label class="fld">
             <span>状态</span>
@@ -991,11 +847,6 @@ onBeforeUnmount(() => {
           <label class="fld"><span>排</span><input v-model.number="form.row" class="inp" type="number" /></label>
           <label class="fld"><span>列</span><input v-model.number="form.col" class="inp" type="number" /></label>
           <label class="fld"><span>层</span><input v-model.number="form.layer" class="inp" type="number" /></label>
-        </div>
-        <div class="row3">
-          <label class="fld"><span>通道</span><input v-model="form.laneCode" class="inp" placeholder="如 L01" /></label>
-          <label class="fld"><span>栈</span><input v-model="form.stackCode" class="inp" placeholder="如 L01-A" /></label>
-          <label class="fld"><span>深度</span><input v-model.number="form.depthIndex" class="inp" type="number" min="1" /></label>
         </div>
         <label class="fld">
           <span>托盘码（可空）</span>
@@ -1032,7 +883,7 @@ onBeforeUnmount(() => {
                 <input type="checkbox" v-model="genForm.segments.aisle.enabled" @change="refreshPreview" />
                 <span>巷道</span>
               </label>
-              <input v-model="genForm.aisleCode" class="inp" placeholder="巷道编码（留空 = 无巷道/地堆区）" @blur="refreshPreview" />
+              <input v-model="genForm.aisleCode" class="inp" placeholder="巷道编码（留空 = 无巷道）" @blur="refreshPreview" />
             </div>
             <!-- 正常分段行（巷道已勾选 或 非巷道） -->
             <div v-else class="seg-row">
@@ -1131,18 +982,6 @@ onBeforeUnmount(() => {
         <button class="btn-mini primary" @click="importResult = null; importResultDrawer = false">关闭</button>
       </template>
     </Drawer>
-
-    <!-- LIFO 批量生成 -->
-    <LifoGenerateDrawer
-      v-model:open="lifoGenOpen"
-      :zone-options="zoneTypeOptions"
-      @generated="onLifoGenerated"
-    />
-
-    <LocationVersionDrawer
-      v-model:open="versionDrawerOpen"
-      @switched="onVersionSwitched"
-    />
 
     <!-- Confirm 模态 -->
     <ConfirmModal
@@ -1322,51 +1161,6 @@ onBeforeUnmount(() => {
 .menu-item:hover {
   background: var(--surface-3);
   color: var(--text);
-}
-/* 库位版本切换入口（Linear 风格） */
-.version-btn {
-  gap: 7px;
-  max-width: 190px;
-}
-.version-menu {
-  min-width: 230px;
-  padding: 6px;
-  box-shadow: var(--shadow-md);
-}
-.version-menu-head {
-  padding: 6px 8px 7px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-}
-.version-menu-item {
-  justify-content: space-between;
-  gap: 12px;
-}
-.version-menu-item.active {
-  color: var(--primary);
-  background: var(--primary-soft);
-}
-.version-menu-meta {
-  font-size: 11px;
-  color: var(--text-muted);
-  font-family: var(--mono);
-}
-.version-menu-empty {
-  padding: 14px 8px;
-  text-align: center;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-.version-menu-divider {
-  height: 1px;
-  background: var(--border);
-  margin: 4px 2px;
-}
-.version-manage {
-  color: var(--primary);
 }
 .offline-bar {
   background: var(--warning-soft);

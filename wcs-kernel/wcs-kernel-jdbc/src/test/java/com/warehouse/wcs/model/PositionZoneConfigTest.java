@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PositionZoneConfigTest {
 
     private static Position pos(String code, String zoneCode, PositionState state) {
-        return new Position(code, zoneCode, state, "B", 1, 1, 1, null, null, null);
+        return new Position(code, zoneCode, state, "B", 1, 1, 1);
     }
 
     private static ZoneTypeConfig config(String zoneCode, String category, PositionState... states) {
@@ -64,30 +64,6 @@ class PositionZoneConfigTest {
         // 配置内允许的状态不受影响
         assertThat(p.updateState(PositionState.HAS_RACK_GOODS)).isTrue();
         assertThat(p.getState()).isEqualTo(PositionState.HAS_RACK_GOODS);
-    }
-
-    @Test
-    @DisplayName("LIFO 豁免对配置型 STORAGE 仍然生效")
-    void lifoExemptionAppliesToConfig() {
-        Position p = pos("B-L01-S01-D01-F01", "STORAGE", PositionState.FREE);
-        p.applyZoneConfig(config("STORAGE", "STORAGE", PositionState.FREE,
-                PositionState.HAS_RACK_GOODS, PositionState.LOCKED));
-
-        assertThat(p.isStateAllowed(PositionState.HAS_RACK, false)).isFalse();
-        assertThat(p.isStateAllowed(PositionState.HAS_RACK, true)).isTrue();
-        assertThat(p.updateState(PositionState.HAS_RACK, true)).isTrue();
-        assertThat(p.getState()).isEqualTo(PositionState.HAS_RACK);
-    }
-
-    @Test
-    @DisplayName("LIFO 豁免只对 STORAGE 大类生效：BUFFER 配置不放行 HAS_RACK")
-    void lifoExemptionOnlyForStorageCategory() {
-        Position p = pos("IN-01", "INBOUND_BUFFER", PositionState.FREE);
-        p.applyZoneConfig(config("INBOUND_BUFFER", "BUFFER", PositionState.FREE));
-
-        assertThat(p.isStateAllowed(PositionState.HAS_RACK, true)).isFalse();
-        assertThat(p.updateState(PositionState.HAS_RACK, true)).isFalse();
-        assertThat(p.getState()).isEqualTo(PositionState.FREE);
     }
 
     @Test

@@ -7,10 +7,9 @@ import lombok.Data;
  * 仓库场景配置实体 — 映射 t_scene_config 表
  *
  * 每个"场景"定义了一组仓库运行规则，包括：
- *   - 支持的任务类型（入库/出库/移库/补空架）
+ *   - 支持的任务类型（入库/出库/移库）
  *   - 编排策略链（按优先级排列）
  *   - AGV 能力模型（是否启用潜伏/搬运）
- *   - 直运巷道/排配置
  *   - 接驳位策略等
  */
 @Data
@@ -51,9 +50,6 @@ public class SceneConfigEntity extends BaseEntity {
     /** 是否允许移库任务 */
     private Boolean moveEnabled;
 
-    /** 是否允许补空架任务 */
-    private Boolean replenishEnabled;
-
     // ==================== 策略链配置（JSON数组） ====================
 
     /**
@@ -69,11 +65,6 @@ public class SceneConfigEntity extends BaseEntity {
     private String outboundStrategyChain;
 
     /**
-     * 补空架策略链
-     */
-    private String replenishStrategyChain;
-
-    /**
      * 移库策略链，JSON数组格式，策略名对应项目中直接开发的策略类
      */
     private String moveStrategyChain;
@@ -85,17 +76,6 @@ public class SceneConfigEntity extends BaseEntity {
 
     /** 方向编码 → 策略链 JSON Map */
     private String strategyChains;
-
-    // ==================== 直运配置 ====================
-
-    /**
-     * 直运巷道配置，格式如 "(04),(03,1),(02,2)"
-     * 空字符串表示无直运巷道
-     */
-    private String directAisles;
-
-    /** 是否全域直运（所有巷道均为直运，忽略 directAisles 配置） */
-    private Boolean globalDirect;
 
     // ==================== 接驳位策略 ====================
 
@@ -131,14 +111,6 @@ public class SceneConfigEntity extends BaseEntity {
      *   HOLD          — 原地待人工
      */
     private String compensationTarget;
-
-    // ==================== 自动补空架 ====================
-
-    private Boolean replenishAutoStart;
-
-    private Integer replenishThreshold;
-
-    private Integer replenishIntervalSec;
 
     // ==================== 蓄单池 ====================
 

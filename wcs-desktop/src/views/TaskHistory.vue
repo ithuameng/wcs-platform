@@ -83,7 +83,6 @@ const { page, pageSize, paged, resetPage } = useClientPaging(items, 50);
 const TYPE_DB_MAP: Record<string, string> = {
   INBOUND: "入库",
   OUTBOUND: "出库",
-  CROSS_AREA_REPLENISH: "补空架",
   MOVE: "移库",
   RETURN_MATERIAL: "余料回库",
 };
@@ -236,7 +235,6 @@ function fmtDuration(sec: number | null): string {
 const TYPE_CLASS: Record<string, string> = {
   INBOUND: "c-inbound",
   OUTBOUND: "c-outbound",
-  CROSS_AREA_REPLENISH: "c-replenish",
   MOVE: "c-move",
   RETURN_MATERIAL: "c-return",
 };
@@ -644,11 +642,6 @@ onMounted(refresh);
   background: var(--accent-brand-soft);
   border-color: color-mix(in srgb, var(--accent-brand) 32%, transparent);
   color: var(--accent-brand-600);
-}
-.badge.c-replenish {
-  background: var(--info-soft);
-  border-color: color-mix(in srgb, var(--info) 30%, transparent);
-  color: var(--info);
 }
 .badge.c-move {
   background: var(--success-soft);

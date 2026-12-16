@@ -25,7 +25,7 @@ public class DirectionService {
     private static final Logger log = LoggerFactory.getLogger(DirectionService.class);
     private static final List<String> BUILT_IN = java.util.Arrays.asList(
             DirectionRegistry.INBOUND, DirectionRegistry.OUTBOUND,
-            DirectionRegistry.REPLENISH, DirectionRegistry.MOVE);
+            DirectionRegistry.MOVE);
 
     private final DirectionMapper mapper;
 
@@ -77,7 +77,6 @@ public class DirectionService {
         entity.setWmsResolvable(entity.getAutoResolvable());
         if (entity.getRequiresTargetCode() == null) entity.setRequiresTargetCode(false);
         if (entity.getSupportsAutoTarget() == null) entity.setSupportsAutoTarget(false);
-        if (entity.getSupportsDirectAisle() == null) entity.setSupportsDirectAisle(false);
         if (entity.getDescription() == null) entity.setDescription("");
 
         DirectionEntity existing = mapper.selectOne(new LambdaQueryWrapper<DirectionEntity>()

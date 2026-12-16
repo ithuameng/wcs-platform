@@ -3,7 +3,7 @@ package com.warehouse.wcs.service.orchestration;
 /**
  * 编排策略接口
  *
- * 每种任务场景（入库正常/含腾位、出库正常/含补空架、跨区补空架）
+ * 每种任务场景（入库正常/含腾位、出库正常）
  * 实现为一个独立的策略类，符合开闭原则。
  *
  * 编排器（TaskOrchestrator）作为调度器，负责：

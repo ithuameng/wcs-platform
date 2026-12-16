@@ -80,7 +80,7 @@ public class VacatePlanner {
         //    - 释放时机：成功 → AGV 送达后 onAgvCompleted 解锁；选位失败 → 上方已回滚 source；
         //      提交失败 → WmsTaskService.rollbackPositionsByTaskNo 兜底。
 
-        // 4. 直接构造单步 LATENT 任务（不受 buildMovePlan/buildReplenishPlan 的区域限制）
+        // 4. 直接构造单步 LATENT 任务（不受 buildMovePlan 的区域限制）
         TaskPlan plan = new TaskPlan(taskNo);
         plan.setTaskType("出库缓存区腾位");
         plan.setFromCode(sourceCode);

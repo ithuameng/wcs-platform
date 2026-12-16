@@ -21,7 +21,7 @@ import java.util.Map;
  */
 public class GuardVars {
 
-    /** 任务方向：INBOUND / OUTBOUND / REPLENISH / MOVE / 自定义方向码 */
+    /** 任务方向：INBOUND / OUTBOUND / MOVE / 自定义方向码 */
     private final String direction;
     /** 仓储位巷道编码 */
     private final String storageAisleCode;

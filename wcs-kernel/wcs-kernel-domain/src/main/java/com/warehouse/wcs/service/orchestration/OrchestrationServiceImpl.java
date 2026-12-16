@@ -1,6 +1,5 @@
 package com.warehouse.wcs.service.orchestration;
 
-import com.warehouse.wcs.model.OrchestrationTraceRecord;
 import com.warehouse.wcs.model.TaskStep;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.task.StepExecutor;
@@ -10,7 +9,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 编排服务门面实现：组合编排器 / 计划存储 / 步骤执行器 / 追踪存储 / AGV 队列。
+ * 编排服务门面实现：组合编排器 / 计划存储 / 步骤执行器 / AGV 队列。
  *
  * <p>业务方注入 {@link OrchestrationService} 即可使用 WCS 核心调度能力。</p>
  */
@@ -20,18 +19,15 @@ public class OrchestrationServiceImpl implements OrchestrationService {
     private final TaskOrchestrator taskOrchestrator;
     private final TaskPlanStorePort taskPlanStore;
     private final StepExecutor stepExecutor;
-    private final OrchestrationTraceStore traceStore;
     private final AgvTaskQueue agvTaskQueue;
 
     public OrchestrationServiceImpl(TaskOrchestrator taskOrchestrator,
                                     TaskPlanStorePort taskPlanStore,
                                     StepExecutor stepExecutor,
-                                    OrchestrationTraceStore traceStore,
                                     AgvTaskQueue agvTaskQueue) {
         this.taskOrchestrator = taskOrchestrator;
         this.taskPlanStore = taskPlanStore;
         this.stepExecutor = stepExecutor;
-        this.traceStore = traceStore;
         this.agvTaskQueue = agvTaskQueue;
     }
 
@@ -45,11 +41,6 @@ public class OrchestrationServiceImpl implements OrchestrationService {
     @Override
     public TaskPlan buildOutboundPlan(String taskNo, String storageCode, String targetBufferCode) {
         return taskOrchestrator.buildOutboundPlan(taskNo, storageCode, targetBufferCode);
-    }
-
-    @Override
-    public TaskPlan buildReplenishPlan(String taskNo, String fromCode, String toInboundBuffer) {
-        return taskOrchestrator.buildReplenishPlan(taskNo, fromCode, toInboundBuffer);
     }
 
     @Override
@@ -119,17 +110,5 @@ public class OrchestrationServiceImpl implements OrchestrationService {
     @Override
     public void retryFailedStep(TaskStep step) {
         stepExecutor.retryFailedStep(step);
-    }
-
-    // ==================== 编排追踪 ====================
-
-    @Override
-    public List<OrchestrationTraceRecord> recentTraces(int limit) {
-        return traceStore.getRecent(limit);
-    }
-
-    @Override
-    public List<OrchestrationTraceRecord> tracesByTaskNo(String taskNo) {
-        return traceStore.getByTaskNo(taskNo);
     }
 }
