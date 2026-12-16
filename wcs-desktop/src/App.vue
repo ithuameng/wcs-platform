@@ -147,19 +147,6 @@ const topTabs: TopTab[] = [
 
 const navGroups: NavGroup[] = [
   {
-    title: "仓库",
-    icon: LayoutGrid,
-    tab: "ops",
-    tone: "var(--primary)",
-    tone2: "var(--accent)",
-    toneSoft: "var(--primary-soft)",
-    items: [
-      { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
-      { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
-      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
-    ],
-  },
-  {
     title: "任务",
     icon: Activity,
     tab: "ops",
@@ -170,6 +157,19 @@ const navGroups: NavGroup[] = [
       { key: "monitor", label: "任务监控", desc: "实时任务执行追踪", icon: Activity },
       { key: "exception", label: "异常中心", desc: "任务异常单查询与处置", icon: AlertTriangle },
       { key: "pool", label: "蓄单池", desc: "订单蓄集与批量编排", icon: Layers },
+    ],
+  },
+  {
+    title: "仓库",
+    icon: LayoutGrid,
+    tab: "ops",
+    tone: "var(--primary)",
+    tone2: "var(--accent)",
+    toneSoft: "var(--primary-soft)",
+    items: [
+      { key: "grid", label: "网格视图", desc: "库位三维网格总览", icon: LayoutGrid },
+      { key: "table", label: "表格管理", desc: "库位明细与批量维护", icon: Table2 },
+      { key: "zoneType", label: "库区类型", desc: "库区分类与状态约束", icon: Boxes },
     ],
   },
   {
@@ -281,7 +281,7 @@ const pages: Record<PageKey, any> = {
   simulation: SimulationLab,
 };
 
-const active = ref<PageKey>("grid");
+const active = ref<PageKey>("monitor");
 
 /** 页面 → 所属顶部 tab */
 function tabOfPage(key: PageKey): TopTabKey {
@@ -305,7 +305,7 @@ const topTab = ref<TopTabKey>("ops");
 const topTabLabel = computed(() => topTabs.find(t => t.key === topTab.value)?.label ?? "");
 
 /** 各顶部 tab 的固定默认页面：点击 tab 时始终落到该页面 */
-const tabDefaultPage: Record<string, PageKey> = { ops: "grid", device: "plcProduct", system: "sceneManage" };
+const tabDefaultPage: Record<string, PageKey> = { ops: "monitor", device: "plcProduct", system: "sceneManage" };
 
 /** 由弹框改为页面的工具页：保持原弹框宽度并居中显示 */
 const TOOL_PAGE_KEYS: PageKey[] = ["systemUpdate", "simulation"];
@@ -504,11 +504,11 @@ const activeGroup = computed(() =>
 
 // ===== 分屏模式 =====
 const splitMode = ref(false);
-const leftActive = ref<PageKey>("grid");
+const leftActive = ref<PageKey>("monitor");
 const rightActive = ref<PageKey>("monitor");
 const activePane = ref<"left" | "right">("left");
 const splitRatio = ref(50);
-const PAGE_STORAGE_KEY = "wcs-page-state";
+const PAGE_STORAGE_KEY = "wcs-page-state-v2";
 const isDragging = ref(false);
 
 // cross-highlight: 跨页面联动（TaskMonitor → PositionGrid）
@@ -907,11 +907,11 @@ watch(
   { deep: true }
 );
 
-// 登录成功后固定落到网格视图；再次点击顶部 tab 时按固定默认页落位
+// 登录成功后固定落到任务监控；再次点击顶部 tab 时按固定默认页落位
 watch(loggedIn, (v) => {
   if (!v) return;
   splitMode.value = false;
-  active.value = "grid";
+  active.value = "monitor";
   topTab.value = "ops";
 });
 
