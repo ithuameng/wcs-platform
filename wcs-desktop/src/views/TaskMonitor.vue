@@ -773,7 +773,7 @@ function progressPct(t: TaskPlan) {
           <option value="ALL">全部类型</option>
           <option v-for="t in taskTypes" :key="t" :value="t">{{ t }}</option>
         </select>
-        <button class="btn" :class="{ 'btn-primary': stats.blocked }" @click="openDiagnostics()">
+        <button class="btn" :class="{ 'btn-glow': stats.blocked }" @click="openDiagnostics()">
           <GitFork :size="14" /> 阻塞诊断
         </button>
         <RefreshControl
@@ -1846,6 +1846,38 @@ function progressPct(t: TaskPlan) {
 .s-ops .btn {
   padding: 4px 10px;
   font-size: 12.5px;
+}
+/* 阻塞诊断按钮：有阻塞时用警示色光晕持续提示，但保留普通按钮形态 */
+.btn-glow {
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 65%, var(--border));
+  background: var(--warning-soft);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning) 22%, transparent),
+              0 0 12px color-mix(in srgb, var(--warning) 35%, transparent);
+  animation: btn-glow-pulse 1.4s ease-in-out infinite;
+}
+.btn-glow:hover {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+  filter: brightness(1.05);
+}
+@keyframes btn-glow-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning) 20%, transparent),
+                0 0 10px color-mix(in srgb, var(--warning) 30%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 32%, transparent),
+                0 0 20px color-mix(in srgb, var(--warning) 55%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-glow {
+    animation: none;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning) 28%, transparent),
+                0 0 14px color-mix(in srgb, var(--warning) 42%, transparent);
+  }
 }
 .btn-retry:hover:not(:disabled) {
   border-color: var(--warning);
