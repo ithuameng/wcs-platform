@@ -807,10 +807,7 @@ async function activateScene(code: string) {
 // ==================== 分区导航（一次只显示一个分区） ====================
 
 const SEC_NAV = [
-  { id: "sec-basic", label: "基本信息", group: "场景定义", icon: Layers },
-  { id: "sec-capability", label: "能力与任务", group: "场景定义", icon: Bot },
-  { id: "sec-dock", label: "接驳位", group: "场景定义", icon: Link2 },
-  { id: "sec-compensation", label: "失败补偿", group: "场景定义", icon: AlertTriangle },
+  { id: "sec-definition", label: "场景定义", group: "", icon: Layers },
   { id: "sec-chain", label: "策略链", group: "编排规则", icon: Workflow },
   { id: "sec-flow", label: "流向规则", group: "编排规则", icon: Map },
   { id: "sec-param", label: "调度参数", group: "运行参数", icon: Gauge },
@@ -827,7 +824,7 @@ const secNavGroups = computed(() => {
   }
   return groups;
 });
-const activeSec = ref("sec-basic");
+const activeSec = ref("sec-definition");
 
 function scrollToSec(id: string) {
   activeSec.value = id;
@@ -1031,7 +1028,7 @@ onBeforeUnmount(() => {
         <!-- 左侧分区导航：一次只显示一个分区，避免超长表单 -->
         <nav class="detail-side">
           <div v-for="g in secNavGroups" :key="g.name" class="ds-group">
-            <div class="ds-group-label">{{ g.name }}</div>
+            <div v-if="g.name" class="ds-group-label">{{ g.name }}</div>
             <button
               v-for="s in g.items"
               :key="s.id"
@@ -1052,113 +1049,115 @@ onBeforeUnmount(() => {
         <!-- 编辑态：完整表单 -->
         <template v-if="isEditing || isNewScene">
         <div class="detail-main">
-          <!-- 基本信息 -->
-          <div class="card sec" id="sec-basic" v-show="activeSec === 'sec-basic'">
-            <div class="sec-head"><Layers :size="16" class="sec-ic" /> 基本信息</div>
-            <div class="form-row">
-              <label class="field">
-                <span class="field-lbl">场景名称</span>
-                <input v-model="form.sceneName" class="input" :disabled="!isEditing && !isNewScene" placeholder="例如：标准入库场景" />
-              </label>
-              <label class="field">
-                <span class="field-lbl">场景编码</span>
-                <input v-model="form.sceneCode" class="input" :disabled="(!isNewScene && !isEditing) || (!isNewScene && isEditing)" placeholder="例如：INBOUND_001" />
+          <!-- 场景定义 -->
+          <div class="card sec definition-card" id="sec-definition" v-show="activeSec === 'sec-definition'">
+            <div class="def-block">
+              <div class="def-block-title"><Layers :size="16" class="sec-ic" /> 基本信息</div>
+              <div class="form-row">
+                <label class="field">
+                  <span class="field-lbl">场景名称</span>
+                  <input v-model="form.sceneName" class="input" :disabled="!isEditing && !isNewScene" placeholder="例如：标准入库场景" />
+                </label>
+                <label class="field">
+                  <span class="field-lbl">场景编码</span>
+                  <input v-model="form.sceneCode" class="input" :disabled="(!isNewScene && !isEditing) || (!isNewScene && isEditing)" placeholder="例如：INBOUND_001" />
+                </label>
+              </div>
+              <label class="field field-tall">
+                <span class="field-lbl">描述</span>
+                <textarea v-model="form.description" class="input" rows="2" :disabled="!isEditing && !isNewScene" placeholder="描述此场景的用途和特点"></textarea>
               </label>
             </div>
-            <label class="field field-tall">
-              <span class="field-lbl">描述</span>
-              <textarea v-model="form.description" class="input" rows="2" :disabled="!isEditing && !isNewScene" placeholder="描述此场景的用途和特点"></textarea>
-            </label>
-          </div>
 
-          <!-- AGV能力 + 任务开关 -->
-          <div class="two-col" id="sec-capability" v-show="activeSec === 'sec-capability'">
-            <div class="card sec">
-              <div class="sec-head"><Bot :size="16" class="sec-ic" /> AGV 能力</div>
-              <div class="cap-grid">
-                <div
-                  v-for="c in CAP_CARDS"
-                  :key="c.key"
-                  class="cap-card"
-                  :class="{ [c.cls]: form[c.key] }"
-                  :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
-                  @click="isEditing || isNewScene ? form[c.key] = !form[c.key] : null"
-                >
-              <component :is="c.icon" :size="18" class="cap-icon" /> {{ c.label }}
+            <div class="def-block">
+              <div class="def-block-title"><Bot :size="16" class="sec-ic" /> 能力与任务</div>
+              <div class="two-col">
+                <div class="def-sub">
+                  <div class="def-sub-title">AGV 能力</div>
+                  <div class="cap-grid">
+                    <div
+                      v-for="c in CAP_CARDS"
+                      :key="c.key"
+                      class="cap-card"
+                      :class="{ [c.cls]: form[c.key] }"
+                      :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
+                      @click="isEditing || isNewScene ? form[c.key] = !form[c.key] : null"
+                    >
+                      <component :is="c.icon" :size="18" class="cap-icon" /> {{ c.label }}
+                    </div>
+                  </div>
+                </div>
+                <div class="def-sub">
+                  <div class="def-sub-title"><Activity :size="14" class="sec-ic" /> 任务开关</div>
+                  <div v-if="TASK_CARDS.length" class="cap-grid">
+                    <div
+                      v-for="c in TASK_CARDS"
+                      :key="c.key"
+                      class="cap-card"
+                      :class="{ [c.cls]: form[c.key] }"
+                      :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
+                      @click="isEditing || isNewScene ? form[c.key] = !form[c.key] : null"
+                    >
+                      <component :is="c.icon" :size="18" class="cap-icon" /> {{ c.label }}
+                    </div>
+                  </div>
+                  <div v-else class="cap-empty">当前没有启用中的任务方向，请先到「任务方向 · 方向字典」页启用后再配置</div>
                 </div>
               </div>
             </div>
-            <div class="card sec">
-              <div class="sec-head"><Activity :size="16" class="sec-ic" /> 任务开关</div>
-              <div v-if="TASK_CARDS.length" class="cap-grid">
-                <div
-                  v-for="c in TASK_CARDS"
-                  :key="c.key"
-                  class="cap-card"
-                  :class="{ [c.cls]: form[c.key] }"
-                  :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
-                  @click="isEditing || isNewScene ? form[c.key] = !form[c.key] : null"
-                >
-              <component :is="c.icon" :size="18" class="cap-icon" /> {{ c.label }}
-                </div>
-              </div>
-              <div v-else class="cap-empty">当前没有启用中的任务方向，请先到「任务方向 · 方向字典」页启用后再配置</div>
-            </div>
-          </div>
 
-          <!-- 接驳位 -->
-          <div class="card sec" id="sec-dock" v-show="activeSec === 'sec-dock'">
-            <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位</div>
-            <div class="form-row">
-              <label class="field dock-field">
-                <span class="field-lbl">接驳位策略</span>
-                <select v-model="form.dockStrategy" class="input" :disabled="!isEditing && !isNewScene">
-                  <option value="NORMAL">NORMAL — 正常两段式（潜伏+搬运经接驳位）</option>
-                  <option value="SKIP">SKIP — 跳过接驳位</option>
-                  <option value="NO_DOCK">NO_DOCK — 无接驳位仓库</option>
-                </select>
-              </label>
-              <div class="cap-grid inline">
-                <div
-                  class="cap-card"
-                  :class="{ 'on-pink': form.noRackMode }"
-                  :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
-                  @click="isEditing || isNewScene ? form.noRackMode = !form.noRackMode : null"
-                >
-                  <Box :size="16" class="cap-icon" /> 无移动空架
+            <div class="def-block">
+              <div class="def-block-title"><Link2 :size="16" class="sec-ic" /> 接驳位</div>
+              <div class="form-row">
+                <label class="field dock-field">
+                  <span class="field-lbl">接驳位策略</span>
+                  <select v-model="form.dockStrategy" class="input" :disabled="!isEditing && !isNewScene">
+                    <option value="NORMAL">NORMAL — 正常两段式（潜伏+搬运经接驳位）</option>
+                    <option value="SKIP">SKIP — 跳过接驳位</option>
+                    <option value="NO_DOCK">NO_DOCK — 无接驳位仓库</option>
+                  </select>
+                </label>
+                <div class="cap-grid inline">
+                  <div
+                    class="cap-card"
+                    :class="{ 'on-pink': form.noRackMode }"
+                    :style="{ cursor: isEditing || isNewScene ? 'pointer' : 'default' }"
+                    @click="isEditing || isNewScene ? form.noRackMode = !form.noRackMode : null"
+                  >
+                    <Box :size="16" class="cap-icon" /> 无移动空架
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- 失败补偿 -->
-          <div class="card sec" id="sec-compensation" v-show="activeSec === 'sec-compensation'">
-            <div class="sec-head"><AlertTriangle :size="16" class="sec-ic" /> 失败补偿 <small class="muted">步骤失败且货已在车上时的去向</small></div>
-            <div class="form-row">
-              <label class="field">
-                <span class="field-lbl">补偿模式</span>
-                <select v-model="form.compensationMode" class="input" :disabled="!isEditing && !isNewScene">
-                  <option value="NONE">NONE — 不补偿（失败即回传，货留车上人工处理）</option>
-                  <option value="AUTO">AUTO — 自动补偿（失败即下发反向搬运）</option>
-                  <option value="MANUAL">MANUAL — 人工补偿（失败后挂起等人工决策）</option>
-                </select>
-              </label>
-              <label class="field">
-                <span class="field-lbl">补偿落点</span>
-                <select
-                  v-model="form.compensationTarget"
-                  class="input"
-                  :disabled="(!isEditing && !isNewScene) || form.compensationMode === 'NONE'"
-                >
-                  <option value="ORIGIN">ORIGIN — 退回原货位（账实不变）</option>
-                  <option value="ABNORMAL_AREA">ABNORMAL_AREA — 送异常区（货位变化需回传）</option>
-                  <option value="HOLD">HOLD — 原地待人工</option>
-                </select>
-              </label>
-            </div>
-            <div class="hint muted" style="font-size:12px;line-height:1.7;">
-              补偿是「反向搬运」而非回滚：取货前失败的步骤不会补偿；补偿只尝试一次，失败自动降级为人工处理。
-              选择「送异常区」前需先在库位管理中创建 ABNORMAL_AREA 区域的库位。
+            <div class="def-block">
+              <div class="def-block-title"><AlertTriangle :size="16" class="sec-ic" /> 失败补偿 <small class="muted">步骤失败且货已在车上时的去向</small></div>
+              <div class="form-row">
+                <label class="field">
+                  <span class="field-lbl">补偿模式</span>
+                  <select v-model="form.compensationMode" class="input" :disabled="!isEditing && !isNewScene">
+                    <option value="NONE">NONE — 不补偿（失败即回传，货留车上人工处理）</option>
+                    <option value="AUTO">AUTO — 自动补偿（失败即下发反向搬运）</option>
+                    <option value="MANUAL">MANUAL — 人工补偿（失败后挂起等人工决策）</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-lbl">补偿落点</span>
+                  <select
+                    v-model="form.compensationTarget"
+                    class="input"
+                    :disabled="(!isEditing && !isNewScene) || form.compensationMode === 'NONE'"
+                  >
+                    <option value="ORIGIN">ORIGIN — 退回原货位（账实不变）</option>
+                    <option value="ABNORMAL_AREA">ABNORMAL_AREA — 送异常区（货位变化需回传）</option>
+                    <option value="HOLD">HOLD — 原地待人工</option>
+                  </select>
+                </label>
+              </div>
+              <div class="hint muted" style="font-size:12px;line-height:1.7;">
+                补偿是「反向搬运」而非回滚：取货前失败的步骤不会补偿；补偿只尝试一次，失败自动降级为人工处理。
+                选择「送异常区」前需先在库位管理中创建 ABNORMAL_AREA 区域的库位。
+              </div>
             </div>
           </div>
 
@@ -1408,58 +1407,60 @@ onBeforeUnmount(() => {
         <!-- ===== 查看态：配置摘要 ===== -->
         <template v-else>
           <div class="detail-main">
-            <div class="card sec summary-card" id="sec-basic" v-show="activeSec === 'sec-basic'">
-              <div class="sec-head"><Layers :size="16" class="sec-ic" /> 基本信息</div>
-              <div class="sum-kv">
-                <div class="sum-row"><span class="sum-key">场景名称</span><span class="sum-val">{{ form.sceneName || '—' }}</span></div>
-                <div class="sum-row"><span class="sum-key">场景编码</span><span class="sum-val mono">{{ form.sceneCode || '—' }}</span></div>
-                <div class="sum-row"><span class="sum-key">描述</span><span class="sum-val">{{ form.description || '—' }}</span></div>
-              </div>
-            </div>
-
-            <div class="card sec summary-card" id="sec-capability" v-show="activeSec === 'sec-capability'">
-              <div class="sec-head"><Bot :size="16" class="sec-ic" /> 能力与任务</div>
-              <div class="sum-chips">
-                <span class="sum-chip" :class="form.latentEnabled ? 'on-blue' : ''">潜伏 AGV · {{ form.latentEnabled ? '启用' : '停用' }}</span>
-                <span class="sum-chip" :class="form.carryEnabled ? 'on-orange' : ''">搬运 AGV · {{ form.carryEnabled ? '启用' : '停用' }}</span>
-                <span
-                  v-for="d in directions"
-                  :key="d.code"
-                  class="sum-chip"
-                  :class="form[`dir_${d.code}`] ? (BUILTIN_COLORS[d.code] || 'on-blue') : ''"
-                >{{ d.displayName }} · {{ form[`dir_${d.code}`] ? '启用' : '停用' }}</span>
-              </div>
-            </div>
-
-            <div class="card sec summary-card" id="sec-dock" v-show="activeSec === 'sec-dock'">
-              <div class="sec-head"><Link2 :size="16" class="sec-ic" /> 接驳位</div>
-              <div class="sum-kv">
-                <div class="sum-row"><span class="sum-key">接驳位策略</span><span class="sum-val">{{ DOCK_STRATEGY_TEXT[form.dockStrategy] || form.dockStrategy || '—' }}</span></div>
-                <div class="sum-row"><span class="sum-key">无移动空架</span><span class="sum-val">{{ form.noRackMode ? '开启' : '关闭' }}</span></div>
-              </div>
-            </div>
-
-            <div class="card sec summary-card" id="sec-compensation" v-show="activeSec === 'sec-compensation'">
-              <div class="sec-head"><AlertTriangle :size="16" class="sec-ic" /> 失败补偿 <small class="muted">步骤失败且货已在车上时的去向</small></div>
-              <div class="sum-kv">
-                <div class="sum-row">
-                  <span class="sum-key">补偿模式</span>
-                  <span class="sum-val">
-                    <span class="badge" :class="form.compensationMode === 'NONE' ? 'badge-muted' : 'badge-success'">
-                      {{ COMPENSATION_MODE_TEXT[form.compensationMode] || form.compensationMode }}
-                    </span>
-                    <span class="muted" style="margin-left:8px;">{{ COMPENSATION_MODE_DESC[form.compensationMode] || '—' }}</span>
-                  </span>
+            <div class="card sec definition-card" id="sec-definition" v-show="activeSec === 'sec-definition'">
+              <div class="def-block">
+                <div class="def-block-title"><Layers :size="16" class="sec-ic" /> 基本信息</div>
+                <div class="sum-kv">
+                  <div class="sum-row"><span class="sum-key">场景名称</span><span class="sum-val">{{ form.sceneName || '—' }}</span></div>
+                  <div class="sum-row"><span class="sum-key">场景编码</span><span class="sum-val mono">{{ form.sceneCode || '—' }}</span></div>
+                  <div class="sum-row"><span class="sum-key">描述</span><span class="sum-val">{{ form.description || '—' }}</span></div>
                 </div>
-                <div class="sum-row">
-                  <span class="sum-key">补偿落点</span>
-                  <span class="sum-val">
-                    <template v-if="form.compensationMode !== 'NONE'">
-                      {{ COMPENSATION_TARGET_TEXT[form.compensationTarget] || form.compensationTarget }}
-                      <span class="muted" style="margin-left:8px;">{{ COMPENSATION_TARGET_DESC[form.compensationTarget] || '—' }}</span>
-                    </template>
-                    <span v-else class="muted">不适用（未启用补偿）</span>
-                  </span>
+              </div>
+
+              <div class="def-block">
+                <div class="def-block-title"><Bot :size="16" class="sec-ic" /> 能力与任务</div>
+                <div class="sum-chips">
+                  <span class="sum-chip" :class="form.latentEnabled ? 'on-blue' : ''">潜伏 AGV · {{ form.latentEnabled ? '启用' : '停用' }}</span>
+                  <span class="sum-chip" :class="form.carryEnabled ? 'on-orange' : ''">搬运 AGV · {{ form.carryEnabled ? '启用' : '停用' }}</span>
+                  <span
+                    v-for="d in directions"
+                    :key="d.code"
+                    class="sum-chip"
+                    :class="form[`dir_${d.code}`] ? (BUILTIN_COLORS[d.code] || 'on-blue') : ''"
+                  >{{ d.displayName }} · {{ form[`dir_${d.code}`] ? '启用' : '停用' }}</span>
+                </div>
+              </div>
+
+              <div class="def-block">
+                <div class="def-block-title"><Link2 :size="16" class="sec-ic" /> 接驳位</div>
+                <div class="sum-kv">
+                  <div class="sum-row"><span class="sum-key">接驳位策略</span><span class="sum-val">{{ DOCK_STRATEGY_TEXT[form.dockStrategy] || form.dockStrategy || '—' }}</span></div>
+                  <div class="sum-row"><span class="sum-key">无移动空架</span><span class="sum-val">{{ form.noRackMode ? '开启' : '关闭' }}</span></div>
+                </div>
+              </div>
+
+              <div class="def-block">
+                <div class="def-block-title"><AlertTriangle :size="16" class="sec-ic" /> 失败补偿 <small class="muted">步骤失败且货已在车上时的去向</small></div>
+                <div class="sum-kv">
+                  <div class="sum-row">
+                    <span class="sum-key">补偿模式</span>
+                    <span class="sum-val">
+                      <span class="badge" :class="form.compensationMode === 'NONE' ? 'badge-muted' : 'badge-success'">
+                        {{ COMPENSATION_MODE_TEXT[form.compensationMode] || form.compensationMode }}
+                      </span>
+                      <span class="muted" style="margin-left:8px;">{{ COMPENSATION_MODE_DESC[form.compensationMode] || '—' }}</span>
+                    </span>
+                  </div>
+                  <div class="sum-row">
+                    <span class="sum-key">补偿落点</span>
+                    <span class="sum-val">
+                      <template v-if="form.compensationMode !== 'NONE'">
+                        {{ COMPENSATION_TARGET_TEXT[form.compensationTarget] || form.compensationTarget }}
+                        <span class="muted" style="margin-left:8px;">{{ COMPENSATION_TARGET_DESC[form.compensationTarget] || '—' }}</span>
+                      </template>
+                      <span v-else class="muted">不适用（未启用补偿）</span>
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1802,6 +1803,22 @@ export default { name: "SceneManage" };
 }
 .sec-ic { color: var(--primary); flex-shrink: 0; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.definition-card { gap: 0; }
+.def-block { display: flex; flex-direction: column; gap: 12px; padding: 14px 0; }
+.def-block:first-child { padding-top: 0; }
+.def-block:last-child { padding-bottom: 0; }
+.def-block + .def-block { border-top: 1px solid var(--border); }
+.def-block-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; color: var(--text); }
+.def-sub { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.def-sub-title { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.definition-card .def-block .form-row > .field,
+.definition-card .def-block > .field { flex-direction: row; align-items: center; gap: 12px; min-width: 0; }
+.definition-card .def-block .form-row > .field > .field-lbl,
+.definition-card .def-block > .field > .field-lbl { width: 104px; flex-shrink: 0; }
+.definition-card .def-block .form-row > .field > .input,
+.definition-card .def-block > .field > .input { flex: 1; min-width: 0; }
+.definition-card .def-block > .field.field-tall { align-items: flex-start; }
+.definition-card .def-block > .field.field-tall > .field-lbl { margin-top: 7px; }
 .form-row { display: flex; gap: 14px; flex-wrap: wrap; }
 .field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 180px; }
 .field.full { flex-basis: 100%; }
