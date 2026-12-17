@@ -48,63 +48,15 @@ public class SceneConfigController {
     }
 
     /**
-     * 获取内置场景模板列表（供前端新建场景向导使用）
-     * 前端不再需要硬编码模板数据，从此接口动态获取。
-     */
-    @GetMapping("/templates")
-    public Map<String, Object> listTemplates() {
-        List<SceneConfig> templates = sceneConfigService.listBuiltinTemplates();
-        List<Map<String, Object>> list = new ArrayList<>();
-        for (SceneConfig tpl : templates) {
-            Map<String, Object> map = toMap(tpl);
-            // 附加模板元信息
-            map.put("templateType", tpl.getSceneCode()); // 模板类型标识
-            map.put("icon", SceneSeedLoader.getTemplateIcon(tpl.getSceneCode()));
-            map.put("tag", SceneSeedLoader.getTemplateTag(tpl.getSceneCode()));
-            map.put("chips", getTemplateChips(tpl));
-            list.add(map);
-        }
-        // 追加空白模板
-        Map<String, Object> blank = toMap(SceneConfig.empty());
-        blank.put("templateType", "blank");
-        blank.put("icon", "📝");
-        blank.put("tag", "自由配置");
-        blank.put("sceneName", "空白场景");
-        blank.put("sceneCode", "");
-        blank.put("description", "从零开始自定义所有参数，无预设值");
-        blank.put("chips", Arrays.asList("自由配置"));
-        list.add(blank);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", true);
-        result.put("data", list);
-        return result;
-    }
-
-    private List<String> getTemplateChips(SceneConfig tpl) {
-        List<String> chips = new ArrayList<>();
-        if (tpl.isLatentEnabled()) chips.add("潜伏AGV");
-        if (tpl.isCarryEnabled()) chips.add("搬运AGV");
-        if (tpl.isInboundEnabled()) chips.add("入库");
-        if (tpl.isOutboundEnabled()) chips.add("出库");
-        if (tpl.isMoveEnabled()) chips.add("移库");
-        if (tpl.isNoRackMode()) chips.add("固定支架");
-        chips.add(tpl.getDockStrategy().name());
-        return chips;
-    }
-
-    /**
      * 获取所有场景列表（含数据库ID，供前端删除等操作使用）
      */
     @GetMapping("/list")
     public Map<String, Object> listAll() {
         List<SceneConfigEntity> entities = sceneConfigService.listAllEntities();
-        SceneConfig active = sceneConfigService.getActiveScene();
         List<Map<String, Object>> list = new ArrayList<>();
         for (SceneConfigEntity entity : entities) {
             Map<String, Object> map = toMap(sceneConfigService.getByCode(entity.getSceneCode()));
             map.put("id", entity.getId());
-            map.put("active", active != null && active.getSceneCode().equals(entity.getSceneCode()));
             list.add(map);
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -131,51 +83,6 @@ public class SceneConfigController {
     }
 
     /**
-     * 激活指定场景（按ID）
-     */
-    @PostMapping("/activate/{id}")
-    public Map<String, Object> activateScene(@PathVariable Long id) {
-        SceneConfig scene = sceneConfigService.activateScene(id);
-        Map<String, Object> result = new LinkedHashMap<>();
-        if (scene == null) {
-            result.put("success", false);
-            result.put("message", "激活失败: 场景不存在");
-        } else {
-            result.put("success", true);
-            result.put("message", "场景已切换: " + scene.getSceneName());
-            result.put("data", toMap(scene));
-        }
-        return result;
-    }
-
-    /**
-     * 激活指定场景（按编码）
-     */
-    @PostMapping("/activateByCode")
-    public Map<String, Object> activateByCode(@RequestBody Map<String, String> body) {
-        String sceneCode = body.get("sceneCode");
-        if (sceneCode == null || sceneCode.isEmpty()) {
-            throw new IllegalArgumentException("缺少必要字段: sceneCode");
-        }
-        Map<String, Object> result = new LinkedHashMap<>();
-        try {
-            SceneConfig scene = sceneConfigService.activateSceneByCode(sceneCode);
-            if (scene == null) {
-                result.put("success", false);
-                result.put("message", "激活失败: 场景编码不存在 - " + sceneCode);
-            } else {
-                result.put("success", true);
-                result.put("message", "场景已切换: " + scene.getSceneName());
-                result.put("data", toMap(scene));
-            }
-        } catch (IllegalStateException e) {
-            result.put("success", false);
-            result.put("message", e.getMessage());
-        }
-        return result;
-    }
-
-    /**
      * 保存或更新场景配置
      */
     @PostMapping("/save")
@@ -187,18 +94,6 @@ public class SceneConfigController {
         result.put("success", true);
         result.put("message", "场景配置已保存: " + saved.getSceneName());
         result.put("data", toMap(saved));
-        return result;
-    }
-
-    /**
-     * 删除场景
-     */
-    @PostMapping("/delete/{id}")
-    public Map<String, Object> deleteScene(@PathVariable Long id) {
-        boolean ok = sceneConfigService.deleteScene(id);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("success", ok);
-        result.put("message", ok ? "场景已删除" : "删除失败（场景不存在或为当前激活场景）");
         return result;
     }
 

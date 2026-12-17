@@ -28,9 +28,6 @@ public class SceneConfigEntity extends BaseEntity {
     /** 场景描述 */
     private String description;
 
-    /** 是否为当前激活场景（同一时间只有一个场景激活） */
-    private Boolean active;
-
     // ==================== AGV 能力配置 ====================
 
     /** 是否启用潜伏AGV（默认true） */
