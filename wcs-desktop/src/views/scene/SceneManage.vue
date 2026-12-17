@@ -2,11 +2,8 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from "vue";
 import {
   Plus,
-  ArrowLeft,
   Save,
   Pencil,
-  Trash2,
-  Zap,
   X,
   Search,
   CircleCheck,
@@ -29,28 +26,18 @@ import {
   listScenes,
   listStrategies,
   saveScene,
-  activateSceneByCode,
-  deleteScene,
   validateScene,
 } from "@/api/scene";
 import type { SceneConfig, StrategyMeta, ValidateIssue, FlowRule } from "@/api/scene";
 import { listActiveDirections } from "@/api/directions";
 import type { Direction } from "@/api/directions";
 import { toast } from "@/composables/useToast";
-import { confirm, useConfirm } from "@/composables/useConfirm";
-import ConfirmModal from "@/components/ConfirmModal.vue";
-import EmptyState from "@/components/EmptyState.vue";
 import DropdownSelect from "@/components/DropdownSelect.vue";
 import { ZONE_OPTIONS, POSITION_STATE_OPTIONS, POSITION_STATE_TEXT } from "@/types";
-const { open: confirmOpen, title: confirmTitle, message: confirmMessage, danger: confirmDanger, confirmText: confirmOkText, cancelText: confirmCancelText, busy: confirmBusy, onOk, onCancel } = useConfirm();
 
-type View = "list" | "detail";
-
-const view = ref<View>("list");
 const scenes = ref<SceneConfig[]>([]);
 const strategies = ref<StrategyMeta[]>([]);
 const directions = ref<Direction[]>([]);
-const activeSceneCode = ref("");
 
 const currentSceneCode = ref("");
 const isEditing = ref(false);
@@ -193,8 +180,12 @@ async function refreshAll() {
     const res = await listScenes();
     if (res.success) {
       scenes.value = res.data || [];
-      const active = scenes.value.find((s) => s.active);
-      activeSceneCode.value = active?.sceneCode || "";
+      if (scenes.value.length) {
+        const scene = scenes.value.find((s) => s.active) || scenes.value[0];
+        openSceneDetail(scene.sceneCode);
+      } else {
+        createBlankScene();
+      }
     }
   } catch (e: any) {
     toast("error", e?.message || e);
@@ -214,38 +205,11 @@ async function fetchStrategies() {
 
 // ==================== 视图切换 ====================
 
-function backToList() {
-  if (isEditing.value && !isNewScene.value) {
-    confirm({
-      title: "返回列表",
-      message: "当前有未保存的修改，确定返回吗？",
-      danger: true,
-      confirmText: "返回",
-    }).then((ok) => {
-      if (ok) doBackToList();
-    });
-    return;
-  }
-  doBackToList();
-}
-
-function doBackToList() {
-  isEditing.value = false;
-  isNewScene.value = false;
-  currentSceneCode.value = "";
-  view.value = "list";
-}
-
 function openSceneDetail(code: string) {
   currentSceneCode.value = code;
   isEditing.value = false;
   isNewScene.value = false;
-  view.value = "detail";
   loadSceneIntoForm();
-}
-
-function openNewScene() {
-  createBlankScene();
 }
 
 // ==================== 表单填充 ====================
@@ -363,49 +327,6 @@ function labelText(rule?: FlowRule): string {
     .join("；");
 }
 
-function sceneById(code: string): SceneConfig | undefined {
-  return scenes.value.find((s) => s.sceneCode === code);
-}
-
-// ==================== 卡片列表 ====================
-
-function chainSummaryText(s: SceneConfig): string {
-  const parts: string[] = [];
-  const map = s.strategyChains || {};
-  for (const d of directions.value) {
-    const names = map[d.code] || [];
-    if (names.length) parts.push(`${names.length} 个${d.displayName}策略`);
-  }
-  if (!parts.length) {
-    if (s.inboundStrategyChain?.length) parts.push(`${s.inboundStrategyChain.length} 个入库策略`);
-    if (s.outboundStrategyChain?.length) parts.push(`${s.outboundStrategyChain.length} 个出库策略`);
-  }
-  return parts.length ? parts.join(" · ") : "无策略链";
-}
-
-function paramsText(s: SceneConfig): string {
-  const parts: string[] = [];
-  if (s.orderPoolEnabled) parts.push(`蓄单${s.accumulationSeconds}s`);
-  if (s.maxActiveChannels && s.maxActiveChannels > 1) parts.push(`${s.maxActiveChannels}通道`);
-  return parts.join("  ");
-}
-
-/** 旧四列方向布尔字段 ↔ 方向编码（enabledDirections 缺失时的回退，与后端 SceneConfig 语义一致） */
-const LEGACY_DIR_FIELDS: Record<string, string> = {
-  INBOUND: "inboundEnabled",
-  OUTBOUND: "outboundEnabled",
-  MOVE: "moveEnabled",
-};
-
-/** 场景实际启用的任务方向：优先 enabledDirections，为空时回退旧四列布尔 */
-function enabledDirsOf(s: SceneConfig): Direction[] {
-  const raw = s.enabledDirections;
-  const codes: string[] = Array.isArray(raw) && raw.length
-    ? raw
-    : Object.keys(LEGACY_DIR_FIELDS).filter((c) => !!(s as any)[LEGACY_DIR_FIELDS[c]]);
-  return directions.value.filter((d) => codes.includes(d.code));
-}
-
 // ==================== 新建场景 ====================
 
 function createBlankScene() {
@@ -425,7 +346,6 @@ function createBlankScene() {
   isNewScene.value = true;
   isEditing.value = true;
   currentSceneCode.value = "";
-  view.value = "detail";
 }
 
 // ==================== 能力开关 ====================
@@ -779,31 +699,6 @@ async function doSaveScene(data: any) {
   pendingSaveData = null;
 }
 
-// ==================== 激活 / 删除 ====================
-
-async function activateScene(code: string) {
-  const scene = scenes.value.find((s) => s.sceneCode === code);
-  const name = scene?.sceneName || code;
-  const ok = await confirm({
-    title: "确认切换场景",
-    message: `确定要激活场景「${name}」吗？切换后所有新任务将使用新场景的规则编排。`,
-    danger: true,
-    confirmText: "确认切换",
-  });
-  if (!ok) return;
-  try {
-    const res = await activateSceneByCode(code);
-    if (res.success) {
-      toast("success", "场景已切换: " + (res.data?.sceneName || name));
-      await refreshAll();
-    } else {
-      toast("error", "激活失败: " + (res.message || "未知错误"));
-    }
-  } catch (e: any) {
-    toast("error", "激活失败: " + (e?.message || e));
-  }
-}
-
 // ==================== 分区导航（一次只显示一个分区） ====================
 
 const SEC_NAV = [
@@ -832,45 +727,17 @@ function scrollToSec(id: string) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-async function confirmDelete(code: string) {
-  const scene = scenes.value.find((s) => s.sceneCode === code);
-  if (!scene) return;
-  if (scene.active) return toast("error", "不能删除当前激活的场景");
-  const ok = await confirm({
-    title: "确认删除",
-    message: `确定要删除场景「${scene.sceneName}」吗？此操作不可撤销。`,
-    danger: true,
-    confirmText: "确认删除",
-  });
-  if (!ok) return;
-  try {
-    const res = await deleteScene(scene.id!);
-    if (res.success) {
-      toast("success", `场景 "${scene.sceneName}" 已删除`);
-      if (currentSceneCode.value === code) {
-        currentSceneCode.value = "";
-        doBackToList();
-      }
-      await refreshAll();
-    } else {
-      toast("error", "删除失败: " + (res.message || "未知错误"));
-    }
-  } catch (e: any) {
-    toast("error", "删除失败: " + (e?.message || e));
-  }
-}
-
 // ==================== 快捷键 ====================
 
 function onKeydown(e: KeyboardEvent) {
   if (e.ctrlKey && e.key.toLowerCase() === "s") {
     e.preventDefault();
-    if ((isEditing.value || isNewScene.value) && view.value === "detail") saveSceneFn();
+    if (isEditing.value || isNewScene.value) saveSceneFn();
   }
   if (e.key === "Escape") {
     if (strategyModalOpen.value) strategyModalOpen.value = false;
     else if (validateOpen.value) validateOpen.value = false;
-    else if (view.value === "detail" && isEditing.value) cancelEdit();
+    else if (isEditing.value) cancelEdit();
   }
 }
 
@@ -878,11 +745,11 @@ function enterEdit() {
   isEditing.value = true;
 }
 function cancelEdit() {
-  isEditing.value = false;
   if (isNewScene.value) {
-    doBackToList();
+    // 单场景模式下首次创建没有可回退的场景，保持新建态
     return;
   }
+  isEditing.value = false;
   loadSceneIntoForm();
 }
 
@@ -894,7 +761,7 @@ async function fetchDirections() {
     if (res.success) {
       directions.value = res.data || [];
       ensureFlowRules();
-      if (view.value === "detail") loadSceneIntoForm();
+      loadSceneIntoForm();
     } else {
       toast("error", res.message || "加载任务方向失败");
     }
@@ -915,96 +782,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="page" :class="{ 'page-empty': view === 'list' && !scenes.length }">
-    <!-- ===== 场景配置视图 ===== -->
-      <template v-if="view === 'list'">
-      <div class="head card">
-        <div class="stats head-stats">
-          <span class="head-metric"><strong>{{ scenes.length }}</strong> 个场景</span>
-          <span class="head-sep" />
-          <span class="head-metric">当前激活 <code class="mono">{{ activeSceneCode || "—" }}</code></span>
-        </div>
-        <div class="filters">
-          <button class="btn btn-primary" @click="openNewScene"><Plus :size="15" /> 新建场景</button>
-        </div>
-      </div>
-
-      <div v-if="scenes.length" class="scene-grid">
-        <div
-          v-for="(s, i) in scenes"
-          :key="s.sceneCode"
-          class="scene-card"
-          :class="{ active: s.active }"
-          @click="openSceneDetail(s.sceneCode)"
-        >
-          <div class="card-accent-strip"></div>
-          <div class="card-body">
-            <div class="card-head">
-              <div class="card-head-left">
-                <span class="card-index">{{ String(i + 1).padStart(2, '0') }}</span>
-                <div class="card-name-area">
-                  <div class="card-name">{{ s.sceneName }}</div>
-                  <div class="card-code mono">{{ s.sceneCode }}</div>
-                </div>
-              </div>
-              <span v-if="s.active" class="card-active-badge">
-                <Zap :size="11" /> 激活
-              </span>
-            </div>
-
-            <div class="card-desc">{{ s.description || '暂无描述' }}</div>
-
-            <div class="card-chips-section">
-              <div class="chips-label">能力</div>
-              <div class="card-chips">
-                <span v-if="s.latentEnabled" class="chip chip-cap chip-latent"><Bot :size="11" /> 潜伏</span>
-                <span v-if="s.carryEnabled" class="chip chip-cap chip-carry"><Truck :size="11" /> 搬运</span>
-                <span v-for="d in enabledDirsOf(s)" :key="d.code" class="chip chip-cap">
-                  <component :is="BUILTIN_ICONS[d.code] || Workflow" :size="11" /> {{ d.displayName }}
-                </span>
-              </div>
-            </div>
-
-            <div class="card-chips-section">
-              <div class="chips-label">策略</div>
-              <div class="card-chips">
-                <span v-if="s.noRackMode" class="chip chip-feat chip-feat-on"><Box :size="11" /> 固定支架</span>
-                <span v-if="s.orderPoolEnabled" class="chip chip-feat chip-feat-on">蓄单池</span>
-                <span v-if="s.hotAisleEnabled" class="chip chip-feat chip-feat-on">热力巷道</span>
-                <span v-if="s.aislePriorityEnabled" class="chip chip-feat chip-feat-on">巷道优先</span>
-                <span v-if="!s.noRackMode && !s.orderPoolEnabled && !s.hotAisleEnabled && !s.aislePriorityEnabled" class="chip chip-feat chip-feat-off">无策略</span>
-              </div>
-            </div>
-
-            <div class="card-footer">
-              <span class="card-summary">
-                <span>{{ chainSummaryText(s) }}</span>
-                <template v-if="paramsText(s)">
-                  <span class="dot-sep" /> <span>{{ paramsText(s) }}</span>
-                </template>
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <EmptyState
-        v-if="!scenes.length"
-        class="scene-empty"
-        title="还没有任何场景"
-        hint="点击右上角「新建场景」，创建第一个场景配置"
-      />
-    </template>
-
+  <div class="page">
     <!-- ===== 详情 / 编辑 ===== -->
-    <template v-else>
       <div class="head card detail-head">
         <div class="stats">
-          <button class="btn" @click="backToList()"><ArrowLeft :size="15" /> 返回</button>
           <span class="head-title">{{ isNewScene ? "新建场景" : form.sceneName || currentSceneCode }}</span>
-          <span class="badge" :class="currentSceneCode && sceneById(currentSceneCode)?.active ? 'badge-success' : 'badge-muted'">
-            {{ currentSceneCode && sceneById(currentSceneCode)?.active ? '当前激活' : '未激活' }}
-          </span>
+          <span class="badge badge-success">当前场景</span>
         </div>
         <div class="filters">
           <template v-if="isEditing || isNewScene">
@@ -1013,12 +796,6 @@ onBeforeUnmount(() => {
           </template>
           <template v-else>
             <button class="btn" @click="enterEdit"><Pencil :size="15" /> 编辑配置</button>
-            <button v-if="currentSceneCode && !sceneById(currentSceneCode)?.active" class="btn btn-warn" @click="activateScene(currentSceneCode)">
-              <Zap :size="15" /> 激活此场景
-            </button>
-            <button v-if="currentSceneCode && !sceneById(currentSceneCode)?.active" class="btn btn-danger" @click="confirmDelete(currentSceneCode)">
-              <Trash2 :size="15" /> 删除
-            </button>
             <button class="btn" @click="showStrategyModal(null)"><Search :size="15" /> 可用策略</button>
           </template>
         </div>
@@ -1522,7 +1299,6 @@ onBeforeUnmount(() => {
         </template>
         </div>
       </div>
-    </template>
 
     <!-- ===== 策略列表弹窗 ===== -->
     <div v-if="strategyModalOpen" class="modal-mask" @click.self="strategyModalOpen = false">
@@ -1590,19 +1366,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-
-    <ConfirmModal
-      :open="confirmOpen"
-      :title="confirmTitle"
-      :message="confirmMessage"
-      :danger="confirmDanger"
-      :confirm-text="confirmOkText"
-      :cancel-text="confirmCancelText"
-      :busy="confirmBusy"
-      @update:open="confirmOpen = $event"
-      @confirm="onOk"
-      @cancel="onCancel"
-    />
   </div>
 </template>
 

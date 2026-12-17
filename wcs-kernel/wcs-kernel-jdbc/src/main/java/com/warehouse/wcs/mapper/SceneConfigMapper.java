@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.warehouse.wcs.entity.SceneConfigEntity;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
 
 /**
  * 场景配置 Mapper
@@ -13,22 +12,10 @@ import org.apache.ibatis.annotations.Update;
 public interface SceneConfigMapper extends BaseMapper<SceneConfigEntity> {
 
     /**
-     * 查询当前激活的场景
+     * 查询唯一场景（单场景模式）
      */
-    @Select("SELECT * FROM t_scene_config WHERE active = 1 LIMIT 1")
-    SceneConfigEntity selectActive();
-
-    /**
-     * 取消所有场景的激活状态
-     */
-    @Update("UPDATE t_scene_config SET active = 0")
-    int deactivateAll();
-
-    /**
-     * 激活指定场景
-     */
-    @Update("UPDATE t_scene_config SET active = 1 WHERE id = #{id}")
-    int activateById(Long id);
+    @Select("SELECT * FROM t_scene_config ORDER BY id LIMIT 1")
+    SceneConfigEntity selectFirst();
 
     /**
      * 按场景编码查询

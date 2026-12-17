@@ -91,9 +91,6 @@ export const listScenes = () => req<SceneConfig[]>(http.get("/scene/list"));
 export const getActiveScene = () => req<SceneConfig>(http.get("/scene/active"));
 export const listStrategies = () => req<StrategyMeta[]>(http.get("/scene/strategies"));
 export const saveScene = (data: any) => req<SceneConfig>(http.post("/scene/save", data));
-export const activateSceneByCode = (sceneCode: string) =>
-  req<SceneConfig>(http.post("/scene/activateByCode", { sceneCode }));
-export const deleteScene = (id: number) => req<any>(http.post(`/scene/delete/${id}`));
 export const validateScene = (data: any) =>
   req<{ issues: ValidateIssue[]; errorCount: number; warningCount: number }>(
     http.post("/scene/validate", data)

@@ -434,6 +434,18 @@ public class StrategyChainPlanner {
             taskLabel = taskLabel + "(直接搬运)";
         }
 
+        // 先校验策略链等纯配置条件，再做任何库位分配/加锁等副作用操作；
+        // 否则策略链为空时提前 return 会把自动分配的缓存位留在 LOCKED 状态。
+        List<OrchestrationStrategy> chain = strategyChainFactory != null
+                ? strategyChainFactory.buildChain(scene, code) : Collections.emptyList();
+        if (chain.isEmpty()) {
+            return fail("方向 " + code + " 的策略链为空，无可用策略");
+        }
+
+        PositionState[] after = flowRuleSupport.afterStates(rule, code);
+        PositionState sourceAfter = after[0];
+        PositionState targetAfter = after[1];
+
         String resolvedTarget = toCode;
         boolean autoAllocated = false;
         if (targetPos == null) {
@@ -458,16 +470,6 @@ public class StrategyChainPlanner {
                 return fail("目标位区域 " + targetPos.getZoneType() + " 不符合方向 " + code + " 的流向规则");
             }
         }
-
-        List<OrchestrationStrategy> chain = strategyChainFactory != null
-                ? strategyChainFactory.buildChain(scene, code) : Collections.emptyList();
-        if (chain.isEmpty()) {
-            return fail("方向 " + code + " 的策略链为空，无可用策略");
-        }
-
-        PositionState[] after = flowRuleSupport.afterStates(rule, code);
-        PositionState sourceAfter = after[0];
-        PositionState targetAfter = after[1];
 
         OrchestrationResult result = buildWithStrategies(taskNo,
                 fromCode, sourceExpect, sourceZone,
