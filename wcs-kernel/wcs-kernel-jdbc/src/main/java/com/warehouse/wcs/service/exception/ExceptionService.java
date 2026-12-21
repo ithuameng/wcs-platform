@@ -313,8 +313,37 @@ public class ExceptionService implements ExceptionCommandPort {
                         "异常类型 " + type + (stepKind != null ? "（步骤类型 " + stepKind + "）" : "")
                                 + " 不支持处置动作: " + act));
 
-        handler.resolve(entity, params);
-        return markResolved(entity, act, operator, handler.actionDesc());
+        // 先落 RESOLVED 再执行处置动作：断点续做会立刻重新下发步骤，
+        // 派单门禁查库判断是否存在未关闭异常单；若此时仍为 OPEN，重投步骤会被判 BLOCKED。
+        markResolvedForDispatch(entity, act, operator);
+        try {
+            handler.resolve(entity, params);
+        } catch (RuntimeException e) {
+            revertResolved(entity);
+            throw e;
+        }
+        log.info("[异常单] {} 处置完成 action={}({}) by={}",
+                entity.getExceptionNo(), act, handler.actionDesc(), entity.getResolveBy());
+        eventPublisher.publishEvent(new ExceptionResolvedEvent(entity));
+        return entity;
+    }
+
+    /** 处置动作执行前先把异常单置为 RESOLVED，避免续做步骤被派单门禁再次判为 OPEN 阻塞 */
+    private void markResolvedForDispatch(TaskExceptionEntity entity, String action, String operator) {
+        entity.setStatus(ExceptionStatus.RESOLVED.name());
+        entity.setResolveAction(action);
+        entity.setResolveBy(resolveOperator(operator));
+        entity.setResolveTime(LocalDateTime.now());
+        exceptionMapper.updateById(entity);
+    }
+
+    /** 处置动作失败时回退到 OPEN，保持“处置失败不改状态”的语义 */
+    private void revertResolved(TaskExceptionEntity entity) {
+        entity.setStatus(ExceptionStatus.OPEN.name());
+        entity.setResolveAction(null);
+        entity.setResolveBy(null);
+        entity.setResolveTime(null);
+        exceptionMapper.updateById(entity);
     }
 
     private TaskExceptionEntity markResolved(TaskExceptionEntity entity, String action,
