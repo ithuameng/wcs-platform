@@ -10,7 +10,6 @@ import com.warehouse.wcs.spi.RcsInstance;
 import com.warehouse.wcs.utils.HttpClientUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -26,11 +25,9 @@ import java.util.Map;
  * <p>全局总闸 {@code rcs.enabled=false} 时跳过所有实例的真实 HTTP 下发；
  * 实例自身 {@code enabled=false} 时只跳过该实例。</p>
  *
- * <p>simulation 模式未启用时激活；simulation 启用时由 {@code VirtualAgvDriver} 接管。
- * 本类不再标 {@code @Primary}——由 {@code RcsDriverDispatcher} 按实例 adapter 分发。</p>
+ * <p>本类不标 {@code @Primary}——由 {@code RcsDriverDispatcher} 按实例 adapter 分发。</p>
  */
 @Component
-@ConditionalOnProperty(prefix = "wcs.simulation", name = "enabled", havingValue = "false", matchIfMissing = true)
 public class LegacyRcsAdapter implements AgvDriver {
 
     /** 本适配器的协议标识 */

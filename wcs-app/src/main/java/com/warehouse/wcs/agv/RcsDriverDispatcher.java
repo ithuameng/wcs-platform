@@ -44,7 +44,7 @@ import java.util.Map;
  *   <li>一个可用驱动都没有 → 记 ERROR 日志，跳过下发（不抛异常，避免把步骤直接判失败）。</li>
  * </ul>
  *
- * <p>驱动表在首次使用时惰性解析（避免与 {@code VirtualAgvDriver} → {@code StepExecutor} 形成启动期循环），
+ * <p>驱动表在首次使用时惰性解析（避免依赖注入期的初始化顺序问题），
  * 配置页「重载到内存」会调 {@link #refresh()} 重新解析。</p>
  */
 @Primary

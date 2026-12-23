@@ -55,15 +55,13 @@ public class AuditLogAspect {
             Map.entry("RcsConfig", "RCS 配置"),
             Map.entry("Preference", "偏好设置"),
             Map.entry("Update", "服务更新"),
-            Map.entry("Simulation", "仿真实验室"),
             Map.entry("Plc", "PLC 调试"),
             Map.entry("PlcDevice", "设备管理"),
             Map.entry("PlcVariable", "变量点表"),
             Map.entry("PlcVariableHistory", "变量历史"),
             Map.entry("PlcProduct", "产品物模型"),
             Map.entry("PlcRule", "规则引擎"),
-            Map.entry("PlcAlarm", "告警中心"),
-            Map.entry("PlcSimulation", "PLC 仿真")
+            Map.entry("PlcAlarm", "告警中心")
     );
 
     /**

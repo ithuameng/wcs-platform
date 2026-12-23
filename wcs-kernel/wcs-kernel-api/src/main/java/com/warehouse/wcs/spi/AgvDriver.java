@@ -10,12 +10,11 @@ import com.warehouse.wcs.dto.RcsPermissionResult;
  * AGV 通信驱动 SPI 接口
  * <p>
  * 定义 AGV/RCS 任务下发和取消的标准接口。
- * 实现类通过 Spring Bean 注入到 StepExecutor，由 Profile 条件决定使用哪个实现。
+ * 实现类通过 Spring Bean 注入到 StepExecutor，由 {@code RcsDriverDispatcher} 按实例配置的 adapter 分发。
  *
  * <h3>实现体系</h3>
  * <ul>
- *   <li>{@code LegacyRcsAdapter} — 生产环境：通过 HTTP 对接真实 RCS 系统（内置老协议，adapter=legacy）</li>
- *   <li>{@code VirtualAgvDriver} — 仿真环境：内存状态机模拟 AGV 行为，自动回调节奏（adapter=legacy）</li>
+ *   <li>{@code LegacyRcsAdapter} — 通过 HTTP 对接 RCS 系统（内置老协议，adapter=legacy）</li>
  * </ul>
  *
  * <h3>多 RCS / 多厂商支持</h3>

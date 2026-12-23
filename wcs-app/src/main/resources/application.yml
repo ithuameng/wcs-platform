@@ -182,7 +182,6 @@ wcs:
   # 现场含义：PLC 子系统总开关。
   #   false = 不加载任何 PLC Bean：不轮询/不连接/不监听/不暴露 API，零执行（无 PLC 现场可关）；
   #   true  = 加载 S7/Modbus/OPC UA 驱动与规则引擎（默认，需现场配好 t_plc_device 等设备数据）。
-  # 仿真模式另需 application-simulator.yml 的 wcs.simulation.plc.enabled=true 启动虚拟 PLC。
   plc:
     enabled: true
     # ── 设备运行统计落库 ──

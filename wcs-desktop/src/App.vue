@@ -23,7 +23,6 @@ import {
   Sun,
   Moon,
   Columns2,
-  FlaskConical,
   TrendingUp,
   Router,
   ListTree,
@@ -67,7 +66,6 @@ import CallbackRecord from "@/views/CallbackRecord.vue";
 import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import DirectionManage from "@/views/DirectionManage.vue";
 import RcsConfig from "@/views/RcsConfig.vue";
-import SimulationLab from "@/views/SimulationLab.vue";
 import TaskFlowDesigner from "@/views/orchestration/TaskFlowDesigner.vue";
 import AuditLog from "@/views/AuditLog.vue";
 import Login from "@/views/Login.vue";
@@ -109,8 +107,7 @@ type PageKey =
   | "audit"
   | "logs"
   | "systemUpdate"
-  | "flowDesigner"
-  | "simulation";
+  | "flowDesigner";
 
 type TopTabKey = "ops" | "device" | "system";
 
@@ -248,7 +245,6 @@ const navGroups: NavGroup[] = [
     toneSoft: "var(--primary-soft)",
     items: [
       { key: "systemUpdate", label: "服务更新", desc: "上传 jar 包并重启服务", icon: Upload },
-      { key: "simulation", label: "仿真实验室", desc: "倍速控制与故障注入", icon: FlaskConical },
     ],
   },
 ];
@@ -278,7 +274,6 @@ const pages: Record<PageKey, any> = {
   audit: AuditLog,
   logs: LogViewer,
   systemUpdate: SystemUpdate,
-  simulation: SimulationLab,
 };
 
 const active = ref<PageKey>("monitor");
@@ -308,7 +303,7 @@ const topTabLabel = computed(() => topTabs.find(t => t.key === topTab.value)?.la
 const tabDefaultPage: Record<string, PageKey> = { ops: "monitor", device: "plcProduct", system: "sceneManage" };
 
 /** 由弹框改为页面的工具页：保持原弹框宽度并居中显示 */
-const TOOL_PAGE_KEYS: PageKey[] = ["systemUpdate", "simulation"];
+const TOOL_PAGE_KEYS: PageKey[] = ["systemUpdate"];
 function isToolPage(key: PageKey) {
   return TOOL_PAGE_KEYS.includes(key);
 }
