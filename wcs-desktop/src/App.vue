@@ -45,7 +45,6 @@ import {
   LogOut,
   UserPlus,
   Loader2,
-  RefreshCw,
   Wrench,
   Server,
   Settings,
@@ -369,7 +368,6 @@ const {
   whatsNewNotes,
   init: initDesktopUpdater,
   autoCheckOnce,
-  manualCheck,
   dismissBanner,
   downloadUpdate,
   installUpdate,
@@ -440,11 +438,6 @@ const isAdmin = computed(() => (currentUser.value?.username || "").toLowerCase()
 function openCreateUserDialog() {
   userMenuOpen.value = false;
   createUserDialogOpen.value = true;
-}
-
-async function handleCheckUpdate() {
-  userMenuOpen.value = false;
-  await manualCheck();
 }
 
 // ===== 修改密码弹窗 =====
@@ -1068,16 +1061,6 @@ onUnmounted(() => {
             </div>
           </Transition>
         </div>
-
-        <!-- 检查更新（仅桌面端） -->
-        <button
-          v-if="isDesktop"
-          class="act-btn"
-          title="检查更新"
-          @click="handleCheckUpdate"
-        >
-          <RefreshCw :size="16" />
-        </button>
 
         <!-- 用户菜单 -->
         <div class="user-chip-wrap">

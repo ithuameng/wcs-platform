@@ -158,17 +158,6 @@ async function autoCheckOnce() {
   await checkForUpdates(true);
 }
 
-/** 用户菜单“检查更新”：有更新/下载中/已下载则直接显示角落悬浮条，否则立即检查 */
-async function manualCheck() {
-  if (!api()) return;
-  if (status.value === "available" || status.value === "downloaded" || status.value === "downloading") {
-    bannerVisible.value = true;
-    return;
-  }
-  if (status.value === "checking") return;
-  await checkForUpdates(false);
-}
-
 function dismissBanner() {
   bannerVisible.value = false;
 }
@@ -290,7 +279,6 @@ export function useDesktopUpdater() {
     whatsNewNotes,
     init,
     autoCheckOnce,
-    manualCheck,
     dismissBanner,
     downloadUpdate,
     installUpdate,
