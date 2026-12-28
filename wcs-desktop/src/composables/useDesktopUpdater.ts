@@ -73,7 +73,6 @@ function handleEvent(evt: UpdateEvent) {
       progressKnown.value = false;
       errorMessage.value = "";
       bannerVisible.value = true;
-      toast("success", `发现新版本${evt.version ? ` v${evt.version}` : ""}`);
       break;
     case "not-available": {
       const silent = silentCheck;
