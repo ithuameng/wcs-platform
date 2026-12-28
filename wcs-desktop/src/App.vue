@@ -69,7 +69,6 @@ import RcsConfig from "@/views/RcsConfig.vue";
 import TaskFlowDesigner from "@/views/orchestration/TaskFlowDesigner.vue";
 import AuditLog from "@/views/AuditLog.vue";
 import Login from "@/views/Login.vue";
-import Home from "@/views/Home.vue";
 import DeviceManage from "@/views/plc/DeviceManage.vue";
 import VariableManage from "@/views/plc/VariableManage.vue";
 import ProductManage from "@/views/plc/ProductManage.vue";
@@ -351,24 +350,6 @@ const isDark = ref(false);
 
 // ===== 登录门控 =====
 const loggedIn = ref(!!getToken());
-/** 未登录时先展示门户首页；点击「进入控制台」后进入登录页 */
-const showHome = ref(!loggedIn.value);
-/** 会话过期直接回登录页（用户此前已在操作中），主动退出则回到门户首页 */
-const HOME_STORAGE_KEY = "wcs-show-home";
-try {
-  const savedHome = localStorage.getItem(HOME_STORAGE_KEY);
-  if (savedHome !== null) showHome.value = savedHome === "1";
-} catch { /* ignore corrupt value */ }
-
-function enterLogin() {
-  showHome.value = false;
-  try { localStorage.setItem(HOME_STORAGE_KEY, "0"); } catch { /* ignore */ }
-}
-
-function backToHome() {
-  showHome.value = true;
-  try { localStorage.setItem(HOME_STORAGE_KEY, "1"); } catch { /* ignore */ }
-}
 
 // ===== 当前用户信息 + 顶栏用户菜单 =====
 const currentUser = ref<{ username: string; displayName: string } | null>(null);
@@ -401,7 +382,6 @@ watch(loggedIn, (v) => {
   pwdDialogOpen.value = false;
   createUserDialogOpen.value = false;
   if (v) {
-    showHome.value = false;
     loadCurrentUser();
   } else {
     currentUser.value = null;
@@ -419,7 +399,6 @@ function handleLogout() {
   userMenuOpen.value = false;
   apiLogout().catch(() => { /* 无状态登出，前端丢弃 token 即可 */ });
   loggedIn.value = false;
-  backToHome();
 }
 
 // ===== 创建账号弹窗（仅 admin 可见，后端二次校验） =====
@@ -478,9 +457,6 @@ async function submitChangePassword() {
 
 function onAuthExpired() {
   loggedIn.value = false;
-  // 会话过期直接进登录页，不再回门户首页
-  showHome.value = false;
-  try { localStorage.setItem(HOME_STORAGE_KEY, "0"); } catch { /* ignore */ }
 }
 
 
@@ -918,15 +894,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- 门户首页（未登录首次进入 / 主动退出） -->
-  <Home
-    v-if="!loggedIn && showHome"
-    :is-dark="isDark"
-    @enter="enterLogin"
-    @toggle-theme="toggleTheme"
-  />
   <!-- 登录页（未登录/登录过期） -->
-  <Login v-else-if="!loggedIn" @done="loggedIn = true" />
+  <Login v-if="!loggedIn" @done="loggedIn = true" />
   <!-- 正常布局 -->
   <div v-else class="layout">
 
