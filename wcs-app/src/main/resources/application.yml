@@ -21,6 +21,11 @@
 server:
   port: 8888
 
+# 桌面端更新包目录（electron-updater generic 源，对外映射 /desktop-updates/**，无需登录）
+app:
+  desktop-update:
+    dir: F:/wcs-platform/desktop-updates
+
 spring:
   application:
     name: wcs-platform

@@ -107,3 +107,4 @@ __pycache__/
 /wcs-desktop/dist-new/
 *.tsbuildinfo
 *.blockmap
+desktop-updates/

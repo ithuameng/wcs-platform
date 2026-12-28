@@ -45,6 +45,7 @@ import {
   LogOut,
   UserPlus,
   Loader2,
+  RefreshCw,
   Wrench,
   Server,
   Settings,
@@ -53,7 +54,10 @@ import WcsLogo from "@/components/WcsLogo.vue";
 import { getToken } from "@/api/http";
 import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
 import CreateUserDialog from "@/components/CreateUserDialog.vue";
+import DesktopUpdateBanner from "@/components/DesktopUpdateBanner.vue";
+import DesktopWhatsNewDialog from "@/components/DesktopWhatsNewDialog.vue";
 import Modal from "@/components/Modal.vue";
+import { isDesktopClient, useDesktopUpdater } from "@/composables/useDesktopUpdater";
 import ToastHost from "@/components/ToastHost.vue";
 import { toast } from "@/composables/useToast";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -351,6 +355,30 @@ const isDark = ref(false);
 // ===== 登录门控 =====
 const loggedIn = ref(!!getToken());
 
+// ===== 桌面端自动更新 =====
+const isDesktop = isDesktopClient();
+const {
+  status: updateStatus,
+  latestVersion: updateLatestVersion,
+  progress: updateProgress,
+  progressKnown: updateProgressKnown,
+  errorMessage: updateErrorMessage,
+  bannerVisible: updateBannerVisible,
+  whatsNewOpen,
+  whatsNewVersion,
+  whatsNewNotes,
+  init: initDesktopUpdater,
+  autoCheckOnce,
+  manualCheck,
+  dismissBanner,
+  downloadUpdate,
+  installUpdate,
+  retryUpdate,
+  maybeShowWhatsNew,
+  markWhatsNewSeen,
+} = useDesktopUpdater();
+if (isDesktop) void initDesktopUpdater();
+
 // ===== 当前用户信息 + 顶栏用户菜单 =====
 const currentUser = ref<{ username: string; displayName: string } | null>(null);
 const userMenuOpen = ref(false);
@@ -383,6 +411,8 @@ watch(loggedIn, (v) => {
   createUserDialogOpen.value = false;
   if (v) {
     loadCurrentUser();
+    autoCheckOnce();
+    void maybeShowWhatsNew();
   } else {
     currentUser.value = null;
   }
@@ -392,6 +422,8 @@ watch(loggedIn, (v) => {
 onMounted(() => {
   if (loggedIn.value) {
     loadCurrentUser();
+    autoCheckOnce();
+    void maybeShowWhatsNew();
   }
 });
 
@@ -408,6 +440,11 @@ const isAdmin = computed(() => (currentUser.value?.username || "").toLowerCase()
 function openCreateUserDialog() {
   userMenuOpen.value = false;
   createUserDialogOpen.value = true;
+}
+
+async function handleCheckUpdate() {
+  userMenuOpen.value = false;
+  await manualCheck();
 }
 
 // ===== 修改密码弹窗 =====
@@ -1032,6 +1069,16 @@ onUnmounted(() => {
           </Transition>
         </div>
 
+        <!-- 检查更新（仅桌面端） -->
+        <button
+          v-if="isDesktop"
+          class="act-btn"
+          title="检查更新"
+          @click="handleCheckUpdate"
+        >
+          <RefreshCw :size="16" />
+        </button>
+
         <!-- 用户菜单 -->
         <div class="user-chip-wrap">
           <button
@@ -1191,6 +1238,29 @@ onUnmounted(() => {
 
     <!-- 创建账号弹框（仅 admin） -->
     <CreateUserDialog v-model:open="createUserDialogOpen" />
+
+    <!-- 桌面端软件更新：右下角悬浮条 -->
+    <DesktopUpdateBanner
+      v-if="isDesktop"
+      :visible="updateBannerVisible"
+      :status="updateStatus"
+      :latest-version="updateLatestVersion"
+      :progress="updateProgress"
+      :progress-known="updateProgressKnown"
+      :error-message="updateErrorMessage"
+      @dismiss="dismissBanner"
+      @download="downloadUpdate"
+      @install="installUpdate"
+      @retry="retryUpdate"
+    />
+
+    <!-- 桌面端新版本首次登录：更新说明弹框 -->
+    <DesktopWhatsNewDialog
+      :open="whatsNewOpen"
+      :version="whatsNewVersion"
+      :notes="whatsNewNotes"
+      @update:open="(v: boolean) => { if (!v) markWhatsNewSeen(); }"
+    />
 
     <!-- 修改密码弹框 -->
     <Modal v-model:open="pwdDialogOpen" :width="380">

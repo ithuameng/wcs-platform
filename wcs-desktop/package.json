@@ -1,7 +1,7 @@
 {
   "name": "wcs-desktop",
   "private": true,
-  "version": "0.2.0",
+  "version": "1.0.1",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -19,6 +19,7 @@
     "@vue-flow/minimap": "^1.5.4",
     "axios": "^1.7.7",
     "echarts": "^6.1.0",
+    "electron-updater": "^6.8.11",
     "lucide-vue-next": "^0.439.0",
     "three": "^0.185.1",
     "vue": "^3.4.38",
@@ -46,15 +47,27 @@
       "dist/**",
       "electron/**"
     ],
+    "extraResources": [
+      {
+        "from": "build/release-notes.md",
+        "to": "release-notes.md"
+      }
+    ],
     "win": {
       "target": [
         "nsis",
         "portable"
       ]
     },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "http://localhost:8888/desktop-updates"
+      }
+    ],
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": true
     }
   }

@@ -1,4 +1,4 @@
-const { contextBridge } = require("electron");
+const { contextBridge, ipcRenderer } = require("electron");
 
 /**
  * 把主进程解析出的后端地址注入渲染进程。
@@ -9,3 +9,16 @@ const arg = process.argv.find((a) => a.startsWith("--wcs-backend-url="));
 const backendUrl = arg ? arg.slice("--wcs-backend-url=".length) : "";
 
 contextBridge.exposeInMainWorld("WCS_BACKEND_URL", backendUrl);
+contextBridge.exposeInMainWorld("WCS_DESKTOP", true);
+contextBridge.exposeInMainWorld("wcsUpdater", {
+  getVersion: () => ipcRenderer.invoke("wcs:update-get-version"),
+  getCurrentReleaseNotes: () => ipcRenderer.invoke("wcs:update-get-release-notes"),
+  check: () => ipcRenderer.invoke("wcs:update-check"),
+  download: () => ipcRenderer.invoke("wcs:update-download"),
+  install: () => ipcRenderer.invoke("wcs:update-install"),
+  onEvent: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("wcs:update-event", listener);
+    return () => ipcRenderer.removeListener("wcs:update-event", listener);
+  },
+});
