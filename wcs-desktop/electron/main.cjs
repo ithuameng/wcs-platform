@@ -465,23 +465,35 @@ function createWindow() {
   }
 }
 
+// 单实例锁：重复启动时不再打开新窗口，而是激活已有主窗口
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    showMainWindow();
+  });
+}
+
 Menu.setApplicationMenu(null);
 
 app.on("before-quit", () => {
   isQuitting = true;
 });
 
-app.whenReady().then(() => {
-  createWindow();
-  createTray();
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    } else {
-      showMainWindow();
-    }
+if (gotSingleInstanceLock) {
+  app.whenReady().then(() => {
+    createWindow();
+    createTray();
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      } else {
+        showMainWindow();
+      }
+    });
   });
-});
+}
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin" && !tray) app.quit();
