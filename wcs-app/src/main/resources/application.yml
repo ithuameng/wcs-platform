@@ -22,9 +22,11 @@ server:
   port: 8888
 
 # 桌面端更新包目录（electron-updater generic 源，对外映射 /desktop-updates/**，无需登录）
+# 相对路径基于程序 jar 所在目录（如 java -jar 时与 jar 同级的 desktop-updates 目录）；
+# 如需固定目录可改为绝对路径，如 F:/wcs-platform/desktop-updates
 app:
   desktop-update:
-    dir: F:/wcs-platform/desktop-updates
+    dir: desktop-updates
 
 spring:
   application:
