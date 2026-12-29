@@ -454,12 +454,16 @@ onMounted(() => {
   color: #fff;
   border-color: var(--primary);
 }
-.btn-primary:hover { opacity: 0.9; }
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-600);
+  border-color: var(--primary-600);
+  color: #fff;
+}
 .btn-ghost {
   background: var(--surface);
   color: var(--text);
 }
-.btn-ghost:hover { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+.btn-ghost:hover { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
 .btn-sm { font-size: 12px; padding: 4px 10px; }
 
 /* ====== 顶栏：统计 + 筛选（与任务监控页同一套视觉） ====== */

@@ -400,7 +400,7 @@ onMounted(fetchList);
 .act-row { display: flex; gap: 6px; justify-content: center; }
 .ico-btn { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-2); cursor: pointer; transition: all .15s; }
 .ico-btn.edit:hover { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
-.ico-btn.del:hover { color: #ef4444; border-color: #ef4444; background: #fef2f2; }
+.ico-btn.del:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
 .center-msg { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 40px 20px; color: var(--text-muted); }
 .spinner { width: 28px; height: 28px; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin .6s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -437,7 +437,7 @@ onMounted(fetchList);
 .tgl input:checked + .tgl-knob { background: var(--primary); }
 .tgl input:checked + .tgl-knob::after { transform: translateX(20px); }
 .form-err { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid color-mix(in srgb, #ef4444 25%, transparent); border-radius: var(--radius-sm); background: color-mix(in srgb, #ef4444 8%, transparent); color: #ef4444; font-size: 12px; }
-[data-theme="dark"] .ico-btn.del:hover { color: #f87171; border-color: #f87171; background: rgba(248,113,113,0.12); }
+/* 暗色主题由 --danger / --danger-soft 令牌自动适配，无需覆盖 */
 [data-theme="dark"] .form-err { color: #f87171; }
 [data-theme="dark"] .tgl-knob { background: #374151; }
 [data-theme="dark"] .tgl-knob::after { background: #94a3b8; }

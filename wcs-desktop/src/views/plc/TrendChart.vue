@@ -1054,10 +1054,12 @@ watch([autoRefresh, preset], () => setupTimer());
 .icon-btn:hover {
   border-color: var(--primary);
   color: var(--primary);
+  background: var(--primary-soft);
 }
 .icon-btn.danger:hover {
   border-color: var(--danger);
   color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .var-list {

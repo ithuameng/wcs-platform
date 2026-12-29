@@ -1423,10 +1423,14 @@ onUnmounted(() => {
   color: var(--text); font-size: 12px; cursor: pointer;
   transition: background .15s, border-color .15s, color .15s;
 }
-.fd-btn:hover { background: var(--surface-3, var(--surface-2)); border-color: var(--primary); }
+.fd-btn:hover:not(.primary):not(.ok):not(.warn) { background: var(--surface-3, var(--surface-2)); border-color: var(--border-strong, var(--border)); color: var(--text); }
 .fd-btn:disabled { opacity: .55; cursor: not-allowed; }
 .fd-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-.fd-btn.primary:hover { filter: brightness(1.06); }
+.fd-btn.primary:hover:not(:disabled) {
+  background: var(--primary-600, #1d4ed8);
+  border-color: var(--primary-600, #1d4ed8);
+  color: #fff;
+}
 .fd-btn.ok { color: var(--success); border-color: color-mix(in srgb, var(--success) 40%, transparent); }
 .fd-btn.warn { color: var(--warning, #d97706); border-color: color-mix(in srgb, var(--warning, #d97706) 40%, transparent); }
 

@@ -733,7 +733,8 @@ onMounted(refresh);
   border-color: var(--border-strong);
 }
 .btn-mini.ghost:hover {
-  background: var(--surface-2);
+  background: var(--surface-3);
+  color: var(--text);
 }
 .btn-mini:disabled {
   opacity: 0.5;

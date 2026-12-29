@@ -1063,7 +1063,7 @@ onMounted(() => {
   gap: 5px;
   height: 30px;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   color: var(--text-2);
   border-radius: var(--radius);
   padding: 0 11px;
@@ -1098,7 +1098,9 @@ onMounted(() => {
   border-color: var(--border);
 }
 .btn-mini.ghost:hover {
-  background: var(--surface-2);
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 .btn-mini.danger {
   background: var(--surface);
@@ -1106,9 +1108,9 @@ onMounted(() => {
   color: var(--danger);
 }
 .btn-mini.danger:hover {
-  background: var(--danger-soft);
+  background: var(--danger);
   border-color: var(--danger);
-  color: var(--danger);
+  color: #fff;
 }
 .btn-mini:disabled {
   opacity: 0.5;

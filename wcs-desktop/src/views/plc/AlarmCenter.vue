@@ -462,8 +462,8 @@ const allChecked = computed(() => active.value.length > 0 && checked.value.lengt
   background: var(--surface); color: var(--text-2); cursor: pointer; transition: all 0.15s;
   margin-right: 3px;
 }
-.op:hover { border-color: var(--primary); color: var(--primary); }
-.op-danger:hover { border-color: var(--danger); color: var(--danger); }
+.op:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.op-danger:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
 
 .pager {
   display: flex; align-items: center; padding: 10px 14px;

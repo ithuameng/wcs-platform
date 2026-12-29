@@ -536,12 +536,16 @@ function durationClass(ms: number): string {
   border-color: var(--primary);
   color: #fff;
 }
-.btn-primary:hover { filter: brightness(1.1); }
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-600);
+  border-color: var(--primary-600);
+  color: #fff;
+}
 .btn-ghost {
   background: var(--surface-2);
   color: var(--text-2);
 }
-.btn-ghost:hover { background: var(--surface-3); border-color: var(--border-strong); }
+.btn-ghost:hover { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
 
 /* ====== 输入/选择 ====== */
 .input, .select {

@@ -2692,7 +2692,7 @@ onBeforeUnmount(() => {
   color: var(--danger);
   border-color: var(--danger);
 }
-.btn-mini.danger:hover { background: var(--danger-soft); }
+.btn-mini.danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 .ctx-lock-form { display: flex; flex-direction: column; gap: 12px; }
 .ctx-lock-list {
   margin-top: 14px;
@@ -2747,19 +2747,19 @@ onBeforeUnmount(() => {
   background: var(--surface-2);
   color: var(--text-2);
 }
-.btn-mini:hover { border-color: var(--text-2); color: var(--text); }
+.btn-mini:hover { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
 .btn-mini.primary {
   background: var(--primary);
   color: #fff;
   border-color: var(--primary);
 }
-.btn-mini.primary:hover { background: var(--primary-600); }
+.btn-mini.primary:hover { background: var(--primary-600); border-color: var(--primary-600); color: #fff; }
 .btn-mini.ghost {
   background: transparent;
   border-color: transparent;
   color: var(--text-2);
 }
-.btn-mini.ghost:hover { color: var(--text); background: var(--surface-2); }
+.btn-mini.ghost:hover { color: var(--text); background: var(--surface-3); }
 .btn-mini:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 图例：折叠按钮 + 浮层 */

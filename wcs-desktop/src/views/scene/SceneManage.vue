@@ -1756,7 +1756,7 @@ textarea.input { resize: vertical; font-family: inherit; }
 .modal-panel.wide { width: 720px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 13px; color: var(--text); }
 .icon-btn { width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
-.icon-btn:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); }
+.icon-btn:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-3); }
 .modal-search { display: flex; align-items: center; gap: 6px; padding: 10px 14px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
 .modal-search .input { flex: 1; }
 .strategy-list { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }

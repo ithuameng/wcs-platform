@@ -691,9 +691,9 @@ onMounted(fetchList);
   background: var(--primary-soft);
 }
 .ico-btn.del:hover {
-  color: #ef4444;
-  border-color: #ef4444;
-  background: #fef2f2;
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-soft);
 }
 
 /* 空状态（加载中提示；空态本身由公共 EmptyState 渲染） */
@@ -737,7 +737,11 @@ onMounted(fetchList);
   transition: all .15s;
   font-family: inherit;
 }
-.btn:hover { background: var(--surface-3); }
+.btn:hover:not(.btn-primary):not(.btn-ghost):not(:disabled) {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn-primary {
   background: var(--primary);
@@ -745,9 +749,14 @@ onMounted(fetchList);
   color: #fff;
   box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
 }
-.btn-primary:hover { opacity: .92; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25); }
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-600);
+  border-color: var(--primary-600);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+}
 .btn-ghost { border-color: transparent; color: var(--text-2); }
-.btn-ghost:hover { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+.btn-ghost:hover { background: var(--surface-3); color: var(--text); }
 .refresh-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; transition: all .15s; font-family: inherit; }
 .refresh-btn:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
 .refresh-btn:disabled { opacity: .5; cursor: not-allowed; }
@@ -884,12 +893,6 @@ onMounted(fetchList);
 /* 统计数字颜色走语义变量 / 固定语义色，深浅主题均可读 */
 
 /* 大类徽章 / 状态标签已改用语义变量，深浅主题自动适配，无需覆盖 */
-
-[data-theme="dark"] .ico-btn.del:hover {
-  color: #f87171;
-  border-color: #f87171;
-  background: rgba(248,113,113,0.12);
-}
 
 [data-theme="dark"] .form-err {
   background: rgba(248,113,113,0.10);

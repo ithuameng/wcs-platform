@@ -1654,7 +1654,7 @@ onMounted(fetchAll);
   transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 .legend-btn svg { opacity: 0.75; }
-.legend-btn:hover { background: var(--surface-2); color: var(--text); }
+.legend-btn:hover { background: var(--surface-3); color: var(--text); }
 .legend-btn.on {
   background: var(--surface-2);
   border-color: var(--border);
@@ -1846,14 +1846,9 @@ onMounted(fetchAll);
   background: var(--primary-soft);
 }
 .ico-btn.del:hover:not(:disabled) {
-  color: #ef4444;
-  border-color: #ef4444;
-  background: #fef2f2;
-}
-[data-theme="dark"] .ico-btn.del:hover:not(:disabled) {
-  color: #f87171;
-  border-color: #f87171;
-  background: rgba(248, 113, 113, .12);
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .center-msg {
@@ -1910,7 +1905,7 @@ onMounted(fetchAll);
   color: #fff;
 }
 .btn-ghost { border-color: transparent; color: var(--text-2); }
-.btn-ghost:hover:not(:disabled) { background: var(--surface-3); }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
 /* 刷新按钮：与「方向管理 / 区域管理」页的 .refresh-btn 同款——细边框 + hover 主色软底 */
 .refresh-btn {
   display: inline-flex;

@@ -197,6 +197,7 @@ h4 {
 }
 .btn-ghost:hover {
   background: var(--surface-3);
+  color: var(--text);
 }
 .btn:disabled {
   opacity: 0.5;

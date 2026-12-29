@@ -529,9 +529,13 @@ onMounted(refresh);
 }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn-ghost { border-color: var(--border); background: var(--surface); color: var(--text-2); }
-.btn-ghost:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
+.btn-ghost:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); background: var(--surface-3); }
 .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-.btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-600);
+  border-color: var(--primary-600);
+  color: #fff;
+}
 
 .table-wrap {
   /* 表格区吃掉剩余高度；空态覆盖整个区域后居中显示 */
@@ -596,8 +600,9 @@ onMounted(refresh);
   font-size: 12px;
   cursor: pointer;
 }
-.btn-mini:hover { color: var(--primary); border-color: var(--primary); }
-.btn-mini.danger:hover { color: var(--danger); border-color: var(--danger); }
+.btn-mini:hover { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
+.btn-mini.danger { color: var(--danger); border-color: var(--danger); }
+.btn-mini.danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 
 .form { display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-2); }

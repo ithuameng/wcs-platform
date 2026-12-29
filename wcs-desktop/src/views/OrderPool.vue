@@ -1675,10 +1675,10 @@ function onClear() {
   cursor: pointer;
   transition: background 0.12s ease, border-color 0.12s ease;
 }
-/* Linear 风格 hover：同色系平滑加深一档（color-mix 基于当前主题色，深浅主题表现一致） */
+/* Linear 风格 hover：与全局 .btn-primary:hover 一致，悬停加深为 primary-600 */
 .btn:hover {
-  background: color-mix(in srgb, var(--primary) 85%, #000);
-  border-color: color-mix(in srgb, var(--primary) 85%, #000);
+  background: var(--primary-600);
+  border-color: var(--primary-600);
   color: #fff;
 }
 .btn.danger {
@@ -1705,8 +1705,9 @@ function onClear() {
   transition: all 0.12s;
 }
 .btn-mini:hover {
-  border-color: var(--primary);
-  color: var(--primary);
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
 }
 .btn-mini.active {
   background: var(--primary-soft);
@@ -1719,6 +1720,7 @@ function onClear() {
 }
 .btn-mini.danger:hover {
   background: var(--danger);
+  border-color: var(--danger);
   color: #fff;
 }
 .btn-mini:disabled {

@@ -1147,8 +1147,8 @@ function formatTime(t?: string | null): string {
   border: 1px solid var(--border); border-radius: 6px;
   background: var(--surface); color: var(--text-2); cursor: pointer; transition: all 0.15s;
 }
-.op:hover { border-color: var(--primary); color: var(--primary); }
-.op-danger:hover { border-color: var(--danger); color: var(--danger); }
+.op:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+.op-danger:hover { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
 
 .main { display: flex; flex-direction: column; overflow-y: auto; }
 
