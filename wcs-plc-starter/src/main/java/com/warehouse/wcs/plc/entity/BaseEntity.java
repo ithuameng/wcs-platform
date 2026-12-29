@@ -7,7 +7,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * PLC 模块自有实体审计字段基类。
+ * PLC 模块自有实体公共字段基类（创建/更新时间）。
  *
  * <p>刻意不复用内核持久层 BaseEntity，使 PLC starter 只依赖内核 API。
  */
@@ -19,10 +19,4 @@ public class BaseEntity {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updateTime;
-
-    @TableField(fill = FieldFill.INSERT)
-    private String createBy;
-
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private String updateBy;
 }
