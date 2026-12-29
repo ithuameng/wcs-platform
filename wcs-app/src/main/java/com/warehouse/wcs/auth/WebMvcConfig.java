@@ -1,10 +1,16 @@
 package com.warehouse.wcs.auth;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.system.ApplicationHome;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import java.io.File;
+import java.net.URI;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 /**
  * Web MVC 配置：注册 JWT 登录拦截器与桌面端更新包静态目录。
@@ -22,8 +28,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final JwtUtils jwtUtils;
 
-    /** 桌面端更新包目录（相对后端运行目录或绝对路径） */
-    @Value("${app.desktop-update.dir:./desktop-updates}")
+    /** 桌面端更新包目录（相对路径以 jar 所在目录为基准；绝对路径按原样使用） */
+    @Value("${app.desktop-update.dir:desktop-updates}")
     private String desktopUpdateDir;
 
     public WebMvcConfig(JwtUtils jwtUtils) {
@@ -39,15 +45,57 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        String dir = desktopUpdateDir == null ? "./desktop-updates" : desktopUpdateDir.trim().replace("\\", "/");
-        if (!dir.startsWith("file:")) {
-            dir = "file:" + dir;
-        }
-        if (!dir.endsWith("/")) {
-            dir += "/";
-        }
         registry.addResourceHandler("/desktop-updates/**")
-                .addResourceLocations(dir)
+                .addResourceLocations(resolveDesktopUpdateLocation())
                 .setCachePeriod(0);
+    }
+
+    /**
+     * 解析更新包目录：相对路径基于程序 jar 所在目录（IDE 运行时基于当前工作目录），
+     * 绝对路径直接使用，返回 Spring 资源定位器所需的 file:.../ 形式。
+     */
+    private String resolveDesktopUpdateLocation() {
+        String configured = desktopUpdateDir == null ? "" : desktopUpdateDir.trim().replace("\\", "/");
+        if (configured.isEmpty()) {
+            configured = "desktop-updates";
+        }
+        Path dir;
+        if (configured.startsWith("file:")) {
+            try {
+                dir = Paths.get(URI.create(configured));
+            } catch (Exception e) {
+                dir = Paths.get(configured.substring("file:".length()));
+            }
+        } else {
+            Path p = Paths.get(configured);
+            if (p.isAbsolute()) {
+                dir = p;
+            } else {
+                dir = resolveAppBaseDir().resolve(p);
+            }
+        }
+        String location = dir.toAbsolutePath().normalize().toUri().toString();
+        if (!location.endsWith("/")) {
+            location += "/";
+        }
+        return location;
+    }
+
+    /** 程序 jar 所在目录；开发态（classes 目录）回退到当前工作目录 */
+    private Path resolveAppBaseDir() {
+        try {
+            File source = new ApplicationHome(WebMvcConfig.class).getSource();
+            if (source != null
+                    && source.isFile()
+                    && source.getName().toLowerCase().endsWith(".jar")) {
+                File parent = source.getParentFile();
+                if (parent != null) {
+                    return parent.toPath();
+                }
+            }
+        } catch (Exception ignored) {
+            // 获取代码位置失败时回退到工作目录
+        }
+        return Paths.get(System.getProperty("user.dir", "."));
     }
 }

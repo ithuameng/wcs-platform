@@ -1,5 +1,9 @@
 const { app, BrowserWindow, shell, Menu, ipcMain } = require("electron");
 const { autoUpdater } = require("electron-updater");
+const { spawn } = require("child_process");
+const http = require("http");
+const https = require("https");
+const crypto = require("crypto");
 const path = require("path");
 const fs = require("fs");
 
@@ -95,27 +99,159 @@ function sendUpdateEvent(type, payload = {}) {
 
 autoUpdater.on("checking-for-update", () => sendUpdateEvent("checking"));
 autoUpdater.on("update-available", (info) => {
+  pendingUpdate = resolveUpdateFile(info);
   sendUpdateEvent("available", {
     version: info && info.version ? info.version : "",
     releaseNotes: normalizeReleaseNotes(info && info.releaseNotes),
     releaseDate: info && info.releaseDate ? info.releaseDate : "",
   });
 });
-autoUpdater.on("update-not-available", () => sendUpdateEvent("not-available"));
-autoUpdater.on("download-progress", (p) => {
-  sendUpdateEvent("progress", {
-    percent: p && typeof p.percent === "number" ? p.percent : 0,
-    transferred: p ? p.transferred : 0,
-    total: p ? p.total : 0,
-    bytesPerSecond: p ? p.bytesPerSecond : 0,
-  });
-});
-autoUpdater.on("update-downloaded", (info) => {
-  sendUpdateEvent("downloaded", { version: info && info.version ? info.version : "" });
+autoUpdater.on("update-not-available", () => {
+  pendingUpdate = null;
+  sendUpdateEvent("not-available");
 });
 autoUpdater.on("error", (err) => {
   sendUpdateEvent("error", { message: (err && err.message) || String(err) });
 });
+
+// ==================== 自定义下载器（更细粒度的进度反馈） ====================
+// electron-updater 内置下载每秒才上报一次进度，且差分下载失败会回退整包下载，
+// 本机/局域网下载安装包往往不到 1 秒，导致界面只显示 0% 或一直无进度。
+// 这里改为自己流式下载安装包，按 50ms 节流上报进度，并校验 sha512 后静默安装。
+
+let pendingUpdate = null;
+let downloadedInstaller = null;
+let downloading = false;
+
+/** 从 checkForUpdates 的结果中解析安装包地址与校验信息 */
+function resolveUpdateFile(info) {
+  const files = info && Array.isArray(info.files) ? info.files : [];
+  const file = files.find((f) => /\.exe(\?|$)/i.test(String((f && f.url) || ""))) || files[0];
+  if (!file || !file.url) return null;
+  const base = updateFeedUrl().replace(/\/?$/, "/");
+  let url;
+  try {
+    url = new URL(file.url, base).toString();
+  } catch {
+    return null;
+  }
+  return {
+    version: info.version || "",
+    url,
+    sha512: file.sha512 || info.sha512 || "",
+    size: Number(file.size) || 0,
+  };
+}
+
+function openDownloadResponse(urlString, redirectsLeft = 5) {
+  return new Promise((resolve, reject) => {
+    let urlObj;
+    try {
+      urlObj = new URL(urlString);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    const mod = urlObj.protocol === "https:" ? https : http;
+    const req = mod.get(
+      urlObj,
+      { headers: { "User-Agent": `wcs-desktop/${app.getVersion()}` } },
+      (res) => {
+        if (
+          res.statusCode >= 300 &&
+          res.statusCode < 400 &&
+          res.headers.location &&
+          redirectsLeft > 0
+        ) {
+          res.resume();
+          let nextUrl;
+          try {
+            nextUrl = new URL(res.headers.location, urlObj).toString();
+          } catch (e) {
+            reject(e);
+            return;
+          }
+          resolve(openDownloadResponse(nextUrl, redirectsLeft - 1));
+          return;
+        }
+        resolve(res);
+      }
+    );
+    req.on("error", reject);
+    req.setTimeout(30000, () => req.destroy(new Error("下载请求超时")));
+  });
+}
+
+async function downloadUpdateFile(info, filePath, onProgress) {
+  const res = await openDownloadResponse(info.url);
+  if (res.statusCode !== 200) {
+    res.resume();
+    throw new Error(`下载更新失败: HTTP ${res.statusCode}`);
+  }
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.tmp`;
+  try {
+    await fs.promises.unlink(tmpPath);
+  } catch {
+    // 临时文件不存在，忽略
+  }
+
+  const out = fs.createWriteStream(tmpPath);
+  const hash = crypto.createHash("sha512");
+  let total = Number(res.headers["content-length"]) || info.size || 0;
+  let received = 0;
+  let lastEmit = 0;
+  const start = Date.now();
+
+  try {
+    await new Promise((resolve, reject) => {
+      let failed = false;
+      const fail = (err) => {
+        if (failed) return;
+        failed = true;
+        try {
+          out.destroy();
+        } catch {
+          // ignore
+        }
+        reject(err);
+      };
+      res.on("data", (chunk) => {
+        received += chunk.length;
+        hash.update(chunk);
+        const now = Date.now();
+        if (now - lastEmit >= 50) {
+          lastEmit = now;
+          const elapsed = Math.max(1, now - start) / 1000;
+          onProgress({
+            percent: total > 0 ? Math.min(99, (received / total) * 100) : 0,
+            transferred: received,
+            total,
+            bytesPerSecond: Math.round(received / elapsed),
+          });
+        }
+      });
+      res.on("error", fail);
+      out.on("error", fail);
+      out.on("finish", resolve);
+      res.pipe(out);
+    });
+
+    const digest = hash.digest("base64");
+    if (info.sha512 && digest !== info.sha512) {
+      throw new Error("更新包校验失败（sha512 不匹配）");
+    }
+    await fs.promises.rename(tmpPath, filePath);
+  } catch (e) {
+    try {
+      await fs.promises.unlink(tmpPath);
+    } catch {
+      // ignore
+    }
+    throw e;
+  }
+  return received;
+}
 
 ipcMain.handle("wcs:update-get-version", () => app.getVersion());
 
@@ -143,6 +279,11 @@ ipcMain.handle("wcs:update-check", async () => {
   try {
     autoUpdater.setFeedURL({ provider: "generic", url: updateFeedUrl() });
     const result = await autoUpdater.checkForUpdates();
+    if (result && result.isUpdateAvailable) {
+      pendingUpdate = resolveUpdateFile(result.updateInfo);
+    } else {
+      pendingUpdate = null;
+    }
     return { ok: true, version: result && result.updateInfo ? result.updateInfo.version : "" };
   } catch (e) {
     return { ok: false, message: (e && e.message) || "检查更新失败" };
@@ -153,18 +294,61 @@ ipcMain.handle("wcs:update-download", async () => {
   if (!app.isPackaged) {
     return { ok: false, message: "开发模式不支持下载更新" };
   }
+  if (downloading) {
+    return { ok: false, message: "正在下载更新" };
+  }
+  const info = pendingUpdate;
+  if (!info) {
+    return { ok: false, message: "请先检查更新" };
+  }
+  downloading = true;
   try {
-    await autoUpdater.downloadUpdate();
+    const dir = path.join(app.getPath("userData"), "update-cache");
+    const fileName = decodeURIComponent(path.basename(new URL(info.url).pathname)) || "update.exe";
+    const filePath = path.join(dir, fileName);
+    const received = await downloadUpdateFile(info, filePath, (p) => {
+      sendUpdateEvent("progress", p);
+    });
+    downloadedInstaller = filePath;
+    sendUpdateEvent("progress", {
+      percent: 100,
+      transferred: received,
+      total: received,
+      bytesPerSecond: 0,
+    });
+    sendUpdateEvent("downloaded", { version: info.version || "" });
     return { ok: true };
   } catch (e) {
-    return { ok: false, message: (e && e.message) || "下载更新失败" };
+    const message = (e && e.message) || "下载更新失败";
+    sendUpdateEvent("error", { message });
+    return { ok: false, message };
+  } finally {
+    downloading = false;
   }
 });
 
 ipcMain.handle("wcs:update-install", () => {
+  if (!downloadedInstaller || !fs.existsSync(downloadedInstaller)) {
+    const message = "未找到已下载的更新包，请重新下载";
+    sendUpdateEvent("error", { message });
+    return { ok: false, message };
+  }
   // 静默安装：不弹安装向导，直接覆盖 currentInstallDirectory() 指向的原目录
-  autoUpdater.quitAndInstall(true, true);
-  return { ok: true };
+  const args = ["--updated", "/S", "--force-run"];
+  const installDir = currentInstallDirectory();
+  if (installDir) {
+    args.push(`/D=${installDir}`);
+  }
+  try {
+    const child = spawn(downloadedInstaller, args, { detached: true, stdio: "ignore" });
+    child.unref();
+    setImmediate(() => app.quit());
+    return { ok: true };
+  } catch (e) {
+    const message = (e && e.message) || "启动安装失败";
+    sendUpdateEvent("error", { message });
+    return { ok: false, message };
+  }
 });
 
 function createWindow() {

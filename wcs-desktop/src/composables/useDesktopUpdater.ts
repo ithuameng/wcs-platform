@@ -95,7 +95,6 @@ function handleEvent(evt: UpdateEvent) {
       progressKnown.value = true;
       errorMessage.value = "";
       bannerVisible.value = true;
-      toast("success", "更新包下载完成，点击“重启并更新”完成升级");
       break;
     case "error": {
       const silent = silentCheck;
