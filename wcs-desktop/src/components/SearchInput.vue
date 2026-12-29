@@ -52,7 +52,7 @@ const emit = defineEmits<{
   height: 30px;
   padding: 0 8px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   transition: border-color 0.12s, box-shadow 0.12s;
 }

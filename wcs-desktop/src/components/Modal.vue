@@ -81,7 +81,8 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.6);
+  background: color-mix(in srgb, #000 48%, transparent);
+  backdrop-filter: blur(3px);
   z-index: 2000;
 }
 .modal-dialog {
@@ -92,7 +93,7 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   max-height: calc(100vh - 56px);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
@@ -101,7 +102,7 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
-  padding: 12px 16px;
+  padding: 13px 16px;
   border-bottom: 1px solid var(--border);
 }
 .modal-title {
@@ -113,6 +114,7 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   gap: 8px;
   font-size: 14px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 .modal-lock {
@@ -131,7 +133,7 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   width: 26px;
   height: 26px;
   padding: 0;
-  border: none;
+  border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
@@ -141,6 +143,7 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
 .modal-x:hover:not(:disabled) {
   color: var(--text);
   background: var(--surface-3);
+  border-color: var(--border);
 }
 .modal-x:disabled {
   opacity: 0.35;
@@ -150,7 +153,7 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 14px 16px;
+  padding: 16px;
 }
 .modal-foot {
   display: flex;
@@ -158,18 +161,19 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
   justify-content: flex-end;
   gap: 10px;
   flex-shrink: 0;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
+  background: var(--surface-2);
 }
 
 /* 过渡：遮罩淡入 + 面板轻微上浮 */
 .modal-enter-active,
 .modal-leave-active {
-  transition: opacity 0.14s ease;
+  transition: opacity 0.16s ease;
 }
 .modal-enter-active .modal-dialog,
 .modal-leave-active .modal-dialog {
-  transition: transform 0.14s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: transform 0.16s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .modal-enter-from,
 .modal-leave-to {
@@ -177,7 +181,7 @@ onUnmounted(() => document.removeEventListener("keydown", onKeydown));
 }
 .modal-enter-from .modal-dialog,
 .modal-leave-to .modal-dialog {
-  transform: translateY(6px) scale(0.99);
+  transform: translateY(8px) scale(0.985);
 }
 @media (prefers-reduced-motion: reduce) {
   .modal-enter-active,

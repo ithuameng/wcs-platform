@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { watch, onUnmounted } from "vue";
+import { X } from "lucide-vue-next";
+
 interface Props {
   open: boolean;
   title?: string;
   width?: string | number;
 }
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   open: false,
   title: '',
   width: 700,
@@ -22,6 +25,16 @@ function onMask() {
 function onEsc(e: KeyboardEvent) {
   if (e.key === 'Escape') close();
 }
+
+watch(
+  () => props.open,
+  (v) => {
+    if (v) window.addEventListener('keydown', onEsc);
+    else window.removeEventListener('keydown', onEsc);
+  },
+  { immediate: true },
+);
+onUnmounted(() => window.removeEventListener('keydown', onEsc));
 </script>
 
 <template>
@@ -31,12 +44,13 @@ function onEsc(e: KeyboardEvent) {
         v-if="open"
         class="drawer-mask"
         @click.self="onMask"
-        @keyup="onEsc"
       >
         <div class="drawer-panel" :style="{ width: typeof width === 'number' ? width + 'px' : width }">
           <div class="drawer-head">
             <h3><slot name="title">{{ title }}</slot></h3>
-            <button class="drawer-close" @click="close">&times;</button>
+            <button class="drawer-close" title="关闭" @click="close">
+              <X :size="15" />
+            </button>
           </div>
           <div class="drawer-body">
             <slot />
@@ -54,7 +68,8 @@ function onEsc(e: KeyboardEvent) {
 .drawer-mask {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: color-mix(in srgb, #000 48%, transparent);
+  backdrop-filter: blur(3px);
   display: flex;
   justify-content: flex-end;
   z-index: 50;
@@ -73,52 +88,68 @@ function onEsc(e: KeyboardEvent) {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   padding: 13px 16px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 .drawer-head h3 {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .drawer-close {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
   background: transparent;
-  border: none;
   color: var(--text-muted);
-  font-size: 22px;
   cursor: pointer;
-  line-height: 1;
-  padding: 0 4px;
+  transition: all 0.15s;
 }
 .drawer-close:hover {
   color: var(--text);
+  background: var(--surface-3);
+  border-color: var(--border);
 }
 .drawer-body {
-  padding: 14px 16px;
+  padding: 16px;
   overflow: auto;
   flex: 1;
+  min-height: 0;
 }
 .drawer-foot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  padding: 10px 16px;
+  padding: 12px 16px;
   border-top: 1px solid var(--border);
+  background: var(--surface-2);
   flex-shrink: 0;
 }
 
 /* transition */
 .drawer-slide-enter-active,
 .drawer-slide-leave-active {
-  transition: opacity 0.18s;
+  transition: opacity 0.18s ease;
 }
 .drawer-slide-enter-active .drawer-panel,
 .drawer-slide-leave-active .drawer-panel {
-  transition: transform 0.18s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: transform 0.2s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .drawer-slide-enter-from,
 .drawer-slide-leave-to {
@@ -127,5 +158,13 @@ function onEsc(e: KeyboardEvent) {
 .drawer-slide-enter-from .drawer-panel,
 .drawer-slide-leave-to .drawer-panel {
   transform: translateX(100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer-slide-enter-active,
+  .drawer-slide-leave-active,
+  .drawer-slide-enter-active .drawer-panel,
+  .drawer-slide-leave-active .drawer-panel {
+    transition: none;
+  }
 }
 </style>

@@ -381,14 +381,14 @@ function removeThreshold(id: string) {
 }
 // ==================== 图表 ====================
 const palette = computed(() => [
-  colors.primary,
-  colors.success,
-  colors.warning,
-  colors.danger,
-  colors.info,
-  cssVar("--accent", colors.accent),
-  "#a78bfa",
-  "#0ea5e9",
+  colors.chart1,
+  colors.chart2,
+  colors.chart3,
+  colors.chart4,
+  colors.chart5,
+  colors.chart6,
+  colors.chart7,
+  colors.chart8,
 ]);
 const colorOf = computed<Record<string, string>>(() => {
   const m: Record<string, string> = {};
@@ -499,6 +499,7 @@ const chartOption = computed(() => {
       borderWidth: 1,
       padding: [9, 12],
       textStyle: { color: text, fontSize: 12 },
+      extraCssText: "border-radius: 8px; box-shadow: var(--shadow-md);",
       formatter: tooltipFormatter,
     },
     xAxis: {

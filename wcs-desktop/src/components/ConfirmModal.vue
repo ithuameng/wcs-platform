@@ -67,7 +67,8 @@ function ok() {
 .confirm-mask {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: color-mix(in srgb, #000 48%, transparent);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -78,9 +79,9 @@ function ok() {
   max-width: 90vw;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-md);
-  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 16px 18px;
 }
 .confirm-dialog.danger {
   border-top: 2px solid var(--danger);
@@ -91,8 +92,9 @@ function ok() {
   gap: 8px;
   font-weight: 600;
   font-size: 14px;
+  letter-spacing: -0.01em;
   color: var(--text);
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .confirm-icon {
   color: var(--danger);
@@ -102,20 +104,23 @@ function ok() {
 }
 .confirm-x {
   margin-left: auto;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2px;
-  border-radius: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
   transition: all 0.15s;
 }
 .confirm-x:hover:not(:disabled) {
   color: var(--text);
-  background: var(--surface-2);
+  background: var(--surface-3);
+  border-color: var(--border);
 }
 .confirm-x:disabled {
   opacity: 0.5;
@@ -138,18 +143,22 @@ function ok() {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 5px 14px;
+  height: 30px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
   font-size: 12.5px;
+  font-weight: 500;
+  font-family: inherit;
   cursor: pointer;
   transition: all 0.15s;
   border: 1px solid var(--border);
-  background: var(--surface-2);
+  background: var(--surface);
   color: var(--text-2);
 }
 .btn-mini:hover:not(:disabled) {
-  border-color: var(--text-2);
+  border-color: var(--border-strong);
   color: var(--text);
+  background: var(--surface-3);
 }
 .btn-mini:disabled {
   opacity: 0.55;
@@ -159,24 +168,38 @@ function ok() {
   background: var(--primary);
   color: #fff;
   border-color: var(--primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .btn-mini.primary:hover:not(:disabled) {
   background: var(--primary-600);
+  border-color: var(--primary-600);
+  color: #fff;
 }
 .btn-mini.danger {
   background: var(--danger);
   color: #fff;
   border-color: var(--danger);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .btn-mini.danger:hover:not(:disabled) {
-  background: var(--danger-600);
+  background: color-mix(in srgb, var(--danger) 88%, #000);
+  border-color: color-mix(in srgb, var(--danger) 88%, #000);
+  color: #fff;
 }
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.14s;
+  transition: opacity 0.16s ease;
+}
+.fade-enter-active .confirm-dialog,
+.fade-leave-active .confirm-dialog {
+  transition: transform 0.16s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+.fade-enter-from .confirm-dialog,
+.fade-leave-to .confirm-dialog {
+  transform: translateY(8px) scale(0.985);
 }
 </style>

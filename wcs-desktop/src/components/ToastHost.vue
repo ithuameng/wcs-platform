@@ -37,9 +37,9 @@ const ICONS = { success: CheckCircle2, error: AlertTriangle, info: Info } as con
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px 12px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
+  padding: 10px 14px 11px;
+  border-radius: var(--radius);
+  font-size: 12.5px;
   font-weight: 500;
   box-shadow: var(--shadow-md);
   background: var(--surface);
@@ -48,15 +48,15 @@ const ICONS = { success: CheckCircle2, error: AlertTriangle, info: Info } as con
 }
 .toast.success {
   color: var(--success);
-  border-color: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 28%, var(--border));
 }
 .toast.error {
   color: var(--danger);
-  border-color: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 28%, var(--border));
 }
 .toast.info {
   color: var(--info);
-  border-color: var(--info-soft);
+  border-color: color-mix(in srgb, var(--info) 28%, var(--border));
 }
 .toast-progress {
   position: absolute;

@@ -1102,8 +1102,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 14px;
   padding: 0 18px;
-  background: var(--surface);
-  opacity: 0.96;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
@@ -1504,7 +1503,7 @@ onUnmounted(() => {
   color: var(--text-2);
 }
 .crumb-cur {
-  color: var(--primary);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -1563,13 +1562,13 @@ onUnmounted(() => {
   flex-shrink: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  /* 浮动面板：四边留 16px 外边距 + 圆角 20 + 低透明度柔和投影 */
+  /* 浮动面板：四边留 16px 外边距 + 圆角 12 + 克制投影 */
   margin: 16px;
-  padding: 12px 10px 16px;
+  padding: 12px 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
 }
 .sidebar-group {
   margin-bottom: 12px;
@@ -1780,7 +1779,7 @@ onUnmounted(() => {
   transition: background 0.15s;
 }
 .split-divider:hover .divider-handle {
-  background: #fff;
+  background: var(--primary);
 }
 
 /* ===== 移动端适配（≤900px，与全局断点一致） ===== */
@@ -1883,8 +1882,8 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   z-index: 95;
-  background: rgba(2, 8, 23, 0.45);
-  backdrop-filter: blur(2px);
+  background: color-mix(in srgb, #000 48%, transparent);
+  backdrop-filter: blur(3px);
 }
 .tools-drawer {
   position: fixed;

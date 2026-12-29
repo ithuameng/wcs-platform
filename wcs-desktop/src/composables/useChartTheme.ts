@@ -19,6 +19,14 @@ export interface ChartColors {
   muted: string;
   border: string;
   surface: string;
+  chart1: string;
+  chart2: string;
+  chart3: string;
+  chart4: string;
+  chart5: string;
+  chart6: string;
+  chart7: string;
+  chart8: string;
 }
 
 const VAR_MAP: Record<keyof ChartColors, string> = {
@@ -33,6 +41,14 @@ const VAR_MAP: Record<keyof ChartColors, string> = {
   muted: "--text-muted",
   border: "--border",
   surface: "--surface",
+  chart1: "--chart-1",
+  chart2: "--chart-2",
+  chart3: "--chart-3",
+  chart4: "--chart-4",
+  chart5: "--chart-5",
+  chart6: "--chart-6",
+  chart7: "--chart-7",
+  chart8: "--chart-8",
 };
 
 export function cssVar(name: string, fallback = ""): string {
@@ -52,17 +68,25 @@ export function resolveCssVarRef(raw: string, fallback = "#94a3b8"): string {
 
 export function useChartTheme() {
   const colors = reactive<ChartColors>({
-    primary: "#2563eb",
-    accent: "#06b6d4",
-    danger: "#ef4444",
-    warning: "#f59e0b",
-    success: "#10b981",
-    info: "#3b82f6",
-    text: "#0f172a",
-    text2: "#64748b",
-    muted: "#94a3b8",
-    border: "rgba(148,163,184,0.15)",
+    primary: "#5e6ad2",
+    accent: "#727ae0",
+    danger: "#d4505c",
+    warning: "#b07d25",
+    success: "#2e9e6e",
+    info: "#6f6ad8",
+    text: "#18181b",
+    text2: "#52525b",
+    muted: "#8c8c96",
+    border: "#e5e5e9",
     surface: "#ffffff",
+    chart1: "#5e6ad2",
+    chart2: "#2e9e6e",
+    chart3: "#c08a2a",
+    chart4: "#d4505c",
+    chart5: "#4f86e8",
+    chart6: "#8a7ce6",
+    chart7: "#2a9fb0",
+    chart8: "#d078a8",
   });
   const version = ref(0);
 
