@@ -17,7 +17,6 @@ import {
   Layers,
   History,
   ScrollText,
-  Download,
   Webhook,
   Boxes,
   ArrowRightLeft,
@@ -40,27 +39,15 @@ import {
   X,
   PanelLeftClose,
   PanelLeftOpen,
-  Upload,
-  FileSearch,
-  KeyRound,
-  LogOut,
-  UserPlus,
-  Loader2,
-  Wrench,
   Server,
   Settings,
 } from "lucide-vue-next";
 import WcsLogo from "@/components/WcsLogo.vue";
-import { getToken } from "@/api/http";
-import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/api/auth";
-import CreateUserDialog from "@/components/CreateUserDialog.vue";
 import DesktopUpdateBanner from "@/components/DesktopUpdateBanner.vue";
 import DesktopWhatsNewDialog from "@/components/DesktopWhatsNewDialog.vue";
 import AboutDialog from "@/components/AboutDialog.vue";
-import Modal from "@/components/Modal.vue";
 import { isDesktopClient, useDesktopUpdater } from "@/composables/useDesktopUpdater";
 import ToastHost from "@/components/ToastHost.vue";
-import { toast } from "@/composables/useToast";
 import PositionGrid from "@/views/PositionGrid.vue";
 import PositionManage from "@/views/PositionManage.vue";
 import TaskMonitor from "@/views/TaskMonitor.vue";
@@ -72,8 +59,6 @@ import ZoneTypeManage from "@/views/ZoneTypeManage.vue";
 import DirectionManage from "@/views/DirectionManage.vue";
 import RcsConfig from "@/views/RcsConfig.vue";
 import TaskFlowDesigner from "@/views/orchestration/TaskFlowDesigner.vue";
-import AuditLog from "@/views/AuditLog.vue";
-import Login from "@/views/Login.vue";
 import DeviceManage from "@/views/plc/DeviceManage.vue";
 import VariableManage from "@/views/plc/VariableManage.vue";
 import ProductManage from "@/views/plc/ProductManage.vue";
@@ -82,8 +67,6 @@ import AlarmCenter from "@/views/plc/AlarmCenter.vue";
 import PlcDashboard from "@/views/plc/PlcDashboard.vue";
 import TrendChart from "@/views/plc/TrendChart.vue";
 import SceneManage from "@/views/scene/SceneManage.vue";
-import SystemUpdate from "@/views/SystemUpdate.vue";
-import LogViewer from "@/views/LogViewer.vue";
 import ExceptionCenter from "@/views/ExceptionCenter.vue";
 import LocationMapping from "@/views/LocationMapping.vue";
 
@@ -108,9 +91,6 @@ type PageKey =
   | "plcTrend"
   | "sceneManage"
   | "locationMapping"
-  | "audit"
-  | "logs"
-  | "systemUpdate"
   | "flowDesigner";
 
 type TopTabKey = "ops" | "device" | "system";
@@ -228,29 +208,6 @@ const navGroups: NavGroup[] = [
       { key: "plcAlarm", label: "告警中心", desc: "告警集中处理", icon: BellRing },
     ],
   },
-  {
-    title: "日志",
-    icon: FileSearch,
-    tab: "system",
-    tone: "var(--primary)",
-    tone2: "var(--accent)",
-    toneSoft: "var(--primary-soft)",
-    items: [
-      { key: "audit", label: "操作审计", desc: "操作留痕查询与详情", icon: FileSearch },
-      { key: "logs", label: "日志下载", desc: "运行日志列表与下载", icon: Download },
-    ],
-  },
-  {
-    title: "工具",
-    icon: Wrench,
-    tab: "system",
-    tone: "var(--primary)",
-    tone2: "var(--accent)",
-    toneSoft: "var(--primary-soft)",
-    items: [
-      { key: "systemUpdate", label: "服务更新", desc: "上传 jar 包并重启服务", icon: Upload },
-    ],
-  },
 ];
 
 const pages: Record<PageKey, any> = {
@@ -275,9 +232,6 @@ const pages: Record<PageKey, any> = {
   direction: DirectionManage,
   rcsConfig: RcsConfig,
   locationMapping: LocationMapping,
-  audit: AuditLog,
-  logs: LogViewer,
-  systemUpdate: SystemUpdate,
 };
 
 const active = ref<PageKey>("monitor");
@@ -305,12 +259,6 @@ const topTabLabel = computed(() => topTabs.find(t => t.key === topTab.value)?.la
 
 /** 各顶部 tab 的固定默认页面：点击 tab 时始终落到该页面 */
 const tabDefaultPage: Record<string, PageKey> = { ops: "monitor", device: "plcProduct", system: "sceneManage" };
-
-/** 由弹框改为页面的工具页：保持原弹框宽度并居中显示 */
-const TOOL_PAGE_KEYS: PageKey[] = ["systemUpdate"];
-function isToolPage(key: PageKey) {
-  return TOOL_PAGE_KEYS.includes(key);
-}
 
 function navigateTo(key: PageKey) {
   // 同步顶部 tab：快捷键、跨组件跳转等入口都能自动切到正确的 tab
@@ -353,9 +301,6 @@ function switchTopTab(key: TopTabKey) {
 
 const isDark = ref(false);
 
-// ===== 登录门控 =====
-const loggedIn = ref(!!getToken());
-
 // ===== 桌面端自动更新 =====
 const isDesktop = isDesktopClient();
 const {
@@ -380,122 +325,21 @@ const {
 } = useDesktopUpdater();
 if (isDesktop) void initDesktopUpdater();
 
-// ===== 当前用户信息 + 顶栏用户菜单 =====
-const currentUser = ref<{ username: string; displayName: string } | null>(null);
-const userMenuOpen = ref(false);
-/** 顶栏「工具」下拉菜单 */
-
-/** 头像字符：取姓名/用户名首字符 */
-const avatarChar = computed(() => {
-  const n = currentUser.value?.displayName || currentUser.value?.username || "";
-  return n.trim().charAt(0).toUpperCase() || "U";
-});
-
-/** 点击用户区/提醒铃铛以外任意位置时收起 */
+/** 点击提醒铃铛以外任意位置时收起 */
 function onDocClick(e: MouseEvent) {
   const el = e.target as HTMLElement | null;
-  if (userMenuOpen.value && (!el || !el.closest(".user-chip-wrap"))) userMenuOpen.value = false;
   if (bellOpen.value && (!el || !el.closest(".bell-wrap"))) closeBellNow();
 }
 
-async function loadCurrentUser() {
-  try {
-    currentUser.value = await me();
-  } catch {
-    currentUser.value = null; // 401 由 http.ts 统一跳登录
-  }
-}
-
-watch(loggedIn, (v) => {
-  userMenuOpen.value = false;
-  pwdDialogOpen.value = false;
-  createUserDialogOpen.value = false;
-  if (v) {
-    loadCurrentUser();
-    autoCheckOnce();
-    void maybeShowWhatsNew();
-  } else {
-    currentUser.value = null;
-  }
-});
-
-// 刷新页面时 token 仍在（loggedIn 初始即 true，watch 不触发），需单独恢复用户信息
+// 页面打开后自动检查一次更新（桌面端）
 onMounted(() => {
-  if (loggedIn.value) {
-    loadCurrentUser();
-    autoCheckOnce();
-    void maybeShowWhatsNew();
-  }
+  autoCheckOnce();
+  void maybeShowWhatsNew();
 });
-
-function handleLogout() {
-  userMenuOpen.value = false;
-  apiLogout().catch(() => { /* 无状态登出，前端丢弃 token 即可 */ });
-  loggedIn.value = false;
-}
-
-// ===== 创建账号弹窗（仅 admin 可见，后端二次校验） =====
-const createUserDialogOpen = ref(false);
-const isAdmin = computed(() => (currentUser.value?.username || "").toLowerCase() === "admin");
-
-function openCreateUserDialog() {
-  userMenuOpen.value = false;
-  createUserDialogOpen.value = true;
-}
-
-// ===== 修改密码弹窗 =====
-const pwdDialogOpen = ref(false);
-const pwdOld = ref("");
-const pwdNew = ref("");
-const pwdConfirm = ref("");
-const pwdLoading = ref(false);
 
 const aboutOpen = ref(false);
 function openAboutDialog() {
-  userMenuOpen.value = false;
   aboutOpen.value = true;
-}
-
-function openPwdDialog() {
-  userMenuOpen.value = false;
-  pwdOld.value = "";
-  pwdNew.value = "";
-  pwdConfirm.value = "";
-  pwdDialogOpen.value = true;
-}
-
-async function submitChangePassword() {
-  if (pwdLoading.value) return;
-  if (!pwdOld.value || !pwdNew.value || !pwdConfirm.value) {
-    toast("error", "请填写完整");
-    return;
-  }
-  if (pwdNew.value.length < 6 || pwdNew.value.length > 32) {
-    toast("error", "新密码长度需为 6~32 位");
-    return;
-  }
-  if (pwdNew.value !== pwdConfirm.value) {
-    toast("error", "两次输入的新密码不一致");
-    return;
-  }
-  if (pwdNew.value === pwdOld.value) {
-    toast("error", "新密码不能与旧密码相同");
-    return;
-  }
-  pwdLoading.value = true;
-  try {
-    await apiChangePassword(pwdOld.value, pwdNew.value); // 成功后新 token 已在 api 内替换
-    toast("success", "密码已修改");
-    pwdDialogOpen.value = false;
-  } catch (e: any) {
-    toast("error", e?.response?.data?.message || e?.message || "修改失败，请稍后重试");
-  } finally {
-    pwdLoading.value = false;
-  }
-}
-
-function onAuthExpired() {
-  loggedIn.value = false;
 }
 
 
@@ -558,8 +402,8 @@ provideSplitNav(
 // exception-nav: 铃铛异常条目 → 异常中心并打开对应处置抽屉
 const exceptionNavAPI = provideExceptionNav(() => navigateTo("exception"));
 
-// 通知中心：15s 轮询两类数量（登录后启用），面板展开时拉取预览明细
-const notify = useNotificationCenter(computed(() => loggedIn.value));
+// 通知中心：SSE 实时推送两类数量，面板展开时拉取预览明细
+const notify = useNotificationCenter(ref(true));
 // 顶层解构：模板中嵌套对象的 Ref 不自动解包
 const { exceptionCount, alarmCount, totalCount, exceptions, alarms, exceptionTypeText } = notify;
 const bellOpen = ref(false);
@@ -865,8 +709,6 @@ onMounted(() => {
   mqMobile = window.matchMedia(MQ_MOBILE);
   mqMobile.addEventListener("change", onMqMobile);
   onMqMobile(mqMobile);
-  // 登录过期：http.ts 拦截器在 401 时派发 → 切回登录页
-  window.addEventListener("wcs-auth-expired", onAuthExpired);
 });
 
 /** 从 localStorage 应用主题到页面 */
@@ -917,26 +759,14 @@ watch(
   { deep: true }
 );
 
-// 登录成功后固定落到任务监控；再次点击顶部 tab 时按固定默认页落位
-watch(loggedIn, (v) => {
-  if (!v) return;
-  splitMode.value = false;
-  active.value = "monitor";
-  topTab.value = "ops";
-});
-
 onUnmounted(() => {
   mqMobile?.removeEventListener("change", onMqMobile);
   document.removeEventListener("click", onDocClick);
-  window.removeEventListener("wcs-auth-expired", onAuthExpired);
 });
 </script>
 
 <template>
-  <!-- 登录页（未登录/登录过期） -->
-  <Login v-if="!loggedIn" @done="loggedIn = true" />
-  <!-- 正常布局 -->
-  <div v-else class="layout">
+  <div class="layout">
 
     <!-- 背景网格肌理（与登录页同款） -->
     <div class="grid-lines" aria-hidden="true"></div>
@@ -978,7 +808,7 @@ onUnmounted(() => {
         </button>
 
         <!-- 异常/告警提醒铃铛 -->
-        <div v-if="loggedIn" class="bell-wrap" @mouseenter="openBell" @mouseleave="closeBellDelayed">
+        <div class="bell-wrap" @mouseenter="openBell" @mouseleave="closeBellDelayed">
           <button
             class="bell-btn"
             :class="{ open: bellOpen }"
@@ -1075,39 +905,6 @@ onUnmounted(() => {
         <button v-if="isDesktop" class="act-btn" title="关于" @click="openAboutDialog">
           <Info :size="16" />
         </button>
-
-        <!-- 用户菜单 -->
-        <div class="user-chip-wrap">
-          <button
-            class="user-btn"
-            :class="{ open: userMenuOpen }"
-            :title="currentUser ? `当前用户：${currentUser.displayName}` : ''"
-            @click="userMenuOpen = !userMenuOpen"
-          >
-            <span class="user-avatar">{{ avatarChar }}</span>
-          </button>
-          <div v-if="userMenuOpen" class="user-menu">
-            <div class="user-menu-head">
-              <span class="user-avatar lg">{{ avatarChar }}</span>
-              <div class="user-menu-id">
-                <strong>{{ currentUser?.displayName || "—" }}</strong>
-                <span>{{ currentUser?.username || "" }}</span>
-              </div>
-            </div>
-            <button v-if="isAdmin" class="user-menu-item" @click="openCreateUserDialog">
-              <UserPlus :size="14" />
-              <span>创建账号</span>
-            </button>
-            <button class="user-menu-item" @click="openPwdDialog">
-              <KeyRound :size="14" />
-              <span>修改密码</span>
-            </button>
-            <button class="user-menu-item danger" @click="handleLogout">
-              <LogOut :size="14" />
-              <span>退出登录</span>
-            </button>
-          </div>
-        </div>
       </div>
     </header>
 
@@ -1197,7 +994,7 @@ onUnmounted(() => {
       <!-- 内容区 -->
       <div v-if="!splitMode" class="content">
         <Transition name="page-slide" mode="out-in">
-          <div :key="active" class="page-shell" :class="{ 'tool-page-shell': isToolPage(active), 'tool-update': active === 'systemUpdate' }">
+          <div :key="active" class="page-shell">
             <component :is="pages[active]" :title="activeLabel" @navigate="handlePageNavigate" />
           </div>
         </Transition>
@@ -1210,7 +1007,7 @@ onUnmounted(() => {
           @click="switchPane('left')"
         >
           <Transition name="page-slide" mode="out-in">
-            <div :key="leftActive" class="page-shell" :class="{ 'tool-page-shell': isToolPage(leftActive), 'tool-update': leftActive === 'systemUpdate' }">
+            <div :key="leftActive" class="page-shell">
               <component :is="pages[leftActive]" :title="leftLabel" @navigate="handlePageNavigate" />
             </div>
           </Transition>
@@ -1225,16 +1022,13 @@ onUnmounted(() => {
           @click="switchPane('right')"
         >
           <Transition name="page-slide" mode="out-in">
-            <div :key="rightActive" class="page-shell" :class="{ 'tool-page-shell': isToolPage(rightActive), 'tool-update': rightActive === 'systemUpdate' }">
+            <div :key="rightActive" class="page-shell">
               <component :is="pages[rightActive]" :title="rightLabel" @navigate="handlePageNavigate" />
             </div>
           </Transition>
         </div>
       </div>
     </div>
-
-    <!-- 创建账号弹框（仅 admin） -->
-    <CreateUserDialog v-model:open="createUserDialogOpen" />
 
     <!-- 桌面端软件更新：右下角悬浮条 -->
     <DesktopUpdateBanner
@@ -1268,38 +1062,9 @@ onUnmounted(() => {
       @update:open="(v: boolean) => { aboutOpen = v; }"
     />
 
-    <!-- 修改密码弹框 -->
-    <Modal v-model:open="pwdDialogOpen" :width="380">
-      <template #title>
-        <KeyRound :size="15" />
-        <span>修改密码</span>
-      </template>
-      <div class="pwd-form">
-        <label class="pwd-field">
-          <span>旧密码</span>
-          <input v-model="pwdOld" type="password" autocomplete="current-password" placeholder="请输入旧密码" />
-        </label>
-        <label class="pwd-field">
-          <span>新密码</span>
-          <input v-model="pwdNew" type="password" autocomplete="new-password" placeholder="6~32 位" />
-        </label>
-        <label class="pwd-field">
-          <span>确认新密码</span>
-          <input v-model="pwdConfirm" type="password" autocomplete="new-password" placeholder="再次输入新密码" />
-        </label>
-        <div class="pwd-actions">
-          <button type="button" class="pwd-btn ghost" @click="pwdDialogOpen = false">取消</button>
-          <button type="button" class="pwd-btn primary" :disabled="pwdLoading" @click="submitChangePassword">
-            <Loader2 v-if="pwdLoading" :size="14" class="spin" />
-            <template v-else>确认修改</template>
-          </button>
-        </div>
-      </div>
-    </Modal>
-
   </div>
 
-  <!-- 全局 Toast：挂在模板根部（登录页 v-if 与主界面 v-else 之外），两个阶段都能收到反馈 -->
+  <!-- 全局 Toast -->
   <ToastHost />
 </template>
 
@@ -1717,195 +1482,6 @@ onUnmounted(() => {
   transform: translateY(-6px) scale(0.97);
 }
 
-/* ===== 顶栏用户菜单 ===== */
-.user-chip-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.user-btn {
-  display: inline-flex;
-  align-items: center;
-  height: 36px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 13px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: color 0.15s, background 0.15s;
-}
-.user-btn:hover,
-.user-btn.open {
-  color: var(--text);
-  background: var(--surface-2);
-}
-.user-avatar {
-  width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--primary), var(--accent));
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  flex-shrink: 0;
-  border: 1px solid var(--surface);
-  box-shadow: none;
-}
-.user-avatar.lg {
-  width: 40px;
-  height: 40px;
-  font-size: 17px;
-}
-.user-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 59;
-  width: 170px;
-  padding: 5px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.user-menu-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px 10px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 4px;
-  color: var(--primary);
-}
-.user-menu-id {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.user-menu-id strong {
-  font-size: 13px;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.user-menu-id span {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-.user-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-.user-menu-item:hover {
-  background: var(--surface-3);
-  color: var(--text);
-}
-.user-menu-item.danger:hover {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-/* ===== 修改密码弹框 ===== */
-.pwd-form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 4px 2px 2px;
-}
-.pwd-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.pwd-field > span {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.pwd-field input {
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 12.5px;
-  font-family: inherit;
-  outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.pwd-field input:focus {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--primary-soft);
-}
-
-.pwd-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 2px;
-}
-.pwd-btn {
-  height: 32px;
-  padding: 0 16px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition: filter 0.15s, background 0.15s;
-}
-.pwd-btn.ghost {
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-2);
-}
-.pwd-btn.ghost:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-.pwd-btn.primary {
-  border: none;
-  background: var(--primary);
-  color: #fff;
-}
-.pwd-btn.primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-.pwd-btn:disabled {
-  opacity: 0.75;
-  cursor: not-allowed;
-}
-.spin {
-  animation: pwd-spin 1s linear infinite;
-}
-@keyframes pwd-spin {
-  to { transform: rotate(360deg); }
-}
-
 /* ===== 面包屑 ===== */
 .crumbbar {
   height: 30px;
@@ -2134,20 +1710,6 @@ onUnmounted(() => {
 .page-shell {
   height: 100%;
 }
-/* 服务更新 / 仿真实验室：由弹框改为页面后保留原弹框宽度，居中显示 */
-.page-shell.tool-page-shell {
-  width: 100%;
-  max-width: 920px;
-  margin: 0 auto;
-  padding: 14px 16px;
-  box-sizing: border-box;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-}
-/* 服务更新原弹框宽 880（仿真实验室 920） */
-.page-shell.tool-page-shell.tool-update { max-width: 880px; }
 .page-slide-enter-active {
   transition:
     opacity 0.16s cubic-bezier(0.22, 0.61, 0.36, 1),

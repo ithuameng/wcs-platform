@@ -1,7 +1,6 @@
 package com.warehouse.wcs.controller;
 
 import com.warehouse.wcs.constant.TaskSource;
-import com.warehouse.wcs.context.UserContext;
 import com.warehouse.wcs.model.*;
 import com.warehouse.wcs.queue.AgvTaskQueue;
 import com.warehouse.wcs.service.position.LocationLockService;
@@ -827,7 +826,7 @@ public class DashboardController {
                     body.get("lockReason") == null ? null : String.valueOf(body.get("lockReason")),
                     mode, releaseAt,
                     body.get("lockRef") == null ? null : String.valueOf(body.get("lockRef")),
-                    UserContext.get());
+                    "system");
             Map<String, Object> resp = ok("已为库位 " + code + " 加业务锁: " + type.getDesc());
             resp.put("lock", locationLockService.toView(lock));
             return resp;
@@ -842,7 +841,7 @@ public class DashboardController {
     @PostMapping("/location-locks/{lockId}/release")
     public Map<String, Object> releaseLocationLock(@PathVariable("lockId") String lockId) {
         try {
-            boolean released = locationLockService.release(lockId, UserContext.get());
+            boolean released = locationLockService.release(lockId, "system");
             return released ? ok("业务锁已解除: " + lockId) : err("业务锁不存在或已解除: " + lockId);
         } catch (Exception e) {
             return err("解除失败: " + e.getMessage());
@@ -859,7 +858,7 @@ public class DashboardController {
             if (specified && type == null) {
                 return err("未知锁类型: " + lockType);
             }
-            int released = locationLockService.releaseByLocation(code, type, UserContext.get());
+            int released = locationLockService.releaseByLocation(code, type, "system");
             return ok("已解除 " + released + " 条业务锁: " + code);
         } catch (Exception e) {
             return err("解除失败: " + e.getMessage());

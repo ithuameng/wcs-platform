@@ -1,7 +1,6 @@
 package com.warehouse.wcs.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.warehouse.wcs.context.UserContext;
 import com.warehouse.wcs.entity.TaskExceptionEntity;
 import com.warehouse.wcs.service.exception.ExceptionService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -101,7 +100,7 @@ public class ExceptionController {
                                        @RequestParam("action") String action,
                                        @RequestParam(value = "params", required = false) String params) {
         try {
-            TaskExceptionEntity entity = exceptionService.resolve(exceptionNo, action, params, UserContext.get());
+            TaskExceptionEntity entity = exceptionService.resolve(exceptionNo, action, params, "system");
             return ok(entity, "处置已执行: " + action);
         } catch (Exception e) {
             return fail("处置失败: " + e.getMessage());
@@ -129,7 +128,7 @@ public class ExceptionController {
             return fail("未选择要关闭的异常单");
         }
         try {
-            Map<String, Object> result = exceptionService.closeBatch(exceptionNos, UserContext.get());
+            Map<String, Object> result = exceptionService.closeBatch(exceptionNos, "system");
             int closed = result.get("closedCount") instanceof Number ? ((Number) result.get("closedCount")).intValue() : 0;
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> skipped =

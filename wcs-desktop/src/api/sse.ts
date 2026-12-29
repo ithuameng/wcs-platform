@@ -10,7 +10,7 @@
  *
  * 服务端端点：GET /api/sse/stream?topics=a,b,c&clientId=xxx
  */
-import { getToken, getApiBase } from "./http";
+import { getApiBase } from "./http";
 
 export type SseMessageHandler = (type: string, data: any) => void;
 
@@ -102,12 +102,9 @@ export async function createEventSource(
   events: string[] = []
 ): Promise<EventSource> {
   const clientId = await resolveClientId();
-  // EventSource 无法携带 Authorization 请求头，登录 token 走 query 参数（后端 JwtInterceptor 支持）
-  const token = getToken();
   const url =
     `${getApiBase()}/sse/stream?topics=${encodeURIComponent(topics.join(","))}` +
-    `&clientId=${encodeURIComponent(clientId)}` +
-    (token ? `&token=${encodeURIComponent(token)}` : "");
+    `&clientId=${encodeURIComponent(clientId)}`;
   const es = new EventSource(url);
   const dispatch = (type: string) => (e: MessageEvent) => {
     try {

@@ -2,7 +2,6 @@ package com.warehouse.wcs.service.exception;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.warehouse.wcs.context.UserContext;
 import com.warehouse.wcs.kernel.port.ExceptionCommandPort;
 import com.warehouse.wcs.entity.TaskExceptionEntity;
 import com.warehouse.wcs.mapper.TaskExceptionMapper;
@@ -448,8 +447,7 @@ public class ExceptionService implements ExceptionCommandPort {
         if (operator != null && !operator.trim().isEmpty()) {
             return operator.trim();
         }
-        String ctx = UserContext.get();
-        return ctx != null && !ctx.trim().isEmpty() ? ctx : "system";
+        return "system";
     }
 
     private String nextNo() {

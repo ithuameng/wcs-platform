@@ -45,7 +45,7 @@ spring:
         size: 8
       thread-name-prefix: wcs-sched-
 
-  # 文件上传（策略插件 Jar + 服务更新 jar，服务包通常 30~80MB）
+  # 文件上传（策略插件 Jar，包通常 30~80MB）
   # 若前端经 Nginx 反向代理，还需在 nginx 配置 client_max_body_size 200m
   servlet:
     multipart:
@@ -128,17 +128,6 @@ wcs:
   #       中途步骤失败/取消/补偿收口会立即清锁放车，避免车辆被死锁挂住。
   vehicle-lock:
     granularity: task
-  # ==========================================
-  # 登录认证（仅认证无权限；JWT 无状态）
-  # ==========================================
-  auth:
-    # JWT 签名密钥（生产环境务必修改为随机长字符串）
-    secret: "wcs-jwt-secret-2026-please-change-in-production"
-    # token 有效期（小时）
-    expire-hours: 2
-  # ── 日志查看（前端"日志查看"面板读取的目录，相对路径按进程工作目录解析） ──
-  log-viewer:
-    dir: logs
   # ── S3 信号等待（SIGNAL_WAIT） ──
   # 事件驱动为主（PlcDataPublisher 变更事件），轮询用于对账兜底与超时检查。
   signal-wait:
@@ -300,17 +289,3 @@ management:
   endpoint:
     health:
       show-details: always
-
-# ==========================================
-# 服务更新（页面「服务更新」上传 jar 包 → 原子替换 → 自动重启）
-# ==========================================
-upload:
-  # 是否启用服务更新功能（生产可置 false 关闭入口）
-  enabled: true
-  # 期望上传的 jar 文件名，必须与实际部署的文件名完全一致
-  # 根 pom 的 finalName = artifactId，构建产物即 wcs-app.jar
-  name: wcs-app.jar
-  # jar 包所在目录（按现场实际部署目录修改）
-  jar-dir: /home/zc/zcnest/zc-server/wes/wcs
-  # 启停脚本路径，需支持 start|stop|restart|status（脚本见项目 scripts/start.sh）
-  script-path: /home/zc/zcnest/zc-server/wes/wcs/start.sh
