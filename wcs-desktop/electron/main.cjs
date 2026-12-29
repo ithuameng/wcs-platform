@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, Menu, ipcMain } = require("electron");
+const { app, BrowserWindow, shell, Menu, ipcMain, Tray, nativeImage } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { spawn } = require("child_process");
 const http = require("http");
@@ -351,6 +351,74 @@ ipcMain.handle("wcs:update-install", () => {
   }
 });
 
+// ==================== 托盘常驻 ====================
+
+let mainWindow = null;
+let tray = null;
+let isQuitting = false;
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function toggleMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isVisible() && mainWindow.isFocused()) {
+    mainWindow.hide();
+  } else {
+    showMainWindow();
+  }
+}
+
+function trayIconPath() {
+  const candidates = [];
+  if (app.isPackaged) {
+    candidates.push(path.join(process.resourcesPath, "icon.png"));
+  }
+  candidates.push(path.join(__dirname, "..", "build", "icon.png"));
+  return candidates.find((p) => fs.existsSync(p)) || "";
+}
+
+function createTray() {
+  if (tray) return;
+  const iconPath = trayIconPath();
+  if (!iconPath) return;
+  let image = nativeImage.createFromPath(iconPath);
+  if (image.isEmpty()) return;
+  image = image.resize({ width: 16, height: 16 });
+  try {
+    tray = new Tray(image);
+  } catch {
+    tray = null;
+    return;
+  }
+  tray.setToolTip("智能仓储控制系统");
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "显示主窗口", click: () => showMainWindow() },
+      { type: "separator" },
+      {
+        label: "退出",
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        },
+      },
+    ])
+  );
+  tray.on("click", () => toggleMainWindow());
+  tray.on("double-click", () => showMainWindow());
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1600,
@@ -368,8 +436,16 @@ function createWindow() {
       additionalArguments: [`--wcs-backend-url=${backendUrl}`],
     },
   });
+  mainWindow = win;
 
   win.once("ready-to-show", () => win.show());
+
+  // 点击关闭按钮：最小化到托盘而不是退出（托盘不可用时仍正常关闭）
+  win.on("close", (e) => {
+    if (isQuitting || !tray) return;
+    e.preventDefault();
+    win.hide();
+  });
 
   // 外部链接（window.open/_blank）交给系统浏览器
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -391,13 +467,22 @@ function createWindow() {
 
 Menu.setApplicationMenu(null);
 
+app.on("before-quit", () => {
+  isQuitting = true;
+});
+
 app.whenReady().then(() => {
   createWindow();
+  createTray();
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    } else {
+      showMainWindow();
+    }
   });
 });
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if (process.platform !== "darwin" && !tray) app.quit();
 });

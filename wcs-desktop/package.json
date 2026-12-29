@@ -51,6 +51,10 @@
       {
         "from": "build/release-notes.md",
         "to": "release-notes.md"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
       }
     ],
     "win": {
