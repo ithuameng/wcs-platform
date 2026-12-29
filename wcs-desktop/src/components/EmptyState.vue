@@ -26,7 +26,11 @@ withDefaults(
 
 <template>
   <div class="empty-state" :class="{ 'empty-sm': size === 'sm' }">
-    <template v-if="icon !== null">
+    <div
+      v-if="icon !== null"
+      class="empty-visual"
+      :class="{ 'is-icon': !!icon || size === 'sm' }"
+    >
       <!-- md 默认：内置插画（打开的空箱 + 浮动点缀） -->
       <svg v-if="!icon && size !== 'sm'" class="empty-art" viewBox="0 0 120 92" fill="none" aria-hidden="true">
         <!-- 箱体内部（开口透视面） -->
@@ -53,8 +57,8 @@ withDefaults(
           opacity="0.55"
         />
       </svg>
-      <component :is="icon ?? CircleDashed" v-else :size="size === 'sm' ? 15 : 26" class="empty-ico" />
-    </template>
+      <component :is="icon ?? CircleDashed" v-else :size="size === 'sm' ? 15 : 24" class="empty-ico" />
+    </div>
     <p v-if="title" class="empty-title">{{ title }}</p>
     <p v-if="hint" class="empty-hint">{{ hint }}</p>
     <slot />
@@ -68,12 +72,35 @@ withDefaults(
   margin-bottom: 2px;
 }
 
+/* 图标态：柔和的虚线圆底，让普通 lucide 图标的空态也有一点质感 */
+.empty-visual {
+  display: grid;
+  place-items: center;
+}
+.empty-visual.is-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+}
+.empty-visual.is-icon .empty-ico {
+  margin-bottom: 0;
+  opacity: 0.85;
+}
+
 /* 内置插画：无背景，尺寸克制，随主题变量变色 */
 .empty-art {
   width: 88px;
   height: auto;
   display: block;
   margin-bottom: 4px;
+}
+
+/* 空态内嵌操作按钮：与提示文案留出呼吸感 */
+.empty-state :slotted(.btn),
+.empty-state :slotted(button) {
+  margin-top: 8px;
 }
 .art-dot.a {
   animation: art-float 3.2s ease-in-out infinite alternate;
@@ -112,6 +139,10 @@ withDefaults(
 }
 .empty-sm .empty-ico {
   margin-bottom: 0;
+}
+.empty-sm .empty-visual.is-icon {
+  width: 28px;
+  height: 28px;
 }
 .empty-sm .empty-title {
   font-size: 12.5px;

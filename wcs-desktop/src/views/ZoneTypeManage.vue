@@ -4,6 +4,7 @@ import { Plus, Edit, Trash2, PackageSearch, Layers, ArrowUpDown, ArrowRightLeft,
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Drawer from "@/components/Drawer.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import TableSkeleton from "@/components/TableSkeleton.vue";
 import { toast } from "@/composables/useToast";
 import {
   getZoneTypes,
@@ -240,10 +241,7 @@ onMounted(fetchList);
     <!-- ========== 表格 ========== -->
     <div class="tbl-wrap">
       <!-- 加载状态 -->
-      <div v-if="loading" class="center-msg">
-        <div class="spinner" />
-        <p>加载中...</p>
-      </div>
+      <TableSkeleton v-if="loading" :rows="8" :cols="7" />
 
       <!-- 空状态 -->
       <EmptyState v-else-if="!filtered.length && !search && !categoryFilter" title="暂无区域类型" />
@@ -724,13 +722,13 @@ onMounted(fetchList);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 11px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text);
-  font-size: 13px;
+  color: var(--text-2);
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -747,17 +745,16 @@ onMounted(fetchList);
   background: var(--primary);
   border-color: var(--primary);
   color: #fff;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-600);
   border-color: var(--primary-600);
   color: #fff;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
 }
 .btn-ghost { border-color: transparent; color: var(--text-2); }
 .btn-ghost:hover { background: var(--surface-3); color: var(--text); }
-.refresh-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; transition: all .15s; font-family: inherit; }
+.refresh-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-size: 12.5px; font-weight: 500; cursor: pointer; transition: all .15s; font-family: inherit; }
 .refresh-btn:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
 .refresh-btn:disabled { opacity: .5; cursor: not-allowed; }
 .spin { animation: zt-spin .8s linear infinite; }
@@ -801,8 +798,8 @@ onMounted(fetchList);
 }
 
 .fld { display: flex; flex-direction: column; gap: 5px; }
-.fld > span { font-size: 13px; font-weight: 600; color: var(--text); }
-.fld > span em { color: #ef4444; font-style: normal; margin-left: 2px; }
+.fld > span { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.fld > span em { color: var(--danger); font-style: normal; margin-left: 2px; }
 .fld-row {
   flex-direction: row;
   align-items: center;
@@ -825,7 +822,7 @@ onMounted(fetchList);
 }
 .inp:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 .inp::placeholder { color: var(--text-muted); }
 
@@ -894,12 +891,6 @@ onMounted(fetchList);
 
 /* 大类徽章 / 状态标签已改用语义变量，深浅主题自动适配，无需覆盖 */
 
-[data-theme="dark"] .form-err {
-  background: rgba(248,113,113,0.10);
-  color: #f87171;
-  border-color: rgba(248,113,113,0.25);
-}
-
 [data-theme="dark"] .tgl-knob { background: #374151; }
 [data-theme="dark"] .tgl-knob::after { background: #94a3b8; }
 [data-theme="dark"] .tgl input:checked + .tgl-knob { background: var(--primary); }
@@ -934,11 +925,11 @@ onMounted(fetchList);
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
-  background: #fef2f2;
-  color: #b91c1c;
+  background: var(--danger-soft);
+  color: var(--danger);
   border-radius: var(--radius-sm);
   font-size: 13px;
-  border: 1px solid #fecaca;
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
 }
 
 /* 表单操作按钮 */

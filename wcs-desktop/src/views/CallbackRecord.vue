@@ -513,11 +513,11 @@ onMounted(() => {
   color: var(--text-2);
   white-space: nowrap;
 }
-.stat.s-sending .num { color: #f59e0b; }
-.stat.s-pending .num { color: #ef4444; }
-.stat.s-failed .num { color: #ef4444; }
-.stat.s-success .num { color: #22c55e; }
-.stat.s-abandoned .num { color: #6b7280; }
+.stat.s-sending .num { color: var(--warning); }
+.stat.s-pending .num { color: var(--danger); }
+.stat.s-failed .num { color: var(--danger); }
+.stat.s-success .num { color: var(--success); }
+.stat.s-abandoned .num { color: var(--text-muted); }
 
 .filters {
   display: flex;
@@ -537,13 +537,20 @@ onMounted(() => {
   pointer-events: none;
 }
 .inp-search {
+  height: 30px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 5px 8px 5px 30px;
-  font-size: 13px;
+  border-radius: var(--radius-sm);
+  padding: 0 10px 0 30px;
+  font-size: 12.5px;
   background: var(--surface-2);
   color: var(--text);
   width: 180px;
+  outline: none;
+  transition: border-color .12s, box-shadow .12s;
+}
+.inp-search:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
 /* ====== 表格 ====== */
@@ -590,15 +597,15 @@ onMounted(() => {
 }
 
 .row-fail { background: var(--danger-soft); }
-.row-fail:hover { background: var(--danger-soft); filter: brightness(0.92); }
+.row-fail:hover { background: color-mix(in srgb, var(--danger) 15%, transparent); }
 .row-abandoned { background: var(--surface-2); }
 .data-table tbody tr:hover { background: var(--surface-3); }
 
-.td-mono { font-family: monospace; font-size: 12px; }
+.td-mono { font-family: var(--mono); font-size: 12px; }
 .td-time { white-space: nowrap; }
 .td-err {
   font-size: 12px;
-  color: #ef4444;
+  color: var(--danger);
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -619,7 +626,7 @@ onMounted(() => {
   color: var(--text-2);
 }
 /* .badge 基础规格统一走全局 style.css */
-.retry-over { color: #ef4444; font-weight: 600; }
+.retry-over { color: var(--danger); font-weight: 600; }
 
 .op-cell {
   display: flex;

@@ -8,6 +8,7 @@ import {
 import Drawer from "@/components/Drawer.vue";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import TableSkeleton from "@/components/TableSkeleton.vue";
 import { toast } from "@/composables/useToast";
 import {
   getRcsOverview, listRcsInstances, saveRcsInstance, deleteRcsInstance, testRcsInstance,
@@ -701,10 +702,7 @@ onMounted(fetchAll);
 
     <!-- ========== 表格 ========== -->
     <div class="tbl-wrap">
-      <div v-if="loading && !hasData" class="center-msg">
-        <div class="spinner" />
-        <p>加载中...</p>
-      </div>
+      <TableSkeleton v-if="loading && !hasData" :rows="8" :cols="7" />
 
       <!-- RCS 实例：空状态 -->
       <EmptyState v-else-if="tab === 'instances' && !instances.length" title="暂无 RCS 实例" />
@@ -1393,7 +1391,7 @@ onMounted(fetchAll);
   text-align: left;
   transition: border-color .15s, box-shadow .15s;
 }
-.stat-btn:hover:not(:disabled) { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .08); }
+.stat-btn:hover:not(:disabled) { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .stat-btn:disabled { opacity: .65; cursor: wait; }
 
 .filters {
@@ -1792,8 +1790,7 @@ onMounted(fetchAll);
   color: var(--text-muted);
 }
 .probe-badge.ok { color: var(--primary); }
-.probe-badge.bad { color: #ef4444; }
-[data-theme="dark"] .probe-badge.bad { color: #f87171; }
+.probe-badge.bad { color: var(--danger); }
 
 .inst-link {
   font-family: var(--mono);
@@ -1879,13 +1876,13 @@ onMounted(fetchAll);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 11px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text);
-  font-size: 13px;
+  color: var(--text-2);
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -1911,13 +1908,13 @@ onMounted(fetchAll);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 11px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   transition: all .15s;
@@ -1937,8 +1934,8 @@ onMounted(fetchAll);
 .form-row { display: flex; gap: 14px; }
 .form-row .flex-1 { flex: 1; min-width: 0; }
 .fld { display: flex; flex-direction: column; gap: 5px; }
-.fld > span { font-size: 13px; font-weight: 600; color: var(--text); }
-.fld > span em { color: #ef4444; font-style: normal; margin-left: 2px; }
+.fld > span { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.fld > span em { color: var(--danger); font-style: normal; margin-left: 2px; }
 .fld-tip { font-size: 11px; color: var(--text-muted); }
 /* 扩展配置折叠块 */
 .ext-block { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); overflow: hidden; }
@@ -1969,7 +1966,7 @@ onMounted(fetchAll);
   width: 100%;
   box-sizing: border-box;
 }
-.inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .08); }
+.inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .inp:disabled { opacity: .65; cursor: not-allowed; background: var(--surface-2); }
 .inp::placeholder { color: var(--text-muted); }
 .mono-inp { font-family: var(--mono); font-size: 12.5px; }
@@ -2003,16 +2000,11 @@ onMounted(fetchAll);
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
-  background: #fef2f2;
-  color: #b91c1c;
-  border: 1px solid #fecaca;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
   border-radius: var(--radius-sm);
   font-size: 13px;
-}
-[data-theme="dark"] .form-err {
-  background: rgba(248, 113, 113, .10);
-  color: #f87171;
-  border-color: rgba(248, 113, 113, .25);
 }
 .form-acts {
   display: flex;

@@ -179,6 +179,7 @@ h4 {
 }
 .btn:active:not(:disabled) {
   background: var(--surface-3);
+  transform: translateY(0.5px);
 }
 .btn-primary {
   background: var(--primary);
@@ -211,6 +212,31 @@ h4 {
 .btn-danger-soft:hover {
   background: var(--danger);
   color: #fff;
+}
+
+/* ===== 表单字段兜底（各页局部样式可覆盖） ===== */
+.fld {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.fld > span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.fld > span em {
+  color: var(--danger);
+  font-style: normal;
+  margin-left: 2px;
+}
+
+/* ===== 表格行悬停兜底（页面内局部规格优先） ===== */
+table tbody tr {
+  transition: background-color 0.12s ease;
+}
+table tbody tr:hover {
+  background: var(--surface-2);
 }
 
 /* ===== 语义徽章（全项目唯一实现）=====

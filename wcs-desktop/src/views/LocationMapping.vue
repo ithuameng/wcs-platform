@@ -500,13 +500,13 @@ onMounted(refresh);
 }
 
 .input {
-  height: 34px;
+  height: 30px;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 13px;
+  font-size: 12.5px;
   font-family: inherit;
   outline: none;
 }
@@ -517,11 +517,11 @@ onMounted(refresh);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 13px;
+  height: 30px;
+  padding: 0 11px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   transition: all .15s;

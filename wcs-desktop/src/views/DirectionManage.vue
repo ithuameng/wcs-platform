@@ -22,6 +22,7 @@ import { toast } from "@/composables/useToast";
 import ConfirmModal from "@/components/ConfirmModal.vue";
 import Drawer from "@/components/Drawer.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import TableSkeleton from "@/components/TableSkeleton.vue";
 
 const list = ref<Direction[]>([]);
 const loading = ref(false);
@@ -191,10 +192,7 @@ onMounted(fetchList);
     </div>
 
     <div class="tbl-wrap">
-      <div v-if="loading" class="center-msg">
-        <div class="spinner" />
-        <p>加载中...</p>
-      </div>
+      <TableSkeleton v-if="loading" :rows="8" :cols="9" />
       <EmptyState v-else-if="!filtered.length && !search" title="暂无任务方向" />
       <EmptyState v-else-if="!filtered.length" title="未找到匹配的方向">
         <button class="btn btn-ghost" @click="search = ''">清除筛选</button>
@@ -366,7 +364,7 @@ onMounted(fetchList);
 .search { position: relative; display: flex; align-items: center; }
 .search svg { position: absolute; left: 10px; color: var(--text-muted); pointer-events: none; }
 .search .input { padding-left: 32px; width: 240px; }
-.refresh-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 500; cursor: pointer; transition: all .15s; font-family: inherit; }
+.refresh-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-size: 12.5px; font-weight: 500; cursor: pointer; transition: all .15s; font-family: inherit; }
 .refresh-btn:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
 .refresh-btn:disabled { opacity: .5; cursor: not-allowed; }
 .spin { animation: dir-spin .8s linear infinite; }
@@ -411,11 +409,11 @@ onMounted(fetchList);
 .form-row { display: flex; gap: 14px; }
 .flex-1 { flex: 1; min-width: 0; }
 .fld { display: flex; flex-direction: column; gap: 5px; }
-.fld > span { font-size: 13px; font-weight: 600; color: var(--text); }
-.fld > span em { color: #ef4444; font-style: normal; margin-left: 2px; }
+.fld > span { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.fld > span em { color: var(--danger); font-style: normal; margin-left: 2px; }
 .fld-row { flex-direction: row; align-items: center; justify-content: space-between; transform: translateY(12px); }
 .inp { height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 13px; outline: none; transition: border-color .15s, box-shadow .15s; font-family: inherit; }
-.inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08); }
+.inp:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .inp::placeholder { color: var(--text-muted); }
 .inp:disabled { opacity: .6; cursor: not-allowed; }
 .chk-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -436,9 +434,7 @@ onMounted(fetchList);
 .tgl-knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); transition: transform .2s; }
 .tgl input:checked + .tgl-knob { background: var(--primary); }
 .tgl input:checked + .tgl-knob::after { transform: translateX(20px); }
-.form-err { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid color-mix(in srgb, #ef4444 25%, transparent); border-radius: var(--radius-sm); background: color-mix(in srgb, #ef4444 8%, transparent); color: #ef4444; font-size: 12px; }
-/* 暗色主题由 --danger / --danger-soft 令牌自动适配，无需覆盖 */
-[data-theme="dark"] .form-err { color: #f87171; }
+.form-err { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); font-size: 12px; }
 [data-theme="dark"] .tgl-knob { background: #374151; }
 [data-theme="dark"] .tgl-knob::after { background: #94a3b8; }
 [data-theme="dark"] .tgl input:checked + .tgl-knob { background: var(--primary); }

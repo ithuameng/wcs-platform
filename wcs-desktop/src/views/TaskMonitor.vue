@@ -1435,6 +1435,11 @@ function progressPct(t: TaskPlan) {
   padding: 11px 14px 11px 16px;
   overflow: hidden;
   flex-shrink: 0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.task:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
 }
 .task.has-fail {
   border-color: var(--danger-soft);
@@ -1656,6 +1661,25 @@ function progressPct(t: TaskPlan) {
 .s-dot.CANCELLED {
   background: var(--text-muted);
   border-color: var(--text-muted);
+}
+.s-dot.BLOCKED {
+  background: var(--warning);
+  border-color: var(--warning);
+  animation: blocked-pulse 1.6s ease-in-out infinite;
+}
+/* 阻塞步骤：左侧警示条 + 浅警示底，与执行中/失败色区分开 */
+.step.BLOCKED {
+  background: var(--warning-soft);
+  border-left: 3px solid var(--warning);
+}
+@keyframes blocked-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--warning) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+  }
 }
 @keyframes pulse {
   0%,

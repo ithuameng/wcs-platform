@@ -3913,7 +3913,7 @@ onBeforeUnmount(() => {
 }
 .pool-type.in { color: #16a34a; background: rgba(22, 163, 74, 0.12); }
 .pool-type.out { color: #ea580c; background: rgba(234, 88, 12, 0.12); }
-.pool-type.move { color: #2563eb; background: rgba(37, 99, 235, 0.12); }
+.pool-type.move { color: var(--primary); background: var(--primary-soft); }
 
 .pool-no {
   flex: 1;
