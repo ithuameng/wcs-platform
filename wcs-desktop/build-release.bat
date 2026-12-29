@@ -101,12 +101,23 @@ if not exist "!SETUP!" goto missing_artifact
 if not exist "!BLOCKMAP!" goto missing_artifact
 if not exist "!LATEST!" goto missing_artifact
 
+set "ZIP_NAME=WCS-Desktop-!NEW_VER!.zip"
+set "ZIP_FILE=release\!ZIP_NAME!"
+if exist "!ZIP_FILE!" del /f /q "!ZIP_FILE!"
+echo.
+echo 正在压缩更新包...
+pushd release
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -LiteralPath 'WCS-Desktop Setup !NEW_VER!.exe','WCS-Desktop Setup !NEW_VER!.exe.blockmap','latest.yml' -DestinationPath '!ZIP_NAME!' -Force"
+set "ZIP_EXIT=!errorlevel!"
+popd
+if not "!ZIP_EXIT!"=="0" goto zip_failed
+
 echo.
 echo [完成] v!NEW_VER! 打包完成，产物位于 release 目录：
 echo   - release\WCS-Desktop Setup !NEW_VER!.exe
 echo   - release\WCS-Desktop Setup !NEW_VER!.exe.blockmap
 echo   - release\latest.yml
-echo 请自行复制上述文件到更新目录。
+echo   - release\WCS-Desktop-!NEW_VER!.zip（含以上三个文件，直接解压到更新目录即可）
 pause
 exit /b 0
 
@@ -144,5 +155,10 @@ echo [错误] 未找到构建产物，请检查 release 目录
 echo   需要: !SETUP!
 echo   需要: !BLOCKMAP!
 echo   需要: !LATEST!
+pause
+exit /b 1
+
+:zip_failed
+echo [错误] 压缩更新包失败，请检查 PowerShell 是否可用
 pause
 exit /b 1
