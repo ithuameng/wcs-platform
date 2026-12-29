@@ -10,6 +10,10 @@ const backendUrl = arg ? arg.slice("--wcs-backend-url=".length) : "";
 
 contextBridge.exposeInMainWorld("WCS_BACKEND_URL", backendUrl);
 contextBridge.exposeInMainWorld("WCS_DESKTOP", true);
+contextBridge.exposeInMainWorld("wcsDesktop", {
+  getAutoStart: () => ipcRenderer.invoke("wcs:autostart-get"),
+  setAutoStart: (enabled) => ipcRenderer.invoke("wcs:autostart-set", enabled),
+});
 contextBridge.exposeInMainWorld("wcsUpdater", {
   getVersion: () => ipcRenderer.invoke("wcs:update-get-version"),
   getCurrentReleaseNotes: () => ipcRenderer.invoke("wcs:update-get-release-notes"),

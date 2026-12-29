@@ -9,6 +9,7 @@ import { useNotificationCenter } from "./composables/useNotificationCenter";
 import { ALARM_LEVEL_META } from "./types/plc";
 
 import {
+  Info,
   LayoutGrid,
   Table2,
   Activity,
@@ -55,6 +56,7 @@ import { me, changePassword as apiChangePassword, logout as apiLogout } from "@/
 import CreateUserDialog from "@/components/CreateUserDialog.vue";
 import DesktopUpdateBanner from "@/components/DesktopUpdateBanner.vue";
 import DesktopWhatsNewDialog from "@/components/DesktopWhatsNewDialog.vue";
+import AboutDialog from "@/components/AboutDialog.vue";
 import Modal from "@/components/Modal.vue";
 import { isDesktopClient, useDesktopUpdater } from "@/composables/useDesktopUpdater";
 import ToastHost from "@/components/ToastHost.vue";
@@ -358,6 +360,7 @@ const loggedIn = ref(!!getToken());
 const isDesktop = isDesktopClient();
 const {
   status: updateStatus,
+  currentVersion: updateCurrentVersion,
   latestVersion: updateLatestVersion,
   progress: updateProgress,
   progressKnown: updateProgressKnown,
@@ -446,6 +449,12 @@ const pwdOld = ref("");
 const pwdNew = ref("");
 const pwdConfirm = ref("");
 const pwdLoading = ref(false);
+
+const aboutOpen = ref(false);
+function openAboutDialog() {
+  userMenuOpen.value = false;
+  aboutOpen.value = true;
+}
 
 function openPwdDialog() {
   userMenuOpen.value = false;
@@ -1062,6 +1071,11 @@ onUnmounted(() => {
           </Transition>
         </div>
 
+        <!-- 关于（仅桌面端） -->
+        <button v-if="isDesktop" class="act-btn" title="关于" @click="openAboutDialog">
+          <Info :size="16" />
+        </button>
+
         <!-- 用户菜单 -->
         <div class="user-chip-wrap">
           <button
@@ -1243,6 +1257,15 @@ onUnmounted(() => {
       :version="whatsNewVersion"
       :notes="whatsNewNotes"
       @update:open="(v: boolean) => { if (!v) markWhatsNewSeen(); }"
+    />
+
+    <!-- 桌面端关于弹框 -->
+    <AboutDialog
+      :open="aboutOpen"
+      :current-version="updateCurrentVersion"
+      :latest-version="updateLatestVersion"
+      :update-status="updateStatus"
+      @update:open="(v: boolean) => { aboutOpen = v; }"
     />
 
     <!-- 修改密码弹框 -->

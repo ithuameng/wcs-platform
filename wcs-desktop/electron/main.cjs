@@ -351,6 +351,48 @@ ipcMain.handle("wcs:update-install", () => {
   }
 });
 
+// ==================== 开机自启 ====================
+
+function getAutoStart() {
+  try {
+    if (process.platform !== "win32" && process.platform !== "darwin") {
+      return { ok: false, enabled: false, message: "当前系统不支持开机自启" };
+    }
+    const setting = app.getLoginItemSettings();
+    return { ok: true, enabled: !!setting.openAtLogin };
+  } catch (e) {
+    return { ok: false, enabled: false, message: (e && e.message) || "读取开机自启状态失败" };
+  }
+}
+
+function setAutoStart(enabled) {
+  try {
+    if (process.platform !== "win32" && process.platform !== "darwin") {
+      return { ok: false, enabled: false, message: "当前系统不支持开机自启" };
+    }
+    const options = { openAtLogin: !!enabled };
+    if (process.platform === "win32") {
+      const portableExe = process.env.PORTABLE_EXECUTABLE_FILE;
+      if (portableExe) {
+        // 绿色便携版：注册便携版 exe 本身
+        options.path = portableExe;
+        options.args = [];
+      } else if (!app.isPackaged) {
+        // 开发态：注册 electron.exe + 项目路径
+        options.path = process.execPath;
+        options.args = [app.getAppPath()];
+      }
+    }
+    app.setLoginItemSettings(options);
+    return getAutoStart();
+  } catch (e) {
+    return { ok: false, enabled: false, message: (e && e.message) || "设置开机自启失败" };
+  }
+}
+
+ipcMain.handle("wcs:autostart-get", () => getAutoStart());
+ipcMain.handle("wcs:autostart-set", (_event, enabled) => setAutoStart(enabled));
+
 // ==================== 托盘常驻 ====================
 
 let mainWindow = null;

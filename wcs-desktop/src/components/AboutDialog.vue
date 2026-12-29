@@ -1,0 +1,308 @@
+<script setup lang="ts">
+import { ref, watch } from "vue";
+import { Info, RefreshCw } from "lucide-vue-next";
+import Modal from "@/components/Modal.vue";
+import WcsLogo from "@/components/WcsLogo.vue";
+import { getBackendOrigin } from "@/api/http";
+import { toast } from "@/composables/useToast";
+import { useDesktopUpdater, type UpdateStatus } from "@/composables/useDesktopUpdater";
+
+const props = defineProps<{
+  open: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  updateStatus: UpdateStatus;
+}>();
+
+const emit = defineEmits<{
+  (e: "update:open", v: boolean): void;
+}>();
+
+const { manualCheck } = useDesktopUpdater();
+
+const backendUrl = ref("");
+const autoStartEnabled = ref(false);
+const autoStartBusy = ref(false);
+
+function loadBackendUrl() {
+  const origin = getBackendOrigin();
+  backendUrl.value = origin || ((window as any).WCS_BACKEND_URL as string) || "未配置";
+}
+
+async function loadAutoStart() {
+  const api = (window as any).wcsDesktop;
+  if (!api || typeof api.getAutoStart !== "function") return;
+  try {
+    const res = await api.getAutoStart();
+    if (res && res.ok) autoStartEnabled.value = !!res.enabled;
+  } catch {
+    // 读取失败保持默认关闭
+  }
+}
+
+async function toggleAutoStart() {
+  const api = (window as any).wcsDesktop;
+  if (!api || typeof api.setAutoStart !== "function" || autoStartBusy.value) return;
+  autoStartBusy.value = true;
+  try {
+    const res = await api.setAutoStart(!autoStartEnabled.value);
+    if (res && res.ok) {
+      autoStartEnabled.value = !!res.enabled;
+      toast("success", autoStartEnabled.value ? "已开启开机自启" : "已关闭开机自启");
+    } else {
+      toast("error", (res && res.message) || "设置开机自启失败");
+    }
+  } catch (e: any) {
+    toast("error", e?.message || "设置开机自启失败");
+  } finally {
+    autoStartBusy.value = false;
+  }
+}
+
+async function handleCheckUpdate() {
+  if (props.updateStatus === "checking") return;
+  await manualCheck();
+}
+
+watch(
+  () => props.open,
+  (v) => {
+    if (!v) return;
+    loadBackendUrl();
+    void loadAutoStart();
+  }
+);
+</script>
+
+<template>
+  <Modal :open="open" :width="440" @update:open="emit('update:open', $event)">
+    <template #title>
+      <Info :size="15" />
+      <span>关于</span>
+    </template>
+
+    <div class="ab">
+      <div class="ab-head">
+        <div class="ab-logo"><WcsLogo :size="34" /></div>
+        <div class="ab-head-copy">
+          <div class="ab-name">智能仓储控制系统</div>
+          <div class="ab-sub">
+            WCS-Desktop
+            <span class="ab-ver">v{{ currentVersion || "—" }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ab-list">
+        <div class="ab-row">
+          <div class="ab-row-main">
+            <span class="ab-label">后端地址</span>
+            <span class="ab-value mono">{{ backendUrl }}</span>
+          </div>
+        </div>
+
+        <div class="ab-row">
+          <div class="ab-row-main">
+            <span class="ab-label">开机自启</span>
+            <span class="ab-desc">登录 Windows 后自动启动本程序</span>
+          </div>
+          <button
+            type="button"
+            class="ab-switch"
+            :class="{ on: autoStartEnabled, busy: autoStartBusy }"
+            :disabled="autoStartBusy"
+            :aria-pressed="autoStartEnabled"
+            @click="toggleAutoStart"
+          >
+            <i />
+          </button>
+        </div>
+
+        <div class="ab-row">
+          <div class="ab-row-main">
+            <span class="ab-label">版本更新</span>
+            <span class="ab-desc">
+              <template v-if="updateStatus === 'available'">发现新版本 v{{ latestVersion }}</template>
+              <template v-else-if="updateStatus === 'downloading'">正在下载更新…</template>
+              <template v-else-if="updateStatus === 'downloaded'">更新已就绪，可重启安装</template>
+              <template v-else-if="updateStatus === 'checking'">正在检查更新…</template>
+              <template v-else>当前已是最新版本</template>
+            </span>
+          </div>
+          <button
+            type="button"
+            class="ab-action"
+            :disabled="updateStatus === 'checking'"
+            @click="handleCheckUpdate"
+          >
+            <RefreshCw :size="13" :class="{ spinning: updateStatus === 'checking' }" />
+            <span>检查更新</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <template #footer>
+      <button type="button" class="btn btn-primary" @click="emit('update:open', false)">关闭</button>
+    </template>
+  </Modal>
+</template>
+
+<style scoped>
+.ab {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ab-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ab-logo {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.ab-head-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ab-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+.ab-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ab-ver {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ab-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+.ab-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ab-row-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ab-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+.ab-desc {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.ab-value {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+  word-break: break-all;
+  user-select: text;
+}
+.mono {
+  font-family: var(--mono);
+}
+.ab-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 32px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.ab-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s;
+}
+.ab-switch.on {
+  background: var(--primary);
+}
+.ab-switch.on i {
+  transform: translateX(14px);
+}
+.ab-switch.busy {
+  opacity: 0.6;
+  cursor: wait;
+}
+.ab-action {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+}
+.ab-action:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.ab-action:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.spinning {
+  animation: ab-spin 0.8s linear infinite;
+}
+@keyframes ab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>
