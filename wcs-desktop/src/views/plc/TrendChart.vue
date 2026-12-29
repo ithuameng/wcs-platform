@@ -5,11 +5,14 @@ import { use } from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
 import { LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent, LegendComponent, DataZoomComponent, MarkLineComponent } from "echarts/components";
-import { TrendingUp, RefreshCw, Download, Search, Plus, Trash2, Activity, Eraser } from "lucide-vue-next";
+import { TrendingUp, Download, Plus, Trash2, Activity, Eraser } from "lucide-vue-next";
 import type { PlcDevice, PlcVariable } from "@/types/plc";
 import { getDevices, getVariables, getVariableHistory, getVariableHistoryAggregate } from "@/api/plc";
 import { useChartTheme } from "@/composables/useChartTheme";
 import { toast } from "@/composables/useToast";
+import ChipGroup from "@/components/ChipGroup.vue";
+import SearchInput from "@/components/SearchInput.vue";
+import RefreshButton from "@/components/RefreshButton.vue";
 
 use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent, DataZoomComponent, MarkLineComponent]);
 
@@ -22,6 +25,10 @@ const PRESETS = [
   { value: "24h", label: "24小时", seconds: 86400 },
   { value: "7d", label: "7天", seconds: 604800 },
   { value: "30d", label: "30天", seconds: 2592000 },
+];
+const presetOptions = [
+  ...PRESETS.map((p) => ({ label: p.label, value: p.value })),
+  { label: "自定义", value: "custom" },
 ];
 /** 数值型数据类型（可入图与聚合）；STRING 无法数值化，禁止入图 */
 const NUMERIC_TYPES = ["BOOL", "INT", "UINT", "DINT", "UDINT", "REAL", "LREAL", "BYTE", "WORD", "DWORD"];
@@ -676,58 +683,55 @@ watch([autoRefresh, preset], () => setupTimer());
     <div class="head card">
       <div class="stats">
         <div class="stat">
-          <span class="num">{{ selected.length }}</span>
+          <span class="num mono">{{ selected.length }}<span class="num-sub">/{{ MAX_SERIES }}</span></span>
           <span class="lbl">已选变量</span>
         </div>
         <div class="stat">
-          <span class="num">{{ totalPoints }}</span>
+          <span class="num mono">{{ totalPoints }}</span>
           <span class="lbl">数据点</span>
         </div>
         <div class="stat">
-          <span class="num">{{ fmtBucket(effectiveBucket) }}</span>
+          <span class="num mono">{{ fmtBucket(effectiveBucket) }}</span>
           <span class="lbl">采样粒度</span>
         </div>
         <div class="stat">
-          <span class="num">{{ lastLoadedAt ? lastLoadedAt.slice(11) : "—" }}</span>
+          <span class="num mono">{{ lastLoadedAt ? lastLoadedAt.slice(11) : "—" }}</span>
           <span class="lbl">最近刷新</span>
         </div>
       </div>
 
       <div class="filters">
-        <div class="field">
-          <span class="field-lbl">设备</span>
-          <select class="input" v-model="deviceCode" @change="onDeviceChange">
-            <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceName || d.deviceCode }}</option>
-          </select>
-        </div>
-        <div class="field">
-          <span class="field-lbl">时间范围</span>
-          <div class="seg">
-            <button v-for="p in PRESETS" :key="p.value" class="seg-btn" :class="{ active: preset === p.value }" @click="selectPreset(p.value)">{{ p.label }}</button>
-            <button class="seg-btn" :class="{ active: preset === 'custom' }" @click="selectPreset('custom')">自定义</button>
-          </div>
-        </div>
-        <div class="field">
-          <span class="field-lbl">采样</span>
-          <select class="input" v-model="granularity" @change="loadAll">
-            <option value="auto">自动降采样</option>
-            <option value="raw">原始点</option>
-            <option value="manual">手动桶</option>
-          </select>
-        </div>
-        <div class="field" v-if="granularity === 'manual'">
-          <span class="field-lbl">桶（秒）</span>
-          <input class="input num-in" type="number" min="1" v-model.number="manualBucket" @change="loadAll" />
-        </div>
+        <select class="input sel-dev" v-model="deviceCode" @change="onDeviceChange" title="设备">
+          <option v-for="d in devices" :key="d.deviceCode" :value="d.deviceCode">{{ d.deviceName || d.deviceCode }}</option>
+        </select>
+        <ChipGroup
+          :model-value="preset"
+          :options="presetOptions"
+          :clearable="false"
+          @update:model-value="(v) => selectPreset(String(v))"
+        />
+        <select class="input sel-sm" v-model="granularity" @change="loadAll" title="采样方式">
+          <option value="auto">自动降采样</option>
+          <option value="raw">原始点</option>
+          <option value="manual">手动桶</option>
+        </select>
+        <input
+          v-if="granularity === 'manual'"
+          class="input num-in"
+          type="number"
+          min="1"
+          v-model.number="manualBucket"
+          placeholder="桶（秒）"
+          title="桶大小（秒）"
+          @change="loadAll"
+        />
         <label class="switch">
           <input type="checkbox" v-model="autoRefresh" />
           <span>自动刷新</span>
         </label>
-        <button class="btn" :disabled="loading" @click="loadAll">
-          <RefreshCw :size="14" :class="{ spin: loading }" /> 刷新
-        </button>
+        <RefreshButton variant="outline" label="刷新" :loading="loading" @click="loadAll" />
         <button class="btn" :disabled="!totalPoints" @click="exportCsv">
-          <Download :size="14" /> 导出 CSV
+          <Download :size="15" /> 导出 CSV
         </button>
       </div>
 
@@ -740,7 +744,7 @@ watch([autoRefresh, preset], () => setupTimer());
           <span class="field-lbl">截止</span>
           <input class="input" type="datetime-local" v-model="customEnd" />
         </div>
-        <button class="btn btn-primary" @click="loadAll"><Search :size="14" /> 查询</button>
+        <button class="btn btn-primary" @click="loadAll">查询</button>
         <span class="hint" v-if="!windowRange">起止时间不合法（截止需晚于起始）</span>
       </div>
     </div>
@@ -748,123 +752,121 @@ watch([autoRefresh, preset], () => setupTimer());
     <div class="body">
       <aside class="card side">
         <div class="panel-head">
-          <Activity :size="15" />
-          <div>
-            <h3>变量</h3>
-            <p>{{ deviceCode || "未选择设备" }} · 已选 {{ selected.length }}/{{ MAX_SERIES }}</p>
-          </div>
+          <Activity :size="16" class="ic-var" />
+          <span>变量</span>
+          <span class="panel-sub">{{ deviceCode || "未选择设备" }} · {{ selected.length }}/{{ MAX_SERIES }}</span>
           <button class="icon-btn" title="清空已选" @click="clearSeries"><Eraser :size="14" /></button>
         </div>
 
-        <div class="search">
-          <Search :size="13" />
-          <input v-model="keyword" placeholder="搜索变量名 / 备注" />
-        </div>
+        <div class="side-body">
+          <SearchInput v-model="keyword" class="var-search" placeholder="搜索变量名 / 备注" :width="172" />
 
-        <div class="var-list">
-          <div v-if="varLoading" class="list-empty">加载中…</div>
-          <div v-else-if="!filteredVars.length" class="list-empty">暂无变量</div>
-          <button
-            v-for="row in filteredVars"
-            :key="row.v.varName"
-            class="var-row"
-            :class="{ on: selected.includes(row.v.varName), off: !row.numeric }"
-            @click="toggleVar(row.v)"
-          >
-            <span class="dot" :style="{ background: selected.includes(row.v.varName) ? colorOf[row.v.varName] : 'transparent' }"></span>
-            <span class="name">{{ row.v.varName }}</span>
-            <span class="badge">{{ row.v.dataType }}</span>
-          </button>
-        </div>
-
-        <div class="panel-head sub">
-          <TrendingUp :size="15" />
-          <div>
-            <h3>阈值线</h3>
-            <p>虚线标定上下限</p>
+          <div class="var-list">
+            <div v-if="varLoading" class="list-empty">加载中…</div>
+            <div v-else-if="!filteredVars.length" class="list-empty">暂无变量</div>
+            <button
+              v-for="row in filteredVars"
+              :key="row.v.varName"
+              class="var-row"
+              :class="{ on: selected.includes(row.v.varName), off: !row.numeric }"
+              @click="toggleVar(row.v)"
+            >
+              <span class="dot" :style="{ background: selected.includes(row.v.varName) ? colorOf[row.v.varName] : 'transparent' }"></span>
+              <span class="name">{{ row.v.varName }}</span>
+              <span class="badge badge-muted">{{ row.v.dataType }}</span>
+            </button>
           </div>
-          <button class="icon-btn" title="添加阈值线" @click="showThresholdForm = !showThresholdForm"><Plus :size="14" /></button>
-        </div>
 
-        <div class="th-form" v-if="showThresholdForm">
-          <input class="input" v-model="thresholdDraft.name" placeholder="名称" />
-          <input class="input" type="number" v-model.number="thresholdDraft.value" placeholder="数值" />
-          <button class="btn btn-primary" @click="addThreshold">添加</button>
-        </div>
+          <div class="th-head">
+            <TrendingUp :size="15" class="ic-th" />
+            <span class="th-title">阈值线</span>
+            <span class="th-sub">虚线标定上下限</span>
+            <button class="icon-btn" title="添加阈值线" @click="showThresholdForm = !showThresholdForm"><Plus :size="14" /></button>
+          </div>
 
-        <div class="th-list">
-          <div v-if="!thresholds.length" class="list-empty">未设置阈值线</div>
-          <div v-for="t in thresholds" :key="t.id" class="th-row">
-            <span class="sw" :style="{ background: t.color }"></span>
-            <span class="name">{{ t.name }}</span>
-            <span class="val">{{ t.value }}</span>
-            <button class="icon-btn danger" title="删除" @click="removeThreshold(t.id)"><Trash2 :size="13" /></button>
+          <div class="th-form" v-if="showThresholdForm">
+            <input class="input" v-model="thresholdDraft.name" placeholder="名称" />
+            <input class="input" type="number" v-model.number="thresholdDraft.value" placeholder="数值" />
+            <button class="btn btn-primary" @click="addThreshold">添加</button>
+          </div>
+
+          <div class="th-list">
+            <div v-if="!thresholds.length" class="list-empty">未设置阈值线</div>
+            <div v-for="t in thresholds" :key="t.id" class="th-row">
+              <span class="sw" :style="{ background: t.color }"></span>
+              <span class="name">{{ t.name }}</span>
+              <span class="val">{{ t.value }}</span>
+              <button class="icon-btn danger" title="删除" @click="removeThreshold(t.id)"><Trash2 :size="13" /></button>
+            </div>
           </div>
         </div>
       </aside>
+
       <section class="card main-card">
         <div class="panel-head">
-          <TrendingUp :size="15" />
-          <div>
-            <h3>趋势曲线</h3>
-            <p v-if="windowRange">{{ fmtTime(windowRange.start) }} ~ {{ fmtTime(windowRange.end) }} · 粒度 {{ fmtBucket(effectiveBucket) }}</p>
-            <p v-else>未选择时间范围</p>
-          </div>
-          <span class="hint right" v-if="loading">加载中…</span>
+          <TrendingUp :size="16" class="ic-trend" />
+          <span>趋势曲线</span>
+          <span class="panel-sub">
+            <template v-if="windowRange">{{ fmtTime(windowRange.start) }} ~ {{ fmtTime(windowRange.end) }} · 粒度 {{ fmtBucket(effectiveBucket) }}</template>
+            <template v-else>未选择时间范围</template>
+            <template v-if="loading"> · 加载中…</template>
+          </span>
         </div>
 
-        <div class="chart-wrap">
-          <VChart v-if="selected.length && totalPoints" class="chart" :option="chartOption" autoresize />
-          <div v-else class="chart-empty">
-            <Activity :size="26" />
-            <p>{{ selected.length ? "所选区间内没有数据" : "从左侧勾选变量以生成趋势曲线" }}</p>
-            <span>支持多变量同图叠加、游标读数、区间统计与 CSV 导出</span>
-          </div>
-        </div>
-
-        <div class="foot">
-          <div class="readout">
-            <div class="readout-head">
-              <span class="t">游标读数</span>
-              <span class="time">{{ readout.time || "悬停图表以读取数值" }}</span>
+        <div class="main-body">
+          <div class="chart-wrap">
+            <VChart v-if="selected.length && totalPoints" class="chart" :option="chartOption" autoresize />
+            <div v-else class="chart-empty">
+              <Activity :size="26" />
+              <p>{{ selected.length ? "所选区间内没有数据" : "从左侧勾选变量以生成趋势曲线" }}</p>
+              <span>支持多变量同图叠加、游标读数、区间统计与 CSV 导出</span>
             </div>
-            <div class="readout-body">
-              <div v-if="!readout.items.length" class="list-empty">—</div>
-              <div v-for="it in readout.items" :key="it.varName" class="ro-item">
-                <span class="dot" :style="{ background: it.color }"></span>
-                <span class="name">{{ it.varName }}</span>
-                <span class="val" :style="{ color: it.color }">{{ it.text }}</span>
-                <span class="ex" v-if="it.extra">{{ it.extra }}</span>
+          </div>
+
+          <div class="foot">
+            <div class="readout">
+              <div class="readout-head">
+                <span class="t">游标读数</span>
+                <span class="time">{{ readout.time || "悬停图表以读取数值" }}</span>
+              </div>
+              <div class="readout-body">
+                <div v-if="!readout.items.length" class="list-empty">—</div>
+                <div v-for="it in readout.items" :key="it.varName" class="ro-item">
+                  <span class="dot" :style="{ background: it.color }"></span>
+                  <span class="name">{{ it.varName }}</span>
+                  <span class="val" :style="{ color: it.color }">{{ it.text }}</span>
+                  <span class="ex" v-if="it.extra">{{ it.extra }}</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="stats-tbl" v-if="statRows.length">
-            <table>
-              <thead>
-                <tr>
-                  <th>变量</th>
-                  <th>最小</th>
-                  <th>最大</th>
-                  <th>平均</th>
-                  <th>最新</th>
-                  <th>变化</th>
-                  <th>样本</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="r in statRows" :key="r.varName">
-                  <td class="vname"><span class="dot" :style="{ background: r.color }"></span>{{ r.varName }}</td>
-                  <td>{{ fmtNum(r.min, 3) }}</td>
-                  <td>{{ fmtNum(r.max, 3) }}</td>
-                  <td>{{ fmtNum(r.avg, 3) }}</td>
-                  <td>{{ fmtNum(r.latest, 3) }}</td>
-                  <td :class="r.change === null ? '' : r.change > 0 ? 'up' : r.change < 0 ? 'down' : ''">{{ fmtNum(r.change, 3) }}</td>
-                  <td>{{ r.count }}{{ r.aggregated ? " *" : "" }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <p class="tbl-tip">区间统计基于当前加载数据；带 * 表示为按桶聚合后的样本（MIN/MAX 取桶极值，AVG 为加权均值）</p>
+            <div class="stats-tbl" v-if="statRows.length">
+              <table>
+                <thead>
+                  <tr>
+                    <th>变量</th>
+                    <th>最小</th>
+                    <th>最大</th>
+                    <th>平均</th>
+                    <th>最新</th>
+                    <th>变化</th>
+                    <th>样本</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in statRows" :key="r.varName">
+                    <td class="vname"><span class="dot" :style="{ background: r.color }"></span>{{ r.varName }}</td>
+                    <td>{{ fmtNum(r.min, 3) }}</td>
+                    <td>{{ fmtNum(r.max, 3) }}</td>
+                    <td>{{ fmtNum(r.avg, 3) }}</td>
+                    <td>{{ fmtNum(r.latest, 3) }}</td>
+                    <td :class="r.change === null ? '' : r.change > 0 ? 'up' : r.change < 0 ? 'down' : ''">{{ fmtNum(r.change, 3) }}</td>
+                    <td>{{ r.count }}{{ r.aggregated ? " *" : "" }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="tbl-tip">区间统计基于当前加载数据；带 * 表示为按桶聚合后的样本（MIN/MAX 取桶极值，AVG 为加权均值）</p>
+            </div>
           </div>
         </div>
       </section>
@@ -875,217 +877,186 @@ watch([autoRefresh, preset], () => setupTimer());
 .page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   height: 100%;
   min-height: 0;
 }
 
+/* ==================== 顶部状态栏 ==================== */
 .head.card {
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
 }
-
-/* ---------- 统计 ---------- */
 .stats {
   display: flex;
-  gap: 24px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .stat {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 92px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
 }
 .stat .num {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
   line-height: 1.2;
   color: var(--text);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.stat .lbl {
-  font-size: 11px;
+.stat .num-sub {
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
 }
+.stat .lbl {
+  font-size: 12px;
+  color: var(--text-2);
+}
 
-/* ---------- 筛选 ---------- */
+/* ==================== 筛选栏 ==================== */
 .filters {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
 .filters.custom {
+  align-items: flex-end;
   border-top: 1px solid var(--border);
-  padding-top: 10px;
+  padding-top: 12px;
 }
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.sel-dev {
+  min-width: 180px;
 }
-.field-lbl {
-  font-size: 11px;
-  color: var(--text-muted);
+.sel-sm {
+  width: 124px;
 }
 .num-in {
   width: 96px;
 }
-.hint {
-  font-size: 11px;
-  color: var(--text-muted);
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
-.hint.right {
-  margin-left: auto;
-}
-
-/* 分段控件（Linear 风格） */
-.seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  background: var(--surface-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.seg-btn {
-  border: 0;
-  background: transparent;
-  color: var(--text-2);
-  font-family: inherit;
+.field-lbl {
   font-size: 12px;
-  padding: 4px 9px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: 0.15s;
-}
-.seg-btn:hover {
-  color: var(--text);
-}
-.seg-btn.active {
-  background: var(--surface);
-  color: var(--text);
   font-weight: 500;
-  box-shadow: var(--shadow-sm);
+  color: var(--text-2);
 }
-
+.hint {
+  font-size: 12px;
+  color: var(--danger);
+}
 .switch {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding-bottom: 5px;
-  font-size: 12px;
+  height: 30px;
+  font-size: 12.5px;
   color: var(--text-2);
   cursor: pointer;
   user-select: none;
 }
 .switch input {
   accent-color: var(--primary);
-}
-.spin {
-  animation: tc-spin 1s linear infinite;
-}
-@keyframes tc-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  cursor: pointer;
 }
 
-/* ---------- 主体 ---------- */
+/* ==================== 主体 ==================== */
 .body {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 12px;
+  gap: 14px;
 }
-
 .side {
   flex: 0 0 272px;
   width: 272px;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  overflow: hidden;
+}
+.side-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px;
 }
 
+/* 卡片头部：与监控看板/告警中心统一 */
 .panel-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-2);
-}
-.panel-head > div {
-  min-width: 0;
-}
-.panel-head h3 {
-  margin: 0;
-  font-size: 13px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
   font-weight: 600;
+  font-size: 14px;
   color: var(--text);
+  background: var(--surface-2);
+  flex-shrink: 0;
 }
-.panel-head p {
-  margin: 1px 0 0;
-  font-size: 11px;
+.panel-head .ic-var {
+  color: var(--accent);
+}
+.panel-head .ic-trend {
+  color: var(--primary);
+}
+.panel-sub {
+  margin-left: auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.panel-head.sub {
-  margin-top: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+
+.var-search {
+  display: flex;
+  width: 100%;
+}
+.var-search :deep(input) {
+  flex: 1;
+  width: auto !important;
+  min-width: 0;
 }
 
 .icon-btn {
-  margin-left: auto;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 24px;
   height: 24px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-2);
   cursor: pointer;
-  transition: 0.15s;
+  transition: all 0.15s;
 }
 .icon-btn:hover {
-  background: var(--surface-3);
-  color: var(--text);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 .icon-btn.danger:hover {
-  background: var(--danger-soft);
+  border-color: var(--danger);
   color: var(--danger);
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-muted);
-}
-.search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  font-family: inherit;
-  font-size: 12px;
-  color: var(--text);
-}
-.search input::placeholder {
-  color: var(--text-muted);
 }
 
 .var-list {
@@ -1095,26 +1066,30 @@ watch([autoRefresh, preset], () => setupTimer());
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
 }
 .var-row {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 7px;
+  padding: 6px 8px;
   border: 1px solid transparent;
   background: transparent;
   border-radius: var(--radius-sm);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
-  transition: 0.12s;
+  transition: background 0.12s, border-color 0.12s;
 }
 .var-row:hover {
   background: var(--surface-3);
 }
 .var-row.on {
   background: var(--primary-soft);
-  border-color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
 }
 .var-row.off {
   opacity: 0.42;
@@ -1131,6 +1106,7 @@ watch([autoRefresh, preset], () => setupTimer());
   white-space: nowrap;
 }
 .var-row .badge {
+  flex-shrink: 0;
   font-family: var(--mono);
   font-size: 10px;
 }
@@ -1149,6 +1125,28 @@ watch([autoRefresh, preset], () => setupTimer());
   border-radius: 50%;
 }
 
+.th-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.th-head .ic-th {
+  color: var(--text-2);
+}
+.th-head .th-sub {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.th-head .icon-btn {
+  margin-left: auto;
+}
+
 .th-form {
   display: flex;
   align-items: center;
@@ -1158,12 +1156,20 @@ watch([autoRefresh, preset], () => setupTimer());
   flex: 1;
   min-width: 0;
 }
+.th-form .btn {
+  flex-shrink: 0;
+  padding: 0 10px;
+}
 .th-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
   max-height: 132px;
   overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
 }
 .th-row {
   display: flex;
@@ -1190,20 +1196,27 @@ watch([autoRefresh, preset], () => setupTimer());
 }
 
 .list-empty {
-  padding: 8px 6px;
-  font-size: 11.5px;
+  padding: 10px 6px;
+  font-size: 12px;
   color: var(--text-muted);
   text-align: center;
 }
 
-/* ---------- 图表 ---------- */
+/* ==================== 图表 ==================== */
 .main-card {
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  overflow: hidden;
+}
+.main-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px;
 }
 .chart-wrap {
@@ -1211,7 +1224,7 @@ watch([autoRefresh, preset], () => setupTimer());
   flex: 1;
   min-height: 320px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   overflow: hidden;
 }
@@ -1237,7 +1250,7 @@ watch([autoRefresh, preset], () => setupTimer());
   color: var(--text-2);
 }
 .chart-empty span {
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .foot {
@@ -1252,7 +1265,7 @@ watch([autoRefresh, preset], () => setupTimer());
   overflow: auto;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .readout-head {
@@ -1263,7 +1276,7 @@ watch([autoRefresh, preset], () => setupTimer());
   margin-bottom: 5px;
 }
 .readout-head .t {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text);
 }
@@ -1296,7 +1309,7 @@ watch([autoRefresh, preset], () => setupTimer());
 .ro-item .ex {
   flex: 1 0 100%;
   padding-left: 15px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-muted);
 }
 
@@ -1306,32 +1319,32 @@ watch([autoRefresh, preset], () => setupTimer());
   max-height: 208px;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
 .stats-tbl table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 12.5px;
 }
 .stats-tbl th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 7px 10px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-muted);
-  text-align: right;
-  white-space: nowrap;
+  padding: 8px 10px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
 }
 .stats-tbl td {
-  padding: 6px 10px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
   text-align: right;
   color: var(--text);
-  border-bottom: 1px solid var(--border);
   font-variant-numeric: tabular-nums;
 }
 .stats-tbl th:first-child,
@@ -1361,7 +1374,7 @@ watch([autoRefresh, preset], () => setupTimer());
 }
 .tbl-tip {
   margin: 6px 10px 8px;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   color: var(--text-muted);
   text-align: left;
@@ -1374,7 +1387,7 @@ watch([autoRefresh, preset], () => setupTimer());
   .side {
     flex: 0 0 auto;
     width: auto;
-    max-height: 300px;
+    max-height: 320px;
   }
   .foot {
     flex-direction: column;
