@@ -1485,7 +1485,7 @@ onUnmounted(() => {
   position: relative;
   display: flex;
   align-items: center;
-  margin-right: 6px;
+  margin-right: 0;
 }
 .bell-btn {
   position: relative;
