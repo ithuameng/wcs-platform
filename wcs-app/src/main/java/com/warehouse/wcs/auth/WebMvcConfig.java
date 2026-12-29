@@ -1,5 +1,7 @@
 package com.warehouse.wcs.auth;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.system.ApplicationHome;
 import org.springframework.context.annotation.Configuration;
@@ -26,6 +28,8 @@ import java.nio.file.Paths;
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 
+    private static final Logger log = LoggerFactory.getLogger(WebMvcConfig.class);
+
     private final JwtUtils jwtUtils;
 
     /** 桌面端更新包目录（相对路径以 jar 所在目录为基准；绝对路径按原样使用） */
@@ -45,8 +49,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        String location = resolveDesktopUpdateLocation();
+        log.info("桌面端更新包目录: {}", location);
         registry.addResourceHandler("/desktop-updates/**")
-                .addResourceLocations(resolveDesktopUpdateLocation())
+                .addResourceLocations(location)
                 .setCachePeriod(0);
     }
 
