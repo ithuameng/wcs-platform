@@ -358,7 +358,7 @@ onMounted(fetchList);
 .head { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .stats { display: flex; gap: 10px; flex-wrap: wrap; }
 .stat { display: flex; flex-direction: column; gap: 2px; min-width: 108px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
-.stat .num { font-size: 19px; font-weight: 600; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.15; }
+.stat .num { font-size: 22px; font-weight: 600; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.15; }
 .stat .lbl { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .search { position: relative; display: flex; align-items: center; }

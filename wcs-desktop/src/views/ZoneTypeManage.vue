@@ -451,7 +451,7 @@ onMounted(fetchList);
   background: var(--primary-soft);
 }
 .stat .num {
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 600;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;

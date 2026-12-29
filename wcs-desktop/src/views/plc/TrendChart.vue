@@ -906,7 +906,7 @@ watch([autoRefresh, preset], () => setupTimer());
   background: var(--surface-2);
 }
 .stat .num {
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 600;
   line-height: 1.2;
   color: var(--text);

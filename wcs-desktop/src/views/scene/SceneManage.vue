@@ -1386,7 +1386,7 @@ export default { name: "SceneManage" };
   padding: 8px 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); background: var(--surface-2);
 }
-.stat .num { font-size: 19px; font-weight: 600; font-family: var(--mono); color: var(--text); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.stat .num { font-size: 22px; font-weight: 600; font-family: var(--mono); color: var(--text); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .stat .lbl { font-size: 12px; color: var(--text-2); font-weight: 400; letter-spacing: 0; }
 .stat-active { border-color: var(--border-strong); }
 .stat-active .num { color: var(--success); }

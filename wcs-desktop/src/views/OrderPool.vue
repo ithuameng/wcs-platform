@@ -942,7 +942,7 @@ function onClear() {
   background: var(--primary-soft);
 }
 .kpi-num {
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 600;
   color: var(--text-1);
   font-family: var(--mono);

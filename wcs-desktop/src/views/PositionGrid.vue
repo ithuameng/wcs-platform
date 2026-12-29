@@ -2335,7 +2335,7 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 .stat-n {
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 600;
   font-family: var(--mono);
   color: var(--text);
