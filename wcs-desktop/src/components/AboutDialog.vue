@@ -143,6 +143,28 @@ function startEditBackend() {
   editingBackend.value = true;
 }
 
+const connTesting = ref(false);
+
+async function testBackendConnection() {
+  if (connTesting.value) return;
+  connTesting.value = true;
+  const origin = getBackendOrigin();
+  const target = origin ? `${origin}/` : `${location.origin}/api/`;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 4000);
+  const start = performance.now();
+  try {
+    await fetch(target, { method: "GET", cache: "no-store", signal: controller.signal });
+    const ms = Math.max(1, Math.round(performance.now() - start));
+    toast("success", `连接成功 · ${ms} ms`);
+  } catch {
+    toast("error", "连接失败，请检查后端服务是否启动或地址是否正确");
+  } finally {
+    window.clearTimeout(timer);
+    connTesting.value = false;
+  }
+}
+
 async function saveBackend() {
   if (backendBusy.value) return;
   const raw = backendInput.value.trim().replace(/\/+$/, "");
@@ -294,10 +316,21 @@ watch(
             </span>
             <span class="ab-value mono">{{ backendUrl }}</span>
           </div>
-          <button type="button" class="ab-action" @click="startEditBackend">
-            <Pencil :size="13" />
-            <span>修改</span>
-          </button>
+          <div class="ab-backend-ops">
+            <button
+              type="button"
+              class="ab-action"
+              :disabled="connTesting"
+              @click="testBackendConnection"
+            >
+              <RefreshCw :size="13" :class="{ spinning: connTesting }" />
+              <span>{{ connTesting ? "测试中…" : "测试连接" }}</span>
+            </button>
+            <button type="button" class="ab-action" @click="startEditBackend">
+              <Pencil :size="13" />
+              <span>修改</span>
+            </button>
+          </div>
         </div>
         <div v-else class="ab-row ab-row-edit">
           <span class="ab-label">后端地址</span>
@@ -582,6 +615,18 @@ watch(
   justify-content: flex-end;
   gap: 6px;
   flex-shrink: 0;
+}
+.ab-backend-ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+.ab-backend-ops .ab-action {
+  padding: 0 8px;
+  white-space: nowrap;
 }
 .ab-zoom {
   display: flex;
