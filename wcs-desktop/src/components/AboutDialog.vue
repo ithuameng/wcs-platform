@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { CircleHelp, Minus, Pencil, Plus, RefreshCw } from "lucide-vue-next";
+import { CircleHelp, Minus, Pencil, Plus, RefreshCw, Trash2 } from "lucide-vue-next";
 import Modal from "@/components/Modal.vue";
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getBackendOrigin } from "@/api/http";
@@ -74,6 +74,54 @@ async function setZoom(factor: number) {
 
 async function resetZoom() {
   await setZoom(1);
+}
+
+// ===== 下载缓存 =====
+const cacheSize = ref(0);
+const cacheCount = ref(0);
+const cacheBusy = ref(false);
+
+function formatSize(bytes: number) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
+}
+
+async function loadCacheInfo() {
+  const api = (window as any).wcsDesktop;
+  if (!api || typeof api.getCacheInfo !== "function") return;
+  try {
+    const res = await api.getCacheInfo();
+    if (res && res.ok) {
+      cacheSize.value = Number(res.size) || 0;
+      cacheCount.value = Number(res.count) || 0;
+    }
+  } catch {
+    // 读取失败保持当前值
+  }
+}
+
+async function clearCache() {
+  const api = (window as any).wcsDesktop;
+  if (!api || typeof api.clearUpdateCache !== "function" || cacheBusy.value) return;
+  cacheBusy.value = true;
+  try {
+    const res = await api.clearUpdateCache();
+    if (res && res.ok) {
+      const freed = Number(res.freed) || cacheSize.value;
+      cacheSize.value = 0;
+      cacheCount.value = 0;
+      toast("success", freed > 0 ? `已清理下载缓存（${formatSize(freed)}）` : "下载缓存已清空");
+    } else {
+      toast("error", (res && res.message) || "清理下载缓存失败");
+    }
+  } catch (e: any) {
+    toast("error", e?.message || "清理下载缓存失败");
+  } finally {
+    cacheBusy.value = false;
+  }
 }
 
 let offZoomChanged: (() => void) | null = null;
@@ -213,6 +261,7 @@ watch(
     void loadAutoStart();
     void loadCloseAction();
     void loadZoom();
+    void loadCacheInfo();
   }
 );
 </script>
@@ -367,6 +416,28 @@ watch(
           >
             <RefreshCw :size="13" :class="{ spinning: updateStatus === 'checking' }" />
             <span>检查更新</span>
+          </button>
+        </div>
+
+        <div class="ab-row">
+          <div class="ab-row-main">
+            <span class="ab-label">下载缓存</span>
+            <span class="ab-desc">
+              {{
+                cacheCount > 0
+                  ? `已缓存 ${cacheCount} 个更新包文件，共 ${formatSize(cacheSize)}`
+                  : "暂无更新缓存"
+              }}
+            </span>
+          </div>
+          <button
+            type="button"
+            class="ab-action"
+            :disabled="cacheBusy || cacheCount === 0"
+            @click="clearCache"
+          >
+            <Trash2 :size="13" />
+            <span>{{ cacheBusy ? "清理中…" : "清理缓存" }}</span>
           </button>
         </div>
       </div>

@@ -489,6 +489,60 @@ ipcMain.handle("wcs:update-install", () => {
   }
 });
 
+// ==================== 下载缓存查看 / 清理 ====================
+
+function updateCacheDir() {
+  return path.join(app.getPath("userData"), "update-cache");
+}
+
+function dirStats(dir) {
+  let size = 0;
+  let count = 0;
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        const sub = dirStats(p);
+        size += sub.size;
+        count += sub.count;
+      } else {
+        try {
+          size += fs.statSync(p).size;
+          count++;
+        } catch {
+          // 文件可能已被删除，忽略
+        }
+      }
+    }
+  } catch {
+    // 目录不存在，返回 0
+  }
+  return { size, count };
+}
+
+ipcMain.handle("wcs:cache-info", () => {
+  const dir = updateCacheDir();
+  const { size, count } = dirStats(dir);
+  return { ok: true, dir, size, count };
+});
+
+ipcMain.handle("wcs:cache-clear", () => {
+  if (downloading) {
+    return { ok: false, message: "正在下载更新，暂不能清理缓存" };
+  }
+  if (downloadedInstaller && fs.existsSync(downloadedInstaller)) {
+    return { ok: false, message: "已下载的更新包待安装，请完成安装后再清理缓存" };
+  }
+  const dir = updateCacheDir();
+  try {
+    const before = dirStats(dir).size;
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { ok: true, freed: before };
+  } catch (e) {
+    return { ok: false, message: (e && e.message) || "清理下载缓存失败" };
+  }
+});
+
 // ==================== 开机自启 ====================
 
 function getAutoStart() {
