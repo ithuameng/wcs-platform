@@ -12,27 +12,27 @@
     "electron:build": "vue-tsc --noEmit && vite build && electron-builder"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
     "@types/three": "^0.185.4",
+    "@vitejs/plugin-vue": "^5.1.3",
     "@vue-flow/background": "^1.3.2",
     "@vue-flow/controls": "^1.1.3",
     "@vue-flow/core": "^1.48.2",
     "@vue-flow/minimap": "^1.5.4",
     "axios": "^1.7.7",
     "echarts": "^6.1.0",
-    "electron-updater": "^6.8.11",
-    "lucide-vue-next": "^0.439.0",
-    "three": "^0.185.1",
-    "vue": "^3.4.38",
-    "vue-echarts": "^8.0.1"
-  },
-  "devDependencies": {
-    "@types/node": "^20.19.43",
-    "@vitejs/plugin-vue": "^5.1.3",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
+    "lucide-vue-next": "^0.439.0",
     "sharp": "^0.35.5",
+    "three": "^0.185.1",
     "typescript": "~5.5.4",
     "vite": "^5.4.3",
+    "vue": "^3.4.38",
+    "vue-echarts": "^8.0.1",
     "vue-tsc": "^2.1.6"
   },
   "build": {
@@ -61,6 +61,10 @@
       "target": [
         "nsis",
         "portable"
+      ],
+      "electronLanguages": [
+        "zh-CN",
+        "en-US"
       ]
     },
     "publish": [

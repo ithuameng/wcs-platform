@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld("wcsDesktop", {
   quitApp: () => ipcRenderer.invoke("wcs:app-quit"),
   getCacheInfo: () => ipcRenderer.invoke("wcs:cache-info"),
   clearUpdateCache: () => ipcRenderer.invoke("wcs:cache-clear"),
+  trayMenuAction: (action) => ipcRenderer.invoke("wcs:tray-menu-action", action),
 });
 contextBridge.exposeInMainWorld("wcsUpdater", {
   getVersion: () => ipcRenderer.invoke("wcs:update-get-version"),

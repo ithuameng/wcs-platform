@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, Menu, ipcMain, Tray, nativeImage } = require("electron");
+const { app, BrowserWindow, shell, Menu, ipcMain, Tray, nativeImage, screen } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { spawn } = require("child_process");
 const http = require("http");
@@ -745,22 +745,90 @@ function createTray() {
     return;
   }
   tray.setToolTip("智能仓储控制系统");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "显示主窗口", click: () => showMainWindow() },
-      { type: "separator" },
-      {
-        label: "退出",
-        click: () => {
-          isQuitting = true;
-          app.quit();
-        },
-      },
-    ])
-  );
   tray.on("click", () => toggleMainWindow());
   tray.on("double-click", () => showMainWindow());
+  tray.on("right-click", () => showTrayMenu());
 }
+
+// ==================== 自定义托盘右键菜单（Linear 风格，替代系统原生菜单） ====================
+
+let trayMenuWindow = null;
+const TRAY_MENU_W = 196;
+const TRAY_MENU_H = 100;
+
+function closeTrayMenuWindow() {
+  const w = trayMenuWindow;
+  trayMenuWindow = null;
+  if (w && !w.isDestroyed()) {
+    try {
+      w.destroy();
+    } catch {
+      // 已销毁忽略
+    }
+  }
+}
+
+function showTrayMenu() {
+  if (trayMenuWindow && !trayMenuWindow.isDestroyed()) {
+    closeTrayMenuWindow();
+  }
+  const win = new BrowserWindow({
+    width: TRAY_MENU_W,
+    height: TRAY_MENU_H,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  trayMenuWindow = win;
+  win.on("blur", () => {
+    if (trayMenuWindow === win) closeTrayMenuWindow();
+  });
+  win.on("closed", () => {
+    if (trayMenuWindow === win) trayMenuWindow = null;
+  });
+  win.once("ready-to-show", () => {
+    if (win.isDestroyed()) return;
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const bounds = display.bounds;
+    const pad = 8;
+    const cardH = TRAY_MENU_H - pad * 2;
+
+    // 以鼠标为基准：菜单显示在鼠标右上方，卡片左缘/下缘与鼠标保持 2px 间隙
+    let x = cursor.x + 2 - pad;
+    let y = cursor.y - 2 - cardH - pad;
+    // 越界时向屏幕内收拢（按整屏 bounds，允许覆盖到任务栏上方，避免被工作区推远）
+    x = Math.max(bounds.x + 4, Math.min(x, bounds.x + bounds.width - TRAY_MENU_W - 4));
+    y = Math.max(bounds.y + 4, Math.min(y, bounds.y + bounds.height - TRAY_MENU_H - 4));
+    win.setBounds({ x: Math.round(x), y: Math.round(y), width: TRAY_MENU_W, height: TRAY_MENU_H });
+    win.show();
+    win.focus();
+  });
+  void win.loadFile(path.join(__dirname, "tray-menu.html"));
+}
+
+ipcMain.handle("wcs:tray-menu-action", (_event, action) => {
+  closeTrayMenuWindow();
+  if (action === "show") {
+    showMainWindow();
+  } else if (action === "quit") {
+    isQuitting = true;
+    setImmediate(() => app.quit());
+  }
+  return { ok: true };
+});
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -884,6 +952,7 @@ Menu.setApplicationMenu(null);
 
 app.on("before-quit", () => {
   isQuitting = true;
+  closeTrayMenuWindow();
 });
 
 if (gotSingleInstanceLock) {
