@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("wcsDesktop", {
   setAutoStart: (enabled) => ipcRenderer.invoke("wcs:autostart-set", enabled),
   getCloseAction: () => ipcRenderer.invoke("wcs:close-action-get"),
   setCloseAction: (action) => ipcRenderer.invoke("wcs:close-action-set", action),
+  setBackendUrl: (url) => ipcRenderer.invoke("wcs:backend-url-set", url),
   onClosePrompt: (callback) => {
     const listener = () => callback();
     ipcRenderer.on("wcs:close-prompt", listener);

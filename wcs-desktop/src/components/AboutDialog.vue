@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
-import { Info, RefreshCw } from "lucide-vue-next";
+import { computed, ref, watch } from "vue";
+import { Info, Pencil, RefreshCw } from "lucide-vue-next";
 import Modal from "@/components/Modal.vue";
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getBackendOrigin } from "@/api/http";
@@ -23,6 +23,48 @@ const { manualCheck } = useDesktopUpdater();
 const backendUrl = ref("");
 const autoStartEnabled = ref(false);
 const autoStartBusy = ref(false);
+const editingBackend = ref(false);
+const backendInput = ref("");
+const backendBusy = ref(false);
+const backendCustom = computed(() => {
+  try {
+    return !!localStorage.getItem("wcs-backend");
+  } catch {
+    return false;
+  }
+});
+
+function startEditBackend() {
+  backendInput.value = getBackendOrigin() || "";
+  editingBackend.value = true;
+}
+
+async function saveBackend() {
+  if (backendBusy.value) return;
+  const raw = backendInput.value.trim().replace(/\/+$/, "");
+  if (raw && !/^https?:\/\/[^\s/]+/i.test(raw)) {
+    toast("error", "地址格式不正确，请输入如 http://192.168.1.10:8888");
+    return;
+  }
+  backendBusy.value = true;
+  try {
+    if (raw) localStorage.setItem("wcs-backend", raw);
+    else localStorage.removeItem("wcs-backend");
+    const api = (window as any).wcsDesktop;
+    if (api && typeof api.setBackendUrl === "function") {
+      try {
+        await api.setBackendUrl(raw);
+      } catch {
+        // 写主进程配置失败不影响运行期 localStorage 生效
+      }
+    }
+    editingBackend.value = false;
+    toast("success", raw ? "后端地址已保存，正在重新加载…" : "已恢复默认后端地址，正在重新加载…");
+    setTimeout(() => window.location.reload(), 350);
+  } finally {
+    backendBusy.value = false;
+  }
+}
 
 type CloseAction = "ask" | "tray" | "quit";
 const closeAction = ref<CloseAction>("ask");
@@ -138,11 +180,38 @@ watch(
       </div>
 
       <div class="ab-list">
-        <div class="ab-row">
+        <div v-if="!editingBackend" class="ab-row">
           <div class="ab-row-main">
-            <span class="ab-label">后端地址</span>
+            <span class="ab-label">
+              后端地址
+              <span v-if="backendCustom" class="ab-tag">自定义</span>
+            </span>
             <span class="ab-value mono">{{ backendUrl }}</span>
           </div>
+          <button type="button" class="ab-action" @click="startEditBackend">
+            <Pencil :size="13" />
+            <span>修改</span>
+          </button>
+        </div>
+        <div v-else class="ab-row ab-row-edit">
+          <span class="ab-label">后端地址</span>
+          <input
+            v-model="backendInput"
+            class="ab-input mono"
+            placeholder="http://192.168.1.10:8888"
+            spellcheck="false"
+            @keyup.enter="saveBackend"
+            @keyup.esc="editingBackend = false"
+          />
+          <div class="ab-edit-acts">
+            <button type="button" class="ab-action" :disabled="backendBusy" @click="editingBackend = false">
+              取消
+            </button>
+            <button type="button" class="ab-action primary" :disabled="backendBusy" @click="saveBackend">
+              {{ backendBusy ? "保存中…" : "保存" }}
+            </button>
+          </div>
+          <span class="ab-desc ab-edit-hint">保存后应用会自动重新加载并连接新地址；清空则恢复默认地址。</span>
         </div>
 
         <div class="ab-row">
@@ -288,9 +357,70 @@ watch(
   gap: 3px;
 }
 .ab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--text);
+}
+.ab-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.ab-row-edit {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  row-gap: 6px;
+}
+.ab-edit-hint {
+  flex-basis: 100%;
+}
+.ab-row-edit .ab-label {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.ab-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
+}
+.ab-input:hover {
+  border-color: var(--text-muted);
+}
+.ab-input:focus {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+.ab-input::placeholder {
+  color: var(--text-muted);
+}
+.ab-edit-acts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ab-row-edit .ab-action {
+  padding: 0 8px;
 }
 .ab-desc {
   font-size: 11.5px;
@@ -360,6 +490,16 @@ watch(
 .ab-action:hover:not(:disabled) {
   color: var(--text);
   background: var(--surface-3);
+}
+.ab-action.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.ab-action.primary:hover:not(:disabled) {
+  background: var(--primary-600);
+  border-color: var(--primary-600);
+  color: #fff;
 }
 .ab-action:disabled {
   opacity: 0.6;

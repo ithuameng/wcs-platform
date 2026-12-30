@@ -447,6 +447,22 @@ ipcMain.handle("wcs:close-action-set", (_event, action) => {
   }
 });
 
+// 后端地址持久化到用户配置（下次启动主进程也能读到，用于更新源等）
+ipcMain.handle("wcs:backend-url-set", (_event, url) => {
+  try {
+    const clean = typeof url === "string" ? url.trim().replace(/\/+$/, "") : "";
+    const cfg = readUserConfig();
+    if (clean) cfg.backendUrl = clean;
+    else delete cfg.backendUrl;
+    const p = userConfigPath();
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify(cfg, null, 2), "utf8");
+    return { ok: true, backendUrl: clean };
+  } catch (e) {
+    return { ok: false, message: (e && e.message) || "保存后端地址失败" };
+  }
+});
+
 /** 渲染进程弹框选择结果：tray = 隐藏到托盘；quit = 退出进程；其他 = 取消保持窗口打开 */
 function handleClosePromptResult(result) {
   closePromptOpen = false;
