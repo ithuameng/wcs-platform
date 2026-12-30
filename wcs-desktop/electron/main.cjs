@@ -111,6 +111,73 @@ function applyZoomFactor(factor) {
   return f;
 }
 
+// ==================== 主进程错误日志 & 渲染进程崩溃兜底 ====================
+
+function errorLogPath() {
+  return path.join(app.getPath("userData"), "logs", "main-error.log");
+}
+
+function logMainError(scope, detail) {
+  try {
+    const p = errorLogPath();
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    const text =
+      detail && detail.stack
+        ? detail.stack
+        : typeof detail === "string"
+          ? detail
+          : JSON.stringify(detail);
+    fs.appendFileSync(p, `[${new Date().toISOString()}] [${scope}] ${text}\n`, "utf8");
+  } catch {
+    // 日志写入失败不影响主流程
+  }
+}
+
+process.on("uncaughtException", (err) => {
+  logMainError("uncaughtException", err);
+});
+process.on("unhandledRejection", (reason) => {
+  logMainError("unhandledRejection", reason);
+});
+
+let crashFallbackActive = false;
+
+function appEntryTarget() {
+  if (process.env.ELECTRON_DEV_SERVER_URL) {
+    return { type: "url", value: process.env.ELECTRON_DEV_SERVER_URL };
+  }
+  return { type: "file", value: path.join(__dirname, "..", "dist", "index.html") };
+}
+
+function loadAppEntry(win) {
+  if (!win || win.isDestroyed()) return;
+  crashFallbackActive = false;
+  const entry = appEntryTarget();
+  if (entry.type === "url") {
+    void win.loadURL(entry.value);
+  } else {
+    void win.loadFile(entry.value);
+  }
+}
+
+function showCrashFallback(win, reason, detail) {
+  if (!win || win.isDestroyed()) return;
+  if (crashFallbackActive) return;
+  crashFallbackActive = true;
+  logMainError("renderer-fallback", `${reason}: ${detail || ""}`);
+  try {
+    void win.loadFile(path.join(__dirname, "fallback.html"), {
+      query: {
+        reason: String(reason || "crash"),
+        detail: String(detail || "").slice(0, 300),
+      },
+    });
+  } catch (e) {
+    crashFallbackActive = false;
+    logMainError("showCrashFallback", e);
+  }
+}
+
 // ==================== 桌面端自动更新（electron-updater） ====================
 
 autoUpdater.autoDownload = false;
@@ -519,6 +586,29 @@ ipcMain.handle("wcs:zoom-set", (_event, factor) => ({
 
 ipcMain.handle("wcs:zoom-reset", () => ({ ok: true, factor: applyZoomFactor(1) }));
 
+// ==================== 崩溃兜底页操作 ====================
+
+ipcMain.handle("wcs:app-reload", () => {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return { ok: true };
+  }
+  if (mainWindow.webContents.isDestroyed()) {
+    mainWindow.destroy();
+    mainWindow = null;
+    createWindow();
+    return { ok: true };
+  }
+  loadAppEntry(mainWindow);
+  return { ok: true };
+});
+
+ipcMain.handle("wcs:app-quit", () => {
+  isQuitting = true;
+  setImmediate(() => app.quit());
+  return { ok: true };
+});
+
 /** 渲染进程弹框选择结果：tray = 隐藏到托盘；quit = 退出进程；其他 = 取消保持窗口打开 */
 function handleClosePromptResult(result) {
   closePromptOpen = false;
@@ -661,6 +751,24 @@ function createWindow() {
     applyZoomFactor(next);
   });
 
+  // 渲染进程崩溃 / 页面加载失败兜底：展示 Linear 风格友好提示页，可一键重载
+  win.webContents.on("render-process-gone", (_event, details) => {
+    const reason = (details && details.reason) || "unknown";
+    const exitCode = details && details.exitCode !== undefined ? details.exitCode : "-";
+    logMainError("render-process-gone", `reason=${reason} exitCode=${exitCode}`);
+    if (isQuitting || reason === "clean-exit") return;
+    showCrashFallback(win, "process-gone", reason);
+  });
+  win.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame) return;
+    if (errorCode === -3) return; // ERR_ABORTED：导航被新导航取代，属正常
+    logMainError("did-fail-load", `${errorCode} ${errorDescription} ${validatedURL || ""}`);
+    showCrashFallback(win, "load-failed", `${errorDescription || errorCode}`);
+  });
+  win.on("unresponsive", () => {
+    logMainError("unresponsive", "主窗口无响应");
+  });
+
   // 点击关闭按钮：按偏好最小化到托盘 / 直接退出 / 通知渲染进程弹应用内确认框
   win.on("close", (e) => {
     if (isQuitting || !tray) return;
@@ -676,6 +784,11 @@ function createWindow() {
       return;
     }
     e.preventDefault();
+    // 崩溃兜底页激活时渲染进程不可用，直接按最小化到托盘处理，避免无响应
+    if (crashFallbackActive) {
+      win.hide();
+      return;
+    }
     if (closePromptOpen) return;
     if (win.isDestroyed() || win.webContents.isDestroyed()) return;
     closePromptOpen = true;
@@ -696,12 +809,10 @@ function createWindow() {
     return { action: "allow" };
   });
 
+  // 初始加载入口（开发模式 Vite dev server，打包后加载 dist/index.html）
+  loadAppEntry(win);
   if (process.env.ELECTRON_DEV_SERVER_URL) {
-    // 开发模式：加载 Vite dev server
-    win.loadURL(process.env.ELECTRON_DEV_SERVER_URL);
     win.webContents.openDevTools();
-  } else {
-    win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
   }
 }
 

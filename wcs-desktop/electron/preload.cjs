@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld("wcsDesktop", {
     return () => ipcRenderer.removeListener("wcs:close-prompt", listener);
   },
   resolveClosePrompt: (payload) => ipcRenderer.invoke("wcs:close-prompt-resolve", payload),
+  reloadApp: () => ipcRenderer.invoke("wcs:app-reload"),
+  quitApp: () => ipcRenderer.invoke("wcs:app-quit"),
 });
 contextBridge.exposeInMainWorld("wcsUpdater", {
   getVersion: () => ipcRenderer.invoke("wcs:update-get-version"),
