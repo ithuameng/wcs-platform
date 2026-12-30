@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch, nextTick } from "vue";
 import { Copy, Check } from "lucide-vue-next";
 import { useCopy } from "@/composables/useCopy";
 
@@ -16,6 +16,21 @@ const props = withDefaults(
 
 const { copied, copy } = useCopy();
 const hovering = ref(false);
+const iconEl = ref<HTMLElement | null>(null);
+const bubbleStyle = ref<Record<string, string>>({});
+
+// 气泡用 Teleport + fixed 定位渲染到 body，避免被父级 overflow:hidden 裁剪
+watch(copied, async (v) => {
+  if (!v) return;
+  await nextTick();
+  const el = iconEl.value;
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  bubbleStyle.value = {
+    left: `${r.left + r.width / 2}px`,
+    top: `${r.top - 6}px`,
+  };
+});
 
 function doCopy(e: MouseEvent) {
   e.stopPropagation();
@@ -33,11 +48,13 @@ function doCopy(e: MouseEvent) {
     <span class="copy-code-text" @click="doCopy" :title="copied ? hint : `点击复制: ${text}`">
       <slot>{{ text }}</slot>
     </span>
-    <span class="copy-icon" @click="doCopy" :class="{ 'copy-icon-hidden': hoverOnly && !hovering }">
+    <span ref="iconEl" class="copy-icon" @click="doCopy" :class="{ 'copy-icon-hidden': hoverOnly && !hovering }">
       <Check v-if="copied" :size="12" class="copy-check" />
       <Copy v-else :size="12" class="copy-copy" />
-      <span v-if="copied" class="copy-bubble">{{ hint }}</span>
     </span>
+    <Teleport to="body">
+      <span v-if="copied" class="copy-bubble" :style="bubbleStyle">{{ hint }}</span>
+    </Teleport>
   </span>
 </template>
 
@@ -89,12 +106,10 @@ function doCopy(e: MouseEvent) {
   color: var(--text-muted);
 }
 
-/* 浮动气泡 */
+/* 浮动气泡（Teleport 到 body，fixed 定位，不被 overflow:hidden 裁剪） */
 .copy-bubble {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
+  position: fixed;
+  transform: translate(-50%, -100%);
   padding: 3px 8px;
   border-radius: 4px;
   background: var(--surface-2);
@@ -105,7 +120,7 @@ function doCopy(e: MouseEvent) {
   white-space: nowrap;
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-  z-index: 50;
+  z-index: 9999;
 }
 .copy-bubble::after {
   content: "";
