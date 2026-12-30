@@ -46,6 +46,7 @@ import WcsLogo from "@/components/WcsLogo.vue";
 import DesktopUpdateBanner from "@/components/DesktopUpdateBanner.vue";
 import DesktopWhatsNewDialog from "@/components/DesktopWhatsNewDialog.vue";
 import AboutDialog from "@/components/AboutDialog.vue";
+import ClosePromptDialog from "@/components/ClosePromptDialog.vue";
 import { isDesktopClient, useDesktopUpdater } from "@/composables/useDesktopUpdater";
 import ToastHost from "@/components/ToastHost.vue";
 import PositionGrid from "@/views/PositionGrid.vue";
@@ -332,9 +333,34 @@ function onDocClick(e: MouseEvent) {
 }
 
 // 页面打开后自动检查一次更新（桌面端）
+const closePromptOpen = ref(false);
+let offClosePrompt: (() => void) | null = null;
+
+function onClosePromptResolve(payload: { action: "tray" | "quit" | "cancel"; remember: boolean }) {
+  const api = (window as any).wcsDesktop;
+  if (api && typeof api.resolveClosePrompt === "function") {
+    // 传纯对象（避免 reactive Proxy 无法通过 contextBridge 序列化）
+    const plain = { action: payload.action, remember: !!payload.remember };
+    void api.resolveClosePrompt(plain);
+  }
+}
+
 onMounted(() => {
   autoCheckOnce();
   void maybeShowWhatsNew();
+  if (isDesktop) {
+    const api = (window as any).wcsDesktop;
+    if (api && typeof api.onClosePrompt === "function") {
+      offClosePrompt = api.onClosePrompt(() => {
+        closePromptOpen.value = true;
+      });
+    }
+  }
+});
+
+onUnmounted(() => {
+  offClosePrompt?.();
+  offClosePrompt = null;
 });
 
 const aboutOpen = ref(false);
@@ -1060,6 +1086,13 @@ onUnmounted(() => {
       :latest-version="updateLatestVersion"
       :update-status="updateStatus"
       @update:open="(v: boolean) => { aboutOpen = v; }"
+    />
+
+    <!-- 桌面端关闭主窗口确认弹框（与应用同风格） -->
+    <ClosePromptDialog
+      v-if="isDesktop"
+      v-model:open="closePromptOpen"
+      @resolve="onClosePromptResolve"
     />
 
   </div>

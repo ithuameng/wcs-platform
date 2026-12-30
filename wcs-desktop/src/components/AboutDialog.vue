@@ -24,6 +24,15 @@ const backendUrl = ref("");
 const autoStartEnabled = ref(false);
 const autoStartBusy = ref(false);
 
+type CloseAction = "ask" | "tray" | "quit";
+const closeAction = ref<CloseAction>("ask");
+const closeActionBusy = ref(false);
+const CLOSE_ACTION_OPTIONS: { value: CloseAction; label: string; hint: string }[] = [
+  { value: "ask", label: "每次询问", hint: "点击窗口关闭按钮时弹出选择" },
+  { value: "tray", label: "最小化到托盘", hint: "关闭后隐藏到系统托盘继续运行" },
+  { value: "quit", label: "直接退出", hint: "关闭窗口时直接结束程序进程" },
+];
+
 function loadBackendUrl() {
   const origin = getBackendOrigin();
   backendUrl.value = origin || ((window as any).WCS_BACKEND_URL as string) || "未配置";
@@ -37,6 +46,40 @@ async function loadAutoStart() {
     if (res && res.ok) autoStartEnabled.value = !!res.enabled;
   } catch {
     // 读取失败保持默认关闭
+  }
+}
+
+async function loadCloseAction() {
+  const api = (window as any).wcsDesktop;
+  if (!api || typeof api.getCloseAction !== "function") return;
+  try {
+    const res = await api.getCloseAction();
+    if (res && res.ok && ["ask", "tray", "quit"].includes(res.action)) {
+      closeAction.value = res.action;
+    }
+  } catch {
+    // 读取失败保持默认“每次询问”
+  }
+}
+
+async function setCloseAction(action: CloseAction) {
+  const api = (window as any).wcsDesktop;
+  if (!api || typeof api.setCloseAction !== "function" || closeActionBusy.value) return;
+  if (closeAction.value === action) return;
+  closeActionBusy.value = true;
+  try {
+    const res = await api.setCloseAction(action);
+    if (res && res.ok) {
+      closeAction.value = res.action;
+      const opt = CLOSE_ACTION_OPTIONS.find((o) => o.value === res.action);
+      toast("success", `关闭窗口行为已设为「${opt?.label ?? action}」`);
+    } else {
+      toast("error", (res && res.message) || "设置关闭行为失败");
+    }
+  } catch (e: any) {
+    toast("error", e?.message || "设置关闭行为失败");
+  } finally {
+    closeActionBusy.value = false;
   }
 }
 
@@ -70,6 +113,7 @@ watch(
     if (!v) return;
     loadBackendUrl();
     void loadAutoStart();
+    void loadCloseAction();
   }
 );
 </script>
@@ -116,6 +160,30 @@ watch(
           >
             <i />
           </button>
+        </div>
+
+        <div class="ab-row ab-row-close">
+          <div class="ab-row-main">
+            <span class="ab-label">点击关闭按钮时</span>
+            <span class="ab-desc">
+              {{ CLOSE_ACTION_OPTIONS.find((o) => o.value === closeAction)?.hint }}
+            </span>
+          </div>
+          <div class="ab-seg" role="radiogroup" aria-label="点击关闭按钮时的行为">
+            <button
+              v-for="opt in CLOSE_ACTION_OPTIONS"
+              :key="opt.value"
+              type="button"
+              class="ab-seg-btn"
+              :class="{ on: closeAction === opt.value }"
+              role="radio"
+              :aria-checked="closeAction === opt.value"
+              :disabled="closeActionBusy"
+              @click="setCloseAction(opt.value)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
         </div>
 
         <div class="ab-row">
@@ -294,6 +362,48 @@ watch(
   background: var(--surface-3);
 }
 .ab-action:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.ab-row-close {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.ab-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.ab-seg-btn {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+.ab-seg-btn:hover:not(:disabled):not(.on) {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.ab-seg-btn.on {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(17, 17, 26, 0.08);
+}
+.ab-seg-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }

@@ -13,6 +13,14 @@ contextBridge.exposeInMainWorld("WCS_DESKTOP", true);
 contextBridge.exposeInMainWorld("wcsDesktop", {
   getAutoStart: () => ipcRenderer.invoke("wcs:autostart-get"),
   setAutoStart: (enabled) => ipcRenderer.invoke("wcs:autostart-set", enabled),
+  getCloseAction: () => ipcRenderer.invoke("wcs:close-action-get"),
+  setCloseAction: (action) => ipcRenderer.invoke("wcs:close-action-set", action),
+  onClosePrompt: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("wcs:close-prompt", listener);
+    return () => ipcRenderer.removeListener("wcs:close-prompt", listener);
+  },
+  resolveClosePrompt: (payload) => ipcRenderer.invoke("wcs:close-prompt-resolve", payload),
 });
 contextBridge.exposeInMainWorld("wcsUpdater", {
   getVersion: () => ipcRenderer.invoke("wcs:update-get-version"),

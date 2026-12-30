@@ -40,6 +40,41 @@ function readBackendUrl() {
 
 const backendUrl = readBackendUrl();
 
+// ==================== 关闭主窗口行为偏好 ====================
+// ask = 每次关闭弹出询问；tray = 最小化到托盘；quit = 直接退出进程
+// 保存在用户数据目录（%APPDATA%/wcs-desktop/wcs-config.json），与 exe 目录配置合并读写
+const CLOSE_ACTIONS = ["ask", "tray", "quit"];
+
+function userConfigPath() {
+  return path.join(app.getPath("userData"), "wcs-config.json");
+}
+
+function readUserConfig() {
+  try {
+    const data = JSON.parse(fs.readFileSync(userConfigPath(), "utf8"));
+    return data && typeof data === "object" ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeUserConfig(patch) {
+  const p = userConfigPath();
+  const next = { ...readUserConfig(), ...patch };
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, JSON.stringify(next, null, 2), "utf8");
+}
+
+function getCloseAction() {
+  const action = readUserConfig().closeAction;
+  return CLOSE_ACTIONS.includes(action) ? action : "ask";
+}
+
+function setCloseAction(action) {
+  if (!CLOSE_ACTIONS.includes(action)) throw new Error("无效的关闭行为");
+  writeUserConfig({ closeAction: action });
+}
+
 // ==================== 桌面端自动更新（electron-updater） ====================
 
 autoUpdater.autoDownload = false;
@@ -393,11 +428,61 @@ function setAutoStart(enabled) {
 ipcMain.handle("wcs:autostart-get", () => getAutoStart());
 ipcMain.handle("wcs:autostart-set", (_event, enabled) => setAutoStart(enabled));
 
+// ==================== 关闭窗口行为偏好 IPC ====================
+
+ipcMain.handle("wcs:close-action-get", () => {
+  try {
+    return { ok: true, action: getCloseAction() };
+  } catch (e) {
+    return { ok: false, action: "ask", message: (e && e.message) || "读取关闭行为失败" };
+  }
+});
+
+ipcMain.handle("wcs:close-action-set", (_event, action) => {
+  try {
+    setCloseAction(action);
+    return { ok: true, action: getCloseAction() };
+  } catch (e) {
+    return { ok: false, action: getCloseAction(), message: (e && e.message) || "设置关闭行为失败" };
+  }
+});
+
+/** 渲染进程弹框选择结果：tray = 隐藏到托盘；quit = 退出进程；其他 = 取消保持窗口打开 */
+function handleClosePromptResult(result) {
+  closePromptOpen = false;
+  if (closePromptTimer) {
+    clearTimeout(closePromptTimer);
+    closePromptTimer = null;
+  }
+  const action = result && result.action;
+  if (action !== "tray" && action !== "quit") return;
+  if (result.remember) {
+    try {
+      setCloseAction(action);
+    } catch {
+      // 写配置失败不影响本次关闭
+    }
+  }
+  if (action === "quit") {
+    isQuitting = true;
+    app.quit();
+  } else if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.hide();
+  }
+}
+
+ipcMain.handle("wcs:close-prompt-resolve", (_event, result) => {
+  handleClosePromptResult(result);
+  return { ok: true };
+});
+
 // ==================== 托盘常驻 ====================
 
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
+let closePromptOpen = false;
+let closePromptTimer = null;
 
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
@@ -482,11 +567,30 @@ function createWindow() {
 
   win.once("ready-to-show", () => win.show());
 
-  // 点击关闭按钮：最小化到托盘而不是退出（托盘不可用时仍正常关闭）
+  // 点击关闭按钮：按偏好最小化到托盘 / 直接退出 / 通知渲染进程弹应用内确认框
   win.on("close", (e) => {
     if (isQuitting || !tray) return;
+    const action = getCloseAction();
+    if (action === "tray") {
+      e.preventDefault();
+      win.hide();
+      return;
+    }
+    if (action === "quit") {
+      isQuitting = true;
+      app.quit();
+      return;
+    }
     e.preventDefault();
-    win.hide();
+    if (closePromptOpen) return;
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return;
+    closePromptOpen = true;
+    win.webContents.send("wcs:close-prompt");
+    // 兜底：渲染进程异常/尚未加载导致弹框未出现时，60s 后按最小化处理，避免窗口关不掉
+    if (closePromptTimer) clearTimeout(closePromptTimer);
+    closePromptTimer = setTimeout(() => {
+      if (closePromptOpen) handleClosePromptResult({ action: "tray", remember: false });
+    }, 60000);
   });
 
   // 外部链接（window.open/_blank）交给系统浏览器
