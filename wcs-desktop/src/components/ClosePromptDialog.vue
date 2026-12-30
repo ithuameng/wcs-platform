@@ -79,7 +79,7 @@ function cancel() {
               <input v-model="remember" type="checkbox" />
               <span>记住我的选择，不再提示</span>
             </label>
-            <span class="cp-tip">后续可在「关于」中修改</span>
+            <span class="cp-tip">后续可在「帮助」中修改</span>
           </div>
 
           <div class="cp-foot">

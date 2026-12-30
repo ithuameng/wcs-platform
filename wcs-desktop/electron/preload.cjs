@@ -16,6 +16,14 @@ contextBridge.exposeInMainWorld("wcsDesktop", {
   getCloseAction: () => ipcRenderer.invoke("wcs:close-action-get"),
   setCloseAction: (action) => ipcRenderer.invoke("wcs:close-action-set", action),
   setBackendUrl: (url) => ipcRenderer.invoke("wcs:backend-url-set", url),
+  getZoom: () => ipcRenderer.invoke("wcs:zoom-get"),
+  setZoom: (factor) => ipcRenderer.invoke("wcs:zoom-set", factor),
+  resetZoom: () => ipcRenderer.invoke("wcs:zoom-reset"),
+  onZoomChanged: (callback) => {
+    const listener = (_event, factor) => callback(factor);
+    ipcRenderer.on("wcs:zoom-changed", listener);
+    return () => ipcRenderer.removeListener("wcs:zoom-changed", listener);
+  },
   onClosePrompt: (callback) => {
     const listener = () => callback();
     ipcRenderer.on("wcs:close-prompt", listener);

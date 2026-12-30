@@ -75,6 +75,42 @@ function setCloseAction(action) {
   writeUserConfig({ closeAction: action });
 }
 
+// ==================== 界面缩放 ====================
+const ZOOM_MIN = 0.7;
+const ZOOM_MAX = 1.5;
+const ZOOM_STEP = 0.1;
+
+function clampZoom(factor) {
+  const n = Number(factor);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(n * 100) / 100));
+}
+
+function savedZoomFactor() {
+  const z = readUserConfig().zoomFactor;
+  return clampZoom(z === undefined ? 1 : z);
+}
+
+function applyZoomFactor(factor) {
+  const f = clampZoom(factor);
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.setZoomFactor(f);
+    }
+  } catch {
+    // 窗口已销毁忽略
+  }
+  try {
+    writeUserConfig({ zoomFactor: f });
+  } catch {
+    // 写配置失败不影响本次缩放
+  }
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send("wcs:zoom-changed", f);
+  }
+  return f;
+}
+
 // ==================== 桌面端自动更新（electron-updater） ====================
 
 autoUpdater.autoDownload = false;
@@ -463,6 +499,26 @@ ipcMain.handle("wcs:backend-url-set", (_event, url) => {
   }
 });
 
+// ==================== 界面缩放 IPC ====================
+
+ipcMain.handle("wcs:zoom-get", () => {
+  let factor = 1;
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) factor = mainWindow.webContents.getZoomFactor();
+    else factor = savedZoomFactor();
+  } catch {
+    factor = savedZoomFactor();
+  }
+  return { ok: true, factor: clampZoom(factor) };
+});
+
+ipcMain.handle("wcs:zoom-set", (_event, factor) => ({
+  ok: true,
+  factor: applyZoomFactor(factor),
+}));
+
+ipcMain.handle("wcs:zoom-reset", () => ({ ok: true, factor: applyZoomFactor(1) }));
+
 /** 渲染进程弹框选择结果：tray = 隐藏到托盘；quit = 退出进程；其他 = 取消保持窗口打开 */
 function handleClosePromptResult(result) {
   closePromptOpen = false;
@@ -582,6 +638,28 @@ function createWindow() {
   mainWindow = win;
 
   win.once("ready-to-show", () => win.show());
+
+  // 恢复上次界面缩放，并支持 Ctrl + / - / 0 快捷键缩放（持久化到用户配置）
+  win.webContents.on("did-finish-load", () => {
+    try {
+      win.webContents.setZoomFactor(savedZoomFactor());
+    } catch {
+      // 窗口已销毁忽略
+    }
+  });
+  win.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    if (!(input.control || input.meta) || input.alt) return;
+    const key = input.key;
+    const current = win.webContents.getZoomFactor() || 1;
+    let next = null;
+    if (key === "=" || key === "+") next = current + ZOOM_STEP;
+    else if (key === "-" || key === "_") next = current - ZOOM_STEP;
+    else if (key === "0") next = 1;
+    if (next === null) return;
+    event.preventDefault();
+    applyZoomFactor(next);
+  });
 
   // 点击关闭按钮：按偏好最小化到托盘 / 直接退出 / 通知渲染进程弹应用内确认框
   win.on("close", (e) => {

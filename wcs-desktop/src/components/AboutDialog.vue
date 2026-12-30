@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
-import { Info, Pencil, RefreshCw } from "lucide-vue-next";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { CircleHelp, Minus, Pencil, Plus, RefreshCw } from "lucide-vue-next";
 import Modal from "@/components/Modal.vue";
 import WcsLogo from "@/components/WcsLogo.vue";
 import { getBackendOrigin } from "@/api/http";
@@ -32,6 +32,62 @@ const backendCustom = computed(() => {
   } catch {
     return false;
   }
+});
+
+// ===== 界面缩放 =====
+const ZOOM_MIN = 0.7;
+const ZOOM_MAX = 1.5;
+const ZOOM_STEP = 0.1;
+const zoomFactor = ref(1);
+const zoomBusy = ref(false);
+
+async function loadZoom() {
+  const api = (window as any).wcsDesktop;
+  if (!api || typeof api.getZoom !== "function") return;
+  try {
+    const res = await api.getZoom();
+    if (res && res.ok) zoomFactor.value = clampZoomLocal(res.factor);
+  } catch {
+    // 读取失败保持 100%
+  }
+}
+
+function clampZoomLocal(f: number) {
+  const n = Number(f);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(n * 100) / 100));
+}
+
+async function setZoom(factor: number) {
+  const api = (window as any).wcsDesktop;
+  if (!api || typeof api.setZoom !== "function" || zoomBusy.value) return;
+  zoomBusy.value = true;
+  try {
+    const res = await api.setZoom(clampZoomLocal(factor));
+    if (res && res.ok) zoomFactor.value = clampZoomLocal(res.factor);
+  } catch (e: any) {
+    toast("error", e?.message || "设置界面缩放失败");
+  } finally {
+    zoomBusy.value = false;
+  }
+}
+
+async function resetZoom() {
+  await setZoom(1);
+}
+
+let offZoomChanged: (() => void) | null = null;
+onMounted(() => {
+  const api = (window as any).wcsDesktop;
+  if (api && typeof api.onZoomChanged === "function") {
+    offZoomChanged = api.onZoomChanged((f: number) => {
+      zoomFactor.value = clampZoomLocal(f);
+    });
+  }
+});
+onUnmounted(() => {
+  offZoomChanged?.();
+  offZoomChanged = null;
 });
 
 function startEditBackend() {
@@ -156,6 +212,7 @@ watch(
     loadBackendUrl();
     void loadAutoStart();
     void loadCloseAction();
+    void loadZoom();
   }
 );
 </script>
@@ -163,8 +220,8 @@ watch(
 <template>
   <Modal :open="open" :width="440" @update:open="emit('update:open', $event)">
     <template #title>
-      <Info :size="15" />
-      <span>关于</span>
+      <CircleHelp :size="15" />
+      <span>帮助</span>
     </template>
 
     <div class="ab">
@@ -212,6 +269,42 @@ watch(
             </button>
           </div>
           <span class="ab-desc ab-edit-hint">保存后应用会自动重新加载并连接新地址；清空则恢复默认地址。</span>
+        </div>
+
+        <div class="ab-row">
+          <div class="ab-row-main">
+            <span class="ab-label">界面缩放</span>
+            <span class="ab-desc">快捷键 Ctrl + / - / 0，也可点击右侧按钮调整</span>
+          </div>
+          <div class="ab-zoom">
+            <button
+              type="button"
+              class="ab-zoom-btn"
+              title="缩小"
+              :disabled="zoomBusy || zoomFactor <= ZOOM_MIN"
+              @click="setZoom(zoomFactor - ZOOM_STEP)"
+            >
+              <Minus :size="13" />
+            </button>
+            <span class="ab-zoom-val mono">{{ Math.round(zoomFactor * 100) }}%</span>
+            <button
+              type="button"
+              class="ab-zoom-btn"
+              title="放大"
+              :disabled="zoomBusy || zoomFactor >= ZOOM_MAX"
+              @click="setZoom(zoomFactor + ZOOM_STEP)"
+            >
+              <Plus :size="13" />
+            </button>
+            <button
+              type="button"
+              class="ab-zoom-reset"
+              :disabled="zoomBusy || zoomFactor === 1"
+              @click="resetZoom"
+            >
+              重置
+            </button>
+          </div>
         </div>
 
         <div class="ab-row">
@@ -418,6 +511,60 @@ watch(
   justify-content: flex-end;
   gap: 6px;
   flex-shrink: 0;
+}
+.ab-zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.ab-zoom-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+}
+.ab-zoom-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.ab-zoom-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ab-zoom-val {
+  min-width: 42px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.ab-zoom-reset {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+}
+.ab-zoom-reset:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.ab-zoom-reset:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 .ab-row-edit .ab-action {
   padding: 0 8px;

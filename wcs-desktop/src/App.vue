@@ -9,7 +9,7 @@ import { useNotificationCenter } from "./composables/useNotificationCenter";
 import { ALARM_LEVEL_META } from "./types/plc";
 
 import {
-  Info,
+  CircleHelp,
   LayoutGrid,
   Table2,
   Activity,
@@ -927,9 +927,9 @@ onUnmounted(() => {
           </Transition>
         </div>
 
-        <!-- 关于（仅桌面端） -->
-        <button v-if="isDesktop" class="act-btn" title="关于" @click="openAboutDialog">
-          <Info :size="16" />
+        <!-- 帮助（仅桌面端） -->
+        <button v-if="isDesktop" class="act-btn" title="帮助" @click="openAboutDialog">
+          <CircleHelp :size="16" />
         </button>
       </div>
     </header>
